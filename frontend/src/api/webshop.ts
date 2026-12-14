@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Webshop orders in the app (ADR 0046): list, detail and cancel. Amounts come from the API in cents; the app only
@@ -88,7 +89,7 @@ const orderPageSchema = z.object({
   page: z.int().check(z.positive()),
   per_page: z.int().check(z.positive()),
   /** Orders per status over all orders (the line under the filters). */
-  counts: z.optional(z.record(z.string(), z.int())),
+  counts: z.optional(record(z.int())),
 })
 export type OrderPage = z.infer<typeof orderPageSchema>
 

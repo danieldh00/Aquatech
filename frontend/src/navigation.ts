@@ -127,7 +127,6 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Naar de webshop', href: '/', icon: 'cart', module: 'webshop' },
       { label: 'Mijn profiel', to: { name: 'security' }, icon: 'user' },
-      { label: 'AI-koppeling', to: { name: 'ai-connector' }, icon: 'module', module: 'ai-koppeling' },
     ],
   },
 ]
@@ -156,6 +155,7 @@ export const beheerScreenModules: Readonly<Record<string, string>> = {
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',
   'visma-settings': 'visma',
+  'ai-connector': 'ai-koppeling',
 }
 
 /**

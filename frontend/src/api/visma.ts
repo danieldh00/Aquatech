@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Visma eAccounting (ADR 0051), Beheer > Visma: the own app registration, connecting with OAuth, the article per
@@ -13,7 +14,7 @@ const partsSchema = z.object({ invoices: z.boolean(), credits: z.boolean(), cust
 export type VismaParts = z.infer<typeof partsSchema>
 
 const choicesSchema = z.object({
-  articles: z.record(z.string(), z.string()),
+  articles: record(z.string()),
   terms_of_payment_id: z.string(),
   auto_sync: z.boolean(),
   since: z.string(),

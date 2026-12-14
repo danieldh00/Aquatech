@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for staff accounts, roles and rights (ADR 0020), under /api/team. Every route needs the right `beheer`,
@@ -25,7 +26,7 @@ export type Right = z.infer<typeof rightSchema>
 const rightsCatalogueSchema = z.object({
   data: z.array(rightSchema),
   /** Kind key to Dutch label, e.g. `{ medewerker: 'Medewerker', klant: 'Klant' }`. */
-  kinds: z.record(z.string(), z.string()),
+  kinds: record(z.string()),
 })
 export type RightsCatalogue = z.infer<typeof rightsCatalogueSchema>
 

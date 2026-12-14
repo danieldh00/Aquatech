@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for the plans of the Beregeningsplanner (/api/plans, ADR 0076). The answers keep the shape of the old API,
@@ -31,7 +32,7 @@ export type PlanReview = z.infer<typeof reviewSchema>
 export const summarySchema = z.object({
   areas: z.int(),
   totalM2: z.number(),
-  m2ByType: z.record(z.string(), z.number()),
+  m2ByType: record(z.number()),
   sprinklers: z.int(),
   zones: z.int(),
   elements: z.int(),
@@ -70,8 +71,8 @@ export const historyEntrySchema = z.object({
 })
 export type HistoryEntry = z.infer<typeof historyEntrySchema>
 const historySchema = z.object({ items: z.array(historyEntrySchema) })
-const snapshotSchema = z.object({ data: z.record(z.string(), z.unknown()) })
-const detailSchema = z.object({ id: z.uuid(), title: z.string(), data: z.record(z.string(), z.unknown()) })
+const snapshotSchema = z.object({ data: record(z.unknown()) })
+const detailSchema = z.object({ id: z.uuid(), title: z.string(), data: record(z.unknown()) })
 
 export const HISTORY_ACTIONS: Readonly<Record<string, string>> = {
   aangemaakt: 'Aangemaakt',

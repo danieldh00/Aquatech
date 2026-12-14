@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /** Auditlog (Beheer > Toegang & beveiliging > Auditlog): security events of the organisation, read only. */
 
@@ -9,7 +10,7 @@ const auditEntrySchema = z.object({
   event: z.string(),
   user: z.nullable(z.string()),
   ip_address: z.nullable(z.string()),
-  context: z.nullable(z.record(z.string(), z.nullable(z.union([z.string(), z.number(), z.boolean()])))),
+  context: z.nullable(record(z.nullable(z.union([z.string(), z.number(), z.boolean()])))),
   occurred_at: z.string(),
 })
 export type AuditEntry = z.infer<typeof auditEntrySchema>

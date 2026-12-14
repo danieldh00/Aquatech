@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Meldingen (ADR 0100): a customer reports a fault, asks for maintenance or asks a question in Mijn portaal, with
@@ -54,8 +55,8 @@ export type Melding = z.infer<typeof detailSchema>
 const portalListSchema = z.object({ items: z.array(summarySchema) })
 const staffListSchema = z.object({
   items: z.array(summarySchema),
-  kinds: z.record(z.string(), z.string()),
-  statuses: z.record(z.string(), z.string()),
+  kinds: record(z.string()),
+  statuses: record(z.string()),
 })
 export type MeldingenList = z.infer<typeof staffListSchema>
 

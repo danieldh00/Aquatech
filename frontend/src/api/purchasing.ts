@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for purchasing (domain Purchasing, ADR 0035), under /api/purchasing: purchase orders with receipts, the
@@ -182,7 +183,7 @@ export type PriceListFields = z.infer<typeof priceListFieldsSchema>
 const PRICE_LIST_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'onbekend', 'fout'] as const
 
 export const priceListPreviewSchema = z.object({
-  mapping: z.record(z.string(), z.nullable(z.string())),
+  mapping: record(z.nullable(z.string())),
   discount_pct: z.string(),
   results: z.array(
     z.object({

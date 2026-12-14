@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for Beheer > Webshop-inhoud (ADR 0138): the blocks of the shop's home page, the menu tree, the pages and the
@@ -8,7 +9,7 @@ import { api, type ApiClient } from './http'
  * the shapes of the blocks stay loose here (records), the screen fills in what is missing from the defaults.
  */
 
-const looseObject = z.record(z.string(), z.unknown())
+const looseObject = record(z.unknown())
 
 const partSchema = z.object({
   draft: z.nullable(looseObject),
@@ -48,13 +49,13 @@ const viewSchema = z.object({
   unplaced: z.array(unplacedSchema),
   pages: z.array(pageSchema),
   images: z.array(imageSchema),
-  notice_colors: z.record(z.string(), z.string()),
-  groups: z.record(z.string(), z.string()),
+  notice_colors: record(z.string()),
+  groups: record(z.string()),
   defaults: z.object({
     site: looseObject,
     menu: z.object({ roots: z.array(z.unknown()) }),
     about_body: z.string(),
-    legal: z.record(z.string(), legalSchema),
+    legal: record(legalSchema),
   }),
   assets: z.array(z.string()),
   limits: z.object({ pages: z.int(), images: z.int(), image_bytes: z.int() }),

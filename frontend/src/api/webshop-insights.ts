@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /** Own insight counters of the webshop: search terms without a result and the purchase funnel. Only counters. */
 
@@ -17,7 +18,7 @@ const funnelSchema = z.object({
   to: z.string(),
   steps: z.array(z.extend(stepSchema, { of_previous: z.nullable(z.number()) })),
   extra: z.array(stepSchema),
-  per_day: z.array(z.record(z.string(), z.union([z.string(), z.number()]))),
+  per_day: z.array(record(z.union([z.string(), z.number()]))),
 })
 export type FunnelReport = z.infer<typeof funnelSchema>
 
