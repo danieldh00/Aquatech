@@ -69,6 +69,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     items: [
       { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
+      { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'beheer', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],
   },
   {

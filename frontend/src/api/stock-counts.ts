@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for stock counts (domain StockCounts, ADR 0030), under /api/stock-counts. Managing needs the right
@@ -40,7 +41,7 @@ const totalsSchema = z.object({
 })
 export type CountTotals = z.infer<typeof totalsSchema>
 
-const countListItemSchema = z.extend(countSchema, { totals: z.nullable(z.record(z.string(), z.number())) })
+const countListItemSchema = z.extend(countSchema, { totals: z.nullable(record(z.number())) })
 export type CountListItem = z.infer<typeof countListItemSchema>
 
 const countPageSchema = z.object({

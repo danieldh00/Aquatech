@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Werkorders (ADR 0080): list, detail, change and plan, booked hours and used material, the invoice from a work order
@@ -486,7 +487,7 @@ const photoSchema = z.object({
 })
 export type WorkOrderPhoto = z.infer<typeof photoSchema>
 
-const photoListSchema = z.object({ data: z.array(photoSchema), max: z.int(), kinds: z.record(z.string(), z.string()) })
+const photoListSchema = z.object({ data: z.array(photoSchema), max: z.int(), kinds: record(z.string()) })
 export type PhotoList = z.infer<typeof photoListSchema>
 
 export const PHOTO_KINDS = { voor: 'Voor', tijdens: 'Tijdens', oplevering: 'Oplevering' } as const

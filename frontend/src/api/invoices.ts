@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Invoices (ADR 0050): list, draft, final, credit, paid, PDF, mail, export and settings. Every amount and total comes
@@ -196,10 +197,10 @@ export const settingsSchema = z.object({
     web_credit_on_approval: z.boolean(),
     debtor_start: z.int(),
     draft_on_done: z.boolean(),
-    categories: z.record(z.string(), categorySchema),
+    categories: record(categorySchema),
   }),
-  profile: z.record(z.string(), z.nullable(z.string())),
-  groups: z.record(z.string(), z.string()),
+  profile: record(z.nullable(z.string())),
+  groups: record(z.string()),
   vat_rates: z.array(z.int()),
 })
 export type InvoiceSettings = z.infer<typeof settingsSchema>

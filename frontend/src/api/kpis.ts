@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 import { formatCents } from '@/utils/money'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * KPIs on the dashboard of administrators (ADR 0119): the tiles (`/api/kpis`) and the choice of which KPIs show, in
@@ -37,7 +38,7 @@ export type KpiItem = z.infer<typeof itemSchema>
 const settingsSchema = z.object({
   items: z.array(itemSchema),
   period: z.string(),
-  periods: z.record(z.string(), z.string()),
+  periods: record(z.string()),
 })
 export type KpiSettings = z.infer<typeof settingsSchema>
 

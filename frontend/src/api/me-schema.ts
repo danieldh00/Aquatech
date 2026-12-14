@@ -1,5 +1,7 @@
 import * as z from 'zod/mini'
 
+import { record } from './record'
+
 /**
  * Shape of GET /api/me. In its own chunk (see `fetchMe` in me.ts), so Zod stays out of the main bundle (ADR 0014).
  */
@@ -15,7 +17,7 @@ export const meSchema = z.object({
   /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */
   rights: z.array(z.string()),
   /** Per module whether it works (Beheer > Modules); a missing key counts as on. For showing and hiding only. */
-  modules: z.optional(z.record(z.string(), z.boolean())),
+  modules: z.optional(record(z.boolean())),
   /** Unread news since the previous visit of Nieuws, for the badge in the sidebar; 0 while the module is off. */
   news_unread: z.optional(z.int().check(z.nonnegative())),
 })
