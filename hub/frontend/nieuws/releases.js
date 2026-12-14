@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.8',
+      date: '2026-12-14',
+      title: 'Updates in de nieuwe app',
+      items: [
+        { text: 'In de nieuwe app staat Beheer > Systeem > Updates: je ziet welke versie draait, kunt controleren op een nieuwe versie en die installeren, en automatisch bijwerken of het uitrolvenster instellen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.77.7',
       date: '2026-12-14',
       title: 'Sorteren ook op kolommen met eigen weergave',
