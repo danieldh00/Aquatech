@@ -97,4 +97,18 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   box-shadow: 0 6px 18px rgb(0 0 0 / 15%);
 }
+
+/* Narrow screens: the panel opens inline under the button, so it can never run outside the viewport. */
+@media (max-width: 640px) {
+  .ui-filter-menu {
+    flex: 1 1 100%;
+  }
+
+  .ui-filter-menu__panel {
+    position: static;
+    margin-top: 4px;
+    min-width: 0;
+    box-shadow: none;
+  }
+}
 </style>
