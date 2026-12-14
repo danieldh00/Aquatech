@@ -10,7 +10,7 @@
   - Migraties 0001 tot en met 0006; conventietests voor PostgreSQL, uuid, timestamptz en nummering.
 - **Frontend** (`frontend/`): Vue 3-SPA met de schermen inloggen, beveiliging en een startscherm; API-client met Zod, router-guard, schil in `index.html`, huisstijl in `public/huisstijl.css`; Vitest en Playwright (e2e, layout, axe).
 - **Ops** (`ops/`): containers (nginx, php-fpm, queue-worker, scheduler), nginx met de routering per pad en de include met schermpaden (ADR 0012), servertaken 0001 en 0002 met tests.
-- **Workflows** `nieuw-ci`, `nieuw-e2e`, `nieuw-guards`, `nieuw-semgrep` en `nieuw-images`.
+- **Workflows** `ci`, `e2e`, `guards`, `semgrep` en `images`.
 - **Hooks en vangrails** voor de nieuwe stack, waaronder de vangrail die een domein in omzetting bevriest (de lijst met bevroren domeinen volgt).
 
 ## Wat nog niet

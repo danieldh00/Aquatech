@@ -13,7 +13,7 @@ on the proef or force a check. The proef also did not appear to follow `master`.
     checkedAt, optional checkError) and `run.json` (state, step, version, requestId, message, automatic).
   - `<stack>/update/request/` (the only writable directory, group 82): `request.json` (`check: true` or `version`) and
     `policy.json` (`auto`, `windowEnabled|Start|End`).
-- A version is a build: the short commit of the image (`APP_VERSION=0.0.0-<sha>`, `nieuw-images.yml`). There are no
+- A version is a build: the short commit of the image (`APP_VERSION=0.0.0-<sha>`, `images.yml`). There are no
   release notes in the new stack, so the screen has no "Wat is er nieuw" block.
 - Host side `ops/servertaken/0006-updaten-vanuit-de-app.sh`: path unit on `request.json` and a quarter-hourly timer that
   replaces the timer of 0003. It never trusts the request: no symlinks, at most 4 kB, and it installs only the build

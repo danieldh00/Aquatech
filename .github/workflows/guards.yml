@@ -1,8 +1,8 @@
-# Nieuwe stack: vangrails. Tests van de Claude Code-hooks (`node --test`), syntaxcontrole van de hook- en
+# New stack: vangrails. Tests van de Claude Code-hooks (`node --test`), syntaxcontrole van de hook- en
 # ops-scripts (`bash -n`) en de bash-tests van de servertaken. De aansluiting van de migratienummers en
-# backend/database/laatste-migratie.txt zit in de PHP-tests (nieuw-ci.yml, MigrationNumberingTest).
-# De samenvattende job `nieuw-guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
-name: "Nieuwe stack: vangrails"
+# backend/database/laatste-migratie.txt zit in de PHP-tests (app-ci.yml, MigrationNumberingTest).
+# De samenvattende job `guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: Guards
 
 on:
   merge_group:
@@ -16,7 +16,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: nieuw-guards-${{ github.event.pull_request.number || github.ref }}
+  group: guards-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -58,7 +58,7 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-guards\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/guards\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
@@ -124,8 +124,8 @@ jobs:
         run: node scripts/omzetting/inventaris.mjs --check
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  nieuw-guards:
-    name: nieuw-guards
+  guards:
+    name: guards
     if: always()
     needs: [wijzigingen, hooks, ops, omzetlijst]
     runs-on: ubuntu-latest

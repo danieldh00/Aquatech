@@ -1,4 +1,4 @@
-name: CI
+name: Hub CI
 
 # Zuinig draaien: een branch met een pull request draait alleen via de PR (geen dubbele run op push), een nieuwe push
 # annuleert de lopende run, en een PR die geen code raakt (alleen docs, changes/, tests-zonder-code) slaat de zware

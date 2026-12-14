@@ -42,7 +42,7 @@ Wat niet meegaat staat in ADR 0017.
 
 ## Omzetlijst
 
-`docs/omzetting/inventaris.json` is de lijst van alle routes en tabellen van `hub/`, per domein, met een status. Het script `scripts/omzetting/inventaris.mjs` leest ze mechanisch uit de code. Een nieuwe route of tabel in `hub/` komt daardoor vanzelf op de lijst: CI (`nieuw-guards`, job `omzetlijst`) faalt tot `node scripts/omzetting/inventaris.mjs --update` is gedraaid en het bestand is meegecommit. Een verdwenen route of tabel valt bij dezelfde opdracht van de lijst af.
+`docs/omzetting/inventaris.json` is de lijst van alle routes en tabellen van `hub/`, per domein, met een status. Het script `scripts/omzetting/inventaris.mjs` leest ze mechanisch uit de code. Een nieuwe route of tabel in `hub/` komt daardoor vanzelf op de lijst: CI (`guards`, job `omzetlijst`) faalt tot `node scripts/omzetting/inventaris.mjs --update` is gedraaid en het bestand is meegecommit. Een verdwenen route of tabel valt bij dezelfde opdracht van de lijst af.
 
 | Status | Betekenis |
 |---|---|

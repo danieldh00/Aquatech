@@ -1,9 +1,8 @@
-# Nieuwe stack: statische beveiligingsanalyse van de PHP-code in backend/. CodeQL (codeql.yml) dekt JavaScript en
-# TypeScript maar kent geen PHP; de open PHP- en Laravel-regels van Semgrep vullen dat gat. De regels komen uit
-# semgrep/semgrep-rules op een vaste commit (geen account, geen registeraanroep, herhaalbaar): RULES_REF en het
-# image samen bijwerken in een eigen PR. Een vondst laat de job falen en staat onder Security > Code scanning.
-# De samenvattende job `nieuw-semgrep` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
-name: "Nieuwe stack: Semgrep"
+# New stack: Playwright tegen de productiebuild van de SPA: e2e, uitlijning op 1440 en 375 px (DOM/CSS) en axe.
+# De API wordt in de tests nagebootst, dus geen backend of database nodig. Op een PR krijgen alleen de geraakte
+# schermen de layout- en axe-controle; op master, 's nachts en met de hand draait alles. Geen meting van laadsnelheid.
+# De samenvattende job `e2e` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: E2E
 
 on:
   merge_group:
@@ -11,7 +10,8 @@ on:
   push:
     branches: [master]
   schedule:
-    - cron: '17 5 * * 1' # wekelijks
+    - cron: '0 2 * * *' # 03:00 Europe/Amsterdam (wintertijd)
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,8 +19,11 @@ permissions:
   checks: read
 
 concurrency:
-  group: nieuw-semgrep-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
 
 jobs:
   # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
@@ -30,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      backend: ${{ steps.delen.outputs.backend }}
+      frontend: ${{ steps.delen.outputs.frontend }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -59,57 +62,54 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-semgrep\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/e2e\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          deel backend backend/app '^backend/'
+          deel frontend frontend '^frontend/'
 
-  scan:
+  playwright:
     needs: wijzigingen
-    if: needs.wijzigingen.outputs.backend == 'true'
+    if: needs.wijzigingen.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      security-events: write
-    container:
-      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
-    env:
-      SEMGREP_SEND_METRICS: 'off'
-      RULES_REF: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          repository: semgrep/semgrep-rules
-          ref: ${{ env.RULES_REF }}
-          path: .semgrep-rules
-          persist-credentials: false
-          sparse-checkout: |
-            php/lang
-            php/laravel
-      - name: Backend scannen
-        run: >-
-          semgrep scan --metrics=off --disable-version-check --error
-          --config .semgrep-rules/php/lang --config .semgrep-rules/php/laravel
-          --exclude vendor --exclude storage
-          --sarif --output semgrep.sarif
-          backend
-      - name: Resultaat naar GitHub-beveiliging
-        if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
-        with:
-          sarif_file: semgrep.sarif
-          category: semgrep-php
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Afhankelijkheden
+        run: npm ci
+      - name: Playwright-browser (versie uit package-lock)
+        run: npx playwright install --with-deps chromium
+      # Paden relatief aan frontend/; een wijziging in deze workflow laat alle schermen draaien
+      # (gedeelde testopzet in frontend/e2e/support/screens.ts).
+      - name: Gewijzigde bestanden (alleen PR)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: |
+          {
+            echo 'E2E_CHANGED_FILES<<__E2E_EOF__'
+            git diff --name-only HEAD^1 HEAD -- frontend .github/workflows/e2e.yml \
+              | sed -e 's#^frontend/##'
+            echo '__E2E_EOF__'
+          } >> "$GITHUB_ENV"
+      - name: Playwright-tests (bouwt zelf de productiebuild)
+        run: npx playwright test --trace off
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  nieuw-semgrep:
-    name: nieuw-semgrep
+  e2e:
+    name: e2e
     if: always()
-    needs: [wijzigingen, scan]
+    needs: [wijzigingen, playwright]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

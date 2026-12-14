@@ -104,7 +104,7 @@ compose() {
   UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
 }
 
-# The build name of an app image: the commit it was built from (APP_VERSION=0.0.0-<sha>, nieuw-images.yml), 7 characters.
+# The build name of an app image: the commit it was built from (APP_VERSION=0.0.0-<sha>, images.yml), 7 characters.
 # Without that variable the first 12 characters of the digest; empty for an empty or unknown image.
 image_build() {
   local image="${1:-}" version

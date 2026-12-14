@@ -1,10 +1,10 @@
-# Nieuwe stack: bouwt het app-image (Laravel) en het web-image (SPA) met buildx, draait de rooktest van de hele
+# New stack: bouwt het app-image (Laravel) en het web-image (SPA) met buildx, draait de rooktest van de hele
 # stack (ops/smoke-test.sh met ops/compose.yaml) en scant beide images met Trivy. Na een merge op master pusht de job
 # `publiceren` beide images naar GHCR (tags `master` en de commit-SHA) voor hub-test, hub-proef en hub-prod
 # (ops/servertaken/0002, kanaal `master`); op een PR wordt nooit gepusht. Een release (`stable`) komt later. Trivy volgt de regel van security.yml:
 # op een PR en op master alleen rapporteren, de wekelijkse run faalt op hoog/kritiek met een beschikbare oplossing.
-# De samenvattende job `nieuw-images` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
-name: "Nieuwe stack: images"
+# De samenvattende job `images` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: Images
 
 on:
   merge_group:
@@ -20,7 +20,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: nieuw-images-${{ github.event.pull_request.number || github.ref }}
+  group: images-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -63,7 +63,7 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-images\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/images\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
@@ -86,29 +86,29 @@ jobs:
           context: .
           file: ops/docker/app/Dockerfile
           build-args: APP_VERSION=0.0.0-${{ github.sha }}
-          tags: nieuw/app:ci
+          tags: stack/app:ci
           load: true
           push: false
-          cache-from: type=gha,scope=nieuw-app
-          cache-to: type=gha,scope=nieuw-app,mode=max
+          cache-from: type=gha,scope=stack-app
+          cache-to: type=gha,scope=stack-app,mode=max
       - name: Web-image bouwen (lokaal, geen push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ops/docker/web/Dockerfile
-          tags: nieuw/web:ci
+          tags: stack/web:ci
           load: true
           push: false
-          cache-from: type=gha,scope=nieuw-web
-          cache-to: type=gha,scope=nieuw-web,mode=max
+          cache-from: type=gha,scope=stack-web
+          cache-to: type=gha,scope=stack-web,mode=max
       - name: Rooktest (hele stack)
-        run: bash ops/smoke-test.sh nieuw/app:ci nieuw/web:ci
+        run: bash ops/smoke-test.sh stack/app:ci stack/web:ci
       - name: Trivy-scan (hoog en kritiek, alleen met oplossing)
         env:
           EXIT_CODE: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: |
           status=0
-          for image in nieuw/app:ci nieuw/web:ci; do
+          for image in stack/app:ci stack/web:ci; do
             echo "== $image"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
               image --format table --severity CRITICAL,HIGH --ignore-unfixed --exit-code "$EXIT_CODE" "$image" || status=1
@@ -149,7 +149,7 @@ jobs:
             ghcr.io/danieldh00/aquatech-app:master
             ghcr.io/danieldh00/aquatech-app:${{ github.sha }}
           push: true
-          cache-from: type=gha,scope=nieuw-app
+          cache-from: type=gha,scope=stack-app
       - name: Web-image pushen
         id: push-web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -161,7 +161,7 @@ jobs:
             ghcr.io/danieldh00/aquatech-web:master
             ghcr.io/danieldh00/aquatech-web:${{ github.sha }}
           push: true
-          cache-from: type=gha,scope=nieuw-web
+          cache-from: type=gha,scope=stack-web
       # Signed on digest, like release.yml does for the old app (B-03). Servertaak 0002 only starts images whose
       # signature comes from this workflow on master.
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
@@ -177,8 +177,8 @@ jobs:
           cosign sign --yes "ghcr.io/danieldh00/aquatech-web@$WEB_DIGEST"
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  nieuw-images:
-    name: nieuw-images
+  images:
+    name: images
     if: always()
     needs: [wijzigingen, bouwen, publiceren]
     runs-on: ubuntu-latest
