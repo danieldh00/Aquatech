@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.9',
+      date: '2026-12-14',
+      title: 'Levertijd van een leverancier als bereik',
+      items: [
+        { text: 'Bij de leveranciers van een artikel kun je de levertijd nu als bereik invullen, bijvoorbeeld 50-60 dagen. Een enkel getal werkt nog zoals voorheen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.8',
       date: '2026-12-14',
       title: 'Basisblok van het artikel staat open',

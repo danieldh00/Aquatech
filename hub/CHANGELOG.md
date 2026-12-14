@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.76.9
+
+Melding: TAK-0038. Migratie 126: `item_suppliers.lead_days_min` (ondergrens; leeg = gelijk aan `lead_days`). `lead_days` blijft de bovengrens, dus alle berekeningen (levertijd in de webshop) gebruiken het maximum. `sanitizeItemSuppliers` leest een getal of een bereik (`parseLeadRange`); het veld in het leveranciersblok is een tekstveld dat "50-60" toont. Prijslijst-import zet min en max gelijk.
+
 ## 1.76.8
 
 `UiCard` krijgt de prop `start-open`; het blok Basis in `ArtikelView.vue` gebruikt die (Melding: TAK-0037). Het formulier Nieuw artikel is een dialoog en was al open.
