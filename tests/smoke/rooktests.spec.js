@@ -91,7 +91,12 @@ test.describe('Ingelogd (testaccount)', () => {
     const dashboard = await page.goto('app/');
     expect(dashboard.status()).toBe(200);
     await expect(page).not.toHaveURL(/login|wachtwoord/);
-    await expect(page.locator('.dash h1')).toBeVisible();
+    const heading = page.locator('.dash h1');
+    await heading.waitFor({ state: 'visible', timeout: 10000 }).catch(async () => {
+      // Report where the browser ended up, so a failed run shows the cause (redirect, 2FA step, error page).
+      const text = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+      throw new Error(`Dashboard niet zichtbaar. URL: ${page.url()}. Pagina: ${text}. Scriptfouten: ${errors.join(' | ') || 'geen'}`);
+    });
     expect(errors).toEqual([]);
   });
 });
