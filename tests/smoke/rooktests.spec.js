@@ -7,7 +7,6 @@ const { test, expect } = require('@playwright/test');
 
 const username = process.env.SMOKE_USERNAME || '';
 const password = process.env.SMOKE_PASSWORD || '';
-const organization = process.env.SMOKE_ORG || '';
 const expectedVersion = process.env.EXPECTED_VERSION || '';
 
 /**
@@ -22,20 +21,20 @@ function collectPageErrors(page) {
 }
 
 /**
- * Logt in via het inlogscherm (zo werkt ook de onzichtbare captcha) en wacht tot het dashboard er is.
+ * Logt in via het inlogscherm van de Vue-app en wacht tot het dashboard er is.
  * @param {import('@playwright/test').Page} page De pagina om mee in te loggen.
  * @returns {Promise<void>} Klaar zodra de sessie bestaat.
  */
 async function logIn(page) {
   await page.goto('app/login');
-  if (organization && (await page.locator('#org').isVisible())) await page.locator('#org').fill(organization);
-  await page.locator('#user').fill(username);
-  await page.locator('#code').fill(password);
-  await page.locator('#b').click();
-  await expect(page.locator('#e')).toHaveText('', { timeout: 15000 }).catch(async () => {
-    throw new Error(`Inloggen mislukt: ${await page.locator('#e').innerText()}`);
+  await page.locator('#email').fill(username);
+  await page.locator('#password').fill(password);
+  await page.getByRole('button', { name: 'Inloggen' }).click();
+  await page.waitForURL(/\/app\/(?!login)/, { timeout: 20000 }).catch(async () => {
+    const alert = page.locator('[role="alert"]');
+    const message = (await alert.count()) ? await alert.first().innerText() : 'geen foutmelding';
+    throw new Error(`Inloggen mislukt: ${message}`);
   });
-  await page.waitForURL(/\/app\/(?!login)/, { timeout: 20000 });
 }
 
 test.describe('Openbaar', () => {
@@ -72,9 +71,10 @@ test.describe('Openbaar', () => {
   test('inlogpagina toont het formulier', async ({ page }) => {
     const response = await page.goto('app/login');
     expect(response.status()).toBe(200);
-    await expect(page.locator('#user')).toBeVisible();
-    await expect(page.locator('#code')).toBeVisible();
-    await expect(page.locator('#b')).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible();
+    await expect(page.locator('#email')).toBeVisible();
+    await expect(page.locator('#password')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Inloggen' })).toBeEnabled();
   });
 });
 
@@ -91,7 +91,7 @@ test.describe('Ingelogd (testaccount)', () => {
     const dashboard = await page.goto('app/');
     expect(dashboard.status()).toBe(200);
     await expect(page).not.toHaveURL(/login|wachtwoord/);
-    await expect(page.locator('body')).not.toBeEmpty();
+    await expect(page.locator('.dash h1')).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
