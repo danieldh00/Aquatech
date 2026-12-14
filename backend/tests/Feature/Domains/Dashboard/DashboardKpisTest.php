@@ -157,6 +157,14 @@ final class DashboardKpisTest extends TestCase
         $this->putJson('/api/admin/dashboard-kpis', ['items' => array_map(static fn ($kpi): array => ['key' => $kpi->key, 'enabled' => true], KpiCatalog::all()), 'period' => $period])->assertOk();
     }
 
+    /** A value that must be a string (narrows mixed JSON for the static analysis). */
+    private function text(mixed $value): string
+    {
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
     public function test_the_default_tiles_follow_the_catalogue_and_amounts_are_cents(): void
     {
         $this->seedData();
@@ -203,9 +211,9 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('cents', $tiles['winst']['unit']);
         $this->assertSame(0, $tiles['marge']['value']);
         $this->assertSame('percent', $tiles['marge']['unit']);
-        $this->assertStringContainsString('nog geen bekende kostprijs', (string) $tiles['marge']['detail']);
+        $this->assertStringContainsString('nog geen bekende kostprijs', $this->text($tiles['marge']['detail']));
         // The loose invoices of the month have no known cost price: reported, not counted.
-        $this->assertStringContainsString('aan overige facturen zonder kostprijs', (string) $tiles['winst']['detail']);
+        $this->assertStringContainsString('aan overige facturen zonder kostprijs', $this->text($tiles['winst']['detail']));
         $this->assertSame(1, $tiles['voorraad_minimum']['value']);
         $this->assertSame('artikel moet worden bijbesteld', $tiles['voorraad_minimum']['detail']);
         $this->assertSame(2, $tiles['inkooporders_open']['value']);
@@ -223,7 +231,7 @@ final class DashboardKpisTest extends TestCase
             $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => (string) Str::uuid(), 'source' => 'werkorder']);
         }
 
-        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', (string) $this->tiles()['winst']['detail']);
+        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', $this->text($this->tiles()['winst']['detail']));
     }
 
     public function test_the_period_changes_the_periodic_tiles(): void

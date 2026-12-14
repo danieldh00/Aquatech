@@ -25,6 +25,14 @@ final class SalesReportTest extends TestCase
         $this->withOnlinePayment();
     }
 
+    /** A value that must be a string (narrows mixed JSON for the static analysis). */
+    private function text(mixed $value): string
+    {
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
     public function test_report_needs_beheer_and_a_sane_period(): void
     {
         $this->getJson('/api/webshop/report')->assertUnauthorized();
@@ -72,10 +80,10 @@ final class SalesReportTest extends TestCase
         $tiles = [];
         foreach ((array) $this->getJson('/api/kpis')->assertOk()->json('kpis') as $tile) {
             $this->assertIsArray($tile);
-            $tiles[(string) $tile['key']] = $tile;
+            $tiles[$this->text($tile['key'])] = $tile;
         }
         $this->assertSame(1800, $tiles['winst']['value']);
-        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', (string) $tiles['winst']['detail']);
+        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', $this->text($tiles['winst']['detail']));
         $this->assertSame(6000, $tiles['marge']['value']);
 
         $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
