@@ -37,7 +37,7 @@ final class ReleaseNotesTest extends TestCase
 
     public function test_an_admin_sees_every_item_newest_first_and_versions_without_visible_items_drop_out(): void
     {
-        $admin = User::factory()->withRole('admin')->create();
+        $admin = User::factory()->admin()->create();
 
         $response = $this->actingAs($admin)->getJson('/api/news')->assertOk();
 

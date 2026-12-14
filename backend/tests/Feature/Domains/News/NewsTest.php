@@ -206,8 +206,8 @@ final class NewsTest extends TestCase
 
         $this->actingAs($reader)->getJson('/api/news')->assertOk()->assertJsonCount(5, 'data');
 
-        // Role, last visit, list and unread count.
-        $this->assertSame(4, $queries);
+        // Role, last visit, list, the version log, unread messages and unread versions.
+        $this->assertSame(6, $queries);
     }
 
     /** A staff member with an own role that has the right `nieuws` (no `beheer`, so no 2FA needed). */

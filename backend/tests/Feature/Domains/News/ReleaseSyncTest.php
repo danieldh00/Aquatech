@@ -38,7 +38,8 @@ final class ReleaseSyncTest extends TestCase
         $note = ReleaseNote::query()->where('version', '1.77.8')->firstOrFail();
         $this->assertSame('2026-12-14', $note->released_on->toDateString());
         $this->assertSame(100_000_000 + 77 * 10_000 + 8, $note->ordering);
-        $this->assertSame([['text' => "it's here", 'for' => ['beheer']]], $note->items);
+        // jsonb keeps keys in its own order, so compare the content only.
+        $this->assertEquals([['text' => "it's here", 'for' => ['beheer']]], $note->items);
     }
 
     public function test_an_update_of_the_file_changes_the_stored_version(): void
