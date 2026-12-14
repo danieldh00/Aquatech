@@ -23,7 +23,9 @@ const shown = computed(() => searchBeheerMenu(menu.value, query.value))
 /** Whether this entry is the open page. */
 function isCurrent(item: BeheerItem): boolean {
   try {
-    return router.resolve(item.to).name === route.name
+    const target = router.resolve(item.to)
+    // The OAuth return screens (.../terug) count as their parent entry.
+    return target.name === route.name || route.path.startsWith(`${target.path}/`)
   } catch {
     return false
   }
@@ -103,7 +105,7 @@ function isOpen(title: string): boolean {
       </button>
       <div
         class="beheer-list"
-        :class="{ open: listOpen }"
+        :class="{ open: listOpen || query.trim() !== '' }"
       >
         <div
           v-for="group in shown"
@@ -188,7 +190,7 @@ function isOpen(title: string): boolean {
 .beheer-search {
   width: 100%;
   min-height: 38px;
-  background: #fff;
+  background: var(--color-surface, #fff);
 }
 .beheer-toggle {
   display: none;
@@ -267,7 +269,7 @@ function isOpen(title: string): boolean {
     padding: 8px 12px;
     border: 1px solid var(--color-border-strong);
     border-radius: 6px;
-    background: #fff;
+    background: var(--color-surface, #fff);
     color: var(--color-text);
     font: inherit;
     font-weight: 600;
