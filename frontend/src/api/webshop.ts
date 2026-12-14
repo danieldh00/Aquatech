@@ -140,15 +140,29 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
+const orderInvoiceItemSchema = z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })
 const orderInvoiceSchema = z.object({
-  invoice: z.nullable(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })),
+  invoice: z.nullable(orderInvoiceItemSchema),
+  // Every invoice of the order, oldest first (one per shipment for an order on account); absent on the create answer.
+  invoices: z.optional(z.array(orderInvoiceItemSchema)),
 })
 export type OrderInvoice = NonNullable<z.infer<typeof orderInvoiceSchema>['invoice']>
+
+/** The amount of the invoices that are final and not yet paid (concepts are not yet owed). */
+export function openInvoiceCents(invoices: readonly OrderInvoice[]): number {
+  return invoices.filter((invoice) => invoice.status === 'definitief').reduce((sum, invoice) => sum + invoice.total_cents, 0)
+}
 
 /** The invoice of an order, or null while there is none (an order on account gets it at shipping). */
 export async function fetchOrderInvoice(id: string, client: ApiClient = api): Promise<OrderInvoice | null> {
   const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { schema: orderInvoiceSchema })
   return result.invoice
+}
+
+/** All invoices of an order, oldest first; empty while there is none. */
+export async function fetchOrderInvoices(id: string, client: ApiClient = api): Promise<OrderInvoice[]> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { schema: orderInvoiceSchema })
+  return result.invoices ?? (result.invoice === null ? [] : [result.invoice])
 }
 
 /** Makes the invoice of an order by hand (when it is paid or shipped and none exists yet). */

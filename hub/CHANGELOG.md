@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.4
+
+Nieuwe stack: `.dash` zonder max-width, `crumbsFor('/')` geeft de stap "Overzicht"; e2e-test bewaakt de breedte.
+
 ## 1.79.3
 
 Nieuwe stack: `KleurenView.vue` met kleurvlak + hex-veld per kleur en live voorbeeld; `.crumbs` in `app-shell.css` toont op smal scherm alleen de laatste stap.
