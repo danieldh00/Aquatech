@@ -236,13 +236,6 @@ onMounted(async () => {
 </script>
 
 <template>
-  <RouterLink
-    class="back"
-    :to="{ name: 'shipments' }"
-  >
-    Terug naar zendingen
-  </RouterLink>
-
   <UiPageHeader :title="title" />
 
   <div
@@ -628,11 +621,6 @@ onMounted(async () => {
 
 .stack > * {
   min-width: 0;
-}
-
-.back {
-  display: inline-block;
-  margin-bottom: 8px;
 }
 
 .facts {

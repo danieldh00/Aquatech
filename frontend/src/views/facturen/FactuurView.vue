@@ -486,12 +486,6 @@ function lineError(index: number, field: string): string | undefined {
 </script>
 
 <template>
-  <p class="iv-back">
-    <RouterLink :to="{ name: 'invoices' }">
-      ← Facturen
-    </RouterLink>
-  </p>
-
   <UiPageHeader :title="title">
     <template #actions>
       <template v-if="isDraft">

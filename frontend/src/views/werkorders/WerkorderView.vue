@@ -779,9 +779,6 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
 
 <template>
   <div class="wo-head">
-    <UiButton @click="router.push({ name: 'workorders' })">
-      ← Overzicht
-    </UiButton>
     <h1>{{ isNew ? 'Nieuwe werkorder' : `Werkorder ${workOrder?.number ?? ''}` }}</h1>
     <span
       v-if="saved"

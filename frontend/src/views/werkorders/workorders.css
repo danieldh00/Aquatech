@@ -23,10 +23,6 @@
   overflow-wrap: anywhere;
 }
 
-.wo-back {
-  margin: 0 0 16px;
-}
-
 .wo-actions {
   display: flex;
   flex-wrap: wrap;

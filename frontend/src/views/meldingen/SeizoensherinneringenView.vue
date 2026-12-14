@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchSeasonSettings, saveSeasonSettings, type SeasonItem } from '@/api/meldingen'
@@ -75,12 +74,6 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <p class="ml-back">
-    <RouterLink :to="{ name: 'meldingen' }">
-      Terug naar Meldingen
-    </RouterLink>
-  </p>
-
   <UiPageHeader title="Seizoensherinneringen" />
 
   <div class="ml-stack">

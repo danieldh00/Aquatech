@@ -279,12 +279,6 @@ async function confirmRefund(): Promise<void> {
     :subtitle="order ? orderMoment(order.created_at) : undefined"
   />
 
-  <p class="wo-back">
-    <RouterLink :to="{ name: 'orders' }">
-      Terug naar bestellingen
-    </RouterLink>
-  </p>
-
   <UiAlert
     v-if="loadError"
     tone="error"

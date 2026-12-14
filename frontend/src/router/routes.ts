@@ -39,6 +39,7 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/beheer/gebruikers', 'users'],
   ['/beheer/rollen', 'roles'],
   ['/beheer/aanvragen', 'plan-requests'],
+  ['/beheer/plannen', 'beheer-plans'],
   ['/beheer/instellingen', 'settings'],
   ['/beheer/modules', 'modules'],
   ['/beheer/kpis', 'kpis'],

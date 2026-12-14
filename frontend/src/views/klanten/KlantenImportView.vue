@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -99,16 +98,7 @@ function apply(): Promise<void> | undefined {
   <UiPageHeader
     title="Klanten importeren"
     subtitle="Lees klanten in uit een Excel-bestand (.xlsx). Eerst controleren, dan pas opslaan."
-  >
-    <template #actions>
-      <RouterLink
-        class="back"
-        :to="{ name: 'customers' }"
-      >
-        Terug naar klanten
-      </RouterLink>
-    </template>
-  </UiPageHeader>
+  />
 
   <div class="stack">
     <UiAlert
@@ -296,13 +286,6 @@ function apply(): Promise<void> | undefined {
   align-items: center;
   gap: 8px;
   min-height: 24px;
-}
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
 }
 
 .sub {

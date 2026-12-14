@@ -82,12 +82,6 @@ function printReport(): void {
 
 <template>
   <div class="kd-bar no-print">
-    <RouterLink
-      class="kd-back"
-      :to="{ name: 'klantdossiers' }"
-    >
-      ← Overzicht
-    </RouterLink>
     <span class="kd-bar__spacer" />
     <label class="kd-check"><input
       v-model="withInternal"
