@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { modulesPreload, updateModules, type ModuleSwitch, type ModulesOverview } from '@/api/settings'
@@ -78,6 +79,22 @@ function needsNote(item: ModuleSwitch): string | null {
 
 function toggle(key: string, event: Event): void {
   flags.value = { ...flags.value, [key]: (event.target as HTMLInputElement).checked }
+}
+
+/** Where a switch is configured (the "Instellen" link): old app `section`, mapped to the routes of the new app. */
+const SETUP_ROUTE: Record<string, string> = {
+  'offerte-opvolging': 'quote-follow-up',
+  betalingsherinneringen: 'invoice-settings',
+  'plan-herkennen-ai': 'settings',
+  'tekening-indienen': 'settings',
+  etiketten: 'label-templates',
+  'inkoop-inlezen': 'settings',
+  webshop: 'webshop-payment',
+  'webshop-analytics': 'webshop-seo',
+  'webshop-clarity': 'webshop-seo',
+  seizoensherinneringen: 'season-reminders',
+  'ai-koppeling': 'ai-connector',
+  'dashboard-cijfers': 'kpis',
 }
 
 const filter = ref<'alles' | 'aan' | 'uit'>('alles')
@@ -281,7 +298,16 @@ async function submit(): Promise<void> {
                 >
                 <span aria-hidden="true" />
               </label>
-              <p>{{ module.summary }}</p>
+              <p>
+                {{ module.summary }}
+                <RouterLink
+                  v-if="SETUP_ROUTE[module.key] && worksNow(module.key)"
+                  class="md-link"
+                  :to="{ name: SETUP_ROUTE[module.key] }"
+                >
+                  Instellen
+                </RouterLink>
+              </p>
               <div
                 v-if="needsNote(module)"
                 class="md-tags"
@@ -305,6 +331,13 @@ async function submit(): Promise<void> {
                     class="md-tag"
                   >{{ needsNote(part) }}</span>
                 </span>
+                <RouterLink
+                  v-if="SETUP_ROUTE[part.key] && worksNow(module.key) && flags[part.key] === true"
+                  class="md-link"
+                  :to="{ name: SETUP_ROUTE[part.key] }"
+                >
+                  Instellen
+                </RouterLink>
                 <label class="md-switch small">
                   <input
                     type="checkbox"
@@ -404,7 +437,7 @@ async function submit(): Promise<void> {
 
 .md-filter button.active {
   font-weight: 600;
-  color: var(--at-surface);
+  color: #fff;
   background: var(--at-navy);
 }
 
@@ -559,6 +592,12 @@ async function submit(): Promise<void> {
   gap: 6px;
 }
 
+.md-link {
+  font-size: 12px;
+  color: var(--at-navy);
+  white-space: nowrap;
+}
+
 .md-tag {
   display: inline-block;
   padding: 1px 6px;
@@ -577,12 +616,16 @@ async function submit(): Promise<void> {
 
 .md-part {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 40px;
   padding: 6px 0;
   font-size: 13px;
+}
+
+.md-part .md-switch {
+  grid-column: 3;
 }
 
 .md-part + .md-part {

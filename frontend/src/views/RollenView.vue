@@ -531,8 +531,9 @@ async function remove(): Promise<void> {
   }
 
   .matrix thead th {
-    min-width: 4.5rem;
+    min-width: 0;
     font-size: 0.625rem;
+    overflow-wrap: anywhere;
   }
 
   .matrix tbody th {
