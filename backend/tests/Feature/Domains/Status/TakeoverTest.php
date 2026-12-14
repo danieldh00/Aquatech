@@ -31,9 +31,9 @@ final class TakeoverTest extends TestCase
         $steps = $response->json('steps');
 
         $this->assertIsArray($steps);
-        $this->assertSame(['mail', 'instellingen', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'webshop', 'webshop-inhoud', 'facturen', 'visma', 'factuurbetalingen', 'ai-koppeling', 'offertes', 'planner', 'werkorders', 'meldingen'], array_column($steps, 'key'));
-        $this->assertSame(['waiting', 'waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
-        $response->assertJsonPath('steps.4.counts', ['levels' => 42])->assertJsonPath('steps.4.at', '2026-12-12T10:00:00+00:00');
+        $this->assertSame(['mail', 'instellingen', 'klanten', 'artikelen', 'artikelmedia', 'voorraad', 'inkoop', 'webshop', 'webshop-inhoud', 'facturen', 'visma', 'factuurbetalingen', 'ai-koppeling', 'offertes', 'planner', 'werkorders', 'meldingen'], array_column($steps, 'key'));
+        $this->assertSame(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
+        $response->assertJsonPath('steps.5.counts', ['levels' => 42])->assertJsonPath('steps.5.at', '2026-12-12T10:00:00+00:00');
     }
 
     public function test_auto_without_an_old_database_does_nothing_and_does_not_fail(): void
