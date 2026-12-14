@@ -29,7 +29,9 @@ final class ReleaseSync
         $tenantId = $this->tenancy->id();
         $existing = [];
         foreach (ReleaseNote::query()->pluck('version') as $version) {
-            $existing[(string) $version] = true;
+            if (is_string($version)) {
+                $existing[$version] = true;
+            }
         }
         $counts = ['versions' => count($entries), 'new' => 0, 'updated' => 0];
         $rows = [];
@@ -105,7 +107,9 @@ final class ReleaseSync
                 }
                 $rights = [];
                 foreach ($item['for'] as $right) {
-                    $rights[] = (string) $right;
+                    if (is_string($right)) {
+                        $rights[] = $right;
+                    }
                 }
                 $entry['for'] = $rights;
             }
