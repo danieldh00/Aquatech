@@ -22,6 +22,14 @@ return [
     'server_backups' => (string) env('BACKUP_DIR', ''),
 
     /*
+     * Updating from the app (ADR 0147, servertaak 0006): the host writes `status.json` and `run.json` in the status
+     * directory (mounted read-only); the app writes only `request.json` and `policy.json` in the request directory.
+     * Empty = not set up on this server (local, CI, test stack).
+     */
+    'update_status' => (string) env('UPDATE_STATUS_DIR', ''),
+    'update_request' => (string) env('UPDATE_REQUEST_DIR', ''),
+
+    /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------

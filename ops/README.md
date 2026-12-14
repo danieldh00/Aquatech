@@ -118,11 +118,12 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | Taak | Doel |
 |---|---|
 | `0001-stack-aanmaken.sh <stack> <sha>` | mappen, repo op de commit, geheimen en `.env`. Vraagt niets; weigert zonder de vereiste omgevingsvariabelen. Opnieuw draaien met een nieuwe SHA zet alleen de repo (compose, servertaken) op die commit. |
-| `0002-stack-bijwerken.sh <stack> [--force]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. |
+| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. |
 | `0003-proef-verversen.sh hub-proef [--installeren\|--aanvraag]` | alleen de proefomgeving (ADR 0095): verse kopie van de productiedatabase (alleen lezen), koppelingsgeheimen en sessies eruit, geheugen controleren, stack opnieuw starten zodat de overname opnieuw draait, inlogkoppelingen afdrukken. `--installeren` zet de systemd-units (knop in de oude app + bijwerk-timer) en ververst één keer. |
 
 | `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
 | `0005-back-ups-zichtbaar.sh hub-prod [--installeren]` | serverback-ups zichtbaar in de nieuwe app (ADR 0114): spiegelt de versleutelde dumps van `pg-backup.sh` naar `/opt/aquatech-hub/hub-prod/backups` (root:82, 0750/0640), die app, queue en scheduler alleen-lezen als `/backups` mounten (`compose.naast-oud.yaml`, `BACKUP_HOST_DIR`). `--installeren` zet de units (na elke geslaagde back-up + elk uur). Controle: Beheer > Systeem > Back-ups toont de dumps. |
+| `0006-updaten-vanuit-de-app.sh <hub-proef\|hub-prod> [--installeren\|--aanvraag\|--timer]` | updaten vanuit de app (ADR 0147): `update/status/` (host schrijft `status.json`, `run.json`) en `update/request/` (app schrijft `request.json`, `policy.json`). `--installeren` zet de mappen, een pad-unit (knoppen Nu controleren / Nu updaten) en de kwartiertimer die het schakelaartje en het uitrolvenster respecteert (vervangt de timer van 0003) en draait meteen één keer. `0002 --controleren` kijkt alleen en schrijft de status. Controle: Beheer > Systeem > Updates. |
 
 `<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 

@@ -24,6 +24,14 @@ services:
 
   app:
     mem_limit: 384m
+    # Beheer > Systeem > Updates (servertaak 0006): the host writes status/, the app only writes request/.
+    environment:
+      UPDATE_STATUS_DIR: /update/status
+      UPDATE_REQUEST_DIR: /update/request
+    volumes:
+      - storage:/var/www/html/storage
+      - ${UPDATE_HOST_DIR:-/opt/aquatech-hub/hub-proef/update}/status:/update/status:ro
+      - ${UPDATE_HOST_DIR:-/opt/aquatech-hub/hub-proef/update}/request:/update/request
   queue:
     mem_limit: 192m
   scheduler:

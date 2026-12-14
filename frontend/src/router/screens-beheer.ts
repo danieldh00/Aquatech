@@ -30,6 +30,7 @@ export const beheerScreens = {
   googleDrive: { load: () => import('../views/koppelingen/GoogleDriveView.vue'), data: ['/api/admin/backups/drive'], warm: () => void import('@/api/backups').then((backups) => { backups.drivePreload.warm() }) },
   googleDriveReturn: { load: () => import('../views/koppelingen/GoogleDriveTerugView.vue') },
   backups: { load: () => import('../views/BackupsView.vue'), data: ['/api/admin/backups'], warm: () => void import('@/api/backups').then((backups) => { backups.backupsPreload.warm() }) },
+  'system-update': { load: () => import('../views/UpdatesView.vue'), data: ['/api/admin/system-update'], warm: () => void import('@/api/systemUpdate').then((update) => { update.systemUpdatePreload.warm() }) },
   'ai-usage': { load: () => import('../views/AiKostenView.vue'), data: [] },
   audit: { load: () => import('../views/AuditView.vue'), data: [] },
   'plan-requests': { load: () => import('../views/AanvragenView.vue'), data: [] },
