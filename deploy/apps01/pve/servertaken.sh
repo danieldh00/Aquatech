@@ -645,7 +645,7 @@ hosttask_027_overstap_nieuwe_app() {
 hosttask_028_nieuwe_app_updaten_vanuit_de_app() {
   install_updaten_vanuit_de_app
 }
-# Zet 0006 in voor elke bestaande stack en toont daarna wat er draait (--diagnose). Een stack die mislukt houdt de andere niet tegen.
+# Installs 0006 for every existing stack, then prints the state (--diagnose). A stack that fails does not stop the others.
 install_updaten_vanuit_de_app() {
   local dir rc=0 stack found=0 root="${HUB_ROOT:-/opt/aquatech-hub}"
   dir="$(mktemp -d)"
@@ -662,8 +662,9 @@ install_updaten_vanuit_de_app() {
   [[ "$found" -eq 1 ]] || { echo "FOUT: geen nieuwe stack gevonden; draai eerst taak 025." >&2; return 1; }
   return "$rc"
 }
-# Taak 029: 028 opnieuw, voor de stack die er bij 028 nog niet (goed) was: de overstap (0004) zette alleen een timer die 0002 rechtstreeks
-# aanroept, zonder de pad-unit voor de knoppen. 0006 overschrijft die timer en zet de pad-unit; de diagnose staat in de uitvoer.
+# Task 029: task 028 again, for the stack that did not exist (or did not work) at 028. The cutover (0004) only installs a
+# timer that calls 0002 directly, without the path unit for the buttons. 0006 overwrites that timer and adds the path
+# unit; the diagnosis is in the output.
 hosttask_029_nieuwe_app_updaten_herstellen() {
   install_updaten_vanuit_de_app
 }
