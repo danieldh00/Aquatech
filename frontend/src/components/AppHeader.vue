@@ -85,6 +85,7 @@ onBeforeUnmount(() => {
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
 const groups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
 const topGroups = computed(() => groups.value.filter((group) => group.place === 'top'))
+const singleGroups = computed(() => groups.value.filter((group) => group.place === 'single'))
 const footerGroups = computed(() => groups.value.filter((group) => group.place === 'footer'))
 const sections = computed(() => groups.value.filter((group) => group.place === undefined))
 
@@ -489,6 +490,24 @@ async function onSignOut(): Promise<void> {
           </template>
         </div>
       </div>
+    </div>
+
+    <div
+      v-for="group in singleGroups"
+      :key="group.place"
+      class="at-nav-list at-nav-single"
+    >
+      <NavLink
+        v-for="item in group.items"
+        :key="item.label"
+        :item="item"
+        class="at-nav-item"
+        :title="item.label"
+        :aria-current="isCurrent(item) ? 'page' : undefined"
+      >
+        <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
+        <span class="at-nav-label">{{ item.label }}</span>
+      </NavLink>
     </div>
 
     <div class="at-nav-list at-nav-foot">

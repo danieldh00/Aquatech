@@ -240,3 +240,4 @@ a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height
   .brand:has(.brand-name) .brand-logo, .brand:has(.brand-name) .brand-sep { display: none; }
   .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+.at-nav-single .at-nav-item { font-weight: 700; color: rgba(255, 255, 255, 0.9); }

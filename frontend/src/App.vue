@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { computed, defineAsyncComponent } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 
 import { LazyAppHeader } from './components/LazyAppHeader'
+
+const route = useRoute()
+/** Beheer screens sit next to the menu column of Beheer; the column loads only when one is opened. */
+const BeheerLayout = defineAsyncComponent(() => import('./components/BeheerLayout.vue'))
+const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.public !== true)
 </script>
 
 <template>
   <LazyAppHeader />
   <main class="app-main">
     <div class="app-content">
-      <RouterView />
+      <BeheerLayout v-if="inBeheer">
+        <RouterView />
+      </BeheerLayout>
+      <RouterView v-else />
     </div>
   </main>
 </template>
