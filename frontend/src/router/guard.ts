@@ -40,7 +40,11 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   if (to.meta.right !== undefined && !can(to.meta.right)) {
     return { name: 'home' }
   }
-  const screenModule = moduleOfRoute(typeof to.name === 'string' ? to.name : null, to.path)
+  const name = typeof to.name === 'string' ? to.name : null
+  let screenModule = moduleOfRoute(name, to.path)
+  if (screenModule === null && name !== null) {
+    screenModule = (await import('@/beheer-modules')).moduleOfBeheerScreen(name)
+  }
   if (screenModule !== null && !moduleOn(screenModule)) {
     return { name: 'home' }
   }

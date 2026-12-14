@@ -62,6 +62,14 @@ describe('authGuard', () => {
     expect(await authGuard(route('suppliers', '/leveranciers'))).toBe(true)
   })
 
+  it('sends a user home from Beheer screens of switched-off modules (DPD, Plannen, webshop settings)', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, modules: { orderpick: false, plannen: false, webshop: false } }] }))
+    expect(await authGuard(route('dpd', '/beheer/koppelingen/dpd', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('beheer-plans', '/beheer/plannen', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('webshop-seo', '/beheer/webshop/zoekmachines', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toBe(true)
+  })
+
   it('lets a user with the needed right through', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toBe(true)

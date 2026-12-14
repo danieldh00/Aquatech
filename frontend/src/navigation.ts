@@ -148,20 +148,10 @@ export function visibleNavigation(
     .filter((group) => group.items.length > 0)
 }
 
-/** Beheer screens (route name) that belong to a module and disappear with it; the Beheer menu reads this too. */
-export const beheerScreenModules: Readonly<Record<string, string>> = {
-  sprinklers: 'beregening',
-  'quote-follow-up': 'offerte-opvolging',
-  'label-templates': 'etiketten',
-  kpis: 'dashboard-cijfers',
-  'season-reminders': 'seizoensherinneringen',
-  'visma-settings': 'visma',
-  'ai-connector': 'ai-koppeling',
-}
-
 /**
  * The module (Beheer > Modules) a screen belongs to, read from the sidebar: the item with that route name, or the item
- * whose `under` paths hold the path (a detail screen such as /bestellingen/:id). Null when no module item covers it.
+ * whose `under` paths hold the path (a detail screen such as /bestellingen/:id). Null when no module item covers it;
+ * Beheer settings screens are then looked up in `beheer-modules.ts` (a chunk of its own, not in the main bundle).
  */
 export function moduleOfRoute(name: string | null, path: string, groups: readonly NavGroup[] = navigation): string | null {
   for (const group of groups) {
@@ -173,8 +163,6 @@ export function moduleOfRoute(name: string | null, path: string, groups: readonl
       }
     }
   }
-  const beheerModule = name === null ? undefined : (beheerScreenModules[name] ?? (name.startsWith('webshop-') ? 'webshop' : undefined))
-  if (beheerModule !== undefined) return beheerModule
   return null
 }
 

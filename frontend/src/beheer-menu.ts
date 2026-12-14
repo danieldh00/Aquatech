@@ -1,6 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
 
-import { beheerScreenModules } from './navigation'
+import { moduleOfBeheerScreen } from './beheer-modules'
 
 /** One entry of the in-page Beheer menu. */
 export interface BeheerItem {
@@ -96,11 +96,11 @@ export const beheerMenu: readonly BeheerGroup[] = [
   },
 ]
 
-/** Whether the module of this screen (see `beheerScreenModules`) is on; screens without a module always are. */
+/** Whether the module of this screen (see `beheer-modules.ts`) is on; screens without a module always are. */
 function moduleAllows(item: BeheerItem, isOn: (module: string) => boolean): boolean {
   const name = typeof item.to === 'object' && 'name' in item.to ? String(item.to.name) : ''
-  const module = beheerScreenModules[name] ?? (name.startsWith('webshop-') ? 'webshop' : undefined)
-  return module === undefined || isOn(module)
+  const module = moduleOfBeheerScreen(name)
+  return module === null || isOn(module)
 }
 
 /** The menu as this user may see it: items without the right or of a module that is off, and then empty groups, are left out. */
