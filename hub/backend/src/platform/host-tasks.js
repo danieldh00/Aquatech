@@ -197,6 +197,12 @@ const HOST_TASKS = [
     description: 'Zet de knoppen Nu controleren en Nu updaten, het schakelaartje Automatisch bijwerken en het uitrolvenster in de nieuwe app aan (Beheer > Systeem > Updates). Maakt de mappen update/status en update/request, zet een pad-unit en een kwartiertimer die het schakelaartje en het venster respecteren, en werkt meteen bij naar de nieuwste versie (de app herstart kort). De proefomgeving en, als die er al staat, de nieuwe productiestack worden ingericht. De live app en haar database blijven ongemoeid.',
     addedAt: '2026-12-14',
   },
+  {
+    id: '029-nieuwe-app-updaten-herstellen',
+    title: 'Nieuwe app: updaten vanuit de app herstellen',
+    description: 'De knop Nu controleren in de nieuwe app doet niets: de aanvraag blijft staan. Deze taak zet de pad-unit en de kwartiertimer van updaten vanuit de app opnieuw voor de proefomgeving en de nieuwe productiestack (de overstap zette alleen een timer zonder pad-unit), werkt de nieuwe app meteen bij en toont wat er draait (units, log, rechten, mounts). De live app en haar database blijven ongemoeid.',
+    addedAt: '2026-12-14',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

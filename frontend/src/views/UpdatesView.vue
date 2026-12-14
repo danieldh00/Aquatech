@@ -248,9 +248,9 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
         <UiCard title="Versie">
           <dl class="facts">
             <dt>Draait nu</dt>
-            <dd>{{ view.running ?? '–' }}</dd>
+            <dd>{{ view.running_label ?? view.running ?? '–' }}</dd>
             <dt>Beschikbaar</dt>
-            <dd>{{ view.available ? `${view.available}${newer ? ' (nieuw)' : ''}` : '–' }}</dd>
+            <dd>{{ view.available ? `${view.available_label ?? view.available}${newer ? ' (nieuw)' : ''}` : '–' }}</dd>
             <dt>Laatst gecontroleerd</dt>
             <dd>{{ when(status?.checked_at) }}</dd>
             <template v-if="view.disk_free_pct != null">

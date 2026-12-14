@@ -71,6 +71,11 @@ describe('UpdatesView', () => {
     expect(wrapper.text()).toContain('Controle mislukt: handtekening niet bevestigd')
   })
 
+  it('shows the version number with the build', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ running_label: '1.77.9 (build aaaaaaa)', available_label: 'bbbbbbb' })] })
+    expect(wrapper.text()).toContain('1.77.9 (build aaaaaaa)')
+  })
+
   it('warns when the disk is nearly full', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ disk_free_pct: 15 })] })
     expect(wrapper.text()).toContain('15%')

@@ -35,3 +35,9 @@ on the proef or force a check. The proef also did not appear to follow `master`.
 - `require_disk` (lib.sh) now runs `make_room` below 20% free: `docker image prune -f` (dangling only) and `docker builder prune -f`, with the free percentage logged before and after. Tagged images (including the `prev-<stack>` rollback tags), containers, volumes and networks are never touched.
 - 0002 runs the same two prunes after every successful update, so old builds do not pile up.
 - `status.json` carries `diskFreePct`; Beheer > Systeem > Updates shows it and warns below 20%.
+
+## Addendum: request stays open (2026-12-14)
+
+- Live symptom: "Nu controleren" stays at "De server begint zo." The cutover task (0004) only installs a timer that runs 0002 directly; the request watcher (`hub-prod-aanvraag.path`) comes from 0006 `--installeren` (task 028). Task 029 runs 028's set-up again for every existing stack and no longer stops at the first failing stack.
+- 0006 `--diagnose` (read-only) prints unit state, the last log lines, the rights of `update/request` and the update mounts of the app container, so the next time the cause is in the command output.
+- `disk_free_pct` no longer fails the task when the Docker data path is missing (pipefail).

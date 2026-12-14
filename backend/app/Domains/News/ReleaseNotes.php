@@ -55,6 +55,18 @@ final class ReleaseNotes
         return $commit === '' ? $latest : "{$latest} (build {$commit})";
     }
 
+    /**
+     * Label of a build for the Updates screen: the version number users know with the build behind it
+     * ("1.77.9 (build 35dd972)"); only the build while the log is empty. Meant for the build that runs: its image
+     * carries the log up to that build.
+     */
+    public function buildLabel(string $build): string
+    {
+        $latest = $this->latestVersion();
+
+        return $latest === null ? $build : "{$latest} (build {$build})";
+    }
+
     /** The newest version of the log (also one without a visible item), or null while the log is empty. */
     public function latestVersion(): ?string
     {

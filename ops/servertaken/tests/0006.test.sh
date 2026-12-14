@@ -46,6 +46,11 @@ grep -q 'enable --now hub-prod-aanvraag.path hub-prod-bijwerken.timer' "$FAKE_ST
 grep -q -- '--force' "$FAKE_STATE/calls" || fail "installeren recreates the app once"
 pass "installeren"
 
+# Diagnose: read-only, never fails, names the units.
+run --diagnose || fail "diagnose must not fail"
+grep -q 'hub-prod-aanvraag.path: actief=' "$WORK/out" || fail "diagnose names the path unit"
+pass "diagnose"
+
 # Check request: only looks, never installs, removes the request.
 : >"$FAKE_STATE/calls"; echo aaaaaaa >"$FAKE_STATE/current"
 new_request "{\"id\":\"$RID\",\"check\":true,\"by\":\"x\"}"
