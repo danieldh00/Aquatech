@@ -3,6 +3,7 @@
 use App\Domains\Webshop\Http\Accounts\BusinessRequestController;
 use App\Domains\Webshop\Http\Accounts\CreateGuestAccountController;
 use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
+use App\Domains\Webshop\Http\Accounts\ListMyBackordersController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\Http\Accounts\LogoutController;
@@ -28,6 +29,7 @@ use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
+use App\Domains\Webshop\Http\Orders\ListCustomerBackordersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
@@ -90,6 +92,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
     Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
     Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
+    Route::get('/customers/{customer}/backorders', ListCustomerBackordersController::class)->whereUuid('customer')->name('shop.customer-backorders');
 });
 
 // The customer's own packing slip of a dropshipping order (ADR 0093): an upload is heavier and gets a lower limit.
@@ -118,6 +121,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/', ShowAccountController::class)->name('shop.account.show');
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
+    Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 
