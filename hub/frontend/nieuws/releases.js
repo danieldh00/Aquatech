@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.9',
+      date: '2026-12-14',
+      title: 'Kruimelpad in de kopbalk',
+      items: [
+        { text: 'De balk bovenaan toont nu altijd waar je bent, bijvoorbeeld Artikelen › Artikelen › UD.KBI.20.12 of Beheer › Koppelingen › DPD verzendlabels. Elke stap is aanklikbaar. Op een telefoon blijven de laatste twee stappen over.' },
+        { text: 'Op het artikelscherm staat het blok Verpakkingen nu over de volle breedte, zodat de tabel niet meer zijwaarts scrolt.' },
+      ],
+    },
+    {
       version: '1.78.8',
       date: '2026-12-14',
       title: 'Automatisch factureren per klant',

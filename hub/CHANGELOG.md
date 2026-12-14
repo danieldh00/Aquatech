@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.9
+
+Nieuwe stack: kruimelpad in `AppHeader` (`src/breadcrumbs.ts`, afgeleid van de zijbalk en het Beheer-menu; detailschermen noemen het record via `useRecordLabel`) en `ArticlePackagings` onder het tweekolomsraster van `ArtikelView`.
+
 ## 1.78.8
 
 Melding: TAK-0045. Migration 0113 adds `customers.auto_invoice` (default true). `WebOrderInvoicer` only finalizes (and so mails) when the setting and the customer flag are both on; otherwise a concept stays. Exposed on the customer card and its update request (optional field).
