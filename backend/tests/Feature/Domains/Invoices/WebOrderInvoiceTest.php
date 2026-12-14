@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\WebOrderInvoicer;
+use App\Domains\Klanten\Customer;
 use App\Domains\Orderpick\OrderShipped;
 use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentCreated;
@@ -170,8 +171,8 @@ final class WebOrderInvoiceTest extends TestCase
 
     public function test_a_customer_without_automatic_invoicing_gets_a_concept(): void
     {
-        $customer = new \App\Domains\Klanten\Customer;
-        $customer->forceFill(['name' => 'Jan Tuin', 'email' => 'jan@example.com', 'customer_group' => \App\Domains\Klanten\Customer::PRIVATE, 'auto_invoice' => false])->save();
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jan Tuin', 'email' => 'jan@example.com', 'customer_group' => Customer::PRIVATE, 'auto_invoice' => false])->save();
         $order = $this->order();
         $order->forceFill(['customer_id' => $customer->id])->save();
 
