@@ -151,7 +151,15 @@ export function visibleNavigation(
 /** Beheer screens (route name) that belong to a module and disappear with it; the Beheer menu reads this too. */
 export const beheerScreenModules: Readonly<Record<string, string>> = {
   sprinklers: 'beregening',
-  'quote-follow-up': 'offertes',
+  'quote-follow-up': 'offerte-opvolging',
+  'beheer-plans': 'plannen',
+  dpd: 'orderpick',
+  'webshop-content': 'webshop',
+  'webshop-delivery-rules': 'webshop',
+  'webshop-category-discounts': 'webshop',
+  'webshop-shipping': 'webshop',
+  'webshop-payment': 'webshop',
+  'webshop-seo': 'webshop',
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',
   'season-reminders': 'seizoensherinneringen',

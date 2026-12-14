@@ -47,6 +47,18 @@ describe('visibleNavigation', () => {
     expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])
   })
 
+  it('hides every module-bound Beheer screen and its search hits when the module is off', () => {
+    const labels = (isOn: (module: string) => boolean, query = '') =>
+      searchBeheerMenu(visibleBeheerMenu(() => true, isOn), query).flatMap((group) => group.items.map((item) => item.label))
+    const webshopScreens = ['Webshop-inhoud', 'Levermethodes', 'Zakelijke kortingen', 'Verzenden', 'Betalen', 'Zoekmachines']
+    expect(labels(() => true)).toEqual(expect.arrayContaining(webshopScreens))
+    const off = labels((module) => module !== 'webshop')
+    for (const label of webshopScreens) expect(off).not.toContain(label)
+    expect(labels((module) => module !== 'webshop', 'mollie')).toEqual([])
+    expect(labels((module) => module !== 'orderpick')).not.toContain('DPD verzendlabels')
+    expect(labels((module) => module !== 'offerte-opvolging')).not.toContain('Offerte-opvolging')
+  })
+
   it('hides the season reminders settings when that module is off', () => {
     const labels = (isOn: (module: string) => boolean) =>
       visibleBeheerMenu(() => true, isOn).flatMap((group) => group.items.map((item) => item.label))
