@@ -186,6 +186,12 @@ const HOST_TASKS = [
     addedAt: '2026-12-13',
   },
   {
+    id: '027-overstap-nieuwe-app',
+    title: 'Overstappen naar de nieuwe app',
+    description: 'Zet de nieuwe app (Laravel en Vue) in productie naast de huidige, op de bestaande database in een eigen schema. Eerst een versleutelde back-up; dan stopt de proefomgeving (geheugen), komen rollen en leesrecht op de oude gegevens erbij, draaien migraties en de overname van alle gegevens, instellingen en accounts (zelfde wachtwoord en 2FA), en leest de webshop voortaan uit de nieuwe app. Nieuwe versies van de nieuwe app worden daarna elk kwartier vanzelf uitgerold, en Beheer > Systeem > Back-ups toont de back-ups. De huidige app blijft draaien als terugval. Vooraf in de huidige app: Visma automatisch doorsturen en seizoensherinneringen uit. Daarna: in Cloudflare de hostnaam aquatech.den-hollander.com naar http://hub-web:8080.',
+    addedAt: '2026-12-14',
+  },
+  {
     id: '028-nieuwe-app-updaten-vanuit-de-app',
     title: 'Nieuwe app: updaten vanuit de app inrichten',
     description: 'Zet de knoppen Nu controleren en Nu updaten, het schakelaartje Automatisch bijwerken en het uitrolvenster in de nieuwe app aan (Beheer > Systeem > Updates). Maakt de mappen update/status en update/request, zet een pad-unit en een kwartiertimer die het schakelaartje en het venster respecteren, en werkt meteen bij naar de nieuwste versie (de app herstart kort). De proefomgeving en, als die er al staat, de nieuwe productiestack worden ingericht. De live app en haar database blijven ongemoeid.',

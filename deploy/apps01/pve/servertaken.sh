@@ -405,6 +405,7 @@ HOST_TASK_IDS=(
   024-wal-archivering-inrichten
   025-proefomgeving-nieuwe-stack
   026-proefomgeving-oude-app-bijwerken
+  027-overstap-nieuwe-app
   028-nieuwe-app-updaten-vanuit-de-app
 )
 HOST_TASKS_LEDGER="host-tasks.json"
@@ -607,6 +608,35 @@ hosttask_026_proefomgeving_oude_app_bijwerken() {
   [[ "$rc" -eq 0 ]] || return "$rc"
   # Wait for a running timer update instead of skipping it, so "done" means the test stack really was updated.
   HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
+}
+# Taak 027: overstap van productie naar de nieuwe app (docs/omzetting/cutover.md, ADR 0095). Maakt de stack hub-prod
+# naast de oude app op de BESTAANDE PostgreSQL (DB_MODE=bestaand, schema hub) en draait daarna 0004-overstap.sh:
+# versleutelde back-up, proef stoppen, rollen, leesrecht op het oude schema, migraties en overname, shopsleutel,
+# bijwerk-timer; daarna 0005 (back-ups zichtbaar in de nieuwe app). De oude app blijft draaien als terugval (0004-overstap.sh hub-prod --terugval). Daarna in Cloudflare de hostnaam
+# van productie naar http://hub-web:8080 (geen servercommando).
+hosttask_027_overstap_nieuwe_app() {
+  local dir rc=0 db_network tunnel_network host="${PROD_HOST:-aquatech.den-hollander.com}"
+  local stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  tunnel_network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' aquatech-cloudflared 2>/dev/null | awk '{print $1}')"
+  [[ -n "$tunnel_network" ]] || { echo "FOUT: netwerk van de tunnel niet gevonden (container aquatech-cloudflared)." >&2; return 1; }
+  # The database network: a network of aquatech-postgres that the old app shares (that is where it reaches the database).
+  db_network="$(comm -12 \
+    <(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' aquatech-postgres 2>/dev/null | tr ' ' '\n' | sed '/^$/d' | sort) \
+    <(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' aquatech 2>/dev/null | tr ' ' '\n' | sed '/^$/d' | sort) | head -n1)"
+  [[ -n "$db_network" ]] || { echo "FOUT: netwerk van de database niet gevonden (aquatech-postgres en aquatech delen er geen)." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  # The container name, not the service name `postgres`: in a shared network a service name is an alias that
+  # another stack can also carry.
+  APP_URL="https://$host" APP_DOMAIN="$host" DB_MODE=bestaand DB_HOST=aquatech-postgres DB_NETWORK="$db_network" \
+    OLD_APP_NETWORK="$tunnel_network" OLD_APP_UPSTREAM=aquatech:3300 IMAGE_CHANNEL=master \
+    bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0004-overstap.sh" hub-prod || return 1
+  # Beheer > Systeem > Back-ups of the new app shows the server dumps (read-only mirror, ADR 0114).
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0005-back-ups-zichtbaar.sh" hub-prod --installeren
 }
 # Taak 028: updaten vanuit de nieuwe app (Beheer > Systeem > Updates): zet de servertaken van elke bestaande stack op de vaste
 # commit (0001 zet alleen de repo-checkout; .env en geheimen blijven) en richt 0006 in (mappen, pad-unit, timer die het

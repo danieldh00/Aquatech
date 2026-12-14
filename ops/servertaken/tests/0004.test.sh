@@ -6,10 +6,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_SRC="$(cd "$HERE/../../.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" OLD_APP_DIR="$WORK/old" MEMINFO="$WORK/meminfo"
+export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" OLD_APP_DIR="$WORK/old" MEMINFO="$WORK/meminfo" SYSTEMD_DIR="$WORK/units"
 STACK_DIR="$HUB_ROOT/hub-prod"
 mkdir -p "$STACK_DIR/repo/ops/servertaken" "$STACK_DIR/repo/ops/docker/db" "$STACK_DIR/repo/deploy/apps01/localdb" \
-  "$STACK_DIR/secrets" "$WORK/bin" "$FAKE_STATE" "$OLD_APP_DIR/secrets"
+  "$STACK_DIR/secrets" "$WORK/bin" "$FAKE_STATE" "$OLD_APP_DIR/secrets" "$WORK/units"
 cp "$REPO_SRC"/ops/servertaken/*.sh "$STACK_DIR/repo/ops/servertaken/"
 cp "$REPO_SRC/ops/docker/db/10-roles.sh" "$STACK_DIR/repo/ops/docker/db/"
 cp "$REPO_SRC/deploy/apps01/compose.shop-api.yml" "$STACK_DIR/repo/deploy/apps01/"
@@ -54,7 +54,8 @@ case "$1" in
 esac
 SH
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
-chmod +x "$WORK/bin/docker" "$WORK/bin/id"
+printf '#!/usr/bin/env bash\necho "$*" >>"%s/systemctl"\n' "$FAKE_STATE" >"$WORK/bin/systemctl"
+chmod +x "$WORK/bin/docker" "$WORK/bin/id" "$WORK/bin/systemctl"
 export PATH="$WORK/bin:$PATH" DOCKER_DATA_ROOT="$WORK"
 
 run() { bash "$TASK" "$@" >"$WORK/out" 2>&1; }
@@ -95,7 +96,10 @@ grep -q 'IMAGE_TAG=latest' "$OLD_APP_DIR/.env" || fail "rest of old .env kept"
 [ -f "$OLD_APP_DIR/compose.shop-api.yml" ] || fail "override installed"
 grep -q 'up -d aquatech' "$FAKE_STATE/docker" || fail "old app restarted"
 grep -q 'hub-web:8080' "$WORK/out" || fail "tunnel step named"
-pass "overstap: backup, roles, read-only takeover rights, images, shop key, old shop on the new API"
+grep -q '0002-stack-bijwerken.sh hub-prod' "$WORK/units/hub-prod-bijwerken.service" || fail "update service runs 0002 for hub-prod"
+grep -q 'OnCalendar=\*:11/15' "$WORK/units/hub-prod-bijwerken.timer" || fail "update timer every quarter"
+grep -q 'enable --now hub-prod-bijwerken.timer' "$FAKE_STATE/systemctl" || fail "update timer enabled"
+pass "overstap: backup, roles, read-only takeover rights, images, shop key, old shop on the new API, update timer"
 
 key="$(cat "$OLD_APP_DIR/secrets/shop-api-key")"; reset
 run hub-prod || fail "second run"
@@ -109,6 +113,7 @@ grep -q 'COMPOSE_FILE=compose.yml:compose.localdb.yml:compose.runtime-role.yml$'
 grep -q 'up -d aquatech' "$FAKE_STATE/docker" || fail "old app restarted"
 grep -q 'compose.* stop' "$FAKE_STATE/docker" || fail "new stack stopped"
 grep -q 'aquatech:3300' "$WORK/out" || fail "tunnel back named"
-pass "terugval puts the old shop back and stops the new stack"
+grep -q 'disable --now hub-prod-bijwerken.timer hub-prod-aanvraag.path' "$FAKE_STATE/systemctl" || fail "update timer and request watcher off on terugval"
+pass "terugval puts the old shop back, switches the update timer off and stops the new stack"
 
 echo "all 0004 tests passed"
