@@ -36,7 +36,7 @@ final class DisableTwoFactorController
         return new JsonResponse(['disabled' => true]);
     }
 
-    /** A TOTP code of the authenticator app, or one of the unused recovery codes. */
+    /** A TOTP code of the authenticator app (Fortify's provider refuses a replay of a used code), or one of the unused recovery codes. */
     private function codeIsValid(User $user, string $code): bool
     {
         try {
@@ -46,7 +46,16 @@ final class DisableTwoFactorController
             }
             $codes = $user->two_factor_recovery_codes === null ? [] : json_decode(decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
 
-            return is_array($codes) && in_array($code, $codes, true);
+            if (! is_array($codes)) {
+                return false;
+            }
+            $match = false;
+            foreach ($codes as $recoveryCode) {
+                // No early exit and a constant-time comparison per code.
+                $match = (is_string($recoveryCode) && hash_equals($recoveryCode, $code)) || $match;
+            }
+
+            return $match;
         } catch (Throwable) {
             return false;
         }
