@@ -173,7 +173,7 @@ final class DashboardKpisTest extends TestCase
         $modules->update(['webshop' => true]);
 
         $tiles = $this->tiles();
-        $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes'], array_keys($tiles));
+        $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes', 'winst', 'marge'], array_keys($tiles));
         // The credit counts in the open amount (as in the old application); the draft and the paid invoices do not.
         $this->assertSame(['value' => 30250, 'unit' => 'cents'], ['value' => $tiles['openstaand']['value'], 'unit' => $tiles['openstaand']['unit']]);
         $this->assertSame('3 open facturen (incl. btw)', $tiles['openstaand']['detail']);
@@ -258,8 +258,8 @@ final class DashboardKpisTest extends TestCase
         $this->seedData();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/dashboard-kpis', ['items' => [['key' => 'offertes', 'enabled' => true], ['key' => 'openstaand', 'enabled' => true], ['key' => 'werkorders_open', 'enabled' => true]], 'period' => 'week'])->assertOk();
-        // What is not in the choice comes last with its default (vervallen and omzet are on by default).
-        $this->assertSame(['offertes', 'openstaand', 'werkorders_open', 'vervallen', 'omzet'], array_keys($this->tiles()));
+        // What is not in the choice comes last with its default (vervallen, omzet, winst and marge are on by default).
+        $this->assertSame(['offertes', 'openstaand', 'werkorders_open', 'vervallen', 'omzet', 'winst', 'marge'], array_keys($this->tiles()));
 
         app(Modules::class)->update(['facturen' => false]);
         $this->assertSame(['offertes', 'werkorders_open'], array_keys($this->tiles()));
