@@ -23,6 +23,7 @@ Product-specific knowledge. The general working method is in `docs/WERKWIJZE.md`
 - House style AquaTech Service, Nunspeet: navy #1B3768, teal #37BAC8, green #1A9F5B.
 
 ## Project-specific working agreements
+- **`hub/` is frozen (Daniël 2026-12-14)**: no features or fixes in the old app, also not for meldingen or hourly-run tasks; build in `backend/` + `frontend/`. Only exception: the server-task list (`hub/backend/src/platform/host-tasks.js` + test). Guard: `docs/omzetting/bevroren.json` entry "oude app (alles)".
 - Migrations: only `PG_MIGRATIONS` (pgschema.js), positional.
 - Every PR with a change in `hub/` gets a fragment `changes/<name>.md`; never touch `version`, `CHANGELOG.md` or `releases.js`.
 - Reviews: the required checks are *Claude code review* and *Claude security review*; CodeRabbit is disabled.
