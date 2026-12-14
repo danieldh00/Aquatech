@@ -35,7 +35,7 @@ const columns = [
   { key: 'pick', label: 'Bijwerken', width: 'small' },
   { key: 'article', label: 'Artikel', width: 'large' },
   { key: 'quantity', label: 'Aantal geboekt / factuur', align: 'right' },
-  { key: 'booked', label: 'Prijs geboekt', align: 'right' },
+  { key: 'booked', label: 'Prijs geboekt', sortKey: 'booked_cost_cents', align: 'right' },
   { key: 'price', label: 'Prijs factuur (€ per eenheid)', align: 'right', width: 'medium' },
 ] as const
 

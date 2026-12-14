@@ -41,8 +41,8 @@ const statusOptions = [
 const columns = [
   { key: 'number', label: 'Nummer' },
   { key: 'status', label: 'Status' },
-  { key: 'transport', label: 'Vervoer' },
-  { key: 'container', label: 'Container / BL' },
+  { key: 'transport', label: 'Vervoer', sortKey: 'transport_type' },
+  { key: 'container', label: 'Container / BL', sortKey: 'container_number' },
   { key: 'arrival', label: 'Aankomst' },
   { key: 'delivery', label: 'Levering magazijn' },
   { key: 'pickup', label: 'Uiterste ophaaldatum' },

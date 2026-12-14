@@ -47,10 +47,14 @@ function compareKeys(left: Exclude<SortKey, undefined>, right: Exclude<SortKey, 
   return collator.compare(left, right)
 }
 
-/** Returns a sorted copy of the rows on one column; empty cells stay at the bottom in both directions. */
-export function sortRows<Row>(rows: readonly Row[], sort: SortState): Row[] {
+/**
+ * Returns a sorted copy of the rows on one column; empty cells stay at the bottom in both directions.
+ * `valueOf` reads the value to sort on; default is `row[sort.key]`.
+ */
+export function sortRows<Row>(rows: readonly Row[], sort: SortState, valueOf?: (row: Row) => unknown): Row[] {
   const factor = sort.direction === 'asc' ? 1 : -1
-  const keyed = rows.map((row) => ({ row, key: sortKeyOf((row as Record<string, unknown>)[sort.key]) }))
+  const read = valueOf ?? ((row: Row) => (row as Record<string, unknown>)[sort.key])
+  const keyed = rows.map((row) => ({ row, key: sortKeyOf(read(row)) }))
   keyed.sort((left, right) => {
     if (left.key === undefined || right.key === undefined) return left.key === right.key ? 0 : left.key === undefined ? 1 : -1
     return factor * compareKeys(left.key, right.key)

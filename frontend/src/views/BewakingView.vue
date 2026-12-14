@@ -80,11 +80,11 @@ const checkColumns = [
   { key: 'mute', label: 'Dempen', width: 'small' as const },
 ]
 const historyColumns = [
-  { key: 'last', label: 'Laatst gezien', width: 'medium' as const },
+  { key: 'last', label: 'Laatst gezien', sortKey: 'last_at', width: 'medium' as const },
   { key: 'severity', label: 'Ernst', width: 'small' as const },
   { key: 'state', label: 'Stand', width: 'small' as const },
   { key: 'message', label: 'Melding' },
-  { key: 'first', label: 'Begonnen', width: 'medium' as const },
+  { key: 'first', label: 'Begonnen', sortKey: 'first_at', width: 'medium' as const },
   { key: 'resolved', label: 'Opgelost', width: 'medium' as const },
   { key: 'count', label: 'Aantal', align: 'right' as const, width: 'small' as const },
 ]

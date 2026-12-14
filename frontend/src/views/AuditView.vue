@@ -33,7 +33,7 @@ const columns = [
   { key: 'at', label: 'Tijdstip', width: 'medium' as const },
   { key: 'event', label: 'Gebeurtenis' },
   { key: 'user', label: 'Gebruiker', width: 'medium' as const },
-  { key: 'ip', label: 'IP-adres', width: 'medium' as const },
+  { key: 'ip', label: 'IP-adres', sortKey: 'ip_address', width: 'medium' as const },
   { key: 'detail', label: 'Details' },
 ]
 

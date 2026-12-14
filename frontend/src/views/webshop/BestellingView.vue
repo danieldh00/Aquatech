@@ -72,7 +72,7 @@ const refundColumns = [
   { key: 'created', label: 'Datum' },
   { key: 'status', label: 'Status' },
   { key: 'note', label: 'Toelichting' },
-  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 /** The refunds load next to the order; without them the order still shows, only the refund block stays away. */

@@ -46,7 +46,7 @@ const dayOptions = WEEKDAYS.map((label, index) => ({ value: String(index), label
 
 const backupColumns = [
   { key: 'name', label: 'Bestand' },
-  { key: 'made', label: 'Gemaakt' },
+  { key: 'made', label: 'Gemaakt', sortKey: 'made_at' },
   { key: 'size', label: 'Grootte', align: 'right' as const, width: 'small' as const },
   { key: 'hmac', label: 'Controlebestand', width: 'small' as const },
 ]
