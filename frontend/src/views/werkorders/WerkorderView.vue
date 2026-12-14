@@ -56,7 +56,7 @@ import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import type { SortState } from '@/components/ui/sort'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import {
   cachedWorkOrder,
   dropBooking,
@@ -96,6 +96,7 @@ const canWipe = can('beheer')
 const canCost = can('nacalculatie') && moduleOn('nacalculatie')
 
 const workOrder = ref<WorkOrder | null>(null)
+useRecordLabel(() => workOrder.value?.number)
 const staff = ref<StaffMember[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)

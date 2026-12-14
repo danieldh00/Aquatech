@@ -43,7 +43,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, formatFactor, inputToCents, inputToFactor } from '@/utils/money'
 
@@ -65,6 +65,7 @@ const route = useRoute()
 const router = useRouter()
 
 const article = ref<Article | null>(null)
+useRecordLabel(() => article.value?.code)
 const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 /** Stock line of this article (figures, layers, reservations, movements); null for a group or without the right voorraad. */
@@ -579,11 +580,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             v-if="!isGroup && article.stock_managed && can('voorraad')"
             :article-id="article.id"
           />
-          <ArticlePackagings
-            v-if="!isGroup"
-            :article="article"
-            @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
-          />
         </div>
         <div class="detail-col">
           <form
@@ -728,6 +724,11 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           />
         </div>
       </div>
+      <ArticlePackagings
+        v-if="!isGroup"
+        :article="article"
+        @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
+      />
       <form
         novalidate
         @submit.prevent="saveForm"

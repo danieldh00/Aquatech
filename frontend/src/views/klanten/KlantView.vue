@@ -29,7 +29,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 import { can } from '@/session'
 
@@ -58,6 +58,7 @@ const acting = useSubmit()
 const confirming = ref<'archive' | 'disable' | null>(null)
 
 const customer = computed(() => card.value?.customer ?? null)
+useRecordLabel(() => customer.value?.name)
 const mayManage = computed(() => card.value?.may_manage === true)
 const business = computed(() => form.value.customer_group === 'zakelijk')
 const saveGeneralError = computed(() => {

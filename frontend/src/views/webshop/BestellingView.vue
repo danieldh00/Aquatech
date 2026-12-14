@@ -30,7 +30,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 
@@ -55,6 +55,7 @@ const shipping = useSubmit()
 const trackingSaving = useSubmit()
 
 const order = computed(() => detail.value?.order ?? null)
+useRecordLabel(() => order.value?.number)
 const canRefund = computed(
   () => order.value !== null && order.value.payment_method === 'online' && order.value.pay_status === 'betaald' && (refunds.value?.refundable_cents ?? 0) > 0,
 )

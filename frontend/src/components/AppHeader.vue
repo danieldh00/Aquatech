@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { beheerMenu } from '@/beheer-menu'
+import { crumbsFor } from '@/breadcrumbs'
 import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
-import { useSubmit } from '@/composables/useSubmit'
+import { currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { can, moduleOn, session, signOut } from '@/session'
 
@@ -92,15 +94,17 @@ function isCurrent(item: NavItem): boolean {
   }
 }
 
-/** Name of the open screen, shown in the top bar like the module title in the old app; empty on the overview. */
-const pageTitle = computed(() => {
-  if (customerOnly.value) return 'Mijn portaal'
-  for (const group of navigation) {
-    const match = group.items.find((item) => isCurrent(item))
-    if (match) return match.title ?? match.label
-  }
-  return ''
-})
+/** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
+const crumbs = computed(() =>
+  customerOnly.value ? [{ label: 'Mijn portaal' }] : crumbsFor(
+    route.path,
+    groups.value,
+    (to) => router.resolve(to).path,
+    currentRecordLabel.value,
+    Object.keys(route.params).length > 0,
+    { root: { label: 'Beheer', to: { name: 'plan-requests' } }, groups: beheerMenu },
+  ),
+)
 
 /** The badge of an entry, 0 when it has none. */
 function countOf(item: NavItem): number {
@@ -240,14 +244,34 @@ async function onSignOut(): Promise<void> {
         alt="AquaTech Service"
       >
       <span
-        v-if="pageTitle"
+        v-if="crumbs.length > 0"
         class="brand-sep"
         aria-hidden="true"
       />
-      <span
-        v-if="pageTitle"
-        class="brand-name"
-      >{{ pageTitle }}</span>
+      <div
+        v-if="crumbs.length > 0"
+        class="brand-name crumbs"
+        role="navigation"
+        aria-label="Kruimelpad"
+      >
+        <ol>
+          <li
+            v-for="(crumb, index) in crumbs"
+            :key="index"
+            :aria-current="crumb.to === undefined ? 'page' : undefined"
+          >
+            <RouterLink
+              v-if="crumb.to !== undefined"
+              :to="crumb.to"
+            >
+              {{ crumb.label }}
+            </RouterLink>
+            <template v-else>
+              {{ crumb.label }}
+            </template>
+          </li>
+        </ol>
+      </div>
     </div>
     <div class="topbar-right">
       <span

@@ -45,7 +45,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
@@ -75,6 +75,7 @@ const route = useRoute()
 const router = useRouter()
 
 const invoice = ref<Invoice | null>(null)
+useRecordLabel(() => invoice.value?.number ?? 'Concept')
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const preview = ref<InvoicePreview | null>(null)

@@ -233,3 +233,15 @@ a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height
   .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .at-nav-single .at-nav-item { font-weight: 700; color: rgba(255, 255, 255, 0.9); }
+
+/* Kruimelpad in de kopbalk: Groep > Kop > Pagina > Record; op smal scherm alleen de laatste twee stappen. */
+.crumbs ol { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.crumbs li { flex: 0 0 auto; white-space: nowrap; }
+.crumbs li:not(:last-child)::after { content: "\203A"; margin: 0 8px; opacity: 0.6; font-weight: 400; }
+.crumbs a { display: inline-flex; align-items: center; min-height: 24px; color: rgba(255, 255, 255, 0.8); text-decoration: none; font-weight: 400; }
+.crumbs a:hover, .crumbs a:focus-visible { color: #fff; text-decoration: underline; }
+.crumbs li:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+@media (max-width: 899px) {
+  .crumbs li:not(:nth-last-child(-n+2)) { display: none; }
+  .crumbs ol { overflow: hidden; }
+}

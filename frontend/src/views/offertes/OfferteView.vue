@@ -58,7 +58,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
@@ -96,6 +96,7 @@ const route = useRoute()
 const router = useRouter()
 
 const quote = ref<Quote | null>(null)
+useRecordLabel(() => quote.value?.number)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const preview = ref<QuotePreview | null>(null)

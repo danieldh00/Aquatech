@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watchEffect, type Ref } from 'vue'
 
 import { ApiError, ApiValidationError, type FieldErrors } from '@/api/errors'
 
@@ -42,4 +42,25 @@ export function useSubmit() {
   }
 
   return { busy, error, fieldErrors, fieldError, run }
+}
+
+// Lives here (not in its own file) so the build adds no extra chunk to the preload map of the main bundle.
+/** Name of the record that is open (article code, invoice number); a detail screen sets it, the top bar shows it. */
+const recordLabel = ref<string | null>(null)
+
+/** The record label as the top bar reads it. */
+export const currentRecordLabel: Readonly<Ref<string | null>> = recordLabel
+
+/**
+ * Lets a detail screen name the open record in the trail of the top bar ("Artikelen > Artikelen > UD.KBI.20.12").
+ * An empty or missing value falls back to a generic label; the name is cleared when the screen goes away.
+ */
+export function useRecordLabel(label: () => string | null | undefined): void {
+  watchEffect(() => {
+    const value = label()
+    recordLabel.value = value === null || value === undefined || value.trim() === '' ? null : value.trim()
+  })
+  onBeforeUnmount(() => {
+    recordLabel.value = null
+  })
 }
