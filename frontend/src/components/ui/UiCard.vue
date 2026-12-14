@@ -5,13 +5,13 @@ import { COLLAPSIBLE_CARDS } from './collapsible-cards'
 
 /**
  * Card with an optional title (h2) and an actions slot next to it. Below a screen that provides COLLAPSIBLE_CARDS a
- * titled card starts closed and the title opens and closes it; the content stays mounted, so a form keeps its state.
+ * titled card starts closed (unless `startOpen`) and the title opens and closes it; the content stays mounted, so a form keeps its state.
  */
-const props = defineProps<{ title?: string }>()
+const props = defineProps<{ title?: string, startOpen?: boolean }>()
 
 const collapsing = inject(COLLAPSIBLE_CARDS, null)
 const collapsible = collapsing !== null && collapsing.enabled && props.title !== undefined && props.title !== ''
-const open = ref(!collapsible)
+const open = ref(!collapsible || props.startOpen)
 const bodyId = `ui-card-${Math.random().toString(36).slice(2, 10)}`
 
 watch(() => collapsing?.openAllToken, () => {
