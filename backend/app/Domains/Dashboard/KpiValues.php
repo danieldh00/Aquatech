@@ -2,9 +2,9 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Webshop\Report\SalesReport;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderCosting;
-use App\Domains\Webshop\Report\SalesReport;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
