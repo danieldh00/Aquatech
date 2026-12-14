@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.5
+
+Frontend: `UiCard` body is a flex column with a 12 px gap; global `input[type=file]::file-selector-button` style in main.css; invoice tabs share `INVOICE_TITLE`/`INVOICE_SUBTITLE` header above `SalesTabs`; the Facturen nav item covers `/facturen/*` so the top bar title shows on every tab.
+
 ## 1.78.4
 
 Hele rij klikbaar (UiTable `rowTo`) op 13 lijsten; eenmalige herlaad bij een verouderd schermbestand (`router/chunk-reload.ts`).
