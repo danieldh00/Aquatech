@@ -100,7 +100,7 @@ final class SystemUpdateController
      */
     private function refused(array $out): JsonResponse
     {
-        return new JsonResponse(['error' => $out['error'], 'message' => $out['message']], (int) $out['status']);
+        return new JsonResponse(['error' => $out['error'], 'message' => $out['message']], is_int($out['status'] ?? null) ? $out['status'] : 400);
     }
 
     private function actor(Request $request): User

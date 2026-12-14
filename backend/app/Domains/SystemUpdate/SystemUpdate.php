@@ -337,7 +337,7 @@ final class SystemUpdate
             return null;
         }
 
-        return is_array($parsed) && ! array_is_list($parsed) ? $parsed : null;
+        return is_array($parsed) && ! array_is_list($parsed) ? array_combine(array_map('strval', array_keys($parsed)), array_values($parsed)) : null;
     }
 
     /**

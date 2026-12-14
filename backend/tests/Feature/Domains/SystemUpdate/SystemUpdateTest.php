@@ -126,6 +126,7 @@ final class SystemUpdateTest extends TestCase
 
         $this->postJson('/api/admin/system-update', ['version' => 'bbbbbbb', 'password' => $this->password()])
             ->assertStatus(202)->assertJsonPath('pending.version', 'bbbbbbb')->assertJsonPath('pending.kind', 'installatie');
+        /** @var array<string, mixed> $written */
         $written = json_decode((string) file_get_contents($this->request.'/request.json'), true);
         $this->assertSame('bbbbbbb', $written['version']);
         $this->assertSame($admin->id, $written['by']);
@@ -169,7 +170,9 @@ final class SystemUpdateTest extends TestCase
 
         $this->postJson('/api/admin/system-update/check')->assertStatus(202)
             ->assertJsonPath('checking', true)->assertJsonPath('pending.kind', 'controle');
-        $this->assertTrue(json_decode((string) file_get_contents($this->request.'/request.json'), true)['check']);
+        /** @var array<string, mixed> $requested */
+        $requested = json_decode((string) file_get_contents($this->request.'/request.json'), true);
+        $this->assertTrue($requested['check']);
         $this->assertSame(1, AuditEntry::query()->where('event', 'update.controle')->count());
 
         // The host picks it up and answers: the check is over.
