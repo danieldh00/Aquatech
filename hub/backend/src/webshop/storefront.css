@@ -495,10 +495,10 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .contact-chip { border: 1px solid var(--at-line); border-radius: 999px; padding: 6px 14px; font-size: 13px; background: var(--at-white); cursor: pointer; }
 .contact-radio:checked + .contact-chip { background: var(--at-shop-navy); color: var(--at-white); border-color: var(--at-shop-navy); }
 .contact-radio:focus-visible + .contact-chip { outline: 2px solid var(--at-shop-navy); outline-offset: 2px; }
-.contact-card { max-width: 760px; }
+.contact-card { max-width: none; }
 .contact-card h2 { margin: 0 0 16px; }
 .contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.contact-form .form-field input, .contact-form .form-field select, .contact-form .form-field textarea { width: 100%; box-sizing: border-box; }
+.contact-form .form-field input, .contact-form .form-field textarea { width: 100%; box-sizing: border-box; }
 @media (max-width: 700px) { .contact-pair, .contact-tiles { grid-template-columns: 1fr; } }
 .business-form { position: relative; display: grid; gap: 10px; width: min(560px, 100%); padding: 28px 0; color: var(--at-white); }
 .business-form label { display: grid; gap: 4px; font-weight: 600; font-size: 0.9rem; }
