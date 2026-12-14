@@ -44,7 +44,8 @@ final class DisableTwoFactorController
             if (is_string($secret) && app(TwoFactorAuthenticationProvider::class)->verify($secret, str_replace(' ', '', $code))) {
                 return true;
             }
-            $codes = $user->two_factor_recovery_codes === null ? [] : json_decode((string) decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
+            $raw = $user->two_factor_recovery_codes === null ? '[]' : decrypt($user->two_factor_recovery_codes);
+            $codes = is_string($raw) ? json_decode($raw, true, 4, JSON_THROW_ON_ERROR) : null;
 
             if (! is_array($codes)) {
                 return false;

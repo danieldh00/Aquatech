@@ -24,7 +24,7 @@ final class ProfileTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/account/profile')->assertOk()->assertExactJson([
             'name' => 'Bea', 'email' => 'bea@example.com', 'phone' => '06 12345678', 'start_page' => 'facturen', 'mail_copy' => true,
-            'username' => 'bea@example.com', 'role' => '', 'created_at' => $user->created_at->toIso8601String(), 'version' => '', 'recovery_codes_left' => null,
+            'username' => 'bea@example.com', 'role' => '', 'created_at' => $user->created_at?->toIso8601String(), 'version' => '', 'recovery_codes_left' => null,
         ]);
     }
 
@@ -75,10 +75,10 @@ final class ProfileTest extends TestCase
 
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'fout', 'code' => 'aaaa-1111'])->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'Tuin-Plan-2026!', 'code' => 'nope'])->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->assertNotNull($user->fresh()?->two_factor_confirmed_at);
+        $this->assertNotNull($user->fresh()->two_factor_confirmed_at);
 
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'Tuin-Plan-2026!', 'code' => 'aaaa-1111'])->assertOk();
-        $this->assertNull($user->fresh()?->two_factor_confirmed_at);
+        $this->assertNull($user->fresh()->two_factor_confirmed_at);
     }
 
     public function test_disabling_2fa_needs_sign_in(): void
