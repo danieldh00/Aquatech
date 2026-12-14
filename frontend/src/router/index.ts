@@ -34,10 +34,6 @@ router.afterEach(() => {
 router.onError((error, to) => {
   reloadOnStaleChunk(error, router.resolve(to).href)
 })
-window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault()
-  reloadOnStaleChunk(new Error('Unable to preload'), window.location.href)
-})
 api.setAuthFailureHandler((reason) => {
   const target = onAuthFailure(reason, heading ?? router.currentRoute.value, { forget: forgetUser, markTwoFactorMissing })
   if (target !== null) void router.replace(target)
