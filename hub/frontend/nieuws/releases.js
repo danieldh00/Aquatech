@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.3',
+      date: '2026-12-14',
+      title: 'Nieuwe contactpagina in de webshop',
+      items: [
+        { text: 'De contactpagina van de webshop heeft nu drie tegels (bellen, mailen, veelgestelde vragen) en een onderwerp met keuzeknoppen.' },
+      ],
+    },
+    {
       version: '1.78.2',
       date: '2026-12-14',
       title: 'Updaten vanuit de nieuwe app herstellen',
