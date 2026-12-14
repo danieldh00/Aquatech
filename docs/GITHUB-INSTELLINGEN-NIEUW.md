@@ -10,6 +10,20 @@ Repo-instellingen kan een bouwer niet wijzigen. Deze afvinklijst gaat alleen ove
 
 Niet eerder: een verplichte controle die nog nooit heeft gedraaid blokkeert elke PR.
 
+## Rename of the checks (2026-12-14): swap in the ruleset in one go
+
+The new-stack checks lost their `nieuw-` prefix. Before merging the rename PR: Settings → Rules → Rulesets → `master` → *Require status checks to pass*. The new names have run on that PR, so they can be picked.
+
+| Remove | Add (source: GitHub Actions) |
+|---|---|
+| `nieuw-ci` | `ci` |
+| `nieuw-e2e` | `e2e` |
+| `nieuw-guards` | `guards` |
+| `nieuw-semgrep` | `semgrep` |
+| `nieuw-images` | `images` |
+
+Hub checks (`test`, `test-postgres`, `version-must-increase`) and the two Claude reviews stay unchanged. Open PRs: re-run or push after the merge so they report the new names.
+
 ## Ruleset op `master`: verplichte controles toevoegen
 
 Settings → Rules → Rulesets → de ruleset van `master` → *Require status checks to pass*.
@@ -18,11 +32,11 @@ Vijf controles, elk de samenvattende job van een workflow. De naam is exact de n
 
 | Controle | Waarvoor | Toegevoegd |
 |---|---|---|
-| `nieuw-ci` | Backend: Pint, PHPStan level max, tests op PostgreSQL, dekking minstens 80%. Frontend: ESLint, `vue-tsc`, unit-tests met dekking minstens 80%, build en bundelgrens | [ ] |
-| `nieuw-e2e` | Playwright op 1440 en 375 px met layoutcontrole en axe | [ ] |
-| `nieuw-guards` | Tests van de vangrails en van de servertaken | [ ] |
-| `nieuw-semgrep` | Statische beveiligingsscan | [ ] |
-| `nieuw-images` | De images bouwen en de rooktest van de stack | [ ] |
+| `ci` | Backend: Pint, PHPStan level max, tests op PostgreSQL, dekking minstens 80%. Frontend: ESLint, `vue-tsc`, unit-tests met dekking minstens 80%, build en bundelgrens | [ ] |
+| `e2e` | Playwright op 1440 en 375 px met layoutcontrole en axe | [ ] |
+| `guards` | Tests van de vangrails en van de servertaken | [ ] |
+| `semgrep` | Statische beveiligingsscan | [ ] |
+| `images` | De images bouwen en de rooktest van de stack | [ ] |
 
 Kies bij het toevoegen als bron *GitHub Actions*.
 

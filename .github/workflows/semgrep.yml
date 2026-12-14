@@ -1,9 +1,9 @@
-# Nieuwe stack: statische beveiligingsanalyse van de PHP-code in backend/. CodeQL (codeql.yml) dekt JavaScript en
+# New stack: statische beveiligingsanalyse van de PHP-code in backend/. CodeQL (codeql.yml) dekt JavaScript en
 # TypeScript maar kent geen PHP; de open PHP- en Laravel-regels van Semgrep vullen dat gat. De regels komen uit
 # semgrep/semgrep-rules op een vaste commit (geen account, geen registeraanroep, herhaalbaar): RULES_REF en het
 # image samen bijwerken in een eigen PR. Een vondst laat de job falen en staat onder Security > Code scanning.
-# De samenvattende job `nieuw-semgrep` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
-name: "Nieuwe stack: Semgrep"
+# De samenvattende job `semgrep` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: Semgrep
 
 on:
   merge_group:
@@ -19,7 +19,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: nieuw-semgrep-${{ github.event.pull_request.number || github.ref }}
+  group: semgrep-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,7 +59,7 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-semgrep\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/semgrep\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
@@ -106,8 +106,8 @@ jobs:
           category: semgrep-php
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  nieuw-semgrep:
-    name: nieuw-semgrep
+  semgrep:
+    name: semgrep
     if: always()
     needs: [wijzigingen, scan]
     runs-on: ubuntu-latest

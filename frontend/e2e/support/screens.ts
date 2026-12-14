@@ -115,7 +115,7 @@ export const screens: Screen[] = [
 ]
 
 /** Files outside `src/views/` that can change how every screen looks or is tested. */
-const sharedPrefixes = ['.github/workflows/nieuw-e2e.yml', 'src/', 'e2e/', 'public/', 'index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'playwright.config.ts', 'tsconfig', '.env']
+const sharedPrefixes = ['.github/workflows/e2e.yml', 'src/', 'e2e/', 'public/', 'index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'playwright.config.ts', 'tsconfig', '.env']
 
 /**
  * On a PR only the changed screens are checked (E2E_CHANGED_FILES, newline separated, paths

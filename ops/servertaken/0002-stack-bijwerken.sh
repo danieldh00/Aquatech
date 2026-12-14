@@ -77,7 +77,7 @@ for name in app_key db_migrate_password db_app_password; do
 done
 optional_secret graph_client_secret
 
-# Like the old app (B-03, deploy/apps01/update.sh): only images with a cosign signature from nieuw-images.yml on
+# Like the old app (B-03, deploy/apps01/update.sh): only images with a cosign signature from images.yml on
 # master start. cosign resolves the channel tag and verifies that digest; only then is exactly that digest pulled.
 # IMAGE_SIGNATURE=off in the stack's .env skips the check (emergency only, logged).
 SIGNATURE="$(env_get IMAGE_SIGNATURE "$STACK_DIR/.env" 2>/dev/null || true)"
@@ -96,7 +96,7 @@ resolve() {
     return 0
   fi
   output="$(cosign verify \
-    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/nieuw-images\.yml@refs/heads/master$' \
+    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:$tag" 2>/dev/null)" || return 2
   digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 2
@@ -107,7 +107,7 @@ resolve() {
 resolve_or_die() {
   local result rc=0
   result="$(resolve "$1")" || rc=$?
-  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (nieuw-images.yml op master); niets bijgewerkt"
+  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (images.yml op master); niets bijgewerkt"
   [ "$rc" -eq 0 ] || die "pull van $1:$IMAGE_CHANNEL mislukt"
   printf '%s' "$result"
 }

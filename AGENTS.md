@@ -19,7 +19,7 @@ Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs a
 | `hub/frontend/<module>/` | one folder per module with its own `index.html`; shared code in `shared/`; module registry `dashboard/modules.js`; rights `shared/roles.js` |
 | `deploy/apps01/` | server scripts (update.sh, systemd timers, `pve/db-local.sh`, compose files) |
 | `changes/` | release-notes fragments (see `changes/README.md`) |
-| `.github/workflows/` | `ci.yml`, `version.yml`, `release.yml`, `claude-review.yml` |
+| `.github/workflows/` | `ci.yml` (hub/), `app-ci.yml`, `e2e.yml`, `guards.yml`, `semgrep.yml`, `images.yml` (new stack), `version.yml`, `release.yml`, `claude-review.yml` |
 
 Each area has a short `CLAUDE.md` with only that folder's rules (`hub/backend/src/{webshop,artikelen,verkoop,uitvoering,beregening,platform,mcp}/` and `hub/frontend/`); read the one for the folder you work in instead of the big root `CLAUDE.md`.
 

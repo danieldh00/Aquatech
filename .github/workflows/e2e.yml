@@ -1,8 +1,8 @@
-# Nieuwe stack: Playwright tegen de productiebuild van de SPA: e2e, uitlijning op 1440 en 375 px (DOM/CSS) en axe.
+# New stack: Playwright tegen de productiebuild van de SPA: e2e, uitlijning op 1440 en 375 px (DOM/CSS) en axe.
 # De API wordt in de tests nagebootst, dus geen backend of database nodig. Op een PR krijgen alleen de geraakte
 # schermen de layout- en axe-controle; op master, 's nachts en met de hand draait alles. Geen meting van laadsnelheid.
-# De samenvattende job `nieuw-e2e` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
-name: "Nieuwe stack: E2E"
+# De samenvattende job `e2e` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: E2E
 
 on:
   merge_group:
@@ -19,7 +19,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: nieuw-e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -62,7 +62,7 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-e2e\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/e2e\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
@@ -98,7 +98,7 @@ jobs:
         run: |
           {
             echo 'E2E_CHANGED_FILES<<__E2E_EOF__'
-            git diff --name-only HEAD^1 HEAD -- frontend .github/workflows/nieuw-e2e.yml \
+            git diff --name-only HEAD^1 HEAD -- frontend .github/workflows/e2e.yml \
               | sed -e 's#^frontend/##'
             echo '__E2E_EOF__'
           } >> "$GITHUB_ENV"
@@ -106,8 +106,8 @@ jobs:
         run: npx playwright test --trace off
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  nieuw-e2e:
-    name: nieuw-e2e
+  e2e:
+    name: e2e
     if: always()
     needs: [wijzigingen, playwright]
     runs-on: ubuntu-latest

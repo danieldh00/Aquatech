@@ -12,7 +12,7 @@ Het domein volgt uit de map onder `hub/backend/src/` (bestanden in de root zijn 
 
 | Modus | Doen |
 |---|---|
-| `--check` (standaard) | Faalt met exitcode 1 als het bestand afwijkt van de code, en toont wat er is bijgekomen en verdwenen. Dit draait in CI (`nieuw-guards`, job `omzetlijst`). |
+| `--check` (standaard) | Faalt met exitcode 1 als het bestand afwijkt van de code, en toont wat er is bijgekomen en verdwenen. Dit draait in CI (`guards`, job `omzetlijst`). |
 | `--update` | Schrijft het bestand opnieuw. Bestaande items houden hun status, nieuwe items worden `open`, verdwenen items vallen weg. |
 | `--samenvatting` | Telt per domein en status. |
 
