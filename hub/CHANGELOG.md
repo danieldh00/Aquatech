@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.5
+
+Nieuwe stack: KpiCatalog `winst` en `marge` (recht nacalculatie): SalesReport (FIFO) plus WorkOrderCosting per werkorder met factuur in de periode (max. 100); eenheid `percent` in `kpis.ts`.
+
 ## 1.79.4
 
 Nieuwe stack: `.dash` zonder max-width, `crumbsFor('/')` geeft de stap "Overzicht"; e2e-test bewaakt de breedte.

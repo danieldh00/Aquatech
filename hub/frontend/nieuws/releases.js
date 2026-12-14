@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.5',
+      date: '2026-12-14',
+      title: 'KPI\'s Brutowinst en Marge op het Overzicht',
+      items: [
+        { text: 'Nieuwe KPI\'s voor het Overzicht: Brutowinst en Marge van het hele bedrijf (webshop plus werkorders met een definitieve factuur). Materiaal telt tegen inkoopprijs, uren tegen de kostprijs per uur. Wat geen bekende kostprijs heeft telt niet mee en wordt onder de tegel gemeld.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.79.4',
       date: '2026-12-14',
       title: 'Overzicht gebruikt de volle breedte',
