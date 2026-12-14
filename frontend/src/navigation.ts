@@ -125,6 +125,7 @@ export const navigation: readonly NavGroup[] = [
     title: null,
     place: 'footer',
     items: [
+      { label: 'Naar de webshop', href: '/', icon: 'cart', module: 'webshop' },
       { label: 'Mijn profiel', to: { name: 'security' }, icon: 'user' },
       { label: 'AI-koppeling', to: { name: 'ai-connector' }, icon: 'module', module: 'ai-koppeling' },
     ],

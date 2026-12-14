@@ -64,14 +64,6 @@ const customerOnly = computed(() => session.user?.role?.kind === 'klant')
 const hasSidebar = computed(() => signedIn.value && !customerOnly.value)
 
 // The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
-/** Module pages get the slimmer top bar of the old app; the dashboard keeps the tall one. */
-watchEffect(() => {
-  document.body.classList.toggle('page-slim', route.name !== 'home')
-})
-onBeforeUnmount(() => {
-  document.body.classList.remove('page-slim')
-})
-
 watchEffect(() => {
   const body = document.body
   body.classList.toggle('has-nav', hasSidebar.value)
