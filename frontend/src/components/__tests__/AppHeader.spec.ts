@@ -173,19 +173,20 @@ describe('AppHeader rights', () => {
     resetSessionForTests()
   })
 
-  it('shows the group Beheer only with the right beheer', async () => {
+  it('shows the single entry Beheer only with the right beheer, without its screens', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Planner & werk', 'Beheer'])
-    expect(wrapper.text()).toContain('Gebruikers')
-    expect(wrapper.text()).toContain('Rollen')
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Planner & werk'])
+    expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Beheer'])
+    expect(wrapper.text()).not.toContain('Gebruikers')
+    expect(wrapper.text()).not.toContain('Rollen')
 
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
     await flushPromises()
     expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Planner & werk'])
-    expect(wrapper.text()).not.toContain('Gebruikers')
+    expect(wrapper.findAll('.at-nav-single a')).toHaveLength(0)
   })
 })
 
@@ -194,15 +195,15 @@ describe('AppHeader sub-headings and badges', () => {
     resetSessionForTests()
   })
 
-  it('opens only the group that holds the current page and keeps the sub-headings of Beheer', async () => {
+  it('opens only the group that holds the current page and marks Beheer on its screens', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const router = makeRouter()
     await router.push('/beheer/kleuren')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
-    expect(wrapper.findAll('.at-nav-subhead').map((heading) => heading.text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
+    expect(wrapper.find('.at-nav-single a').attributes('aria-current')).toBe('page')
     const open = () => wrapper.findAll('.at-nav-sec').filter((group) => group.classes().includes('open')).map((group) => group.get('.at-nav-sec-head').text())
-    expect(open()).toEqual(['Beheer'])
+    expect(open()).toEqual([])
 
     await router.push('/offertes')
     await flushPromises()
