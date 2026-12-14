@@ -40,7 +40,8 @@ BUILD_RE='^[0-9a-f]{7,40}$'
 # Creates the shared directories (also done by 0002 for every start; repeated here for a first install).
 ensure_dirs() {
   install -d -m 0755 "$UPDATE_DIR" "$STATUS_DIR"
-  install -d -m 2770 -o root -g "${APP_GID:-82}" "$REQUEST_DIR"
+  install -d -m 2770 "$REQUEST_DIR"
+  chgrp "${APP_GID:-82}" "$REQUEST_DIR" || log "LET OP: groep van update/request niet gezet; de app kan dan geen aanvragen schrijven"
 }
 
 # One plain value from a small JSON file without executing or fully parsing it: first "key":"value" or "key":true/false.

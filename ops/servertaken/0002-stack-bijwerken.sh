@@ -60,7 +60,8 @@ check_db_mode "$DB_MODE" "$(env_get DB_HOST "$STACK_DIR/.env")" "$DB_NETWORK" "$
 # them root-owned when it creates the mount.
 if [ "$DB_MODE" != eigen ]; then
   install -d -m 0755 "$STACK_DIR/update" "$STACK_DIR/update/status"
-  install -d -m 2770 -o root -g "${APP_GID:-82}" "$STACK_DIR/update/request"
+  install -d -m 2770 "$STACK_DIR/update/request"
+  chgrp "${APP_GID:-82}" "$STACK_DIR/update/request" || log "LET OP: groep van update/request niet gezet; de app kan dan geen aanvragen schrijven"
 fi
 if [ "$DB_MODE" = bestaand ]; then
   # We join the old stack's networks; we never create them (that would hide a typo until the app cannot reach its database).
