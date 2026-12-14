@@ -198,6 +198,12 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('€ 121,00 incl. btw', $tiles['webshop_nieuw']['detail']);
         $this->assertSame(18150, $tiles['webshop_omzet']['value']);
         $this->assertSame('incl. btw, 2 bestellingen (deze maand)', $tiles['webshop_omzet']['detail']);
+        // Nothing shipped yet: no profit, and the margin says its purchase price is not known (never guessed).
+        $this->assertSame(0, $tiles['webshop_winst']['value']);
+        $this->assertSame('cents', $tiles['webshop_winst']['unit']);
+        $this->assertSame(0, $tiles['webshop_marge']['value']);
+        $this->assertSame('percent', $tiles['webshop_marge']['unit']);
+        $this->assertSame('nog geen bekende inkoopprijs (deze maand)', $tiles['webshop_marge']['detail']);
         $this->assertSame(1, $tiles['voorraad_minimum']['value']);
         $this->assertSame('artikel moet worden bijbesteld', $tiles['voorraad_minimum']['detail']);
         $this->assertSame(2, $tiles['inkooporders_open']['value']);

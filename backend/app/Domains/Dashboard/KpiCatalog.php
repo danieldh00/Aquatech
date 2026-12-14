@@ -35,6 +35,8 @@ final class KpiCatalog
             new KpiDefinition('werkorders_open', 'Open werkorders', 'Werkorders die nog niet gereed of geannuleerd zijn.', 'werkorders', 'werkorders', '/werkorders'),
             new KpiDefinition('webshop_nieuw', 'Te verzenden bestellingen', 'Webshopbestellingen met status Nieuw.', 'webshop', 'beheer', '/bestellingen'),
             new KpiDefinition('webshop_omzet', 'Webshop-omzet', 'Totaal van de webshopbestellingen (zonder geannuleerde) in de gekozen periode.', 'webshop', 'beheer', '/bestellingen', periodic: true),
+            new KpiDefinition('webshop_winst', 'Brutowinst webshop', 'Omzet excl. btw van verzonden webshopartikelen (zonder verzendkosten) min de inkoopwaarde uit de FIFO-lagen, in de gekozen periode. Verkopen zonder bekende inkoopprijs tellen niet mee.', 'webshop', 'beheer', '/bestellingen/rapportage', periodic: true, enabled: true),
+            new KpiDefinition('webshop_marge', 'Marge webshop', 'Brutowinst als percentage van de omzet met bekende inkoopprijs, in de gekozen periode.', 'webshop', 'beheer', '/bestellingen/rapportage', periodic: true, enabled: true),
             new KpiDefinition('voorraad_minimum', 'Onder minimumvoorraad', 'Artikelen met een minimumvoorraad waarvan de voorraad daaronder zit.', 'voorraad', 'voorraad', '/artikelen/voorraad'),
             new KpiDefinition('inkooporders_open', 'Inkooporders onderweg', 'Bestelde en deels ontvangen inkooporders.', 'voorraad', 'voorraad', '/inkooporders'),
             new KpiDefinition('bezetting', 'Bezetting deze week', 'Ingeplande werkorders deze week en het aantal uitvoerders (voor later, standaard uit).', 'planning', 'planning', '/planning'),

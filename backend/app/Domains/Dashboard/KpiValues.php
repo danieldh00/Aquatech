@@ -2,6 +2,7 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Webshop\Report\SalesReport;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,7 @@ final class KpiValues
             'werkorders_open' => $this->openWorkOrders(),
             'webshop_nieuw' => $this->newWebOrders(),
             'webshop_omzet' => $this->webRevenue($fromAt, $toAt, $label),
+            'webshop_winst', 'webshop_marge' => $this->webProfit($kpi->key, $from, $to, $label),
             'voorraad_minimum' => $this->belowMinimum(),
             'inkooporders_open' => $this->openPurchaseOrders(),
             'bezetting' => $this->occupancy(self::rangeOf('week', $today)),
@@ -136,6 +138,25 @@ final class KpiValues
             ->selectRaw('count(*) as count, coalesce(sum(total_incl_cents), 0) as amount')->first();
 
         return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => 'incl. btw, '.self::count($row?->count).' '.self::plural($row?->count, 'bestelling', 'bestellingen').' ('.$label.')'];
+    }
+
+    /**
+     * Gross profit (cents) or margin (basis points, `percent`) of the webshop, from the same report as Rapportage: an
+     * unknown purchase price stays out of both and is reported in the detail, never guessed.
+     *
+     * @return array{value: int, unit: string, detail: string}
+     */
+    private function webProfit(string $key, string $from, string $to, string $label): array
+    {
+        $totals = (new SalesReport)->build($from, $to, 'month')['totals'];
+        $unknown = $totals['unknown_qty'] > 0 ? ', '.rtrim(rtrim(number_format($totals['unknown_qty'], 3, ',', '.'), '0'), ',').' stuks zonder inkoopprijs' : '';
+        if ($key === 'webshop_marge') {
+            $margin = $totals['margin_pct'];
+
+            return ['value' => $margin === null ? 0 : (int) round($margin * 100), 'unit' => 'percent', 'detail' => ($margin === null ? 'nog geen bekende inkoopprijs' : 'van de omzet met bekende inkoopprijs').$unknown.' ('.$label.')'];
+        }
+
+        return ['value' => $totals['profit_cents'], 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten'.$unknown.' ('.$label.')'];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
