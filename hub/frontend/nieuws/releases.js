@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.0',
+      date: '2026-12-14',
+      title: 'Nieuws en versielogboek in de nieuwe app',
+      items: [
+        { text: 'Op de pagina Nieuws in de nieuwe app staan nu ook de berichten van je organisatie en het versielogboek "Wat is nieuw in de app", met een melding bij nieuwe versies. In Mijn profiel zie je het versienummer.' },
+      ],
+    },
+    {
       version: '1.77.9',
       date: '2026-12-14',
       title: 'Servertaak voor de overstap naar de nieuwe app',

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.0
+
+Nieuwe stack: tabel `release_notes` (migratie 0072) gevuld uit `hub/frontend/nieuws/releases.js` via `nieuws:versies-bijwerken` (elk uur door de scheduler), `news_reads.seen_release` (migratie 0073), `GET /api/news` geeft `releases` en `seen_release`, het aantal ongelezen in `/api/me` telt nieuwe versies mee. `import:nieuws --auto` neemt berichten en bezoeken (ook `seenRelease`) bij de eerste start over. Mijn profiel toont het versienummer uit het logboek met de build erachter.
+
 ## 1.77.9
 
 - Servertaak `027-overstap-nieuwe-app`: maakt de stack `hub-prod` naast de oude app op de bestaande PostgreSQL (`DB_MODE=bestaand`, `DB_HOST=aquatech-postgres`, databasenetwerk en tunnelnetwerk zelf gedetecteerd, `IMAGE_CHANNEL=master`) en draait daarna `ops/servertaken/0004-overstap.sh hub-prod`. De oude app blijft als terugval.
