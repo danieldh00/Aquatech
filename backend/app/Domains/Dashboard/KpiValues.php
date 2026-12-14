@@ -193,7 +193,11 @@ final class KpiValues
         }
         $tenantId = $this->tenancy->id();
         $invoices = DB::table('invoices')->where('tenant_id', $tenantId)->whereIn('status', ['definitief', 'betaald'])->whereBetween('invoice_date', [$from, $to]);
-        $workOrderIds = (clone $invoices)->whereNotNull('work_order_id')->distinct()->limit(self::PROFIT_WORK_ORDERS)->pluck('work_order_id')->all();
+        $workOrderIds = (clone $invoices)->whereNotNull('work_order_id')->distinct()->limit(self::PROFIT_WORK_ORDERS + 1)->pluck('work_order_id')->all();
+        if (count($workOrderIds) > self::PROFIT_WORK_ORDERS) {
+            $workOrderIds = array_slice($workOrderIds, 0, self::PROFIT_WORK_ORDERS);
+            $unknown[] = 'de werkorders zijn afgekapt (meer dan '.self::PROFIT_WORK_ORDERS.')';
+        }
         $incomplete = 0;
         $costing = app(WorkOrderCosting::class);
         foreach (WorkOrder::query()->whereIn('id', $workOrderIds)->get() as $workOrder) {

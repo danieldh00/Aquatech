@@ -214,6 +214,18 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('werkorders ingepland, 0 uitvoerders (07-13/12)', $tiles['bezetting']['detail']);
     }
 
+    public function test_the_profit_tiles_say_when_more_work_orders_are_invoiced_than_they_count(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['webshop' => true]);
+        $this->allOn();
+        for ($i = 0; $i < 101; $i++) {
+            $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => (string) Str::uuid(), 'source' => 'werkorder']);
+        }
+
+        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', $this->tiles()['winst']['detail']);
+    }
+
     public function test_the_period_changes_the_periodic_tiles(): void
     {
         $this->seedData();
