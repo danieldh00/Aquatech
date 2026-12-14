@@ -152,14 +152,6 @@ export function visibleNavigation(
 export const beheerScreenModules: Readonly<Record<string, string>> = {
   sprinklers: 'beregening',
   'quote-follow-up': 'offerte-opvolging',
-  'beheer-plans': 'plannen',
-  dpd: 'orderpick',
-  'webshop-content': 'webshop',
-  'webshop-delivery-rules': 'webshop',
-  'webshop-category-discounts': 'webshop',
-  'webshop-shipping': 'webshop',
-  'webshop-payment': 'webshop',
-  'webshop-seo': 'webshop',
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',
   'season-reminders': 'seizoensherinneringen',
@@ -181,7 +173,7 @@ export function moduleOfRoute(name: string | null, path: string, groups: readonl
       }
     }
   }
-  const beheerModule = name === null ? undefined : beheerScreenModules[name]
+  const beheerModule = name === null ? undefined : (beheerScreenModules[name] ?? (name.startsWith('webshop-') ? 'webshop' : undefined))
   if (beheerModule !== undefined) return beheerModule
   return null
 }

@@ -99,7 +99,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
 /** Whether the module of this screen (see `beheerScreenModules`) is on; screens without a module always are. */
 function moduleAllows(item: BeheerItem, isOn: (module: string) => boolean): boolean {
   const name = typeof item.to === 'object' && 'name' in item.to ? String(item.to.name) : ''
-  const module = beheerScreenModules[name]
+  const module = beheerScreenModules[name] ?? (name.startsWith('webshop-') ? 'webshop' : undefined)
   return module === undefined || isOn(module)
 }
 
