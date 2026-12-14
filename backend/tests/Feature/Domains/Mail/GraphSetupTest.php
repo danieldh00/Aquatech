@@ -133,6 +133,16 @@ final class GraphSetupTest extends TestCase
         $this->assertSame('', (new Settings)->string('mailGraphSecret'));
     }
 
+    public function test_a_sign_in_link_outside_microsoft_is_refused(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['device_code' => 'dev-code', 'user_code' => 'ABCD-EFGH', 'verification_uri' => 'https://evilmicrosoft.com/devicelogin', 'expires_in' => 900, 'interval' => 5]),
+        ]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/admin/mail/graph-setup')->assertStatus(502)->assertJsonPath('code', 'graph_setup_failed');
+    }
+
     public function test_cancel_removes_the_session(): void
     {
         $this->fakeMicrosoft();

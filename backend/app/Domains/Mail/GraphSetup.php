@@ -66,7 +66,7 @@ final class GraphSetup
         }
         $uri = self::text($response->json('verification_uri'));
         // The link the administrator opens in the own browser; only an https address of Microsoft is shown.
-        if (! is_string($deviceCode) || $deviceCode === '' || ! is_string($userCode) || $userCode === '' || preg_match('#^https://[a-z0-9.-]*microsoft(online)?\.com/#', $uri) !== 1) {
+        if (! is_string($deviceCode) || $deviceCode === '' || ! is_string($userCode) || $userCode === '' || preg_match('#^https://([a-z0-9-]+\.)*microsoft(online)?\.com/#', $uri) !== 1) {
             throw new GraphSetupError(__('mail.graph_setup.no_code').' '.__('mail.graph_setup.manual_hint'));
         }
 
