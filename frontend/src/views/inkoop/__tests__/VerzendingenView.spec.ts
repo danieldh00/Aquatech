@@ -1,0 +1,111 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import VerzendingenView from '../VerzendingenView.vue'
+import VerzendingView from '../VerzendingView.vue'
+
+const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000f0021'
+const orderId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
+const schedule = { ready_on: '2026-12-01', departure_on: '2026-12-01', arrival_on: '2027-01-05', arrival_actual: false, delivery_on: '2027-01-08', pickup_deadline_on: '2027-01-12', days_until_pickup_deadline: 2 }
+const summary = {
+  id: shipmentId, number: 'ZD2026-0001', status: 'onderweg', transport_type: 'container_40ft',
+  container_number: 'MSKU1234567', bill_of_lading: '', shipping_line: '', vessel: '', vessel_imo: '', load_port: '', discharge_port: '',
+  tracking_url: '', product_type: '', expected_weight_kg: null, production_start_on: null, production_days: null,
+  ready_on_manual: null, departure_on_manual: null, transit_days: null, eta_on_manual: null, arrival_on_actual: null,
+  handling_days: 3, free_time_days: 7, notes: '', schedule,
+}
+const detail = { ...summary, orders: [{ id: orderId, number: 'IO2026-0001', status: 'besteld', supplier_id: '0193a1c2-7d4e-7f00-8a00-0000000f0030', supplier_name: 'Groothandel Noord', expected_on: null }] }
+
+function makeRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/zendingen', name: 'shipments', component: VerzendingenView },
+      { path: '/zendingen/:id', name: 'shipment', component: VerzendingView },
+      { path: '/inkooporders/:id', name: 'purchase-order', component: { template: '<div />' } },
+    ],
+  })
+}
+
+describe('Zendingen', () => {
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('lists open shipments with status, arrival and a pick-up warning', async () => {
+    const calls = stubFetch({ 'GET /api/purchasing/shipments?status=open': [200, { shipments: [summary] }] })
+    const router = makeRouter()
+    await router.push('/zendingen')
+    const wrapper = mount(VerzendingenView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(calls).toContain('GET /api/purchasing/shipments?status=open')
+    const row = wrapper.find('tbody tr')
+    expect(row.text()).toContain('ZD2026-0001')
+    expect(row.text()).toContain('Onderweg')
+    expect(row.text()).toContain('MSKU1234567')
+    expect(row.text()).toContain('Nog 2 dagen tot de uiterste ophaaldatum')
+    expect(row.find('a').attributes('href')).toBe(`/zendingen/${shipmentId}`)
+  })
+
+  it('shows an error when the list cannot load', async () => {
+    stubFetch({ 'GET /api/purchasing/shipments?status=open': [500, { message: 'Serverfout' }] })
+    const router = makeRouter()
+    await router.push('/zendingen')
+    const wrapper = mount(VerzendingenView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('De zendingen konden niet worden geladen')
+  })
+
+  it('shows one shipment with its calculated dates and saves changes with the linked orders', async () => {
+    const calls = stubFetch({
+      [`GET /api/purchasing/shipments/${shipmentId}`]: [200, detail],
+      [`PUT /api/purchasing/shipments/${shipmentId}`]: [200, { ...detail, free_time_days: 10 }],
+    })
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}`)
+    const wrapper = mount(VerzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Zending ZD2026-0001')
+    expect(wrapper.text()).toContain('Levering magazijn: 8 jan')
+    expect(wrapper.text()).toContain('Nog 2 dagen tot de uiterste ophaaldatum')
+    expect(wrapper.text()).toContain('IO2026-0001')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/purchasing/shipments/${shipmentId}`)
+    expect(wrapper.text()).toContain('De zending is opgeslagen.')
+  })
+
+  it('starts a new shipment for an order and creates it with that order', async () => {
+    const calls = stubFetch({
+      [`GET /api/purchasing/orders/${orderId}`]: [200, {
+        id: orderId, number: 'IO2026-0001', status: 'besteld', origin: 'handmatig',
+        supplier: { id: '0193a1c2-7d4e-7f00-8a00-0000000f0030', name: 'Groothandel Noord' }, expected_on: null,
+        supplier_reference: null, created_at: null, ordered_at: null, closed_at: null, line_count: 0, total_cents: null, open_quantity: '0',
+        notes: null, document: null, lines: [],
+      }],
+      'POST /api/purchasing/shipments': [201, detail],
+      [`GET /api/purchasing/shipments/${shipmentId}`]: [200, detail],
+    })
+    const router = makeRouter()
+    await router.push(`/zendingen/nieuw?order=${orderId}`)
+    const wrapper = mount(VerzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('IO2026-0001')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/purchasing/shipments')
+    expect(router.currentRoute.value.params.id).toBe(shipmentId)
+  })
+})
