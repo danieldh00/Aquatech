@@ -28,7 +28,7 @@ optional_secret() {
 
 # Percentage free on the Docker data disk (empty when it cannot be determined).
 disk_free_pct() {
-  df -P "${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print 100 - $5 }'
+  df -P "${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print 100 - $5 }' || true
 }
 
 # Frees Docker disk space without touching anything in use: only dangling images (no tag, no container) and the

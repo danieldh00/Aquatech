@@ -407,6 +407,7 @@ HOST_TASK_IDS=(
   026-proefomgeving-oude-app-bijwerken
   027-overstap-nieuwe-app
   028-nieuwe-app-updaten-vanuit-de-app
+  029-nieuwe-app-updaten-herstellen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -642,6 +643,10 @@ hosttask_027_overstap_nieuwe_app() {
 # commit (0001 zet alleen de repo-checkout; .env en geheimen blijven) en richt 0006 in (mappen, pad-unit, timer die het
 # schakelaartje en het uitrolvenster respecteert, direct een run). hub-prod alleen als die er al staat (na de overstap).
 hosttask_028_nieuwe_app_updaten_vanuit_de_app() {
+  install_updaten_vanuit_de_app
+}
+# Zet 0006 in voor elke bestaande stack en toont daarna wat er draait (--diagnose). Een stack die mislukt houdt de andere niet tegen.
+install_updaten_vanuit_de_app() {
   local dir rc=0 stack found=0 root="${HUB_ROOT:-/opt/aquatech-hub}"
   dir="$(mktemp -d)"
   fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
@@ -649,12 +654,18 @@ hosttask_028_nieuwe_app_updaten_vanuit_de_app() {
   for stack in hub-proef hub-prod; do
     [[ -f "$root/$stack/.env" ]] || continue
     found=1
-    bash "$dir/0001-stack-aanmaken.sh" "$stack" "$TASKS_REF" || { rc=$?; break; }
-    bash "$root/$stack/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh" "$stack" --installeren || { rc=$?; break; }
+    bash "$dir/0001-stack-aanmaken.sh" "$stack" "$TASKS_REF" || { rc=$?; continue; }
+    bash "$root/$stack/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh" "$stack" --installeren || { rc=$?; continue; }
+    bash "$root/$stack/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh" "$stack" --diagnose || true
   done
   rm -rf "$dir"
   [[ "$found" -eq 1 ]] || { echo "FOUT: geen nieuwe stack gevonden; draai eerst taak 025." >&2; return 1; }
   return "$rc"
+}
+# Taak 029: 028 opnieuw, voor de stack die er bij 028 nog niet (goed) was: de overstap (0004) zette alleen een timer die 0002 rechtstreeks
+# aanroept, zonder de pad-unit voor de knoppen. 0006 overschrijft die timer en zet de pad-unit; de diagnose staat in de uitvoer.
+hosttask_029_nieuwe_app_updaten_herstellen() {
+  install_updaten_vanuit_de_app
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

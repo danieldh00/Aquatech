@@ -6,11 +6,13 @@
 #              <stack>/update/status/   (dit script en 0002 schrijven: status.json, run.json; de app leest alleen)
 #            De app rolt zelf niets uit (geen Docker-socket, geen root). Deze taak vervangt de kwartiertimer van 0003
 #            (die riep 0002 rechtstreeks aan) door een run die policy.json respecteert.
-# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh <hub-proef|hub-prod> [--installeren|--aanvraag|--timer]
+# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh <hub-proef|hub-prod> [--installeren|--aanvraag|--timer|--diagnose]
 #              --installeren  mappen + units zetten (hub-<stack>-aanvraag.path, hub-<stack>-bijwerken.timer en .service;
 #                             de bestaande unitnamen van 0003 worden overschreven), 0002 --force draait één keer zodat
 #                             de app de nieuwe mounts krijgt, en meteen een controle.
 #              --aanvraag     aangeroepen door de path-unit: handelt request.json af (eerst weggehaald)
+#              --diagnose     alleen lezen: toont of de units actief zijn, de laatste regels van hun log, de rechten van
+#                             update/request en welke mappen de app-container echt gemount heeft (waarom doet een knop niets?)
 #              --timer        aangeroepen door de timer: controleert; installeert alleen als automatisch aan staat en
 #                             het uitrolvenster open is
 # Vereist:   root; 0001 uitgevoerd (de stackmap met repo, .env en geheimen); voor hub-proef servertaak 0003.
@@ -24,7 +26,7 @@ source "$(dirname "$0")/lib.sh"
 use_stack "${1:-}"
 [[ "$STACK" =~ ^hub-(proef|prod)$ ]] || die "deze taak is voor hub-proef of hub-prod"
 MODE="${2:-}"
-[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer)$ ]] || die "geef --installeren, --aanvraag of --timer"
+[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose)$ ]] || die "geef --installeren, --aanvraag, --timer of --diagnose"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker flock
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001"
@@ -139,6 +141,27 @@ auto_enabled() {
 }
 
 case "$MODE" in
+  --diagnose)
+    # Read-only: what a person at the server would look at first. Never fails the task.
+    log "diagnose $STACK"
+    for unit in "$STACK-aanvraag.path" "$STACK-aanvraag.service" "$STACK-bijwerken.timer" "$STACK-bijwerken.service"; do
+      echo "  $unit: actief=$(systemctl is-active "$unit" 2>&1 || true) aan=$(systemctl is-enabled "$unit" 2>&1 || true)"
+    done
+    systemctl list-timers "$STACK-bijwerken.timer" --no-pager 2>&1 | sed 's/^/  /' || true
+    for unit in "$STACK-aanvraag.service" "$STACK-bijwerken.service"; do
+      echo "  laatste log van $unit:"
+      journalctl -u "$unit" -n 8 --no-pager 2>&1 | sed 's/^/    /' || true
+    done
+    echo "  mappen:"; ls -lnd "$UPDATE_DIR" "$STATUS_DIR" "$REQUEST_DIR" 2>&1 | sed 's/^/    /' || true
+    ls -ln "$REQUEST_DIR" "$STATUS_DIR" 2>&1 | sed 's/^/    /' || true
+    app="$(compose ps -q app 2>/dev/null | head -n1 || true)"
+    if [ -n "$app" ]; then
+      echo "  mounts van de app-container (update):"
+      docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}} ({{if .RW}}rw{{else}}ro{{end}}){{println}}{{end}}' "$app" 2>&1 | grep -i update | sed 's/^/    /' || echo "    GEEN update-mounts: de app is gemaakt zonder 0006; draai --installeren"
+    else
+      echo "  app-container draait niet"
+    fi
+    ;;
   --installeren)
     ensure_dirs
     units="${SYSTEMD_DIR:-/etc/systemd/system}"

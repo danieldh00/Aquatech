@@ -156,7 +156,9 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.strictEqual(proefRuns[2], `hub-prod ${REF} bestaand aquatech_default aquatech.den-hollander.com aquatech-postgres aquatech_default master`, 'task 027 creates hub-prod next to the old app');
   assert.match(fs.readFileSync(path.join(root, 'prod-0004'), 'utf8').trim(), /^hub-prod \S+$/, 'task 027 runs the cutover for hub-prod with the old app directory');
   assert.match(fs.readFileSync(path.join(root, 'prod-0005'), 'utf8').trim(), /^hub-prod --installeren \S+$/, 'task 027 makes the backups visible in the new app');
-  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'proef-0006'), 'utf8').trim().split('\n'), ['hub-proef --installeren', 'hub-prod --installeren'], 'task 028 sets up updating from the app for proef and (after 027) hub-prod');
+  // Tasks 028 and 029 both set up updating from the app for proef and (after 027) hub-prod, then show the diagnosis.
+  const updateRuns = ['hub-proef --installeren', 'hub-proef --diagnose', 'hub-prod --installeren', 'hub-prod --diagnose'];
+  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'proef-0006'), 'utf8').trim().split('\n'), [...updateRuns, ...updateRuns], 'tasks 028 and 029 set up updating from the app');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
   assert.match(fs.readFileSync(path.join(root, 'systemctl.log'), 'utf8'), /enable --now aquatech-restore-test\.timer aquatech-restore-test\.path aquatech-restore-test-drive\.path/);
