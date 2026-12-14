@@ -86,6 +86,20 @@ describe('Zendingen', () => {
     expect(wrapper.text()).toContain('De zending is opgeslagen.')
   })
 
+  it('refuses to save a non-numeric number of days instead of clearing the field', async () => {
+    const calls = stubFetch({ [`GET /api/purchasing/shipments/${shipmentId}`]: [200, detail] })
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}`)
+    const wrapper = mount(VerzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    const field = wrapper.findAll('input').find((input) => input.element.value === '7')
+    await field?.setValue('abc')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('alleen hele getallen')
+    expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
+  })
+
   it('starts a new shipment for an order and creates it with that order', async () => {
     const calls = stubFetch({
       [`GET /api/purchasing/orders/${orderId}`]: [200, {

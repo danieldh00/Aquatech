@@ -51,6 +51,7 @@ const linkedOrders = ref<ShipmentOrder[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
+const numberProblem = ref<string | null>(null)
 
 interface FormState {
   status: ShipmentStatus
@@ -177,8 +178,14 @@ function input(): ShipmentInput {
   }
 }
 
+const NUMBER_FIELDS = ['weightKg', 'productionDays', 'transitDays', 'handlingDays', 'freeTimeDays'] as const
+
 async function save(): Promise<void> {
   notice.value = null
+  numberProblem.value = NUMBER_FIELDS.some((field) => Number.isNaN(wholeNumber(form[field])))
+    ? 'Vul bij gewicht en dagen alleen hele getallen in.'
+    : null
+  if (numberProblem.value !== null) return
   const result: { saved: ShipmentDetail | null } = { saved: null }
   const ok = await submit.run(async () => {
     result.saved = isNew.value ? await createShipment(input()) : await updateShipment(shipmentId.value, input())
@@ -253,6 +260,12 @@ onMounted(async () => {
       tone="error"
     >
       {{ submit.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="numberProblem"
+      tone="error"
+    >
+      {{ numberProblem }}
     </UiAlert>
     <UiAlert
       v-if="notice"
