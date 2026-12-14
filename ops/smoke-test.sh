@@ -105,6 +105,10 @@ has "$out" "$CSP" || fail "CSP missing on an asset"
 out="$(get /app/huisstijl.css)" || fail "/app/huisstijl.css"
 has "$out" 'cache-control: public, max-age=300' || fail "huisstijl.css must be cached briefly"
 out="$(get /app/app-shell.css)" || fail "/app/app-shell.css"
+for file in logo-white.png logo-icon.png icon.svg; do
+  out="$(get "/app/$file" -O /dev/null)" || fail "/app/$file"
+  has "$out" 'content-type: image/' || fail "/app/$file is not an image (old app answered?)"
+done
 font="$(compose exec -T web sh -c 'ls /srv/app/fonts/*.woff2 | head -n1')"
 out="$(get "/app/fonts/${font##*/}" -O /dev/null)" || fail "font ${font##*/}"
 has "$out" 'cache-control: public, max-age=2592000' || fail "fonts must be cached long"

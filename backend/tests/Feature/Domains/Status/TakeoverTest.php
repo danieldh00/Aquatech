@@ -36,6 +36,18 @@ final class TakeoverTest extends TestCase
         $response->assertJsonPath('steps.5.counts', ['levels' => 42])->assertJsonPath('steps.5.at', '2026-12-12T10:00:00+00:00');
     }
 
+    public function test_a_step_without_counts_sends_an_empty_object_not_a_list(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        (new Settings)->set('vismaImport', ['at' => '2026-12-12T10:00:00+00:00']);
+
+        $body = (string) $this->getJson('/api/admin/overname')->assertOk()->getContent();
+
+        // The screen's schema accepts only an object; `[]` made it show "De server gaf een onverwacht antwoord".
+        $this->assertStringNotContainsString('"counts":[]', $body);
+        $this->assertStringContainsString('"key":"visma","label":"Visma-koppeling","state":"done","at":"2026-12-12T10:00:00+00:00","counts":{}', $body);
+    }
+
     public function test_auto_without_an_old_database_does_nothing_and_does_not_fail(): void
     {
         config(['database.legacy_schema' => 'bestaat_niet']);
