@@ -189,6 +189,21 @@ describe('Bestellingen', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Factuur maken')).toBe(false)
   })
 
+  it('lists every invoice of an order with the open amount', async () => {
+    const make = (id: string, number: string, status: string, label: string, total: number) => ({ id, number, status, status_label: label, total_cents: total })
+    const first = make('0193a1c2-7d4e-7f00-8a00-0000000000d1', 'F2026-0001', 'betaald', 'Betaald', 1000)
+    const second = make('0193a1c2-7d4e-7f00-8a00-0000000000d2', 'F2026-0002', 'definitief', 'Openstaand', 2500)
+    stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, status: 'verzonden', payment_method: 'rekening', pay_status: null }, payments: [] }],
+      [`GET /api/webshop/orders/${ORDER_ID}/invoice`]: [200, { invoice: first, invoices: [first, second] }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('F2026-0001')
+    expect(wrapper.text()).toContain('F2026-0002')
+    expect(wrapper.text()).toMatch(/Openstaand: .*25,00/)
+  })
+
   it('switches partial delivery off for an open order', async () => {
     const calls = stubFetch({
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],

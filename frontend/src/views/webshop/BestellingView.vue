@@ -5,8 +5,9 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
-  fetchOrderInvoice,
+  fetchOrderInvoices,
   makeOrderInvoice,
+  openInvoiceCents,
   recheckOrderVat,
   type OrderInvoice,
   setAllowPartial,
@@ -86,16 +87,16 @@ async function loadRefunds(id: string): Promise<void> {
 }
 
 // The invoice of the order: shown when there is one, made by hand when the order is paid or shipped and has none.
-const invoice = ref<OrderInvoice | null>(null)
+const invoices = ref<OrderInvoice[]>([])
 const invoiceMaking = useSubmit()
 
 async function loadInvoice(id: string): Promise<void> {
-  invoice.value = null
+  invoices.value = []
   if (!can('facturen')) return
   try {
-    invoice.value = await fetchOrderInvoice(id)
+    invoices.value = await fetchOrderInvoices(id)
   } catch {
-    invoice.value = null
+    invoices.value = []
   }
 }
 
@@ -103,7 +104,8 @@ async function makeInvoice(): Promise<void> {
   const current = order.value
   if (current === null) return
   await invoiceMaking.run(async () => {
-    invoice.value = await makeOrderInvoice(current.id)
+    const made = await makeOrderInvoice(current.id)
+    invoices.value = made === null ? [] : [made]
   })
 }
 
@@ -390,16 +392,24 @@ async function confirmRefund(): Promise<void> {
             Voorraad gereserveerd tot {{ orderMoment((order.stock_hold_until ?? order.reserved_until) as string) }}.
           </template>
         </p>
-        <p
-          v-if="invoice"
+        <ul
+          v-if="invoices.length > 0"
           class="wo-muted"
         >
-          Factuur
-          <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
-            {{ invoice.number ?? 'concept' }}
-          </RouterLink>
-          · {{ invoice.status_label }} · {{ formatCents(invoice.total_cents) }}
-        </p>
+          <li
+            v-for="invoice in invoices"
+            :key="invoice.id"
+          >
+            Factuur
+            <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
+              {{ invoice.number ?? 'concept' }}
+            </RouterLink>
+            · {{ invoice.status_label }} · {{ formatCents(invoice.total_cents) }}
+          </li>
+          <li v-if="openInvoiceCents(invoices) > 0">
+            Openstaand: {{ formatCents(openInvoiceCents(invoices)) }}
+          </li>
+        </ul>
         <template v-else-if="can('facturen') && order.status !== 'geannuleerd' && (order.paid_at || order.status === 'verzonden')">
           <UiButton
             :busy="invoiceMaking.busy.value"
