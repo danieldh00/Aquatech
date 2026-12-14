@@ -34,6 +34,8 @@ const props = defineProps<{
   rowKey: (row: Row) => string
   caption?: string
   empty?: string
+  /** Extra class on a body row (for example an indented sub-row). */
+  rowClass?: (row: Row) => string | undefined
 }>()
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
@@ -127,6 +129,7 @@ function cellText(row: Row, key: string): string {
         <tr
           v-for="row in shownRows"
           :key="rowKey(row)"
+          :class="rowClass?.(row)"
         >
           <td
             v-for="column in columns"
@@ -166,16 +169,54 @@ function cellText(row: Row, key: string): string {
 
 .ui-table th,
 .ui-table td {
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
+  vertical-align: middle;
   white-space: nowrap;
+}
+
+.ui-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Like table.grid of the old app: row tint on hover, plain links, monospace codes and a small second line. */
+.ui-table tbody tr:hover > td {
+  background: var(--at-green-soft);
+}
+
+.ui-table :deep(a) {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.ui-table :deep(a:hover) {
+  text-decoration: underline;
+}
+
+.ui-table :deep(.code) {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ui-table :deep(.sub) {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: normal;
+}
+
+.ui-table input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .ui-table th {
   background: var(--color-th);
   color: var(--color-text-muted);
   font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

@@ -32,6 +32,7 @@ final class ListArticlesRequest extends FormRequest
             'q' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'uuid'],
             'kind' => ['nullable', 'uuid'],
+            'group' => ['nullable', 'uuid'],
             'supplier' => ['nullable', 'uuid'],
             'status' => ['nullable', 'string', Rule::in([self::ACTIVE, self::ARCHIVED, self::ALL])],
             'without_category' => ['nullable', 'boolean'],
@@ -55,6 +56,12 @@ final class ListArticlesRequest extends FormRequest
     public function supplier(): string
     {
         return $this->string('supplier')->toString();
+    }
+
+    /** An article group: list its sub-articles (the expanded row of the list). */
+    public function group(): string
+    {
+        return $this->string('group')->toString();
     }
 
     public function kind(): string

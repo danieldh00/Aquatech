@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import {
-  ARTICLES_PER_PAGE,
+  ARTICLE_LIST_PAGE_SIZE,
   articlesPreload,
   categoryLabels,
   createArticle,
@@ -31,6 +31,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { sortRows, type SortState } from '@/components/ui/sort'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import { downloadArticleExport } from '@/api/articleTransfer'
@@ -52,9 +53,10 @@ const kpiItems = computed(() => {
   const values = stockKpis.value
   if (values === null) return []
   return [
-    { value: values.in_stock, label: 'artikelen op voorraad' },
+    { value: values.tracked ?? values.in_stock, label: 'artikelen op voorraad' },
     { value: values.below_minimum, label: 'onder de minimumvoorraad' },
     { value: values.shortage, label: 'met tekort (meer gereserveerd dan er ligt)' },
+    { value: values.reserving_orders ?? 0, label: 'open werkorders met een reservering' },
     { value: formatCents(values.value_cents), label: values.unknown_articles > 0 ? `voorraadwaarde (inkoop, ${String(values.unknown_articles)} zonder prijs)` : 'voorraadwaarde (inkoop)' },
   ]
 })
@@ -65,6 +67,13 @@ function marginOf(row: ArticleSummary): string {
   const cost = row.cost_price_cents
   if (row.is_group || sale === null || cost === null || sale <= 0) return ''
   return `${(((sale - cost) / sale) * 100).toFixed(1).replace('.', ',')}%`
+}
+
+/** The stock value of a row (purchase price); empty when there is no cost price and no stock value. */
+function valueOf(row: ArticleSummary): string {
+  const cents = row.stock?.value_cents
+  if (cents === undefined) return ''
+  return cents > 0 || (!row.is_group && row.cost_price_cents !== null) ? formatCents(cents) : ''
 }
 
 const router = useRouter()
@@ -86,32 +95,71 @@ const inStock = ref(false)
 const withoutCategory = ref(false)
 const concept = ref(false)
 const page = ref(1)
-const pageSize = ref(ARTICLES_PER_PAGE)
+const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
 const columns = [
-  { key: 'select', label: 'Kies', width: 'small' as const },
-  { key: 'code', label: 'Artikel' },
-  { key: 'location', label: 'Locatie' },
-  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const },
-  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
-  { key: 'available', label: 'Beschikbaar', align: 'right' as const },
-  { key: 'min_qty', label: 'Minimum', align: 'right' as const },
-  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const },
-  { key: 'margin', label: 'Marge', align: 'right' as const },
-  { key: 'status', label: 'Status' },
+  { key: 'select', label: '' },
+  { key: 'code', label: 'Artikel', sortable: true, sortValue: (row: ArticleSummary) => row.code },
+  { key: 'location', label: 'Locatie', sortable: true, sortValue: (row: ArticleSummary) => row.stock?.location },
+  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.on_hand) },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.reserved) },
+  { key: 'available', label: 'Beschikbaar', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.available) },
+  { key: 'min_qty', label: 'Minimum', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.min_qty) },
+  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.sale_price_cents },
+  { key: 'margin', label: 'Marge', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => marginOf(row) },
+  { key: 'webshop', label: 'Webshop', sortable: true, sortValue: (row: ArticleSummary) => row.shop_published === true },
+  { key: 'value', label: 'Waarde', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.stock?.value_cents },
 ]
+
+/** A stock quantity as text ("22") to a number for sorting; undefined without stock. */
+function numberOf(text: string | undefined): number | undefined {
+  return text === undefined ? undefined : Number(text.replace(',', '.'))
+}
+
+// Article groups opened in the list, with their loaded sub-articles shown under the group like the old app.
+const openGroups = ref<string[]>([])
+const subArticles = ref<Record<string, ArticleSummary[]>>({})
+const sort = ref<SortState | undefined>(undefined)
+/** The loaded page sorted on the chosen column; sub-articles stay under their group. */
+const sortedArticles = computed(() => {
+  const choice = sort.value
+  const column = columns.find((candidate) => candidate.key === choice?.key)
+  return choice === undefined || column === undefined || column.sortValue === undefined ? articles.value : sortRows(articles.value, choice, column.sortValue)
+})
+const rows = computed(() => sortedArticles.value.flatMap((article) => (openGroups.value.includes(article.id) ? [article, ...(subArticles.value[article.id] ?? [])] : [article])))
+
+/** Opens or closes the sub-articles of a group; the first opening loads them. */
+async function toggleGroup(group: ArticleSummary): Promise<void> {
+  if (openGroups.value.includes(group.id)) {
+    openGroups.value = openGroups.value.filter((id) => id !== group.id)
+    return
+  }
+  openGroups.value = [...openGroups.value, group.id]
+  if (subArticles.value[group.id] !== undefined) return
+  try {
+    subArticles.value = { ...subArticles.value, [group.id]: (await fetchArticles({ group: group.id, archived: archived.value, perPage: 200 })).data }
+  } catch (error) {
+    loadError.value = errorText(error)
+    openGroups.value = openGroups.value.filter((id) => id !== group.id)
+  }
+}
+
+/** Class of a body row: indented for a sub-article. */
+function rowClass(row: ArticleSummary): string | undefined {
+  return row.group_id === null ? undefined : 'sub-item'
+}
 
 // Ticked rows of the current page, for the bulk bar.
 const selectedIds = ref<string[]>([])
-const selectedRows = computed(() => articles.value.filter((row) => selectedIds.value.includes(row.id)))
-const allSelected = computed(() => articles.value.length > 0 && selectedIds.value.length === articles.value.length)
+const selectedRows = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
+const allSelected = computed(() => rows.value.length > 0 && selectedIds.value.length === rows.value.length)
 
 function toggleRow(id: string, on: boolean): void {
   selectedIds.value = on ? [...selectedIds.value, id] : selectedIds.value.filter((other) => other !== id)
 }
 
 function toggleAll(on: boolean): void {
-  selectedIds.value = on ? articles.value.map((row) => row.id) : []
+  selectedIds.value = on ? rows.value.map((row) => row.id) : []
 }
 
 /** After a bulk action: clear the selection and show the list again. */
@@ -145,6 +193,8 @@ async function load(): Promise<void> {
     articles.value = result.data
     total.value = result.total
     selectedIds.value = []
+    openGroups.value = []
+    subArticles.value = {}
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -353,7 +403,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
 <template>
   <UiPageHeader
     title="Artikelen"
-    subtitle="Artikelen en artikelgroepen met hun subartikelen."
+    subtitle="Wat er op voorraad ligt, met dezelfde artikelcodes als de stuklijst, de offerte en de werkorder. Een werkorder reserveert zijn materialen zolang hij open staat; bij Gereed (of bij het geregistreerde verbruik) worden ze afgeboekt. Ontvangsten, tellingen en correcties boek je hier."
   />
 
   <UiStats
@@ -377,7 +427,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         class="grow"
         type="search"
         aria-label="Zoeken"
-        placeholder="Code, naam, EAN of oud nummer"
+        placeholder="Zoek op code, omschrijving of locatie"
         autocomplete="off"
       />
       <UiSelect
@@ -454,24 +504,30 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
       >
-        <label
-          v-if="articles.length > 0"
-          class="check"
-        >
-          <input
-            type="checkbox"
-            :checked="allSelected"
-            @change="toggleAll(($event.target as HTMLInputElement).checked)"
-          >
-          Alles op deze pagina kiezen
-        </label>
+        <UiPager
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          classic
+          unit=""
+          :total="total"
+        />
         <UiTable
+          v-model:sort="sort"
           :columns="columns"
-          :rows="articles"
+          :rows="rows"
           :row-key="(article) => article.id"
+          :row-class="rowClass"
           caption="Artikelen"
           :empty="loading ? 'Artikelen laden…' : 'Geen artikelen gevonden.'"
         >
+          <template #head-select>
+            <input
+              type="checkbox"
+              aria-label="Alles op deze pagina kiezen"
+              :checked="allSelected"
+              @change="toggleAll(($event.target as HTMLInputElement).checked)"
+            >
+          </template>
           <template #cell-select="{ row }">
             <input
               type="checkbox"
@@ -481,28 +537,55 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
             >
           </template>
           <template #cell-code="{ row }">
-            <RouterLink :to="{ name: 'article', params: { id: row.id } }">
+            <button
+              v-if="row.is_group"
+              type="button"
+              class="toggle"
+              :aria-expanded="openGroups.includes(row.id)"
+              :aria-label="`${openGroups.includes(row.id) ? 'Subartikelen verbergen' : 'Subartikelen tonen'} van ${row.code}`"
+              @click="toggleGroup(row)"
+            >
+              {{ openGroups.includes(row.id) ? '▾' : '▸' }}
+            </button>
+            <RouterLink
+              class="code"
+              :to="{ name: 'article', params: { id: row.id } }"
+            >
               {{ row.code }}
             </RouterLink>
-            <span class="muted name">
-              {{ row.name }}<template v-if="row.is_group"> ({{ row.sub_items_count }} subartikelen)</template>
-            </span>
+            <UiPill v-if="row.is_group">
+              {{ row.sub_items_count }} {{ row.sub_items_count === 1 ? 'subartikel' : 'subartikelen' }}
+            </UiPill>
+            <UiPill v-if="row.archived">
+              Gearchiveerd
+            </UiPill>
+            <span class="sub">{{ row.name }}</span>
             <span
               v-if="row.category_id !== null && labels.has(row.category_id)"
-              class="muted name"
+              class="sub"
             >{{ labels.get(row.category_id) }}</span>
           </template>
           <template #cell-on_hand="{ row }">
             {{ row.stock === null || row.stock === undefined ? '' : `${row.stock.on_hand} ${row.unit}` }}
           </template>
           <template #cell-reserved="{ row }">
-            {{ row.stock?.reserved ?? '' }}
+            {{ row.stock === null || row.stock === undefined || row.stock.reserved === '0' ? '' : row.stock.reserved }}
+            <span
+              v-if="(row.stock?.orders ?? 0) > 0"
+              class="sub"
+            >{{ row.stock?.orders }} {{ row.stock?.orders === 1 ? 'werkorder' : 'werkorders' }}</span>
           </template>
           <template #cell-available="{ row }">
             {{ row.stock?.available ?? '' }}
+            <UiPill
+              v-if="row.stock?.below_minimum === true"
+              tone="danger"
+            >
+              Bijbestellen
+            </UiPill>
           </template>
           <template #cell-min_qty="{ row }">
-            {{ row.stock?.min_qty ?? '' }}
+            {{ row.is_group || row.stock?.min_qty === '0' ? '' : (row.stock?.min_qty ?? '') }}
           </template>
           <template #cell-location="{ row }">
             {{ row.stock?.location ?? '' }}
@@ -513,41 +596,28 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           <template #cell-sale="{ row }">
             {{ row.is_group ? '' : formatCents(row.sale_price_cents) }}
             <span
+              v-if="!row.is_group && row.price_mode === 'factor'"
+              class="sub"
+            >× factor</span>
+            <span
               v-if="!row.is_group && promoLabel(row.promo ?? null) !== ''"
-              class="promo muted"
+              class="sub"
             >{{ promoLabel(row.promo ?? null) }}</span>
           </template>
-          <template #cell-status="{ row }">
+          <template #cell-webshop="{ row }">
             <UiPill
-              v-if="row.archived"
-              tone="danger"
-            >
-              Gearchiveerd
-            </UiPill>
-            <UiPill
-              v-else-if="row.stock?.below_minimum === true"
-              tone="warning"
-            >
-              Onder minimum
-            </UiPill>
-            <UiPill
-              v-else-if="row.is_group"
-              tone="info"
-            >
-              Artikelgroep
-            </UiPill>
-            <UiPill
-              v-else-if="row.group_id !== null"
-              tone="neutral"
-            >
-              Subartikel
-            </UiPill>
-            <UiPill
-              v-else
+              v-if="row.shop_published === true"
               tone="success"
             >
-              Actief
+              Gekoppeld
             </UiPill>
+            <span
+              v-else
+              class="muted"
+            >niet gekoppeld</span>
+          </template>
+          <template #cell-value="{ row }">
+            {{ valueOf(row) }}
           </template>
         </UiTable>
         <ArticleBulkBar
@@ -558,6 +628,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         <UiPager
           v-model:page="page"
           v-model:page-size="pageSize"
+          classic
           :total="total"
         />
       </div>
@@ -845,14 +916,42 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   text-decoration: none;
 }
 
-.name {
-  display: block;
-  font-size: 0.8125rem;
+.toggle {
+  width: 22px;
+  min-height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
 }
 
-.promo {
-  display: block;
-  font-size: 0.75rem;
+.list :deep(td:nth-child(2)) {
+  min-width: 220px;
+}
+
+/* Eleven columns: tighter cells and header letters, so they fit at 1440 px next to the sidebar like the old list. */
+.list :deep(.ui-table th),
+.list :deep(.ui-table td) {
+  padding-inline: 6px;
+}
+
+.list :deep(.ui-table th) {
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.list :deep(.ui-table__arrow) {
+  margin-left: -2px;
+}
+
+.list :deep(tr.sub-item > td:first-child) {
+  padding-left: 34px;
+}
+
+.list :deep(tr.sub-item > td) {
+  background: var(--color-th);
 }
 
 .stack {

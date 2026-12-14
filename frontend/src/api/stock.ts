@@ -34,6 +34,10 @@ export type StockLine = z.infer<typeof stockLineSchema>
 
 const kpisSchema = z.object({
   in_stock: z.int().check(z.nonnegative()),
+  /** Active stock-managed articles (the "artikelen op voorraad" tile of the old app). */
+  tracked: z.optional(z.int().check(z.nonnegative())),
+  /** Work orders that reserve stock. */
+  reserving_orders: z.optional(z.int().check(z.nonnegative())),
   below_minimum: z.int().check(z.nonnegative()),
   shortage: z.int().check(z.nonnegative()),
   value_cents: z.int(),

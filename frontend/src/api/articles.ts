@@ -36,8 +36,13 @@ export const articleSummarySchema = z.object({
       min_qty: z.string(),
       location: z.string(),
       below_minimum: z.boolean(),
+      /** Value of the stock at purchase price (cents) and the number of work orders that reserve it. */
+      value_cents: z.optional(z.int()),
+      orders: z.optional(z.int().check(z.nonnegative())),
     }),
   )),
+  /** Published in the webshop ("Gekoppeld"). */
+  shop_published: z.optional(z.boolean()),
   /** The temporary price change for private customers (Melding: TAK-0013); absent or null without one. */
   promo: z.optional(z.nullable(z.object({ lowered: z.boolean(), status: z.enum(['gepland', 'actief', 'verlopen']) }))),
 })
@@ -200,11 +205,16 @@ export interface ArticleQuery {
   withoutCategory?: boolean
   /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
   concept?: boolean
+  /** List the sub-articles of this article group. */
+  group?: string
   page?: number
   perPage?: number
 }
 
 export const ARTICLES_PER_PAGE = 50
+
+/** Page size of the Artikelen list, like the old app (25; the pager also offers 50 and 100). */
+export const ARTICLE_LIST_PAGE_SIZE = 25
 
 export function articlesPath(query: ArticleQuery = {}): string {
   const params = new URLSearchParams()
@@ -218,6 +228,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
   if (query.concept === true) params.set('concept', '1')
+  if (query.group !== undefined && query.group !== '') params.set('group', query.group)
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
@@ -475,7 +486,7 @@ export function categoryLabels(categories: readonly Category[]): Map<string, str
 }
 
 /** First data of the Artikelen screen: the first page and the catalogue (filters, KPI's) together. */
-export const articlesPreload = preloaded(() => Promise.all([fetchArticles(), fetchCatalogue()]))
+export const articlesPreload = preloaded(() => Promise.all([fetchArticles({ perPage: ARTICLE_LIST_PAGE_SIZE }), fetchCatalogue()]))
 
 /** First data of the Indeling and Artikel screens: the catalogue. */
 export const cataloguePreload = preloaded(() => fetchCatalogue())

@@ -7,6 +7,7 @@ use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockReservation;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -44,6 +45,8 @@ final class ListStockController
             'per_page' => $request->perPage(),
             'kpis' => [
                 'in_stock' => $articles->stockCount($stock->withStock()),
+                'tracked' => $articles->trackedCount(),
+                'reserving_orders' => (int) StockReservation::query()->whereNotNull('work_order_id')->distinct()->count('work_order_id'),
                 'below_minimum' => $articles->stockCount($stock->belowMinimum()),
                 'shortage' => $articles->stockCount($stock->shortage()),
                 'value_cents' => $total['value_cents'],
