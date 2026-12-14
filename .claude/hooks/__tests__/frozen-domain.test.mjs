@@ -89,3 +89,10 @@ test('an exception inside a frozen directory stays editable', () => {
   assert.equal(check(edit('Write', { file_path: join(dir, 'hub/docs/a.md') }, dir)), null);
   assert.equal(check(edit('Edit', { file_path: join(dir, 'backend/app/Foo.php') }, dir)), null);
 });
+
+test('a trailing * in an exception covers a file name prefix', () => {
+  const dir = project({ domeinen: [{ naam: 'oude app', paden: ['hub/'], behalve: ['hub/backend/src/webshop/storefront*'] }] });
+  assert.equal(check(edit('Edit', { file_path: join(dir, 'hub/backend/src/webshop/storefront-pages.js') }, dir)), null);
+  assert.equal(check(edit('Edit', { file_path: join(dir, 'hub/backend/src/webshop/storefront.css') }, dir)), null);
+  assert.match(check(edit('Edit', { file_path: join(dir, 'hub/backend/src/webshop/mollie.js') }, dir)) ?? '', /domein "oude app"/);
+});

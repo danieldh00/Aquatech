@@ -7,7 +7,15 @@
       ],
       "behalve": [
         "hub/backend/src/platform/host-tasks.js",
-        "hub/backend/test/host-tasks.test.js"
+        "hub/backend/test/host-tasks.test.js",
+        "hub/backend/src/webshop/storefront*",
+        "hub/backend/test/shop-contact.test.js",
+        "hub/backend/test/shop-home.test.js",
+        "hub/backend/test/shop-menu.test.js",
+        "hub/backend/test/shop-search.test.js",
+        "hub/backend/test/shop-footer-payments.test.js",
+        "hub/backend/test/shop-categories.test.js",
+        "hub/backend/test/storefront.test.js"
       ],
       "sinds": "2026-12-14",
       "reden": "besluit Daniël 2026-12-14: niets meer bouwen in de oude app, ook niet bij meldingen/uurruns; alleen servertaken-lijst blijft open. Overstap of terugval in hub/ alleen met akkoord eigenaar (AQUATECH_HOOKS_OFF=1 door de mens)"

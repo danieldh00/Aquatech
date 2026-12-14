@@ -47,7 +47,7 @@ export function loadFrozenDomains(projectDir) {
  */
 export function frozenDomainOf(rel, domains) {
   /** @param {string} pad */
-  const covers = (pad) => (pad.endsWith('/') ? rel.startsWith(pad) || rel === pad.slice(0, -1) : rel === pad);
+  const covers = (pad) => (pad.endsWith('*') ? rel.startsWith(pad.slice(0, -1)) : pad.endsWith('/') ? rel.startsWith(pad) || rel === pad.slice(0, -1) : rel === pad);
   return domains.find((domain) => domain.paden.some(covers) && !domain.behalve.some(covers)) ?? null;
 }
 
