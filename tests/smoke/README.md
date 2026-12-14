@@ -11,7 +11,6 @@ Secrets staan in de GitHub-omgeving `rooktest` (Settings > Environments > rookte
 |---|---|
 | `SMOKE_USERNAME` | Testaccount met een eigen rol zonder rechten of met alleen `nieuws` (nooit `beheer`; de test laadt alleen het dashboard), zonder tweestapsverificatie en zonder verplichte wachtwoordwijziging |
 | `SMOKE_PASSWORD` | Wachtwoord van dat account |
-| `SMOKE_ORG` | Organisatiecode (alleen bij multitenancy) |
 
 Optionele repository-variabele `SMOKE_BASE_URL` (standaard `https://aquatech.den-hollander.com`).
 Handmatig starten: Actions > Rooktests > Run workflow (optioneel zonder te wachten op een versie).
