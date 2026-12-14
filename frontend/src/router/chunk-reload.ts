@@ -21,7 +21,9 @@ export function isStaleChunkError(error: unknown): boolean {
  * @param reload performs the reload (injected for tests)
  * @returns true when a reload was started
  */
-export function reloadOnStaleChunk(error: unknown, href: string, now: number = Date.now(), reload: (href: string) => void = (target) => window.location.assign(target)): boolean {
+export function reloadOnStaleChunk(error: unknown, href: string, now: number = Date.now(), reload: (href: string) => void = (target) => {
+    window.location.assign(target)
+  }): boolean {
   if (!isStaleChunkError(error)) return false
   const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? '0')
   if (now - last < RELOAD_WINDOW_MS) return false
