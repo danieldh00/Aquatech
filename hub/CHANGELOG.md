@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.77.4
+
+- Servertaak 0002 start de nieuwe app alleen met images die door `nieuw-images.yml` op master met cosign zijn ondertekend (zelfde regel als de oude app, B-03): cosign zet de kanaal-tag om naar een gecontroleerde digest, alleen die digest wordt gepulld. Zonder geldige handtekening of zonder cosign verandert er niets. Noodschakelaar `IMAGE_SIGNATURE=off` in de `.env` van de stack.
+
+## 1.77.3
+
+- `spa-routes.conf`: alle overige SPA-schermen (`/app/`, `/app/login`, werkorders, planning, afspraak, portaal, meldingen, klantdossiers, orderpick, bestellingen, retouren, zendingen, inkoop, profiel, eerste-start, Beheer-subpagina's, artikelen samenvoegen/omzetten/backorders). `/app/beheer/` zelf, `/app/api/` en de webshop blijven bij de oude app.
+- nginx: `/app/mcp`, `/app/oauth/(register|authorize|token|revoke)` en `/.well-known/oauth-*` naar Laravel via `$laravel_uri` (`REQUEST_URI`); doorsturen van `/app/artikelen/`, `/app/klantdossier/`, `/app/webshop-bestellingen/`; `/app/sw.js` ruimt de oude service worker op.
+- SPA: oude links `<module>/?id=<uuid>` gaan naar `/<module>/<uuid>` (`router/legacy-links.ts`).
+- Rooktest uitgebreid.
+
+## 1.77.2
+
+- `UiTable` (nieuwe app): onder 700 px is de eerste kolom `position: sticky` met schaduwrand; staat er een selectievakje in de eerste kolom, dan blijft de tweede kolom staan. Zelfde regel als `.tablewrap` in `hub/frontend/shared/brand.css`.
+
 ## 1.77.1
 
 - Servertaak 0003 (proefomgeving verversen) maskeert in het foutlog nu ook `Basic`-inloggegevens, gequote waarden met spaties (`password = "a b c"`, ook enkele quotes) en wachtwoorden in adressen tot de laatste `@`.

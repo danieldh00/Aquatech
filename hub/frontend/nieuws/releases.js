@@ -13,6 +13,28 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.4',
+      date: '2026-12-14',
+      title: 'Alleen ondertekende versies van de nieuwe app',
+      items: [],
+    },
+    {
+      version: '1.77.3',
+      date: '2026-12-14',
+      title: 'Alle schermen via de nieuwe app',
+      items: [
+        { text: 'Alle schermen openen nu in de nieuwe app, ook de startpagina, werkorders, planning, portaal, orderpick en webshopbestellingen. Oude bladwijzers en links in mails blijven werken.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.77.2',
+      date: '2026-12-14',
+      title: 'Eerste kolom van tabellen blijft staan op de telefoon',
+      items: [
+        { text: 'Op een smal scherm blijft de eerste kolom van een tabel (meestal nummer of naam) staan als je de tabel opzij schuift, zoals in de vorige versie van de app.' },
+      ],
+    },
+    {
       version: '1.77.1',
       date: '2026-12-14',
       title: 'Foutlog van de proefomgeving beter afgeschermd',
