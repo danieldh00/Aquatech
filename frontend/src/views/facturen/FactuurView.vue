@@ -517,6 +517,41 @@ function lineError(index: number, field: string): string | undefined {
           Definitief maken
         </UiButton>
       </template>
+      <template v-else-if="invoice">
+    <UiButton
+              :busy="acting.busy.value"
+              @click="pdf"
+            >
+              PDF
+            </UiButton>
+            <UiButton
+              :busy="acting.busy.value"
+              @click="openMail"
+            >
+              {{ invoice.sent_to ? 'Opnieuw versturen' : 'Versturen' }}
+            </UiButton>
+            <UiButton
+              v-if="invoice.kind === 'factuur' && invoice.status === 'definitief'"
+              :busy="acting.busy.value"
+              @click="markPaid(true)"
+            >
+              Betaald
+            </UiButton>
+            <UiButton
+              v-else-if="invoice.kind === 'factuur'"
+              :busy="acting.busy.value"
+              @click="markPaid(false)"
+            >
+              Weer openzetten
+            </UiButton>
+            <UiButton
+              v-if="invoice.kind === 'factuur' && invoice.credited_at === null"
+              :busy="acting.busy.value"
+              @click="credit"
+            >
+              Creditfactuur
+            </UiButton>
+      </template>
     </template>
   </UiPageHeader>
 
@@ -972,47 +1007,14 @@ function lineError(index: number, field: string): string | undefined {
 
     <!-- Final: read-only -->
     <template v-else-if="invoice">
-      <div class="iv-toolbar">
+      <div class="iv-meta">
         <UiPill :tone="statusTone(invoice)">
           {{ invoice.overdue ? 'Te laat' : invoice.status_label }}
         </UiPill>
-        <UiButton
-          :busy="acting.busy.value"
-          @click="pdf"
-        >
-          PDF
-        </UiButton>
-        <UiButton
-          :busy="acting.busy.value"
-          @click="openMail"
-        >
-          {{ invoice.sent_to ? 'Opnieuw versturen' : 'Versturen' }}
-        </UiButton>
-        <UiButton
-          v-if="invoice.kind === 'factuur' && invoice.status === 'definitief'"
-          :busy="acting.busy.value"
-          @click="markPaid(true)"
-        >
-          Betaald
-        </UiButton>
-        <UiButton
-          v-else-if="invoice.kind === 'factuur'"
-          :busy="acting.busy.value"
-          @click="markPaid(false)"
-        >
-          Weer openzetten
-        </UiButton>
-        <UiButton
-          v-if="invoice.kind === 'factuur' && invoice.credited_at === null"
-          :busy="acting.busy.value"
-          @click="credit"
-        >
-          Creditfactuur
-        </UiButton>
-      </div>
-      <p class="iv-sub">
+        <p class="iv-sub">
         Datum {{ invoiceDate(invoice.invoice_date) }} · vervalt {{ invoiceDate(invoice.due_date) }}<template v-if="invoice.sent_to"> · verstuurd naar {{ invoice.sent_to }}</template><template v-if="invoice.credit_of_number"> · creditering van {{ invoice.credit_of_number }}</template>
       </p>
+      </div>
       <p
         v-for="creditNote in invoice.credits"
         :key="creditNote.id"
@@ -1039,9 +1041,13 @@ function lineError(index: number, field: string): string | undefined {
           title="Betaling"
         >
           <template v-if="invoice.status === 'definitief'">
+            <p class="iv-sub">
+              Openstaand, vervalt {{ invoiceDate(invoice.due_date) }}.
+            </p>
             <UiField
               v-slot="{ id, describedBy }"
               label="Betaald op"
+              hint="Datum die de knop Betaald bovenaan vastlegt."
             >
               <UiInput
                 :id="id"
@@ -1118,6 +1124,7 @@ function lineError(index: number, field: string): string | undefined {
     <UiCard
       v-if="totals"
       title="Totaal"
+      :class="{ 'iv-totals-card': !isDraft }"
     >
       <div
         v-if="(totals.categories ?? []).length > 1"
