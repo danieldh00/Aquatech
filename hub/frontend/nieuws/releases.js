@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.3',
+      date: '2026-12-14',
+      title: 'Kleuren kiezen werkt weer zichtbaar',
+      items: [
+        { text: 'Bij Beheer > Kleuren zie je nu per kleur een kleurvlak dat je kunt aanklikken, met de kleurcode ernaast. Een voorbeeld toont meteen hoe kopbalk, knop en accent eruitzien.', for: ['beheer'] },
+        { text: 'Op een telefoon past het kruimelpad in de kopbalk nu netjes: alleen de huidige pagina staat er.' },
+      ],
+    },
+    {
+      version: '1.79.2',
+      date: '2026-12-14',
+      title: 'Factuurdetail ziet er weer uit als in de oude app',
+      items: [
+        { text: 'Een definitieve factuur heeft nu de knoppen (PDF, versturen, betaald, creditfactuur) rechtsboven bij de titel, met de status en datums eronder. Het totaal staat netjes rechts uitgelijnd.' },
+      ],
+    },
+    {
       version: '1.79.1',
       date: '2026-12-14',
       title: 'Lijst "Geleverd, nog niet gefactureerd"',
