@@ -178,6 +178,7 @@ final class PurchasePrices
         }
         if ($leadDays !== null) {
             $link->lead_days = $leadDays;
+            $link->lead_days_min = $leadDays;
         }
         $link->save();
 

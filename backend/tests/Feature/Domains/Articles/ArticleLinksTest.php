@@ -31,6 +31,25 @@ final class ArticleLinksTest extends TestCase
         $this->putJson("/api/articles/{$first}/aliases", ['aliases' => []])->assertOk()->assertJsonCount(0, 'aliases');
     }
 
+    public function test_supplier_lead_time_can_be_a_range_and_a_single_number_keeps_working(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+        $bosta = $this->supplier('Bosta');
+        $save = fn (array $lead) => $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [['supplier_id' => $bosta->id, ...$lead]]]);
+
+        $save(['lead_days_min' => 50, 'lead_days' => 60])->assertOk()
+            ->assertJsonPath('suppliers.0.lead_days_min', 50)->assertJsonPath('suppliers.0.lead_days', 60);
+        $this->getJson("/api/articles/{$article}")->assertJsonPath('suppliers.0.lead_days_min', 50)->assertJsonPath('suppliers.0.lead_days', 60);
+        // A single number: the lower bound equals the upper bound.
+        $save(['lead_days' => 21])->assertOk()->assertJsonPath('suppliers.0.lead_days_min', 21)->assertJsonPath('suppliers.0.lead_days', 21);
+        $save([])->assertOk()->assertJsonPath('suppliers.0.lead_days_min', null)->assertJsonPath('suppliers.0.lead_days', null);
+        // Reversed range, lower bound without upper bound and out of range are refused.
+        $save(['lead_days_min' => 60, 'lead_days' => 50])->assertUnprocessable()->assertJsonValidationErrors('suppliers');
+        $save(['lead_days_min' => 5])->assertUnprocessable()->assertJsonValidationErrors('suppliers');
+        $save(['lead_days_min' => 1, 'lead_days' => 400])->assertUnprocessable()->assertJsonValidationErrors('suppliers.0.lead_days');
+    }
+
     public function test_supplier_product_name_note_and_purchase_packs_are_saved_and_replaced(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

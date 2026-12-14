@@ -90,6 +90,7 @@ final class ArticleData
                 'cost_price_cents' => $link->cost_price_cents,
                 'order_qty' => $link->order_qty,
                 'lead_days' => $link->lead_days,
+                'lead_days_min' => $link->lead_days === null ? null : ($link->lead_days_min ?? $link->lead_days),
                 'preferred' => $link->preferred,
                 'supplier_product_name' => $link->supplier_product_name,
                 'supplier_note' => $link->supplier_note,

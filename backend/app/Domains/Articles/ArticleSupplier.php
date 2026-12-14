@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $cost_price_cents
  * @property int $order_qty
  * @property int|null $lead_days
+ * @property int|null $lead_days_min
  * @property bool $preferred
  * @property string $supplier_product_name
  * @property string $supplier_note
@@ -28,7 +29,7 @@ final class ArticleSupplier extends Model
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'lead_days', 'preferred', 'supplier_product_name', 'supplier_note'];
+    protected $fillable = ['supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'lead_days', 'lead_days_min', 'preferred', 'supplier_product_name', 'supplier_note'];
 
     /**
      * @return array<string, string>
@@ -39,6 +40,7 @@ final class ArticleSupplier extends Model
             'cost_price_cents' => 'integer',
             'order_qty' => 'integer',
             'lead_days' => 'integer',
+            'lead_days_min' => 'integer',
             'preferred' => 'boolean',
         ];
     }

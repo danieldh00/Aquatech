@@ -82,6 +82,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     cost_price_cents: z.nullable(z.int()),
     order_qty: z.nullable(z.int()),
     lead_days: z.nullable(z.int()),
+    /** Lower bound of the lead time; equal to lead_days for a single number (Melding: TAK-0038). */
+    lead_days_min: z.nullable(z.int()),
     preferred: z.boolean(),
     supplier_product_name: z.string(),
     supplier_note: z.string(),
@@ -266,6 +268,7 @@ export interface SupplierLinkInput {
   cost_price_cents: number | null
   order_qty: number | null
   lead_days: number | null
+  lead_days_min: number | null
   preferred: boolean
   supplier_product_name: string
   supplier_note: string
