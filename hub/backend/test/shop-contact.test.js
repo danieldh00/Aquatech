@@ -1,4 +1,4 @@
-// Contactpagina van de webshop (ADR 0124): navy balk met bellen en mailen, het formulier, de mail aan het bedrijf met de
+// Contactpagina van de webshop (ADR 0124): tegels met bellen, mailen en veelgestelde vragen, het formulier, de mail aan het bedrijf met de
 // bezoeker als antwoordadres, en de lagen tegen spam (lokveld, invultijd, limiet, andere site). Ook de koppeling met de API.
 const test = require('node:test');
 const { after } = test;
@@ -49,19 +49,21 @@ const filled = (extra = {}) => ({
   message: 'Hoeveel sproeiers heb ik nodig voor 200 m2?', website: '', opened: String(Date.now() - 10000), ...extra,
 });
 
-test('contactpagina: navy balk met bellen en mailen, formulier, voetlink en in de sitemapgegevens', async () => {
+test('contactpagina: tegels met bellen, mailen en veelgestelde vragen, formulier, voetlink en in de sitemapgegevens', async () => {
   const { base } = await setup();
   const response = await fetch(`${base}/contact/`);
   const html = await response.text();
   assert.strictEqual(response.status, 200);
   assert.strictEqual(response.headers.get('cache-control'), 'no-store', 'het invulmoment mag niet uit een cache komen');
-  assert.match(html, /class="contact-band"/);
-  assert.match(html, /<a class="button" href="tel:[^"]+">Bel [^<]+<\/a>/, 'bellen met het nummer uit de shopgegevens');
-  assert.match(html, /<a class="button secondary" href="mailto:[^"]+">Mail [^<]+<\/a>/);
+  assert.match(html, /class="contact-tiles"/);
+  assert.match(html, /<b>Bellen<\/b><a href="tel:[^"]+">[^<]+<\/a>/, 'bellen met het nummer uit de shopgegevens');
+  assert.match(html, /<b>Mailen<\/b><p>Antwoord binnen één werkdag<\/p><a href="mailto:[^"]+">[^<]+<\/a>/);
+  assert.match(html, /<a href="\.\.\/pagina\/veelgestelde-vragen\/">Bekijk de antwoorden/);
   assert.match(html, /<form method="post" action="\.\/" class="account-form contact-form">/);
   assert.match(html, /name="website" tabindex="-1"/);
   assert.match(html, /name="opened" value="\d+"/);
-  assert.match(html, /<option value="retour">Retour of klacht<\/option>/);
+  assert.match(html, /<input type="radio" name="subject" id="contact-subject-retour" value="retour"[^>]*><label class="contact-chip" for="contact-subject-retour">Retour of klacht<\/label>/);
+  assert.doesNotMatch(html, /<select name="subject"/);
   assert.match(html, /<a href="\.\.\/contact\/">Contact<\/a>/, 'de voet linkt naar de contactpagina');
   const redirect = await fetch(`${base}/contact`, { redirect: 'manual' });
   assert.strictEqual(redirect.status, 302);

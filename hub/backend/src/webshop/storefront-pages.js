@@ -1184,9 +1184,10 @@ ${aboutCta(root)}
 }
 
 /**
- * Pagina Contact (ADR 0124, optie B): een navy balk met bel- en mailknop uit de bedrijfsgegevens en daaronder een smal formulier.
+ * Pagina Contact (TAK-0032, optie C): drie tegels (bellen, mailen, veelgestelde vragen) uit de bedrijfsgegevens en daaronder
+ * het formulier met het onderwerp als keuzeknoppen (radio, werkt zonder script).
  * Het verborgen veld `website` is een valstrik voor robots, `opened` is het moment waarop de pagina werd gemaakt (de server rekent
- * daarmee de invultijd uit). Zonder werkend formulier (geen mail) blijven bellen en mailen staan.
+ * daarmee de invultijd uit). Zonder werkend formulier (geen mail) blijven de tegels staan.
  * @param {{ formOn: boolean, sent?: boolean, error?: string, values?: Record<string, string>, openedAt: number }} state Of het formulier
  * werkt, of een bericht net is verstuurd, een foutmelding, eerder ingevulde waarden en het tijdstip voor de invultijd.
  * @param {object[]} groups Alle hoofdcategorieën (voor menu en voet).
@@ -1195,8 +1196,8 @@ ${aboutCta(root)}
 function contactPage({ formOn, sent = false, error = '', values = {}, openedAt }, groups) {
   const root = '../';
   const contact = activeContent.site.contact;
-  const buttons = `${contact.phone ? `<a class="button" href="${escapeHtml(phoneLink(contact.phone))}">Bel ${escapeHtml(contact.phone)}</a>` : ''}${contact.email ? `<a class="button secondary" href="mailto:${escapeHtml(contact.email)}">Mail ${escapeHtml(contact.email)}</a>` : ''}`;
-  const band = `<section class="contact-band"><h1>Contact</h1><p>Liever direct contact? Bel of mail ons.</p>${buttons ? `<div class="contact-band-actions">${buttons}</div>` : ''}</section>`;
+  const tiles = `<div class="contact-tiles">${contact.phone ? `<div class="contact-tile"><b>Bellen</b><a href="${escapeHtml(phoneLink(contact.phone))}">${escapeHtml(contact.phone)}</a></div>` : ''}${contact.email ? `<div class="contact-tile"><b>Mailen</b><p>Antwoord binnen één werkdag</p><a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a></div>` : ''}<div class="contact-tile"><b>Veelgestelde vragen</b><p>Bezorgen, retour, betalen</p><a href="${root}pagina/${FAQ_SLUG}/">Bekijk de antwoorden ›</a></div></div>`;
+  const band = `<h1>Contact</h1><p class="contact-lead">Kies hoe je ons wilt bereiken. Voor de meeste vragen staat het antwoord al bij de veelgestelde vragen.</p>${tiles}`;
   /**
    * Een invoerveld met label, in de stijl van de accountformulieren.
    * @param {string} name Veldnaam.
@@ -1205,7 +1206,7 @@ function contactPage({ formOn, sent = false, error = '', values = {}, openedAt }
    * @returns {string} De HTML.
    */
   const input = (name, label, { type = 'text', autocomplete = 'off', required = false, max = 120 } = {}) => `<label class="form-field">${escapeHtml(label)}${required ? '' : ' <small>(optioneel)</small>'}<input type="${type}" name="${name}" value="${escapeHtml(values[name] || '')}" maxlength="${max}" autocomplete="${autocomplete}"${required ? ' required' : ''}></label>`;
-  const options = CONTACT_SUBJECTS.map(([key, label]) => `<option value="${key}"${values.subject === key ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  const chips = CONTACT_SUBJECTS.map(([key, label], index) => `<input type="radio" name="subject" id="contact-subject-${key}" value="${key}" class="contact-radio"${values.subject === key ? ' checked' : ''}${index === 0 ? ' required' : ''}><label class="contact-chip" for="contact-subject-${key}">${escapeHtml(label)}</label>`).join('');
   const form = sent
     ? '<p class="form-info" role="status">Bedankt voor je bericht. We reageren binnen één werkdag.</p>'
     : formOn
@@ -1213,7 +1214,7 @@ function contactPage({ formOn, sent = false, error = '', values = {}, openedAt }
 <form method="post" action="./" class="account-form contact-form">
 <div class="contact-pair">${input('name', 'Naam', { autocomplete: 'name', required: true })}${input('email', 'E-mailadres', { type: 'email', autocomplete: 'email', required: true, max: 254 })}</div>
 <div class="contact-pair">${input('phone', 'Telefoon', { type: 'tel', autocomplete: 'tel', max: 40 })}${input('orderNumber', 'Bestelnummer', { max: 40 })}</div>
-<label class="form-field">Onderwerp<select name="subject" required><option value="">Kies een onderwerp</option>${options}</select></label>
+<fieldset class="contact-topics"><legend>Onderwerp</legend>${chips}</fieldset>
 <label class="form-field">Je bericht<textarea name="message" rows="6" minlength="10" maxlength="4000" required>${escapeHtml(values.message || '')}</textarea></label>
 <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
 <input type="hidden" name="opened" value="${Math.floor(openedAt)}">
