@@ -6,6 +6,9 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Orderpick\OrderShipped;
+use App\Domains\Orderpick\Shipment;
+use App\Domains\Orderpick\ShipmentCreated;
+use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
@@ -72,6 +75,64 @@ final class WebOrderInvoiceTest extends TestCase
         $this->assertSame(Invoice::FINAL, $invoice->status);
         $this->assertNull($invoice->paid_at);
         $this->assertSame($order->total_incl_cents, $invoice->total_cents);
+    }
+
+    public function test_an_order_on_account_is_invoiced_per_shipment_for_the_shipped_part_only(): void
+    {
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null])->save();
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
+
+        // First shipment: 1 of 3 sprinklers only.
+        $first = $this->shipment($order, 1, [[$lines[0]->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+        ShipmentCreated::dispatch($order->id);
+        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->get();
+        $this->assertCount(1, $invoices);
+        $this->assertSame($first->id, $invoices[0]->web_order_shipment_id);
+        $this->assertSame(Invoice::FINAL, $invoices[0]->status);
+        $this->assertSame(['Sproeier', 'Verzendkosten (DPD)'], $invoices[0]->lines->pluck('description')->all());
+        $this->assertSame(1299 + 720, $invoices[0]->total_cents);
+
+        // Second shipment: the rest. No shipping again, nothing invoiced twice.
+        $second = $this->shipment($order, 2, [[$lines[0]->id, 2], [$lines[1]->id, 2]]);
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+        ShipmentCreated::dispatch($order->id);
+        OrderShipped::dispatch($order->id);
+        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->get();
+        $this->assertCount(2, $invoices);
+        $this->assertSame($second->id, $invoices[1]->web_order_shipment_id);
+        $this->assertSame(['Sproeier', 'Druppelslang'], $invoices[1]->lines->pluck('description')->all());
+        $this->assertSame(2 * 1299 + 2 * 450, $invoices[1]->total_cents);
+        $this->assertSame(3897 + 900 + 720, $invoices->sum('total_cents'));
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonCount(2, 'invoices');
+    }
+
+    public function test_a_paid_order_is_not_invoiced_again_per_shipment(): void
+    {
+        $order = $this->order();
+        WebOrderPaid::dispatch($order->id);
+        $line = WebOrderLine::query()->where('web_order_id', $order->id)->firstOrFail();
+        $this->shipment($order, 1, [[$line->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+
+        $this->assertSame(1, Invoice::query()->where('web_order_id', $order->id)->count());
+    }
+
+    /**
+     * @param  list<array{0: string, 1: int}>  $pieces
+     */
+    private function shipment(WebOrder $order, int $number, array $pieces): Shipment
+    {
+        $shipment = new Shipment;
+        $shipment->forceFill(['web_order_id' => $order->id, 'number' => $number, 'shipped_by_name' => 'Picker', 'carrier' => 'dpd'])->save();
+        foreach ($pieces as [$lineId, $qty]) {
+            (new ShipmentLine)->forceFill(['shipment_id' => $shipment->id, 'web_order_line_id' => $lineId, 'qty' => $qty])->save();
+        }
+
+        return $shipment;
     }
 
     public function test_the_invoice_of_an_order_is_shown_and_made_by_hand_with_the_right_facturen(): void

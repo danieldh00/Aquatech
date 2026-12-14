@@ -20,7 +20,7 @@ final class WebOrderInvoiceController
     {
         $found = self::order($order);
 
-        return new JsonResponse(['invoice' => self::summary($found->id)]);
+        return new JsonResponse(['invoice' => self::summary($found->id), 'invoices' => self::summaries($found->id)]);
     }
 
     public function store(Request $request, string $order, WebOrderInvoicer $invoicer, AuditLog $audit): JsonResponse
@@ -47,11 +47,26 @@ final class WebOrderInvoiceController
     }
 
     /**
+     * All invoices of the order (one per shipment for an order on account), oldest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function summaries(string $orderId): array
+    {
+        $summaries = [];
+        foreach (Invoice::query()->select(Invoice::LIST_COLUMNS)->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->get() as $invoice) {
+            $summaries[] = InvoiceData::summary($invoice);
+        }
+
+        return $summaries;
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     private static function summary(string $orderId): ?array
     {
-        $invoice = Invoice::query()->select(Invoice::LIST_COLUMNS)->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->first();
+        $invoice = Invoice::query()->select(Invoice::LIST_COLUMNS)->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->first();
 
         return $invoice === null ? null : InvoiceData::summary($invoice);
     }

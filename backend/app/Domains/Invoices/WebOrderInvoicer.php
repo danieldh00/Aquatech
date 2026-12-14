@@ -3,6 +3,8 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Orderpick\Shipment;
+use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -25,6 +27,7 @@ final class WebOrderInvoicer
         private readonly InvoiceLifecycle $lifecycle,
         private readonly InvoiceSettings $settings,
         private readonly CustomerDirectory $customers,
+        private readonly InvoiceSender $sender,
     ) {}
 
     /** The invoice of the order, made when it does not exist yet; null when invoicing webshop orders is off or the order is neither paid nor shipped. */
@@ -34,18 +37,23 @@ final class WebOrderInvoicer
         if (! $settings['web_orders']) {
             return null;
         }
-        $existing = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->value('id');
+        $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
+        // On account with shipments: one invoice per shipment (TAK-0045), unless the whole order was invoiced before.
+        if ($order !== null && $order->paid_at === null && Shipment::query()->where('web_order_id', $orderId)->exists()
+            && ! Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_shipment_id')->exists()) {
+            return $this->invoiceShipments($order, $settings);
+        }
+        $existing = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->value('id');
         if (is_string($existing)) {
             return $this->book->fresh($existing);
         }
-        $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
         // Paid online: invoiced at once. On account: invoiced when the order is shipped (the old shop did the same).
         if ($order === null || ($order->paid_at === null && $order->status !== WebOrder::SHIPPED)) {
             return null;
         }
 
         try {
-            return DB::transaction(function () use ($order, $settings): Invoice {
+            $made = DB::transaction(function () use ($order, $settings): Invoice {
                 $invoice = $this->book->create($this->draft($order), ['source' => 'webshop', 'web_order_id' => $order->id]);
                 if (! $settings['web_orders_finalize']) {
                     return $invoice;
@@ -54,6 +62,10 @@ final class WebOrderInvoicer
 
                 return $order->paid_at === null ? $final : $this->lifecycle->setPaid($final, true, $order->paid_at, null, via: 'webshop');
             });
+            // Mailed right away when the invoicing setting "automatisch versturen" is on (TAK-0045); a draft is never sent.
+            $this->sender->autoSend($made, null);
+
+            return $made;
         } catch (UniqueConstraintViolationException) {
             // Another worker made it at the same moment.
             $id = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->value('id');
@@ -63,13 +75,73 @@ final class WebOrderInvoicer
     }
 
     /**
+     * Invoices every shipment of an order on account that has no invoice yet, oldest first, and returns the first invoice
+     * of the order (null when nothing could be invoiced). Only the shipped quantities are invoiced; the shipping costs go
+     * on the first invoice of the order. The unique index per shipment keeps a repeated or parallel run from doubling.
+     *
+     * @param  array{web_orders_finalize: bool}&array<string, mixed>  $settings
+     */
+    private function invoiceShipments(WebOrder $order, array $settings): ?Invoice
+    {
+        $done = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_shipment_id')
+            ->pluck('web_order_shipment_id')->all();
+        $shipments = Shipment::query()->select(['id', 'number'])->where('web_order_id', $order->id)->orderBy('number')->get();
+        foreach ($shipments as $shipment) {
+            if (in_array($shipment->id, $done, true)) {
+                continue;
+            }
+            try {
+                $final = DB::transaction(function () use ($order, $shipment, $settings, $shipments): Invoice {
+                    $first = ! Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->exists();
+                    $draft = $this->draft($order, $this->shipmentLines($order, $shipment->id), $first, $shipments->count() > 1 ? ' (levering '.$shipment->number.')' : '');
+                    $invoice = $this->book->create($draft, ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_shipment_id' => $shipment->id]);
+
+                    return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
+                });
+                $this->sender->autoSend($final, null);
+            } catch (UniqueConstraintViolationException) {
+                // Another worker invoiced this shipment at the same moment.
+            }
+        }
+        $first = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->orderBy('created_at')->value('id');
+
+        return is_string($first) ? $this->book->fresh($first) : null;
+    }
+
+    /**
+     * The order lines of one shipment with the shipped quantity, in order position.
+     *
+     * @return list<WebOrderLine>
+     */
+    private function shipmentLines(WebOrder $order, string $shipmentId): array
+    {
+        $shipped = [];
+        foreach (ShipmentLine::query()->where('shipment_id', $shipmentId)->get() as $shipmentLine) {
+            $shipped[$shipmentLine->web_order_line_id] = $shipmentLine->qty;
+        }
+        $lines = [];
+        foreach (WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get() as $line) {
+            $qty = $shipped[$line->id] ?? 0;
+            if ($qty > 0) {
+                $line->qty = $qty;
+                $lines[] = $line;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  list<WebOrderLine>|null  $orderLines  the lines to invoice; null = all lines of the order
+     * @param  bool  $withShipping  put the shipping costs on this invoice
      * @return Draft
      */
-    private function draft(WebOrder $order): array
+    private function draft(WebOrder $order, ?array $orderLines = null, bool $withShipping = true, string $referenceSuffix = ''): array
     {
         $pricesIncl = ! $order->prices_excl;
         $lines = [];
-        $orderLines = WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get();
+        $wholeOrder = $orderLines === null;
+        $orderLines ??= WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get()->all();
         foreach ($orderLines as $line) {
             $lines[] = [
                 'article_id' => $line->article_id,
@@ -82,7 +154,7 @@ final class WebOrderInvoicer
                 'revenue_group' => 'producten',
             ];
         }
-        if ($order->shipping_excl_cents > 0) {
+        if ($withShipping && $order->shipping_excl_cents > 0) {
             $lines[] = [
                 'description' => InvoiceText::get('web_order_line', ['method' => strtoupper($order->shipping_method)]),
                 'quantity_hundredths' => 100,
@@ -100,7 +172,7 @@ final class WebOrderInvoicer
             'customer_id' => $profile === null ? null : $order->customer_id,
             'invoice_date' => ($order->paid_at ?? now())->setTimezone('Europe/Amsterdam')->toDateString(),
             'language' => 'nl',
-            'reference' => 'Webshopbestelling '.$order->number,
+            'reference' => 'Webshopbestelling '.$order->number.$referenceSuffix,
             'customer' => [
                 'name' => $company !== '' ? $company : $name,
                 'contact' => $company !== '' ? $name : null,
@@ -119,7 +191,7 @@ final class WebOrderInvoicer
             'quantity_hundredths' => $line['quantity_hundredths'], 'unit_price_cents' => $line['unit_price_cents'],
             'vat_rate' => $line['vat_rate'], 'revenue_group' => $line['revenue_group'],
         ], $lines), $pricesIncl, reverseCharge: $order->vat_shifted);
-        if ($totals['total_cents'] !== $order->total_incl_cents) {
+        if ($wholeOrder && $totals['total_cents'] !== $order->total_incl_cents) {
             Log::warning('Factuur van webshopbestelling wijkt af van het besteltotaal', ['order' => $order->number, 'invoice' => $totals['total_cents'], 'order_total' => $order->total_incl_cents]);
         }
 
