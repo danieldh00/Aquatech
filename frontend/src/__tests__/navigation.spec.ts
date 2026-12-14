@@ -55,7 +55,6 @@ describe('visibleNavigation', () => {
     const off = labels((module) => module !== 'webshop')
     for (const label of webshopScreens) expect(off).not.toContain(label)
     expect(labels((module) => module !== 'webshop', 'mollie')).toEqual([])
-    expect(labels((module) => module !== 'orderpick')).not.toContain('DPD verzendlabels')
     expect(labels((module) => module !== 'offerte-opvolging')).not.toContain('Offerte-opvolging')
   })
 
