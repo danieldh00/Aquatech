@@ -75,6 +75,22 @@ test.describe('layout checker', () => {
     expect(await findLayoutProblems(p)).toEqual([])
   })
 
+  test('lets a sticky first column cover the cells that scroll under it', async ({ page: p }) => {
+    await p.setViewportSize({ width: 375, height: 600 })
+    await p.setContent(
+      page(
+        '<div data-layout-scroll-x id="wrap" style="overflow-x:auto;width:300px"><table style="border-collapse:separate;border-spacing:0">' +
+          '<tr><td style="position:sticky;left:0;background:#fff;min-width:120px">Naam</td><td style="min-width:200px">Rol</td><td style="min-width:200px">Status</td></tr>' +
+          '</table></div>',
+      ),
+    )
+    await p.evaluate(() => {
+      const wrap = document.getElementById('wrap')
+      if (wrap) wrap.scrollLeft = 150
+    })
+    expect(await findLayoutProblems(p)).toEqual([])
+  })
+
   test('respects data-layout-ignore', async ({ page: p }) => {
     await p.setContent(page('<div data-layout-ignore style="width:3000px;height:10px;position:absolute"></div>'))
     expect((await findLayoutProblems(p)).filter((x) => !x.startsWith('page overflows'))).toEqual([])

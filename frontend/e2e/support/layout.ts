@@ -11,7 +11,8 @@ import type { Page } from '@playwright/test'
  *   auto as well, so a vertical scroll area with a too-wide child is caught here,
  * - text clipped inside its own box (overflow hidden with scrollWidth > clientWidth),
  * - overlapping siblings (two visible, non-positioned children of one parent that intersect; inline
- *   elements are compared per line box via getClientRects, so wrapped text does not count),
+ *   elements are compared per line box via getClientRects, so wrapped text does not count). A sticky
+ *   table cell (a frozen first column) is skipped: it covers the cells that scroll under it by design,
  * - interactive elements smaller than 24×24 px (WCAG 2.2 target size, minimum; links in running text exempt).
  *
  * Elements can opt out with `data-layout-ignore` (e.g. intentional overlays); an intended sideways
@@ -84,7 +85,12 @@ export async function findLayoutProblems(page: Page): Promise<string[]> {
       }
     }
 
-    const inFlow = (el: Element): boolean => ['static', 'relative', 'sticky'].includes(getComputedStyle(el).position)
+    const inFlow = (el: Element): boolean => {
+      const position = getComputedStyle(el).position
+      // A frozen table column scrolls other cells under itself on purpose.
+      if (position === 'sticky' && el.matches('th, td')) return false
+      return ['static', 'relative', 'sticky'].includes(position)
+    }
     for (const parent of elements.concat(document.body)) {
       const children = Array.from(parent.children).filter((c) => isVisible(c) && !ignored(c) && inFlow(c))
       for (let i = 0; i < children.length; i++) {
