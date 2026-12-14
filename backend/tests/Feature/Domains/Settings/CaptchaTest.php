@@ -159,8 +159,9 @@ final class CaptchaTest extends TestCase
         $this->provider(['success' => true, 'action' => 'drawing_submit', 'score' => 0.2]);
         $this->postJson('/api/public/drawing', $this->drawing(['captcha_token' => 'x', 'email' => 'c@example.org']))->assertBadRequest();
 
-        $reasons = AuditEntry::query()->where('event', 'captcha_geweigerd')->orderBy('occurred_at')->get()->map(fn (AuditEntry $entry): mixed => $entry->context['reden'] ?? null)->all();
-        $this->assertSame(['missing', 'wrong_action', 'low_score'], $reasons);
+        // Three refusals in one test can share a timestamp, so their order is not defined: compare as a set.
+        $reasons = AuditEntry::query()->where('event', 'captcha_geweigerd')->get()->map(fn (AuditEntry $entry): mixed => $entry->context['reden'] ?? null)->all();
+        $this->assertEqualsCanonicalizing(['missing', 'wrong_action', 'low_score'], $reasons);
         $this->assertStringNotContainsString('token-van-google', (string) json_encode(AuditEntry::query()->pluck('context')->all()));
     }
 
