@@ -56,12 +56,13 @@ final class ArticlesStockColumnsTest extends TestCase
         StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => $shared, 'quantity' => '2']);
         StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '1']);
 
-        $row = collect($this->getJson('/api/articles')->assertOk()->json('data'))->firstWhere('code', 'G.1');
-        $this->assertSame('10', $row['stock']['on_hand']);
-        $this->assertSame('4', $row['stock']['reserved']);
-        $this->assertSame('6', $row['stock']['available']);
-        $this->assertSame(2, $row['stock']['orders']);
-        $this->assertFalse($row['shop_published']);
+        $this->getJson('/api/articles')->assertOk()
+            ->assertJsonPath('data.0.code', 'G.1')
+            ->assertJsonPath('data.0.stock.on_hand', '10')
+            ->assertJsonPath('data.0.stock.reserved', '4')
+            ->assertJsonPath('data.0.stock.available', '6')
+            ->assertJsonPath('data.0.stock.orders', 2)
+            ->assertJsonPath('data.0.shop_published', false);
 
         $this->getJson("/api/articles?group={$group->id}")->assertOk()->assertJsonPath('total', 2)
             ->assertJsonPath('data.0.stock.orders', 1)->assertJsonPath('data.0.stock.on_hand', '4');
