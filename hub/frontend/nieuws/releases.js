@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.7',
+      date: '2026-12-14',
+      title: 'Microsoft 365-mail weer automatisch inrichten',
+      items: [
+        { text: 'Microsoft 365 (mail) staat nu onder Beheer > Koppelingen. Met *Automatisch inrichten met Microsoft* log je in met een Microsoft-beheerdersaccount; de app maakt dan zelf de app-registratie, de machtiging Mail.Send en het clientgeheim aan. Zelf een app-registratie maken in Entra is niet meer nodig.', for: ['beheer'] },
+        { text: 'De AI-sleutel (met *Sleutel testen*, modellen en limieten) staat nu onder Beheer > Koppelingen > AI-sleutel.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.78.6',
       date: '2026-12-14',
       title: 'Modules aan/uit weer zoals voorheen',

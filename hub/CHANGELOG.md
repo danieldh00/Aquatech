@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.78.7
+
+- Nieuwe stack: automatische Graph-inrichting overgenomen uit de oude app (`hub/backend/src/platform/mail-graph-setup.js`): `POST /api/admin/mail/graph-setup`, `POST …/{id}/poll`, `DELETE …/{id}` (recht `beheer`, limieten 10/uur en 30/min). Device code flow met de openbare client "Microsoft Graph Command Line Tools"; maakt app "AquaTech Hub mail" (tag `aquatech-hub-mail`, een app met dezelfde naam zonder tag wordt niet aangeraakt), app-identiteit, Mail.Send (toepassing) en een clientgeheim van 12 maanden. Sessie versleuteld in de cache (max. 15 min), gebonden aan organisatie en gebruiker; het geheim gaat alleen versleuteld in de instellingen, nooit naar de browser. Audit `mail.graph_setup_done`.
+- Frontend: schermen Beheer > Koppelingen > Microsoft 365 (mail) en AI-sleutel; Instellingen toont die velden niet meer. Gedeeld formulier `SettingsForm.vue`. Verwijzingen "Beheer > Instellingen > AI/E-mail" bijgewerkt.
+
 ## 1.78.6
 
 Frontend: `ModulesView` rebuilt as category sections with a card grid, switches, search/filter bar, per-category "Alles aan/uit" and the fixed "Altijd aan" list (same API). `RollenView`: column headers wrap only between words, duplicate intro sentence removed.
