@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.76.8
+
+`UiCard` krijgt de prop `start-open`; het blok Basis in `ArtikelView.vue` gebruikt die (Melding: TAK-0037). Het formulier Nieuw artikel is een dialoog en was al open.
+
 ## 1.76.7
 
 TAK-0033 deel 2: Vue-schermen voor zendingen (lijst en formulier), blok Zendingen op de inkooporder, menu-item Inkoop > Zendingen en API-client `api/shipments.ts`.

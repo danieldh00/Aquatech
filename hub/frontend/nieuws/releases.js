@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.8',
+      date: '2026-12-14',
+      title: 'Basisblok van het artikel staat open',
+      items: [
+        { text: 'Op het artikelscherm staat het blok Basis nu standaard open. De andere blokken blijven dicht.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.7',
       date: '2026-12-14',
       title: 'Zendingen bij inkooporders (schermen)',
