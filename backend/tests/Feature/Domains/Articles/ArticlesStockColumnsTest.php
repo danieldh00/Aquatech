@@ -51,13 +51,15 @@ final class ArticlesStockColumnsTest extends TestCase
         $second = $this->article('G.1.2', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);
         $this->receive($first, '4');
         $this->receive($second, '6');
-        StockReservation::query()->create(['article_id' => $first->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '1']);
-        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+        $shared = (string) Str::uuid7();
+        StockReservation::query()->create(['article_id' => $first->id, 'work_order_id' => $shared, 'quantity' => '1']);
+        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => $shared, 'quantity' => '2']);
+        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '1']);
 
         $row = collect($this->getJson('/api/articles')->assertOk()->json('data'))->firstWhere('code', 'G.1');
         $this->assertSame('10', $row['stock']['on_hand']);
-        $this->assertSame('3', $row['stock']['reserved']);
-        $this->assertSame('7', $row['stock']['available']);
+        $this->assertSame('4', $row['stock']['reserved']);
+        $this->assertSame('6', $row['stock']['available']);
         $this->assertSame(2, $row['stock']['orders']);
         $this->assertFalse($row['shop_published']);
 

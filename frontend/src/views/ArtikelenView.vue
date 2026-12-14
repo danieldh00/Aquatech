@@ -928,7 +928,22 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
 }
 
 .list :deep(td:nth-child(2)) {
-  min-width: 300px;
+  min-width: 220px;
+}
+
+/* Eleven columns: tighter cells and header letters, so they fit at 1440 px next to the sidebar like the old list. */
+.list :deep(.ui-table th),
+.list :deep(.ui-table td) {
+  padding-inline: 6px;
+}
+
+.list :deep(.ui-table th) {
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.list :deep(.ui-table__arrow) {
+  margin-left: -2px;
 }
 
 .list :deep(tr.sub-item > td:first-child) {

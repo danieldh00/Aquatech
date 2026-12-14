@@ -118,24 +118,24 @@ final class ListArticlesController
     }
 
     /**
-     * Work orders with a reservation per article (the "2 werkorders" line under Gereserveerd).
+     * The work orders that reserve each article (a group counts a work order once, however many sub-articles it reserves).
      *
      * @param  list<string>  $articleIds
-     * @return array<string, int>
+     * @return array<string, list<string>>
      */
     private function reservingOrders(array $articleIds): array
     {
         if ($articleIds === []) {
             return [];
         }
-        $counts = [];
-        $rows = StockReservation::query()->select('article_id')->selectRaw('count(distinct work_order_id) as orders')
-            ->whereIn('article_id', $articleIds)->whereNotNull('work_order_id')->groupBy('article_id')->get();
+        $orders = [];
+        $rows = StockReservation::query()->select(['article_id', 'work_order_id'])->distinct()
+            ->whereIn('article_id', $articleIds)->whereNotNull('work_order_id')->get();
         foreach ($rows as $row) {
-            $counts[$row->article_id] = (int) (is_numeric($count = $row->getAttributes()['orders'] ?? 0) ? $count : 0);
+            $orders[$row->article_id][] = (string) $row->work_order_id;
         }
 
-        return $counts;
+        return $orders;
     }
 
     /**
@@ -146,16 +146,16 @@ final class ListArticlesController
      * @param  Collection<string, StockLevel>  $levels
      * @param  array<string, int>  $reserved
      * @param  array<string, array{value_cents: int, unknown: int}>  $values
-     * @param  array<string, int>  $orderCounts
+     * @param  array<string, list<string>>  $orderIds
      * @return array{on_hand: string, reserved: string, available: string, min_qty: string, location: string, below_minimum: bool, value_cents: int, orders: int}
      */
-    private static function stockOf(array $members, Collection $levels, array $reserved, array $values, array $orderCounts): array
+    private static function stockOf(array $members, Collection $levels, array $reserved, array $values, array $orderIds): array
     {
         $onHand = 0;
         $minimum = 0;
         $held = 0;
         $value = 0;
-        $orders = 0;
+        $orders = [];
         $location = '';
         foreach ($members as $id) {
             $level = $levels->get($id);
@@ -164,7 +164,7 @@ final class ListArticlesController
             $location = $location !== '' ? $location : ($level->location ?? '');
             $held += $reserved[$id] ?? 0;
             $value += $values[$id]['value_cents'] ?? 0;
-            $orders += $orderCounts[$id] ?? 0;
+            $orders = [...$orders, ...($orderIds[$id] ?? [])];
         }
 
         return [
@@ -175,7 +175,7 @@ final class ListArticlesController
             'location' => count($members) > 1 ? '' : $location,
             'below_minimum' => $minimum > 0 && $onHand - $held < $minimum,
             'value_cents' => $value,
-            'orders' => $orders,
+            'orders' => count(array_unique($orders)),
         ];
     }
 }
