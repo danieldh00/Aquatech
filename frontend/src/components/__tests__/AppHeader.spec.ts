@@ -31,7 +31,6 @@ function makeRouter() {
       { path: '/beheer/aanvragen', name: 'plan-requests', component: { template: '<div />' } },
       { path: '/beheer/gebruikers', name: 'users', component: { template: '<div />' } },
       { path: '/beheer/rollen', name: 'roles', component: { template: '<div />' } },
-      { path: '/beheer/aanvragen', name: 'plan-requests', component: { template: '<div />' } },
       { path: '/beheer/instellingen', name: 'settings', component: { template: '<div />' } },
       { path: '/beheer/modules', name: 'modules', component: { template: '<div />' } },
       { path: '/beheer/kpis', name: 'kpis', component: { template: '<div />' } },
@@ -129,11 +128,12 @@ describe('AppHeader', () => {
     const router = makeRouter()
     await router.push('/beheer/koppelingen/dpd')
     const menu = defineComponent({ setup() { useBeheerTrail(() => ({ group: 'Koppelingen', page: 'DPD verzendlabels' })); return () => null } })
-    mount(menu)
+    const menuWrapper = mount(menu)
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
     const labels = wrapper.get('[aria-label="Kruimelpad"]').findAll('li').map((item) => item.text())
     expect(labels).toEqual(['Beheer', 'Koppelingen', 'DPD verzendlabels'])
+    menuWrapper.unmount()
   })
 
   it('goes to the sign-in page after the server ended the session', async () => {

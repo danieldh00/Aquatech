@@ -56,12 +56,15 @@ export const currentRecordLabel: Readonly<Ref<string | null>> = recordLabel
  * An empty or missing value falls back to a generic label; the name is cleared when the screen goes away.
  */
 export function useRecordLabel(label: () => string | null | undefined): void {
+  let mine: string | null = null
   watchEffect(() => {
     const value = label()
-    recordLabel.value = value === null || value === undefined || value.trim() === '' ? null : value.trim()
+    mine = value === null || value === undefined || value.trim() === '' ? null : value.trim()
+    recordLabel.value = mine
   })
   onBeforeUnmount(() => {
-    recordLabel.value = null
+    // A screen that opens before this one unmounts has already set its own name; only clear what is still ours.
+    if (recordLabel.value === mine) recordLabel.value = null
   })
 }
 
