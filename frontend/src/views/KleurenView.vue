@@ -205,7 +205,7 @@ function reset(): Promise<void> {
 .kleur-swatch {
   flex: none;
   box-sizing: border-box;
-  width: 48px;
+  width: 46px;
   height: 44px;
   padding: 2px;
   background: var(--color-surface);
