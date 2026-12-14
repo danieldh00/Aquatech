@@ -64,7 +64,9 @@ final class GraphSetup
         if ($response->status() !== 200) {
             throw new GraphSetupError(self::loginProblem((array) $response->json()));
         }
-        if (! is_string($deviceCode) || $deviceCode === '' || ! is_string($userCode) || $userCode === '') {
+        $uri = self::text($response->json('verification_uri'));
+        // The link the administrator opens in the own browser; only an https address of Microsoft is shown.
+        if (! is_string($deviceCode) || $deviceCode === '' || ! is_string($userCode) || $userCode === '' || preg_match('#^https://[a-z0-9.-]*microsoft(online)?\.com/#', $uri) !== 1) {
             throw new GraphSetupError(__('mail.graph_setup.no_code').' '.__('mail.graph_setup.manual_hint'));
         }
 
@@ -81,12 +83,11 @@ final class GraphSetup
             'expires_at' => time() + $expiresIn,
             'token' => null,
         ]);
-        $uri = self::text($response->json('verification_uri'));
 
         return [
             'id' => $id,
             'userCode' => $userCode,
-            'verificationUri' => str_starts_with($uri, 'https://') ? $uri : 'https://microsoft.com/devicelogin',
+            'verificationUri' => $uri,
             'expiresIn' => $expiresIn,
             'interval' => $interval,
         ];
