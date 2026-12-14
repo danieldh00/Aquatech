@@ -19,6 +19,7 @@ final class Takeover
         ['key' => 'instellingen', 'label' => 'Instellingen, rollen en medewerkers', 'setting' => 'settingsImport'],
         ['key' => 'klanten', 'label' => 'Klanten en debiteuren', 'setting' => 'customersImport'],
         ['key' => 'artikelen', 'label' => 'Leveranciers en artikelen', 'setting' => 'articlesImport'],
+        ['key' => 'artikelmedia', 'label' => "Afbeeldingen en PDF's van artikelen", 'setting' => 'articleMediaImport'],
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
         ['key' => 'webshop', 'label' => 'Webshopbestellingen', 'setting' => 'webshopImport'],

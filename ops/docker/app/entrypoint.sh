@@ -51,6 +51,8 @@ case "${1:-app}" in
     php artisan instellingen:import-oud --auto --no-interaction || true
     php artisan klanten:import-oud --auto --no-interaction || true
     php artisan artikelen:import-oud --auto --no-interaction || true
+    # Pictures and PDFs of the articles (ADR 0146): after the articles; they wait on LEGACY_MASTER_KEY_FILE.
+    php artisan artikelmedia:import-oud --auto --no-interaction || true
     # Stock and purchasing wait until the articles and suppliers are here and come before the orders of the webshop
     # (ADR 0036, 0037).
     php artisan voorraad:import-oud --auto --no-interaction || true
