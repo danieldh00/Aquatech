@@ -548,7 +548,7 @@ async function submit(): Promise<void> {
   flex-direction: column;
   min-width: 0;
   background: var(--at-surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--at-line);
   border-radius: var(--radius);
   box-shadow: 0 1px 3px rgb(23 47 94 / 8%);
 }
