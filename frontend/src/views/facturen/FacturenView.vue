@@ -37,7 +37,7 @@ import { saveFile as saveBlob } from '@/utils/save-file'
 
 import SalesStats from '../sales/SalesStats.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
-import { INVOICE_TABS } from './invoice-tabs'
+import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
 
 import '../sales/sales.css'
 import './invoices.css'
@@ -258,8 +258,13 @@ async function mailSelected(): Promise<void> {
 
 <template>
   <UiPageHeader
-    title="Facturen"
-    subtitle="Facturen vanuit een werkorder (knop Factuur maken in het menu van de werkorder), uit afgeronde webshopbestellingen of als losse verkoop. Een concept pas je vrij aan; definitief krijgt hij een doorlopend nummer, een debiteur en ligt hij vast. Versturen gaat per e-mail met de factuur als PDF. De export voor de boekhouding zet elke regel onder de juiste omzetcategorie."
+    :title="INVOICE_TITLE"
+    :subtitle="INVOICE_SUBTITLE"
+  />
+  <SalesTabs
+    label="Facturen"
+    :current="tab"
+    :items="INVOICE_TABS"
   />
 
   <UiAlert
@@ -270,11 +275,6 @@ async function mailSelected(): Promise<void> {
   </UiAlert>
 
   <SalesStats :items="cards" />
-  <SalesTabs
-    label="Facturen"
-    :current="tab"
-    :items="INVOICE_TABS"
-  />
 
   <template v-if="tab === 'list'">
     <div class="sl-filters">

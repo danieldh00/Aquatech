@@ -63,6 +63,7 @@ defineSlots<{
     <div
       v-show="open"
       :id="bodyId"
+      class="ui-card__body"
     >
       <slot />
     </div>
@@ -112,6 +113,22 @@ defineSlots<{
 
 .ui-card__chevron {
   width: 1em;
+}
+
+/* Forms, alerts, tables and pagers inside a card get one rhythm instead of touching each other. */
+.ui-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ui-card__body > :deep(*) {
+  margin-block: 0;
+}
+
+/* A button placed straight in a card keeps its own width instead of stretching. */
+.ui-card__body > :deep(.ui-button) {
+  align-self: flex-start;
 }
 
 .ui-card__actions {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchInvoiceSettings, saveInvoiceSettings, type InvoiceSettings } from '@/api/invoices'
@@ -11,7 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
-import { INVOICE_TABS } from './invoice-tabs'
+import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -112,21 +111,9 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <p class="iv-back">
-    <RouterLink :to="{ name: 'invoices' }">
-      Terug naar facturen
-    </RouterLink>
-  </p>
-
-  <SalesTabs
-    label="Facturen"
-    current="settings"
-    :items="INVOICE_TABS"
-  />
-
   <UiPageHeader
-    title="Factuurinstellingen"
-    subtitle="Nummering, teksten, mail en de gegevens van het bedrijf op de factuur."
+    :title="INVOICE_TITLE"
+    :subtitle="INVOICE_SUBTITLE"
   >
     <template #actions>
       <UiButton
@@ -139,6 +126,12 @@ async function save(): Promise<void> {
       </UiButton>
     </template>
   </UiPageHeader>
+
+  <SalesTabs
+    label="Facturen"
+    current="settings"
+    :items="INVOICE_TABS"
+  />
 
   <div class="iv-stack">
     <UiAlert
