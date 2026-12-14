@@ -135,6 +135,9 @@ final class StockTest extends TestCase
         $this->getJson('/api/stock')->assertOk()->assertJsonPath('total', 4)
             ->assertJsonPath('kpis.in_stock', 2)->assertJsonPath('kpis.tracked', 4)->assertJsonPath('kpis.reserving_orders', 0)->assertJsonPath('kpis.below_minimum', 1)->assertJsonPath('kpis.shortage', 1)
             ->assertJsonPath('kpis.value_cents', 1000)->assertJsonPath('kpis.unknown_articles', 1)->assertJsonPath('kpis.unknown_quantity', '1');
+        // The old list counted every active article in the tile, also those without stock management.
+        $this->article('E.1', 100, ['stock_managed' => false]);
+        $this->getJson('/api/stock')->assertOk()->assertJsonPath('kpis.tracked', 5);
         $this->getJson('/api/stock?show=met-voorraad')->assertOk()->assertJsonPath('total', 2);
         $this->getJson('/api/stock?show=onder-minimum')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'B.1')
             ->assertJsonPath('data.0.below_minimum', true)->assertJsonPath('data.0.location', 'B-02');

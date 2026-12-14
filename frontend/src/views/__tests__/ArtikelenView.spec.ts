@@ -180,12 +180,15 @@ describe('ArtikelenView', () => {
     expect(codes).toEqual(['B', 'A', 'A.1'])
   })
 
-  it('has the filter checkboxes and the import/export buttons of the old list', async () => {
+  it('keeps the checkbox filters in one Filters menu with an active count, and one link to Import / export', async () => {
     const { wrapper } = await mountWith()
-    const labels = wrapper.findAll('.art-filters label.chk').map((label) => label.text())
+    const labels = wrapper.findAll('.art-filters .ui-filter-menu label.chk').map((label) => label.text())
     expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd'])
+    expect(wrapper.find('.ui-filter-menu__badge').exists()).toBe(false)
+    await wrapper.find('.ui-filter-menu input[type="checkbox"]').setValue(true)
+    expect(wrapper.find('.ui-filter-menu__badge').text()).toBe('1')
     const actions = [...wrapper.findAll('.art-filters button'), ...wrapper.findAll('.art-filters a')].map((candidate) => candidate.text())
-    expect(actions).toEqual(expect.arrayContaining(['+ Artikel', 'Excel-export', 'Telling importeren (Excel)', 'Importsjabloon downloaden', 'Artikelen importeren']))
+    expect(actions).toEqual(['+ Artikel', 'Import / export'])
   })
 
   it('counts a group apart in the bulk bar and posts the action with the chosen ids', async () => {
