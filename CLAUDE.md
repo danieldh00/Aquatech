@@ -8,6 +8,8 @@
 
 > **The old app (`hub/`) is frozen (Daniël 2026-12-14, hard rule).** Nothing new is built in `hub/` anymore: no features, no fixes, also not for meldingen (TAK) or tasks from the hourly runs. All work goes into the new stack (`backend/` Laravel + `frontend/` Vue). `hub/` only changes for the cutover or a fallback, with the owner's explicit OK, until it is removed; the one exception is the server-task list (`hub/backend/src/platform/host-tasks.js` + its test, with `deploy/apps01/pve/servertaken.sh`) and the Node webshop storefront (`hub/backend/src/webshop/storefront*` + its shop tests, Daniël 2026-12-14, until the storefront moves to the new stack). The guard hook enforces this via `docs/omzetting/bevroren.json` (domain "oude app (alles)"). A melding that only exists in the old app: rebuild it in the new stack, or reject it with that reason.
 
+> **Hourly run builds dashboard items itself (Daniël 2026-12-14, hard rule).** Dashboard items (meldingen and tasks) are picked up one at a time, at most one per hour, by the hourly run; no separate threads for them (max 1 thread total). Big approved meldingen go in order TAK-0045, 0040, 0041, 0043, 0042, 0044 (TAK-0034/0035/0036 stay parked), one PR-sized slice per run; the next run continues the same melding until it is done.
+
 ## Language policy (Daniël 2026-12-13, token efficiency)
 
 - Work internally in English: reasoning, plans, task lists, tool calls, subagent prompts, thread briefs, handoffs, summaries, memory/notes, code comments, commit messages, runbooks and project knowledge files.
