@@ -57,6 +57,15 @@ function hintOf(key: ThemeField, hint: string): string {
   return `${hint}${contrast} Standaard ${data.defaults[key]}.`
 }
 
+const HEX = /^#[0-9a-f]{6}$/i
+
+/** The colour of a field for the swatch and the preview: the typed value when it is a full hex code, else the default. */
+function shownColor(key: ThemeField): string {
+  const typed = colors.value[key].trim()
+  if (HEX.test(typed)) return typed.toLowerCase()
+  return overview.value?.defaults[key] ?? '#000000'
+}
+
 function setColor(key: ThemeField, value: string): void {
   colors.value = { ...colors.value, [key]: value.toLowerCase() }
 }
@@ -123,16 +132,41 @@ function reset(): Promise<void> {
             :hint="hintOf(field.key, field.hint)"
             :error="saving.fieldError(field.key)"
           >
-            <UiInput
-              :id="id"
-              :model-value="colors[field.key]"
-              type="color"
-              :described-by="describedBy"
-              :invalid="invalid"
-              @update:model-value="setColor(field.key, $event)"
-            />
+            <div class="kleur-pick">
+              <input
+                type="color"
+                class="kleur-swatch"
+                :value="shownColor(field.key)"
+                :aria-label="`${field.label} kiezen`"
+                @input="setColor(field.key, ($event.target as HTMLInputElement).value)"
+              >
+              <UiInput
+                :id="id"
+                :model-value="colors[field.key]"
+                :described-by="describedBy"
+                :invalid="invalid"
+                placeholder="Standaard"
+                @update:model-value="setColor(field.key, $event)"
+              />
+            </div>
           </UiField>
         </UiFormGrid>
+      </UiCard>
+
+      <UiCard title="Voorbeeld">
+        <div
+          class="kleur-preview"
+          :style="{ '--kp-navy': shownColor('navy'), '--kp-green': shownColor('green'), '--kp-teal': shownColor('teal') }"
+        >
+          <div class="kleur-preview__bar">
+            AquaTech Service
+          </div>
+          <div class="kleur-preview__body">
+            <p>Zo zien kopbalk, knop en accent eruit.</p>
+            <span class="kleur-preview__button">Opslaan</span>
+            <span class="kleur-preview__accent" />
+          </div>
+        </div>
       </UiCard>
 
       <UiAlert
@@ -162,6 +196,64 @@ function reset(): Promise<void> {
 </template>
 
 <style scoped>
+.kleur-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kleur-swatch {
+  flex: none;
+  box-sizing: border-box;
+  width: 48px;
+  height: 44px;
+  padding: 2px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.kleur-preview {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.kleur-preview__bar {
+  padding: 12px 16px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--kp-navy);
+}
+
+.kleur-preview__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px;
+}
+
+.kleur-preview__body p {
+  margin: 0;
+}
+
+.kleur-preview__button {
+  padding: 8px 16px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--kp-green);
+  border-radius: 6px;
+}
+
+.kleur-preview__accent {
+  flex-basis: 100%;
+  height: 4px;
+  background: var(--kp-teal);
+  border-radius: 2px;
+}
+
 .stack {
   display: grid;
   gap: 16px;
