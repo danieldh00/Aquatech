@@ -1,6 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router'
 
-import { beheerMenu } from './beheer-menu'
 import { moduleOn } from './session'
 
 /** One entry in the sidebar. */
@@ -149,6 +148,15 @@ export function visibleNavigation(
     .filter((group) => group.items.length > 0)
 }
 
+/** Beheer screens (route name) that belong to a module and disappear with it; the Beheer menu reads this too. */
+export const beheerScreenModules: Readonly<Record<string, string>> = {
+  sprinklers: 'beregening',
+  'quote-follow-up': 'offertes',
+  'label-templates': 'etiketten',
+  kpis: 'dashboard-cijfers',
+  'visma-settings': 'visma',
+}
+
 /**
  * The module (Beheer > Modules) a screen belongs to, read from the sidebar: the item with that route name, or the item
  * whose `under` paths hold the path (a detail screen such as /bestellingen/:id). Null when no module item covers it.
@@ -163,13 +171,8 @@ export function moduleOfRoute(name: string | null, path: string, groups: readonl
       }
     }
   }
-  for (const group of beheerMenu) {
-    for (const item of group.items) {
-      if (item.module === undefined) continue
-      const itemName = typeof item.to === 'object' && 'name' in item.to ? item.to.name : undefined
-      if (name !== null && itemName === name) return item.module
-    }
-  }
+  const beheerModule = name === null ? undefined : beheerScreenModules[name]
+  if (beheerModule !== undefined) return beheerModule
   return null
 }
 

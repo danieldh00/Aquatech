@@ -1,13 +1,13 @@
 import type { RouteLocationRaw } from 'vue-router'
 
+import { beheerScreenModules } from './navigation'
+
 /** One entry of the in-page Beheer menu. */
 export interface BeheerItem {
   readonly label: string
   readonly to: RouteLocationRaw
   /** Only shown to a user whose role has this right (the route checks it too). */
   readonly right: string
-  /** Only shown while this module is switched on (Beheer > Modules). */
-  readonly module?: string
   /** Extra search words for "Zoek instelling…" (old app: hub/frontend/beheer/indeling.js). */
   readonly words?: string
 }
@@ -57,17 +57,17 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Modules',
     items: [
       { label: 'Modules aan/uit', to: { name: 'modules' }, right: 'beheer', words: 'zijbalk dashboard uitzetten onderdelen schakelaar functies categorie altijd aan' },
-      { label: 'Planner: sproeierbibliotheek', to: { name: 'sprinklers' }, right: 'beheer', module: 'beregening', words: 'behuizingen nozzles rotor sproeiers excel' },
+      { label: 'Planner: sproeierbibliotheek', to: { name: 'sprinklers' }, right: 'beheer', words: 'behuizingen nozzles rotor sproeiers excel' },
       { label: 'Seizoensherinneringen', to: { name: 'season-reminders' }, right: 'beheer', words: 'mail herinnering winterklaar onderhoud klantportaal' },
-      { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, right: 'beheer', module: 'offertes', words: 'offerte herinnering geen reactie opvolgen follow-up akkoord mail dagen' },
-      { label: 'Artikelen: etiketten', to: { name: 'label-templates' }, right: 'beheer', module: 'etiketten', words: 'etiket sticker streepjescode barcode ean code 128 zebra labelprinter afdrukken' },
-      { label: 'Dashboard: KPI\'s', to: { name: 'kpis' }, right: 'beheer', module: 'dashboard-cijfers', words: 'kpi kengetallen kengetal dashboard tegels omzet openstaand offertes bezetting voorraad werkorders webshop periode volgorde' },
+      { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, right: 'beheer', words: 'offerte herinnering geen reactie opvolgen follow-up akkoord mail dagen' },
+      { label: 'Artikelen: etiketten', to: { name: 'label-templates' }, right: 'beheer', words: 'etiket sticker streepjescode barcode ean code 128 zebra labelprinter afdrukken' },
+      { label: 'Dashboard: KPI\'s', to: { name: 'kpis' }, right: 'beheer', words: 'kpi kengetallen kengetal dashboard tegels omzet openstaand offertes bezetting voorraad werkorders webshop periode volgorde' },
     ],
   },
   {
     title: 'Koppelingen',
     items: [
-      { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen', module: 'visma', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
+      { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
     ],
   },
@@ -92,10 +92,17 @@ export const beheerMenu: readonly BeheerGroup[] = [
   },
 ]
 
+/** Whether the module of this screen (see `beheerScreenModules`) is on; screens without a module always are. */
+function moduleAllows(item: BeheerItem, isOn: (module: string) => boolean): boolean {
+  const name = typeof item.to === 'object' && 'name' in item.to ? String(item.to.name) : ''
+  const module = beheerScreenModules[name]
+  return module === undefined || isOn(module)
+}
+
 /** The menu as this user may see it: items without the right or of a module that is off, and then empty groups, are left out. */
 export function visibleBeheerMenu(can: (right: string) => boolean, isOn: (module: string) => boolean): BeheerGroup[] {
   return beheerMenu
-    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.right) && (item.module === undefined || isOn(item.module))) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.right) && moduleAllows(item, isOn)) }))
     .filter((group) => group.items.length > 0)
 }
 
