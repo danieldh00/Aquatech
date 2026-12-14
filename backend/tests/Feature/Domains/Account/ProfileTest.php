@@ -75,10 +75,12 @@ final class ProfileTest extends TestCase
 
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'fout', 'code' => 'aaaa-1111'])->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'Tuin-Plan-2026!', 'code' => 'nope'])->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->assertNotNull($user->fresh()->two_factor_confirmed_at);
+        $user->refresh();
+        $this->assertNotNull($user->two_factor_confirmed_at);
 
         $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'Tuin-Plan-2026!', 'code' => 'aaaa-1111'])->assertOk();
-        $this->assertNull($user->fresh()->two_factor_confirmed_at);
+        $user->refresh();
+        $this->assertNull($user->two_factor_confirmed_at);
     }
 
     public function test_disabling_2fa_needs_sign_in(): void
