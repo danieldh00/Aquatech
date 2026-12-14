@@ -35,6 +35,8 @@ const windowSchema = z.object({ enabled: z.boolean(), start: z.string(), end: z.
 const viewSchema = z.object({
   configured: z.boolean(),
   running: z.nullable(z.string()),
+  running_label: z.optional(z.nullable(z.string())),
+  available_label: z.optional(z.nullable(z.string())),
   available: z.optional(z.nullable(z.string())),
   newer: z.optional(z.boolean()),
   channel: z.optional(z.string()),

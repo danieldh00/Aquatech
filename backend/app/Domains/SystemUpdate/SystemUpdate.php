@@ -2,6 +2,7 @@
 
 namespace App\Domains\SystemUpdate;
 
+use App\Domains\News\ReleaseNotes;
 use Carbon\CarbonImmutable;
 use Exception;
 use Illuminate\Support\Facades\File;
@@ -41,7 +42,7 @@ final class SystemUpdate
     /** The roll-out window when none is set (the same default as the old application). */
     public const array DEFAULT_WINDOW = ['start' => '22:00', 'end' => '06:00'];
 
-    public function __construct(private readonly ?string $statusDir = null, private readonly ?string $requestDir = null) {}
+    public function __construct(private readonly ?string $statusDir = null, private readonly ?string $requestDir = null, private readonly ?ReleaseNotes $releaseNotes = null) {}
 
     /** Whether this server is set up for updating from the app (both directories exist). */
     public function configured(): bool
@@ -73,7 +74,9 @@ final class SystemUpdate
         return [
             'configured' => true,
             'running' => $current,
+            'running_label' => $this->label($current),
             'available' => $available,
+            'available_label' => $available === $current ? $this->label($available) : $available,
             'newer' => $newer,
             'channel' => $status['channel'],
             'check_error' => $status['checkError'],
@@ -294,6 +297,19 @@ final class SystemUpdate
         }
 
         return null;
+    }
+
+    /** "1.77.9 (build 35dd972)" for the build that runs, from the version log of this image. */
+    private function label(?string $build): ?string
+    {
+        if ($build === null) {
+            return null;
+        }
+        try {
+            return ($this->releaseNotes ?? app(ReleaseNotes::class))->buildLabel($build);
+        } catch (Exception) {
+            return $build;
+        }
     }
 
     /** The build the app runs (APP_VERSION is `0.0.0-<commit>`), shortened to 7 characters. */

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\SystemUpdate;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\News\ReleaseNote;
+use App\Domains\News\ReleaseNotes;
 use App\Domains\SystemUpdate\SystemUpdate;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -92,6 +94,22 @@ final class SystemUpdateTest extends TestCase
             $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'diskFreePct' => $bad]);
             $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('disk_free_pct', null);
         }
+    }
+
+    public function test_builds_get_the_version_number_of_the_log(): void
+    {
+        ReleaseNote::query()->forceCreate([
+            'version' => '1.77.9', 'ordering' => ReleaseNotes::ordering('1.77.9'), 'released_on' => '2026-12-14', 'title' => 'x', 'items' => [],
+        ]);
+        $this->host(['current' => 'aaaaaaa', 'available' => 'bbbbbbb']);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/admin/system-update')->assertOk()
+            ->assertJsonPath('running_label', '1.77.9 (build aaaaaaa)')
+            ->assertJsonPath('available_label', 'bbbbbbb');
+
+        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa']);
+        $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('available_label', '1.77.9 (build aaaaaaa)');
     }
 
     public function test_equal_builds_are_not_newer_and_garbage_is_ignored(): void
