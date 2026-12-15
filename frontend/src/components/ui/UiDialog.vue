@@ -17,7 +17,7 @@ function sync(): void {
   if (!open.value && element.open) element.close()
 }
 
-/** No keyboard shortcut closes the dialog (Daniël): Escape is swallowed, only the dialog's own buttons close it. */
+/** No keyboard shortcut closes the dialog so entered data is not lost: Escape is swallowed, only the dialog's own buttons close it. */
 function onCancel(event: Event): void {
   event.preventDefault()
 }
