@@ -23,7 +23,7 @@ final class MailerSwitchTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['mail.default' => 'log', 'mail.settings_win' => true, 'mail.from.address' => '']);
+        config(['mail.default' => 'log', 'mail.settings_win' => true, 'mail.from.address' => 'kantoor@example.test']);
         $this->app->forgetInstance(GraphTokenProvider::class);
     }
 
