@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.9',
+      date: '2026-12-15',
+      title: 'Artikelen met een oud id openen weer',
+      items: [
+        { text: 'Voorraad: artikelen die uit de oude app zijn overgenomen (zoals Aquatech Pressflow 230V | 13A) laden en openen weer, en mutaties boeken werkt weer.' },
+        { text: 'Mail: de ingestelde Microsoft 365-gegevens worden nu echt gebruikt, ook als de server op alleen loggen staat.' },
+      ],
+    },
+    {
+      version: '1.79.8',
+      date: '2026-12-15',
+      title: 'Melding tijdens een update',
+      items: [
+        { text: 'Tijdens een update zie je bovenaan "Er wordt een update geïnstalleerd, even geduld…" in plaats van een foutmelding. Schermen laden daarna vanzelf opnieuw.' },
+      ],
+    },
+    {
       version: '1.79.7',
       date: '2026-12-15',
       title: 'Dialogen sluiten niet meer per ongeluk',

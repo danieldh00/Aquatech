@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.79.9
+
+SPA: Zod `z.uuid()` is strict (RFC-versie- en variantbits) en weigerde ids die migratie 97 van de oude app als `md5(...)::uuid` maakte: de response gaf "De server gaf een onverwacht antwoord". Alle API-schema's gebruiken nu `z.guid()` (8-4-4-4-12 hex). Test in `stock.spec.ts`. Melding: voorraad laadt niet.
+
+Mail: met MAIL_MAILER=log winnen de Microsoft Graph-gegevens van de organisatie nu (config mail.settings_win; de testomgeving zet MAIL_SETTINGS_WIN=0). Beheer > Koppelingen > Microsoft 365 waarschuwt als mail alleen naar het logboek gaat.
+
+## 1.79.8
+
+SPA API client: a 502/503/504, a connection failure or an HTML page instead of JSON is the update gap. GET requests retry with backoff (about two minutes) while `UpdateNotice` shows a banner; writes are never repeated and fail with a Dutch update message (input stays). `/up` is polled to hide the banner. Melding: update zichtbaar maken.
+
 ## 1.79.7
 
 `UiDialog` (frontend/) negeert Escape (`cancel` wordt geblokkeerd) en backdrop-kliks, ook een tekstselectie die op de backdrop eindigt. Alleen de eigen knoppen sluiten het venster. Test in `UiDialog.spec.ts`.
