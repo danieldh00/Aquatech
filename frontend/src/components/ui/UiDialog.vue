@@ -17,15 +17,9 @@ function sync(): void {
   if (!open.value && element.open) element.close()
 }
 
-/** Escape asks to close: the model decides, so a parent can keep the dialog open. */
+/** No keyboard shortcut closes the dialog so entered data is not lost: Escape is swallowed, only the dialog's own buttons close it. */
 function onCancel(event: Event): void {
   event.preventDefault()
-  open.value = false
-}
-
-/** A click on the backdrop lands on the dialog element itself, not on its content. */
-function onClick(event: MouseEvent): void {
-  if (event.target === dialog.value) open.value = false
 }
 
 onMounted(sync)
@@ -39,7 +33,6 @@ watch(open, sync)
     :aria-label="props.title"
     @cancel="onCancel"
     @close="open = false"
-    @click="onClick"
   >
     <div class="ui-dialog__body">
       <h2 class="ui-dialog__title">
