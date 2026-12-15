@@ -48,7 +48,7 @@ final class MailSettingsTest extends TestCase
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'none', 'import' => null]);
+        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'none', 'delivery' => 'log', 'import' => null]);
         $this->postJson('/api/admin/mail/test')->assertStatus(409)->assertJsonPath('code', 'mail_not_configured');
         Mail::assertNothingQueued();
     }
@@ -64,7 +64,7 @@ final class MailSettingsTest extends TestCase
         $this->storeSettings(['mailGraphTenantId' => self::TENANT]);
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'environment', 'import' => null]);
+        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'environment', 'delivery' => 'log', 'import' => null]);
     }
 
     public function test_test_mail_goes_only_to_the_own_address(): void
@@ -74,7 +74,7 @@ final class MailSettingsTest extends TestCase
         $admin = User::factory()->admin()->create(['email' => 'beheer@example.test']);
         $this->actingAs($admin);
 
-        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'settings', 'import' => null]);
+        $this->getJson('/api/admin/mail')->assertOk()->assertExactJson(['source' => 'settings', 'delivery' => 'log', 'import' => null]);
         $this->postJson('/api/admin/mail/test', ['to' => 'iemand@anders.test'])->assertStatus(202)
             ->assertJsonPath('source', 'settings');
 
