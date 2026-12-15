@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.7',
+      date: '2026-12-15',
+      title: 'Dialogen sluiten niet meer per ongeluk',
+      items: [
+        { text: 'Een venster zoals Nieuw artikel sluit niet meer door Escape of een muisklik naast het venster, zodat ingevulde gegevens niet verloren gaan.' },
+      ],
+    },
+    {
       version: '1.79.6',
       date: '2026-12-15',
       title: 'Hoofdbundel kleiner gemaakt',

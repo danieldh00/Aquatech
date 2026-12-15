@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.7
+
+`UiDialog` (frontend/) negeert Escape (`cancel` wordt geblokkeerd) en backdrop-kliks, ook een tekstselectie die op de backdrop eindigt. Alleen de eigen knoppen sluiten het venster. Test in `UiDialog.spec.ts`.
+
 ## 1.79.6
 
 Frontend: de controle van oude `?id=`-links in de router is een eigen chunk en de `warm`-regels in `screens.ts` gebruiken één helper, zodat de hoofdbundel weer onder de budgetgrens van 50 KB valt.
