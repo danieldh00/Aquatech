@@ -5,7 +5,6 @@ import { forgetUser, markTwoFactorMissing, primeSession } from '@/session'
 
 import { reloadOnStaleChunk } from './chunk-reload'
 import { authGuard, onAuthFailure } from './guard'
-import { legacyItemLink } from './legacy-links'
 import { routes } from './routes'
 import { warmScreen } from './screens'
 
@@ -20,7 +19,8 @@ const router = createRouter({
 let heading: RouteLocationNormalized | null = null
 
 // Old-app links `<module>/?id=<uuid>` (mails, bookmarks) go to the item address first.
-router.beforeEach(legacyItemLink)
+// The checker is its own small chunk: only a navigation with an `id` query needs it.
+router.beforeEach((to) => (typeof to.query.id === 'string' ? import('./legacy-links').then((links) => links.legacyItemLink(to)) : true))
 router.beforeEach((to) => {
   heading = to
   void primeSession()
