@@ -16,9 +16,9 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number]
 export const PER_PAGE = 50
 
 const orderSummarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
-  customer_id: z.nullable(z.uuid()),
+  customer_id: z.nullable(z.guid()),
   customer_group: z.enum(['particulier', 'zakelijk']),
   status: z.enum(ORDER_STATUSES),
   payment_method: z.enum(['online', 'rekening']),
@@ -45,7 +45,7 @@ export type OrderAddress = z.infer<typeof addressSchema>
 
 const orderLineSchema = z.object({
   position: z.int(),
-  article_id: z.nullable(z.uuid()),
+  article_id: z.nullable(z.guid()),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -140,7 +140,7 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
-const orderInvoiceItemSchema = z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })
+const orderInvoiceItemSchema = z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })
 const orderInvoiceSchema = z.object({
   invoice: z.nullable(orderInvoiceItemSchema),
   // Every invoice of the order, oldest first (one per shipment for an order on account); absent on the create answer.

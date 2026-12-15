@@ -21,19 +21,19 @@ export const VAT_RATES = [21, 9, 0] as const
 export const PER_PAGE = 50
 
 const summarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.enum(QUOTE_STATUSES),
   status_label: z.string(),
   title: z.nullable(z.string()),
-  customer_id: z.nullable(z.uuid()),
+  customer_id: z.nullable(z.guid()),
   customer_name: z.string(),
   quote_date: z.string(),
   valid_until: z.nullable(z.string()),
   expired: z.boolean(),
   excl_cents: z.int(),
   total_cents: z.int(),
-  owner: z.nullable(z.object({ id: z.uuid(), name: z.string() })),
+  owner: z.nullable(z.object({ id: z.guid(), name: z.string() })),
   sent_at: z.nullable(z.string()),
   viewed_at: z.nullable(z.string()),
   responded_at: z.nullable(z.string()),
@@ -130,7 +130,7 @@ export const quoteSchema = z.extend(summarySchema, {
   send_error: z.nullable(z.string()),
   acceptance: z.nullable(acceptanceSchema),
   locked: z.boolean(),
-  invoices: z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), deposit: z.boolean() })),
+  invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), deposit: z.boolean() })),
   can_invoice: z.boolean(),
   can_deposit_invoice: z.boolean(),
 })
@@ -166,7 +166,7 @@ const mailDraftSchema = z.object({ to: z.nullable(z.string()), subject: z.string
 export type MailDraft = z.infer<typeof mailDraftSchema>
 
 const customerHitSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   company_name: z.nullable(z.string()),
   contact: z.nullable(z.string()),
@@ -344,7 +344,7 @@ export function downloadQuotePdf(id: string, client: ApiClient = api): Promise<{
   return client.download(`${one(id)}/pdf`)
 }
 
-const invoiceMadeSchema = z.object({ invoice_id: z.uuid() })
+const invoiceMadeSchema = z.object({ invoice_id: z.guid() })
 
 export function makeInvoice(id: string, client: ApiClient = api): Promise<{ invoice_id: string }> {
   return client.request(`${one(id)}/invoice`, { method: 'POST', schema: invoiceMadeSchema })

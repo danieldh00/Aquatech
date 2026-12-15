@@ -10,8 +10,8 @@ import { orderSchema, type Order } from './purchasing'
  */
 
 const comparisonRowSchema = z.object({
-  line_id: z.uuid(),
-  article_id: z.uuid(),
+  line_id: z.guid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -33,7 +33,7 @@ export type ComparisonRow = z.infer<typeof comparisonRowSchema>
 
 const comparisonSchema = z.object({
   comparison: z.object({
-    order_id: z.uuid(),
+    order_id: z.guid(),
     kind: z.string(),
     document_number: z.string(),
     document_date: z.nullable(z.string()),
@@ -42,7 +42,7 @@ const comparisonSchema = z.object({
     rows: z.array(comparisonRowSchema),
     extra: z.array(z.object({ code: z.nullable(z.string()), name: z.nullable(z.string()), quantity: z.nullable(z.string()), unit_cost_cents: z.nullable(z.int()) })),
     unmatched: z.array(z.object({ description: z.string(), supplier_sku: z.string(), quantity: z.nullable(z.string()), unit_cost_cents: z.nullable(z.int()) })),
-    missing: z.array(z.object({ line_id: z.uuid(), code: z.string(), name: z.string() })),
+    missing: z.array(z.object({ line_id: z.guid(), code: z.string(), name: z.string() })),
   }),
 })
 export type InvoiceComparison = z.infer<typeof comparisonSchema>['comparison']

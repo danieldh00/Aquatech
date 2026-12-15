@@ -11,12 +11,12 @@ const suggestionSchema = z.object({
   attribute_name: z.string(),
   name: z.string(),
   code: z.string(),
-  items: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string(), value: z.string() })),
+  items: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), value: z.string() })),
 })
 export type MergeSuggestion = z.infer<typeof suggestionSchema>
 
 const suggestionsSchema = z.object({ data: z.array(suggestionSchema), max_group_size: z.int() })
-const mergedSchema = z.object({ id: z.uuid(), code: z.string() })
+const mergedSchema = z.object({ id: z.guid(), code: z.string() })
 
 export interface MergeInput {
   ids: string[]

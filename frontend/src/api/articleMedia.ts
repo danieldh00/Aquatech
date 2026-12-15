@@ -20,7 +20,7 @@ const imageSchema = z.object({
 })
 
 const documentSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   size_bytes: z.int(),
   /** Shown as a download on the product page of the shop. */
@@ -57,7 +57,7 @@ export function uploadImage(articleId: string, file: File, thumb: File | null = 
   return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload('image', file, thumb), schema: mediaSchema })
 }
 
-const thumbsSchema = z.object({ pending: z.int(), ids: z.array(z.uuid()), next: z.nullable(z.string()) })
+const thumbsSchema = z.object({ pending: z.int(), ids: z.array(z.guid()), next: z.nullable(z.string()) })
 export type PendingThumbs = z.infer<typeof thumbsSchema>
 
 /** Which pictures still lack a small picture: how many in all and the next portion of article ids. */

@@ -11,7 +11,7 @@ import { record } from './record'
  */
 
 export const countSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   kind: z.string(),
   status: z.string(),
@@ -60,8 +60,8 @@ export const countDetailSchema = z.extend(countSchema, {
 export type CountDetail = z.infer<typeof countDetailSchema>
 
 export const countLineSchema = z.object({
-  id: z.uuid(),
-  article_id: z.uuid(),
+  id: z.guid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),

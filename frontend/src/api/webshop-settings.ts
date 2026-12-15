@@ -9,13 +9,13 @@ import { api, type ApiClient } from './http'
 
 export const DELIVERY_METHODS = ['dpd', 'eigen', 'pallet'] as const
 
-const discountSchema = z.object({ category_id: z.uuid(), discount_bp: z.int() })
+const discountSchema = z.object({ category_id: z.guid(), discount_bp: z.int() })
 export type CategoryDiscountRule = z.infer<typeof discountSchema>
 
 const deliveryRuleSchema = z.object({ method: z.string(), min_qty: z.int(), max_qty: z.nullable(z.int()) })
 export type DeliveryRule = z.infer<typeof deliveryRuleSchema>
 
-const deliveryCategorySchema = z.object({ category_id: z.uuid(), rules: z.array(deliveryRuleSchema) })
+const deliveryCategorySchema = z.object({ category_id: z.guid(), rules: z.array(deliveryRuleSchema) })
 export type DeliveryCategory = z.infer<typeof deliveryCategorySchema>
 
 export async function fetchCategoryDiscounts(client: ApiClient = api): Promise<CategoryDiscountRule[]> {

@@ -21,15 +21,15 @@ export type RevenueGroup = (typeof REVENUE_GROUPS)[number]
 export const PER_PAGE = 50
 
 const summarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.nullable(z.string()),
   status: z.enum(INVOICE_STATUSES),
   status_label: z.string(),
   kind: z.enum(['factuur', 'credit']),
   kind_label: z.string(),
-  credit_of_id: z.nullable(z.uuid()),
-  customer_id: z.nullable(z.uuid()),
-  debtor_id: z.nullable(z.uuid()),
+  credit_of_id: z.nullable(z.guid()),
+  customer_id: z.nullable(z.guid()),
+  debtor_id: z.nullable(z.guid()),
   source: z.string(),
   invoice_date: z.string(),
   due_date: z.string(),
@@ -66,8 +66,8 @@ const customerSchema = z.object({
 export type InvoiceCustomer = z.infer<typeof customerSchema>
 
 const lineSchema = z.object({
-  id: z.uuid(),
-  article_id: z.nullable(z.uuid()),
+  id: z.guid(),
+  article_id: z.nullable(z.guid()),
   code: z.nullable(z.string()),
   description: z.string(),
   quantity: z.string(),
@@ -105,12 +105,12 @@ export const invoiceSchema = z.extend(summarySchema, {
   sent_to: z.nullable(z.string()),
   send_error: z.nullable(z.string()),
   credit_of_number: z.nullable(z.string()),
-  credits: z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string() })),
+  credits: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string() })),
   lines: z.array(lineSchema),
   online_payments: z.optional(
     z.array(
       z.object({
-        id: z.uuid(),
+        id: z.guid(),
         status: z.string(),
         amount_cents: z.int(),
         method: z.nullable(z.string()),
@@ -170,7 +170,7 @@ const previewSchema = z.object({
 export type InvoicePreview = z.infer<typeof previewSchema>
 
 const profileSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   customer: customerSchema,
   payment_days: z.nullable(z.int()),
   language: z.nullable(z.string()),

@@ -8,10 +8,10 @@ import { api, type ApiClient } from './http'
  */
 
 const ruleSchema = z.object({
-  article_id: z.nullable(z.uuid()),
+  article_id: z.nullable(z.guid()),
   article_code: z.optional(z.nullable(z.string())),
   article_name: z.optional(z.nullable(z.string())),
-  category_id: z.nullable(z.uuid()),
+  category_id: z.nullable(z.guid()),
   discount_pct: z.string(),
 })
 export type DiscountRule = z.infer<typeof ruleSchema>
@@ -29,10 +29,10 @@ export interface DiscountRuleInput {
 export const priceChangesSchema = z.object({
   changes: z.array(
     z.object({
-      id: z.uuid(),
-      supplier_id: z.uuid(),
+      id: z.guid(),
+      supplier_id: z.guid(),
       supplier_name: z.string(),
-      article_id: z.uuid(),
+      article_id: z.guid(),
       code: z.string(),
       name: z.string(),
       effective_on: z.string(),

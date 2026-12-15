@@ -8,7 +8,7 @@ import { api, type ApiClient } from './http'
  */
 
 const itemSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   is_group: z.boolean(),

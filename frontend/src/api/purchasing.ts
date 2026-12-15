@@ -34,10 +34,10 @@ export const ORIGIN_LABELS: Record<OrderOrigin, string> = {
 
 const quantitySchema = z.string()
 const centsSchema = z.nullable(z.int())
-const supplierRefSchema = z.object({ id: z.uuid(), name: z.string() })
+const supplierRefSchema = z.object({ id: z.guid(), name: z.string() })
 
 export const orderSummarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.enum(ORDER_STATUSES),
   origin: z.enum(ORDER_ORIGINS),
@@ -60,8 +60,8 @@ const backupSchema = z.object({
 })
 
 export const orderLineSchema = z.object({
-  id: z.uuid(),
-  article_id: z.uuid(),
+  id: z.guid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -97,7 +97,7 @@ export const orderSchema = z.extend(orderSummarySchema, {
   document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
-  web_order_id: z.optional(z.nullable(z.uuid())),
+  web_order_id: z.optional(z.nullable(z.guid())),
   delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
   tracking_code: z.optional(z.string()),
   tracking_mailed_at: z.optional(z.nullable(z.string())),
@@ -124,7 +124,7 @@ const orderPageSchema = z.object({
 export type OrderPage = z.infer<typeof orderPageSchema>
 
 export const proposalItemSchema = z.object({
-  article_id: z.uuid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -146,7 +146,7 @@ export type ProposalItem = z.infer<typeof proposalItemSchema>
 export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: centsSchema })
 export type Proposal = z.infer<typeof proposalSchema>
 
-const dismissedSchema = z.object({ article_id: z.uuid(), code: z.string(), name: z.string(), dismissed_at: z.string() })
+const dismissedSchema = z.object({ article_id: z.guid(), code: z.string(), name: z.string(), dismissed_at: z.string() })
 export type DismissedArticle = z.infer<typeof dismissedSchema>
 
 export const proposalsSchema = z.object({ orders: z.array(orderSchema), dismissed: z.array(dismissedSchema) })
@@ -164,8 +164,8 @@ export const refreshResultSchema = z.object({
 export type RefreshResult = z.infer<typeof refreshResultSchema>
 
 export const approveResultSchema = z.object({
-  placed: z.array(z.object({ id: z.uuid(), number: z.string() })),
-  failed: z.array(z.object({ id: z.uuid(), message: z.string() })),
+  placed: z.array(z.object({ id: z.guid(), number: z.string() })),
+  failed: z.array(z.object({ id: z.guid(), message: z.string() })),
 })
 export type ApproveResult = z.infer<typeof approveResultSchema>
 
@@ -195,7 +195,7 @@ export const priceListPreviewSchema = z.object({
       problems: z.array(z.string()),
       warnings: z.array(z.string()),
       changes: z.array(z.object({ label: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })),
-      article_id: z.nullable(z.uuid()),
+      article_id: z.nullable(z.guid()),
       article_code: z.nullable(z.string()),
       old_cost_price_cents: centsSchema,
       new_cost_price_cents: centsSchema,
@@ -205,7 +205,7 @@ export const priceListPreviewSchema = z.object({
       discount_pct: z.optional(z.nullable(z.string())),
       discount_source: z.optional(z.nullable(z.string())),
       /** For an unknown row: existing articles with a similar name, only a choice for the user. */
-      suggestions: z.optional(z.array(z.object({ article_id: z.uuid(), code: z.string(), name: z.string() }))),
+      suggestions: z.optional(z.array(z.object({ article_id: z.guid(), code: z.string(), name: z.string() }))),
     }),
   ),
   counts: z.object({ nieuw: countSchema, wijzigt: countSchema, ongewijzigd: countSchema, onbekend: countSchema, fout: countSchema }),
@@ -215,7 +215,7 @@ export const priceListPreviewSchema = z.object({
   vanished: z.optional(
     z.array(
       z.object({
-        article_id: z.uuid(),
+        article_id: z.guid(),
         code: z.string(),
         name: z.string(),
         supplier_sku: z.string(),
@@ -502,7 +502,7 @@ const documentLineSchema = z.object({
   unit: z.string(),
   unit_cost_cents: z.nullable(z.int()),
   discount_pct: z.nullable(z.string()),
-  article_id: z.nullable(z.uuid()),
+  article_id: z.nullable(z.guid()),
   article_code: z.nullable(z.string()),
   article_name: z.nullable(z.string()),
   article_unit: z.nullable(z.string()),
@@ -514,7 +514,7 @@ export type DocumentLine = z.infer<typeof documentLineSchema>
 const documentProposalSchema = z.object({
   proposal: z.object({
     kind: z.string(),
-    supplier_id: z.nullable(z.uuid()),
+    supplier_id: z.nullable(z.guid()),
     supplier_name: z.string(),
     document_number: z.string(),
     document_date: z.nullable(z.string()),

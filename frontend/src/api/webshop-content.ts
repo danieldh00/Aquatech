@@ -26,7 +26,7 @@ const pageSchema = z.extend(partSchema, { slug: z.string() })
 export type ContentPage = z.infer<typeof pageSchema>
 
 const imageSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   mime: z.string(),
   width: z.int(),

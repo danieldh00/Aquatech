@@ -46,7 +46,7 @@ const scheduleSchema = z.object({
 export type ShipmentSchedule = z.infer<typeof scheduleSchema>
 
 export const shipmentSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.enum(SHIPMENT_STATUSES),
   transport_type: z.enum(TRANSPORT_TYPES),
@@ -75,10 +75,10 @@ export const shipmentSchema = z.object({
 export type Shipment = z.infer<typeof shipmentSchema>
 
 const shipmentOrderSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.string(),
-  supplier_id: z.uuid(),
+  supplier_id: z.guid(),
   supplier_name: z.string(),
   expected_on: dateOrNull,
 })

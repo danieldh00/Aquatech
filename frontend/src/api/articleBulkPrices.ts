@@ -29,7 +29,7 @@ const previewSchema = z.object({
   changing: z.int(),
   skipped: z.int(),
   unknown: z.int(),
-  rows: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string(), before: valuesSchema, after: valuesSchema, skip: z.nullable(z.string()) })),
+  rows: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), before: valuesSchema, after: valuesSchema, skip: z.nullable(z.string()) })),
   deviating: z.object({
     common: z.nullable(z.string()),
     items: z.array(z.object({ code: z.string(), name: z.string(), factor: z.string() })),

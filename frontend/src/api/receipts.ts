@@ -8,7 +8,7 @@ import { api, type ApiClient } from './http'
  */
 
 const summarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   supplier_name: z.string(),
   supplier_reference: z.string(),
@@ -21,7 +21,7 @@ const summarySchema = z.object({
 export type ReceiptSummary = z.infer<typeof summarySchema>
 
 const lineSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -45,7 +45,7 @@ const resultSchema = z.object({
   status: z.string(),
   complete: z.boolean(),
   pieces: z.string(),
-  lines: z.array(z.object({ line_id: z.uuid(), quantity: z.string() })),
+  lines: z.array(z.object({ line_id: z.guid(), quantity: z.string() })),
 })
 export type ReceiptResult = z.infer<typeof resultSchema>
 

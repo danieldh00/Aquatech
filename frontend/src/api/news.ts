@@ -14,7 +14,7 @@ export const audienceSchema = z.enum(['medewerkers', 'iedereen'])
 export type Audience = z.infer<typeof audienceSchema>
 
 export const newsItemSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   title: z.string(),
   body: z.string(),
   audience: audienceSchema,

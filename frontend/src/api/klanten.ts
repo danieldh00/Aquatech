@@ -13,7 +13,7 @@ export const LOGIN_STATES = ['geen', 'uitgenodigd', 'actief', 'uitgeschakeld'] a
 export type LoginState = (typeof LOGIN_STATES)[number]
 
 export const customerSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   company_name: z.nullable(z.string()),
   email: z.nullable(z.string()),
@@ -61,7 +61,7 @@ export type CustomerPage = z.infer<typeof customerPageSchema>
 export const customerCardSchema = z.object({
   customer: customerSchema,
   /** The debtor of this customer; only with the right `facturen`. */
-  debtor: z.nullable(z.object({ id: z.uuid(), number: z.int() })),
+  debtor: z.nullable(z.object({ id: z.guid(), number: z.int() })),
   /** May change group, wholesale and the sign-in (right `beheer`). */
   may_manage: z.boolean(),
 })
@@ -78,7 +78,7 @@ const vatLookupSchema = z.object({
 export type VatLookup = z.infer<typeof vatLookupSchema>
 
 export const debtorSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.int(),
   name: z.string(),
   contact: z.nullable(z.string()),
@@ -86,7 +86,7 @@ export const debtorSchema = z.object({
   email: z.nullable(z.string()),
   phone: z.nullable(z.string()),
   vat_number: z.nullable(z.string()),
-  customer_id: z.nullable(z.uuid()),
+  customer_id: z.nullable(z.guid()),
   source: z.string(),
   source_label: z.string(),
   created_at: z.nullable(z.string()),

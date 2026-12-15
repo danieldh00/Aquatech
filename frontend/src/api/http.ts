@@ -1,6 +1,7 @@
 import type * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, errorFromResponse } from './errors'
+import { markRecovered, markUpdating } from './update-notice'
 
 /**
  * Small JSON client for the Laravel API on the same origin.
@@ -63,7 +64,24 @@ export interface ApiClientDeps {
   fetcher?: typeof fetch
   /** Returns the raw `document.cookie` string; injectable for tests. */
   readCookies?: () => string
+  /** Waits between retries while the server updates; injectable for tests. */
+  sleep?: (ms: number) => Promise<void>
 }
+
+/** Pauses between retries of a GET during an update (about two minutes in total). */
+const UPDATE_RETRY_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000]
+
+export const UPDATE_USER_MESSAGE = 'Er wordt een update geïnstalleerd. Even geduld en probeer het zo opnieuw.'
+
+/**
+ * True when a response comes from the gap of an update: the proxy has no app behind it (502/503/504) or answers with a
+ * page instead of JSON (the single-page fallback or an error page). A 2xx JSON body is never the gap.
+ */
+function isUpdateGap(response: Response): boolean {
+  if ([502, 503, 504].includes(response.status)) return true
+  return (response.headers.get('Content-Type') ?? '').includes('text/html')
+}
+
 
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_ENDPOINT = '/sanctum/csrf-cookie'
@@ -100,6 +118,7 @@ function guardNetwork(rawFetch: typeof fetch): typeof fetch {
 export function createApiClient(deps: ApiClientDeps = {}) {
   const fetcher = guardNetwork(deps.fetcher ?? ((input, init) => fetch(input, init)))
   const readCookies = deps.readCookies ?? (() => document.cookie)
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
   let onAuthFailure: ((reason: AuthFailure) => void) | null = null
 
@@ -187,6 +206,34 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     return Date.now() - waiting.at < EARLY_TTL_MS ? waiting.response : null
   }
 
+  /**
+   * The server is in the gap of an update. A GET shows the notice and asks again until the app answers (about two
+   * minutes); a write is never repeated blindly: it shows the notice and fails with a clear message, so the screen
+   * keeps its input and the user presses Opslaan again. Returns the first usable response.
+   */
+  async function retryDuringUpdate(path: string, method: HttpMethod, options: BaseRequestOptions, gap: Response): Promise<Response> {
+    markUpdating()
+    if (method !== 'GET') {
+      throw new ApiError(`Server updating while calling ${path}`, gap.status, UPDATE_USER_MESSAGE)
+    }
+    let last = gap
+    for (const delay of UPDATE_RETRY_DELAYS_MS) {
+      await sleep(delay)
+      if (options.signal?.aborted === true) throw new DOMException('Aborted', 'AbortError')
+      try {
+        last = await send(path, method, undefined, options.signal, false, options.headers)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 0) continue // tunnel hiccup between two swaps
+        throw error
+      }
+      if (!isUpdateGap(last)) {
+        markRecovered()
+        return last
+      }
+    }
+    throw new ApiError(`Server still updating after retries: ${path}`, last.status, UPDATE_USER_MESSAGE)
+  }
+
   function request(path: string, options?: NoContentRequestOptions): Promise<void>
   function request<T>(path: string, options: RequestOptions<T>): Promise<T>
   async function request<T>(path: string, options: RequestOptions<T> | NoContentRequestOptions = {}): Promise<T | undefined> {
@@ -198,6 +245,10 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
     lazySchema?.catch(() => undefined)
     let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false, options.headers))
+    // /api/me is asked by the route guard, which must not wait: it shows the page on a failure and asks again later.
+    if (path !== '/api/me' && isUpdateGap(response)) {
+      response = await retryDuringUpdate(path, method, options, response)
+    }
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, options.body, options.signal, true, options.headers)
     }

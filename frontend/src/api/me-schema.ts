@@ -6,7 +6,7 @@ import { record } from './record'
  * Shape of GET /api/me. In its own chunk (see `fetchMe` in me.ts), so Zod stays out of the main bundle (ADR 0014).
  */
 export const meSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   email: z.email(),
   /** Start page of Mijn profiel (first segment of a path, e.g. `facturen`); empty for the overview. */

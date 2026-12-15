@@ -7,7 +7,7 @@ import { api, type ApiClient } from './http'
 /** Client for the suppliers (domain Suppliers), under /api/suppliers. Every route needs the right `voorraad`. */
 
 export const supplierSummarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   code: z.nullable(z.string()),
   contact_name: z.nullable(z.string()),
@@ -26,7 +26,7 @@ export const SUPPLIER_CONTACT_ROLES = [
 ] as const
 
 const contactSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   role: z.string(),
   email: z.nullable(z.string()),
@@ -34,7 +34,7 @@ const contactSchema = z.object({
 })
 
 export const supplierSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   code: z.nullable(z.string()),
   contact_name: z.nullable(z.string()),

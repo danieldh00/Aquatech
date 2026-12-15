@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 
 import { LazyAppHeader } from './components/LazyAppHeader'
+import UpdateNotice from './components/UpdateNotice.vue'
 
 const route = useRoute()
 /** Beheer screens sit next to the menu column of Beheer; the column loads only when one is opened. */
@@ -11,6 +12,7 @@ const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.
 </script>
 
 <template>
+  <UpdateNotice />
   <LazyAppHeader />
   <main class="app-main">
     <div class="app-content">

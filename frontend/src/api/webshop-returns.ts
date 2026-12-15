@@ -16,12 +16,12 @@ export type ReturnStatus = (typeof RETURN_STATUSES)[number]
 export const RETURNS_PER_PAGE = 50
 
 const returnSummarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.enum(RETURN_STATUSES),
   reason: z.string(),
   created_at: z.string(),
-  order_id: z.uuid(),
+  order_id: z.guid(),
   order_number: z.string(),
   customer_name: z.string(),
 })
@@ -34,7 +34,7 @@ const returnPageSchema = z.object({
 export type ReturnPage = z.infer<typeof returnPageSchema>
 
 const returnLineSchema = z.object({
-  line_id: z.uuid(),
+  line_id: z.guid(),
   code: z.nullable(z.string()),
   name: z.nullable(z.string()),
   unit: z.nullable(z.string()),
@@ -44,8 +44,8 @@ const returnLineSchema = z.object({
 export type ReturnLine = z.infer<typeof returnLineSchema>
 
 export const webReturnSchema = z.object({
-  id: z.uuid(),
-  order_id: z.uuid(),
+  id: z.guid(),
+  order_id: z.guid(),
   number: z.string(),
   status: z.enum(RETURN_STATUSES),
   reason: z.string(),
@@ -62,8 +62,8 @@ export type WebReturn = z.infer<typeof webReturnSchema>
 export const REFUND_STATUSES = ['aangevraagd', 'bezig', 'terugbetaald', 'mislukt'] as const
 
 const refundSchema = z.object({
-  id: z.uuid(),
-  return_id: z.nullable(z.uuid()),
+  id: z.guid(),
+  return_id: z.nullable(z.guid()),
   amount_cents: z.int(),
   status: z.enum(REFUND_STATUSES),
   note: z.nullable(z.string()),
@@ -76,7 +76,7 @@ export type Refund = z.infer<typeof refundSchema>
 const returnDetailSchema = z.object({
   return: webReturnSchema,
   order: z.object({
-    id: z.uuid(),
+    id: z.guid(),
     number: z.string(),
     name: z.string(),
     email: z.string(),

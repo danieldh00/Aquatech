@@ -29,7 +29,7 @@ export type ConsentRequest = z.infer<typeof consentSchema>['data']
 const decisionSchema = z.object({ redirect: z.string().check(z.regex(/^https?:\/\//)) })
 
 export const connectionSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   app: z.string(),
   host: z.string(),
   scopes: z.array(scopeSchema),
@@ -37,7 +37,7 @@ export const connectionSchema = z.object({
   last_used_at: z.nullable(z.string()),
   valid_until: z.string(),
   /** Only in the list of all connections (right beheer). */
-  user: z.optional(z.object({ id: z.uuid(), name: z.string() })),
+  user: z.optional(z.object({ id: z.guid(), name: z.string() })),
 })
 export type Connection = z.infer<typeof connectionSchema>
 
