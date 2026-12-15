@@ -74,12 +74,14 @@ const UPDATE_RETRY_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000, 5000, 5000, 
 export const UPDATE_USER_MESSAGE = 'Er wordt een update geïnstalleerd. Even geduld en probeer het zo opnieuw.'
 
 /**
- * True when a response comes from the gap of an update: the proxy has no app behind it (502/503/504) or answers with a
+ * True when a response comes from the gap of an update: the proxy has no app behind it (502/503/504 without JSON) or answers with a
  * page instead of JSON (the single-page fallback or an error page). A 2xx JSON body is never the gap.
  */
 function isUpdateGap(response: Response): boolean {
-  if ([502, 503, 504].includes(response.status)) return true
-  return (response.headers.get('Content-Type') ?? '').includes('text/html')
+  const type = response.headers.get('Content-Type') ?? ''
+  if (type.includes('text/html')) return true
+  // A JSON 502/503/504 is the API's own answer (an integration failed), not the proxy's gap.
+  return [502, 503, 504].includes(response.status) && !type.includes('json')
 }
 
 

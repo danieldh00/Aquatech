@@ -290,6 +290,14 @@ describe('update window', () => {
     await expect(client.request('/api/items/1', { schema: itemSchema })).resolves.toEqual(item)
   })
 
+  it('passes a JSON 503 of the API through as a normal error, without retry', async () => {
+    const { client, calls } = fakeBackend([json(503, { message: 'Mollie unavailable' })])
+    const error: unknown = await client.request('/api/items/1', { schema: itemSchema }).catch((e: unknown) => e)
+    expect((error as ApiError).status).toBe(503)
+    expect(calls).toHaveLength(1)
+    expect(updating.value).toBe(false)
+  })
+
   it('never repeats a write: shows the notice and fails with the update message', async () => {
     const fetcher: typeof fetch = (input) => (input === '/sanctum/csrf-cookie' ? Promise.resolve(new Response(null, { status: 204 })) : Promise.resolve(html(503)))
     const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t', sleep: () => Promise.resolve() })
