@@ -5,9 +5,8 @@ namespace App\Providers;
 use App\Domains\Auth\LegacyAwareHashManager;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
-use App\Domains\Mail\MailerSwitch;
-use Psr\Log\LoggerInterface;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Mail\MailerSwitch;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +15,7 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
+use Psr\Log\LoggerInterface;
 
 class AppServiceProvider extends ServiceProvider
 {

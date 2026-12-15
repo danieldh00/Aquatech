@@ -1,7 +1,6 @@
 import type * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, errorFromResponse } from './errors'
-import { markRecovered, markUpdating } from './update-notice'
 
 /**
  * Small JSON client for the Laravel API on the same origin.
@@ -69,19 +68,17 @@ export interface ApiClientDeps {
 }
 
 /** Pauses between retries of a GET during an update (about two minutes in total). */
-const UPDATE_RETRY_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000]
+const UPDATE_RETRIES = 40
 
-export const UPDATE_USER_MESSAGE = 'Er wordt een update geïnstalleerd. Even geduld en probeer het zo opnieuw.'
+export const UPDATE_USER_MESSAGE = 'Update bezig. Probeer het zo opnieuw.'
 
 /**
- * True when a response comes from the gap of an update: the proxy has no app behind it (502/503/504 without JSON) or answers with a
- * page instead of JSON (the single-page fallback or an error page). A 2xx JSON body is never the gap.
+ * True when a response comes from the gap of an update: the proxy has no app behind it (an HTML error page) or answers with a
+ * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap.
  */
 function isUpdateGap(response: Response): boolean {
-  const type = response.headers.get('Content-Type') ?? ''
-  if (type.includes('text/html')) return true
-  // A JSON 502/503/504 is the API's own answer (an integration failed), not the proxy's gap.
-  return [502, 503, 504].includes(response.status) && !type.includes('json')
+  // The proxy's gap pages are HTML; the API itself answers JSON, also for its own 502/503/504 (an integration failed).
+  return (response.headers.get('Content-Type') ?? '').includes('text/html')
 }
 
 
@@ -208,34 +205,6 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     return Date.now() - waiting.at < EARLY_TTL_MS ? waiting.response : null
   }
 
-  /**
-   * The server is in the gap of an update. A GET shows the notice and asks again until the app answers (about two
-   * minutes); a write is never repeated blindly: it shows the notice and fails with a clear message, so the screen
-   * keeps its input and the user presses Opslaan again. Returns the first usable response.
-   */
-  async function retryDuringUpdate(path: string, method: HttpMethod, options: BaseRequestOptions, gap: Response): Promise<Response> {
-    markUpdating()
-    if (method !== 'GET') {
-      throw new ApiError(`Server updating while calling ${path}`, gap.status, UPDATE_USER_MESSAGE)
-    }
-    let last = gap
-    for (const delay of UPDATE_RETRY_DELAYS_MS) {
-      await sleep(delay)
-      if (options.signal?.aborted === true) throw new DOMException('Aborted', 'AbortError')
-      try {
-        last = await send(path, method, undefined, options.signal, false, options.headers)
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 0) continue // tunnel hiccup between two swaps
-        throw error
-      }
-      if (!isUpdateGap(last)) {
-        markRecovered()
-        return last
-      }
-    }
-    throw new ApiError(`Server still updating after retries: ${path}`, last.status, UPDATE_USER_MESSAGE)
-  }
-
   function request(path: string, options?: NoContentRequestOptions): Promise<void>
   function request<T>(path: string, options: RequestOptions<T>): Promise<T>
   async function request<T>(path: string, options: RequestOptions<T> | NoContentRequestOptions = {}): Promise<T | undefined> {
@@ -249,8 +218,16 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false, options.headers))
     // /api/me is asked by the route guard, which must not wait: it shows the page on a failure and asks again later.
     if (path !== '/api/me' && isUpdateGap(response)) {
-      response = await retryDuringUpdate(path, method, options, response)
+      // The server is in the gap of an update: show the notice. A GET asks again until the app answers (about two
+      // minutes); a write is never repeated blindly: it fails with a clear message, so the screen keeps its input.
+      document.body.classList.add('updating')
+      for (let attempt = 0; method === 'GET' && attempt < UPDATE_RETRIES && isUpdateGap(response); attempt++) {
+        await sleep(3000)
+        response = await send(path, method, undefined, options.signal, false, options.headers)
+      }
+      if (isUpdateGap(response)) throw new ApiError('Server updating', response.status, UPDATE_USER_MESSAGE)
     }
+    document.body.classList.remove('updating') // a usable answer: the update is over
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, options.body, options.signal, true, options.headers)
     }

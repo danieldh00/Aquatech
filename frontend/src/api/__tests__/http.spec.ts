@@ -2,7 +2,12 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, ApiValidationError } from '../errors'
-import { markRecovered, updating } from '../update-notice'
+/** True while the update banner is in the page. */
+const noticeShown = (): boolean => document.body.classList.contains('updating')
+/** Removes the banner between tests. */
+const markRecovered = (): void => {
+  document.body.classList.remove('updating')
+}
 import { createApiClient, LazySchema, readCookie } from '../http'
 
 interface Call {
@@ -280,7 +285,7 @@ describe('update window', () => {
     await expect(client.request('/api/items/1', { schema: itemSchema })).resolves.toEqual(item)
     expect(calls).toHaveLength(3)
     expect(waited).toBe(2)
-    expect(updating.value).toBe(false)
+    expect(noticeShown()).toBe(false)
   })
 
   it('treats an HTML page with status 200 as the update gap, not as a contract error', async () => {
@@ -295,7 +300,7 @@ describe('update window', () => {
     const error: unknown = await client.request('/api/items/1', { schema: itemSchema }).catch((e: unknown) => e)
     expect((error as ApiError).status).toBe(503)
     expect(calls).toHaveLength(1)
-    expect(updating.value).toBe(false)
+    expect(noticeShown()).toBe(false)
   })
 
   it('never repeats a write: shows the notice and fails with the update message', async () => {
@@ -303,8 +308,8 @@ describe('update window', () => {
     const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t', sleep: () => Promise.resolve() })
     const error: unknown = await client.request('/api/items', { method: 'POST', body: {}, schema: itemSchema }).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ApiError)
-    expect((error as ApiError).userMessage).toContain('update')
-    expect(updating.value).toBe(true)
+    expect((error as ApiError).userMessage).toContain('Update')
+    expect(noticeShown()).toBe(true)
     markRecovered()
   })
 
@@ -312,7 +317,7 @@ describe('update window', () => {
     const fetcher: typeof fetch = () => Promise.resolve(html(502))
     const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => Promise.resolve() })
     const error: unknown = await client.request('/api/items/1', { schema: itemSchema }).catch((e: unknown) => e)
-    expect((error as ApiError).userMessage).toContain('update')
+    expect((error as ApiError).userMessage).toContain('Update')
     markRecovered()
   })
 })
