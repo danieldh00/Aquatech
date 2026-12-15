@@ -63,7 +63,24 @@ export interface ApiClientDeps {
   fetcher?: typeof fetch
   /** Returns the raw `document.cookie` string; injectable for tests. */
   readCookies?: () => string
+  /** Waits between retries while the server updates; injectable for tests. */
+  sleep?: (ms: number) => Promise<void>
 }
+
+/** Pauses between retries of a GET during an update (about two minutes in total). */
+const UPDATE_RETRIES = 40
+
+export const UPDATE_USER_MESSAGE = 'Update bezig. Probeer het zo opnieuw.'
+
+/**
+ * True when a response comes from the gap of an update: the proxy has no app behind it (an HTML error page) or answers with a
+ * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap.
+ */
+function isUpdateGap(response: Response): boolean {
+  // The proxy's gap pages are HTML; the API itself answers JSON, also for its own 502/503/504 (an integration failed).
+  return (response.headers.get('Content-Type') ?? '').includes('text/html')
+}
+
 
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_ENDPOINT = '/sanctum/csrf-cookie'
@@ -100,6 +117,7 @@ function guardNetwork(rawFetch: typeof fetch): typeof fetch {
 export function createApiClient(deps: ApiClientDeps = {}) {
   const fetcher = guardNetwork(deps.fetcher ?? ((input, init) => fetch(input, init)))
   const readCookies = deps.readCookies ?? (() => document.cookie)
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
   let onAuthFailure: ((reason: AuthFailure) => void) | null = null
 
@@ -198,6 +216,18 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
     lazySchema?.catch(() => undefined)
     let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false, options.headers))
+    // /api/me is asked by the route guard, which must not wait: it shows the page on a failure and asks again later.
+    if (path !== '/api/me' && isUpdateGap(response)) {
+      // The server is in the gap of an update: show the notice. A GET asks again until the app answers (about two
+      // minutes); a write is never repeated blindly: it fails with a clear message, so the screen keeps its input.
+      document.body.classList.add('updating')
+      for (let attempt = 0; method === 'GET' && attempt < UPDATE_RETRIES && isUpdateGap(response); attempt++) {
+        await sleep(3000)
+        response = await send(path, method, undefined, options.signal, false, options.headers)
+      }
+      if (isUpdateGap(response)) throw new ApiError('Server updating', response.status, UPDATE_USER_MESSAGE)
+    }
+    document.body.classList.remove('updating') // a usable answer: the update is over
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, options.body, options.signal, true, options.headers)
     }

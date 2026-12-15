@@ -39,7 +39,7 @@ describe('MicrosoftMailView', () => {
   it('sends a test mail to the own address and shows where the mail settings come from', async () => {
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],
-      'GET /api/admin/mail': [200, { source: 'settings', import: { at: '2026-12-12T10:00:00Z', complete: true, secret: 'imported' } }],
+      'GET /api/admin/mail': [200, { source: 'settings', delivery: 'graph', import: { at: '2026-12-12T10:00:00Z', complete: true, secret: 'imported' } }],
       'POST /api/admin/mail/test': [202, { message: 'Testmail in de wachtrij gezet naar beheer@example.test.', source: 'settings' }],
     })
     expect(wrapper.text()).toContain('De mail gaat via de gegevens van deze koppeling.')
@@ -52,11 +52,19 @@ describe('MicrosoftMailView', () => {
     expect(wrapper.text()).toContain('Testmail in de wachtrij gezet')
   })
 
+  it('warns when the server only logs mail', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/settings': [200, { data: settingsMap }],
+      'GET /api/admin/mail': [200, { source: 'settings', delivery: 'log', import: null }],
+    })
+    expect(wrapper.text()).toContain('De server verstuurt nu geen mail')
+  })
+
   it('sets up automatically: shows the Microsoft code, polls, and reports the organisation', async () => {
     vi.useFakeTimers()
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],
-      'GET /api/admin/mail': [200, { source: 'none', import: null }],
+      'GET /api/admin/mail': [200, { source: 'none', delivery: 'log', import: null }],
       'POST /api/admin/mail/graph-setup': [200, login],
       [`POST /api/admin/mail/graph-setup/${SESSION}/poll`]: [200, { status: 'done', tenantId: 't', clientId: 'c', expiresAt: '2027-12-14T10:00:00Z', organization: 'Voorbeeld BV' }],
     })
@@ -78,7 +86,7 @@ describe('MicrosoftMailView', () => {
     vi.useFakeTimers()
     const { wrapper } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],
-      'GET /api/admin/mail': [200, { source: 'none', import: null }],
+      'GET /api/admin/mail': [200, { source: 'none', delivery: 'log', import: null }],
       'POST /api/admin/mail/graph-setup': [200, login],
       [`POST /api/admin/mail/graph-setup/${SESSION}/poll`]: [200, { status: 'denied', message: 'Er is beheerderstoestemming nodig.' }],
     })

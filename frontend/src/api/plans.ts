@@ -40,13 +40,13 @@ export const summarySchema = z.object({
 export type PlanSummary = z.infer<typeof summarySchema>
 
 export const planRowSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   title: z.string(),
   customer: z.string(),
   address: z.string(),
   createdAt: z.nullable(z.string()),
   updatedAt: z.nullable(z.string()),
-  owner: z.nullable(z.object({ id: z.uuid(), displayName: z.string() })),
+  owner: z.nullable(z.object({ id: z.guid(), displayName: z.string() })),
   review: reviewSchema,
   summary: summarySchema,
   deletedAt: z.nullable(z.string()),
@@ -60,10 +60,10 @@ export type PlanList = z.infer<typeof listSchema>
 const reviewAnswerSchema = z.object({ review: reviewSchema })
 
 export const historyEntrySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   action: z.string(),
   title: z.string(),
-  user: z.nullable(z.object({ id: z.uuid(), displayName: z.string() })),
+  user: z.nullable(z.object({ id: z.guid(), displayName: z.string() })),
   summary: z.object({ areas: z.optional(z.int()), sprinklers: z.optional(z.int()) }),
   hasSnapshot: z.boolean(),
   createdAt: z.nullable(z.string()),
@@ -72,7 +72,7 @@ export const historyEntrySchema = z.object({
 export type HistoryEntry = z.infer<typeof historyEntrySchema>
 const historySchema = z.object({ items: z.array(historyEntrySchema) })
 const snapshotSchema = z.object({ data: record(z.unknown()) })
-const detailSchema = z.object({ id: z.uuid(), title: z.string(), data: record(z.unknown()) })
+const detailSchema = z.object({ id: z.guid(), title: z.string(), data: record(z.unknown()) })
 
 export const HISTORY_ACTIONS: Readonly<Record<string, string>> = {
   aangemaakt: 'Aangemaakt',

@@ -4,6 +4,13 @@ import * as z from 'zod/mini'
 import { ApiContractError, ApiError, ApiValidationError } from '../errors'
 import { createApiClient, LazySchema, readCookie } from '../http'
 
+/** True while the update banner is in the page. */
+const noticeShown = (): boolean => document.body.classList.contains('updating')
+/** Removes the banner between tests. */
+const markRecovered = (): void => {
+  document.body.classList.remove('updating')
+}
+
 interface Call {
   url: string
   init: RequestInit | undefined
@@ -261,5 +268,57 @@ describe('prefetch', () => {
     client.prefetch('/api/news/seen')
     await client.request('/api/news/seen', { method: 'POST' })
     expect(methods).toEqual(['GET', 'POST'])
+  })
+})
+
+describe('update window', () => {
+  const html = (status: number): Response => new Response('<html>bad gateway</html>', { status, headers: { 'Content-Type': 'text/html' } })
+
+  it('retries a GET after a 502 and recovers without an error', async () => {
+    let waited = 0
+    const responses = [html(502), html(502), json(200, item)]
+    const calls: string[] = []
+    const fetcher: typeof fetch = (input) => {
+      calls.push(typeof input === 'string' ? input : 'x')
+      return Promise.resolve(responses.shift() as Response)
+    }
+    const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => { waited += 1; return Promise.resolve() } })
+    await expect(client.request('/api/items/1', { schema: itemSchema })).resolves.toEqual(item)
+    expect(calls).toHaveLength(3)
+    expect(waited).toBe(2)
+    expect(noticeShown()).toBe(false)
+  })
+
+  it('treats an HTML page with status 200 as the update gap, not as a contract error', async () => {
+    const responses = [html(200), json(200, item)]
+    const fetcher: typeof fetch = () => Promise.resolve(responses.shift() as Response)
+    const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => Promise.resolve() })
+    await expect(client.request('/api/items/1', { schema: itemSchema })).resolves.toEqual(item)
+  })
+
+  it('passes a JSON 503 of the API through as a normal error, without retry', async () => {
+    const { client, calls } = fakeBackend([json(503, { message: 'Mollie unavailable' })])
+    const error: unknown = await client.request('/api/items/1', { schema: itemSchema }).catch((e: unknown) => e)
+    expect((error as ApiError).status).toBe(503)
+    expect(calls).toHaveLength(1)
+    expect(noticeShown()).toBe(false)
+  })
+
+  it('never repeats a write: shows the notice and fails with the update message', async () => {
+    const fetcher: typeof fetch = (input) => (input === '/sanctum/csrf-cookie' ? Promise.resolve(new Response(null, { status: 204 })) : Promise.resolve(html(503)))
+    const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t', sleep: () => Promise.resolve() })
+    const error: unknown = await client.request('/api/items', { method: 'POST', body: {}, schema: itemSchema }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).userMessage).toContain('Update')
+    expect(noticeShown()).toBe(true)
+    markRecovered()
+  })
+
+  it('gives up after the retries with the update message', async () => {
+    const fetcher: typeof fetch = () => Promise.resolve(html(502))
+    const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => Promise.resolve() })
+    const error: unknown = await client.request('/api/items/1', { schema: itemSchema }).catch((e: unknown) => e)
+    expect((error as ApiError).userMessage).toContain('Update')
+    markRecovered()
   })
 })

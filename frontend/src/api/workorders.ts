@@ -30,17 +30,17 @@ const progressSchema = z.object({
 })
 
 const itemSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   status: z.string(),
   status_label: z.string(),
   title: z.string(),
   customer_name: z.nullable(z.string()),
   address: z.nullable(z.string()),
-  customer_id: z.nullable(z.uuid()),
-  quote_id: z.nullable(z.uuid()),
+  customer_id: z.nullable(z.guid()),
+  quote_id: z.nullable(z.guid()),
   quote_number: z.nullable(z.string()),
-  assignee_id: z.nullable(z.uuid()),
+  assignee_id: z.nullable(z.guid()),
   assignee_name: z.nullable(z.string()),
   planned_date: z.nullable(z.string()),
   start_time: z.nullable(z.string()),
@@ -71,7 +71,7 @@ export type WorkOrderStep = z.infer<typeof stepSchema>
 
 const plannedMaterialSchema = z.object({
   id: z.string(),
-  article_id: z.nullable(z.uuid()),
+  article_id: z.nullable(z.guid()),
   code: z.string(),
   description: z.string(),
   quantity_hundredths: z.int(),
@@ -81,8 +81,8 @@ const plannedMaterialSchema = z.object({
 export type PlannedMaterial = z.infer<typeof plannedMaterialSchema>
 
 const hourSchema = z.object({
-  id: z.uuid(),
-  user_id: z.nullable(z.uuid()),
+  id: z.guid(),
+  user_id: z.nullable(z.guid()),
   user_name: z.string(),
   work_date: z.string(),
   start_time: z.nullable(z.string()),
@@ -97,11 +97,11 @@ const hourSchema = z.object({
 export type WorkOrderHour = z.infer<typeof hourSchema>
 
 const materialSchema = z.object({
-  id: z.uuid(),
-  user_id: z.nullable(z.uuid()),
+  id: z.guid(),
+  user_id: z.nullable(z.guid()),
   user_name: z.string(),
   used_on: z.string(),
-  article_id: z.nullable(z.uuid()),
+  article_id: z.nullable(z.guid()),
   code: z.string(),
   description: z.string(),
   unit: z.string(),
@@ -169,8 +169,8 @@ const headSchema = z.object({
 })
 
 export const workOrderSchema = z.extend(itemSchema, {
-  owner_id: z.nullable(z.uuid()),
-  plan_id: z.nullable(z.uuid()),
+  owner_id: z.nullable(z.guid()),
+  plan_id: z.nullable(z.guid()),
   plan_title: z.nullable(z.string()),
   customer: z.object({ name: textOrEmpty, contact: textOrEmpty, address: textOrEmpty, email: textOrEmpty, phone: textOrEmpty }),
   crew: z.nullable(z.string()),
@@ -189,7 +189,7 @@ export const workOrderSchema = z.extend(itemSchema, {
   work_days: z.array(z.string()),
   hours: z.array(hourSchema),
   materials: z.array(materialSchema),
-  invoices: z.nullable(z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), credited: z.boolean() }))),
+  invoices: z.nullable(z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), credited: z.boolean() }))),
   created_at: z.nullable(z.string()),
   appointment: z.optional(appointmentSchema),
   share: z.optional(shareSchema),
@@ -218,10 +218,10 @@ const pageSchema = z.object({
 })
 export type WorkOrderPage = z.infer<typeof pageSchema>
 
-const staffSchema = z.object({ data: z.array(z.object({ id: z.uuid(), name: z.string() })) })
+const staffSchema = z.object({ data: z.array(z.object({ id: z.guid(), name: z.string() })) })
 export type StaffMember = z.infer<typeof staffSchema>['data'][number]
 
-const invoiceResultSchema = z.object({ invoice_id: z.uuid(), warnings: z.array(z.string()) })
+const invoiceResultSchema = z.object({ invoice_id: z.guid(), warnings: z.array(z.string()) })
 
 const timesheetSchema = z.object({
   from: z.string(),
@@ -414,7 +414,7 @@ export function addMaterial(id: string, input: MaterialInput, client: ApiClient 
 }
 
 const stockRowSchema = z.object({
-  article_id: z.uuid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -474,8 +474,8 @@ export function sendAppointment(id: string, input: { to: string; subject: string
 }
 
 const photoSchema = z.object({
-  id: z.uuid(),
-  work_order_id: z.uuid(),
+  id: z.guid(),
+  work_order_id: z.guid(),
   kind: z.string(),
   caption: z.string(),
   customer_visible: z.boolean(),
@@ -483,7 +483,7 @@ const photoSchema = z.object({
   height: z.nullable(z.int()),
   taken_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
-  uploaded_by: z.optional(z.nullable(z.object({ id: z.uuid(), name: z.string() }))),
+  uploaded_by: z.optional(z.nullable(z.object({ id: z.guid(), name: z.string() }))),
 })
 export type WorkOrderPhoto = z.infer<typeof photoSchema>
 

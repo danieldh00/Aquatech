@@ -21,7 +21,7 @@ const promoSchema = z.object({
 export type Promo = z.infer<typeof promoSchema>
 
 export const articleTermsSchema = z.object({
-  article_id: z.uuid(),
+  article_id: z.guid(),
   published: z.boolean(),
   brand: z.optional(z.string()),
   seo_title: z.optional(z.string()),

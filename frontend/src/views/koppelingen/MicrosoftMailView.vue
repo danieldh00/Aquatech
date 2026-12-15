@@ -247,6 +247,12 @@ onBeforeUnmount(() => {
           {{ importText }}
         </p>
         <UiAlert
+          v-if="mailStatus?.delivery === 'log'"
+          tone="warning"
+        >
+          De server verstuurt nu geen mail: alles wordt alleen in het serverlogboek geschreven (mailer <code>log</code>). Een testmail komt dus niet aan.
+        </UiAlert>
+        <UiAlert
           v-if="mailNotice"
           tone="success"
         >

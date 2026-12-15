@@ -11,7 +11,7 @@ const locationSchema = z.object({ location: z.string(), lines: z.int(), open: z.
 export type CountLocation = z.infer<typeof locationSchema>
 
 const openCountSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   kind: z.string(),
   reference_date: z.string(),
@@ -20,7 +20,7 @@ const openCountSchema = z.object({
 export type OpenCount = z.infer<typeof openCountSchema>
 
 const lineSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),

@@ -31,7 +31,7 @@ const rightsCatalogueSchema = z.object({
 export type RightsCatalogue = z.infer<typeof rightsCatalogueSchema>
 
 export const roleSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   key: z.string(),
   name: z.string(),
   description: z.nullable(z.string()),
@@ -46,7 +46,7 @@ export type Role = z.infer<typeof roleSchema>
 const rolesSchema = z.object({ data: z.array(roleSchema) })
 
 export const teamUserSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   name: z.string(),
   email: z.string(),
   phone: z.nullable(z.string()),

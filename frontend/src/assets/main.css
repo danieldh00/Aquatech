@@ -186,3 +186,17 @@ input[type='file']:hover::file-selector-button {
 .art-filters .spacer {
   flex: 1 1 auto;
 }
+
+/* Banner while the server installs an update: api/http.ts sets the class `updating` on the body */
+body.updating::before {
+  content: 'Update wordt geïnstalleerd, even geduld. Je gegevens blijven staan.';
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: 10px var(--space-page);
+  background: var(--at-teal);
+  color: #000;
+  text-align: center;
+  font-weight: 600;
+}

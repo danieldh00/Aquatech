@@ -32,8 +32,8 @@ const materialSchema = z.object({
 })
 
 export const costingSchema = z.object({
-  work_order: z.object({ id: z.uuid(), number: z.string(), title: z.string() }),
-  quote: z.nullable(z.object({ id: z.uuid(), number: z.string() })),
+  work_order: z.object({ id: z.guid(), number: z.string(), title: z.string() }),
+  quote: z.nullable(z.object({ id: z.guid(), number: z.string() })),
   source: z.string(),
   labour: z.object({
     planned_hundredths: z.int(),

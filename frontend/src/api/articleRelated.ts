@@ -8,7 +8,7 @@ import { api, type ApiClient } from './http'
  */
 
 const relatedSchema = z.object({
-  related: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string(), archived: z.boolean() })),
+  related: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), archived: z.boolean() })),
   max: z.int(),
 })
 export type RelatedList = z.infer<typeof relatedSchema>

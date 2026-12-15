@@ -10,7 +10,7 @@ import { api, type ApiClient } from './http'
  */
 
 const listItemSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   created_at: z.string(),
   shipping_method: z.string(),
@@ -29,7 +29,7 @@ const listSchema = z.object({ data: z.array(listItemSchema), truncated: z.boolea
 export type PickList = z.infer<typeof listSchema>
 
 const lineSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -44,19 +44,19 @@ const lineSchema = z.object({
 export type PickLine = z.infer<typeof lineSchema>
 
 const shipmentSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.int(),
   shipped_at: z.nullable(z.string()),
   shipped_by_name: z.string(),
   carrier: z.string(),
   tracking_code: z.nullable(z.string()),
   has_label: z.boolean(),
-  lines: z.array(z.object({ line_id: z.uuid(), qty: z.int() })),
+  lines: z.array(z.object({ line_id: z.guid(), qty: z.int() })),
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 
 const orderSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   number: z.string(),
   created_at: z.string(),
   shipping_method: z.string(),
@@ -169,7 +169,7 @@ export function scanMatches(line: Pick<PickLine, 'scan_codes'>, scanned: string)
 }
 
 export const backorderLineSchema = z.object({
-  order_id: z.uuid(),
+  order_id: z.guid(),
   order_number: z.string(),
   ordered_at: z.string(),
   code: z.string(),

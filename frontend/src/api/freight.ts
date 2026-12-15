@@ -29,8 +29,8 @@ export const FREIGHT_SOURCES: Record<string, string> = {
 }
 
 export const freightLayerSchema = z.object({
-  layer_id: z.uuid(),
-  article_id: z.uuid(),
+  layer_id: z.guid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   received_at: z.string(),
@@ -59,8 +59,8 @@ export const freightPlanSchema = z.object({
   warnings: z.array(z.string()),
   lines: z.array(
     z.object({
-      layer_id: z.uuid(),
-      article_id: z.uuid(),
+      layer_id: z.guid(),
+      article_id: z.guid(),
       code: z.string(),
       name: z.string(),
       quantity: z.string(),
@@ -73,7 +73,7 @@ export const freightPlanSchema = z.object({
 export type FreightPlan = z.infer<typeof freightPlanSchema>
 
 export const freightInvoiceSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   invoice_number: z.string(),
   carrier: z.string(),
   invoice_date: z.string(),
@@ -154,7 +154,7 @@ export function previewFreightInvoice(layerIds: string[], amountCents: number, c
 
 /** Books a freight invoice on the chosen receipts; their cost price follows at once. */
 export function bookFreightInvoice(input: FreightInvoiceInput, client: ApiClient = api): Promise<FreightPlan> {
-  return client.request('/api/stock/freight/invoices', { method: 'POST', body: input, schema: z.extend(freightPlanSchema, { id: z.uuid() }) })
+  return client.request('/api/stock/freight/invoices', { method: 'POST', body: input, schema: z.extend(freightPlanSchema, { id: z.guid() }) })
 }
 
 /** Books a freight invoice on everything a purchase order received. */

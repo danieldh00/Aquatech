@@ -14,15 +14,15 @@ import { record } from './record'
 const factorSchema = z.nullable(z.string())
 
 export const articleSummarySchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
   ean: z.nullable(z.string()),
-  category_id: z.nullable(z.uuid()),
-  sub_group_id: z.nullable(z.uuid()),
+  category_id: z.nullable(z.guid()),
+  sub_group_id: z.nullable(z.guid()),
   is_group: z.boolean(),
-  group_id: z.nullable(z.uuid()),
+  group_id: z.nullable(z.guid()),
   sub_items_count: z.int().check(z.nonnegative()),
   cost_price_cents: z.nullable(z.int()),
   sale_price_cents: z.nullable(z.int()),
@@ -56,7 +56,7 @@ const specificationSchema = z.object({ name: z.string(), value: z.string() })
 export const articleSchema = z.extend(articleSummarySchema, {
   description: z.nullable(z.string()),
   notes: z.nullable(z.string()),
-  main_group_id: z.nullable(z.uuid()),
+  main_group_id: z.nullable(z.guid()),
   options: z.nullable(z.array(optionSchema)),
   sub_values: record(z.string()),
   vat_rate: z.int(),
@@ -79,10 +79,10 @@ export const articleSchema = z.extend(articleSummarySchema, {
     factor_price_cents: z.nullable(z.int()),
     margin_pct: z.nullable(z.number()),
   }),
-  group: z.nullable(z.object({ id: z.uuid(), code: z.string(), name: z.string() })),
+  group: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
   aliases: z.array(z.object({ alias: z.string(), kind: z.string() })),
   suppliers: z.array(z.object({
-    supplier_id: z.uuid(),
+    supplier_id: z.guid(),
     supplier_name: z.string(),
     supplier_sku: z.nullable(z.string()),
     cost_price_cents: z.nullable(z.int()),
@@ -96,7 +96,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(z.int()) })),
   })),
   packagings: z.array(z.object({
-    id: z.uuid(),
+    id: z.guid(),
     code: z.string(),
     name: z.string(),
     parent_code: z.nullable(z.string()),
@@ -113,7 +113,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_split: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
   stock_loose: z.nullable(z.int()),
   sub_items: z.array(z.object({
-    id: z.uuid(),
+    id: z.guid(),
     code: z.string(),
     name: z.string(),
     sub_values: record(z.string()),
@@ -132,8 +132,8 @@ const articlePageSchema = z.object({
 export type ArticlePage = z.infer<typeof articlePageSchema>
 
 const categorySchema = z.object({
-  id: z.uuid(),
-  parent_id: z.nullable(z.uuid()),
+  id: z.guid(),
+  parent_id: z.nullable(z.guid()),
   level: z.int(),
   name: z.string(),
   sort: z.int(),
@@ -143,18 +143,18 @@ const categorySchema = z.object({
 })
 export type Category = z.infer<typeof categorySchema>
 
-const brandSchema = z.object({ id: z.uuid(), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
+const brandSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
 export type Brand = z.infer<typeof brandSchema>
 
-const kindSchema = z.object({ id: z.uuid(), brand_id: z.nullable(z.uuid()), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
+const kindSchema = z.object({ id: z.guid(), brand_id: z.nullable(z.guid()), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
 export type Kind = z.infer<typeof kindSchema>
 
 export const catalogueSchema = z.object({
   categories: z.array(categorySchema),
   brands: z.array(brandSchema),
   kinds: z.array(kindSchema),
-  units: z.array(z.object({ id: z.uuid(), name: z.string() })),
-  suppliers: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean() })),
+  units: z.array(z.object({ id: z.guid(), name: z.string() })),
+  suppliers: z.array(z.object({ id: z.guid(), name: z.string(), archived: z.boolean() })),
   vat_rates: z.array(z.int()),
   kpis: z.object({
     articles: z.int(),
@@ -175,15 +175,15 @@ export const priceSettingsSchema = z.object({
   rounding_direction: z.string(),
   rounding_modes: z.array(choiceSchema),
   rounding_directions: z.array(choiceSchema),
-  categories: z.array(z.object({ id: z.uuid(), factor: z.string() })),
-  suppliers: z.array(z.object({ id: z.uuid(), factor: z.string() })),
+  categories: z.array(z.object({ id: z.guid(), factor: z.string() })),
+  suppliers: z.array(z.object({ id: z.guid(), factor: z.string() })),
   factor_articles: z.int().check(z.nonnegative()),
   /** After saving: how many sale prices changed. */
   repriced: z.nullable(z.int()),
 })
 export type PriceSettings = z.infer<typeof priceSettingsSchema>
 
-const idSchema = z.object({ id: z.uuid() })
+const idSchema = z.object({ id: z.guid() })
 const codeProposalSchema = z.object({ code: z.nullable(z.string()), taken: z.boolean(), error: z.nullable(z.string()) })
 export type CodeProposal = z.infer<typeof codeProposalSchema>
 
@@ -445,7 +445,7 @@ export function deleteKind(id: string, client: ApiClient = api): Promise<void> {
 }
 
 export function createUnit(name: string, client: ApiClient = api): Promise<{ id: string; name: string }> {
-  return client.request('/api/articles/units', { method: 'POST', body: { name }, schema: z.object({ id: z.uuid(), name: z.string() }) })
+  return client.request('/api/articles/units', { method: 'POST', body: { name }, schema: z.object({ id: z.guid(), name: z.string() }) })
 }
 
 export function deleteUnit(id: string, client: ApiClient = api): Promise<void> {

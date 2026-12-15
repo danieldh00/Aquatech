@@ -89,3 +89,28 @@ describe('stock count client', () => {
     expect((error as ApiError).code).toBe('open_lines')
   })
 })
+
+describe('ids converted from the old app', () => {
+  it('accepts an id without the RFC version bits (an md5 based uuid of the migration) in a stock line', async () => {
+    const { stockLineSchema } = await import('../stock')
+    const line = {
+      article_id: 'ade67233-b6eb-e32d-5647-92d8d8503f55',
+      code: 'ATN.PF230V13A',
+      name: 'Aquatech Pressflow 230V | 13A',
+      unit: 'st',
+      archived: false,
+      stock_managed: true,
+      location: '',
+      on_hand: '16',
+      reserved: '12',
+      available: '4',
+      min_qty: '20',
+      reorder_qty: null,
+      below_minimum: true,
+      shortage: false,
+      value_cents: 33168,
+      value_complete: false,
+    }
+    expect(stockLineSchema.safeParse(line).success).toBe(true)
+  })
+})

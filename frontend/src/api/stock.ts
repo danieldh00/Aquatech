@@ -13,7 +13,7 @@ import { api, type ApiClient } from './http'
 const quantitySchema = z.string()
 
 export const stockLineSchema = z.object({
-  article_id: z.uuid(),
+  article_id: z.guid(),
   code: z.string(),
   name: z.string(),
   unit: z.string(),
@@ -56,8 +56,8 @@ const stockPageSchema = z.object({
 export type StockPage = z.infer<typeof stockPageSchema>
 
 export const movementSchema = z.object({
-  id: z.uuid(),
-  article_id: z.uuid(),
+  id: z.guid(),
+  article_id: z.guid(),
   code: z.nullable(z.string()),
   name: z.nullable(z.string()),
   unit: z.nullable(z.string()),
@@ -80,13 +80,13 @@ const movementPageSchema = z.object({
 export type MovementPage = z.infer<typeof movementPageSchema>
 
 export const reservationSchema = z.object({
-  id: z.uuid(),
-  article_id: z.uuid(),
+  id: z.guid(),
+  article_id: z.guid(),
   code: z.nullable(z.string()),
   name: z.nullable(z.string()),
   unit: z.nullable(z.string()),
   owner: z.string(),
-  owner_id: z.nullable(z.uuid()),
+  owner_id: z.nullable(z.guid()),
   quantity: quantitySchema,
   updated_at: z.nullable(z.string()),
 })
@@ -101,7 +101,7 @@ const reservationPageSchema = z.object({
 export type ReservationPage = z.infer<typeof reservationPageSchema>
 
 const layerSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   received_at: z.string(),
   quantity: quantitySchema,
   remaining: quantitySchema,
@@ -117,7 +117,7 @@ export const stockArticleSchema = z.extend(stockLineSchema, {
 export type StockArticle = z.infer<typeof stockArticleSchema>
 
 const settingsSchema = z.object({
-  article_id: z.uuid(),
+  article_id: z.guid(),
   min_qty: quantitySchema,
   reorder_qty: z.nullable(quantitySchema),
   location: z.string(),
