@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.6
+
+Frontend: de controle van oude `?id=`-links in de router is een eigen chunk en de `warm`-regels in `screens.ts` gebruiken één helper, zodat de hoofdbundel weer onder de budgetgrens van 50 KB valt.
+
 ## 1.79.5
 
 Nieuwe stack: KpiCatalog `winst` en `marge` (recht nacalculatie): SalesReport (FIFO) plus WorkOrderCosting per werkorder met factuur in de periode (max. 100); eenheid `percent` in `kpis.ts`.
