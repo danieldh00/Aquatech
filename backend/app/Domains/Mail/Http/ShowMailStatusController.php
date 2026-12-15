@@ -19,7 +19,7 @@ final class ShowMailStatusController
 
         return new JsonResponse([
             'source' => $account->source(),
-            // Where mail really goes: `graph` or `log` (only written to the server log, nothing is sent).
+            // Where mail really goes: `graph`, `log` (nothing is sent) or `other` (another mailer, such as smtp).
             'delivery' => $this->delivery($account),
             // The automatic take-over from the old app at the first start, if it ran: when, and what it found.
             'import' => $import === [] ? null : [
@@ -30,7 +30,7 @@ final class ShowMailStatusController
         ]);
     }
 
-    /** `graph` when a send goes through Microsoft Graph, else `log`. */
+    /** `graph` when a send goes through Microsoft Graph, `log` when it is only written to the server log, else `other`. */
     private function delivery(MailAccount $account): string
     {
         $mailer = config()->string('mail.default');
@@ -38,6 +38,10 @@ final class ShowMailStatusController
             return MailerSwitch::usesGraph($account) ? 'graph' : 'log';
         }
 
-        return $mailer === 'graph' ? 'graph' : 'log';
+        return match ($mailer) {
+            'graph' => 'graph',
+            'array', 'null' => 'log',
+            default => 'other',
+        };
     }
 }
