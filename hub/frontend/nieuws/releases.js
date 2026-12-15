@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.6',
+      date: '2026-12-15',
+      title: 'Hoofdbundel kleiner gemaakt',
+      items: [],
+    },
+    {
       version: '1.79.5',
       date: '2026-12-14',
       title: 'KPI\'s Brutowinst en Marge op het Overzicht',
