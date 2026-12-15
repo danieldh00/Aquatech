@@ -2,13 +2,14 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, ApiValidationError } from '../errors'
+import { createApiClient, LazySchema, readCookie } from '../http'
+
 /** True while the update banner is in the page. */
 const noticeShown = (): boolean => document.body.classList.contains('updating')
 /** Removes the banner between tests. */
 const markRecovered = (): void => {
   document.body.classList.remove('updating')
 }
-import { createApiClient, LazySchema, readCookie } from '../http'
 
 interface Call {
   url: string
