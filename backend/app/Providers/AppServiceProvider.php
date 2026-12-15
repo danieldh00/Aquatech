@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Domains\Auth\LegacyAwareHashManager;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
+use App\Domains\Mail\MailerSwitch;
+use Psr\Log\LoggerInterface;
 use App\Domains\Mail\MailAccount;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Contracts\Foundation\Application;
@@ -43,6 +45,13 @@ class AppServiceProvider extends ServiceProvider
         Mail::extend('graph', fn (): GraphTransport => new GraphTransport(
             $this->app->make(GraphTokenProvider::class),
             new MailAccount,
+        ));
+
+        // Mailer `log`: still the real mail when the Graph settings are complete (see MailerSwitch).
+        Mail::extend('log', fn (): MailerSwitch => new MailerSwitch(
+            new MailAccount,
+            $this->app->make(GraphTokenProvider::class),
+            $this->app->make(LoggerInterface::class),
         ));
 
         // The SPA signs in with the session cookie only (ADR 0013); there are no Sanctum API tokens (no table

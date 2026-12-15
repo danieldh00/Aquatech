@@ -17,6 +17,13 @@ return [
     'default' => env('MAIL_MAILER', 'log'),
 
     /*
+    | With the `log` mailer, mail goes through Microsoft Graph anyway when the organisation's Graph settings are
+    | complete (Beheer > Koppelingen, ADR 0047): the settings win over the server environment. The test stack
+    | (compose.proef.yaml) sets MAIL_SETTINGS_WIN=0, because its copied settings must never send real mail.
+    */
+    'settings_win' => env('MAIL_SETTINGS_WIN', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Mailer Configurations
     |--------------------------------------------------------------------------
