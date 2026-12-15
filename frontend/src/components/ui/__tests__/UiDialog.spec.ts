@@ -62,20 +62,15 @@ describe('UiDialog', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
-  it('asks to close on Escape and keeps native closing under parent control', () => {
+  it('never closes on Escape, a backdrop click or a drag ending on the backdrop', async () => {
     const wrapper = mount(UiDialog, { props: { title: 'T', open: true } })
     const event = new Event('cancel', { cancelable: true })
     wrapper.get('dialog').element.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)
-    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
-  })
-
-  it('closes on a backdrop click but not on a click inside', async () => {
-    const wrapper = mount(UiDialog, { props: { title: 'T', open: true } })
-    await wrapper.get('.ui-dialog__body').trigger('click')
-    expect(wrapper.emitted('update:open')).toBeUndefined()
     await wrapper.get('dialog').trigger('click')
-    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
+    await wrapper.get('.ui-dialog__body').trigger('mousedown')
+    await wrapper.get('dialog').trigger('click')
+    expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 
   it('syncs the model when the native dialog closes itself', async () => {
