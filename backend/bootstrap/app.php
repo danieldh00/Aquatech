@@ -32,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA authentication: session cookies for requests from the stateful (same-origin) frontend.
         $middleware->statefulApi();
+        // No login page in this API: the guest redirect gives no address, so an unauthenticated request ends in the JSON 401 below.
+        $middleware->redirectGuestsTo(fn (): ?string => null);
         // A disabled account is refused on every API route; a user who must change the password can only do that; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
