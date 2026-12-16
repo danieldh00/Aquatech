@@ -8,10 +8,19 @@ name: Release
 # (met [skip ci], zodat er geen tweede run ontstaat). Zie changes/README.md. Faalt een stap, dan komt er
 # geen nieuw image en rolt de server (deploy/apps01/update.sh) niets uit.
 
-# Batched: one run every 30 minutes (and by hand) instead of one per merged PR. All fragments that
-# piled up in changes/ get their version in that run; without fragments and with the image already
-# in GHCR the run ends after `prepare`.
+# Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
+# master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
+# every fragment merged in that window gets its version in this one run (the checkout picks them all up).
+# The sleeping run holds the `release` concurrency group; later pushes wait as one pending run (a newer
+# push replaces an older pending one), which then ends as a no-op after its own wait. The half-hourly
+# schedule and a manual run are a safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
 on:
+  push:
+    branches: [master]
+    paths:
+      - "hub/**"
+      - "changes/**"
+      - ".github/workflows/release.yml"
   schedule:
     - cron: "0,30 * * * *"
   workflow_dispatch:
@@ -35,7 +44,7 @@ jobs:
   prepare:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
       packages: read
@@ -43,6 +52,9 @@ jobs:
       ref: ${{ steps.bump.outputs.ref }}
       build: ${{ steps.bump.outputs.build }}
     steps:
+      - name: Wait so merges close together share one release
+        if: ${{ github.event_name == 'push' }}
+        run: sleep 600
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: master
