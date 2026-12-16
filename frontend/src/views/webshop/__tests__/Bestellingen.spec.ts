@@ -251,6 +251,29 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(calls).toContain(`POST /api/orderpick/orders/${ORDER_ID}/pick`)
   })
+  it('makes the packing slip of one order from its detail', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
+      lines: [{ id: lineId, code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 2, shipped: 0, remaining: 2, ready: 2, packaging: null, scan_codes: [] }],
+      shipments: [],
+      label: { needed: false, available: false },
+    }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      'POST /api/orderpick/packing-slips': [200, '%PDF-1.4'],
+    })
+    URL.createObjectURL = () => 'blob:slip'
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Pakbon maken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/orderpick/packing-slips')
+    expect(wrapper.text()).toContain('Pakbon openen')
+  })
   it('asks a reason and the real stock when a line ships short', async () => {
     resetSessionForTests()
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick', 'voorraad'] }] }))
