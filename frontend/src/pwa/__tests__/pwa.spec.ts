@@ -79,4 +79,10 @@ describe('quickLinksFor', () => {
     const labels = quickLinksFor(() => true, (module) => module !== 'ontvangst').map((link) => link.label)
     expect(labels).not.toContain('Scannen')
   })
+
+  it('opens Ontvangst inside the app with the right Mobiele app: ontvangst', () => {
+    expect(quickLinksFor((right) => right === 'orderpick', () => true).map((link) => link.label)).not.toContain('Scannen')
+    const link = quickLinksFor((right) => right === 'pwa.ontvangst', () => true).find((entry) => entry.label === 'Scannen')
+    expect(link?.href).toBe('/pwa/ontvangst')
+  })
 })

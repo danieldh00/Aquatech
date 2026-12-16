@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One line in the logbook of a purchase order or supplier (Melding: TAK-0036): a conversation (WhatsApp, pasted text or
- * typed by hand), a status button or a change of dates. `changes` lists the dates it changed, with the old value, so the
+ * typed by hand), a status button, a change of dates or a photo. `changes` lists the dates it changed, with the old value, so the
  * logbook keeps showing "was 12-12".
  *
  * @property string $id
@@ -39,7 +39,10 @@ final class PurchaseOrderEvent extends Model
     /** Dates changed by hand. */
     public const string DATES = 'datums';
 
-    public const array KINDS = [self::CONVERSATION, self::STATUS, self::DATES];
+    /** A photo of the packing slip, the CMR or damage; `topic` holds which, `body` the caption. */
+    public const string PHOTO = 'foto';
+
+    public const array KINDS = [self::CONVERSATION, self::STATUS, self::DATES, self::PHOTO];
 
     /** What a conversation is about, with its Dutch label. */
     public const array TOPICS = ['nieuwe_datum' => 'Nieuwe datum', 'afspraak' => 'Afspraak', 'prijs' => 'Prijs', 'opmerking' => 'Opmerking'];
