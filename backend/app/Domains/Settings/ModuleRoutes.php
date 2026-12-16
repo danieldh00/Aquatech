@@ -29,7 +29,7 @@ final class ModuleRoutes
         ['module' => 'afspraaklink', 'scope' => 'all', 'paths' => ['api/public/appointment', 'api/public/appointment/*', 'api/workorders/*/share', 'api/workorders/*/appointment-mail']],
         // Webshop: the management screens and the shop API. The Mollie webhook (api/public/webshop/*) always stays open,
         // so a payment on an existing order is still recorded.
-        ['module' => 'webshop', 'scope' => 'write', 'paths' => ['api/webshop/*', 'api/shop/*'], 'except' => ['api/shop/events', 'api/shop/search-misses']],
+        ['module' => 'webshop', 'scope' => 'write', 'paths' => ['api/webshop/*', 'api/shop/*', 'api/articles/*/shipping-class'], 'except' => ['api/shop/events', 'api/shop/search-misses']],
         ['module' => 'webshop-bestellen', 'scope' => 'all', 'paths' => ['api/shop/orders']],
         ['module' => 'webshop-voorraadmelding', 'scope' => 'all', 'paths' => ['api/shop/stock-alerts']],
         // Klantcontact and the dashboard.

@@ -753,3 +753,64 @@ test('shop-API: een voorraadmelding bij een uitverkocht artikel gaat naar de API
   assert.match(posted.location, /melding=ja/);
   assert.deepStrictEqual(api.insights.stockAlerts, [{ code: 'SPR.1', email: 'wacht@voorbeeld.nl' }]);
 });
+
+/**
+ * Een verzendklasse zoals de API hem geeft (TAK-0080): tarief 15,00 excl. btw, gratis vanaf 100,00 excl. btw, toeslag
+ * Waddeneilanden 5,00 op Texel (postcode 1791-1797).
+ * @param {{ blocked?: boolean }} [options] blocked = de klasse is Alleen afhalen.
+ * @returns {Function} De functie voor state.shippingClass.
+ */
+const classOf = ({ blocked = false } = {}) => (body) => {
+  const island = /^179[1-7]/.test(String(body.postcode || '').replace(/\s/g, ''));
+  const subtotal = (body.lines || []).reduce((sum, line) => sum + line.qty * 1000, 0);
+  const free = subtotal >= 10000;
+  const surcharge = island ? 500 : 0;
+  return {
+    active: (body.country || 'NL') === 'NL', class: { id: 'k1', name: blocked ? 'Alleen afhalen' : 'Doos/rol' }, rate_cents: 1500, free_from_cents: 10000, free,
+    remaining_cents: free ? 0 : 10000 - subtotal, shipping_excl_cents: free ? 0 : 1500, island: island ? 'texel' : null, island_surcharge_cents: surcharge,
+    total_excl_cents: (free ? 0 : 1500) + surcharge, delivery_possible: !blocked, blocked_reason: blocked ? 'alleen_afhalen' : null, blocked_articles: blocked ? ['Sproeier Pro'] : [],
+  };
+};
+
+test('shop-API: verzendklassen uit de API bepalen de bezorgkosten, met postcode voor de Waddeneilanden (TAK-0080)', async () => {
+  const { base, api } = await setup();
+  api.state.shippingClass = classOf();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const cart = await shopper.get('/winkelwagen/');
+  assert.match(cart.text, /Nog <strong>€\s?96,80<\/strong> tot gratis bezorging/, 'resterend bedrag uit de klasse (80,00 excl. = 96,80 incl.)');
+  const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const [order] = [...api.orders.values()];
+  assert.strictEqual(order.shipping_excl_cents, 1500, 'tarief van de klasse, niet uit shipping.js');
+  const priced = api.calls.filter((call) => call.path === 'shop/prices').pop();
+  assert.deepStrictEqual({ country: priced.body.country, postcode: priced.body.postcode }, { country: 'NL', postcode: '8071 AB' }, 'land en postcode van de aflevering naar de API');
+
+  const islander = createClient(base);
+  await postForm(base, islander, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const texel = await postCheckout(base, islander, { ...PERSON, postcode: '1791 AB', city: 'Den Burg', addressManual: 'ja', guest: 'ja', paymentMethod: 'online' });
+  assert.strictEqual(texel.status, 303, texel.text.slice(0, 500));
+  assert.strictEqual([...api.orders.values()].pop().shipping_excl_cents, 2000, 'toeslag Waddeneilanden erbij');
+
+  const abroad = createClient(base);
+  await postForm(base, abroad, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const overview = await postForm(base, abroad, '/afrekenen/', { ...PERSON, country: 'BE', guest: 'ja', paymentMethod: 'online', action: 'update' });
+  assert.doesNotMatch(overview.text, /18,15/, 'buiten Nederland geen klassentarief');
+  api.state.shippingClass = null;
+});
+
+test('shop-API: een verzendklasse Alleen afhalen sluit bezorgen uit; afhalen kan wel (TAK-0080)', async () => {
+  const { base, api } = await setup();
+  api.state.shippingClass = classOf({ blocked: true });
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const page = await postForm(base, shopper, '/afrekenen/', { ...PERSON, guest: 'ja', paymentMethod: 'online', action: 'update' });
+  assert.match(page.text, /Sproeier Pro kun je alleen afhalen/);
+  const delivery = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online' });
+  assert.strictEqual(delivery.status, 400, 'bezorgen geweigerd');
+  assert.strictEqual(api.orders.size, 0);
+  const pickup = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'ophalen' });
+  assert.strictEqual(pickup.status, 303, pickup.text.slice(0, 500));
+  assert.strictEqual([...api.orders.values()][0].shipping_excl_cents, 0);
+  api.state.shippingClass = null;
+});

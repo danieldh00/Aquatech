@@ -3,9 +3,9 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
-use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\PriceRounding;
+use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Stock\Quantity;
 
 /**
@@ -53,7 +53,7 @@ final class ArticleData
     public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null): array
     {
         $subItems = $article->is_group ? $article->subItems->all() : [];
-        usort($subItems, static fn (Article $left, Article $right): int => ArticleCode::compare($left->code, $right->code));
+        $subItems = SubItemLinks::ordered(array_values($subItems));
         $group = $article->group_id !== null ? $article->articleGroup : null;
 
         return [
@@ -83,7 +83,7 @@ final class ArticleData
                 'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $article->cost_price_cents),
             ],
             'group' => $group !== null ? ['id' => $group->id, 'code' => $group->code, 'name' => $group->name] : null,
-            'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind])->values()->all(),
+            'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind, 'created_at' => $alias->created_at?->toIso8601String(), 'by' => $alias->creator?->name])->values()->all(),
             'suppliers' => $article->supplierLinks->map(fn ($link): array => [
                 'supplier_id' => $link->supplier_id,
                 'supplier_name' => $supplierNames[$link->supplier_id] ?? '',

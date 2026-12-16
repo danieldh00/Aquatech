@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Puts loose articles under a new article group. The articles keep id, code, stock, prices, bookings and reservations,
- * so work orders, quotes and invoices still point to the same code. The group takes unit, VAT and revenue group of the
- * articles and the category of the first article (on code) that has one; every sub-article gets that category.
+ * so work orders, quotes and invoices still point to the same code. The group takes unit, VAT, revenue group and
+ * description of the first article and the category of the first article (on code) that has one; every sub-article gets
+ * that category and the order in which the articles were given (TAK-0081).
  * Merging cannot be undone automatically.
  */
 final class MergeArticlesController
@@ -45,14 +46,16 @@ final class MergeArticlesController
             'options' => [['name' => $request->attributeName(), 'values' => $values]],
             'sub_values' => [],
             'stock_managed' => $first->stock_managed,
+            'description' => $first->description,
         ]);
         DB::transaction(function () use ($group, $articles, $request, $categoryId): void {
             $group->save();
-            foreach ($articles as $article) {
+            foreach ($articles as $position => $article) {
                 $article->forceFill([
                     'group_id' => $group->id,
                     'sub_values' => [$request->attributeName() => $request->valueOf($article->id)],
                     'category_id' => $categoryId,
+                    'sub_sort' => $position + 1,
                 ])->save();
             }
         });

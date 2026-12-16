@@ -1,9 +1,9 @@
-# syntax=docker/dockerfile:1
+# syntax=mirror.gcr.io/docker/dockerfile:1
 # Laravel API image: PHP-FPM for `app`, and the same image runs `queue`, `scheduler` and `migrate`.
 # Build from the repo root: docker build -f ops/docker/app/Dockerfile .
 # Base images pinned by digest (refresh via Renovate or by hand in a PR).
 
-FROM php:8.5-fpm-alpine@sha256:cb7b14ce4f380d9c3785a6a5c88fb1624026bdf6c907c5620605809cc541adc5 AS base
+FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:cb7b14ce4f380d9c3785a6a5c88fb1624026bdf6c907c5620605809cc541adc5 AS base
 # OPcache is built into PHP 8.5; only the other extensions are compiled here.
 # apk upgrade: pick up Alpine security fixes released after the base image digest.
 RUN set -eux; \
@@ -18,7 +18,7 @@ RUN set -eux; \
 WORKDIR /var/www/html
 
 FROM base AS vendor
-COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
+COPY --from=mirror.gcr.io/library/composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 ARG COMPOSER_PREFER=--prefer-dist
 COPY backend/composer.json backend/composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress ${COMPOSER_PREFER} --no-scripts --no-autoloader

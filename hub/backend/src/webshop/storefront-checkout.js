@@ -58,10 +58,13 @@ function showChosenShipping(radio) {
 async function refreshTotals(form) {
   const sequence = ++refreshSequence;
   const body = new URLSearchParams({ action: 'update' });
-  for (const name of ['country', 'vatNumber', 'guest']) {
+  // Postcode van de aflevering erbij: de verzendklassen rekenen daarmee de toeslag Waddeneilanden (Melding: TAK-0080).
+  for (const name of ['country', 'vatNumber', 'guest', 'deliveryForm', 'postcode', 'deliveryPostcode']) {
     const field = form.querySelector(`[name="${name}"]`);
     if (field) body.set(name, field.value);
   }
+  const same = form.querySelector('[name="deliverySame"]');
+  if (same && same.checked) body.set('deliverySame', same.value);
   const method = chosenShipping(form);
   if (method) body.set('shippingMethod', method.value);
   try {
@@ -114,7 +117,7 @@ if (checkoutForm) {
   checkoutForm.addEventListener('change', (event) => {
     const field = event.target;
     if (field.name === 'shippingMethod') showChosenShipping(field);
-    if (field.name === 'country' || field.name === 'vatNumber') scheduleRefresh(checkoutForm);
+    if (['country', 'vatNumber', 'postcode', 'deliveryPostcode', 'deliverySame'].includes(field.name)) scheduleRefresh(checkoutForm);
   });
   // Wordt er besteld terwijl de berekening nog loopt, dan eerst afwachten zodat het getoonde totaal klopt.
   checkoutForm.addEventListener('submit', (event) => {

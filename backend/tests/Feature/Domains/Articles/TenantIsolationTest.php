@@ -78,6 +78,10 @@ final class TenantIsolationTest extends TestCase
         $this->postJson("/api/articles/{$id}/archive")->assertNotFound();
         $this->postJson("/api/articles/{$id}/restore")->assertNotFound();
         $this->postJson("/api/articles/{$id}/sub-items", [])->assertNotFound();
+        $this->postJson("/api/articles/{$id}/change-code", ['code' => 'NIEUW.1'])->assertNotFound();
+        $this->postJson("/api/articles/{$id}/link-items", [])->assertNotFound();
+        $this->postJson("/api/articles/{$id}/regroup", [])->assertNotFound();
+        $this->putJson("/api/articles/{$id}/sub-items/order", ['ids' => []])->assertNotFound();
         $this->putJson("/api/articles/{$id}/aliases", ['aliases' => []])->assertNotFound();
         $this->putJson("/api/articles/{$id}/suppliers", ['suppliers' => []])->assertNotFound();
         $this->putJson("/api/articles/{$id}/packagings", ['packagings' => []])->assertNotFound();
@@ -88,6 +92,16 @@ final class TenantIsolationTest extends TestCase
         $this->patchJson("/api/articles/{$id}/documents/{$document->id}", ['public' => true])->assertNotFound();
         $this->deleteJson("/api/articles/{$id}/documents/{$document->id}")->assertNotFound();
         $this->assertNotNull(Article::query()->withoutGlobalScopes()->find($id), 'the foreign article is untouched');
+    }
+
+    public function test_bulk_image_counts_an_id_of_another_tenant_as_unknown_and_leaves_it_alone(): void
+    {
+        $foreign = $this->foreignArticle('ANDERS.2');
+        $own = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'EIGEN.1'])));
+
+        $response = $this->post('/api/articles/bulk-image', ['ids' => [$own, $foreign->id], 'image' => UploadedFile::fake()->image('a.png', 20, 20)], ['Accept' => 'application/json'])->assertOk();
+        $response->assertJsonPath('done', 1)->assertJsonPath('unknown', 1);
+        $this->assertSame(0, ArticleImage::query()->withoutGlobalScopes()->where('article_id', $foreign->id)->count());
     }
 
     public function test_a_document_of_another_tenant_cannot_be_reached_through_an_own_article(): void

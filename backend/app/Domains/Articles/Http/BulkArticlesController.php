@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Http;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Webshop\BulkShopTerms;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,10 @@ final class BulkArticlesController
     /** Columns a sub-article takes over from its group (UpdateArticleController). */
     private const array FOLLOWS_GROUP = ['category_id', 'unit'];
 
-    public function __invoke(BulkArticlesRequest $request, AuditLog $audit): JsonResponse
+    /** How many articles the check step lists; the counts are for all of them. */
+    private const int PREVIEW_ROWS = 25;
+
+    public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -58,6 +62,7 @@ final class BulkArticlesController
         $blocked = [];
         $change = [];
         $changes = $request->changes();
+        $terms = $request->termsChanges();
         foreach ($ids as $id) {
             $article = $found[$id] ?? null;
             $reason = match (true) {
@@ -75,12 +80,24 @@ final class BulkArticlesController
             }
         }
 
-        DB::transaction(function () use ($action, $change, $changes, $found): void {
+        if ($request->isPreview()) {
+            return new JsonResponse([
+                'action' => $action,
+                'changing' => count($change),
+                'blocked' => $blocked,
+                'rows' => $action === BulkArticlesRequest::SET ? $this->previewRows(array_slice($change, 0, self::PREVIEW_ROWS), $changes, $terms, $shopTerms) : [],
+            ]);
+        }
+
+        DB::transaction(function () use ($action, $change, $changes, $terms, $found, $shopTerms): void {
             if ($change === []) {
                 return;
             }
             if ($action === BulkArticlesRequest::SET) {
-                Article::query()->whereIn('id', $change)->update($changes);
+                if ($changes !== []) {
+                    Article::query()->whereIn('id', $change)->update($changes);
+                }
+                $shopTerms->apply($change, $terms);
                 $inherited = array_intersect_key($changes, array_flip(self::FOLLOWS_GROUP));
                 $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
                 if ($inherited !== [] && $groups !== []) {
@@ -106,5 +123,34 @@ final class BulkArticlesController
         $audit->record('articles.bulk', $actor->id, ['action' => $action, 'done' => count($change), 'blocked' => count($blocked)]);
 
         return new JsonResponse(['action' => $action, 'done' => count($change), 'blocked' => $blocked]);
+    }
+
+    /**
+     * Old and new value per article for the fields that change, for the check step.
+     *
+     * @param  list<string>  $ids
+     * @param  array<string, mixed>  $changes
+     * @param  array{brand?: string|null, promo?: array{kind: string, value: int, from: string|null, until: string|null}|null}  $terms
+     * @return list<array{id: string, code: string, name: string, fields: list<array{field: string, before: mixed, after: mixed}>}>
+     */
+    private function previewRows(array $ids, array $changes, array $terms, BulkShopTerms $shopTerms): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $current = $terms === [] ? [] : $shopTerms->current($ids);
+        $rows = [];
+        foreach (Article::query()->select(['id', 'code', 'name', ...array_keys($changes)])->whereIn('id', $ids)->orderBy('code')->get() as $article) {
+            $fields = [];
+            foreach ($changes as $column => $after) {
+                $fields[] = ['field' => $column, 'before' => $article->getAttribute($column), 'after' => $after];
+            }
+            foreach ($terms as $key => $after) {
+                $fields[] = ['field' => $key, 'before' => $current[$article->id][$key] ?? null, 'after' => $after];
+            }
+            $rows[] = ['id' => $article->id, 'code' => $article->code, 'name' => $article->name, 'fields' => $fields];
+        }
+
+        return $rows;
     }
 }

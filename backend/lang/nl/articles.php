@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'code_same' => 'Dit is al de code van het artikel.',
     'code_taken' => 'De code :code is al in gebruik (als artikelcode of oud nummer).',
     'code_invalid' => 'Een code bestaat uit letters, cijfers en . - _ / (hoogstens 40 tekens).',
     'code_or_kind' => 'Kies een soort of vul een eigen code in.',
@@ -79,6 +80,9 @@ return [
     'merge_archived' => ':code is gearchiveerd.',
     'merge_in_group' => ':code is al een subartikel van een artikelgroep.',
     'merge_is_group' => ':code is zelf al een artikelgroep.',
+    'link_group_invalid' => 'Kies een artikelgroep die niet gearchiveerd is.',
+    'reorder_invalid' => 'De volgorde bevat een artikel dat geen subartikel van deze groep is.',
+    'regroup_not_sub' => 'Dit artikel is geen subartikel.',
     'merge_unlike' => 'De artikelen hebben niet dezelfde eenheid, btw en omzetgroep. Een subartikel volgt die van de artikelgroep; pas ze eerst aan.',
     'bulkprice_group' => 'Een artikelgroep heeft geen eigen prijs: kies de subartikelen.',
     'bulkprice_archived' => 'Het artikel is gearchiveerd.',

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.90.3
+
+- Webshop (shop op de webshop-API): `priceCart` stuurt land en postcode van de aflevering mee naar `POST shop/prices` en neemt `shipping_class` over; `shippingQuote` zet de klasse over de bezorgopties (prijs, gratis-drempel, geblokkeerd). Het afrekenscherm stuurt de postcode mee bij het bijwerken van het totaal. De API rekent bij het plaatsen zelf de klassekosten en weigert met 409 `shipping_class_blocked` als de klassen bezorgen uitsluiten. Uitzondering op de bevroren `api-web-orders.js` met akkoord van de eigenaar. Melding: TAK-0080 (deel 2b).
+
+## 1.90.2
+
+- Nieuw: verzendklassen (`Webshop\ShippingClasses\*`, ADR 0152): tabel `shipping_classes` (migratie 0493) en kolommen `articles.shipping_class_id|shipping_switch_qty|shipping_switch_class_id|shipping_packaging_classes`, `item_categories.shipping_class_id` (migratie 0494). Routes `GET|PUT /api/webshop/shipping-classes` (recht `beheer`, audit `webshop.shipping_classes_updated`) en `GET|PUT /api/articles/{id}/shipping-class` (recht `voorraad`, audit `articles.shipping_class_updated`). Instellingen `shippingIslands` en `shippingClassesSeeded` (intern). Rekenkern `ClassResolver` (klasse per regel: zwaarste van verpakking, artikel en aantalgrens; artikel volgt artikelgroep en categorieketen) en `ClassShipping` (zwaarste klasse één keer, drempel per klanttype, alleen afhalen, Waddeneilanden). Schermen: kaart `ShippingClassesCard.vue` op Verzenden, kaart `ArticleShippingClass.vue` op het artikel. Melding: TAK-0080 (deel 1).
+
+## 1.90.1
+
+- Nieuw: `POST /api/quotes/shipping-class` (recht `offertes`) en `POST /api/webshop/manual-orders/shipping-class` (recht `beheer`) rekenen de verzendklasse van de regels (`CartShipping`, alleen Nederland; slaat niets op). Offerte-editor: regel met code `VERZENDKOSTEN` in Overig volgt de berekening tot er een ander bedrag staat; Nieuwe bestelling vult het veld Verzendkosten. Gedeelde weergave `ClassShippingHint.vue`. Melding: TAK-0080 (deel 3).
+
+## 1.90.0
+
+Melding: TAK-0036. `frontend/src/pwa/PwaTabBar.vue` vervangt `PwaMenu.vue`; `PwaApp.vue`: terugpijl, gecentreerd logo, accountpopup met uitloggen, balkhoogte via `--pwa-bar-h`; router `scrollBehavior` naar boven; `OrderpickModes.vue` verbergt de schakelaar in de app; `orderpick.css` kop wrapt; icons en favicon uit `hub/frontend/shared/icons`.
+
+## 1.89.9
+
+Melding: TAK-0042. Poort `Orderpick\GoLabels` (implementatie `Webshop\SalesShipments\GoOrderLabels`), routes `/api/orderpick/orders/{order}/go[/prepare|/label]`, `UnitProposal::for` met aantallen per orderregel, kaart `OrderpickGoLabel` in het pickscherm.
+
 ## 1.89.8
 
 Melding: TAK-0133. `frontend/index.html` en `frontend/pwa/index.html`: viewport met `minimum-scale=1.0`. `frontend/public/app-shell.css`: `overflow-x: clip` op html/body, en onder 900 px krijgen datum- en tijdvelden `min-width: 0; max-width: 100%; appearance: none` (iOS Safari maakte ze breder dan het scherm). Commentaar in app-shell.css naar het Engels vertaald.

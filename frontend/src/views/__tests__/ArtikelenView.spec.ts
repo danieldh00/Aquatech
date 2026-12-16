@@ -191,20 +191,21 @@ describe('ArtikelenView', () => {
     expect(actions).toEqual(['+ Artikel', 'Import / export'])
   })
 
-  it('counts a group apart in the bulk bar and posts the action with the chosen ids', async () => {
-    const { wrapper, calls } = await mountWith({ 'POST /api/articles/bulk': [200, { action: 'archive', done: 1, blocked: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'UD.KBI', name: 'Koppeling', reason: 'Deze artikelgroep heeft nog actieve subartikelen.' }] }] })
+  it('counts a group apart in the bulk bar, with one Bulk bewerken button above the list that can clear the selection', async () => {
+    const { wrapper } = await mountWith()
     for (const box of wrapper.findAll('tbody input[type="checkbox"]')) await box.setValue(true)
     await flushPromises()
     expect(wrapper.text()).toContain('1 artikel gekozen (+ 1 artikelgroep)')
-    await button(wrapper, 'Archiveren').trigger('click')
-    await flushPromises()
-    expect(calls).toContain('POST /api/articles/bulk')
-    expect(wrapper.text()).toContain('1 artikel aangepast.')
-    expect(wrapper.text()).toContain('nog actieve subartikelen')
+    expect(wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())).toEqual(['Bulk bewerken', 'Etiketten printen', 'Onder hoofdproduct zetten', 'Selectie wissen'])
+    const bar = wrapper.find('.article-bulk').element
+    const table = wrapper.find('table').element
+    expect(bar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await button(wrapper, 'Selectie wissen').trigger('click')
+    expect(wrapper.find('.article-bulk').exists()).toBe(false)
   })
 
   it('selects everything within the filter, not only the page, for a bulk action', async () => {
-    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, is_group: false }))
+    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `C${String(index)}`, name: `Artikel ${String(index)}`, sale_price_cents: 1000, is_group: false }))
     const { wrapper, calls } = await mountWith({
       [firstPage]: [200, { ...page([summary()]), total: 40 }],
       'GET /api/articles/ids': [200, { data: ids, total: 40, max: 500 }],

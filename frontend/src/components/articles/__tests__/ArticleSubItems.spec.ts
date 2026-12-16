@@ -113,4 +113,45 @@ describe('ArticleSubItems', () => {
     const wrapper = await mountIt(group({ options: null, sub_items: [] }))
     expect(wrapper.text()).toContain('Nog geen subartikelen.')
   })
+
+  it('saves a new order straight away when a row moves', async () => {
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.get('button[aria-label="UD.KBI.20.12 omlaag"]').trigger('click')
+    await flushPromises()
+    expect(requests[0]).toMatchObject({ method: 'PUT', path: `/api/articles/${ids.group}/sub-items/order` })
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  it('shows an error when saving the order fails', async () => {
+    recordFetch(500, { message: 'Stuk' })
+    const wrapper = await mountIt()
+    await wrapper.get('button[aria-label="UD.KBI.20.12 omlaag"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Er ging iets mis')
+  })
+
+  it('detaches a sub-article and reads the group again', async () => {
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Losmaken')?.trigger('click')
+    await flushPromises()
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `/api/articles/${ids.article}/regroup` })
+    expect(requests[1]).toMatchObject({ method: 'GET', path: `/api/articles/${ids.group}` })
+    expect(wrapper.emitted('saved')).toHaveLength(2)
+  })
+
+  it('refuses a move without a chosen main product and keeps the dialog', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
+    await flushPromises()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Verplaatsen' && button.closest('dialog'))
+    confirm?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Kies het hoofdproduct')
+    expect(requests).toEqual([])
+  })
 })

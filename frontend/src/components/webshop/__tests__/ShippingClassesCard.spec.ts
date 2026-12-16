@@ -1,0 +1,65 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubFetch } from '@/__tests__/fake-api'
+
+import ShippingClassesCard from '../ShippingClassesCard.vue'
+
+const route = '/api/webshop/shipping-classes'
+const box = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Doos/rol (DPD)', sort: 0, rate_cents: 740, free_private_cents: 15000, free_business_cents: 30000, free_wholesale_cents: 75000, pickup_only: false, island_rule: 'toeslag', island_surcharge_cents: 1000 }
+const pallet = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0002', name: 'Europallet', sort: 1, rate_cents: 6500, free_private_cents: null, free_business_cents: 150000, free_wholesale_cents: 150000, pickup_only: false, island_rule: 'niet', island_surcharge_cents: 0 }
+const category = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0010', parent_id: null, level: 1, name: 'Pompen', shipping_class_id: null }
+const settings = { data: { classes: [box, pallet], islands: [{ name: 'Texel', from: 1791, to: 1797 }], categories: [category] } }
+
+/** Records the JSON bodies of PUT requests. */
+function recordBodies(): unknown[] {
+  const bodies: unknown[] = []
+  const realFetch = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body))
+    return realFetch(input, init)
+  })
+  return bodies
+}
+
+describe('ShippingClassesCard', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('shows the classes with an empty threshold as never free and saves the new order in cents', async () => {
+    stubFetch({ [`GET ${route}`]: [200, settings], [`PUT ${route}`]: [200, settings] })
+    const bodies = recordBodies()
+    const wrapper = mount(ShippingClassesCard, { attachTo: document.body })
+    await flushPromises()
+
+    const inputs = wrapper.findAll('tbody tr')[1]?.findAll('input') ?? []
+    expect((inputs[0]?.element as HTMLInputElement).value).toBe('Europallet')
+    expect((inputs[2]?.element as HTMLInputElement).value).toBe('')
+
+    await wrapper.find('button[aria-label="Europallet omhoog"]').trigger('click')
+    await wrapper.find(`select[aria-label="Standaard verzendklasse Pompen"]`).setValue(pallet.id)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const body = bodies[0] as { classes: { id: string; free_private_cents: number | null; island_surcharge_cents: number }[]; categories: { shipping_class_id: string | null }[]; islands: unknown[] }
+    expect(body.classes.map((shippingClass) => shippingClass.id)).toEqual([pallet.id, box.id])
+    expect(body.classes[0]?.free_private_cents).toBeNull()
+    expect(body.classes[1]?.island_surcharge_cents).toBe(1000)
+    expect(body.categories[0]?.shipping_class_id).toBe(pallet.id)
+    expect(body.islands).toEqual([{ name: 'Texel', from: 1791, to: 1797 }])
+    expect(wrapper.text()).toContain('De verzendklassen zijn opgeslagen.')
+  })
+
+  it('refuses an unreadable amount before sending', async () => {
+    const calls = stubFetch({ [`GET ${route}`]: [200, settings] })
+    const wrapper = mount(ShippingClassesCard, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.find('input[aria-label="Tarief Doos/rol (DPD)"]').setValue('zeven')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Vul bij Doos/rol (DPD) een naam, een tarief en geldige bedragen in')
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+  })
+})
