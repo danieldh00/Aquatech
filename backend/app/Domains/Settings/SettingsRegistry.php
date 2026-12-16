@@ -74,6 +74,8 @@ final class SettingsRegistry
             // Outcome of the automatic take-over of stock and purchasing (`voorraad:import-oud --auto`, `inkoop:import-oud --auto`).
             'stockImport' => SettingDefinition::internal(),
             'stockCountImport' => SettingDefinition::internal(),
+            // Outcome of taking over plan timeline, AI usage and audit log (historie:import-oud, TAK-0098).
+            'historyImport' => SettingDefinition::internal(),
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
             // Outcome of taking over the old price factors (part of `artikelen:import-oud --auto`, ADR 0110).

@@ -43,7 +43,7 @@ final class ImportLegacyStockCountsCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
-            $this->warn('Voorraadtellingen overnemen uit de oude app mislukt: '.Takeover::failed('voorraadtellingen', $exception, $auto));
+            $this->warn('Voorraadtellingen overnemen uit de oude app mislukt: '.Takeover::failed('tellingen', $exception, $auto));
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }
@@ -52,7 +52,7 @@ final class ImportLegacyStockCountsCommand extends Command
         if ($dryRun) {
             $this->warn('Proefrun: er is niets opgeslagen.');
         } elseif ($auto) {
-            Takeover::succeeded('voorraadtellingen');
+            Takeover::succeeded('tellingen');
             $settings->set('stockCountImport', ['at' => now()->toIso8601String(), ...$counts]);
         }
 
