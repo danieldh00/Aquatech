@@ -73,6 +73,8 @@ const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 /** Stock line of this article (figures, layers, reservations, movements); null for a group or without the right voorraad. */
 const stockLine = ref<StockArticle | null>(null)
+/** Why the stock figures are missing, when the request failed: never hide them silently (Melding: TAK-0078). */
+const stockError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 /** How the shop shows the stock (Melding: TAK-0011); `auto` follows the stock. */
@@ -175,19 +177,23 @@ function replaceArticle(changed: Article, message: string | null): void {
   if (message !== null) notice.value = message
 }
 
-/** Loads the stock line next to the article; a failure only hides the stock blocks. */
+/**
+ * Loads the stock line next to the article. Every article that is not a group shows it, whatever "Voorraad bijhouden"
+ * says (Melding: TAK-0078); a failed request shows its message instead of hiding the figures.
+ */
 let stockRequest = 0
 async function loadStock(source: Article): Promise<void> {
   stockRequest += 1
   const mine = stockRequest
   stockLine.value = null
-  if (source.is_group || !source.stock_managed || !can('voorraad')) return
+  stockError.value = null
+  if (source.is_group || !can('voorraad')) return
   try {
     const line = await fetchStockArticle(source.id)
     // A slower answer for an earlier article must not overwrite the current one.
     if (mine === stockRequest) stockLine.value = line
-  } catch {
-    if (mine === stockRequest) stockLine.value = null
+  } catch (error) {
+    if (mine === stockRequest) stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
   }
 }
 
@@ -381,6 +387,18 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         {{ formError }}
       </UiAlert>
 
+      <UiAlert
+        v-if="stockError"
+        tone="error"
+      >
+        {{ stockError }}
+        <UiButton
+          variant="secondary"
+          @click="loadStock(article)"
+        >
+          Opnieuw proberen
+        </UiButton>
+      </UiAlert>
       <ArticleStockHead
         v-if="stockLine"
         :stock="stockLine"
