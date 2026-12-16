@@ -27,6 +27,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
 import OrderpickHead from './OrderpickHead.vue'
+import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
 import { refreshQueue, userId } from './useOrderpickQueue'
@@ -68,6 +69,8 @@ const links = ref<Record<string, { url: string; filename: string }>>({})
 const documentBusy = ref<string | null>(null)
 const documentError = ref<string | null>(null)
 const scanInput = ref<HTMLElement | null>(null)
+/** The GO! waybill of this order once its label is made; goes with the pick as the tracking code. */
+const goReference = ref('')
 
 const cameraSupported = typeof window !== 'undefined' && 'BarcodeDetector' in window && 'mediaDevices' in navigator
 const cameraOn = ref(false)
@@ -113,6 +116,7 @@ function quantityOf(line: PickLine): number {
 
 function reset(found: PickOrder): void {
   order.value = found
+  goReference.value = found.go?.registered === true ? (found.go.reference ?? '') : ''
   const nextStates: Record<string, LineState> = {}
   const nextQuantities: Record<string, string> = {}
   for (const line of found.lines) {
@@ -324,7 +328,7 @@ async function finish(): Promise<void> {
   pickKey ??= newClientId()
   const clientId = pickKey
   try {
-    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value, clientId)
+    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value, clientId, undefined, goReference.value)
     pickKey = null
     stopCamera()
   } catch (error) {
@@ -440,6 +444,15 @@ onBeforeUnmount(() => {
           :order-id="order.id"
           :status="order.picking"
           @changed="onPickingChanged"
+        />
+
+        <OrderpickGoLabel
+          v-if="order.go?.available === true && order.picking?.status === 'picked' && !queuedPick"
+          :order-id="order.id"
+          :go="order.go"
+          :picked="pickedLines"
+          :ready="openCount === 0 && pickedLines.length > 0"
+          @registered="(reference: string) => (goReference = reference)"
         />
 
         <UiCard

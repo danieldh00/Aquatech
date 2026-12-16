@@ -24,11 +24,12 @@ final class UnitProposal
     private const int MAX_PIECES = 200;
 
     /**
+     * @param  array<string, int>|null  $quantities  sales order only: the pieces per order line id that go in this shipment (TAK-0042); a line that is left out or 0 is skipped. Null = every line, as ordered.
      * @return array{units: list<Unit>, missing: list<string>}
      */
-    public function for(TransportOrder $order): array
+    public function for(TransportOrder $order, ?array $quantities = null): array
     {
-        $lines = $this->lines($order);
+        $lines = $this->lines($order, $quantities);
         $articles = Article::query()->with(['packagings', 'articleGroup'])->whereIn('id', array_unique(array_column($lines, 'article_id')))->get()->keyBy('id');
 
         $pieces = [];
@@ -134,9 +135,10 @@ final class UnitProposal
     /**
      * The lines behind a transport order: article, packaging (cart code after `@`) and a whole number of pieces.
      *
+     * @param  array<string, int>|null  $quantities
      * @return list<array{article_id: string, packaging_code: string|null, quantity: int}>
      */
-    private function lines(TransportOrder $order): array
+    private function lines(TransportOrder $order, ?array $quantities = null): array
     {
         $lines = [];
         if ($order->sales_shipment_id !== null) {
@@ -144,9 +146,13 @@ final class UnitProposal
             if (! is_string($webOrderId)) {
                 return [];
             }
-            foreach (WebOrderLine::query()->where('web_order_id', $webOrderId)->whereNotNull('article_id')->orderBy('position')->get(['article_id', 'code', 'qty']) as $line) {
+            foreach (WebOrderLine::query()->where('web_order_id', $webOrderId)->whereNotNull('article_id')->orderBy('position')->get(['id', 'article_id', 'code', 'qty']) as $line) {
+                $quantity = $quantities === null ? max(1, $line->qty) : min($line->qty, $quantities[$line->id] ?? 0);
+                if ($quantity < 1) {
+                    continue;
+                }
                 $at = strpos($line->code, '@');
-                $lines[] = ['article_id' => (string) $line->article_id, 'packaging_code' => $at === false ? null : substr($line->code, $at + 1), 'quantity' => max(1, $line->qty)];
+                $lines[] = ['article_id' => (string) $line->article_id, 'packaging_code' => $at === false ? null : substr($line->code, $at + 1), 'quantity' => $quantity];
             }
 
             return $lines;

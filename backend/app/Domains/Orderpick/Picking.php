@@ -23,6 +23,7 @@ final class Picking
         private readonly ShipmentStock $stock,
         private readonly ArticleDirectory $articles,
         private readonly ShippingLabels $labels,
+        private readonly GoLabels $go,
         private readonly AuditLog $audit,
     ) {}
 
@@ -243,6 +244,8 @@ final class Picking
             'shipments' => $shipments,
             'backorder_log' => $this->backorderLog($order),
             'label' => ['needed' => $this->labels->needed($order), 'available' => $this->labels->available($order)],
+            // The GO! label step (TAK-0042) is for orders without a DPD label; DPD keeps its own flow.
+            'go' => $this->labels->available($order) || $order->pickup() ? ['available' => false] : ['available' => $this->go->available($order), ...$this->goState($order)],
         ];
     }
 
@@ -346,6 +349,16 @@ final class Picking
         $order = $this->orders->find($id) ?? throw new ShipmentRefused(404, 'not_found');
 
         return self::statusOf($order);
+    }
+
+    /**
+     * The GO! state of an order for the detail; empty while the link is not ready.
+     *
+     * @return array<string, mixed>
+     */
+    private function goState(PickOrder $order): array
+    {
+        return $this->go->available($order) ? $this->go->state($order) : [];
     }
 
     /**

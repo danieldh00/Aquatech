@@ -1,16 +1,26 @@
 /*
- * Schil van de app: kopbalk en zijbalk in de huisstijl van de oude app (hub/frontend/shared/sidebar.css en
- * dashboard/dashboard.css), zodat gebruikers geen verschil zien. Staat in dit vaste bestand (ADR 0014): de schil is in
- * beeld vóór de code geladen is, en AppHeader.vue gebruikt dezelfde klassen. Kleuren en maten komen uit huisstijl.css.
+ * Shell of the app: header bar and sidebar in the house style of the old app (hub/frontend/shared/sidebar.css and
+ * dashboard/dashboard.css), so users see no difference. Lives in this fixed file (ADR 0014): the shell is on screen
+ * before the code has loaded, and AppHeader.vue uses the same classes. Colors and sizes come from huisstijl.css.
  */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/*
+ * On the phone the page never gets wider than the screen, so it cannot zoom out or slide sideways (Melding: TAK-0133).
+ * Wide tables scroll inside their own box. `clip` (not `hidden`) keeps the sticky header working.
+ */
+html, body { overflow-x: clip; }
+@media (max-width: 899px) {
+  /* iOS Safari gives date and time fields a native width wider than the screen. */
+  input[type="date"], input[type="datetime-local"], input[type="time"] { min-width: 0; max-width: 100%; appearance: none; }
+  input::-webkit-date-and-time-value { text-align: left; }
+}
 body { font: 15px/1.45 var(--font-sans); color: var(--color-text); background: var(--color-bg); min-height: 100vh; }
 button { font-family: inherit; }
 
 .ico { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Kopbalk. */
+/* Header bar. */
 .topbar {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 60px; padding: 10px 16px; background: var(--at-navy); color: #fff;
@@ -21,10 +31,10 @@ button { font-family: inherit; }
 .shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 60px; padding: 10px 16px; background: var(--at-navy); }
 .shell-header .brand-logo { height: 30px; }
 
-/* Inhoud. */
+/* Content. */
 .shell-main { padding: 20px var(--space-page); color: var(--color-text-muted); }
 
-/* Zijbalk (ook als lege balk in de schil). */
+/* Sidebar (also as an empty bar in the shell). */
 .shell-sidebar, .at-nav {
   position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; width: var(--sidebar-width);
   display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto;
@@ -86,7 +96,7 @@ a.at-nav-item:focus-visible, .at-nav-collapse:focus-visible, .at-nav-toggle:focu
 .at-nav-subhead { padding: 8px 8px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-nav-subhead); }
 .at-nav-toggle, .at-nav-backdrop { display: none; }
 
-/* Zoekveld bovenaan de zijbalk. */
+/* Search field at the top of the sidebar. */
 .at-nav-search { position: relative; flex: none; display: flex; align-items: center; margin: 2px 0 6px; }
 .at-nav-search > .ico { position: absolute; left: 10px; width: 16px; height: 16px; opacity: 0.7; pointer-events: none; }
 .at-search-input {
@@ -111,7 +121,7 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
   .at-search-results, body.nav-compact .at-search-results { left: 8px; right: 8px; width: auto; top: calc(var(--topbar-height) + 76px); max-height: 60vh; }
 }
 
-/* Kleine, hoge schermen: de balk en de inhoud naast elkaar. */
+/* Small, tall screens: the bar and the content side by side. */
 @media (min-width: 900px) {
   .topbar-right { margin-left: auto; }
   body.has-nav { padding-left: var(--sidebar-width); }
@@ -121,7 +131,7 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
   body:has(.shell-sidebar) { padding-left: var(--sidebar-width); }
 }
 
-/* Ingeklapt: alleen iconen. */
+/* Collapsed: icons only. */
 body.nav-compact .at-nav { width: var(--sidebar-width-compact); }
 body.nav-compact .at-nav-label, body.nav-compact .at-nav-logo, body.nav-compact .at-nav-search { display: none; }
 body.nav-compact .at-nav-sec-head { display: none; }
@@ -134,7 +144,7 @@ body.nav-compact .at-nav-item, body.nav-compact .at-nav-collapse { justify-conte
 body.nav-compact .at-nav-collapse .ico { transform: rotate(180deg); }
 body.nav-compact .at-nav-subhead { display: none; }
 
-/* Smal scherm: lade van links via de menuknop in de kopbalk. */
+/* Narrow screen: drawer from the left via the menu button in the header bar. */
 @media (max-width: 899px) {
   .topbar { min-height: 56px; padding: 8px 12px; gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); }
   .shell-header { min-height: 56px; }
@@ -178,7 +188,7 @@ body.nav-compact .at-nav-subhead { display: none; }
 @media (max-width: 360px) { .brand-logo { height: 20px; } }
 @media print { .at-nav, .at-nav-backdrop, .at-nav-toggle, .topbar { display: none !important; } body.has-nav, body.nav-compact { padding-left: 0 !important; } }
 
-/* Gebruikersmenu rechtsboven: rondje met initialen + naam, met daaronder Nieuws, Mijn profiel en Uitloggen. */
+/* User menu top right: circle with initials + name, with Nieuws, Mijn profiel and Uitloggen below it. */
 .account { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .account a, .account button { color: #fff; font: inherit; background: none; border: 1px solid var(--color-nav-outline); border-radius: 6px; padding: 3px 10px; cursor: pointer; text-decoration: none; }
 .account a:hover, .account button:hover { background: rgba(255, 255, 255, 0.12); }
@@ -208,10 +218,10 @@ body.nav-compact .at-nav-subhead { display: none; }
 .form-error.sign-out-error { margin: 0; padding: 8px var(--space-page); }
 .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Klikdoel van minstens 24 px (WCAG 2.2) voor losse tekstlinks. */
+/* Click target of at least 24 px (WCAG 2.2) for loose text links. */
 a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height: 24px; line-height: 24px; }
 
-/* Bel met openstaande taken links van het gebruikersmenu. */
+/* Bell with open tasks to the left of the user menu. */
 .bell-menu { position: relative; flex: none; }
 .account .bell-btn { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; }
 .bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--at-green); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--at-navy); }
@@ -234,7 +244,7 @@ a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height
 }
 .at-nav-single .at-nav-item { font-weight: 700; color: rgba(255, 255, 255, 0.9); }
 
-/* Kruimelpad in de kopbalk: Groep > Kop > Pagina > Record; op smal scherm alleen de laatste stap, met ellipsis. */
+/* Breadcrumb in the header bar: Group > Heading > Page > Record; on a narrow screen only the last step, with ellipsis. */
 .crumbs ol { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .crumbs li { flex: 0 0 auto; white-space: nowrap; }
 .crumbs li:not(:last-child)::after { content: "\203A"; margin: 0 8px; opacity: 0.6; font-weight: 400; }
