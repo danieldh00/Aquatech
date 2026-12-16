@@ -26,6 +26,7 @@ final class UpdateArticleTermsRequest extends FormRequest
             'brand' => ['sometimes', 'nullable', 'string', 'max:60'],
             'seo_title' => ['sometimes', 'nullable', 'string', 'max:70'],
             'seo_description' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'keywords' => ['sometimes', 'nullable', 'string', 'max:500'],
             'promo' => ['present', 'nullable', 'array:kind,value,from,until'],
             'promo.kind' => ['required_with:promo', 'string', Rule::in(Promo::KINDS)],
             'promo.value' => ['required_with:promo', 'integer', 'not_in:0', 'min:-'.Promo::MAX_AMOUNT_CENTS, 'max:'.Promo::MAX_RAISE_BP],
@@ -46,7 +47,7 @@ final class UpdateArticleTermsRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'published' => 'in de webshop', 'brand' => 'merk', 'seo_title' => 'titel voor zoekmachines', 'seo_description' => 'omschrijving voor zoekmachines', 'promo.kind' => 'soort aanpassing', 'promo.value' => 'aanpassing', 'promo.from' => 'startdatum',
+            'published' => 'in de webshop', 'brand' => 'merk', 'seo_title' => 'titel voor zoekmachines', 'seo_description' => 'omschrijving voor zoekmachines', 'keywords' => 'zoekwoorden', 'promo.kind' => 'soort aanpassing', 'promo.value' => 'aanpassing', 'promo.from' => 'startdatum',
             'promo.until' => 'einddatum', 'pack_size' => 'verpakkingseenheid', 'min_qty' => 'minimale afname', 'price_tiers' => 'staffels',
             'price_tiers.*.min_qty' => 'aantal', 'price_tiers.*.discount_bp' => 'korting',
         ];

@@ -43,6 +43,9 @@ final class CatalogueFeed
         $groupIds = array_values(array_unique(array_filter(array_map(fn (array $row): ?string => $row['article']['group_id'], $rows), 'is_string')));
         $groups = $this->articles->groups($groupIds);
         $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
+        // Search keywords of the articles and of their groups (TAK-0039): the shop search reads them like old numbers, a
+        // sub-article is found through the keywords of its group, and no page shows them.
+        $groupKeywords = $groupIds === [] ? [] : ShopArticleTerms::query()->whereIn('article_id', $groupIds)->whereNotNull('keywords')->pluck('keywords', 'article_id')->all();
         // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
@@ -92,7 +95,7 @@ final class CatalogueFeed
                 'seo_title' => $terms->seo_title,
                 'seo_description' => $terms->seo_description,
                 'specifications' => $article['specifications'],
-                'aliases' => $aliases[$article['id']] ?? [],
+                'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 'image' => $media[$article['id']]['image'] ?? null,
                 'documents' => $media[$article['id']]['documents'] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
@@ -114,7 +117,7 @@ final class CatalogueFeed
 
         $groupRows = [];
         foreach ($groups as $group) {
-            $groupRows[] = [...$group, 'aliases' => $aliases[$group['id']] ?? [], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? []];
+            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? []];
         }
 
         return [
@@ -125,5 +128,19 @@ final class CatalogueFeed
             'shipping' => $this->shipping->config(),
             'seo' => ['indexing' => $this->seo->indexing()],
         ];
+    }
+
+    /**
+     * The comma separated keywords as a list of search names.
+     *
+     * @return list<string>
+     */
+    private static function keywordList(?string $keywords): array
+    {
+        if ($keywords === null) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', $keywords)), static fn (string $word): bool => $word !== ''));
     }
 }

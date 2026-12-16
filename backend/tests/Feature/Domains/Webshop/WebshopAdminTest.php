@@ -84,6 +84,10 @@ final class WebshopAdminTest extends TestCase
         $this->putJson($url, [...$valid, 'seo_description' => str_repeat('x', 161)])->assertUnprocessable()->assertJsonValidationErrors('seo_description');
         $this->putJson($url, [...$valid, 'brand' => ' Hunter ', 'seo_title' => 'Sproeier', 'seo_description' => 'Een sproeier'])
             ->assertOk()->assertJsonPath('brand', 'Hunter')->assertJsonPath('seo_title', 'Sproeier')->assertJsonPath('seo_description', 'Een sproeier');
+        $this->getJson($url)->assertJsonPath('keywords', '');
+        $this->putJson($url, [...$valid, 'keywords' => str_repeat('x', 501)])->assertUnprocessable()->assertJsonValidationErrors('keywords');
+        $this->putJson($url, [...$valid, 'keywords' => ' presflo, drukschakelaar '])->assertOk()->assertJsonPath('keywords', 'presflo, drukschakelaar');
+        $this->putJson($url, [...$valid, 'brand' => 'Hunter'])->assertOk()->assertJsonPath('keywords', 'presflo, drukschakelaar');
         // Without the keys they stay; an empty text clears one.
         $this->putJson($url, $valid)->assertOk()->assertJsonPath('brand', 'Hunter');
         $this->putJson($url, [...$valid, 'brand' => ''])->assertOk()->assertJsonPath('brand', '')->assertJsonPath('seo_title', 'Sproeier');

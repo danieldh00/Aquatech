@@ -65,6 +65,16 @@ final class ShopApiTest extends TestCase
         $this->assertCount(2, (array) $response->json('categories'));
     }
 
+    public function test_search_keywords_travel_as_search_names_only(): void
+    {
+        $article = $this->shopArticle('PF-1', 1000);
+        \App\Domains\Webshop\ShopArticleTerms::query()->where('article_id', $article->id)->update(['keywords' => ' Pressflow, drukschakelaar,, presflo ']);
+
+        $response = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $response->assertJsonPath('articles.0.aliases', ['Pressflow', 'drukschakelaar', 'presflo']);
+        $this->assertStringNotContainsString('keywords', (string) $response->getContent());
+    }
+
     public function test_the_catalogue_carries_how_the_stock_is_shown_and_a_sub_article_follows_its_group(): void
     {
         $group = $this->shopArticle('GRP', 1000, ['is_group' => true, 'stock_display' => 'nalevering', 'stock_display_days' => 10]);

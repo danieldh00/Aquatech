@@ -41,6 +41,7 @@ const published = ref(false)
 const brand = ref('')
 const seoTitle = ref('')
 const seoDescription = ref('')
+const keywords = ref('')
 const direction = ref<'omlaag' | 'omhoog'>('omlaag')
 const kind = ref<'pct' | 'amount'>('pct')
 const value = ref('')
@@ -57,6 +58,7 @@ function fill(terms: ArticleTerms): void {
   brand.value = terms.brand ?? ''
   seoTitle.value = terms.seo_title ?? ''
   seoDescription.value = terms.seo_description ?? ''
+  keywords.value = terms.keywords ?? ''
   const promo = terms.promo
   direction.value = promo !== null && promo.value > 0 ? 'omhoog' : 'omlaag'
   kind.value = promo?.kind ?? 'pct'
@@ -111,6 +113,7 @@ async function save(): Promise<void> {
     brand: brand.value.trim(),
     seo_title: seoTitle.value.trim(),
     seo_description: seoDescription.value.trim(),
+    keywords: keywords.value.trim(),
     promo,
     pack_size: Number(packSize.value) || 1,
     min_qty: Number(minQty.value) || 1,
@@ -214,6 +217,21 @@ function clearPromo(): void {
             :id="id"
             v-model="seoDescription"
             maxlength="160"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Zoekwoorden"
+          hint="Komma's ertussen, bijvoorbeeld synonymen en veelgemaakte spelfouten. Klanten zien ze nergens; de zoekbalk van de webshop vindt het artikel er wel mee."
+          :error="saving.fieldError('keywords')"
+        >
+          <UiInput
+            :id="id"
+            v-model="keywords"
+            maxlength="500"
             autocomplete="off"
             :described-by="describedBy"
             :invalid="invalid"
