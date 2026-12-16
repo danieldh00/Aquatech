@@ -71,6 +71,8 @@ final class BulkArticlesController
                 $action === BulkArticlesRequest::RESTORE && $article->group_id !== null && isset($archivedGroups[$article->group_id]) => ArticleText::get('bulk_group_archived'),
                 $action === BulkArticlesRequest::SET && $article->group_id !== null && array_intersect(array_keys($changes), self::FOLLOWS_GROUP) !== [] => ArticleText::get('bulk_follows_group'),
                 $action === BulkArticlesRequest::SET && $article->is_group && array_key_exists('stock_managed', $changes) => ArticleText::get('bulk_group_no_stock'),
+                // As the article form: a group never carries "Laten leveren door leverancier", its sub-articles do (TAK-0145).
+                $action === BulkArticlesRequest::SET && $article->is_group && ($changes['supplier_delivers'] ?? false) === true => ArticleText::get('bulk_group_no_supplier_delivers'),
                 default => null,
             };
             if ($reason !== null) {
