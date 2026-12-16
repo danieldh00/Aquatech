@@ -10,6 +10,7 @@ use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Webshop\KeywordLists;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxReader;
@@ -74,6 +75,7 @@ final class ArticleImport
             new TransferField('description', 'Omschrijving', ['beschrijving'], '', 'Vrije tekst.'),
             new TransferField('notes', 'Notities', ['interne notitie'], '', 'Intern, hoogstens 2000 tekens.'),
             new TransferField('keywords', 'Zoekwoorden', ['zoektermen'], 'drukschakelaar, presflo', 'Gescheiden door komma\'s, hoogstens 500 tekens. De webshopzoekbalk vindt het artikel erop; klanten zien ze nergens. Leeg = laten staan.'),
+            new TransferField('shipping_class', 'Verzendklasse', ['verzending'], 'Europallet', 'Naam van een klasse uit Beheer > Webshop > Verzenden; "volgt" = de klasse van de artikelgroep of categorie volgen. Leeg = laten staan.'),
         ];
     }
 
@@ -113,6 +115,7 @@ final class ArticleImport
         $existing = $this->existing(array_map(static fn (array $line): string => Str::lower(trim($line['cells'][$columns['code']] ?? '')), $table['rows']));
         $categories = $this->categoryPaths();
         $keywordsOf = $this->currentKeywords($existing);
+        $classIds = $this->shippingClassIds();
         $seen = [];
         $rows = [];
         foreach ($table['rows'] as $line) {
@@ -120,7 +123,7 @@ final class ArticleImport
             foreach ($columns as $field => $index) {
                 $values[$field] = trim($line['cells'][$index] ?? '');
             }
-            $rows[] = $this->checkRow($line['line'], $values, $existing, $categories, $seen, $keywordsOf);
+            $rows[] = $this->checkRow($line['line'], $values, $existing, $categories, $seen, $keywordsOf, $classIds);
         }
 
         return new ArticleImportPlan($unknown, $rows);
@@ -180,6 +183,9 @@ final class ArticleImport
         }
         foreach ($row['aliases'] as $alias) {
             $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
+        }
+        if ($row['shipping_class'] !== null) {
+            Article::query()->whereKey($article->id)->update(['shipping_class_id' => $row['shipping_class']['id']]);
         }
         if ($row['keywords'] !== null) {
             // One terms row per article; a new row starts unpublished like the article form's first save.
@@ -243,6 +249,64 @@ final class ArticleImport
     }
 
     /**
+     * The shipping classes of the tenant: id by lower case name.
+     *
+     * @return array<string, string>
+     */
+    private function shippingClassIds(): array
+    {
+        $ids = [];
+        foreach (ShippingClass::query()->get(['id', 'name']) as $class) {
+            $ids[Str::lower(trim($class->name))] = $class->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The Verzendklasse cell: a class name, "volgt" (follow group or category) or empty (leave alone, null).
+     *
+     * @param  array<string, string>  $classIds
+     * @param  list<string>  $problems
+     * @return array{id: string|null}|null
+     */
+    private function parseShippingClass(string $cell, array $classIds, array &$problems): ?array
+    {
+        $name = Str::lower(trim($cell));
+        if ($name === '') {
+            return null;
+        }
+        if (isset($classIds[$name])) {
+            return ['id' => $classIds[$name]];
+        }
+        if ($name === 'volgt') {
+            return ['id' => null];
+        }
+        $problems[] = ArticleText::get('import_shipping_class_unknown', ['value' => $cell]);
+
+        return null;
+    }
+
+    /**
+     * The change line of the Verzendklasse column, or null when the article already has that class.
+     *
+     * @param  array{id: string|null}|null  $wanted
+     * @return array{field: string, label: string, from: string, to: string}|null
+     */
+    private function shippingClassChange(Article $article, ?array $wanted): ?array
+    {
+        if ($wanted === null || $wanted['id'] === $article->shipping_class_id) {
+            return null;
+        }
+        $names = [];
+        foreach (ShippingClass::query()->get(['id', 'name']) as $class) {
+            $names[$class->id] = $class->name;
+        }
+
+        return ['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => $names[$article->shipping_class_id ?? ''] ?? 'volgt', 'to' => $names[$wanted['id'] ?? ''] ?? 'volgt'];
+    }
+
+    /**
      * The existing articles of the file by lower case code.
      *
      * @param  list<string>  $codes
@@ -293,15 +357,16 @@ final class ArticleImport
      * @param  array<string, string>  $categories
      * @param  array<string, int>  $seen
      * @param  array<string, string>  $keywordsOf  the Zoekwoorden of the existing articles by article id
+     * @param  array<string, string>  $classIds  shipping class id by lower case name
      * @return ImportRow
      */
-    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = []): array
+    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = [], array $classIds = []): array
     {
         $code = $values['code'] ?? '';
         $key = Str::lower($code);
         $article = $existing[$key] ?? null;
         $problems = [];
-        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => [], 'keywords' => null];
+        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => [], 'keywords' => null, 'shipping_class' => null];
 
         if ($code === '') {
             $row['problems'] = [ArticleText::get('import_code_missing')];
@@ -339,6 +404,7 @@ final class ArticleImport
             }
         }
         $row['keywords'] = $keywords;
+        $row['shipping_class'] = $this->parseShippingClass($values['shipping_class'] ?? '', $classIds, $problems);
         $row['input'] = $input;
         if ($article === null) {
             $row['name'] = is_string($input['name'] ?? null) ? $input['name'] : '';
@@ -351,6 +417,10 @@ final class ArticleImport
         $before = $article === null ? '' : KeywordLists::clean($keywordsOf[$article->id] ?? '');
         if ($article !== null && $problems === [] && $keywords !== null && $keywords !== $before) {
             $row['changes'][] = ['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => $before, 'to' => $keywords];
+        }
+        $classChange = $article !== null && $problems === [] ? $this->shippingClassChange($article, $row['shipping_class']) : null;
+        if ($classChange !== null) {
+            $row['changes'][] = $classChange;
         }
         $row['status'] = match (true) {
             $problems !== [] => ArticleImportPlan::WRONG,

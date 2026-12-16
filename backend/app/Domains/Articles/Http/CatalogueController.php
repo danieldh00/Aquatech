@@ -9,6 +9,7 @@ use App\Domains\Articles\Kind;
 use App\Domains\Articles\PriceSettings;
 use App\Domains\Articles\Unit;
 use App\Domains\Suppliers\SupplierDirectory;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -73,6 +74,9 @@ final class CatalogueController
             'units' => Unit::query()->select(['id', 'name'])->orderBy('name')->get()->map(fn (Unit $unit): array => ['id' => $unit->id, 'name' => $unit->name])->values()->all(),
             'suppliers' => array_map(static fn (array $supplier): array => ['id' => $supplier['id'], 'name' => $supplier['name'], 'archived' => $supplier['archived']], $suppliers->choices()),
             'vat_rates' => Article::VAT_RATES,
+            // For the bulk edit of the shipping class (Melding: TAK-0080).
+            'shipping_classes' => ShippingClass::query()->select(['id', 'name'])->orderBy('sort')->orderBy('name')->get()
+                ->map(static fn (ShippingClass $class): array => ['id' => $class->id, 'name' => $class->name])->values()->all(),
             'kpis' => [
                 'articles' => $kpi('articles'),
                 'article_groups' => $kpi('article_groups'),

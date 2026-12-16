@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $ean
  * @property string $audience
  * @property bool $active
+ * @property string $location
  * @property int $sort
  */
 final class ArticlePackaging extends Model
@@ -36,7 +37,7 @@ final class ArticlePackaging extends Model
     public const int MAX_LEVELS = 3;
 
     /** @var list<string> */
-    protected $fillable = ['code', 'name', 'parent_qty', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience', 'active', 'sort'];
+    protected $fillable = ['code', 'name', 'parent_qty', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience', 'active', 'location', 'sort'];
 
     /**
      * @return array<string, string>

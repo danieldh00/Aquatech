@@ -36,6 +36,7 @@ final class UpdatePackagingsController
                     'ean' => $row['ean'],
                     'audience' => $row['audience'],
                     'active' => $row['active'],
+                    'location' => $row['location'],
                     'sort' => $index,
                 ])->save();
                 $ids[is_string($row['code']) ? $row['code'] : ''] = $packaging->id;

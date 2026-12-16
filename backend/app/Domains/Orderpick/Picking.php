@@ -183,12 +183,17 @@ final class Picking
         $stock = $this->stock->snapshot($articleIds);
         $articles = $this->articles->byIds($articleIds);
         $packagingEans = [];
+        $packagingLocations = [];
         foreach ($this->articles->packagings($articleIds) as $packaging) {
-            $packagingEans[$packaging['article_id'].'@'.mb_strtoupper($packaging['code'])] = $packaging['ean'] ?? '';
+            $key = $packaging['article_id'].'@'.mb_strtoupper($packaging['code']);
+            $packagingEans[$key] = $packaging['ean'] ?? '';
+            $packagingLocations[$key] = $packaging['location'];
         }
+        $categories = $this->articles->mainCategoryNames($articleIds);
 
         $hasStockLine = self::hasStockLine($order, $shipped);
         $lines = [];
+        $sortKeys = [];
         foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
             if ($progress['remaining'] <= 0) {
                 continue;
@@ -209,7 +214,8 @@ final class Picking
                 'code' => $line->code,
                 'name' => $line->name,
                 'unit' => $line->unit,
-                'location' => $line->articleId === null ? '' : ($stock[$line->articleId]['location'] ?? ''),
+                // A packaging without a location of its own is picked where the article is (TAK-0049).
+                'location' => $line->articleId === null ? '' : (($packaging === null ? '' : ($packagingLocations[$line->articleId.'@'.mb_strtoupper($packaging)] ?? '')) ?: ($stock[$line->articleId]['location'] ?? '')),
                 'ordered' => $line->qty,
                 'shipped' => $progress['shipped'],
                 'remaining' => $progress['remaining'],
@@ -217,18 +223,9 @@ final class Picking
                 'packaging' => $packaging === null ? null : ['code' => $packaging, 'factor' => $line->stockPer],
                 'scan_codes' => $codes,
             ];
+            $sortKeys[$line->id] = ['category' => $article === null ? '' : ($categories[$article['id']] ?? ''), 'code' => $line->baseCode];
         }
-        usort($lines, static function (array $left, array $right): int {
-            $ready = (int) ($left['ready'] === 0) <=> (int) ($right['ready'] === 0);
-            if ($ready !== 0) {
-                return $ready;
-            }
-            if (($left['location'] === '') !== ($right['location'] === '')) {
-                return $left['location'] === '' ? 1 : -1;
-            }
-
-            return strnatcasecmp($left['location'], $right['location']) ?: strcmp($left['name'], $right['name']);
-        });
+        $this->sortLines($lines, $sortKeys);
 
         return [
             'id' => $order->id,
@@ -245,8 +242,47 @@ final class Picking
             'backorder_log' => $this->backorderLog($order),
             'label' => ['needed' => $this->labels->needed($order), 'available' => $this->labels->available($order)],
             // The GO! label step (TAK-0042) is for orders without a DPD label; DPD keeps its own flow.
-            'go' => $this->labels->available($order) || $order->pickup() ? ['available' => false] : ['available' => $this->go->available($order), ...$this->goState($order)],
+            'go' => $this->goOf($order),
         ];
+    }
+
+    /**
+     * Sorts the lines of an order for picking (TAK-0049): ready lines first, then lines with a location in walking-route
+     * order (a code outside the route after the listed ones, naturally sorted), and lines without a location at the
+     * bottom by main category and article code.
+     *
+     * @param  list<array<string, mixed>>  $lines  with `id`, `ready`, `location` and `name`
+     * @param  array<string, array{category: string, code: string}>  $keys  line id => category and article code
+     */
+    private function sortLines(array &$lines, array $keys): void
+    {
+        $route = $this->stock->routeOrder();
+        $text = static fn (mixed $value): string => is_string($value) ? $value : '';
+        usort($lines, static function (array $left, array $right) use ($route, $keys, $text): int {
+            $ready = (int) ($left['ready'] === 0) <=> (int) ($right['ready'] === 0);
+            if ($ready !== 0) {
+                return $ready;
+            }
+            $leftLocation = $text($left['location']);
+            $rightLocation = $text($right['location']);
+            if (($leftLocation === '') !== ($rightLocation === '')) {
+                return $leftLocation === '' ? 1 : -1;
+            }
+            if ($leftLocation === '') {
+                $leftKey = $keys[$text($left['id'])] ?? ['category' => '', 'code' => ''];
+                $rightKey = $keys[$text($right['id'])] ?? ['category' => '', 'code' => ''];
+                // Without a main category last, so the bottom of the list is ordered and the unknown stays at the very end.
+                if (($leftKey['category'] === '') !== ($rightKey['category'] === '')) {
+                    return $leftKey['category'] === '' ? 1 : -1;
+                }
+
+                return strnatcasecmp($leftKey['category'], $rightKey['category']) ?: strnatcasecmp($leftKey['code'], $rightKey['code']);
+            }
+            $leftPlace = $route[mb_strtolower($leftLocation)] ?? PHP_INT_MAX;
+            $rightPlace = $route[mb_strtolower($rightLocation)] ?? PHP_INT_MAX;
+
+            return $leftPlace <=> $rightPlace ?: strnatcasecmp($leftLocation, $rightLocation) ?: strcmp($text($left['name']), $text($right['name']));
+        });
     }
 
     /**
@@ -352,13 +388,18 @@ final class Picking
     }
 
     /**
-     * The GO! state of an order for the detail; empty while the link is not ready.
+     * The GO! part of the detail: unavailable for a DPD label or a pickup, otherwise the state once the link is ready.
      *
      * @return array<string, mixed>
      */
-    private function goState(PickOrder $order): array
+    private function goOf(PickOrder $order): array
     {
-        return $this->go->available($order) ? $this->go->state($order) : [];
+        if ($this->labels->available($order) || $order->pickup()) {
+            return ['available' => false];
+        }
+        $available = $this->go->available($order);
+
+        return ['available' => $available, ...($available ? $this->go->state($order) : [])];
     }
 
     /**

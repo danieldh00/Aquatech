@@ -9,6 +9,7 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Kind;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Support\Spreadsheet\XlsxWriter;
 
@@ -21,7 +22,7 @@ final class ArticleExport
     private const array SELECT = [
         'id', 'code', 'name', 'unit', 'ean', 'category_id', 'vat_rate', 'revenue_group', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents',
         'business_price_cents', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'notes',
-        'main_group_id', 'sub_group_id', 'is_group', 'group_id', 'archived_at',
+        'main_group_id', 'sub_group_id', 'is_group', 'group_id', 'archived_at', 'shipping_class_id',
     ];
 
     public function __construct(private readonly XlsxWriter $writer) {}
@@ -32,6 +33,7 @@ final class ArticleExport
         $aliases = $this->aliases();
         $suppliers = $this->preferredSuppliers();
         $keywords = ShopArticleTerms::query()->whereNotNull('keywords')->pluck('keywords', 'article_id')->all();
+        $classes = ShippingClass::query()->pluck('name', 'id')->all();
         $brands = Brand::query()->pluck('name', 'id')->all();
         $kinds = Kind::query()->pluck('name', 'id')->all();
         $groups = Article::query()->where('is_group', true)->pluck('code', 'id')->all();
@@ -55,6 +57,7 @@ final class ArticleExport
                 self::euros($article->business_price_cents), $article->price_mode, self::decimal($article->price_factor), $article->weight_grams,
                 self::decimal($article->unit_content), $article->stock_managed ? 'ja' : 'nee', implode('; ', $aliases[$article->id] ?? []),
                 $article->description, $article->notes, $keywords[$article->id] ?? '',
+                $classes[$article->shipping_class_id ?? ''] ?? '',
                 $brands[$article->main_group_id ?? ''] ?? '', $kinds[$article->sub_group_id ?? ''] ?? '',
                 $article->is_group ? $article->code : ($groups[$article->group_id ?? ''] ?? ''),
                 $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd',

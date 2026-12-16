@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, reactive, ref, shallowRef, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -7,6 +7,8 @@ import { fetchStockArticle, type StockArticle } from '@/api/stock'
 import {
   archiveArticle,
   cataloguePreload,
+  createArticle,
+  proposeCode,
   categoryLabels,
   deleteArticle,
   fetchArticle,
@@ -17,6 +19,8 @@ import {
   type Article,
   type ArticleInput,
   type Catalogue,
+  type CodeProposal,
+  type NewArticleInput,
 } from '@/api/articles'
 import ArticleCodeChange from '@/components/articles/ArticleCodeChange.vue'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
@@ -127,7 +131,26 @@ const PRICE_MODES = [
   { value: 'factor', label: 'Volgt de factor' },
 ]
 
-const isGroup = computed(() => article.value?.is_group === true)
+/** `/artikelen/artikel/nieuw` is this same screen with an empty article (TAK-0138): one component, so new and existing never drift apart. */
+const isNew = computed(() => String(route.params.id) === 'nieuw')
+/** True once the article exists on the server; the blocks that need an id (suppliers, packagings, images) wait for it. */
+const hasId = computed(() => article.value !== null && article.value.id !== '')
+/** What only a new article chooses: group or not, kind and the parts of the code. Fixed once the draft exists. */
+const newMeta = ref({ isGroup: false, kind: '', diameter: '', thread: '', code: '' })
+const proposal = ref<CodeProposal | null>(null)
+const isGroup = computed(() => (isNew.value && !hasId.value ? newMeta.value.isGroup : article.value?.is_group === true))
+
+/** The empty article shown before anything is saved; every field is the default of a new article. */
+function blankArticle(unit: string): Article {
+  return {
+    id: '', code: '', name: '', unit, ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null, sub_items_count: 0,
+    cost_price_cents: null, sale_price_cents: null, price_mode: 'vast', archived: false, description: null, notes: null, main_group_id: null,
+    options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null,
+    unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: [],
+    price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [],
+    stock_split: [], stock_loose: null, sub_items: [],
+  }
+}
 
 const unitOptions = computed(() => (catalogue.value?.units ?? []).map((unit) => ({ value: unit.name, label: unit.name })))
 const vatOptions = computed(() => (catalogue.value?.vat_rates ?? []).map((rate) => ({ value: String(rate), label: `${String(rate)}%` })))
@@ -219,6 +242,17 @@ async function loadStock(source: Article): Promise<void> {
 
 async function load(id: string, first: boolean): Promise<void> {
   loadError.value = null
+  if (id === 'nieuw') {
+    try {
+      catalogue.value = first ? await cataloguePreload.take() : (catalogue.value ?? await fetchCatalogue())
+      const blank = blankArticle(catalogue.value.units[0]?.name ?? 'st')
+      article.value = blank
+      fillForm(blank)
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
+    return
+  }
   try {
     const [loaded, loadedCatalogue] = await Promise.all([
       fetchArticle(id),
@@ -298,12 +332,162 @@ async function saveForm(): Promise<void> {
     stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
   }
+  if (isNew.value) {
+    await saveNew(input)
+    return
+  }
   const result: { article: Article | null } = { article: null }
   const ok = await saving.run(async () => {
     result.article = await updateArticle(current.id, input)
   })
   if (!ok) cardState.openAllToken += 1
   if (ok && result.article !== null) replaceArticle(result.article, 'De gegevens zijn opgeslagen.')
+}
+
+/** The create payload: the typed fields plus what only a new article has (group, kind, code). */
+function newPayload(input: ArticleInput): NewArticleInput {
+  const meta = newMeta.value
+  return {
+    ...input,
+    is_group: meta.isGroup,
+    sub_group_id: meta.kind === '' ? null : meta.kind,
+    diameter: meta.diameter.trim() === '' ? null : meta.diameter.trim(),
+    thread: meta.thread.trim() === '' ? null : meta.thread.trim(),
+    code: meta.kind === '' && meta.code.trim() !== '' ? meta.code.trim() : null,
+    // A group has no own price, weight or stock.
+    ...(meta.isGroup ? { cost_price_cents: null, sale_price_cents: null, business_price_cents: null, weight_grams: null, transport_cost_cents: null, stock_managed: false } : {}),
+  }
+}
+
+/** Opslaan on a new article: the draft (if any) is updated and restored, otherwise the article is created; then the real screen opens. */
+async function saveNew(input: ArticleInput): Promise<void> {
+  const current = article.value
+  if (current === null) return
+  const result: { id: string | null } = { id: null }
+  const ok = await saving.run(async () => {
+    if (current.id === '') {
+      result.id = (await createArticle(newPayload(input))).id
+      return
+    }
+    await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : input)
+    await restoreArticle(current.id)
+    result.id = current.id
+  })
+  if (!ok || result.id === null) {
+    cardState.openAllToken += 1
+    return
+  }
+  formBlock.markClean()
+  await router.replace({ name: 'article', params: { id: result.id } })
+}
+
+/**
+ * Makes the article in the background as soon as it has a name, archived until Opslaan, so the blocks that need an id
+ * (suppliers, packagings, images, PDF's) can be filled in before the first save (TAK-0138).
+ */
+async function startDraft(): Promise<void> {
+  const current = article.value
+  if (!isNew.value || current === null || current.id !== '' || saving.busy.value || form.value.name.trim() === '') return
+  const values = form.value
+  const cost = inputToCents(values.cost)
+  const transport = inputToCents(values.transport)
+  const sale = inputToCents(values.sale)
+  const business = inputToCents(values.business)
+  const weight = inputToInt(values.weight)
+  const displayDays = inputToInt(values.stockDisplayDays)
+  // A half-typed price waits: Opslaan shows the message.
+  if ([cost, transport, sale, business, weight, displayDays].includes(undefined)) return
+  const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
+  const input: ArticleInput = {
+    name: values.name.trim(), unit: values.unit, ean: optional(values.ean), description: optional(values.description), notes: optional(values.notes),
+    category_id: values.categoryId === '' ? null : values.categoryId, options: null, vat_rate: Number(values.vat), revenue_group: optional(values.revenueGroup),
+    cost_price_cents: cost ?? null, transport_cost_cents: transport ?? null, sale_price_cents: sale ?? null, business_price_cents: business ?? null,
+    price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: optional(values.unitContent),
+    stock_managed: values.stockManaged, supplier_delivers: !isGroup.value && values.supplierDelivers, no_customer_discount: values.noCustomerDiscount,
+    stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [],
+  }
+  const result: { article: Article | null } = { article: null }
+  await saving.run(async () => {
+    const created = await createArticle(newPayload(input))
+    // Known at once, so a failed archive never leads to a second article.
+    article.value = { ...created }
+    result.article = await archiveArticle(created.id)
+  })
+  if (result.article !== null) {
+    article.value = result.article
+    void loadStock(result.article)
+  }
+}
+
+let draftTimer: ReturnType<typeof setTimeout> | undefined
+// The draft starts a moment after the typing stops; any field re-arms it, so a half-typed price or a failed try does not leave the blocks hidden.
+watch(form, () => {
+  clearTimeout(draftTimer)
+  if (isNew.value) draftTimer = setTimeout(() => void startDraft(), 800)
+}, { deep: true })
+
+/** True while the draft is removed to be made again with a changed kind or code. */
+const rebuilding = ref(false)
+// Kind, diameter, thread, code and group are fixed once an article exists, so changing one removes the draft and the next
+// idle moment makes a new one with the new choice. Without this the change would be dropped silently (code review).
+watch(newMeta, async () => {
+  clearTimeout(draftTimer)
+  const current = article.value
+  if (!isNew.value || current === null) return
+  if (current.id === '') {
+    draftTimer = setTimeout(() => void startDraft(), 800)
+    return
+  }
+  rebuilding.value = true
+  const removed = await acting.run(() => deleteArticle(current.id))
+  rebuilding.value = false
+  if (removed) {
+    article.value = blankArticle(form.value.unit)
+    draftTimer = setTimeout(() => void startDraft(), 800)
+  }
+}, { deep: true })
+
+let proposalTimer: ReturnType<typeof setTimeout> | undefined
+// Shows the code the server will build while kind, diameter and thread are typed.
+watch(() => [newMeta.value.kind, newMeta.value.diameter, newMeta.value.thread, newMeta.value.isGroup], () => {
+  clearTimeout(proposalTimer)
+  const meta = newMeta.value
+  if (meta.kind === '') {
+    proposal.value = null
+    return
+  }
+  proposalTimer = setTimeout(() => {
+    proposeCode({ kindId: meta.kind, diameter: meta.diameter, thread: meta.thread, isGroup: meta.isGroup })
+      .then((found) => { proposal.value = found })
+      .catch(() => { proposal.value = null })
+  }, 300)
+})
+onBeforeUnmount(() => {
+  clearTimeout(draftTimer)
+  clearTimeout(proposalTimer)
+})
+
+/** The kind choices of a new article. */
+const kindOptions = computed(() => {
+  const brands = new Map((catalogue.value?.brands ?? []).map((brand) => [brand.id, brand.code]))
+  return [
+    { value: '', label: 'Geen soort (vrije code)' },
+    ...(catalogue.value?.kinds ?? []).filter((kind) => !kind.archived).map((kind) => {
+      const brand = kind.brand_id === null ? undefined : brands.get(kind.brand_id)
+      return { value: kind.id, label: `${brand === undefined ? '' : `${brand}.`}${kind.code} – ${kind.name}` }
+    }),
+  ]
+})
+
+/** Annuleren on a new article: the draft is removed again (when something refers to it it stays archived). */
+async function cancelNew(): Promise<void> {
+  const current = article.value
+  if (current !== null && current.id !== '') {
+    const removed = await acting.run(() => deleteArticle(current.id))
+    if (!removed) return
+  }
+  formBlock.markClean()
+  await router.push({ name: 'articles' })
 }
 
 /** A category made on this screen: reload the list and pick it for the article. */
@@ -352,26 +536,35 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
   </p>
 
   <template v-if="article !== null && catalogue !== null">
-    <UiPageHeader :title="`${article.code} ${article.name}`">
+    <UiPageHeader :title="isNew ? 'Nieuw artikel' : `${article.code} ${article.name}`">
       <template #actions>
         <UiButton
+          v-if="isNew"
           :busy="acting.busy.value"
-          @click="toggleArchive"
+          @click="cancelNew"
         >
-          {{ article.archived ? 'Terugzetten' : 'Archiveren' }}
+          Annuleren
         </UiButton>
-        <UiButton
-          variant="danger"
-          :busy="acting.busy.value"
-          @click="onDelete"
-        >
-          {{ confirmingDelete ? 'Zeker weten? Klik nogmaals' : 'Verwijderen' }}
-        </UiButton>
+        <template v-else>
+          <UiButton
+            :busy="acting.busy.value"
+            @click="toggleArchive"
+          >
+            {{ article.archived ? 'Terugzetten' : 'Archiveren' }}
+          </UiButton>
+          <UiButton
+            variant="danger"
+            :busy="acting.busy.value"
+            @click="onDelete"
+          >
+            {{ confirmingDelete ? 'Zeker weten? Klik nogmaals' : 'Verwijderen' }}
+          </UiButton>
+        </template>
       </template>
     </UiPageHeader>
     <p class="kind">
       <UiPill
-        v-if="article.is_group"
+        v-if="isGroup"
         tone="info"
       >
         Artikelgroep
@@ -383,7 +576,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </RouterLink>
       </span>
       <UiPill
-        v-if="article.archived"
+        v-if="article.archived && !isNew"
         tone="neutral"
       >
         Gearchiveerd
@@ -391,6 +584,18 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
     </p>
 
     <div class="stack">
+      <UiAlert
+        v-if="isNew && hasId"
+        tone="info"
+      >
+        Het artikel staat als concept klaar (gearchiveerd) tot je op Opslaan drukt. Code en soort liggen nu vast; alle blokken hieronder kun je al invullen.
+      </UiAlert>
+      <UiAlert
+        v-else-if="isNew"
+        tone="info"
+      >
+        Vul de naam in: daarna verschijnen ook leveranciers, verpakkingen, afbeelding en PDF's. Alles wordt bewaard met Opslaan.
+      </UiAlert>
       <UiAlert
         v-if="notice"
         tone="success"
@@ -440,7 +645,95 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               start-open
             >
               <UiFormGrid>
+                <template v-if="isNew">
+                  <label class="full checkbox">
+                    <input
+                      v-model="newMeta.isGroup"
+                      type="checkbox"
+                      :disabled="rebuilding"
+                    >
+                    Artikelgroep (met subartikelen, zonder eigen voorraad)
+                  </label>
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    class="full"
+                    label="Soort"
+                    hint="Met een soort bouwt het systeem de code: MERK.SOORT.DIAMETER.DRAADMAAT."
+                    :error="saving.fieldError('sub_group_id')"
+                  >
+                    <UiSelect
+                      :id="id"
+                      v-model="newMeta.kind"
+                      :disabled="rebuilding"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                      :options="kindOptions"
+                    />
+                  </UiField>
+                  <template v-if="newMeta.kind !== ''">
+                    <UiField
+                      v-slot="{ id, describedBy, invalid }"
+                      label="Diameter"
+                      :error="saving.fieldError('diameter')"
+                    >
+                      <UiInput
+                        :id="id"
+                        v-model="newMeta.diameter"
+                        :disabled="rebuilding"
+                        inputmode="numeric"
+                        :described-by="describedBy"
+                        :invalid="invalid"
+                        autocomplete="off"
+                      />
+                    </UiField>
+                    <UiField
+                      v-slot="{ id, describedBy, invalid }"
+                      label="Draadmaat"
+                      hint="Bijvoorbeeld ¾&quot; of 1 1/4&quot;."
+                      :error="saving.fieldError('thread')"
+                    >
+                      <UiInput
+                        :id="id"
+                        v-model="newMeta.thread"
+                        :disabled="rebuilding"
+                        :described-by="describedBy"
+                        :invalid="invalid"
+                        autocomplete="off"
+                      />
+                    </UiField>
+                    <p
+                      class="full"
+                      aria-live="polite"
+                    >
+                      <template v-if="proposal?.code">
+                        Code: <strong>{{ proposal.code }}</strong>
+                        <span v-if="proposal.taken"> (al in gebruik)</span>
+                      </template>
+                      <template v-else-if="proposal?.error">
+                        {{ proposal.error }}
+                      </template>
+                    </p>
+                  </template>
+                  <UiField
+                    v-else
+                    v-slot="{ id, describedBy, invalid }"
+                    class="full"
+                    label="Code"
+                    hint="Een uitgegeven code verandert nooit."
+                    :error="saving.fieldError('code')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="newMeta.code"
+                      :disabled="rebuilding"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                      autocomplete="off"
+                    />
+                  </UiField>
+                </template>
                 <UiField
+                  v-else
                   v-slot="{ id, describedBy }"
                   label="Code"
                   hint="Alleen een beheerder kan de code wijzigen."
@@ -621,7 +914,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             </UiCard>
           </form>
           <ArticleStockSettings
-            v-if="!isGroup && article.stock_managed && can('voorraad')"
+            v-if="hasId && !isGroup && article.stock_managed && can('voorraad')"
             :article-id="article.id"
           />
         </div>
@@ -777,7 +1070,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           </form>
           <component
             :is="mediaCard"
-            v-if="mediaCard"
+            v-if="mediaCard && hasId"
             :article-id="article.id"
             :specifications="article.specifications"
             @specifications="article = { ...article, specifications: $event }"
@@ -785,7 +1078,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </div>
       </div>
       <ArticlePackagings
-        v-if="!isGroup"
+        v-if="hasId && !isGroup"
         :article="article"
         @saved="replaceFromBlock($event, 'De verpakkingen zijn opgeslagen.')"
       />
@@ -849,23 +1142,30 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </UiCard>
       </form>
       <ArticleShopTerms
-        v-if="!isGroup"
+        v-if="hasId && !isGroup"
         :article-id="article.id"
       />
       <ArticleDelivery
+        v-if="hasId"
         :article-id="article.id"
         :inherits-from-group="article.group_id !== null"
       />
-      <ArticleShippingClass :article-id="article.id" />
-      <ArticleShipping :article-id="article.id" />
+      <ArticleShippingClass
+        v-if="hasId"
+        :article-id="article.id"
+      />
+      <ArticleShipping
+        v-if="hasId"
+        :article-id="article.id"
+      />
       <ArticleSuppliers
-        v-if="!isGroup"
+        v-if="hasId && !isGroup"
         :article="article"
         :catalogue="catalogue"
         @saved="replaceFromBlock($event, 'De leveranciers zijn opgeslagen.')"
       />
       <ArticlePriceHistory
-        v-if="!isGroup && article.suppliers.length > 0"
+        v-if="hasId && !isGroup && article.suppliers.length > 0"
         :article="article"
         @added="load(article.id, false)"
       />
@@ -875,23 +1175,25 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         @saved="loadStock(article)"
       />
       <ArticleAliases
+        v-if="hasId"
         :article="article"
         @saved="replaceFromBlock($event, 'De oude nummers zijn opgeslagen.')"
       />
       <ArticleRelated
-        v-if="article.group_id === null && moduleOn('gerelateerde-artikelen')"
+        v-if="hasId && article.group_id === null && moduleOn('gerelateerde-artikelen')"
         :article-id="article.id"
       />
       <ArticleLabels
-        v-if="!isGroup && moduleOn('etiketten')"
+        v-if="hasId && !isGroup && moduleOn('etiketten')"
         :article="article"
       />
       <FreightRuleCard
+        v-if="hasId"
         subject="articles"
         :subject-id="article.id"
       />
       <ArticleSubItems
-        v-if="isGroup"
+        v-if="hasId && isGroup"
         :group="article"
         @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
       />
