@@ -141,6 +141,8 @@ watch(draft, () => {
 }, { deep: true })
 
 async function save(): Promise<void> {
+  // A second tap while the first request runs would store the concept twice.
+  if (saving.value) return
   if (customer.value === null || lines.value.length === 0) {
     failure.value = 'Kies een klant en voeg minstens één regel toe.'
     return

@@ -174,6 +174,8 @@ const report = ref({ notes: '', signedBy: '' })
 const signature = ref<{ toBlob(): Promise<Blob | null>; clear(): void } | null>(null)
 const signed = ref(false)
 const closing = ref(false)
+/** The signature went up already: a retry after a failed close must not add it a second time. */
+const signatureSent = ref(false)
 
 async function close(): Promise<void> {
   const current = order.value
@@ -182,14 +184,16 @@ async function close(): Promise<void> {
     fail(null, 'Vul de naam in van wie tekent.')
     return
   }
+  if (closing.value) return
   closing.value = true
   try {
-    const drawn = await signature.value?.toBlob()
+    const drawn = signatureSent.value ? null : await signature.value?.toBlob()
     if (drawn) {
       // The signature is kept as a delivery photo the customer also sees in the hand-over file.
       const image = new File([drawn], 'handtekening.png', { type: 'image/png' })
       const thumb = await resizedImage(image, THUMB_SIDE)
       await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null })
+      signatureSent.value = true
     }
     order.value = await updateWorkOrder(current.id, {
       status: 'gereed',
