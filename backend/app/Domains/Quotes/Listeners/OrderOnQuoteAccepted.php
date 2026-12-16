@@ -45,7 +45,8 @@ final class OrderOnQuoteAccepted implements ShouldQueue
         } catch (QuoteRefused $refused) {
             $this->audit->record('offerte_automatisch_omzetten_mislukt', null, ['quote' => $event->quoteId, 'reden' => $refused->getMessage()]);
         } catch (Throwable $exception) {
-            // The conversion is one transaction, so nothing is left behind and the fallback below is safe.
+            // The conversion (audit included) is one transaction, so nothing is left behind and the fallback below is safe.
+            report($exception);
             $this->audit->record('offerte_automatisch_omzetten_mislukt', null, ['quote' => $event->quoteId, 'fout' => $exception::class]);
         }
         // The work order follows the order step: labour only when the order carries the material, otherwise complete.

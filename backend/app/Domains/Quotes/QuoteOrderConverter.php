@@ -111,11 +111,12 @@ final class QuoteOrderConverter
                 return null;
             }
 
-            return $this->orders->create($spec);
+            $created = $this->orders->create($spec);
+            // Inside the transaction: an audit failure rolls the order back, so the listener's fallback starts clean.
+            $this->audit->record('offerte_automatisch_omgezet', null, ['quote' => $quoteId, 'order' => $created['order']->number]);
+
+            return $created;
         });
-        if ($result !== null) {
-            $this->audit->record('offerte_automatisch_omgezet', null, ['quote' => $quoteId, 'order' => $result['order']->number]);
-        }
 
         return $result;
     }
