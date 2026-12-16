@@ -5,7 +5,9 @@ namespace Tests\Feature\Domains\Stock;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Stock\StockLevel;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\TestCase;
 
@@ -68,5 +70,18 @@ final class WarehouseLocationsTest extends TestCase
         $this->putJson("/api/articles/{$article->id}/packagings", ['packagings' => [
             ['code' => 'DOOS', 'name' => 'Doos', 'factor' => 5, 'audience' => 'iedereen', 'location' => ' 20C-1 '],
         ]])->assertOk()->assertJsonPath('packagings.0.location', '20C-1');
+    }
+
+    public function test_a_location_of_another_organisation_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $id = $this->postJson('/api/stock/locations', ['code' => '40C-1'])->assertCreated()->json('data.0.id');
+        $this->assertIsString($id);
+        DB::table('stock_locations')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $this->putJson("/api/stock/locations/{$id}", ['code' => '40C-2'])->assertNotFound();
+        $this->deleteJson("/api/stock/locations/{$id}")->assertNotFound();
+        $this->getJson('/api/stock/locations')->assertJsonCount(0, 'data');
+        $this->assertSame(1, DB::table('stock_locations')->where('id', $id)->count());
     }
 }

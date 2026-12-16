@@ -28,7 +28,7 @@ final class WarehouseLocations
 
         $rows = [];
         foreach (WarehouseLocation::query()->orderBy('position')->orderBy('code')->get() as $location) {
-            $rows[] = ['id' => $location->id, 'code' => $location->code, 'position' => $location->position, 'in_use' => $usage[mb_strtolower($location->code)] ?? 0];
+            $rows[] = ['id' => $location->id, 'code' => $location->code, 'position' => $location->position, 'in_use' => $usage[$location->code] ?? 0];
         }
 
         return $rows;
@@ -43,7 +43,7 @@ final class WarehouseLocations
     {
         $order = [];
         foreach (WarehouseLocation::query()->orderBy('position')->orderBy('code')->get(['code']) as $index => $location) {
-            $order[mb_strtolower($location->code)] = $index;
+            $order[$location->code] = $index;
         }
 
         return $order;
@@ -66,8 +66,8 @@ final class WarehouseLocations
         $this->assertFree($code, $location->id);
         $old = $location->code;
         DB::transaction(function () use ($location, $code, $old): void {
-            StockLevel::query()->whereRaw('lower(location) = ?', [mb_strtolower($old)])->update(['location' => $code]);
-            ArticlePackaging::query()->whereRaw('lower(location) = ?', [mb_strtolower($old)])->update(['location' => $code]);
+            StockLevel::query()->whereRaw('lower(location) = lower(?)', [$old])->update(['location' => $code]);
+            ArticlePackaging::query()->whereRaw('lower(location) = lower(?)', [$old])->update(['location' => $code]);
             $location->forceFill(['code' => $code])->save();
         });
     }
@@ -75,8 +75,8 @@ final class WarehouseLocations
     /** Deletes a code that no article or packaging uses; otherwise 422 with the number in use. */
     public function delete(WarehouseLocation $location): void
     {
-        $inUse = StockLevel::query()->whereRaw('lower(location) = ?', [mb_strtolower($location->code)])->count()
-            + ArticlePackaging::query()->whereRaw('lower(location) = ?', [mb_strtolower($location->code)])->count();
+        $inUse = StockLevel::query()->whereRaw('lower(location) = lower(?)', [$location->code])->count()
+            + ArticlePackaging::query()->whereRaw('lower(location) = lower(?)', [$location->code])->count();
         if ($inUse > 0) {
             throw ValidationException::withMessages(['code' => ["Locatie {$location->code} is in gebruik bij {$inUse} artikel(en) of verpakking(en). Verplaats die eerst."]]);
         }
@@ -101,7 +101,7 @@ final class WarehouseLocations
 
     private function assertFree(string $code, ?string $ignoreId): void
     {
-        $taken = WarehouseLocation::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])
+        $taken = WarehouseLocation::query()->whereRaw('lower(code) = lower(?)', [$code])
             ->when($ignoreId !== null, static fn ($query) => $query->whereKeyNot($ignoreId))->exists();
         if ($taken) {
             throw ValidationException::withMessages(['code' => ["Locatie {$code} bestaat al."]]);
