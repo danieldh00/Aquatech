@@ -22,7 +22,7 @@ final class UpdateVismaSettingsController
             $since = CarbonImmutable::now('Europe/Amsterdam')->toDateString();
         }
         $settings->save([
-            'articles' => is_array($input['articles']) ? $input['articles'] : [],
+            'articles' => $request->array('articles'),
             'terms_of_payment_id' => $input['terms_of_payment_id'] ?? '',
             'auto_sync' => $input['auto_sync'] === true,
             'since' => $since,
