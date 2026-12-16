@@ -47,10 +47,10 @@ final class ArticleExport
                 self::euros($article->sale_price_cents),
                 self::euros($article->business_price_cents), $article->price_mode, self::decimal($article->price_factor), $article->weight_grams,
                 self::decimal($article->unit_content), $article->stock_managed ? 'ja' : 'nee', implode('; ', $aliases[$article->id] ?? []),
-                $article->description, $article->notes,
+                $article->description, $article->notes, $keywords[$article->id] ?? '',
                 $brands[$article->main_group_id ?? ''] ?? '', $kinds[$article->sub_group_id ?? ''] ?? '',
                 $article->is_group ? $article->code : ($groups[$article->group_id ?? ''] ?? ''),
-                $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd', $keywords[$article->id] ?? '',
+                $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd',
             ];
         }
 

@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $intro
  * @property string|null $terms
  * @property string|null $internal_note
+ * @property string|null $source `webshop` for a quote request from the webshop, null for a quote an employee made
  * @property string $discount_type
  * @property int $discount_bp
  * @property int $discount_cents
@@ -82,12 +83,14 @@ final class Quote extends Model
 
     public const array STATUSES = [self::DRAFT => 'Concept', self::SENT => 'Verzonden', self::ACCEPTED => 'Akkoord', self::REJECTED => 'Afgewezen'];
 
+    public const string SOURCE_WEBSHOP = 'webshop';
+
     public const array SECTIONS = ['materiaal' => 'Materialen', 'arbeid' => 'Arbeid', 'overig' => 'Overig'];
 
     /** The columns every reader of a quote needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer', 'customer_name', 'delivery_same', 'delivery_address',
-        'quote_date', 'valid_until', 'reference', 'intro', 'terms', 'internal_note', 'discount_type', 'discount_bp', 'discount_cents',
+        'quote_date', 'valid_until', 'reference', 'intro', 'terms', 'internal_note', 'source', 'discount_type', 'discount_bp', 'discount_cents',
         'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
         'deposit_cents', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
@@ -96,7 +99,7 @@ final class Quote extends Model
 
     /** The columns of the list. */
     public const array LIST_COLUMNS = [
-        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer_name', 'quote_date', 'valid_until', 'excl_cents',
+        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer_name', 'source', 'quote_date', 'valid_until', 'excl_cents',
         'total_cents', 'sent_at', 'viewed_at', 'responded_at', 'archived_at', 'created_at', 'updated_at',
     ];
 

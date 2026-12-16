@@ -96,6 +96,8 @@ const route = useRoute()
 const router = useRouter()
 
 const quote = ref<Quote | null>(null)
+/** The facts of a webshop request (project, wish date, contact, remark) from the note the request wrote, to show on top. */
+const requestFacts = computed<string[]>(() => (quote.value?.internal_note ?? '').split('\n').filter((line) => /^(Projectnaam|Gewenste leverdatum|Contactpersoon project|Opmerking klant):/.test(line)))
 useRecordLabel(() => quote.value?.number)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -918,6 +920,19 @@ async function send(): Promise<void> {
       tone="info"
     >
       Deze offerte is akkoord en ligt vast. Je kunt hem niet meer wijzigen.
+    </UiAlert>
+
+    <UiAlert
+      v-if="quote?.source === 'webshop' && quote.status === 'concept'"
+      tone="info"
+    >
+      <strong>Webshop-aanvraag, te beoordelen.</strong>
+      Controleer de prijzen en de marge, zet “Geldig t/m” en verstuur de offerte, of wijs hem af met een reden.
+      <span
+        v-for="(line, index) in requestFacts"
+        :key="index"
+        class="qt-sub"
+      ><br>{{ line }}</span>
     </UiAlert>
 
     <p

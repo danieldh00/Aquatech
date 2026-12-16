@@ -13,6 +13,7 @@ import {
   quotesPreload,
   sendQuote,
   setQuoteStatus,
+  SOURCE_FILTERS,
   STATUS_FILTERS,
   statusTone,
   type ArchiveMode,
@@ -68,6 +69,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<QuoteStatus | ''>('')
+const source = ref<'webshop' | ''>('')
 const archive = ref<ArchiveMode>('verberg')
 const allUsers = ref(false)
 const page = ref(1)
@@ -132,6 +134,7 @@ function moment(value: string | null): string {
 /** The pill text: an unanswered quote past its date reads "Verlopen". */
 function statusText(quote: QuoteSummary): string {
   if (quote.invoiced) return 'Omgezet'
+  if (quote.status === 'concept' && quote.source === 'webshop') return 'Concept – te beoordelen'
   return quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label
 }
 
@@ -150,7 +153,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchQuotes({ search: search.value, status: status.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value })
+    const result = await fetchQuotes({ search: search.value, status: status.value, source: source.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value })
     if (current !== requestNumber) return
     quotes.value = result.data
     total.value = result.total
@@ -174,7 +177,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, archive, allUsers, sort], () => {
+watch([status, source, archive, allUsers, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -347,6 +350,13 @@ async function closeSelected(): Promise<void> {
       aria-label="Status"
       :options="STATUS_FILTERS"
     />
+    <UiSelect
+      id="q-source"
+      v-model="source"
+      class="auto"
+      aria-label="Bron"
+      :options="SOURCE_FILTERS"
+    />
     <label
       v-if="seesAll"
       class="qt-check"
@@ -485,6 +495,10 @@ async function closeSelected(): Promise<void> {
           v-if="row.status === 'verzonden' && row.viewed_at"
           class="qt-sub"
         >bekeken</span>
+        <span
+          v-if="row.source === 'webshop'"
+          class="qt-sub"
+        >Webshop-aanvraag</span>
         <span
           v-if="row.archived_at"
           class="qt-sub"

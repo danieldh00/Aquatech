@@ -28,6 +28,7 @@ final class ListQuotesRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(array_keys(Quote::STATUSES))],
+            'source' => ['nullable', Rule::in([Quote::SOURCE_WEBSHOP])],
             'archived' => ['nullable', 'boolean'],
             'archive' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],
             'all' => ['nullable', 'boolean'],

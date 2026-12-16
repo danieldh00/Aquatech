@@ -31,6 +31,9 @@ final class ListQuotesController
         if ($request->filter('status') !== '') {
             $query->where('status', $request->filter('status'));
         }
+        if ($request->filter('source') !== '') {
+            $query->where('source', $request->filter('source'));
+        }
         match ($request->archiveMode()) {
             'alleen' => $query->whereNotNull('archived_at'),
             'toon' => $query,

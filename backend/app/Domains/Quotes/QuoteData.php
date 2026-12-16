@@ -29,6 +29,7 @@ final class QuoteData
             'title' => $quote->title,
             'customer_id' => $quote->customer_id,
             'customer_name' => $quote->customer_name,
+            'source' => $quote->source,
             'quote_date' => $quote->quote_date->toDateString(),
             'valid_until' => $quote->valid_until->toDateString(),
             'expired' => $quote->isExpired() && in_array($quote->status, [Quote::DRAFT, Quote::SENT], true),
