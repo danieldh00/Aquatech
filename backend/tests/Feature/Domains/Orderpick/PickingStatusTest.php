@@ -79,8 +79,8 @@ final class PickingStatusTest extends TestCase
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk();
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertOk()->assertJsonPath('picking.status', 'picked');
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertOk()->assertJsonPath('picking.status', 'picked');
-        $this->postJson('/api/orderpick/orders/'.$id.'/picking/cancel')->assertStatus(409)->assertJsonPath('code', 'picking_cancel_refused');
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertStatus(409)->assertJsonPath('code', 'already_picked');
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/cancel')->assertOk()->assertJsonPath('picking.status', 'none');
     }
 
     public function test_cancel_is_refused_after_a_shipment(): void

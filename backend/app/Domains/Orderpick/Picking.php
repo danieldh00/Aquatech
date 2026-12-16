@@ -285,7 +285,7 @@ final class Picking
     }
 
     /**
-     * Cancels picking: the order is open for edits again. Not possible after a shipment or when picking was finished.
+     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment.
      *
      * @return array<string, mixed>
      *
@@ -298,7 +298,7 @@ final class Picking
             if ($order->pickingStartedAt === null) {
                 return;
             }
-            if ($order->pickedAt !== null || (Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
+            if ((Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
                 throw new ShipmentRefused(409, 'picking_cancel_refused');
             }
             $this->orders->setPicking($order->id, null, null, null);
