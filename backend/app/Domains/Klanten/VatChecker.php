@@ -49,10 +49,17 @@ final class VatChecker
             $name = '';
         }
 
+        // The address comes on several lines; one line with commas is what a form field can hold.
+        $address = $response->json('address');
+        $address = is_string($address) ? trim((string) preg_replace('/\s*[\r\n]+\s*/u', ', ', trim((string) preg_replace('/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]+/u', ' ', $address)))) : '';
+        if (trim($address, '- ,') === '') {
+            $address = '';
+        }
+
         $requestId = $response->json('requestIdentifier');
         $requestId = is_string($requestId) ? mb_substr((string) preg_replace('/[^A-Za-z0-9\-]/', '', $requestId), 0, 60) : '';
 
-        return new VatCheckResult($valid ? VatCheckResult::VALID : VatCheckResult::INVALID, $now, mb_substr($name, 0, 200), $requestId);
+        return new VatCheckResult($valid ? VatCheckResult::VALID : VatCheckResult::INVALID, $now, mb_substr($name, 0, 200), $requestId, mb_substr($address, 0, 300));
     }
 
     /**

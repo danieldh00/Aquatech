@@ -54,6 +54,7 @@ final class SuppliersTest extends TestCase
         $this->getJson("/api/suppliers/{$id}")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/archive")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/vat-check")->assertForbidden();
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertForbidden();
         $this->deleteJson("/api/suppliers/{$id}")->assertForbidden();
     }
 
@@ -219,6 +220,23 @@ final class SuppliersTest extends TestCase
 
         // VIES down is a result, not an error.
         $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()->assertJsonPath('vat_status', 'onbereikbaar');
+    }
+
+    public function test_vat_lookup_for_a_new_supplier_gives_name_and_address_and_writes_nothing(): void
+    {
+        Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV', 'address' => "Industrieweg 1\n1234 AB  STAD"])->push(['valid' => true, 'name' => '---', 'address' => '---'])]);
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/suppliers/vat-lookup')->assertUnprocessable()->assertJsonValidationErrors('vat_number');
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=onzin')->assertUnprocessable();
+
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=be 0123.456.789')->assertOk()
+            ->assertJsonPath('status', 'geldig')
+            ->assertJsonPath('name', 'BOSTA BV')
+            ->assertJsonPath('address', 'Industrieweg 1, 1234 AB  STAD');
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertOk()
+            ->assertJsonPath('name', null)->assertJsonPath('address', null);
+        $this->assertSame(0, Supplier::query()->count());
     }
 
     /**
