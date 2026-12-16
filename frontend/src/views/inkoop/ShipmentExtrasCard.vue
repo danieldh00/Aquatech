@@ -76,7 +76,7 @@ function remove(document: ShipmentDocument): Promise<boolean> {
 }
 
 function addLeg(): void {
-  legs.push({ load_port: '', discharge_port: '', vessel: '', vessel_imo: '', departure_on: null, arrival_on: null })
+  legs.push({ load_port: '', discharge_port: '', vessel: '', vessel_imo: '', departure_on: null, arrival_on: null, ais_eta_at: null, ais_destination: '', ais_seen_at: null })
 }
 
 function removeLeg(index: number): void {
@@ -91,6 +91,11 @@ function saveLegs(): Promise<boolean> {
 /** Takes the average transit time of the route as the transit time of this shipment. */
 function adoptAverage(days: number): Promise<boolean> {
   return run(() => updateShipment(props.shipment.id, { transit_days: days }), 'De gemiddelde transittijd is overgenomen.')
+}
+
+/** A moment from the API as "16-12-2026 10:30" in Amsterdam time. */
+function formatDateTime(value: string): string {
+  return new Date(value).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'short', timeStyle: 'short' })
 }
 
 /** "3 dagen te laat", "2 dagen te vroeg" or "op tijd". */
@@ -294,6 +299,12 @@ function sizeText(bytes: number): string {
               />
             </UiField>
           </UiFormGrid>
+          <p
+            v-if="leg.ais_seen_at"
+            class="hint"
+          >
+            Scheepssignaal (AIS): laatst gezien {{ formatDateTime(leg.ais_seen_at) }}<template v-if="leg.ais_destination">, bestemming {{ leg.ais_destination }}</template><template v-if="leg.ais_eta_at">, verwachte aankomst {{ formatDateTime(leg.ais_eta_at) }}</template>.
+          </p>
           <UiButton
             variant="ghost"
             @click="removeLeg(index)"

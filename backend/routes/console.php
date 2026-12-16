@@ -112,6 +112,11 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
 
+// Ship tracking (TAK-0088): every hour the vessels of open shipments are looked up in the free aisstream.io feed
+// (listening at most 8 minutes, in the background so the scheduler is not held up); nothing happens without a key and the switch in Beheer > Koppelingen.
+Schedule::command('inkoop:schepen-volgen')
+    ->hourly()->name('inkoop-scheepsvolging')->runInBackground()->withoutOverlapping(15);
+
 // Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.
 Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)

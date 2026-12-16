@@ -25,6 +25,7 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/retouren/:id', 'return'],
   ['/beheer/sproeiers', 'sprinklers'],
   ['/beheer/koppelingen/dpd', 'dpd'],
+  ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey'],
   ['/beheer/koppelingen/google-drive', 'google-drive', 'googleDrive'],

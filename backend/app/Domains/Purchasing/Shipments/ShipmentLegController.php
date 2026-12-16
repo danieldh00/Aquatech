@@ -28,10 +28,17 @@ final class ShipmentLegController
         DB::transaction(function () use ($shipment, $legs): void {
             // Two saves at the same moment would otherwise both delete first and then both insert their legs.
             Shipment::query()->whereKey($shipment->id)->lockForUpdate()->first();
+            // What the AIS feed reported stays with a vessel that is still on the shipment.
+            $known = ShipmentLeg::query()->where('shipment_id', $shipment->id)->where('vessel_imo', '!=', '')->get()->keyBy('vessel_imo');
             ShipmentLeg::query()->where('shipment_id', $shipment->id)->delete();
             $position = 0;
             foreach ($legs as $leg) {
+                $before = $known->get(trim($leg['vessel_imo'] ?? ''));
                 ShipmentLeg::query()->create([
+                    'mmsi' => $before?->mmsi,
+                    'ais_eta_at' => $before?->ais_eta_at,
+                    'ais_destination' => $before?->ais_destination ?? '',
+                    'ais_seen_at' => $before?->ais_seen_at,
                     'shipment_id' => $shipment->id,
                     'position' => ++$position,
                     'load_port' => trim($leg['load_port'] ?? ''),

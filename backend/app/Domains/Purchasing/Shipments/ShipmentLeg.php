@@ -20,19 +20,23 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $vessel_imo
  * @property CarbonImmutable|null $departure_on
  * @property CarbonImmutable|null $arrival_on
+ * @property string|null $mmsi
+ * @property CarbonImmutable|null $ais_eta_at
+ * @property string $ais_destination
+ * @property CarbonImmutable|null $ais_seen_at
  */
 final class ShipmentLeg extends Model
 {
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['shipment_id', 'position', 'load_port', 'discharge_port', 'vessel', 'vessel_imo', 'departure_on', 'arrival_on'];
+    protected $fillable = ['shipment_id', 'position', 'load_port', 'discharge_port', 'vessel', 'vessel_imo', 'departure_on', 'arrival_on', 'mmsi', 'ais_eta_at', 'ais_destination', 'ais_seen_at'];
 
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
-        return ['position' => 'integer', 'departure_on' => 'date', 'arrival_on' => 'date'];
+        return ['position' => 'integer', 'departure_on' => 'date', 'arrival_on' => 'date', 'ais_eta_at' => 'immutable_datetime', 'ais_seen_at' => 'immutable_datetime'];
     }
 }
