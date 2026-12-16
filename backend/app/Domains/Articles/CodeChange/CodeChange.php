@@ -9,6 +9,7 @@ use App\Domains\Articles\CodeRegistry;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Quotes\Quote;
+use App\Domains\StockCounts\StockCount;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ final class CodeChange
             // One code change at a time per organisation; the check is repeated under the lock, because the request
             // checked before it and two admins could meanwhile claim the same free code.
             DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['article-code:'.app(Tenancy::class)->id()]);
+            // Another change may have finished while this one waited: work with the code as it is now.
+            $article->refresh();
             if (CodeRegistry::taken($newCode, $article->id)) {
                 throw ValidationException::withMessages(['code' => [ArticleText::get('code_taken', ['code' => $newCode])]]);
             }
@@ -48,8 +51,11 @@ final class CodeChange
             $article->forceFill(['code' => $newCode])->save();
             // A code that was an old number of this very article is promoted: it stops being an old number.
             ArticleAlias::query()->where('article_id', $article->id)->whereRaw('lower(alias) = ?', [mb_strtolower($newCode)])->delete();
-            $alias = new ArticleAlias(['alias' => $old, 'kind' => 'oud']);
-            $alias->forceFill(['article_id' => $article->id, 'created_by' => $actorId])->save();
+            // A change of capitals only (a-1 to A-1) is no new old number: an old number never equals the own code.
+            if (mb_strtolower($old) !== mb_strtolower($newCode)) {
+                $alias = new ArticleAlias(['alias' => $old, 'kind' => 'oud']);
+                $alias->forceFill(['article_id' => $article->id, 'created_by' => $actorId])->save();
+            }
 
             return ['old' => $old, 'new' => $newCode, 'documents' => $this->followOpenDocuments($article->id, $old, $newCode)];
         });
@@ -67,7 +73,7 @@ final class CodeChange
             ['invoice_lines', 'invoice_id', 'invoices', [Invoice::DRAFT]],
             ['purchase_order_lines', 'order_id', 'purchase_orders', PurchaseOrder::OPEN_STATUSES],
             ['web_order_lines', 'web_order_id', 'web_orders', [WebOrder::NEW]],
-            ['stock_count_lines', 'count_id', 'stock_counts', ['tellen']],
+            ['stock_count_lines', 'count_id', 'stock_counts', [StockCount::COUNTING]],
         ];
         foreach ($targets as [$lines, $foreign, $parents, $statuses]) {
             $count += DB::table($lines)
