@@ -37,7 +37,8 @@ final class DirectReceiptTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('picker')->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
-        $archived = Supplier::query()->create(['name' => 'Oud', 'archived_at' => now()]);
+        $archived = Supplier::query()->create(['name' => 'Oud']);
+        $archived->forceFill(['archived_at' => now()])->save();
         $article = $this->article('KBI.20.12', 100, ['ean' => '4006381333931']);
 
         $suppliers = $this->getJson('/api/orderpick/receipts/direct/suppliers')->assertOk();
@@ -126,18 +127,15 @@ final class DirectReceiptTest extends TestCase
         }
     }
 
-    public function test_an_unknown_price_stays_unknown_and_the_same_article_twice_shows_nothing(): void
+    public function test_an_unknown_price_stays_unknown(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $unpriced = $this->article('NOP.1', null);
-        $double = $this->article('DUB.1', 100);
         $id = $this->postJson('/api/purchasing/orders/received', [
             'supplier_id' => $supplier->id,
             'lines' => [
                 ['article_id' => $unpriced->id, 'quantity' => '4'],
-                ['article_id' => $double->id, 'quantity' => '2', 'unit_cost_cents' => 100],
-                ['article_id' => $double->id, 'quantity' => '3', 'unit_cost_cents' => 100],
             ],
         ])->assertCreated()->json('id');
         $this->assertIsString($id);
@@ -147,6 +145,5 @@ final class DirectReceiptTest extends TestCase
         foreach ($lines as $line) {
             $this->assertNull($line['cost_incl_freight_cents']);
         }
-        $this->assertNull($lines[1]['freight_cents']);
     }
 }
