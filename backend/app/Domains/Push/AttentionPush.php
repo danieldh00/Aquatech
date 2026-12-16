@@ -67,12 +67,13 @@ final class AttentionPush
     }
 
     /**
-     * The same item keeps its key while its title changes (the free time counts down every day).
+     * The same item keeps its key while its title changes (the free time counts down every day). The letter in front
+     * keeps it a string array key: a key of digits only would become an int and drop out of the stored list.
      *
      * @param  array{kind: string, order_id: string|null, shipment_id: string|null}  $item
      */
     private static function keyOf(array $item): string
     {
-        return substr(hash('sha256', $item['kind'].'|'.($item['order_id'] ?? '').'|'.($item['shipment_id'] ?? '')), 0, 24);
+        return 'a'.substr(hash('sha256', $item['kind'].'|'.($item['order_id'] ?? '').'|'.($item['shipment_id'] ?? '')), 0, 23);
     }
 }
