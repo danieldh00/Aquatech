@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.87.6',
+      date: '2026-12-16',
+      title: 'Zoekwoorden ook inlezen via Excel',
+      items: [
+        { text: 'In de Excel-import van artikelen kun je de kolom Zoekwoorden invullen (gescheiden door komma\'s). De voorvertoning laat zien wat er verandert; een lege cel laat de zoekwoorden staan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.5',
+      date: '2026-12-16',
+      title: 'Webshop-aanvragen herkenbaar in Verkoop > Offertes',
+      items: [
+        { text: 'In Verkoop > Offertes kun je filteren op Bron: Webshop-aanvraag. Een nieuwe aanvraag heet "Concept – te beoordelen" en toont bovenaan het project, de gewenste leverdatum, de contactpersoon en de opmerking van de klant.', for: ['offertes'] },
+      ],
+    },
+    {
       version: '1.87.4',
       date: '2026-12-16',
       title: 'Artikel toevoegen aan een al verzonden bestelling',
