@@ -31,6 +31,7 @@ final class DocumentShippingClassTest extends TestCase
         $this->shopArticle('POMP', 16900, ['shipping_class_id' => $this->classes['Doos/rol (DPD)']]);
         $this->shopArticle('SLANG', 6400, ['shipping_class_id' => $this->classes['Losse bulk']]);
         $this->shopArticle('GRIND', 1000, ['shipping_class_id' => $this->classes['Alleen afhalen']]);
+        $this->shopArticle('PALLET', 9000, ['shipping_class_id' => $this->classes['Europallet']], published: false);
     }
 
     public function test_a_quote_gets_the_heaviest_class_with_the_threshold_of_its_customer(): void
@@ -47,6 +48,10 @@ final class DocumentShippingClassTest extends TestCase
         $this->assertTrue($business->json('shipping_class.free'));
         $this->assertSame(2500, $business->json('shipping_class.island_surcharge_cents'));
         $this->assertSame(2500, $business->json('shipping_class.total_excl_cents'));
+
+        // An article that is not in the shop still has its class on a quote.
+        $hidden = $this->postJson('/api/quotes/shipping-class', ['lines' => [...$lines, ['code' => 'pallet', 'qty' => 1]], 'subtotal_excl_cents' => 10000])->assertOk();
+        $this->assertSame('Europallet', $hidden->json('shipping_class.class.name'));
     }
 
     public function test_a_manual_order_sees_pickup_only_and_free_lines_count_for_nothing(): void
@@ -65,6 +70,7 @@ final class DocumentShippingClassTest extends TestCase
     {
         $body = ['lines' => [['code' => 'POMP', 'qty' => 1]], 'subtotal_excl_cents' => 0];
         $this->postJson('/api/quotes/shipping-class', $body)->assertUnauthorized();
+        $this->postJson('/api/webshop/manual-orders/shipping-class', $body)->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson('/api/quotes/shipping-class', $body)->assertForbidden();
         $this->postJson('/api/webshop/manual-orders/shipping-class', $body)->assertForbidden();
@@ -72,9 +78,12 @@ final class DocumentShippingClassTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/quotes/shipping-class', ['lines' => [['code' => 'POMP', 'qty' => 0]], 'subtotal_excl_cents' => 0])->assertUnprocessable()->assertJsonValidationErrors('lines.0.qty');
         $this->postJson('/api/quotes/shipping-class', ['lines' => 'POMP', 'subtotal_excl_cents' => 0])->assertUnprocessable()->assertJsonValidationErrors('lines');
+        $this->postJson('/api/webshop/manual-orders/shipping-class', ['lines' => [['code' => 'POMP', 'qty' => 1, 'price' => 5]], 'subtotal_excl_cents' => 0])->assertUnprocessable()->assertJsonValidationErrors('lines.0');
+        $this->postJson('/api/webshop/manual-orders/shipping-class', [...$body, 'customer_id' => '00000000-0000-4000-8000-000000000099'])->assertNotFound();
 
         $foreign = $this->customer('zakelijk');
         DB::table('customers')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $this->postJson('/api/quotes/shipping-class', [...$body, 'customer_id' => $foreign->id])->assertNotFound();
+        $this->postJson('/api/webshop/manual-orders/shipping-class', [...$body, 'customer_id' => $foreign->id])->assertNotFound();
     }
 }

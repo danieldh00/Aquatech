@@ -19,6 +19,7 @@ final class CalculateShippingRequest extends FormRequest
         return [
             'customer_id' => ['nullable', 'uuid'],
             'lines' => ['present', 'array', 'max:300'],
+            'lines.*' => ['array:code,qty'],
             'lines.*.code' => ['required', 'string', 'max:80'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
             'subtotal_excl_cents' => ['required', 'integer', 'min:-100000000000', 'max:100000000000'],

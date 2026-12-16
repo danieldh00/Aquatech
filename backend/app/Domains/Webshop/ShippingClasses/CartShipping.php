@@ -52,7 +52,7 @@ final class CartShipping
         return ClassShipping::quote($lineClasses, array_column($lines, 'name'), $type, $subtotalExclCents, IslandPostcodes::islandOf($postcode, $this->islands->ranges()));
     }
 
-    /** The quote for a buyer of the shop. */
+    /** The customer type of a buyer (particulier, zakelijk or groothandel), for the threshold. */
     public static function typeOf(Buyer $buyer): string
     {
         return ClassShipping::typeOf($buyer);
