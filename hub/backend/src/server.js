@@ -82,6 +82,7 @@ const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./
 const { createApiOrderSlips } = require('./webshop/api-order-slips');
 const { createApiQuoteRequests } = require('./webshop/api-quote-requests');
 const { createApiContact } = require('./webshop/api-contact');
+const { createApiInsights } = require('./webshop/storefront-api-insights');
 const { createContact } = require('./webshop/contact');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
@@ -3359,6 +3360,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? Promise.all([shopApiContent.warm(), shopApiData.warm(tenant.id)]).then(() => undefined) : Promise.resolve());
   const shopApiOrders = shopApi ? createApiOrders({ api: withVatNumberOnOrders(shopApi), local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
+  // In API-stand gaan zoektermen, funnelstappen en voorraadmeldingen naar de API (TAK-0130).
+  const apiInsights = shopApi ? createApiInsights({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
@@ -3371,7 +3374,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       contact: createContact({ settingsFor: (id) => settingsFor(id), mailerFor, mailBody }),
       onContact: (req, subject) => audit(req, 'webshop_contactbericht', { onderwerp: subject }, null, tenant.id),
     }),
-    stockAlerts, searchMisses, funnel,
+    ...(shopApi ? apiInsights : { stockAlerts, searchMisses, funnel }),
     featureOn: (id) => ModuleTools.isOn(moduleFlagsOf(tenant.id), id),
     vies, captcha, captchaGate,
     onOrder: (req, order) => audit(req, 'webshop_bestelling_geplaatst', { number: order.number, total: order.total, ...(order.guest ? { gast: true } : {}) }, order.userId, tenant.id),

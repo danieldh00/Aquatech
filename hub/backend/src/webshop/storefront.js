@@ -497,7 +497,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * Of de voorraadmelding aan staat: er is een opslag en een mailserver, bestellen staat aan en het onderdeel is niet uitgezet in Modules.
    * @returns {boolean} true als het formulier getoond en verwerkt wordt.
    */
-  const alertsOn = () => Boolean(stockAlerts && featureOn('webshop-voorraadmelding') && orderMail && orderMail.mailReady && orderingOn() && orderMail.mailReady(tenantId));
+  const alertsOn = () => Boolean(stockAlerts && featureOn('webshop-voorraadmelding') && orderingOn() && (stockAlerts.viaApi || (orderMail && orderMail.mailReady && orderMail.mailReady(tenantId))));
   if (stockAlerts) {
     const alertLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 8, keyFn: (req) => `voorraadmelding:${clientKey(req)}` });
     // Voorraadmelding bij een artikel dat niet op voorraad is: het adres wordt bewaard tot de mail is verstuurd (stock-alerts.js).
@@ -520,7 +520,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       // Het verborgen veld is ingevuld: een robot. Doen alsof het gelukt is.
       if (body.website) return res.redirect(303, back('ja'));
       if (!(await humanCheck(req, 'stock_alert')).ok) return res.redirect(303, back('fout'));
-      const outcome = stockAlerts.subscribe(tenantId, { code, email: body.email });
+      const outcome = await stockAlerts.subscribe(tenantId, { code, email: body.email });
       return res.redirect(303, back(outcome.ok ? 'ja' : 'fout'));
     });
   }
