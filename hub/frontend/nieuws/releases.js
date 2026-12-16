@@ -13,6 +13,46 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.3',
+      date: '2026-12-16',
+      title: 'Offerte als PDF downloaden in de webshop',
+      items: [
+        { text: 'Zakelijke klanten kunnen hun offerte in Mijn account > Offertes downloaden als PDF.' },
+      ],
+    },
+    {
+      version: '1.88.2',
+      date: '2026-12-16',
+      title: 'Zoeken in de webshop zet naamtreffers bovenaan',
+      items: [
+        { text: 'Zoeken in de webshop toont artikelen waarvan de naam het zoekwoord bevat nu boven artikelen die alleen op een zoekwoord of oud nummer matchen.' },
+      ],
+    },
+    {
+      version: '1.88.1',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 1)',
+      items: [
+        { text: 'AquaTech is nu als app op de telefoon te installeren: open /pwa in Chrome op Android en kies "Toevoegen aan startscherm". De app heeft een zoekveld, snelknoppen en hetzelfde menu als op de pc. Aan/uit via Beheer > Modules (Mobiele app); per rol aan te zetten met het recht Mobiele app.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.88.0',
+      date: '2026-12-16',
+      title: 'Artikel-export weer te importeren bij artikelgroepen',
+      items: [
+        { text: 'Een Excel-export van artikelen kun je weer inlezen zonder foutmeldingen op de rijen van artikelgroepen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.9',
+      date: '2026-12-16',
+      title: 'AI-voorstel voor zoekwoorden en omschrijving voor zoekmachines',
+      items: [
+        { text: 'In het artikelformulier (Webshop) vult de knop "Voorstel van AI" de zoekwoorden en de omschrijving voor zoekmachines (max. 160 tekens) in. Je controleert het en slaat zelf op.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.87.8',
       date: '2026-12-16',
       title: 'Offertes bekijken en accepteren in Mijn account',

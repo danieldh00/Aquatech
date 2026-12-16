@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.88.3
+
+Melding: TAK-0044. `GET /api/shop/account/quotes/{quote}/pdf` (eigen offerte, JSON met base64) en shoproute `/account/offertes/:id/offerte.pdf` met knop "Download als PDF" op de offertepagina. Tests: `ShopQuotesTest`, `storefront-shop-quotes.test.js`.
+
+## 1.88.2
+
+Melding: TAK-0039. `search.js`: extra score per zoekwoord dat in de productnaam staat (`NAME_WORD_BONUS`), zodat een naamtreffer boven een treffer op zoekwoorden/oude nummers (`aliases`) komt. Test in `shop-search.test.js`.
+
+## 1.88.1
+
+Melding: TAK-0036. Eigen pagina `/pwa/` van de frontend-build (entry `pwa/index.html`, `src/pwa/`), manifest/iconen/service worker in `public/pwa/`, nginx-locaties voor `/pwa`. Module `pwa` en recht `pwa` (migratie 0623 voor de rol beheerder). ADR 0151.
+
+## 1.88.0
+
+Melding: TAK-0131. `ArticleExport` laat de kolommen leeg die een artikelgroep niet heeft (`ArticleImport::NOT_FOR_GROUP`). Test in `ArticleTransferTest`.
+
+## 1.87.9
+
+Melding: TAK-0039. `POST /api/webshop/articles/{article}/seo-suggestion` (recht voorraad) via `SeoSuggester` (Anthropic, eigen sleutel van de organisatie, dagelijks AI-maximum), opgeschoond door `SeoSuggestion::clean`; slaat niets op. Gebruik als feature `zoekwoorden_voorstel`.
+
 ## 1.87.8
 
 Melding: TAK-0044. API `GET /api/shop/account/quotes[/{quote}]` en `POST …/{quote}/accept` (`ShopQuoteController`; alleen zakelijk, eigen offertes, module webshop-offerte). Het akkoord loopt via `QuoteFlow::respond` (via `webshop`, zonder handtekening); adres en notitie staan in het akkoordbewijs (`order_address`, `order_note`) en gaan naar de bestelling (`QuoteOrderConverter`, `QuoteOrderPlacer`). Shop: `storefront-shop-quotes.js` en `storefront-shop-quote-pages.js`, routes `/account/offertes/`.
