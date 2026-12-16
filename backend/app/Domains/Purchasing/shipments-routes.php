@@ -34,8 +34,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,shipments', 'right:voorraad']
     Route::put('/transport-orders/{transportOrder}/units', [TransportUnitsController::class, 'update'])->whereUuid('transportOrder')->name('purchasing.transport-orders.units.update');
     Route::post('/transport-orders/{transportOrder}/units/suggest', [TransportUnitsController::class, 'suggest'])->whereUuid('transportOrder')->name('purchasing.transport-orders.units.suggest');
     Route::post('/transport-units/stack', [TransportUnitsController::class, 'stack'])->name('purchasing.transport-units.stack');
+<<<<<<< HEAD
     Route::get('/transport-orders/{transportOrder}/go', [GoController::class, 'show'])->whereUuid('transportOrder')->name('purchasing.transport-orders.go.show');
     Route::get('/transport-orders/{transportOrder}/go/label', [GoController::class, 'label'])->whereUuid('transportOrder')->name('purchasing.transport-orders.go.label');
+=======
+>>>>>>> origin/master
     Route::put('/shipments/{shipment}/legs', ShipmentLegController::class)->whereUuid('shipment')->name('purchasing.shipments.legs');
     Route::post('/shipments/{shipment}/documents', [ShipmentDocumentController::class, 'store'])->whereUuid('shipment')->name('purchasing.shipments.documents.store');
     Route::get('/shipment-documents/{document}', [ShipmentDocumentController::class, 'show'])->whereUuid('document')->name('purchasing.shipment-documents.show');
