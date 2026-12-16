@@ -21,10 +21,12 @@ export default defineConfig({
   build: {
     assetsDir: 'spa-assets',
     rolldownOptions: {
-      // Two pages: the SPA and the Beregeningsplanner, a full-screen page outside the SPA shell (ADR 0077).
+      // Three pages: the SPA, the Beregeningsplanner (a full-screen page outside the SPA shell, ADR 0077) and the mobile
+      // app (Melding: TAK-0036), each with its own entry so neither adds to the main bundle of the SPA.
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         beregening: fileURLToPath(new URL('./beregening/index.html', import.meta.url)),
+        pwa: fileURLToPath(new URL('./pwa/index.html', import.meta.url)),
       },
       output: {
         // The base components travel as one chunk with one stylesheet: as separate files every screen waited for

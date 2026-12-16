@@ -75,6 +75,21 @@ describe('LoginView', () => {
     expect(router.currentRoute.value.fullPath).toBe('/projecten')
   })
 
+  it('returns to the mobile app with a full page load', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign })
+    const { wrapper } = await mountAt('/inloggen?terug=/pwa/', {
+      'POST /api/auth/login': [200, { two_factor: true }],
+      'POST /api/auth/two-factor-challenge': [204],
+      'GET /api/me': [200, owner],
+    })
+    await signIn(wrapper)
+    await wrapper.get('#code').setValue('123 456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(assign).toHaveBeenCalledWith('/pwa/')
+  })
+
   it('sends the choice "Ingelogd blijven" along with the password', async () => {
     const { wrapper } = await mountAt('/inloggen', {
       'POST /api/auth/login': [200, { two_factor: true }],

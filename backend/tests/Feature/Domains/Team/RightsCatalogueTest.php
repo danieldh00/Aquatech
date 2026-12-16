@@ -41,7 +41,7 @@ final class RightsCatalogueTest extends TestCase
         $response = $this->actingAs(User::factory()->admin()->create())
             ->getJson('/api/team/rights')
             ->assertOk()
-            ->assertJsonCount(17, 'data')
+            ->assertJsonCount(18, 'data')
             ->assertJsonPath('kinds', ['medewerker' => 'Medewerker', 'klant' => 'Klant'])
             ->assertJsonPath('data.0', [
                 'key' => 'plannen',
@@ -52,7 +52,7 @@ final class RightsCatalogueTest extends TestCase
                 'needs' => [],
             ]);
 
-        $response->assertJsonPath('data.16.key', 'beheer')->assertJsonPath('data.16.locked', true);
+        $response->assertJsonPath('data.17.key', 'beheer')->assertJsonPath('data.17.locked', true);
         $response->assertJsonPath('data.7.needs', ['werkorders']);
     }
 }

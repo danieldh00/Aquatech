@@ -724,3 +724,32 @@ test('shop-API: registreren, wachtwoord vergeten en gastafrekenen sturen lokveld
   const without = api.calls.filter((call) => call.path === 'shop/account/password/forgot').pop();
   assert.strictEqual(without.body.form_ms, 0);
 });
+
+test('shop-API: zoektermen zonder resultaat, funnelstappen en voorraadmeldingen gaan naar de API, niet naar de oude database (TAK-0130)', async () => {
+  const { base, api } = await setup();
+  const client = createClient(base);
+  await client.get('/zoeken/?q=bestaatniet123');
+  const path = await productPath(client);
+  await client.get(path);
+  await postForm(base, client, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  await client.get('/winkelwagen/');
+  // De tellers gaan zonder wachten weg: even laten lopen.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepStrictEqual(api.insights.searchMisses, ['bestaatniet123']);
+  assert.ok(api.insights.events.includes('product'), 'productpagina geteld in de API');
+  assert.ok(api.insights.events.includes('cart'), 'winkelwagen geteld in de API');
+  assert.ok(api.insights.events.every((step) => ['product', 'cart_add', 'cart', 'checkout', 'checkout_login'].includes(step)), 'alleen stappen die de shop zelf telt');
+});
+
+test('shop-API: een voorraadmelding bij een uitverkocht artikel gaat naar de API (TAK-0130)', async () => {
+  const { base, api } = await setup();
+  api.state.soldOut = true;
+  const client = createClient(base);
+  const path = await productPath(client);
+  const sold = await client.get(path);
+  assert.match(sold.text, /class="stock-alert"/);
+  const posted = await postForm(base, client, '/voorraadmelding/', { code: 'SPR.1', email: 'wacht@voorbeeld.nl', website: '' });
+  assert.strictEqual(posted.status, 303);
+  assert.match(posted.location, /melding=ja/);
+  assert.deepStrictEqual(api.insights.stockAlerts, [{ code: 'SPR.1', email: 'wacht@voorbeeld.nl' }]);
+});

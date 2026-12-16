@@ -112,7 +112,7 @@ final class QuoteFlow
      * version the customer saw: when the quote changed in between, the answer is refused (`changed`).
      *
      * @param  array{answer: string, name: string|null, terms: bool, signature: string|null, options: list<string>, reason: string|null, version: string|null}  $input
-     * @param  array{ip: string, user_agent: string, via?: string, user_id?: string|null}  $who  `via` is `link` (public link, default) or `portaal` (signed in)
+     * @param  array{ip: string, user_agent: string, via?: string, user_id?: string|null, extra?: array<string, mixed>}  $who  `via` is `link` (public link, default), `portaal` or `webshop` (signed in, no signature); `extra` is kept in the evidence (the order address and note of the shop acceptance)
      *
      * @throws QuoteRefused
      */
@@ -127,7 +127,8 @@ final class QuoteFlow
             if (! $input['terms']) {
                 throw QuoteRefused::text('terms_required', status: 422, field: 'terms');
             }
-            if (! self::validSignature($input['signature'])) {
+            // A signed-in shop customer accepts with one confirmation; the evidence still holds the account, address and moment.
+            if (($who['via'] ?? 'link') !== 'webshop' && ! self::validSignature($input['signature'])) {
                 throw QuoteRefused::text('signature_required', status: 422, field: 'signature');
             }
         }
@@ -162,6 +163,7 @@ final class QuoteFlow
                 'status' => $answer,
                 'responded_at' => $now,
                 'acceptance' => $this->evidence($full, $answer, $name, $who['via'] ?? 'link', [
+                    ...($who['extra'] ?? []),
                     'user_id' => $who['user_id'] ?? null,
                     'ip' => mb_substr($who['ip'], 0, 64), 'user_agent' => mb_substr($who['user_agent'], 0, 300),
                     'signature' => $answer === Quote::ACCEPTED ? $input['signature'] : null, 'terms_accepted' => $answer === Quote::ACCEPTED,

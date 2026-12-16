@@ -13,6 +13,78 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.3',
+      date: '2026-12-16',
+      title: 'Offerte als PDF downloaden in de webshop',
+      items: [
+        { text: 'Zakelijke klanten kunnen hun offerte in Mijn account > Offertes downloaden als PDF.' },
+      ],
+    },
+    {
+      version: '1.88.2',
+      date: '2026-12-16',
+      title: 'Zoeken in de webshop zet naamtreffers bovenaan',
+      items: [
+        { text: 'Zoeken in de webshop toont artikelen waarvan de naam het zoekwoord bevat nu boven artikelen die alleen op een zoekwoord of oud nummer matchen.' },
+      ],
+    },
+    {
+      version: '1.88.1',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 1)',
+      items: [
+        { text: 'AquaTech is nu als app op de telefoon te installeren: open /pwa in Chrome op Android en kies "Toevoegen aan startscherm". De app heeft een zoekveld, snelknoppen en hetzelfde menu als op de pc. Aan/uit via Beheer > Modules (Mobiele app); per rol aan te zetten met het recht Mobiele app.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.88.0',
+      date: '2026-12-16',
+      title: 'Artikel-export weer te importeren bij artikelgroepen',
+      items: [
+        { text: 'Een Excel-export van artikelen kun je weer inlezen zonder foutmeldingen op de rijen van artikelgroepen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.9',
+      date: '2026-12-16',
+      title: 'AI-voorstel voor zoekwoorden en omschrijving voor zoekmachines',
+      items: [
+        { text: 'In het artikelformulier (Webshop) vult de knop "Voorstel van AI" de zoekwoorden en de omschrijving voor zoekmachines (max. 160 tekens) in. Je controleert het en slaat zelf op.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.8',
+      date: '2026-12-16',
+      title: 'Offertes bekijken en accepteren in Mijn account',
+      items: [
+        { text: 'Zakelijke klanten zien in de webshop onder Mijn account > Offertes hun offertes (Aangevraagd, Ontvangen, Geaccepteerd, Verlopen, Afgewezen). Bij een open offerte kun je met "Akkoord, bestellen" accepteren, met een eventueel ander afleveradres en een projectnaam of notitie voor de bestelling.' },
+      ],
+    },
+    {
+      version: '1.87.7',
+      date: '2026-12-16',
+      title: 'Zoektermen, funnel en voorraadmeldingen van de webshop komen in de nieuwe app',
+      items: [
+        { text: 'Zoektermen zonder resultaat en de stappen van de koopfunnel uit de webshop verschijnen nu in de nieuwe app, en "Mail mij als hij weer binnen is" werkt weer.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.87.6',
+      date: '2026-12-16',
+      title: 'Zoekwoorden ook inlezen via Excel',
+      items: [
+        { text: 'In de Excel-import van artikelen kun je de kolom Zoekwoorden invullen (gescheiden door komma\'s). De voorvertoning laat zien wat er verandert; een lege cel laat de zoekwoorden staan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.5',
+      date: '2026-12-16',
+      title: 'Webshop-aanvragen herkenbaar in Verkoop > Offertes',
+      items: [
+        { text: 'In Verkoop > Offertes kun je filteren op Bron: Webshop-aanvraag. Een nieuwe aanvraag heet "Concept – te beoordelen" en toont bovenaan het project, de gewenste leverdatum, de contactpersoon en de opmerking van de klant.', for: ['offertes'] },
+      ],
+    },
+    {
       version: '1.87.4',
       date: '2026-12-16',
       title: 'Artikel toevoegen aan een al verzonden bestelling',

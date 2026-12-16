@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.88.3
+
+Melding: TAK-0044. `GET /api/shop/account/quotes/{quote}/pdf` (eigen offerte, JSON met base64) en shoproute `/account/offertes/:id/offerte.pdf` met knop "Download als PDF" op de offertepagina. Tests: `ShopQuotesTest`, `storefront-shop-quotes.test.js`.
+
+## 1.88.2
+
+Melding: TAK-0039. `search.js`: extra score per zoekwoord dat in de productnaam staat (`NAME_WORD_BONUS`), zodat een naamtreffer boven een treffer op zoekwoorden/oude nummers (`aliases`) komt. Test in `shop-search.test.js`.
+
+## 1.88.1
+
+Melding: TAK-0036. Eigen pagina `/pwa/` van de frontend-build (entry `pwa/index.html`, `src/pwa/`), manifest/iconen/service worker in `public/pwa/`, nginx-locaties voor `/pwa`. Module `pwa` en recht `pwa` (migratie 0623 voor de rol beheerder). ADR 0151.
+
+## 1.88.0
+
+Melding: TAK-0131. `ArticleExport` laat de kolommen leeg die een artikelgroep niet heeft (`ArticleImport::NOT_FOR_GROUP`). Test in `ArticleTransferTest`.
+
+## 1.87.9
+
+Melding: TAK-0039. `POST /api/webshop/articles/{article}/seo-suggestion` (recht voorraad) via `SeoSuggester` (Anthropic, eigen sleutel van de organisatie, dagelijks AI-maximum), opgeschoond door `SeoSuggestion::clean`; slaat niets op. Gebruik als feature `zoekwoorden_voorstel`.
+
+## 1.87.8
+
+Melding: TAK-0044. API `GET /api/shop/account/quotes[/{quote}]` en `POST …/{quote}/accept` (`ShopQuoteController`; alleen zakelijk, eigen offertes, module webshop-offerte). Het akkoord loopt via `QuoteFlow::respond` (via `webshop`, zonder handtekening); adres en notitie staan in het akkoordbewijs (`order_address`, `order_note`) en gaan naar de bestelling (`QuoteOrderConverter`, `QuoteOrderPlacer`). Shop: `storefront-shop-quotes.js` en `storefront-shop-quote-pages.js`, routes `/account/offertes/`.
+
+## 1.87.7
+
+Melding: TAK-0130. In API-stand (`SHOP_API_URL`) stuurt de Node-shop zoektermen zonder resultaat, funnelstappen en voorraadmeldingen naar `POST /api/shop/search-misses|events|stock-alerts` in plaats van naar de oude database (`webshop/storefront-api-insights.js`, bedraad in `server.js`). Zonder `SHOP_API_URL` verandert niets. Uitrolvolgorde: eerst of tegelijk het shop-image (deze wijziging), want de API-routes bestaan al.
+
+## 1.87.6
+
+Melding: TAK-0039. `Zoekwoorden` is nu een gewoon importveld (`ArticleImport::fields()`), geschoond via `KeywordLists::clean` (max. 500 tekens), geschreven naar `shop_article_terms.keywords`; de export zet de kolom bij de veldkolommen.
+
+## 1.87.5
+
+Melding: TAK-0044. Migratie 0622 `quotes.source` (`webshop` of leeg, gezet bij het aanmaken; bestaande aanvragen herkend aan de notitie). Filter `source=webshop` op `GET /api/quotes`, veld `source` in de offerte, melding bovenaan de offerte-editor.
+
 ## 1.87.4
 
 Melding: TAK-0041. `OrderEditor::change`: staff `add` on a `verzonden` order reopens it (`nieuw`, picking columns and pre-pick slip reset) and dispatches `WebOrderSupplemented`; `WebOrderInvoicer::supplement` only counts a whole-order invoice (`web_order_shipment_id` null) as original, so shipment-invoiced orders invoice the added line with the next shipment. Order screen: `edit.open` also for `verzonden`. No migration.

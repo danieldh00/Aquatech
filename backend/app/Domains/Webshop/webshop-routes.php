@@ -12,6 +12,7 @@ use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
 use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
+use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
 use App\Domains\Webshop\Http\Accounts\ShowAccountController;
 use App\Domains\Webshop\Http\Accounts\ShowAppStaffController;
 use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
@@ -67,6 +68,7 @@ use App\Domains\Webshop\Http\ShowSeoController;
 use App\Domains\Webshop\Http\ShowShippingController;
 use App\Domains\Webshop\Http\StockAlerts\SubscribeStockAlertController;
 use App\Domains\Webshop\Http\StoreShopClientController;
+use App\Domains\Webshop\Http\SuggestSeoController;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
 use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
@@ -143,6 +145,10 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::put('/project-lists/{list}', [ProjectListController::class, 'update'])->whereUuid('list')->name('shop.account.project-lists.update');
     Route::post('/project-lists/{list}/copy', [ProjectListController::class, 'copy'])->whereUuid('list')->name('shop.account.project-lists.copy');
     Route::delete('/project-lists/{list}', [ProjectListController::class, 'destroy'])->whereUuid('list')->name('shop.account.project-lists.destroy');
+    Route::get('/quotes', [ShopQuoteController::class, 'index'])->name('shop.account.quotes.index');
+    Route::get('/quotes/{quote}', [ShopQuoteController::class, 'show'])->whereUuid('quote')->name('shop.account.quotes.show');
+    Route::get('/quotes/{quote}/pdf', [ShopQuoteController::class, 'pdf'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-pdf,20,500')->name('shop.account.quotes.pdf');
+    Route::post('/quotes/{quote}/accept', [ShopQuoteController::class, 'accept'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-accept,10,500')->name('shop.account.quotes.accept');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 
@@ -247,6 +253,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('we
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
     Route::get('/articles/{article}/terms', ShowArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.show');
     Route::put('/articles/{article}/terms', UpdateArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.update');
+    Route::post('/articles/{article}/seo-suggestion', SuggestSeoController::class)->middleware('throttle:20,1,webshop-seo-suggestion')->whereUuid('article')->name('webshop.article-seo-suggestion');
     Route::get('/keyword-lists', [KeywordListsController::class, 'preview'])->name('webshop.keyword-lists.preview');
     Route::post('/keyword-lists', [KeywordListsController::class, 'apply'])->name('webshop.keyword-lists.apply');
 });

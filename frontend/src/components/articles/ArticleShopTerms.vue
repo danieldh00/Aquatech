@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { fetchArticleTerms, updateArticleTerms, type ArticleTerms, type ArticleTermsInput } from '@/api/articleTerms'
+import { fetchArticleTerms, suggestSeo, updateArticleTerms, type ArticleTerms, type ArticleTermsInput, type SeoSuggestion } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -50,6 +50,7 @@ const until = ref('')
 const packSize = ref('1')
 const minQty = ref('1')
 const saving = useSubmit()
+const suggesting = useSubmit()
 
 /** Fills the form from what the server sent. Percentages are basis points, amounts cents: both show with two decimals. */
 function fill(terms: ArticleTerms): void {
@@ -126,6 +127,33 @@ async function save(): Promise<void> {
   if (!ok || result.saved === null) return
   fill(result.saved)
   notice.value = 'De webshopinstellingen zijn opgeslagen.'
+}
+
+/** Asks the AI for keywords and a description and puts them in the form; nothing is saved until "Webshop opslaan". */
+async function suggest(): Promise<void> {
+  notice.value = null
+  const result: { suggestion: SeoSuggestion | null } = { suggestion: null }
+  const ok = await suggesting.run(async () => {
+    result.suggestion = await suggestSeo(props.articleId)
+  })
+  const suggestion = result.suggestion
+  if (!ok || suggestion === null) return
+  // Merge only the new words into what is in the form now, so unsaved edits stay.
+  const current = keywords.value.split(',').map((word) => word.trim()).filter((word) => word !== '')
+  const have = new Set(current.map((word) => word.toLowerCase()))
+  for (const word of suggestion.added) {
+    const next = [...current, word].join(', ')
+    if (!have.has(word.toLowerCase()) && next.length <= 500) {
+      current.push(word)
+      have.add(word.toLowerCase())
+    }
+  }
+  keywords.value = current.join(', ')
+  if (seoDescription.value.trim() === '' && suggestion.seo_description !== '') seoDescription.value = suggestion.seo_description
+  notice.value =
+    suggestion.added.length > 0
+      ? `Voorstel ingevuld: ${String(suggestion.added.length)} nieuwe zoekwoorden. Controleer en sla op.`
+      : 'Voorstel ingevuld: geen nieuwe zoekwoorden. Controleer en sla op.'
 }
 
 /** Clears the promo fields; saving then removes the change. */
@@ -238,6 +266,20 @@ function clearPromo(): void {
           />
         </UiField>
       </UiFormGrid>
+      <UiAlert
+        v-if="suggesting.error.value"
+        tone="error"
+      >
+        {{ suggesting.error.value }}
+      </UiAlert>
+      <div class="actions">
+        <UiButton
+          :busy="suggesting.busy.value"
+          @click="suggest"
+        >
+          Voorstel van AI
+        </UiButton>
+      </div>
 
       <h3 class="subtitle">
         Groothandel
