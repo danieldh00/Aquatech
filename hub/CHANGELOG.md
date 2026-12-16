@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.89.1
+
+- Nieuw: GO! Express (`Transport\Go\*`): instelling `goExpress` (intern, wachtwoord versleuteld), routes `GET|PUT /api/admin/go-express` + `POST …/test` (recht `beheer`), `GET /api/purchasing/transport-orders/{id}/go[/label]` en `POST …/go/register|cancel` (recht `voorraad`, eigen limiet). Kolommen `carrier_*` op `shipment_transport_orders` (migratie 0632); label versleuteld opgeslagen. `CarrierLimits` haalt de grenzen uit de koppeling. Uitgaand verkeer naar ws.api.general-overnight.com en ws-tst.api.general-overnight.com toegestaan. Scherm `GoExpressView.vue`, paneel `GoPanel.vue`. Melding: TAK-0035 (deel 3).
+
 ## 1.89.0
 
 Melding: TAK-0036. Tabel `purchase_order_photos` (migratie 0630: soort pakbon/cmr/schade, opmerking, beeld en miniatuur versleuteld, hoogstens 50 per order) met per foto een regel `foto` in `purchase_order_events`; tijdlijn geeft `photo_id`. Routes `GET|POST …/photos` en `GET …/photos/{photo}` onder `/api/orderpick/receipts/{order}` (recht `orderpick`) en `/api/purchasing/orders/{order}` (recht `voorraad`, toevoegen ook `pwa.inkoop`). Nieuw recht `pwa.ontvangst` (heeft `pwa` en `orderpick` nodig; migratie 0631 geeft het de vaste rol beheerder). Scherm `/pwa/ontvangst[/:id]` toont de ontvangstschermen van de orderpick-app; blok Foto's op de ontvangst en op de inkooporder in de app.
