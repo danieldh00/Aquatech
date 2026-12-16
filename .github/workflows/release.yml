@@ -110,7 +110,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -174,6 +174,8 @@ jobs:
           fi
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
         if: steps.exists.outputs.skip == 'false'
 
       - name: Bouwen (lokaal laden voor de smoketest)
@@ -191,7 +193,7 @@ jobs:
         if: steps.exists.outputs.skip == 'false'
         run: |
           docker network create smokenet
-          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke postgres:17
+          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke mirror.gcr.io/library/postgres:17
           for i in $(seq 1 30); do docker exec smokedb pg_isready -U postgres && break; sleep 2; done
           docker run -d --name smoke --network smokenet -p 3300:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" aquatech:smoke
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3300/api/health && exit 0; sleep 2; done

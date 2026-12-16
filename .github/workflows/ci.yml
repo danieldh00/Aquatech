@@ -88,7 +88,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -126,6 +126,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
       - name: Image bouwen (${{ matrix.platform }})
         # Laaglaag-cache per platform (zoals release.yml): npm ci wordt alleen opnieuw gedaan als package*.json wijzigt.
         run: >-
@@ -136,7 +138,7 @@ jobs:
       - name: Smoketest
         run: |
           docker network create smokenet
-          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke postgres:17
+          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke mirror.gcr.io/library/postgres:17
           for i in $(seq 1 30); do docker exec smokedb pg_isready -U postgres && break; sleep 2; done
           docker run -d --name hl --network smokenet --platform ${{ matrix.platform }} -p 3300:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" -e ACCESS_CODE=ci hub:test
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3300/api/health && exit 0; sleep 2; done
