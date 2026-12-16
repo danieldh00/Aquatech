@@ -29,7 +29,7 @@ final class StoreSubItemRequest extends FormRequest
     {
         return [
             'values' => ['present', 'array', 'max:5'],
-            'values.*' => ['string', 'max:40'],
+            'values.*' => ['string', 'max:'.ArticleFields::VALUE_MAX],
             'name' => ['nullable', 'string', 'max:200'],
             'code' => ['nullable', 'string', 'max:40'],
             'diameter' => ['nullable', 'string', 'max:4'],

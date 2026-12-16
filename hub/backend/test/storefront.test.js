@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const { createApp } = require('../src/server');
 const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
+const StockDisplay = require('../src/webshop/stock-display');
 const { buildCatalog, slugify, groupOf, createStorefrontData } = require('../src/webshop/storefront-data');
 const { decodeHtmlEntities } = require('../src/webshop/html-entities');
 const { createLogin, createClient, listen } = require('./helpers/http-client');
@@ -403,4 +404,21 @@ test('webshop: voorraadstand uit het systeem en filter alleen op voorraad', asyn
     { id: 'B', code: 'B', name: 'Gereserveerd', unit: 'st', on_hand: 5, reserved: 5, sale_price: 1, vat_rate: 21 },
   ]);
   assert.deepStrictEqual(catalog.products.map((product) => [product.code, product.inStock]), [['B', false], ['A', true]]);
+});
+
+test('de voorraadweergave uit de nieuwe app (met_aantal) toont het aantal in de winkel (TAK-0139)', () => {
+  const catalog = buildCatalog([
+    { code: 'A', name: 'Pressflow', on_hand: 12, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'met_aantal' },
+    { code: 'B', name: 'Buis', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'op_voorraad' },
+    { code: 'C', name: 'Kabel', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'nalevering', stock_display_days: 10 },
+    { code: 'D', name: 'Auto', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]' },
+  ]);
+  const shown = (code) => {
+    const product = catalog.products.find((item) => item.code === code);
+    return StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty);
+  };
+  assert.strictEqual(shown('A').text, '12 op voorraad');
+  assert.strictEqual(shown('B').text, 'Op voorraad');
+  assert.strictEqual(shown('C').text, 'In nalevering, levertijd ca. 10 dagen');
+  assert.strictEqual(shown('D'), null, 'auto volgt de standaardregel');
 });

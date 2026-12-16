@@ -22,6 +22,9 @@ final class ArticleFields
 {
     private const int MAX_CENTS = 100_000_000_00;
 
+    /** Longest option value of an article group: as long as an article name, so a whole name fits as a value (TAK-0142). */
+    public const VALUE_MAX = 200;
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -40,7 +43,7 @@ final class ArticleFields
             'options.*' => ['array:name,values'],
             'options.*.name' => ['required', 'string', 'max:40'],
             'options.*.values' => ['required', 'array', 'min:1', 'max:60'],
-            'options.*.values.*' => ['required', 'string', 'max:40'],
+            'options.*.values.*' => ['required', 'string', 'max:'.self::VALUE_MAX],
             'vat_rate' => ['required', 'integer', Rule::in(Article::VAT_RATES)],
             'revenue_group' => ['nullable', 'string', 'max:40'],
             'cost_price_cents' => $cents,

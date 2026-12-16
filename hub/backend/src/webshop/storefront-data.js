@@ -253,6 +253,19 @@ function attributeNamesOf(attributesJson) {
   } catch { return []; }
 }
 
+/** The new app names the stock display choices op_voorraad and met_aantal; the shop pages know them as voorraad and aantal (TAK-0139). */
+const STOCK_DISPLAY_NAMES = { op_voorraad: 'voorraad', met_aantal: 'aantal' };
+
+/**
+ * The stock display of an article in the words of the shop pages.
+ * @param {*} value The stored choice (old or new name; empty = auto).
+ * @returns {string} The choice as the shop pages know it.
+ */
+function shopStockDisplay(value) {
+  const name = String(value || 'auto');
+  return STOCK_DISPLAY_NAMES[name] || name;
+}
+
 /**
  * Bouwt de catalogus uit rijen van de database: unieke slugs voor producten
  * en categorieën, categorie-indeling en prijs inclusief btw. Subartikelen van een
@@ -353,7 +366,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       priceBusiness, priceBusinessIncl: Math.round(priceBusiness * (1 + vatRate / 100) * 100) / 100,
       explicitBusinessPrice: row.business_price != null,
       // Alleen "Niet leverbaar" haalt de beschikbaarheid naar beneden (pagina, feed, knop); de andere weergaves veranderen alleen de tekst, de echte voorraad blijft bestellen bepalen.
-      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: String(row.stock_display || 'auto'), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
+      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: shopStockDisplay(row.stock_display), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
       // Groothandelsvoorwaarden (alleen gebruikt op de groothandelspagina's): verpakkingseenheid, minimale afname en staffels.
       packSize: Number(row.order_pack_size) || 1, minimum: Wholesale.minimumOf({ packSize: row.order_pack_size, orderMinQty: row.order_min_qty }), tiers: Wholesale.tiersOf(row.price_tiers),
     };
@@ -681,4 +694,4 @@ const GROUP_SLUGS = [...GROUPS.map((group) => group.slug), OTHER_GROUP.slug];
 /** Naam per hoofdcategorie (slug → naam), voor de keuzelijst in Beheer. */
 const GROUP_NAMES = Object.fromEntries([...GROUPS, OTHER_GROUP].map((group) => [group.slug, group.name]));
 
-module.exports = { GROUP_SLUGS, GROUP_NAMES, createStorefrontData, buildCatalog, slugify, categoryNameOf, categoryNamesOf, groupOf, safeImageUrl, imageOf, CACHE_MS };
+module.exports = { shopStockDisplay, GROUP_SLUGS, GROUP_NAMES, createStorefrontData, buildCatalog, slugify, categoryNameOf, categoryNamesOf, groupOf, safeImageUrl, imageOf, CACHE_MS };

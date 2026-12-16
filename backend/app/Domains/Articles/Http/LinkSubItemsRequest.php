@@ -28,7 +28,7 @@ final class LinkSubItemsRequest extends FormRequest
             'ids.*' => ['uuid', 'distinct'],
             'attribute_name' => ['required', 'string', 'max:40'],
             'values' => ['required', 'array'],
-            'values.*' => ['nullable', 'string', 'max:40'],
+            'values.*' => ['nullable', 'string'],
         ];
     }
 
@@ -64,6 +64,7 @@ final class LinkSubItemsRequest extends FormRequest
                     $value = $this->valueOf($id);
                     $article = $this->articles[$id];
                     $problem = match (true) {
+                        mb_strlen($value) > ArticleFields::VALUE_MAX => ['value_too_long', ['code' => $article->code, 'max' => ArticleFields::VALUE_MAX]],
                         $value === '' => ['merge_value_missing', []],
                         isset($seen[mb_strtolower($value)]) || $links->valueTaken($group, $this->attributeName(), $value) => ['merge_value_twice', ['value' => $value]],
                         $article->archived_at !== null => ['merge_archived', ['code' => $article->code]],
@@ -73,7 +74,7 @@ final class LinkSubItemsRequest extends FormRequest
                         default => null,
                     };
                     if ($problem !== null) {
-                        $validator->errors()->add($problem[0] === 'merge_value_missing' || $problem[0] === 'merge_value_twice' ? 'values' : 'ids', ArticleText::get($problem[0], $problem[1]));
+                        $validator->errors()->add(in_array($problem[0], ['merge_value_missing', 'merge_value_twice', 'value_too_long'], true) ? 'values' : 'ids', ArticleText::get($problem[0], $problem[1]));
 
                         return;
                     }

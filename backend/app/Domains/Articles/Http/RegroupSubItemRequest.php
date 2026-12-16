@@ -24,7 +24,7 @@ final class RegroupSubItemRequest extends FormRequest
         return [
             'group_id' => ['nullable', 'uuid'],
             'attribute_name' => ['required_with:group_id', 'nullable', 'string', 'max:40'],
-            'value' => ['required_with:group_id', 'nullable', 'string', 'max:40'],
+            'value' => ['required_with:group_id', 'nullable', 'string', 'max:'.ArticleFields::VALUE_MAX],
         ];
     }
 

@@ -31,7 +31,7 @@ final class MergeArticlesRequest extends FormRequest
             'name' => ['required', 'string', 'max:200'],
             'attribute_name' => ['required', 'string', 'max:40'],
             'values' => ['required', 'array'],
-            'values.*' => ['nullable', 'string', 'max:40'],
+            'values.*' => ['nullable', 'string'],
         ];
     }
 
@@ -57,6 +57,11 @@ final class MergeArticlesRequest extends FormRequest
                 $seen = [];
                 foreach ($ids as $id) {
                     $value = $this->valueOf($id);
+                    if (mb_strlen($value) > ArticleFields::VALUE_MAX) {
+                        $validator->errors()->add('values', ArticleText::get('value_too_long', ['code' => $this->articles[$id]->code, 'max' => ArticleFields::VALUE_MAX]));
+
+                        return;
+                    }
                     if ($value === '') {
                         $validator->errors()->add('values', ArticleText::get('merge_value_missing'));
 

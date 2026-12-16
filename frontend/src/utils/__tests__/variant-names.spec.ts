@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { proposeGroupCode, proposeVariantNames } from '../variant-names'
+import { proposeGroupCode, proposeVariantNames, proposeVariantNamesLike } from '../variant-names'
 
 describe('proposeVariantNames', () => {
   it('keeps the part that differs', () => {
@@ -28,5 +28,20 @@ describe('proposeGroupCode', () => {
   it('gives nothing when there is no useful common start', () => {
     expect(proposeGroupCode(['A-1', 'B-2'])).toBe('')
     expect(proposeGroupCode([])).toBe('')
+  })
+})
+
+describe('proposeVariantNamesLike', () => {
+  const siblings = [
+    { name: 'Stroomkabel 4 x 1,5 – 40 meter t.b.v. Franklin motor met connector', value: '4 × 1,5 × 40 meter' },
+    { name: 'Stroomkabel 4 x 1,5 – 50 meter t.b.v. Franklin motor met connector', value: '4 × 1,5 × 50 meter' },
+  ]
+
+  it('follows the style of the existing sub-articles', () => {
+    expect(proposeVariantNamesLike(['Stroomkabel 4 x 1,5 – 10 meter t.b.v. Franklin motor met connector'], siblings)).toEqual(['4 × 1,5 × 10 meter'])
+  })
+
+  it('falls back to the plain proposal without siblings', () => {
+    expect(proposeVariantNamesLike(['Motor 1 kW', 'Motor 2 kW'], [])).toEqual(['1 kW', '2 kW'])
   })
 })
