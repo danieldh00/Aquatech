@@ -13,6 +13,9 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 final class CalculateShippingRequest extends FormRequest
 {
+    /** Country names, Dutch, English and own language, that mark a written address as abroad. */
+    private const string FOREIGN = '/\\b(belgi[eë]|belgium|belgique|duitsland|germany|deutschland|frankrijk|france|luxemburg|luxembourg|engeland|england|verenigd koninkrijk|united kingdom|oostenrijk|austria|österreich|zwitserland|switzerland|schweiz|spanje|spain|españa|itali[eë]|italy|italia|denemarken|denmark|danmark|polen|poland|polska)\\b/iu';
+
     /**
      * @return array<string, mixed>
      */
@@ -77,11 +80,12 @@ final class CalculateShippingRequest extends FormRequest
         $address = $this->input('address');
         if (is_string($address) && trim($address) !== '') {
             $parsed = AddressParser::parse($address, '', null);
-            // The parser keeps only a two-letter code and reads anything else as NL; a written country name
-            // (België, Germany) on the third line means abroad here.
-            $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $address) ?: []), static fn (string $line): bool => $line !== ''));
-            $third = mb_strtolower($lines[2] ?? '');
-            $country = $third !== '' && preg_match('/^[a-z]{2}$/', $third) !== 1 && ! in_array($third, ['nederland', 'netherlands', 'the netherlands', 'holland'], true) ? 'XX' : $parsed['country'];
+            // The parser keeps only a two-letter code on the third line and reads anything else as NL. A Dutch
+            // postcode anywhere means the Netherlands; otherwise a written foreign country name means abroad.
+            $country = $parsed['country'];
+            if ($country === 'NL' && preg_match('/\b\d{4}\s?[A-Za-z]{2}\b/u', $address) !== 1 && preg_match(self::FOREIGN, $address) === 1) {
+                $country = 'XX';
+            }
 
             return ['country' => $country, 'postcode' => $parsed['postcode'] !== '' ? $parsed['postcode'] : null];
         }
