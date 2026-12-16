@@ -23,19 +23,21 @@ final class ShipmentLegController
             'legs.*.departure_on' => ['nullable', 'date_format:Y-m-d'],
             'legs.*.arrival_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        DB::transaction(function () use ($shipment, $input): void {
+        /** @var list<array<string, string|null>> $legs */
+        $legs = $input['legs'];
+        DB::transaction(function () use ($shipment, $legs): void {
             // Two saves at the same moment would otherwise both delete first and then both insert their legs.
             Shipment::query()->whereKey($shipment->id)->lockForUpdate()->first();
             ShipmentLeg::query()->where('shipment_id', $shipment->id)->delete();
             $position = 0;
-            foreach ($input['legs'] as $leg) {
+            foreach ($legs as $leg) {
                 ShipmentLeg::query()->create([
                     'shipment_id' => $shipment->id,
                     'position' => ++$position,
-                    'load_port' => trim((string) ($leg['load_port'] ?? '')),
-                    'discharge_port' => trim((string) ($leg['discharge_port'] ?? '')),
-                    'vessel' => trim((string) ($leg['vessel'] ?? '')),
-                    'vessel_imo' => trim((string) ($leg['vessel_imo'] ?? '')),
+                    'load_port' => trim($leg['load_port'] ?? ''),
+                    'discharge_port' => trim($leg['discharge_port'] ?? ''),
+                    'vessel' => trim($leg['vessel'] ?? ''),
+                    'vessel_imo' => trim($leg['vessel_imo'] ?? ''),
                     'departure_on' => $leg['departure_on'] ?? null,
                     'arrival_on' => $leg['arrival_on'] ?? null,
                 ]);

@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -43,9 +44,10 @@ final class ShipmentDocumentController
         }
         /** @var User $actor */
         $actor = $request->user();
-        $original = $request->file('file')?->getClientOriginalName();
+        $file = $request->file('file');
+        $original = $file instanceof UploadedFile ? $file->getClientOriginalName() : '';
         $label = trim($request->string('name')->toString());
-        $name = $label !== '' ? $label : (is_string($original) && $original !== '' ? $original : 'Document.pdf');
+        $name = $label !== '' ? $label : ($original !== '' ? $original : 'Document.pdf');
         $name = mb_substr(preg_replace('/[\x00-\x1F"\\\\\/]/u', '', $name) ?? 'Document.pdf', 0, 200);
         ShipmentDocument::query()->create([
             'shipment_id' => $shipment->id, 'name' => $name, 'size' => strlen($bytes), 'content_hash' => $hash,

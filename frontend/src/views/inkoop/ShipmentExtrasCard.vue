@@ -71,7 +71,7 @@ async function choose(document: ShipmentDocument, box: HTMLInputElement): Promis
   if (!ok) box.checked = document.with_transport_order
 }
 
-function remove(document: ShipmentDocument): Promise<void> {
+function remove(document: ShipmentDocument): Promise<boolean> {
   return run(() => deleteShipmentDocument(document.id), 'Het document is verwijderd.')
 }
 
@@ -83,13 +83,13 @@ function removeLeg(index: number): void {
   legs.splice(index, 1)
 }
 
-function saveLegs(): Promise<void> {
+function saveLegs(): Promise<boolean> {
   const body = legs.map((leg) => ({ ...leg, departure_on: leg.departure_on || null, arrival_on: leg.arrival_on || null }))
   return run(() => saveShipmentLegs(props.shipment.id, body), 'De etappes zijn opgeslagen.')
 }
 
 /** Takes the average transit time of the route as the transit time of this shipment. */
-function adoptAverage(days: number): Promise<void> {
+function adoptAverage(days: number): Promise<boolean> {
   return run(() => updateShipment(props.shipment.id, { transit_days: days }), 'De gemiddelde transittijd is overgenomen.')
 }
 
