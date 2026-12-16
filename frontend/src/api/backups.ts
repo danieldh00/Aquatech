@@ -202,3 +202,8 @@ export function fileSize(bytes: number): string {
 }
 
 export const WEEKDAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'] as const
+
+/** The last restore test as an Excel file. */
+export function downloadRestoreTest(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/admin/backups/restore-test/export')
+}

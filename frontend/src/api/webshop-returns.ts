@@ -116,6 +116,11 @@ export function fetchReturns(query: ReturnQuery = {}, client: ApiClient = api): 
   return client.request(returnsPath(query), { schema: returnPageSchema })
 }
 
+/** The returns as an Excel file, one row per returned line, with the same status filter as the list. */
+export function downloadReturns(status: ReturnStatus | '' = '', client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/webshop/returns/export${status === '' ? '' : `?status=${encodeURIComponent(status)}`}`)
+}
+
 export function fetchReturn(id: string, client: ApiClient = api): Promise<ReturnDetail> {
   return client.request(`/api/webshop/returns/${encodeURIComponent(id)}`, { schema: returnDetailSchema })
 }

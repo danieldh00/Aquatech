@@ -29,7 +29,9 @@ async function login(c, role) {
     if (r.status >= 300) throw new Error('2fa challenge ' + r.status);
   } else if (r.status >= 300) throw new Error('new login ' + role + ' ' + r.status + ' ' + r.buf.toString().slice(0, 300));
   const me = await c.call('GET', '/api/settings/modules').then(x=>x.json?.code==='two_factor_required'?x:c.call('GET','/api/quotes'));
-  if (me.json?.code === 'two_factor_required') {
+  // The API demands 2FA only for admins, but the SPA sends every account without 2FA to the security page (ADR 0013): set it up for every role.
+  const profile = await c.call('GET', '/api/me');
+  if (me.json?.code === 'two_factor_required' || profile.json?.two_factor_enabled === false) {
     // Admins must confirm 2FA first: switch it on and confirm with a computed code.
     let e = await c.call('POST', '/api/auth/user/two-factor-authentication');
     if (e.status === 423 || e.status === 409) { await c.call('POST', '/api/auth/user/confirm-password', { password: seed.password }); e = await c.call('POST', '/api/auth/user/two-factor-authentication'); }

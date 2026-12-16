@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
@@ -116,6 +117,10 @@ Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
 // (listening at most 8 minutes, in the background so the scheduler is not held up); nothing happens without a key and the switch in Beheer > Koppelingen.
 Schedule::command('inkoop:schepen-volgen')
     ->hourly()->name('inkoop-scheepsvolging')->runInBackground()->withoutOverlapping(15);
+
+// Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
+Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
+    ->hourly()->name('artikelen-inkoopprijswijzigingen')->withoutOverlapping(60);
 
 // Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.

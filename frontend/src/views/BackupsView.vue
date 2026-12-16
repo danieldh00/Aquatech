@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import {
   backupsPreload,
+  downloadRestoreTest,
   fetchBackups,
   fileSize,
   moment,
@@ -26,6 +27,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * Beheer > Systeem > Back-ups (ADR 0114, 0115): the encrypted server dumps, read-only (the server makes and removes
@@ -39,6 +41,15 @@ const notice = ref<string | null>(null)
 const schedule = ref<{ enabled: boolean; day: string; time: string } | null>(null)
 const saving = useSubmit()
 const starting = useSubmit()
+const exportingTest = useSubmit()
+
+/** Downloads the last restore test as Excel. */
+async function exportRestoreTest(): Promise<void> {
+  await exportingTest.run(async () => {
+    const result = await downloadRestoreTest()
+    saveFile(result.blob, result.filename)
+  })
+}
 let timer: ReturnType<typeof setTimeout> | null = null
 let polls = 0
 
@@ -277,6 +288,21 @@ function fileNotes(run: CheckRun): string[] {
                 {{ item.ok ? '✓' : '✗' }} {{ item.name }}
               </li>
             </ul>
+            <UiAlert
+              v-if="exportingTest.error.value"
+              tone="error"
+            >
+              {{ exportingTest.error.value }}
+            </UiAlert>
+            <div class="actions">
+              <UiButton
+                type="button"
+                :busy="exportingTest.busy.value"
+                @click="exportRestoreTest"
+              >
+                Excel-export
+              </UiButton>
+            </div>
           </template>
           <p
             v-else

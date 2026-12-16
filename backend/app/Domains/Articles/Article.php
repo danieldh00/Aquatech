@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $stock_display_days
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
+ * @property bool $no_customer_discount
  * @property string $price_mode
  * @property string|null $price_factor
  * @property int|null $weight_grams
@@ -94,6 +95,7 @@ final class Article extends Model
             'weight_grams' => 'integer',
             'unit_content' => 'decimal:4',
             'stock_managed' => 'boolean',
+            'no_customer_discount' => 'boolean',
             'supplier_delivers' => 'boolean',
             'specifications' => 'array',
             'delivery_rules' => 'array',

@@ -104,6 +104,21 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('✗ Rijtellingen binnen de marge van productie')
   })
 
+  it('downloads the restore test as Excel', async () => {
+    const answer = { ...overview(), restore_test: {
+      state: 'geslaagd', started_at: '2026-12-13T03:30:00Z', finished_at: '2026-12-13T03:41:00Z', backup_name: 'hub.dump.enc',
+      backup_at: '2026-12-13T02:15:00Z', message: '', checks: [{ name: 'Gebruikers aanwezig', ok: true }],
+      tables: { backup: 80, production: 80 }, migrations: { backup: 300, production: 300 },
+    } }
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/backups': [200, answer],
+      'GET /api/admin/backups/restore-test/export': [200, 'x'],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')?.trigger('click')
+    await flushPromises()
+    expect((fetchSpy.mock.calls as [string][]).map(([url]) => url)).toContain('/api/admin/backups/restore-test/export')
+  })
+
   it('warns when the last back-up is too old', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview({ age_hours: 80, stale: true })] })
     expect(wrapper.text()).toContain('3 dagen geleden')

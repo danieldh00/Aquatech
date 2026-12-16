@@ -74,6 +74,9 @@ export const orderLineSchema = z.object({
   open_quantity: quantitySchema,
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
+  /** Freight share and cost incl. freight of a received line (TAK-0093); null while unknown. */
+  freight_cents: z.optional(z.nullable(centsSchema)),
+  cost_incl_freight_cents: z.optional(z.nullable(centsSchema)),
   backup: z.nullable(backupSchema),
   pack: z.nullable(z.object({ name: z.string(), qty: z.int(), count: z.nullable(quantitySchema) })),
 })

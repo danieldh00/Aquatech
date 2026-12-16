@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\PdfText;
 use Tests\TestCase;
 
 /**
@@ -293,6 +294,25 @@ final class InvoicesTest extends TestCase
         $this->postJson('/api/invoices/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk()->assertJsonPath('sent_to', 'klant@example.com');
 
         Mail::assertQueued(InvoiceMail::class, 1);
+    }
+
+    public function test_the_pdf_header_shows_the_debtor_number_the_work_order_and_the_default_website(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $workOrder = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie']));
+        $workOrderNumber = DB::table('work_orders')->where('id', $workOrder)->value('number');
+        $id = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$id.'/finalize')->assertOk();
+        $debtorNumber = Debtor::query()->firstOrFail()->number;
+        DB::table('invoices')->where('id', $id)->update(['work_order_id' => $workOrder]);
+
+        $text = PdfText::of((string) $this->get('/api/invoices/'.$id.'/pdf')->assertOk()->getContent());
+
+        $this->assertStringContainsString('Debiteurnummer', $text);
+        $this->assertStringContainsString((string) $debtorNumber, $text);
+        $this->assertStringContainsString('Werkorder', $text);
+        $this->assertStringContainsString((string) (is_scalar($workOrderNumber) ? $workOrderNumber : ''), $text);
+        $this->assertStringContainsString('aquatechservice.nl', $text);
     }
 
     public function test_export_is_an_excel_file_and_mark_exported(): void

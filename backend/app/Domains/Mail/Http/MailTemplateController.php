@@ -4,12 +4,12 @@ namespace App\Domains\Mail\Http;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Mail\MailFrame;
+use App\Domains\Mail\MailPreviewStore;
 use App\Domains\Mail\MailTemplate;
 use App\Domains\Mail\MailTemplateCatalog;
 use App\Domains\Mail\MailTexts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -19,8 +19,6 @@ use Illuminate\Support\Str;
  */
 final class MailTemplateController
 {
-    private const int PREVIEW_SECONDS = 300;
-
     public function index(MailTexts $texts): JsonResponse
     {
         return $this->view($texts);
@@ -51,7 +49,7 @@ final class MailTemplateController
         $subject = MailTemplate::subject($request->string('subject')->toString(), $values);
         $html = $frame->wrap(MailTemplate::html(MailTemplate::paragraphs($request->string('body')->toString(), $values)));
         $token = Str::random(40);
-        Cache::put('mail-layout-preview:'.self::userId($request).':'.$token, $html, self::PREVIEW_SECONDS);
+        MailPreviewStore::put(self::userId($request), $token, $html);
 
         return new JsonResponse(['subject' => $subject, 'url' => '/api/admin/mail-layout/preview/'.$token, 'key' => $template['key']]);
     }

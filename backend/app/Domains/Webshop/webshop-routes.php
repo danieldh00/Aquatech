@@ -28,6 +28,7 @@ use App\Domains\Webshop\Http\Insights\RecordShopEventController;
 use App\Domains\Webshop\Http\Insights\ShowFunnelController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
+use App\Domains\Webshop\Http\Orders\ChangeMyOrderController;
 use App\Domains\Webshop\Http\Orders\ChangeOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
@@ -133,6 +134,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
     Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
+    Route::post('/orders/{order}/changes', ChangeMyOrderController::class)->whereUuid('order')->middleware(ThrottleShopVisitors::class.':order-changes,20,3000')->name('shop.account.order-changes');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 

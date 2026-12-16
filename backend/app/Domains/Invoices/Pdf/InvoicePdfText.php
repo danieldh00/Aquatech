@@ -11,7 +11,7 @@ final class InvoicePdfText
         'nl' => [
             'invoice' => 'Factuur', 'credit' => 'Creditfactuur', 'draft' => 'concept', 'to' => 'Factuur aan', 'attn' => 't.a.v.',
             'number' => 'Factuurnummer', 'credit_number' => 'Creditnummer', 'date' => 'Datum', 'due' => 'Vervaldatum',
-            'credit_of' => 'Crediteert factuur', 'about' => 'Betreft', 'customer_vat' => 'Uw btw-nummer',
+            'credit_of' => 'Crediteert factuur', 'about' => 'Betreft', 'customer_vat' => 'Uw btw-nummer', 'debtor' => 'Debiteurnummer', 'work_order' => 'Werkorder',
             'col_description' => 'Omschrijving', 'col_qty' => 'Aantal', 'col_unit' => 'Eenheid', 'col_price' => 'Prijs',
             'col_vat' => 'Btw', 'col_amount' => 'Bedrag', 'subtotal' => 'Subtotaal', 'excl' => 'excl. btw', 'incl' => 'incl. btw',
             'discount' => 'Korting', 'total_excl' => 'Totaal excl. btw', 'vat_over' => 'Btw :rate% over :base', 'total' => 'Totaal',
@@ -21,7 +21,7 @@ final class InvoicePdfText
         'en' => [
             'invoice' => 'Invoice', 'credit' => 'Credit note', 'draft' => 'draft', 'to' => 'Invoice to', 'attn' => 'attn.',
             'number' => 'Invoice number', 'credit_number' => 'Credit note number', 'date' => 'Date', 'due' => 'Due date',
-            'credit_of' => 'Credits invoice', 'about' => 'Regarding', 'customer_vat' => 'Your VAT number',
+            'credit_of' => 'Credits invoice', 'about' => 'Regarding', 'customer_vat' => 'Your VAT number', 'debtor' => 'Customer number', 'work_order' => 'Work order',
             'col_description' => 'Description', 'col_qty' => 'Qty', 'col_unit' => 'Unit', 'col_price' => 'Price',
             'col_vat' => 'VAT', 'col_amount' => 'Amount', 'subtotal' => 'Subtotal', 'excl' => 'excl. VAT', 'incl' => 'incl. VAT',
             'discount' => 'Discount', 'total_excl' => 'Total excl. VAT', 'vat_over' => 'VAT :rate% on :base', 'total' => 'Total',

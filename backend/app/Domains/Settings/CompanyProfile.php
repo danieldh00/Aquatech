@@ -4,11 +4,14 @@ namespace App\Domains\Settings;
 
 /**
  * The company details printed on documents (setting `quoteProfile`, as in the old app): name, address, contact,
- * KvK and VAT number. Without a stored profile the documents carry the name of the company only.
+ * KvK and VAT number. Without a stored profile the documents carry the default name and website of the old application.
  */
 final class CompanyProfile
 {
     public const string DEFAULT_NAME = 'AquaTech Service';
+
+    /** The website of a profile that never saved one, as the old application printed it. */
+    public const string DEFAULT_WEBSITE = 'aquatechservice.nl';
 
     public function __construct(private readonly Settings $settings) {}
 
@@ -25,7 +28,7 @@ final class CompanyProfile
             'address' => $field('address'),
             'phone' => $field('phone'),
             'email' => $field('email'),
-            'website' => $field('website'),
+            'website' => $field('website') !== '' ? $field('website') : self::DEFAULT_WEBSITE,
             'kvk' => $field('kvk'),
             'vat_number' => $field('vatNumber'),
         ];

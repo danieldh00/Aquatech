@@ -28,7 +28,7 @@ final class InviteUserController
         }
 
         $user->forceFill(['must_change_password' => true])->save();
-        $invitation->send($user);
+        $invitation->send($user, $actor);
         $audit->record('team.user_invited', $actor->id, ['target' => $user->id]);
 
         return new JsonResponse(['message' => TeamText::get('invite_sent')]);

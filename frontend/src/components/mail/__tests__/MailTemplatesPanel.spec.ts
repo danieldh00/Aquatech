@@ -66,11 +66,32 @@ describe('MailTemplatesPanel', () => {
     const { wrapper } = await mountWith({
       'GET /api/admin/mail-templates': [200, { data: [row] }],
       'POST /api/admin/mail-templates/account_reset/preview': [200, { subject: 'Nieuw wachtwoord kiezen', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [200, {}],
     })
     const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')
     await button?.trigger('click')
     await flushPromises()
     expect(wrapper.get('iframe').attributes('sandbox')).toBe('')
     expect(wrapper.get('iframe').attributes('src')).toBe('/api/admin/mail-layout/preview/abc')
+  })
+
+  it('explains every field under the text', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/mail-templates': [200, { data: [row] }] })
+    const legend = wrapper.get('dl.legend').text()
+    expect(legend).toContain('{klant}')
+    expect(legend).toContain('De naam van de klant')
+  })
+
+  it('shows a readable Dutch error instead of raw JSON when the preview page fails', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [row] }],
+      'POST /api/admin/mail-templates/account_reset/preview': [200, { subject: 'Nieuw wachtwoord kiezen', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [500, { message: 'Server Error' }],
+    })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Het voorbeeld kon niet worden getoond.')
   })
 })

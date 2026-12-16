@@ -127,6 +127,9 @@ const supplierChoices = computed(() => {
   return list
 })
 
+/** True when the order has received lines with a known freight share (TAK-0093). */
+const hasFreightLines = computed(() => (order.value?.lines ?? []).some((line) => line.freight_cents != null))
+
 const columns = computed(() => {
   const article = { key: 'article', label: 'Artikel' }
   if (editable.value) {
@@ -147,6 +150,12 @@ const columns = computed(() => {
     { key: 'open', label: 'Nog open', align: 'right' as const },
     { key: 'unit_cost', label: 'Prijs', align: 'right' as const },
     { key: 'amount', label: 'Bedrag', align: 'right' as const },
+    ...(hasFreightLines.value
+      ? [
+          { key: 'freight', label: 'Vracht', align: 'right' as const },
+          { key: 'cost_incl', label: 'Kostprijs per eenheid incl. vracht', align: 'right' as const },
+        ]
+      : []),
     ...(receiving.value ? [{ key: 'receive', label: 'Nu ontvangen' }] : []),
   ]
 })
@@ -826,6 +835,12 @@ onBeforeUnmount(() => {
             </template>
             <template #cell-amount="{ row }">
               {{ formatCents(row.line?.amount_cents) }}
+            </template>
+            <template #cell-freight="{ row }">
+              {{ row.line?.freight_cents == null ? '–' : formatCents(row.line.freight_cents) }}
+            </template>
+            <template #cell-cost_incl="{ row }">
+              {{ row.line?.cost_incl_freight_cents == null ? '–' : formatCents(row.line.cost_incl_freight_cents) }}
             </template>
             <template #cell-actions="{ row }">
               <UiButton
