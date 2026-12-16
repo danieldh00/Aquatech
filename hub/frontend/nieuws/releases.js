@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.89.0',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 4): ontvangst met scanner en foto\'s',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Ontvangst (snelknop Scannen). Scan de barcode met de camera of typ de code, controleer per regel het aantal (een afwijking zie je meteen) en boek de ontvangst. Met Pakbon / CMR en Schade + foto maak je een foto die bij de inkooporder komt, met een korte opmerking. Per rol aan te zetten met het recht Mobiele app: ontvangst.', for: ['orderpick'] },
+        { text: 'Foto\'s van pakbon, CMR en schade staan ook in het logboek van de inkooporder in de mobiele app, en je kunt er daar zelf een toevoegen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.9',
+      date: '2026-12-16',
+      title: 'Zendingseenheden op transportopdrachten',
+      items: [
+        { text: 'Bij elke transportopdracht (inkoopzending en verkoopzending) staat de knop Zendingseenheden: pallets, colli en enveloppen met maten en gewicht. Voorstel uit orderregels maakt een voorstel uit de verzendgegevens van de artikelen; een kleinere rol gaat daarbij in een grotere rol als die door het gat past. Selecteer twee of meer colli en kies Samenvoegen: het gewicht wordt opgeteld en de kleinste stapeling staat voorgesteld; samenvoegen kan ook weer ongedaan. Per collo staat de gordelmaat; zodra de grenzen van de vervoerder bekend zijn volgt een waarschuwing met een splitsvoorstel.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.88.8',
       date: '2026-12-16',
       title: 'Mobiele app (deel 3): gesprek vastleggen',

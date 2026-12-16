@@ -59,4 +59,28 @@ describe('GoPanel', () => {
     expect(wrapper.text()).toContain('Label printen')
     expect(wrapper.text()).toContain('Annuleren bij GO!')
   })
+
+  it('asks before calling GO! again after an unconfirmed attempt', async () => {
+    const bodies: unknown[] = []
+    let answer: [number, unknown] = [409, { message: 'Een eerdere aanmelding bij GO! is niet bevestigd.', code: 'go_pending' }]
+    stubFetch({ [`GET ${route}`]: [200, open] })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && typeof init.body === 'string') {
+        bodies.push(JSON.parse(init.body))
+        return Promise.resolve(new Response(JSON.stringify(answer[1]), { status: answer[0] }))
+      }
+      return realFetch(input, init)
+    })
+    const wrapper = mount(GoPanel, { props: { transportOrderId: id } })
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('niet bevestigd')
+    expect(bodies[0]).toMatchObject({ confirm_pending: false })
+    answer = [200, registered]
+    await click(wrapper, 'Toch opnieuw aanmelden')
+    expect(bodies[1]).toMatchObject({ confirm_pending: true, confirm_oversize: false })
+    expect(wrapper.text()).toContain('Vrachtbrief 123456789012')
+  })
 })

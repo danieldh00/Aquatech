@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { ORDER_PHOTO_KINDS, orderPhotoUrl } from '@/api/order-photos'
 import { fetchOrder, formatDate, STATUS_LABELS, type Order } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -14,6 +15,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
+import OrderPhotosCard from '@/views/orderpick/OrderPhotosCard.vue'
 
 import { TOPIC_LABELS } from '../conversation-text'
 
@@ -34,8 +36,8 @@ import {
 
 /*
  * One purchase order in the mobile app (Melding: TAK-0036, screen proposal 2): the status buttons Bevestigd, Gereed
- * and Verzonden (one tap sets today), the dates of the order with "Nieuwe datum van leverancier", and the logbook in
- * which every change keeps the old date.
+ * and Verzonden (one tap sets today), the dates of the order with "Nieuwe datum van leverancier", photos of the
+ * packing slip, the CMR and damage, and the logbook in which every change keeps the old date.
  */
 const props = defineProps<{ id: string }>()
 
@@ -113,8 +115,18 @@ async function saveDate(): Promise<void> {
 
 const CHANNEL_LABELS: Record<string, string> = { whatsapp: 'WhatsApp', plakken: 'geplakt', handmatig: 'getypt' }
 
-/** The heading of a conversation line: "Gesprek · Nieuwe datum · WhatsApp"; empty for other lines. */
+/** Reloads the logbook after a photo was added, so its line shows. */
+async function reloadTimeline(): Promise<void> {
+  try {
+    timeline.value = await fetchTimeline(props.id)
+  } catch (error) {
+    actionError.value = errorText(error)
+  }
+}
+
+/** The heading of a conversation or photo line: "Gesprek · Nieuwe datum · WhatsApp", "Foto · Schade"; empty for other lines. */
 function conversationTitle(event: Timeline['events'][number]): string {
+  if (event.kind === 'foto') return `Foto · ${(ORDER_PHOTO_KINDS as Record<string, string>)[event.topic] ?? event.topic}`
   if (event.kind !== 'gesprek') return ''
   const topic = (TOPIC_LABELS as Record<string, string>)[event.topic] ?? ''
   return ['Gesprek', topic, CHANNEL_LABELS[event.channel] ?? ''].filter((part) => part !== '').join(' · ')
@@ -274,6 +286,12 @@ onMounted(() => {
         + Gesprek vastleggen
       </RouterLink>
 
+      <OrderPhotosCard
+        :order-id="order.id"
+        base="order"
+        @added="reloadTimeline"
+      />
+
       <UiCard
         title="Logboek"
         start-open
@@ -295,6 +313,17 @@ onMounted(() => {
             <span class="pwa-muted">{{ timeFormat.format(new Date(event.occurred_at)) }}<template v-if="event.by"> · {{ event.by }}</template></span>
             <strong v-if="conversationTitle(event)">{{ conversationTitle(event) }}</strong>
             <span v-if="event.body">{{ event.body }}</span>
+            <a
+              v-if="event.photo_id"
+              class="pwa-log-photo"
+              :href="orderPhotoUrl('order', props.id, event.photo_id, false)"
+              target="_blank"
+              rel="noopener"
+            ><img
+              :src="orderPhotoUrl('order', props.id, event.photo_id, true)"
+              :alt="conversationTitle(event)"
+              loading="lazy"
+            ></a>
             <span
               v-for="change in event.changes"
               :key="change.field"
@@ -421,6 +450,16 @@ onMounted(() => {
 .pwa-log li:last-child {
   padding-bottom: 0;
   border-bottom: 0;
+}
+
+.pwa-log-photo img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin-top: 4px;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
 }
 
 .pwa-conversation {

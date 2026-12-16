@@ -178,6 +178,20 @@ final class StockTest extends TestCase
             ->assertJsonPath('reservations.0.updated_at', fn ($value) => is_string($value));
     }
 
+    public function test_every_stock_article_gets_a_stock_line_also_without_any_stock_row_or_layer(): void
+    {
+        // Melding: TAK-0078: the figures and "Mutatie boeken" at the top of the article screen need this answer for every article.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('ATN.PF230V13A');
+        $this->assertSame(0, StockLevel::query()->where('article_id', $article->id)->count());
+
+        $this->getJson('/api/stock/articles/'.$article->id)->assertOk()
+            ->assertJsonPath('on_hand', '0')->assertJsonPath('stock_managed', true)->assertJsonPath('location', '')
+            ->assertJsonPath('layers', [])->assertJsonPath('reservations', []);
+        $this->receive($article, '4', 900);
+        $this->getJson('/api/stock/articles/'.$article->id)->assertOk()->assertJsonPath('on_hand', '4');
+    }
+
     public function test_available_gives_free_stock_per_article_in_whole_units(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

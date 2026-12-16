@@ -49,7 +49,7 @@ final class GoController
     public function register(GoRegisterRequest $request, TransportOrder $transportOrder, GoShipments $go, AuditLog $audit): JsonResponse
     {
         try {
-            $go->register($transportOrder, $request->registration(), $request->boolean('confirm_oversize'));
+            $go->register($transportOrder, $request->registration(), $request->boolean('confirm_oversize'), $request->boolean('confirm_pending'));
         } catch (GoError $error) {
             return new JsonResponse(['message' => $error->getMessage(), 'code' => $error->reason], in_array($error->status, [409, 500], true) ? $error->status : 422);
         }
