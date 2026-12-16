@@ -49,6 +49,13 @@ final class DocumentShippingClassTest extends TestCase
         $this->assertSame(2500, $business->json('shipping_class.island_surcharge_cents'));
         $this->assertSame(2500, $business->json('shipping_class.total_excl_cents'));
 
+        // The address text of a quote decides the country, as when the quote becomes an order: abroad = no class.
+        $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Rue 1\n1000 Brussel\nBE"])->assertOk()->assertJsonPath('shipping_class.active', false);
+        $texel = $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Dorpsstraat 1\n1792 AB Oosterend"])->assertOk();
+        $this->assertSame('Texel', $texel->json('shipping_class.island'));
+        $this->postJson('/api/webshop/manual-orders/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'country' => 'DE'])->assertOk()->assertJsonPath('shipping_class.active', false);
+        $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 0, 'country' => 'nl'])->assertUnprocessable()->assertJsonValidationErrors('country');
+
         // An article that is not in the shop still has its class on a quote.
         $hidden = $this->postJson('/api/quotes/shipping-class', ['lines' => [...$lines, ['code' => 'pallet', 'qty' => 1]], 'subtotal_excl_cents' => 10000])->assertOk();
         $this->assertSame('Europallet', $hidden->json('shipping_class.class.name'));

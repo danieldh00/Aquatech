@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import { postcodeIn, type ClassQuote } from '@/api/shippingClasses'
+import type { ClassQuote } from '@/api/shippingClasses'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 
 /** The text of a mounted component with the non-breaking spaces of the euro format as plain spaces. */
@@ -36,10 +36,5 @@ describe('ClassShippingHint (Melding: TAK-0080)', () => {
     const blocked = mount(ClassShippingHint, { props: { quote: { ...base, delivery_possible: false, blocked_reason: 'alleen_afhalen', blocked_articles: ['Grind'], total_excl_cents: 0 }, current: null } })
     expect(textOf(blocked)).toContain('Alleen afhalen: Grind kan niet bezorgd worden.')
     expect(blocked.find('button').exists()).toBe(false)
-  })
-
-  it('reads the postcode digits from an address text', () => {
-    expect(postcodeIn('Dorpsstraat 1\n1792 AB Oosterend')).toBe('1792')
-    expect(postcodeIn('Geen postcode')).toBeNull()
   })
 })

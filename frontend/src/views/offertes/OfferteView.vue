@@ -44,7 +44,7 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
-import { calculateClassShipping, postcodeIn, type ClassQuote } from '@/api/shippingClasses'
+import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import AddressLookupFields from '@/components/AddressLookupFields.vue'
@@ -591,7 +591,8 @@ const classInput = computed(() => {
     customer_id: form.customer_id,
     lines: articleLines,
     subtotal_excl_cents: preview.value.excl_cents - shippingAmount,
-    postcode: postcodeIn(form.delivery_same ? form.address : form.delivery_address),
+    // The server reads country and postcode from the address as the conversion to an order does (abroad = no class).
+    address: form.delivery_same ? form.address : form.delivery_address,
   }
 })
 

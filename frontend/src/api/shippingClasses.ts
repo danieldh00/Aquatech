@@ -112,15 +112,9 @@ export type ClassQuoteSource = 'quote' | 'manual-order'
  */
 export async function calculateClassShipping(
   source: ClassQuoteSource,
-  body: { customer_id: string | null; lines: { code: string; qty: number }[]; subtotal_excl_cents: number; postcode: string | null },
+  body: { customer_id: string | null; lines: { code: string; qty: number }[]; subtotal_excl_cents: number } & ({ address: string } | { country: string; postcode: string | null }),
   client: ApiClient = api,
 ): Promise<ClassQuote> {
   const path = source === 'quote' ? '/api/quotes/shipping-class' : '/api/webshop/manual-orders/shipping-class'
   return (await client.request(path, { method: 'POST', body, schema: classQuoteSchema })).shipping_class
-}
-
-/** The four digits of the first Dutch postcode (1234 AB) in an address text, or null (enough for the islands). */
-export function postcodeIn(text: string): string | null {
-  const match = /\b(\d{4})\s?[A-Za-z]{2}\b/.exec(text)
-  return match?.[1] ?? null
 }

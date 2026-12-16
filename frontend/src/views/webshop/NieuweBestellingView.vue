@@ -165,7 +165,7 @@ function removeLine(line: EntryFormLine): void {
 /** The request for the server, or null while a line is not filled in correctly yet (then there is nothing to price). */
 const input = computed<EntryInput | null>(() => {
   if (form.customer === null || form.lines.length === 0) return null
-  const shipping = form.shipping_cost.trim() === '' ? 0 : inputToCents(form.shipping_cost)
+  const shipping = form.shipping_method === 'ophalen' || form.shipping_cost.trim() === '' ? 0 : inputToCents(form.shipping_cost)
   if (shipping === null || shipping === undefined) return null
   const lines: EntryInput['lines'] = []
   for (const line of form.lines) {
@@ -237,6 +237,8 @@ const classInput = computed(() => {
     customer_id: form.customer.id,
     lines,
     subtotal_excl_cents: entry.value.totals.excl_cents - entry.value.totals.shipping_excl_cents,
+    // A two-letter code as the order stores it; anything else (still typing, a full name) counts as abroad.
+    country: /^[A-Z]{2}$/.test(form.country.trim().toUpperCase()) ? form.country.trim().toUpperCase() : (form.country.trim() === '' ? 'NL' : 'XX'),
     postcode: form.postcode.trim() === '' ? null : form.postcode.trim(),
   }
 })
@@ -251,6 +253,14 @@ function applyClassCost(): void {
   lastClassCents = quote.total_excl_cents
   form.shipping_cost = centsToInput(quote.total_excl_cents)
 }
+
+// Pickup has no shipping cost: an amount filled in by the classes goes when the method becomes pickup.
+watch(() => form.shipping_method, (method) => {
+  if (method === 'ophalen') {
+    form.shipping_cost = ''
+    lastClassCents = null
+  }
+})
 
 watch(() => JSON.stringify(classInput.value), () => {
   const wanted = classInput.value

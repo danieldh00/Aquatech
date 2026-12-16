@@ -2,12 +2,14 @@
 
 namespace App\Domains\Webshop\ShippingClasses\Http;
 
+use App\Domains\Klanten\AddressParser;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * The lines of a quote or a manual order to calculate the shipping-class cost for (Melding: TAK-0080, ADR 0152):
  * the customer (empty = a private customer), the article lines (code and whole quantity; lines without a known
- * article are skipped), the goods subtotal after discounts excl. VAT, and the delivery postcode for the islands.
+ * article are skipped), the goods subtotal after discounts excl. VAT, and where it goes: country and postcode, or
+ * the address text of a quote (read like the conversion to an order does). Classes apply only in the Netherlands.
  */
 final class CalculateShippingRequest extends FormRequest
 {
@@ -24,6 +26,9 @@ final class CalculateShippingRequest extends FormRequest
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
             'subtotal_excl_cents' => ['required', 'integer', 'min:-100000000000', 'max:100000000000'],
             'postcode' => ['nullable', 'string', 'max:10'],
+            'country' => ['nullable', 'string', 'regex:/^[A-Z]{2}$/'],
+            // A quote has its address as text: country and postcode come from it, as when the quote becomes an order.
+            'address' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -61,10 +66,23 @@ final class CalculateShippingRequest extends FormRequest
         return max(0, $this->integer('subtotal_excl_cents'));
     }
 
-    public function postcode(): ?string
+    /**
+     * The delivery country and postcode: from the address text when one is given, otherwise the fields (no country =
+     * the Netherlands).
+     *
+     * @return array{country: string|null, postcode: string|null}
+     */
+    public function destination(): array
     {
-        $postcode = $this->input('postcode');
+        $address = $this->input('address');
+        if (is_string($address) && trim($address) !== '') {
+            $parsed = AddressParser::parse($address, '', null);
 
-        return is_string($postcode) && trim($postcode) !== '' ? trim($postcode) : null;
+            return ['country' => $parsed['country'], 'postcode' => $parsed['postcode'] !== '' ? $parsed['postcode'] : null];
+        }
+        $postcode = $this->input('postcode');
+        $country = $this->input('country');
+
+        return ['country' => is_string($country) ? $country : null, 'postcode' => is_string($postcode) && trim($postcode) !== '' ? trim($postcode) : null];
     }
 }

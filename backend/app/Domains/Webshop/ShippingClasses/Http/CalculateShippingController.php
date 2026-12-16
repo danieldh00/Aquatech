@@ -30,7 +30,9 @@ final class CalculateShippingController
             $buyer = Buyer::fromProfile($profile);
         }
 
-        return new JsonResponse(['shipping_class' => $classShipping->quote($this->linesOf($request->lines(), $articles), CartShipping::typeOf($buyer), $request->subtotalExclCents(), null, $request->postcode())]);
+        $destination = $request->destination();
+
+        return new JsonResponse(['shipping_class' => $classShipping->quote($this->linesOf($request->lines(), $articles), CartShipping::typeOf($buyer), $request->subtotalExclCents(), $destination['country'], $destination['postcode'])]);
     }
 
     /**
