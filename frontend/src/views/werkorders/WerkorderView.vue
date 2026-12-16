@@ -43,7 +43,8 @@ import {
   type WorkOrderInput,
   type WorkOrderStep,
 } from '@/api/workorders'
-import DocumentChain from '@/components/sales/DocumentChain.vue'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
