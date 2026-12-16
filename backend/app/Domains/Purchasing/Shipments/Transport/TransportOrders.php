@@ -51,7 +51,7 @@ final class TransportOrders
             $this->checkSupplier($input['supplier_id']);
         }
         $order->fill($input);
-        if (($input['status'] ?? null) === null && $order->invoiced_cents !== null && $order->status === TransportOrder::SENT) {
+        if ($order->invoiced_cents !== null && $order->status === TransportOrder::SENT) {
             $order->status = TransportOrder::INVOICED;
         }
         $order->save();

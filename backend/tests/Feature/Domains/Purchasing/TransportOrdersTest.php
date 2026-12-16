@@ -99,6 +99,7 @@ final class TransportOrdersTest extends TestCase
         $this->postJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('supplier_id');
         $this->postJson($url, ['supplier_id' => (string) Str::uuid7()])->assertUnprocessable()->assertJsonValidationErrors('supplier_id');
         $carrier = $this->carrier();
+        $this->postJson($url, ['supplier_id' => $carrier->id, 'status' => 'verstuurd'])->assertUnprocessable()->assertJsonValidationErrors('status');
         $this->postJson($url, ['supplier_id' => $carrier->id, 'amount_cents' => -1])->assertUnprocessable()->assertJsonValidationErrors('amount_cents');
 
         $this->postJson($url, ['supplier_id' => $carrier->id, 'service' => 'Zeevracht Genua-Rotterdam', 'amount_cents' => 240000])->assertCreated()
