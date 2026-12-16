@@ -140,6 +140,7 @@ final class FreightTest extends TestCase
         $this->postJson('/api/stock/freight/invoices', ['amount_cents' => 500, 'carrier' => 'Vervoer BV', 'invoice_number' => 'RACE-1', 'layer_ids' => [$layer]])
             ->assertStatus(409)->assertJsonPath('code', 'duplicate_invoice');
 
+        FreightInvoice::flushEventListeners();
         FreightInvoice::clearBootedModels();
         $this->assertSame(0, DB::table('freight_invoice_layers')->count());
         $this->assertNotSame('factuur', StockLayer::query()->findOrFail($layer)->freight_source);
