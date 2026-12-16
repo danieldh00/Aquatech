@@ -26,7 +26,7 @@ final class Invitation
     public function send(User $user, ?User $inviter = null): void
     {
         $company = app(CompanyProfile::class)->get()['name'];
-        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays(), $company, $inviter?->name ?? ''));
+        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays(), $company, $inviter === null ? '' : $inviter->name));
     }
 
     /**
