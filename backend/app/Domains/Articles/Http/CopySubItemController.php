@@ -47,8 +47,10 @@ final class CopySubItemController
             'business_price_cents' => null,
         ]);
         DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $actor): void {
-            $group->options = $request->grownOptions();
-            $group->save();
+            // Re-read the group under a lock, so copies made at once keep each other's new values.
+            $locked = Article::query()->lockForUpdate()->findOrFail($group->id);
+            $locked->options = $request->grownOptions($locked);
+            $locked->save();
             $copy->save();
             $this->copyRelated($article, $copy);
             ArticleCostHistory::note($copy->id, null, $copy->cost_price_cents, 'artikel', $actor->id);
