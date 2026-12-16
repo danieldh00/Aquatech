@@ -88,11 +88,11 @@ final class KeywordListsTest extends TestCase
         for ($i = 0; $i < 44; $i++) {
             $existing[] = 'bestand'.$i;
         }
-        $full = $this->shopArticle('FULL-1', 1000, [], ['seo_description' => 'nieuwwoord, tweedewoord', 'keywords' => implode(', ', $existing)]);
+        $full = $this->shopArticle('FULL-1', 1000, [], ['seo_description' => 'nieuwwoord, '.str_repeat('x', 40), 'keywords' => implode(', ', $existing)]);
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
         $this->postJson('/api/webshop/keyword-lists', ['ids' => [$full->id]])->assertOk()->assertJsonPath('changed', 0);
 
-        $this->assertSame('nieuwwoord, tweedewoord', DB::table('shop_article_terms')->where('article_id', $full->id)->value('seo_description'));
+        $this->assertSame('nieuwwoord, '.str_repeat('x', 40), DB::table('shop_article_terms')->where('article_id', $full->id)->value('seo_description'));
     }
 }
