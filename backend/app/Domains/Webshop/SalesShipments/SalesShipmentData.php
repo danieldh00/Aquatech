@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\SalesShipments;
 
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Quotes\Quote;
+use App\Domains\Settings\Modules;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\Orders\WebOrder;
 
@@ -26,7 +27,7 @@ final class SalesShipmentData
             $sent[$log->moment] = $log->created_at?->toIso8601String();
         }
 
-        return [
+        $detail = [
             ...$this->summary($shipment),
             'customer_mails' => array_map(static fn (string $moment): array => [
                 'moment' => $moment,
@@ -44,8 +45,23 @@ final class SalesShipmentData
                 'delivery_to' => $order->delivery_to, 'delivery_times' => $order->delivery_times, 'notes' => $order->notes,
                 'mail_sent_at' => $order->mail_sent_at?->toIso8601String(), 'mail_sent_to' => $order->mail_sent_to,
             ])->all(),
-            'internal' => $this->internal($shipment),
         ];
+        // Revenue and margin after freight: only with the right and the module Nacalculatie (like the quote margin).
+        if ($this->mayShowInternal()) {
+            $detail['internal'] = $this->internal($shipment);
+        }
+
+        return $detail;
+    }
+
+    /**
+     * Whether the signed-in user may see freight, revenue and margin: right `nacalculatie` and the module on.
+     */
+    private function mayShowInternal(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && $user->hasRight('nacalculatie') && app(Modules::class)->isOn('nacalculatie');
     }
 
     /**

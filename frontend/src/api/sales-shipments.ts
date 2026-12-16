@@ -107,13 +107,13 @@ const detailSchema = z.object({
   ...summaryShape,
   customer_mails: z.array(z.object({ moment: z.enum(CUSTOMER_MAIL_MOMENTS), enabled: z.boolean(), sent_at: textOrNull })),
   transport_orders: z.array(transportOrderSchema),
-  internal: z.object({
+  internal: z.optional(z.object({
     freight_cents: z.int(),
     order_freight_cents: z.int(),
     revenue_excl_cents: z.nullable(z.int()),
     after_freight_cents: z.nullable(z.int()),
     after_freight_pct: z.nullable(z.number()),
-  }),
+  })),
 })
 export type SalesShipmentDetail = z.infer<typeof detailSchema>
 

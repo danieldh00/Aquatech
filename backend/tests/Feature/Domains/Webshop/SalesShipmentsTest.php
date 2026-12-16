@@ -170,6 +170,16 @@ final class SalesShipmentsTest extends TestCase
         });
     }
 
+    public function test_internal_block_needs_the_nacalculatie_right(): void
+    {
+        $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order()])->assertCreated());
+        $this->getJson("/api/webshop/sales-shipments/{$shipment}")->assertOk()->assertJsonStructure(['internal' => ['freight_cents']]);
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson("/api/webshop/sales-shipments/{$shipment}")->assertOk()->assertJsonMissingPath('internal');
+        $this->putJson("/api/webshop/sales-shipments/{$shipment}", ['notes' => 'x'])->assertOk()->assertJsonMissingPath('internal');
+    }
+
     public function test_freight_is_linked_to_the_order_internally(): void
     {
         $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order()])->assertCreated());

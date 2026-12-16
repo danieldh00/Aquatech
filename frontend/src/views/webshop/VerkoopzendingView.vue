@@ -454,7 +454,7 @@ onMounted(async () => {
       </UiCard>
 
       <UiCard
-        v-if="shipment"
+        v-if="shipment?.internal"
         title="Intern (nooit zichtbaar voor de klant)"
       >
         <div class="facts">
