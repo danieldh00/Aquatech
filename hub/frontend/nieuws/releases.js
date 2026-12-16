@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.7',
+      date: '2026-12-16',
+      title: 'Verzendgegevens per artikel',
+      items: [
+        { text: 'Op het artikelscherm staat het nieuwe blok Verzendgegevens: per eenheid en per verpakking een vorm (stuk, doos, zak of rol) met maten en gewicht. Een rol meet je met buiten- en binnendiameter en hoogte. Een subartikel zonder eigen gegevens gebruikt die van zijn artikelgroep; een verpakking zonder gegevens krijgt het gewicht berekend uit de basiseenheid.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.6',
+      date: '2026-12-16',
+      title: 'Dubbel migratienummer opgelost',
+      items: [],
+    },
+    {
       version: '1.88.5',
       date: '2026-12-16',
       title: 'Zending en transportopdracht vanuit een verkooporder',
