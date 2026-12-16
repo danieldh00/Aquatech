@@ -47,8 +47,11 @@ const notice = ref('')
 const closed = computed(() => order.value === null || order.value.locked || order.value.status === 'gereed' || order.value.status === 'geannuleerd')
 
 async function load(): Promise<void> {
+  const id = props.id
   try {
-    const [found, list] = await Promise.all([fetchWorkOrder(props.id), fetchPhotos(props.id).catch(() => null)])
+    const [found, list] = await Promise.all([fetchWorkOrder(id), fetchPhotos(id).catch(() => null)])
+    // Another work order was opened meanwhile: this answer is stale.
+    if (id !== props.id) return
     order.value = found
     photos.value = list?.data ?? []
     report.value.notes = found.data.report.notes
@@ -205,14 +208,18 @@ async function close(): Promise<void> {
       await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null })
       signatureSent.value = true
     }
-    order.value = await updateWorkOrder(current.id, {
+    const updated = await updateWorkOrder(current.id, {
       status: 'gereed',
       data: { report: { notes: report.value.notes, completed_on: todayIso(), signed_by: report.value.signedBy.trim() } },
       revision: current.revision,
     })
-    photos.value = (await fetchPhotos(current.id)).data
-    failure.value = ''
-    notice.value = 'Werkbon afgemeld.'
+    // Another work order was opened meanwhile: do not show this answer on its screen.
+    if (current.id === props.id) {
+      order.value = updated
+      photos.value = (await fetchPhotos(current.id)).data
+      failure.value = ''
+      notice.value = 'Werkbon afgemeld.'
+    }
   } catch (error) {
     fail(error, 'Afmelden is niet gelukt.')
   }
@@ -233,6 +240,9 @@ onMounted(() => {
 
 // The router reuses this view when only the id changes: start fresh for the other work order.
 watch(() => props.id, () => {
+  order.value = null
+  notice.value = ''
+  signed.value = false
   signatureSent.value = false
   signature.value?.clear()
   if (allowed.value) void load()
