@@ -103,7 +103,7 @@ final class ArticleDirectory
             $query->whereIn('group_id', $groupIds);
         }
         $rows = [];
-        foreach ($query->orderBy('name')->orderBy('code')->get() as $article) {
+        foreach ($query->orderByRaw('CASE WHEN sub_sort = 0 THEN 1 ELSE 0 END')->orderBy('sub_sort')->orderBy('name')->orderBy('code')->get() as $article) {
             $rows[] = [
                 'id' => $article->id,
                 'code' => $article->code,

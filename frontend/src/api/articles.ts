@@ -81,7 +81,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     margin_pct: z.nullable(z.number()),
   }),
   group: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
-  aliases: z.array(z.object({ alias: z.string(), kind: z.string() })),
+  aliases: z.array(z.object({ alias: z.string(), kind: z.string(), created_at: z.optional(z.nullable(z.string())), by: z.optional(z.nullable(z.string())) })),
   suppliers: z.array(z.object({
     supplier_id: z.guid(),
     supplier_name: z.string(),
@@ -327,7 +327,7 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api)
 }
 
 const articleIdsSchema = z.object({
-  data: z.array(z.object({ id: z.string(), is_group: z.boolean() })),
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: z.nullable(z.number()), is_group: z.boolean() })),
   total: z.int().check(z.nonnegative()),
   max: z.int(),
 })
@@ -377,7 +377,27 @@ export function createSubItem(groupId: string, input: SubItemInput, client: ApiC
   return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
 }
 
+/** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
+export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
+}
+
+/** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */
+export function reorderSubItems(groupId: string, ids: readonly string[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })
+}
+
+/** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */
+export function regroupSubItem(id: string, target: { group_id: string; attribute_name: string; value: string } | null, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: target ?? {}, schema: articleSchema })
+}
+
 /** Replaces the old numbers (search names) of an article. */
+/** Gives an article another code (admin only); the old code stays searchable as old number and open documents follow. */
+export function changeArticleCode(id: string, code: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/change-code`, { method: 'POST', body: { code }, schema: articleSchema })
+}
+
 export function updateAliases(id: string, aliases: string[], client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(id)}/aliases`, { method: 'PUT', body: { aliases }, schema: articleSchema })
 }
@@ -524,16 +544,54 @@ const bulkArticlesResultSchema = z.object({
 })
 export type BulkArticlesResult = z.infer<typeof bulkArticlesResultSchema>
 
-/** What a bulk `set` changes: a field that is absent stays as it is; an empty category clears it. */
+/**
+ * What a bulk `set` changes: a field that is absent stays as it is. `brand_clear` and `promo_clear` remove the brand or
+ * the temporary price change; `promo.percent` is signed (-15 = 15% lower).
+ */
 export interface BulkArticleChanges {
   category_id?: string | null
   unit?: string
   stock_managed?: boolean
+  stock_display?: string
+  stock_display_days?: number
+  supplier_delivers?: boolean
+  brand?: string
+  brand_clear?: boolean
+  promo?: { percent: number; from?: string; until?: string }
+  promo_clear?: boolean
 }
 
 /** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */
 export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
+}
+
+const bulkArticlesPreviewSchema = z.object({
+  action: z.enum(BULK_ARTICLE_ACTIONS),
+  changing: z.int().check(z.nonnegative()),
+  blocked: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), reason: z.string() })),
+  /** The first articles with old and new value per changed field; `changing` counts all of them. */
+  rows: z.array(z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    fields: z.array(z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })),
+  })),
+})
+export type BulkArticlesPreview = z.infer<typeof bulkArticlesPreviewSchema>
+
+/** What the same call would do, without writing anything: the check step of the bulk dialog. */
+export function previewBulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesPreview> {
+  return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, preview: true, ...changes }, schema: bulkArticlesPreviewSchema })
+}
+
+/** Sets one picture on up to 100 articles; an existing picture is replaced. */
+export function bulkSetImage(ids: readonly string[], image: File, thumb: File | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
+  const body = new FormData()
+  for (const id of ids) body.append('ids[]', id)
+  body.append('image', image)
+  if (thumb !== null) body.append('thumb', thumb)
+  return client.request('/api/articles/bulk-image', { method: 'POST', body, schema: z.object({ done: z.int(), unknown: z.int() }) })
 }
 
 const priceOverviewRowSchema = z.object({

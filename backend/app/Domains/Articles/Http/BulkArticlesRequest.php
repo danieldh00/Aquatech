@@ -2,9 +2,11 @@
 
 namespace App\Domains\Articles\Http;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Unit;
+use App\Domains\Webshop\Promo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -36,6 +38,17 @@ final class BulkArticlesRequest extends FormRequest
             'category_id' => ['nullable', 'uuid'],
             'unit' => ['nullable', 'string', 'max:20'],
             'stock_managed' => ['nullable', 'boolean'],
+            'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
+            'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'supplier_delivers' => ['nullable', 'boolean'],
+            'brand' => ['nullable', 'string', 'max:60'],
+            'brand_clear' => ['nullable', 'boolean'],
+            'promo' => ['nullable', 'array:percent,from,until'],
+            'promo.percent' => ['required_with:promo', 'numeric', 'not_in:0', 'min:-99.99', 'max:500'],
+            'promo.from' => ['nullable', 'date_format:Y-m-d'],
+            'promo.until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:promo.from'],
+            'promo_clear' => ['nullable', 'boolean'],
+            'preview' => ['nullable', 'boolean'],
         ];
     }
 
@@ -49,10 +62,13 @@ final class BulkArticlesRequest extends FormRequest
                 if ($validator->errors()->isNotEmpty() || $this->action() !== self::SET) {
                     return;
                 }
-                if ($this->changes() === []) {
+                if ($this->changes() === [] && $this->termsChanges() === []) {
                     $validator->errors()->add('action', ArticleText::get('bulk_nothing_to_set'));
 
                     return;
+                }
+                if ($this->string('stock_display')->toString() === 'nalevering' && ! $this->filled('stock_display_days')) {
+                    $validator->errors()->add('stock_display_days', ArticleText::get('stock_display_days'));
                 }
                 if ($this->filled('unit') && ! Unit::query()->whereRaw('lower(name) = ?', [Str::lower($this->string('unit')->trim()->toString())])->exists()) {
                     $validator->errors()->add('unit', ArticleText::get('unit_unknown'));
@@ -84,8 +100,44 @@ final class BulkArticlesRequest extends FormRequest
         return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
     }
 
+    /** Whether the call only shows what would change (nothing is written). */
+    public function isPreview(): bool
+    {
+        return $this->boolean('preview');
+    }
+
     /**
-     * The columns to set (action `set`). An absent field stays as it is; a category cannot be cleared (checked above).
+     * The webshop terms to set (action `set`): the brand (`brand_clear` removes it) and the temporary price change in basis
+     * points, or `promo` = null to remove it. An absent key stays as it is.
+     *
+     * @return array{brand?: string|null, promo?: array{kind: string, value: int, from: string|null, until: string|null}|null}
+     */
+    public function termsChanges(): array
+    {
+        $terms = [];
+        if ($this->boolean('brand_clear')) {
+            $terms['brand'] = null;
+        } elseif ($this->filled('brand')) {
+            $terms['brand'] = $this->string('brand')->trim()->toString();
+        }
+        if ($this->boolean('promo_clear')) {
+            $terms['promo'] = null;
+        } elseif (is_array($this->input('promo'))) {
+            $from = $this->input('promo.from');
+            $until = $this->input('promo.until');
+            $terms['promo'] = [
+                'kind' => Promo::KIND_PCT,
+                'value' => (int) round($this->float('promo.percent') * 100),
+                'from' => is_string($from) && $from !== '' ? $from : null,
+                'until' => is_string($until) && $until !== '' ? $until : null,
+            ];
+        }
+
+        return $terms;
+    }
+
+    /**
+     * The article columns to set (action `set`). An absent field stays as it is; a category cannot be cleared (checked above).
      *
      * @return array<string, mixed>
      */
@@ -101,6 +153,14 @@ final class BulkArticlesRequest extends FormRequest
         }
         if ($this->has('stock_managed') && $this->input('stock_managed') !== null) {
             $changes['stock_managed'] = $this->boolean('stock_managed');
+        }
+        if ($this->filled('stock_display')) {
+            $display = $this->string('stock_display')->toString();
+            $changes['stock_display'] = $display;
+            $changes['stock_display_days'] = $display === 'nalevering' ? $this->integer('stock_display_days') : null;
+        }
+        if ($this->has('supplier_delivers') && $this->input('supplier_delivers') !== null) {
+            $changes['supplier_delivers'] = $this->boolean('supplier_delivers');
         }
 
         return $changes;
