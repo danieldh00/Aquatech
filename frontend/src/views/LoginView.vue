@@ -48,6 +48,11 @@ async function finish(): Promise<void> {
     window.location.assign(`/app${target}`)
     return
   }
+  // The mobile app lives at /pwa/, outside the SPA (Melding: TAK-0036): also a full page load.
+  if (target === '/pwa' || target.startsWith('/pwa/')) {
+    window.location.assign(target)
+    return
+  }
   await router.replace(target)
 }
 

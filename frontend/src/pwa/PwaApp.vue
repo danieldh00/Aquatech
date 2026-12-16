@@ -1,0 +1,175 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import { refreshSession, session } from '@/session'
+
+import { loginAddress, pwaAccess } from './access'
+import PwaMenu from './PwaMenu.vue'
+
+/*
+ * Shell of the mobile app (Melding: TAK-0036): the navy top bar with the ☰ button, the pc menu as a drawer and the
+ * screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
+ */
+/** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
+const LOGO = '/app/logo-white.png'
+const route = useRoute()
+const ready = ref(false)
+const failed = ref(false)
+const menuOpen = ref(false)
+
+const access = computed(() => pwaAccess(session.user))
+const showApp = computed(() => ready.value && access.value === 'ok')
+
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false
+  },
+)
+
+// The shell stylesheet keys its layout on these classes (as in the app).
+watchEffect(() => {
+  document.body.classList.toggle('has-nav', showApp.value)
+  document.body.classList.toggle('nav-open', showApp.value && menuOpen.value)
+})
+
+/** Escape closes the menu. */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') menuOpen.value = false
+}
+
+/** Loads the session; a missing session or 2FA set-up leaves for the app's own screens. */
+async function load(): Promise<void> {
+  failed.value = false
+  try {
+    await refreshSession()
+  } catch {
+    failed.value = true
+    return
+  }
+  if (access.value === 'login') {
+    window.location.replace(loginAddress(window.location.pathname + window.location.search))
+    return
+  }
+  if (access.value === 'two-factor') {
+    window.location.replace('/app/beveiliging')
+    return
+  }
+  ready.value = true
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  void load()
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+  document.body.classList.remove('has-nav', 'nav-open')
+})
+</script>
+
+<template>
+  <header class="topbar">
+    <button
+      v-if="showApp"
+      class="at-nav-toggle"
+      type="button"
+      title="Menu"
+      aria-label="Menu"
+      aria-controls="app-sidebar"
+      :aria-expanded="menuOpen"
+      @click="menuOpen = !menuOpen"
+    >
+      <svg
+        class="ico"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        data-layout-ignore
+      >
+        <path d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+    </button>
+    <div class="brand">
+      <img
+        class="brand-logo"
+        :src="LOGO"
+        alt="AquaTech Service"
+      >
+    </div>
+    <div class="topbar-right">
+      <span
+        v-if="session.user"
+        class="pwa-user"
+      >{{ session.user.name }}</span>
+    </div>
+  </header>
+  <PwaMenu
+    v-if="showApp"
+    :open="menuOpen"
+    @close="menuOpen = false"
+  />
+  <main class="app-main">
+    <div class="pwa-content">
+      <UiAlert
+        v-if="failed"
+        tone="error"
+      >
+        De app kan de gegevens nu niet laden. Controleer de verbinding.
+        <UiButton
+          class="pwa-retry"
+          @click="load"
+        >
+          Opnieuw proberen
+        </UiButton>
+      </UiAlert>
+      <p
+        v-else-if="!ready"
+        aria-busy="true"
+      >
+        Laden…
+      </p>
+      <UiCard
+        v-else-if="access === 'module-off'"
+        title="Mobiele app staat uit"
+      >
+        <p>De module Mobiele app staat uit in Beheer &gt; Modules.</p>
+        <a href="/app/">Naar AquaTech Hub</a>
+      </UiCard>
+      <UiCard
+        v-else-if="access === 'no-right'"
+        title="Geen toegang tot de mobiele app"
+      >
+        <p>Je rol heeft het recht Mobiele app niet. Vraag de beheerder om het aan te zetten in Beheer &gt; Rollen.</p>
+        <a href="/app/">Naar AquaTech Hub</a>
+      </UiCard>
+      <RouterView v-else />
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.pwa-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+  padding: 16px var(--space-page) 32px;
+}
+
+.pwa-user {
+  overflow: hidden;
+  max-width: 40vw;
+  font-size: 14px;
+  color: var(--color-inverse-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pwa-retry {
+  margin-left: 8px;
+}
+</style>

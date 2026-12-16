@@ -129,6 +129,23 @@ out="$(get /app/beregening/vendor/pdf.min.js -O /dev/null)" || fail "planner ven
 has "$out" 'cache-control: public, max-age=604800' || fail "planner vendor files must be cached a week"
 ok "planner page with its own CSP, redirect without slash, vendor files below it"
 
+# Mobile app (Melding: TAK-0036): own page at /pwa/ with the SPA CSP, its screens, manifest, icons and service worker.
+for path in /pwa/ /pwa/gesprek; do
+  out="$(get "$path")" || fail "$path"
+  has "$out" 'rel="manifest"' || fail "$path does not give the mobile app page: $out"
+  has "$out" "$CSP" || fail "$path: CSP missing"
+  has "$out" 'cache-control: no-cache' || fail "$path: mobile app page must be no-cache"
+done
+out="$(get /pwa -O /dev/null)" || true
+has "$out" 'location: /pwa/' || fail "/pwa must redirect to /pwa/"
+out="$(get /pwa/manifest.webmanifest -O /dev/null)" || fail "/pwa/manifest.webmanifest"
+has "$out" 'content-type: application/manifest+json' || fail "manifest has the wrong content type"
+out="$(get /pwa/sw.js -O /dev/null)" || fail "/pwa/sw.js"
+has "$out" 'content-type: application/javascript' || fail "service worker has the wrong content type"
+out="$(get /pwa/icon-192.png -O /dev/null)" || fail "/pwa/icon-192.png"
+has "$out" 'content-type: image/png' || fail "icon is not a png"
+ok "mobile app page, manifest, service worker and icons"
+
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
 for path in / /app/beheer/ /app/beheer/beheer.js /app/hoofdbeheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
