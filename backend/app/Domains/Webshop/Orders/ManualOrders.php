@@ -251,7 +251,7 @@ final class ManualOrders
      *
      * @return array{unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int}
      */
-    private static function amounts(int $unitExcl, int $qty, int $rate, bool $business): array
+    public static function amounts(int $unitExcl, int $qty, int $rate, bool $business): array
     {
         $unitIncl = Money::incl($unitExcl, $rate);
         $lineExcl = $unitExcl * $qty;
@@ -266,10 +266,10 @@ final class ManualOrders
     /**
      * Totals per VAT rate, then the shipping on top (VAT 21%, none when the VAT is shifted).
      *
-     * @param  list<EntryLine>  $lines
+     * @param  list<array{vat_rate: int, line_excl_cents: int, line_incl_cents: int}>  $lines
      * @return EntryTotals
      */
-    private static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted): array
+    public static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted): array
     {
         $sums = [];
         foreach ($lines as $line) {

@@ -35,6 +35,7 @@ import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 
+import OrderEditBlock from './OrderEditBlock.vue'
 import OrderShipLines from './OrderShipLines.vue'
 import './web-orders.css'
 
@@ -533,6 +534,12 @@ async function confirmRefund(): Promise<void> {
         Opmerking van de klant: {{ order.note }}
       </p>
     </UiCard>
+
+    <OrderEditBlock
+      v-if="detail && order"
+      :detail="detail"
+      @changed="load(order.id)"
+    />
 
     <SupplierOrdersBlock
       v-if="order && can('voorraad')"
