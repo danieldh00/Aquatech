@@ -91,7 +91,7 @@ final class ShopShippingSettingsTest extends TestCase
         $order = fn (string $method): array => [
             'customer_id' => $this->customer('zakelijk')->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+            'form_ms' => 5000, 'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
         ];
         $headers = $this->shopHeaders();
 

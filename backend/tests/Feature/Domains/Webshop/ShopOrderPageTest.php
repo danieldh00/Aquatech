@@ -58,7 +58,7 @@ final class ShopOrderPageTest extends TestCase
             'name' => 'Jan Tuin',
             'email' => $email,
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'online',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
@@ -105,7 +105,7 @@ final class ShopOrderPageTest extends TestCase
         $order = $this->postJson('/api/shop/orders', [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
         ], $this->headers)->assertCreated()->json('order.id');
         $this->assertIsString($order);
         WebOrder::query()->whereKey($order)->update(['paid_at' => now()]);
@@ -173,7 +173,7 @@ final class ShopOrderPageTest extends TestCase
 
         // The same limit as registering: five per visitor per hour.
         for ($i = 0; $i < 4; $i++) {
-            $this->postJson('/api/shop/account/register', ['name' => 'X', 'email' => 'x'.$i.'@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], $this->headers + ['X-Shop-Visitor' => 'bezoeker-1'])->assertCreated();
+            $this->postJson('/api/shop/account/register', ['form_ms' => 5000, 'name' => 'X', 'email' => 'x'.$i.'@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], $this->headers + ['X-Shop-Visitor' => 'bezoeker-1'])->assertCreated();
         }
         [$second, $secondToken] = $this->guestOrder(email: 'piet@example.nl');
         $this->postJson('/api/shop/orders/'.$second.'/account', $body, $this->headers + ['X-Guest-Token' => $secondToken, 'X-Shop-Visitor' => 'bezoeker-1'])->assertTooManyRequests();
