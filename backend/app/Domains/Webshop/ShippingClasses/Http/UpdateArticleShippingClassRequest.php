@@ -45,7 +45,12 @@ final class UpdateArticleShippingClassRequest extends FormRequest
                 if (! app(ShippingClasses::class)->known($classIds)) {
                     $validator->errors()->add('shipping_class_id', 'Deze verzendklasse bestaat niet (meer). Vernieuw de pagina.');
                 }
-                $codes = DB::table('article_packagings')->where('tenant_id', $this->article()->tenant_id)->where('article_id', $this->article()->id)->pluck('code')->filter(is_string(...))->values()->all();
+                $codes = [];
+                foreach (DB::table('article_packagings')->where('tenant_id', $this->article()->tenant_id)->where('article_id', $this->article()->id)->pluck('code')->all() as $code) {
+                    if (is_string($code)) {
+                        $codes[] = $code;
+                    }
+                }
                 if (array_diff(array_keys($this->packagingClasses()), $codes) !== []) {
                     $validator->errors()->add('packagings', 'Een verpakking bestaat niet (meer) bij dit artikel. Vernieuw de pagina.');
                 }
