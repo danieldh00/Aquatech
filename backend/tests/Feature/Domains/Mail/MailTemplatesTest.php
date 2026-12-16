@@ -103,7 +103,9 @@ final class MailTemplatesTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $answer = $this->postJson('/api/admin/mail-templates/shipment_klaar_ophalen/preview', ['subject' => 'x', 'body' => "{bestelling}\n\n{backorder}"])->assertOk();
-        $page = (string) $this->getJson((string) $answer->json('url'))->assertOk()->getContent();
+        $url = $answer->json('url');
+        $this->assertIsString($url);
+        $page = (string) $this->getJson($url)->assertOk()->getContent();
         $this->assertStringContainsString('2 × Sproeikop (SPR.1): € 24,00', $page);
         $this->assertStringContainsString('backorder', $page);
     }
@@ -111,9 +113,15 @@ final class MailTemplatesTest extends TestCase
     public function test_every_field_has_a_dutch_explanation_in_the_list(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        foreach ((array) $this->getJson('/api/admin/mail-templates')->assertOk()->json('data') as $template) {
-            foreach ($template['fields'] as $field) {
-                $this->assertGreaterThan(20, strlen($field['explanation']), $template['key'].' {'.$field['name'].'}');
+        $list = $this->getJson('/api/admin/mail-templates')->assertOk();
+        $count = count(MailTemplateCatalog::all());
+        foreach (range(0, $count - 1) as $index) {
+            $fields = $list->json("data.{$index}.fields");
+            $this->assertIsArray($fields);
+            foreach (array_keys($fields) as $position) {
+                $explanation = $list->json("data.{$index}.fields.{$position}.explanation");
+                $this->assertIsString($explanation);
+                $this->assertGreaterThan(20, strlen($explanation), "template {$index} field {$position}");
             }
         }
     }
