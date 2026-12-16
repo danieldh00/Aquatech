@@ -99,7 +99,7 @@ final class OrderpickTest extends TestCase
         $this->packaging($anchors, 'DOOS', 5, ['location' => '20C-1']);
         StockLevel::query()->where('article_id', $anchors->id)->update(['location' => '40C-3']);
         StockLevel::query()->where('article_id', $couplings->id)->update(['location' => '40C-10']);
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         // Route: 40C-10 before 40C-2 on purpose, 20C-1 last; 40C-3 is not in the route.
         foreach (['40C-10', '20C-1'] as $code) {
             $this->postJson('/api/stock/locations', ['code' => $code])->assertCreated();

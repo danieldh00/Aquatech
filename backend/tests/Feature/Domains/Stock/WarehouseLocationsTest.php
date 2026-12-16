@@ -30,7 +30,7 @@ final class WarehouseLocationsTest extends TestCase
 
     public function test_codes_are_added_in_order_checked_and_reordered(): void
     {
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/stock/locations', ['code' => '40C-1'])->assertCreated();
         $this->postJson('/api/stock/locations', ['code' => '40c-1'])->assertUnprocessable()->assertJsonValidationErrors('code');
         $this->postJson('/api/stock/locations', ['code' => ' '])->assertUnprocessable()->assertJsonValidationErrors('code');
@@ -42,7 +42,7 @@ final class WarehouseLocationsTest extends TestCase
 
     public function test_renaming_moves_articles_and_packagings_and_deleting_is_refused_while_in_use(): void
     {
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('GRA-1');
         StockLevel::query()->create(['article_id' => $article->id, 'on_hand' => '0', 'min_qty' => '0', 'location' => '40C-3']);
         $this->packaging($article, 'DOOS', 5, ['location' => '40C-3']);
@@ -63,7 +63,7 @@ final class WarehouseLocationsTest extends TestCase
 
     public function test_a_packaging_location_is_saved_with_the_packagings(): void
     {
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('GRA-1');
 
         $this->putJson("/api/articles/{$article->id}/packagings", ['packagings' => [
@@ -73,7 +73,7 @@ final class WarehouseLocationsTest extends TestCase
 
     public function test_a_location_of_another_organisation_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->postJson('/api/stock/locations', ['code' => '40C-1'])->assertCreated()->json('data.0.id');
         $this->assertIsString($id);
         DB::table('stock_locations')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);

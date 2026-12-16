@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
@@ -182,7 +183,7 @@ final class GoLabelTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
 
         $this->getJson('/api/orderpick/orders/'.$id.'/go')->assertNotFound();
-        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => []])->assertStatus(404);
+        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => [['line_id' => (string) Str::uuid(), 'qty' => 1]]])->assertStatus(404);
         $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()])->assertNotFound();
         $this->getJson('/api/orderpick/orders/'.$id.'/go/label')->assertNotFound();
     }
