@@ -13,6 +13,31 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.84.4',
+      date: '2026-12-16',
+      title: 'Artikelscherm en Visma-instellingen geven geen serverfout meer',
+      items: [
+        { text: 'Het artikelscherm toont bij elke reservering het artikel en de laatste wijziging.', for: ['voorraad'] },
+        { text: 'Visma-instellingen opslaan zonder gekoppelde omzetgroepen geeft geen foutmelding meer.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.84.3',
+      date: '2026-12-16',
+      title: 'Werkorder toont materiaalregels zonder voorraadartikel',
+      items: [
+        { text: 'Het blok Voorraad op een werkorder toont onder "Niet op voorraad" de materiaalregels zonder voorraadartikel, en onder "Maat kiezen" de regels met een artikelgroep. Voor deze regels wordt niets gereserveerd.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.84.2',
+      date: '2026-12-16',
+      title: 'Picken starten, annuleren en afronden op een bestelling',
+      items: [
+        { text: 'Op een bestelling in Picken staat nu "Picken starten". De bestelling krijgt dan de status In picking en kan niet meer door de klant of door medewerkers worden gewijzigd (alleen een artikel toevoegen blijft mogelijk via een bijfactuur). Met "Picken annuleren" is de bestelling weer open, met "Picken afronden" is hij Gepickt. Een vooruitbetaalde bestelling met een openstaande bijfactuur kun je niet starten.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.84.1',
       date: '2026-12-16',
       title: 'Excel-exports weer met de oude kolommen en bladen',

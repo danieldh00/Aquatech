@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.84.4
+
+`ShowStockArticleController` selecteert `article_id` en `updated_at` van reserveringen; `UpdateVismaSettingsController` leest `articles` via `$request->array()` (Melding: TAK-0109).
+
+## 1.84.3
+
+`GET /api/workorders/{id}/stock` geeft ook `not_in_stock` en `choose_sub_item` (`WorkOrderStock::unreserved`); blok Voorraad in `WerkorderView.vue` (Melding: TAK-0105).
+
+## 1.84.2
+
+Orderpick status (Melding: TAK-0042, deel 1): migration 0617 `web_orders.picking_started_at|picking_started_by|picked_at`; `POST /api/orderpick/orders/{order}/picking/{start|cancel|finish}` (recht `orderpick`), `OrderSource::setPicking|hasOpenSupplement`, lock in `OrderEditor` and shop order response; component `OrderpickPickingBar`.
+
 ## 1.84.1
 
 Kolommen en bladen van `ExportProposalController`, `ExportOrdersController` (inkoop en webshop) en `ExportCustomersController`, header-test per export (Melding: TAK-0112, deel 2). Nog open: Klantdossiers/Locaties (Klantaccount, Laatste activiteit, tweede blad) en Bestaande omzetten.
