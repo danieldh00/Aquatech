@@ -37,11 +37,18 @@ final class ArticleExport
         $groups = Article::query()->where('is_group', true)->pluck('code', 'id')->all();
 
         $header = [...array_map(static fn (TransferField $field): string => $field->label, ArticleImport::fields()), ...ArticleImport::INFO_HEADINGS];
+        // A group has no value for these columns and the import refuses a filled one, so a group row leaves them empty (TAK-0131).
+        $groupBlank = [];
+        foreach (ArticleImport::fields() as $index => $field) {
+            if (in_array($field->key, ArticleImport::NOT_FOR_GROUP, true)) {
+                $groupBlank[] = $index;
+            }
+        }
         /** @var list<list<bool|float|int|string|null>> $rows */
         $rows = [];
         foreach (Article::query()->select(self::SELECT)->orderBy('code')->lazyById(500) as $article) {
             $supplier = $suppliers[$article->id] ?? ['name' => '', 'sku' => ''];
-            $rows[] = [
+            $row = [
                 $article->code, $article->name, $article->unit, $article->ean ?? '', $paths[$article->category_id ?? ''] ?? '',
                 $article->vat_rate, $article->revenue_group, self::euros($article->cost_price_cents), self::euros($article->transport_cost_cents),
                 self::euros($article->sale_price_cents),
@@ -52,6 +59,12 @@ final class ArticleExport
                 $article->is_group ? $article->code : ($groups[$article->group_id ?? ''] ?? ''),
                 $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd',
             ];
+            if ($article->is_group) {
+                foreach ($groupBlank as $index) {
+                    $row[$index] = '';
+                }
+            }
+            $rows[] = $row;
         }
 
         /** @var list<array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}> $sheets */
