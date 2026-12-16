@@ -200,6 +200,25 @@ describe('Offertes', () => {
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
   })
 
+  it('does not save the quote it leaves while a discount text is unreadable', async () => {
+    vi.useFakeTimers()
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      [`GET /api/quotes/${other}`]: [200, { ...full, id: other, number: 'O2026-0002', title: 'Andere' }],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const instance = await router(`/offertes/${ID}`)
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await wrapper.get('input[placeholder="10% of 2,50"]').setValue('abc')
+    await instance.push(`/offertes/${other}`)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
+  })
+
   it('chooses the kind of a line like the old app: fixed, option or option ticked', async () => {
     stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
