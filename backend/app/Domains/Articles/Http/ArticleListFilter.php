@@ -11,7 +11,7 @@ use App\Domains\Webshop\ShopArticleTerms;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * The filters of the article list (search, category, supplier, kind, stock, status), shared by the list itself and by
+ * The filters of the article list (search, category, supplier, kind, stock, supplier delivers, status), shared by the list itself and by
  * "select everything within the filter" for bulk actions (TAK-0092), so both always see the same articles.
  */
 final class ArticleListFilter
@@ -31,7 +31,7 @@ final class ArticleListFilter
             $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
             $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
                 ->orWhere('ean', $search)->orWhereIn('id', $aliases));
-        } else {
+        } elseif ($request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
             $query->whereNull('group_id');
         }
         if ($request->category() !== '') {
@@ -59,6 +59,13 @@ final class ArticleListFilter
             $ids = $request->stock() === ListArticlesRequest::WITH_STOCK ? $stock->withStock() : $stock->belowMinimum();
             $query->where(fn (Builder $withStock) => $withStock->whereIn('id', $ids)
                 ->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->whereIn('id', $ids)));
+        }
+        if ($request->supplierDelivers() === ListArticlesRequest::DELIVERS_ON) {
+            // Only plain articles and sub-articles carry the option (an article group never does), so the matching
+            // sub-articles are listed themselves: that lets "select everything within the filter" switch them off (TAK-0145).
+            $query->where('supplier_delivers', true);
+        } elseif ($request->supplierDelivers() === ListArticlesRequest::DELIVERS_OFF) {
+            $query->where('supplier_delivers', false);
         }
         if ($request->status() === ListArticlesRequest::ARCHIVED) {
             $query->whereNotNull('archived_at');

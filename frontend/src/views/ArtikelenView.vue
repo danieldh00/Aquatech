@@ -82,8 +82,15 @@ const low = ref(false)
 const inStock = ref(false)
 const withoutCategory = ref(false)
 const concept = ref(false)
+/** "Laten leveren": '' = all, 'aan' or 'uit' (TAK-0145). */
+const supplierDelivers = ref('')
+const deliversOptions = [
+  { value: '', label: 'Laten leveren: alle' },
+  { value: 'aan', label: 'Laten leveren: aan' },
+  { value: 'uit', label: 'Laten leveren: uit' },
+]
 /** How many of the checkbox filters in the Filters menu are on. */
-const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length)
+const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
 const page = ref(1)
 const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
@@ -160,7 +167,7 @@ function toggleAll(on: boolean): void {
 
 /** The filters of the list as a query, without the page. */
 function currentQuery(): ArticleQuery {
-  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value }
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value }
 }
 
 /** Selects every article within the current filter, not only this page (the server caps it at 500). */
@@ -209,7 +216,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -236,7 +243,7 @@ watch(search, () => {
   }, SEARCH_DELAY_MS)
 })
 // A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept], () => {
+watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept, supplierDelivers], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -340,6 +347,13 @@ onBeforeUnmount(() => {
           v-model="archived"
           type="checkbox"
         > Ook gearchiveerd</label>
+        <UiSelect
+          id="a-supplier-delivers"
+          v-model="supplierDelivers"
+          aria-label="Laten leveren door leverancier"
+          title="Laten leveren door leverancier"
+          :options="deliversOptions"
+        />
       </UiFilterMenu>
       <span class="spacer" />
       <RouterLink

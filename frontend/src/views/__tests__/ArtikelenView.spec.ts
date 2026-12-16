@@ -227,6 +227,13 @@ describe('ArtikelenView', () => {
     expect(calls).toContain('GET /api/articles?concept=1&page=1&per_page=25')
   })
 
+  it('filters on "Laten leveren door leverancier" (TAK-0145)', async () => {
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles?supplier_delivers=aan&page=1&per_page=25': [200, page([summary()])] })
+    await wrapper.find('#a-supplier-delivers').setValue('aan')
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles?supplier_delivers=aan&page=1&per_page=25')
+  })
+
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=25': [200, page([summary({ archived: true })])] })
     await wrapper.findAll('.art-filters label.chk input')[4]?.setValue(true)
