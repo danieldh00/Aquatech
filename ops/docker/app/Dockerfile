@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=mirror.gcr.io/docker/dockerfile:1
 # Laravel API image: PHP-FPM for `app`, and the same image runs `queue`, `scheduler` and `migrate`.
 # Build from the repo root: docker build -f ops/docker/app/Dockerfile .
 # Base images pinned by digest (refresh via Renovate or by hand in a PR).

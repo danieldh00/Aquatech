@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=mirror.gcr.io/docker/dockerfile:1
 # Web image: nginx serves the built Vue SPA, forwards /api, /sanctum/csrf-cookie and /up to PHP-FPM (`app`)
 # and everything that has not been converted yet to the old app (strangler bridge, see nginx.conf).
 # Build from the repo root: docker build -f ops/docker/web/Dockerfile .

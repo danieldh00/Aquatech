@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  TRIVY_IMAGE: aquasec/trivy:0.57.1
+  TRIVY_IMAGE: mirror.gcr.io/aquasec/trivy:0.57.1
 
 jobs:
   # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
