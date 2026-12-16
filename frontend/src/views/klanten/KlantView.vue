@@ -33,13 +33,14 @@ import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 import { can } from '@/session'
 
+import CustomerDocumentsCard from './CustomerDocumentsCard.vue'
 import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
 
 /**
  * The customer card (ADR 0022): the data of one customer, the VIES check of the VAT number, the sign-in and the
- * archive. Quotes, work orders and invoices of the customer join when those domains move to the new stack.
+ * archive, plus the quotes, work orders and invoices of the customer (each only with its right).
  */
 
 const route = useRoute()
@@ -487,6 +488,12 @@ async function erase(): Promise<void> {
           </RouterLink>
         </p>
       </UiCard>
+
+      <CustomerDocumentsCard
+        :quotes="card.quotes"
+        :work-orders="card.work_orders"
+        :invoices="card.invoices"
+      />
 
       <UiCard title="Archief">
         <p class="hint">
