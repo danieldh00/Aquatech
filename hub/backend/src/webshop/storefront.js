@@ -1112,6 +1112,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           }, '../../../');
         } catch (error) { next(error); }
       });
+      router.get('/account/offertes/:id/offerte.pdf', async (req, res, next) => {
+        try {
+          await quotesRoot(req, res, async () => {
+            const file = await shopQuotes.pdf(req, req.params.id);
+            if (file.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!file.body) return res.redirect(303, '../?melding=fout');
+            res.setHeader('Content-Disposition', `attachment; filename="${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.type('application/pdf').send(file.body);
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
       router.post('/account/offertes/:id/akkoord', listForm, async (req, res, next) => {
         try {
           if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');

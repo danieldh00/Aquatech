@@ -92,6 +92,7 @@ function shopQuotePage(quote, groups = [], notice = '') {
   const body = `<section class="account-card"><h1>Offerte ${escapeHtml(String(quote.number))}</h1>${noticeHtml(notice)}
 <p><strong>Status:</strong> ${escapeHtml(status)}${quote.valid_until ? ` · geldig t/m ${escapeHtml(dateOf(quote.valid_until))}` : ''}${quote.reference ? ` · referentie ${escapeHtml(quote.reference)}` : ''}</p>
 ${quote.title ? `<p>${escapeHtml(quote.title)}</p>` : ''}${delivery}
+<p><a class="button secondary" href="offerte.pdf">Download als PDF</a></p>
 <div class="tablewrap"><table><thead><tr><th>Artikel</th><th class="num">Aantal</th><th class="num">Prijs excl. btw</th><th class="num">Totaal excl. btw</th></tr></thead>
 <tbody>${rows}</tbody><tfoot><tr><th colspan="3">Totaal excl. btw</th><td class="num">${escapeHtml(formatPrice((quote.excl_cents || 0) / 100))}</td></tr>
 <tr><th colspan="3">Btw</th><td class="num">${escapeHtml(formatPrice((quote.vat_cents || 0) / 100))}</td></tr>

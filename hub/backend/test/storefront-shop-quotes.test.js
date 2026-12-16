@@ -53,3 +53,19 @@ test('de pagina\'s escapen teksten, tonen de status en het akkoordformulier alle
   const done = shopQuotePage({ ...quote, can_respond: false, shop_status: 'geaccepteerd' }, []);
   assert.ok(done.includes('Geaccepteerd') && !done.includes('action="akkoord/"'));
 });
+
+test('pdf: levert alleen een echte PDF uit de API en vertaalt de foutcodes', async () => {
+  const pdf = Buffer.from('%PDF-1.4 test').toString('base64');
+  const ok = createProjectLists({ api: { request: async () => ({ status: 200, data: { file_name: 'offerte-OF1.pdf', pdf_base64: pdf } }) } }).quotes;
+  const file = await ok.pdf({ shopSession: 's1' }, QUOTE);
+  assert.strictEqual(file.name, 'offerte-OF1.pdf');
+  assert.strictEqual(file.body.toString(), '%PDF-1.4 test');
+  assert.deepStrictEqual(await ok.pdf({ shopSession: 's1' }, '../x'), { error: 'not_found' });
+  const fake = createProjectLists({ api: { request: async () => ({ status: 200, data: { pdf_base64: Buffer.from('<html>').toString('base64') } }) } }).quotes;
+  assert.deepStrictEqual(await fake.pdf({ shopSession: 's1' }, QUOTE), { error: 'failed' });
+  for (const [status, error] of [[404, 'not_found'], [403, 'business_only'], [500, 'failed']]) {
+    const failing = createProjectLists({ api: { request: async () => ({ status, data: {} }) } }).quotes;
+    assert.deepStrictEqual(await failing.pdf({ shopSession: 's1' }, QUOTE), { error });
+  }
+  assert.ok(shopQuotePage({ number: 'OF1', shop_status: 'ontvangen', lines: [] }, []).includes('href="offerte.pdf"'));
+});

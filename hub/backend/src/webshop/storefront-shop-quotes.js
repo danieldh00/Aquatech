@@ -12,7 +12,7 @@ const QUOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 /**
  * Maakt de koppeling met de offerte-API van Mijn account.
  * @param {{ api: { request: Function } }} options De webshop-API-client.
- * @returns {{ overview: Function, show: Function, accept: Function }} Functies om offertes te lezen en te accepteren.
+ * @returns {{ overview: Function, show: Function, pdf: Function, accept: Function }} Functies om offertes te lezen en te accepteren.
  */
 function createShopQuotes({ api }) {
   /**
@@ -49,6 +49,22 @@ function createShopQuotes({ api }) {
       if (!QUOTE_ID.test(String(id))) return { error: 'not_found' };
       const { status, data } = await call(req, 'GET', `shop/account/quotes/${id}`);
       if (status === 200 && data && data.quote) return { quote: data.quote };
+      return { error: status === 404 ? 'not_found' : status === 403 ? 'business_only' : 'failed' };
+    },
+    /**
+     * Haalt de offerte als PDF op (de API geeft het bestand als base64 in JSON).
+     * @param {object} req Het verzoek met de shopsessie.
+     * @param {string} id Id van de offerte.
+     * @returns {Promise<{ name?: string, body?: Buffer, error?: string }>} Bestandsnaam en inhoud, of een foutcode (`not_found`, `business_only`, `failed`).
+     */
+    async pdf(req, id) {
+      if (!QUOTE_ID.test(String(id))) return { error: 'not_found' };
+      const { status, data } = await call(req, 'GET', `shop/account/quotes/${id}/pdf`);
+      if (status === 200 && data && typeof data.pdf_base64 === 'string') {
+        const body = Buffer.from(data.pdf_base64, 'base64');
+        // Alleen echte PDF's gaan naar de bezoeker.
+        if (body.subarray(0, 5).toString('latin1') === '%PDF-') return { name: String(data.file_name || 'offerte.pdf'), body };
+      }
       return { error: status === 404 ? 'not_found' : status === 403 ? 'business_only' : 'failed' };
     },
     /**
