@@ -27,7 +27,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $delivery_times
  * @property string $notes
  * @property list<array<string, mixed>> $units
-<<<<<<< HEAD
  * @property string $carrier_reference
  * @property string $carrier_service
  * @property CarbonImmutable|null $carrier_pickup_on
@@ -39,8 +38,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $carrier_status_at
  * @property CarbonImmutable|null $carrier_checked_at
  * @property string|null $carrier_label
-=======
->>>>>>> origin/master
  * @property CarbonImmutable|null $mail_sent_at
  * @property string $mail_sent_to
  * @property string|null $mail_sent_by
@@ -87,11 +84,7 @@ final class TransportOrder extends Model
      */
     protected function casts(): array
     {
-<<<<<<< HEAD
         return ['amount_cents' => 'integer', 'invoiced_cents' => 'integer', 'mail_sent_at' => 'immutable_datetime', 'units' => 'array', 'carrier_pickup_on' => 'immutable_date', 'carrier_registered_at' => 'immutable_datetime', 'carrier_status_at' => 'immutable_datetime', 'carrier_checked_at' => 'immutable_datetime'];
-=======
-        return ['amount_cents' => 'integer', 'invoiced_cents' => 'integer', 'mail_sent_at' => 'immutable_datetime', 'units' => 'array'];
->>>>>>> origin/master
     }
 
     /** A price request that was not answered with a chosen carrier does not count as a cost; an answered one counts as expected freight. */
