@@ -33,6 +33,8 @@ use App\Domains\Purchasing\Http\RecognizeConversationController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\SendOrderController;
+use App\Domains\Purchasing\Http\ShowArticleIncomingController;
+use App\Domains\Purchasing\Http\ShowAttentionController;
 use App\Domains\Purchasing\Http\ShowOrderController;
 use App\Domains\Purchasing\Http\ShowOrderDocumentController;
 use App\Domains\Purchasing\Http\ShowOrderMailController;
@@ -83,6 +85,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     // Photos of the order (packing slip, CMR, damage): seen in the logbook, added from the mobile app.
     Route::get('/orders/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('purchasing.orders.photos.index');
     Route::get('/orders/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('purchasing.orders.photos.show');
+    // Start screen of the mobile app: Aandacht nodig and Recent vastgelegd; the article screen: what is on the way.
+    Route::get('/attention', ShowAttentionController::class)->middleware('right:pwa.inkoop')->name('purchasing.attention');
+    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:pwa.artikel')->name('purchasing.articles.incoming');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).

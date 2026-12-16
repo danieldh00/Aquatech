@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -8,11 +8,13 @@ import UiCard from '@/components/ui/UiCard.vue'
 import { refreshSession, session } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
+import PwaInstallTip from './PwaInstallTip.vue'
 import PwaMenu from './PwaMenu.vue'
+import PwaUpdateBanner from './PwaUpdateBanner.vue'
 
 /*
- * Shell of the mobile app (Melding: TAK-0036): the navy top bar with the ☰ button, the pc menu as a drawer and the
- * screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
+ * Shell of the mobile app (Melding: TAK-0036): the navy top bar with the ☰ button and the logo (tap = start screen),
+ * the menu of the app's own screens as a drawer and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
  */
 /** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
 const LOGO = '/app/logo-white.png'
@@ -93,13 +95,17 @@ onBeforeUnmount(() => {
         <path d="M4 6h16M4 12h16M4 18h16" />
       </svg>
     </button>
-    <div class="brand">
+    <RouterLink
+      class="brand"
+      to="/"
+      title="Start"
+    >
       <img
         class="brand-logo"
         :src="LOGO"
         alt="AquaTech Service"
       >
-    </div>
+    </RouterLink>
     <div class="topbar-right">
       <span
         v-if="session.user"
@@ -146,7 +152,11 @@ onBeforeUnmount(() => {
         <p>Je rol heeft het recht Mobiele app niet. Vraag de beheerder om het aan te zetten in Beheer &gt; Rollen.</p>
         <a href="/app/">Naar AquaTech Hub</a>
       </UiCard>
-      <RouterView v-else />
+      <template v-else>
+        <PwaUpdateBanner />
+        <PwaInstallTip />
+        <RouterView />
+      </template>
     </div>
   </main>
 </template>
@@ -159,6 +169,19 @@ onBeforeUnmount(() => {
 html:has(body.pwa),
 body.pwa {
   overscroll-behavior-y: none;
+  overflow-x: clip;
+}
+
+/* Feels like an app, not a web page: no grey flash on a tap, and the bar and menu are not selectable text. */
+body.pwa {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.pwa .topbar,
+body.pwa #app-sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @media (max-width: 899px) {
@@ -189,6 +212,23 @@ body.pwa {
 .pwa-content :deep(.ui-input),
 .pwa-content :deep(.ui-select) {
   min-height: 44px;
+}
+
+/*
+ * iOS Safari gives date and time fields a native width wider than the screen, so the whole page scrolled sideways.
+ * Without the native look the field follows its width like any other field; the value stays left-aligned.
+ */
+.pwa-content :deep(input[type="date"]),
+.pwa-content :deep(input[type="datetime-local"]),
+.pwa-content :deep(input[type="time"]) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  appearance: none;
+}
+
+.pwa-content :deep(input::-webkit-date-and-time-value) {
+  text-align: left;
 }
 
 .pwa-user {

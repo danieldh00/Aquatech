@@ -133,6 +133,8 @@ ok "planner page with its own CSP, redirect without slash, vendor files below it
 for path in /pwa/ /pwa/gesprek; do
   out="$(get "$path")" || fail "$path"
   has "$out" 'rel="manifest"' || fail "$path does not give the mobile app page: $out"
+  has "$out" 'href="/pwa/manifest.webmanifest"' || fail "$path: manifest must be linked at /pwa/, not below /app/"
+  has "$out" 'href="/pwa/icon-192.png"' || fail "$path: home screen icon must be linked at /pwa/"
   has "$out" "$CSP" || fail "$path: CSP missing"
   has "$out" 'cache-control: no-cache' || fail "$path: mobile app page must be no-cache"
 done

@@ -55,24 +55,43 @@ describe('PwaApp', () => {
     })
   })
 
-  it('shows the pc menu, the shortcuts and the search hits as links into the app', async () => {
+  it('shows only the screens of the app: menu, shortcuts and search hits the app can open', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const article = '0193b3a0-0000-7000-8000-000000000001'
     const wrapper = await mountApp({
-      'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa', 'voorraad', 'pwa.inkoop'], modules: {} }],
-      'GET /api/search?q=dru': [200, { groups: [{ key: 'artikelen', title: 'Artikelen', items: [{ id: 'a1', title: 'Druppelslang', subtitle: '073018', href: '/artikelen/artikel/a1' }] }] }],
+      'GET /api/me': [200, { ...owner, rights: ['pwa', 'voorraad', 'pwa.inkoop', 'pwa.artikel', 'orderpick'], modules: {} }],
+      'GET /api/purchasing/attention': [200, { attention: [], recent: [] }],
+      'GET /api/search?q=dru': [200, { groups: [
+        { key: 'artikelen', title: 'Artikelen', items: [{ id: article, title: 'Druppelslang', subtitle: '073018', href: `/artikelen/artikel/${article}` }] },
+        { key: 'klanten', title: 'Klanten', items: [{ id: 'k1', title: 'Jansen', subtitle: '', href: '/klanten/k1' }] },
+      ] }],
     })
     await vi.waitFor(() => {
       expect(wrapper.find('#app-sidebar').exists()).toBe(true)
     })
     const menu = wrapper.get('#app-sidebar')
-    expect(menu.findAll('a.at-nav-item').every((link) => (link.attributes('href') ?? '').startsWith('/'))).toBe(true)
-    expect(menu.text()).toContain('Inkooporders')
-    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Inkooporders', 'Bestellingen', 'Artikelen'])
+    expect(menu.findAll('a.at-nav-item').map((link) => link.text())).toEqual(['Start', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Tellen'])
+    expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
+    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Inkooporders', 'Picken', 'Tellen'])
+    expect(wrapper.get('a.brand').attributes('href')).toBe('/')
 
     await wrapper.get('.pwa-search-input').setValue('dru')
     vi.advanceTimersByTime(300)
     await flushPromises()
-    expect(wrapper.get('.pwa-result').attributes('href')).toBe('/app/artikelen/artikel/a1')
+    expect(wrapper.findAll('.pwa-result').map((hit) => hit.attributes('href'))).toEqual([`/artikelen/${article}`])
+    expect(wrapper.text()).not.toContain('Jansen')
+  })
+
+  it('explains once how to put the app on the home screen', async () => {
+    window.localStorage.removeItem('aquatech_pwa_install_tip_seen')
+    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: ['pwa'], modules: {} }] })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Zet de app op je beginscherm')
+    })
+    const done = wrapper.findAll('button').find((button) => button.text() === 'Begrepen')
+    await done?.trigger('click')
+    expect(wrapper.text()).not.toContain('Zet de app op je beginscherm')
+    expect(window.localStorage.getItem('aquatech_pwa_install_tip_seen')).not.toBeNull()
   })
 
   it('opens and closes the menu with the ☰ button', async () => {

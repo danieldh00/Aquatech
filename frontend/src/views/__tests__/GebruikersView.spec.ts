@@ -125,6 +125,17 @@ describe('GebruikersView', () => {
     expect(wrapper.text()).toContain('De mail om een wachtwoord in te stellen is verstuurd.')
   })
 
+  it('mails the invitation for the mobile app', async () => {
+    const { wrapper, calls } = await mountWith({
+      [`POST /api/team/users/${userActive.id}/app-invite`]: [200, { message: 'De uitnodiging voor de mobiele app is verstuurd.' }],
+    })
+    await wrapper.get(`button[aria-label="${userActive.name} bewerken"]`).trigger('click')
+    await button(wrapper, 'Uitnodiging mobiele app').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/team/users/${userActive.id}/app-invite`)
+    expect(wrapper.text()).toContain('De uitnodiging voor de mobiele app is verstuurd.')
+  })
+
   it('logs a user out everywhere and says how many sessions ended', async () => {
     const { wrapper, calls } = await mountWith({ [`POST /api/team/users/${userActive.id}/logout`]: [200, { ended_sessions: 3 }] })
     await wrapper.get(`button[aria-label="${userActive.name} bewerken"]`).trigger('click')

@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Team;
 
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Auth\SecurityChangeMail;
+use App\Domains\Team\AppInviteMail;
 use App\Domains\Team\SetPasswordMail;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -35,6 +36,7 @@ final class UserManagementTest extends TestCase
         $this->postJson("/api/team/users/{$id}/disable")->assertUnauthorized();
         $this->postJson("/api/team/users/{$id}/enable")->assertUnauthorized();
         $this->postJson("/api/team/users/{$id}/invite")->assertUnauthorized();
+        $this->postJson("/api/team/users/{$id}/app-invite")->assertUnauthorized();
         $this->deleteJson("/api/team/users/{$id}/two-factor")->assertUnauthorized();
     }
 
@@ -48,6 +50,7 @@ final class UserManagementTest extends TestCase
         $this->postJson("/api/team/users/{$id}/disable")->assertForbidden();
         $this->postJson("/api/team/users/{$id}/enable")->assertForbidden();
         $this->postJson("/api/team/users/{$id}/invite")->assertForbidden();
+        $this->postJson("/api/team/users/{$id}/app-invite")->assertForbidden();
         $this->deleteJson("/api/team/users/{$id}/two-factor")->assertForbidden();
         Mail::assertNothingQueued();
     }
@@ -64,6 +67,7 @@ final class UserManagementTest extends TestCase
             $this->postJson("/api/team/users/{$id}/disable")->assertNotFound();
             $this->postJson("/api/team/users/{$id}/enable")->assertNotFound();
             $this->postJson("/api/team/users/{$id}/invite")->assertNotFound();
+            $this->postJson("/api/team/users/{$id}/app-invite")->assertNotFound();
             $this->deleteJson("/api/team/users/{$id}/two-factor")->assertNotFound();
         }
         $this->postJson('/api/team/users/geen-uuid/disable')->assertNotFound();
@@ -317,6 +321,45 @@ final class UserManagementTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user');
 
+        Mail::assertNothingQueued();
+    }
+
+    public function test_app_invite_mails_the_address_of_the_mobile_app(): void
+    {
+        config(['app.url' => 'https://hub.example.test']);
+        $colleague = User::factory()->admin()->create();
+
+        $this->actingAs(User::factory()->admin()->create())->postJson("/api/team/users/{$colleague->id}/app-invite")
+            ->assertOk()
+            ->assertExactJson(['message' => 'De uitnodiging voor de mobiele app is verstuurd.']);
+
+        Mail::assertQueued(AppInviteMail::class, fn (AppInviteMail $mail): bool => $mail->hasTo($colleague->email) && $mail->url === 'https://hub.example.test/pwa/');
+        $this->assertTrue(AuditEntry::query()->where('event', 'team.user_app_invited')->where('context->target', $colleague->id)->exists());
+    }
+
+    public function test_app_invite_escapes_names_and_is_throttled(): void
+    {
+        $colleague = User::factory()->admin()->create(['name' => '<b>x</b>']);
+        $this->actingAs(User::factory()->admin()->create());
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson("/api/team/users/{$colleague->id}/app-invite")->assertOk();
+        }
+        $this->postJson("/api/team/users/{$colleague->id}/app-invite")->assertTooManyRequests();
+
+        Mail::assertQueued(AppInviteMail::class, fn (AppInviteMail $mail): bool => str_contains((string) $mail->content()->htmlString, '&lt;b&gt;x&lt;/b&gt;'));
+    }
+
+    public function test_app_invite_needs_the_right_an_active_account_and_the_module(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $picker = User::factory()->withRole('picker')->create();
+        $this->postJson("/api/team/users/{$picker->id}/app-invite")->assertUnprocessable()->assertJsonValidationErrors('user');
+        $disabled = User::factory()->admin()->disabled()->create();
+        $this->postJson("/api/team/users/{$disabled->id}/app-invite")->assertUnprocessable()->assertJsonValidationErrors('user');
+
+        $this->putJson('/api/admin/modules', ['flags' => ['pwa' => false]]);
+        $active = User::factory()->admin()->create();
+        $this->postJson("/api/team/users/{$active->id}/app-invite")->assertStatus(409)->assertJsonPath('code', 'module_off');
         Mail::assertNothingQueued();
     }
 

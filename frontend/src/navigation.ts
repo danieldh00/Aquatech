@@ -26,6 +26,11 @@ export interface NavItem {
   readonly section?: string
   /** Field of /api/me with a number shown as a badge next to the label (for example unread news); 0 shows nothing. */
   readonly count?: 'news_unread'
+  /**
+   * `phone`: a screen meant for the phone (scanning in the warehouse). The pc menu leaves it out, while its address keeps
+   * working; the mobile app (/pwa) has it in its own menu (Melding: TAK-0132).
+   */
+  readonly device?: 'phone'
 }
 
 /** A run of items in a group: without `section` they stand loose, with one they sit under a collapsible sub-heading. */
@@ -73,7 +78,7 @@ export const navigation: readonly NavGroup[] = [
   {
     title: 'Magazijn',
     icon: 'box',
-    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'orderpick', module: 'orderpick' }],
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'orderpick', module: 'orderpick', device: 'phone' }],
   },
   {
     title: 'Artikelen',
@@ -133,7 +138,7 @@ export const navigation: readonly NavGroup[] = [
 
 /**
  * The sidebar as this user may see it: items without the needed right or of a module that is off, and then empty
- * groups, are left out.
+ * groups, are left out. Screens meant for the phone are left out too: the mobile app has its own menu.
  */
 export function visibleNavigation(
   groups: readonly NavGroup[],
@@ -143,7 +148,10 @@ export function visibleNavigation(
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (item.right === undefined || can(item.right)) && (item.module === undefined || isOn(item.module))),
+      items: group.items.filter((item) =>
+        (item.right === undefined || can(item.right))
+        && (item.module === undefined || isOn(item.module))
+        && item.device !== 'phone'),
     }))
     .filter((group) => group.items.length > 0)
 }
