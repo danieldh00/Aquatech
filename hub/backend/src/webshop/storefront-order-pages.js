@@ -136,10 +136,10 @@ const QUOTE_ERRORS = {
  * @param {object[]} groups Alle hoofdcategorieën.
  * @param {string} [notice] Een melding bovenaan, bijvoorbeeld dat een wijziging niet meer in de wagen paste.
  * @param {?{ added: number, notOrderable: string[], otherUnit?: string[] }} [fromPlan] Uitkomst van "in winkelwagen" vanuit de planner: aantal toegevoegde artikelen, de codes die niet te bestellen zijn en de codes die de shop in een andere eenheid verkoopt.
- * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
+ * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, quoteForm?: boolean, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
  * @returns {string} De HTML-pagina.
  */
-function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', reordered = null, projectList = false, projectListNotice = '' } = {}) {
+function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', quoteForm = false, reordered = null, projectList = false, projectListNotice = '' } = {}) {
   const leadText = shipping ? `${shipping.leadText[0].toUpperCase()}${shipping.leadText.slice(1)}` : '';
   const planInfo = fromPlan ? `${fromPlan.added > 0 ? `<div class="form-info" role="status"><p>Het materiaal uit je plan staat in je winkelwagen (${fromPlan.added} ${fromPlan.added === 1 ? 'artikel' : 'artikelen'}). Controleer de aantallen en reken af.</p></div>` : ''}${fromPlan.notOrderable.length ? `<div class="form-error" role="alert"><p>Deze onderdelen uit je plan zijn niet in de webshop te bestellen: ${fromPlan.notOrderable.map(escapeHtml).join(', ')}.</p></div>` : ''}${fromPlan.otherUnit && fromPlan.otherUnit.length ? `<div class="form-error" role="alert"><p>Deze onderdelen verkopen we in een andere eenheid dan je plan (bijvoorbeeld per rol in plaats van per meter) en staan daarom niet in je winkelwagen: ${fromPlan.otherUnit.map(escapeHtml).join(', ')}. Kies zelf het aantal dat je nodig hebt.</p></div>` : ''}` : '';
   if (!cart.lines.length && !cart.missing.length) {
@@ -165,7 +165,7 @@ ${shippingBlock(shipping, Boolean(cart.pricesExcl))}
 <p class="note">${cart.pricesExcl ? 'Je ziet zakelijke prijzen. ' : ''}${showExcl ? 'De regels staan excl. btw; het totaal hieronder is het te betalen bedrag. ' : ''}${paymentNote(paymentOptions)}</p>
 <div class="cart-actions"><a class="button secondary" href="${escapeHtml(continueHref)}">Verder winkelen</a>
 ${projectList ? saveFormHtml() : ''}
-${quoteRequest ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
+${quoteRequest && quoteForm ? '<a class="button secondary" href="offerte/">Offerte aanvragen</a>' : ''}${quoteRequest && !quoteForm ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
 ${cart.ok ? `<a class="button" href="${ROOT}afrekenen/">Naar afrekenen</a>` : '<span class="note">Pas eerst je winkelwagen aan om af te rekenen.</span>'}</div>
 ${trustStrip(ROOT, { leadText, freeFrom: shipping ? shipping.freeFrom : 0, business: Boolean(cart.pricesExcl), online: paymentOptions.includes('online') })}
 </section>`;

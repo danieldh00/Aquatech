@@ -11,6 +11,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Orders\OrderRefused;
+use App\Domains\Webshop\ProjectLists\ProjectList;
 use App\Domains\Webshop\ShopPricer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,8 @@ use Throwable;
  * @phpstan-import-type PricedCart from ShopPricer
  * @phpstan-import-type ShopCustomer from \App\Domains\Klanten\ShopCustomers
  * @phpstan-import-type Draft from QuoteBook
+ *
+ * @phpstan-type Project array{name?: string|null, wish_date?: string|null, address?: string|null, contact_name?: string|null, contact_phone?: string|null, remark?: string|null, ofa_number?: string|null, project_list_id?: string|null}
  */
 final class QuoteRequests
 {
@@ -59,11 +62,12 @@ final class QuoteRequests
      *
      * @param  ShopCustomer  $customer
      * @param  list<array{code: string, qty: int}>  $wanted
+     * @param  Project  $project  Optional project data (TAK-0044): name, wish date, delivery address, contact, remark, OFA number and the project list this comes from.
      * @return array{quote: Quote, duplicate: bool}
      *
      * @throws OrderRefused
      */
-    public function request(string $userId, array $customer, Buyer $buyer, array $wanted): array
+    public function request(string $userId, array $customer, Buyer $buyer, array $wanted, array $project = []): array
     {
         $cart = $this->pricer->price($wanted, $buyer);
         if (! $this->offered($cart, $buyer)) {
@@ -71,7 +75,7 @@ final class QuoteRequests
         }
         $marker = self::markerOf($cart);
 
-        $made = DB::transaction(function () use ($userId, $customer, $cart, $marker): array {
+        $made = DB::transaction(function () use ($userId, $customer, $cart, $marker, $project): array {
             // Serialised per account: a double click finds the first quote.
             DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['webshop:quote-request:'.$userId]);
             $recent = Quote::query()->select(Quote::COLUMNS)
@@ -82,11 +86,20 @@ final class QuoteRequests
             if ($recent !== null) {
                 return ['quote' => $recent, 'duplicate' => true];
             }
+            // The list must be the customer's own (404 for another customer's list, as the list routes do).
+            $list = null;
+            if (($project['project_list_id'] ?? null) !== null) {
+                $list = ProjectList::query()->where('customer_id', $customer['id'])->where('id', $project['project_list_id'])->first();
+                if ($list === null) {
+                    throw new OrderRefused(404, 'project_list_not_found');
+                }
+            }
             try {
-                $quote = $this->book->create(self::draftOf($customer, $cart, $marker), $userId);
+                $quote = $this->book->create(self::draftOf($customer, $cart, $marker, $project), $userId);
             } catch (QuoteRefused) {
                 throw new OrderRefused(409, 'quote_request_not_possible');
             }
+            $list?->forceFill(['status' => ProjectList::QUOTE_REQUESTED])->save();
 
             return ['quote' => $quote, 'duplicate' => false];
         });
@@ -116,9 +129,10 @@ final class QuoteRequests
      *
      * @param  ShopCustomer  $customer
      * @param  PricedCart  $cart
+     * @param  Project  $project
      * @return Draft
      */
-    private static function draftOf(array $customer, array $cart, string $marker): array
+    private static function draftOf(array $customer, array $cart, string $marker, array $project = []): array
     {
         $company = $customer['company_name'] ?? null;
         $date = now()->toDateString();
@@ -136,18 +150,49 @@ final class QuoteRequests
             ];
         }
 
+        $projectName = self::text($project['name'] ?? null, 120);
+        $address = self::text($project['address'] ?? null, 300);
+        $contact = self::text($project['contact_name'] ?? null, 120);
+        $phone = self::text($project['contact_phone'] ?? null, 40);
+        $wish = self::text($project['wish_date'] ?? null, 10);
+        $remark = self::text($project['remark'] ?? null, 600);
+        $facts = array_filter([
+            'Projectnaam' => $projectName,
+            'Gewenste leverdatum' => $wish,
+            'Contactpersoon project' => $contact !== null ? $contact.($phone !== null ? ' ('.$phone.')' : '') : $phone,
+            'Opmerking klant' => $remark,
+        ], static fn (?string $value): bool => $value !== null);
+        $note = "Bron: Webshop-aanvraag ({$date}). Prijzen zijn de zakelijke webshopprijzen excl. btw; controleer ze en verstuur de offerte zelf.";
+        foreach ($facts as $label => $value) {
+            $note .= "\n{$label}: {$value}";
+        }
+        $title = $projectName !== null ? 'Aanvraag webshop – '.$projectName : ($company !== null && $company !== '' ? 'Aanvraag webshop – '.$company : 'Aanvraag via de webshop');
+
         return [
             'customer_id' => $customer['id'],
-            'title' => $company !== null && $company !== '' ? 'Aanvraag webshop – '.$company : 'Aanvraag via de webshop',
+            'title' => mb_substr($title, 0, 200),
+            'reference' => self::text($project['ofa_number'] ?? null, 120),
+            'delivery_same' => $address === null,
+            'delivery_address' => $address,
             'customer' => [
                 'name' => $company !== null && $company !== '' ? $company : $customer['name'],
                 'contact' => $company !== null && $company !== '' ? $customer['name'] : null,
                 'email' => $customer['email'],
                 'vat_number' => $customer['vat_number'],
             ],
-            'internal_note' => "Aangevraagd door de klant vanuit de webshopwinkelwagen ({$date}). Prijzen zijn de zakelijke webshopprijzen excl. btw; controleer ze, vul het adres aan en verstuur de offerte zelf.\n{$marker}",
+            'internal_note' => mb_substr($note, 0, 1900)."\n{$marker}",
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * A trimmed single-purpose text of a project field, or null when empty.
+     */
+    private static function text(?string $value, int $max): ?string
+    {
+        $value = trim(preg_replace('/\s+/u', ' ', (string) $value) ?? '');
+
+        return $value === '' ? null : mb_substr($value, 0, $max);
     }
 
     /**

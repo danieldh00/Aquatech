@@ -12,7 +12,7 @@ const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * Maakt de koppeling met de projectlijst-API.
  * @param {{ api: { request: Function } }} options De webshop-API-client.
- * @returns {{ overview: Function, show: Function, save: Function, remove: Function }} Functies om lijsten te lezen, op te slaan en te verwijderen.
+ * @returns {{ overview: Function, show: Function, save: Function, remove: Function, requestQuote: Function }} Functies om lijsten te lezen, op te slaan en te verwijderen en een offerte aan te vragen met projectgegevens.
  */
 function createProjectLists({ api }) {
   /**
@@ -76,6 +76,26 @@ function createProjectLists({ api }) {
       if (!LIST_ID.test(String(id))) return { error: 'not_found' };
       const { status } = await call(req, 'DELETE', `shop/account/project-lists/${id}`);
       if (status === 200) return { ok: true };
+      return { error: status === 404 ? 'not_found' : 'failed' };
+    },
+    /**
+     * Vraagt een offerte aan voor de winkelwagen met de projectgegevens (naam, gewenste leverdatum, adres, contact, opmerking, OFA-nummer
+     * en eventueel de projectlijst waar het vandaan komt). De API beslist of de wagen in aanmerking komt en maakt het concept in Offertes.
+     * @param {object} req Het verzoek met de shopsessie.
+     * @param {{ lines: { code: string, qty: number }[], project: Record<string, string> }} input Regels en projectgegevens (lege velden worden weggelaten).
+     * @returns {Promise<{ quote?: { id: string, number: string }, duplicate?: boolean, error?: string }>} De offerte, of een foutcode (`not_possible`, `limit`, `invalid`, `not_found`, `failed`).
+     */
+    async requestQuote(req, { lines, project }) {
+      const clean = {};
+      for (const [key, value] of Object.entries(project || {})) {
+        if (typeof value === 'string' && value.trim() !== '') clean[key] = value.trim();
+      }
+      const body = { lines: lines.map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })), project: clean };
+      const { status, data } = await call(req, 'POST', 'shop/account/quote-requests', body);
+      if ((status === 201 || status === 200) && data && data.quote) return { quote: { id: String(data.quote.id), number: String(data.quote.number) }, duplicate: Boolean(data.duplicate) };
+      if (status === 409) return { error: 'not_possible' };
+      if (status === 429) return { error: 'limit' };
+      if (status === 422) return { error: 'invalid' };
       return { error: status === 404 ? 'not_found' : 'failed' };
     },
   };

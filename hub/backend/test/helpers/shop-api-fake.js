@@ -207,7 +207,7 @@ function createShopApiFake({ online = true } = {}) {
       const earlier = quoteRequests.find((quote) => quote.key === key && quote.accountId === account.id);
       if (earlier) return json(200, { quote: earlier.quote, duplicate: true });
       const quote = { id: crypto.randomUUID(), number: `OF2026-${String(quoteRequests.length + 1).padStart(4, '0')}` };
-      quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines });
+      quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines, project: body.project || null });
       return json(201, { quote, duplicate: false });
     }
     if (method === 'POST' && path === 'shop/account/logout') { sessions.delete(headers.get('x-shop-session') || ''); return json(200, {}); }
