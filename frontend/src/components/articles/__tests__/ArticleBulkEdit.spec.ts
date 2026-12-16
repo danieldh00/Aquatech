@@ -173,6 +173,20 @@ describe('ArticleBulkEdit', () => {
     expect(bodies[2]).not.toHaveProperty('shipping_class_id')
   })
 
+  it('shows a shipping class that is unknown to the list by its id, and works without a class list', async () => {
+    const unknown = '0193a1c2-7d4e-7f00-8a00-0000000000c9'
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ action: 'set', changing: 1, blocked: [], rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', fields: [{ field: 'shipping_class_id', before: unknown, after: null }] }] }), { status: 200 })))
+    document.cookie = 'XSRF-TOKEN=test'
+    const bare = { ...catalogue, shipping_classes: undefined }
+    const wrapper = mount(ArticleBulkEdit, { props: { ids, catalogue: bare, open: true }, attachTo: document.body })
+    await selectOf(wrapper, 'Verzendklasse (webshop)').setValue('__follows__')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain(unknown)
+    const without = mount(ArticleBulkEdit, { props: { ids, catalogue: null, open: true }, attachTo: document.body })
+    expect(selectOf(without, 'Verzendklasse (webshop)').findAll('option')).toHaveLength(2)
+  })
+
   it('asks for the days when the stock status is nalevering and a valid offer percentage', async () => {
     const calls = stubFetch({})
     const wrapper = mountDialog()
