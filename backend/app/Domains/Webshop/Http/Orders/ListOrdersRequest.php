@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Query of the order list in the app: search text (number, name or e-mail), status and the page.
+ * Query of the order list in the app: search text (number, name, e-mail or quote number), status and the page.
  */
 final class ListOrdersRequest extends FormRequest
 {
@@ -21,6 +21,7 @@ final class ListOrdersRequest extends FormRequest
         return [
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', Rule::in(WebOrder::STATUSES)],
+            'source' => ['nullable', 'string', Rule::in(WebOrder::SOURCES)],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -34,6 +35,11 @@ final class ListOrdersRequest extends FormRequest
     public function status(): ?string
     {
         return $this->filled('status') ? $this->string('status')->toString() : null;
+    }
+
+    public function source(): ?string
+    {
+        return $this->filled('source') ? $this->string('source')->toString() : null;
     }
 
     public function pageNumber(): int

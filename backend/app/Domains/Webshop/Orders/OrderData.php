@@ -26,6 +26,7 @@ final class OrderData
             'total_incl_cents' => $order->total_incl_cents,
             'paid_at' => $order->paid_at?->toIso8601String(),
             'created_at' => $order->created_at?->toIso8601String(),
+            'source' => $order->source,
         ];
     }
 
