@@ -16,6 +16,7 @@ use App\Domains\Webshop\Returns\ReturnStatusMail;
 use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -102,6 +103,30 @@ final class ReturnsTest extends TestCase
         $this->postJson('/api/webshop/returns/'.$unknown.'/decision', ['approve' => true])->assertNotFound();
         $this->getJson('/api/webshop/orders/'.$unknown.'/refunds')->assertNotFound();
         $this->postJson('/api/webshop/returns/'.$unknown.'/complete', [])->assertUnprocessable();
+    }
+
+    public function test_the_returns_export_has_one_row_per_line_and_follows_the_status_filter(): void
+    {
+        $this->getJson('/api/webshop/returns/export')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/webshop/returns/export')->assertForbidden();
+
+        $order = $this->shippedOrder();
+        $this->askReturn($order, 2);
+        $this->asAdmin();
+        $this->getJson('/api/webshop/returns/export?status=onzin')->assertUnprocessable();
+
+        $response = $this->get('/api/webshop/returns/export')->assertOk();
+        $this->assertStringContainsString('attachment; filename="webshop-retouren-', (string) $response->headers->get('Content-Disposition'));
+        $table = (new XlsxReader)->read((string) $response->getContent());
+        $this->assertSame('Retour', $table['headers'][0]);
+        $this->assertCount(1, $table['rows']);
+        $this->assertSame('SPR-1', $table['rows'][0]['cells'][7]);
+        $this->assertEquals(2, $table['rows'][0]['cells'][9]);
+        $this->assertSame('Aangevraagd', $table['rows'][0]['cells'][2]);
+
+        $none = (new XlsxReader)->read((string) $this->get('/api/webshop/returns/export?status=afgerond')->assertOk()->getContent());
+        $this->assertCount(0, $none['rows']);
     }
 
     public function test_shop_sees_returns_only_for_its_own_customer_and_needs_a_shipment(): void
