@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Moves keyword lists out of the description for search engines (TAK-0039): an article whose description for search
- * engines is a comma separated list (it has commas and no sentence ending ". ") gets that text as Zoekwoorden and an
+ * engines is a comma separated list (it has commas and no sentence-ending punctuation) gets that text as Zoekwoorden and an
  * empty description. The admin sees the candidates first (preview); applying recomputes each chosen article from the
  * database, never from what the preview showed. Words already in Zoekwoorden stay; the total stays within MAX_LENGTH.
  */
@@ -22,7 +22,7 @@ final class KeywordLists
     public function __construct(private readonly ArticleDirectory $articles, private readonly AuditLog $audit) {}
 
     /**
-     * Whether a description for search engines is a keyword list and not a sentence.
+     * Whether a description for search engines is a keyword list and not a sentence: it has a comma and no sentence-ending punctuation (a '.', '!' or '?' followed by whitespace or the end of the text).
      */
     public static function isKeywordList(string $text): bool
     {

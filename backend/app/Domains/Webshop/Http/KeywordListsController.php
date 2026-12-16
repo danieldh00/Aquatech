@@ -24,7 +24,10 @@ final class KeywordListsController
         /** @var User $actor */
         $actor = $request->user();
         /** @var list<string> $ids */
-        $ids = array_values(array_map(strval(...), (array) $data['ids']));
+        $ids = [];
+        foreach ((array) $data['ids'] as $id) {
+            $ids[] = is_string($id) ? $id : '';
+        }
 
         return new JsonResponse(['changed' => $lists->apply($ids, $actor->id)]);
     }
