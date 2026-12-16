@@ -7,7 +7,8 @@ use App\Domains\Klanten\Customer;
 /**
  * The price a customer pays per article outside the shop cart (ADR 0150), for the quote editor and the MCP tool
  * prijs_voor_klant: a business customer gets its Prijsafspraken on the gross price, everyone else the sale price.
- * Only the final price comes out: a surcharge is never visible as such.
+ * Only the final price comes out: a surcharge is never visible as such. An archived customer gets the sale price,
+ * as in the shop. Promo, staffel and packaging prices are not applied here: a quote line has its own price.
  */
 final class CustomerPrices
 {
@@ -22,7 +23,7 @@ final class CustomerPrices
     public function forArticles(?string $customerId, array $articles, string $today): array
     {
         $customer = $customerId === null ? null : Customer::query()->select(['id', 'customer_group', 'price_group_id'])
-            ->whereKey($customerId)->whereNull('anonymized_at')->first();
+            ->whereKey($customerId)->whereNull('anonymized_at')->whereNull('archived_at')->first();
         $rules = $customer !== null && $customer->customer_group === Customer::BUSINESS
             ? $this->directory->rulesFor($customer->id, $customer->price_group_id, $today)
             : null;

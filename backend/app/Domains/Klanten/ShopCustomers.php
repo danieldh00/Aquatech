@@ -33,7 +33,7 @@ final class ShopCustomers
             return null;
         }
 
-        return DB::transaction(function () use ($input, $roleId, $verified): User {
+        $user = DB::transaction(function () use ($input, $roleId, $verified): User {
             $user = new User;
             $user->forceFill([
                 'name' => $input['name'],
@@ -60,6 +60,15 @@ final class ShopCustomers
 
             return $user;
         });
+        // A business sign-up with a VAT number: Prijsafspraken checks it with VIES (ADR 0150).
+        if ($input['company_name'] !== null && $input['vat_number'] !== null) {
+            $customerId = Customer::query()->where('user_id', $user->id)->value('id');
+            if (is_string($customerId)) {
+                BusinessRequested::dispatch($customerId);
+            }
+        }
+
+        return $user;
     }
 
     /**
@@ -122,6 +131,9 @@ final class ShopCustomers
             'vat_name' => null,
             'business_requested_at' => now(),
         ])->save();
+        if ($input['vat_number'] !== null) {
+            BusinessRequested::dispatch($customer->id);
+        }
 
         return true;
     }
