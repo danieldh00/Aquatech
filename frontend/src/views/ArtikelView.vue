@@ -443,7 +443,18 @@ async function startDraft(): Promise<void> {
     result.article = await archiveArticle(created.id)
     // The suppliers of the group are the starting point of a sub-article (best effort: they can be changed after saving).
     if (group !== null && group.suppliers.length > 0) {
-      await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({ ...link, packs: link.packs.map((pack) => ({ ...pack })) }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
+      await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({
+        supplier_id: link.supplier_id,
+        supplier_sku: link.supplier_sku,
+        cost_price_cents: link.cost_price_cents,
+        order_qty: link.order_qty,
+        lead_days: link.lead_days,
+        lead_days_min: link.lead_days_min,
+        preferred: link.preferred,
+        supplier_product_name: link.supplier_product_name,
+        supplier_note: link.supplier_note,
+        packs: link.packs.map((pack) => ({ name: pack.name, qty: pack.qty, supplier_sku: pack.supplier_sku, cost_price_cents: pack.cost_price_cents })),
+      }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
     }
   })
   if (result.article !== null) {

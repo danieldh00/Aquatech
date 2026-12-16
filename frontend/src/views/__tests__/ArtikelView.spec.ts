@@ -313,6 +313,38 @@ describe('ArtikelView', () => {
       expect(calls).not.toContain('POST /api/articles')
     })
 
+    it('copies the suppliers of the group with only the fields the route accepts, and waits while an option value is empty', async () => {
+      vi.useFakeTimers()
+      const link = {
+        supplier_id: supplierId, supplier_name: 'Hunter', supplier_sku: 'H-1', cost_price_cents: 90, order_qty: 10, lead_days: 3, lead_days_min: 2,
+        preferred: true, supplier_product_name: 'Koppeling', supplier_note: '', packs: [{ name: 'Doos', qty: 10, supplier_sku: 'H-1D', cost_price_cents: 800 }],
+      }
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}/suppliers`]: [200, draft],
+      }, 'nieuw', { groep: groupId })
+      const bodies: unknown[] = []
+      const inner = globalThis.fetch
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') bodies.push(JSON.parse(init.body as string))
+        return inner(input, init)
+      })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`PUT /api/articles/${newId}/suppliers`)
+      const sent = (bodies[0] as { suppliers: Record<string, unknown>[] }).suppliers[0]
+      expect(sent).not.toHaveProperty('supplier_name')
+      expect(sent).toMatchObject({ supplier_id: supplierId, preferred: true, packs: [{ name: 'Doos', qty: 10 }] })
+    })
+
     it('creates the article in one go when Opslaan comes before the draft', async () => {
       const created = article({ id: newId, code: 'ABC', name: 'Iets' })
       const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')
