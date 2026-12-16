@@ -3,6 +3,7 @@
 namespace App\Domains\Monitoring;
 
 use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use App\Domains\Invoices\Visma\VismaSettings;
 use App\Domains\Mail\GraphTokenProvider;
@@ -60,6 +61,7 @@ final class MonitoringChecks
             ['key' => 'schijf', 'title' => 'Vrije schijfruimte', 'interval' => 15, 'run' => $this->disk(...)],
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
+            ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
             ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
@@ -173,6 +175,31 @@ final class MonitoringChecks
         }
         if ($drive['failing']) {
             return self::problem('waarschuwing', 'De laatste upload naar Google Drive is mislukt; hij wordt automatisch opnieuw geprobeerd.');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * The weekly restore test of the newest dump (servertaak 0007): a failed or overdue run is reported; a server
+     * where the task never ran has nothing to check yet.
+     *
+     * @return Result
+     */
+    private function restoreTest(): array
+    {
+        $restore = $this->backups->summary()['restore_test'];
+        if ($restore['state'] === '') {
+            return self::skip();
+        }
+        if ($restore['state'] === 'mislukt') {
+            return self::problem('fout', 'De hersteltest van de back-up is mislukt: '.$restore['message']);
+        }
+        if ($restore['state'] === 'waarschuwing') {
+            return self::problem('waarschuwing', 'De hersteltest van de back-up gaf een waarschuwing: '.$restore['message']);
+        }
+        if ($restore['at'] !== '' && CarbonImmutable::parse($restore['at'])->diffInDays(CarbonImmutable::now(), true) > RestoreTest::MAX_AGE_DAYS) {
+            return self::problem('waarschuwing', 'De back-up is al meer dan '.RestoreTest::MAX_AGE_DAYS.' dagen niet op herstelbaarheid getest (servertaak 0007).');
         }
 
         return self::ok();
