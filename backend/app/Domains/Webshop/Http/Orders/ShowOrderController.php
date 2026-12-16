@@ -3,10 +3,12 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,7 +41,28 @@ final class ShowOrderController
         $quoteId = $found->getAttributes()['quote_id'] ?? null;
         $quote = is_string($quoteId) ? DB::table('quotes')->select(['id', 'number'])->where('tenant_id', app(Tenancy::class)->id())->where('id', $quoteId)->first() : null;
 
+        // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
+        $tenant = app(Tenancy::class)->id();
+        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
+        $hasShipments = DB::table('web_order_shipments')->where('tenant_id', $tenant)->where('web_order_id', $found->id)->exists();
+        $changes = DB::table('web_order_changes')->select(['actor_kind', 'actor_name', 'summary', 'total_before_cents', 'total_after_cents', 'created_at'])
+            ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->limit(50)->get()
+            ->map(static fn (object $row): array => [
+                'by' => $row->actor_kind,
+                'name' => is_string($row->actor_name) ? $row->actor_name : '',
+                'summary' => json_decode(is_string($row->summary) ? $row->summary : '[]', true),
+                'total_before_cents' => $row->total_before_cents,
+                'total_after_cents' => $row->total_after_cents,
+                'at' => Carbon::parse(is_string($row->created_at) ? $row->created_at : null)->toIso8601String(),
+            ])->all();
+
         return new JsonResponse([
+            'edit' => [
+                'open' => $editing !== null && $editing->status === WebOrder::NEW && $editing->pay_status !== WebOrder::PAY_PAID,
+                'full' => $editing !== null && OrderEditor::fullyEditable($editing, $hasShipments),
+                'customer_allowed' => $editing->customer_edit_allowed ?? true,
+                'changes' => $changes,
+            ],
             'order' => OrderData::full($found, $found->lines),
             'payments' => $payments,
             'quote' => $quote === null ? null : ['id' => $quote->id, 'number' => $quote->number],

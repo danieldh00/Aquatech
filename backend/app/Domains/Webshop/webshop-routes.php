@@ -28,6 +28,7 @@ use App\Domains\Webshop\Http\Insights\RecordShopEventController;
 use App\Domains\Webshop\Http\Insights\ShowFunnelController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
+use App\Domains\Webshop\Http\Orders\ChangeOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerBackordersController;
@@ -48,6 +49,7 @@ use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\StoreManualOrderController;
 use App\Domains\Webshop\Http\Orders\StoreOrderSlipController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
+use App\Domains\Webshop\Http\Orders\UpdateOrderCustomerEditController;
 use App\Domains\Webshop\Http\Orders\UpdateOrderPartialController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
@@ -192,8 +194,10 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/report', ShowReportController::class)->name('webshop.report.show');
     Route::get('/report.xlsx', ExportReportController::class)->name('webshop.report.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
+    Route::post('/orders/{order}/changes', ChangeOrderController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.changes');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
+    Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->name('webshop.orders.customer-edit');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
 });
 

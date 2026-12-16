@@ -39,6 +39,7 @@ final class OrderData
         $rows = [];
         foreach ($lines as $line) {
             $rows[] = [
+                'id' => $line->id,
                 'position' => $line->position,
                 'article_id' => $line->article_id,
                 'code' => $line->code,

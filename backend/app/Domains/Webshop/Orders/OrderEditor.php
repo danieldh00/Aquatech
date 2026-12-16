@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Orderpick\ShipmentLine;
+use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\ShopPricer;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Changing an order after it was placed (TAK-0041): add an article, change a quantity, remove a line. One call is one
+ * change: the lines, the totals and the stock reservation move together and the change is logged on the order (who,
+ * when, what). Until picking has started (a pre-pick slip printed, or a shipment made) every change is possible; after
+ * that lines can only be added, so nothing that was picked or shipped is touched. A paid order is not changed here:
+ * the difference needs an additional invoice (next slice).
+ *
+ * @phpstan-type Op array{op: string, line_id?: string, code?: string, qty?: int, unit_excl_cents?: int|null}
+ * @phpstan-type Actor array{kind: string, id: string|null, name: string}
+ * @phpstan-type AddedLine array{position: int, article_id: string|null, code: string, base_code: string, name: string, unit: string, qty: int, stock_per: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int}
+ */
+final class OrderEditor
+{
+    public const string STAFF = 'staff';
+
+    public const string CUSTOMER = 'klant';
+
+    public function __construct(
+        private readonly ShopPricer $pricer,
+        private readonly CustomerDirectory $customers,
+        private readonly OrderStock $stock,
+        private readonly AuditLog $audit,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * Whether lines of this order can still be changed or removed (not only added): picking has not started.
+     */
+    public static function fullyEditable(WebOrder $order, bool $hasShipments): bool
+    {
+        return $order->status === WebOrder::NEW && $order->packing_slip_printed_at === null && ! $hasShipments;
+    }
+
+    /**
+     * Applies the changes to the order in one transaction and returns the fresh order.
+     *
+     * @param  list<Op>  $ops
+     * @param  Actor  $actor
+     *
+     * @throws OrderRefused
+     */
+    public function change(string $orderId, array $ops, array $actor): WebOrder
+    {
+        if ($ops === []) {
+            throw new OrderRefused(422, 'no_changes');
+        }
+
+        return DB::transaction(function () use ($orderId, $ops, $actor): WebOrder {
+            $order = WebOrder::query()->whereKey($orderId)->lockForUpdate()->first();
+            if ($order === null) {
+                throw new OrderRefused(404, 'order_not_found');
+            }
+            if ($order->status !== WebOrder::NEW) {
+                throw new OrderRefused(409, 'order_not_open');
+            }
+            if ($order->pay_status === WebOrder::PAY_PAID) {
+                throw new OrderRefused(409, 'order_paid');
+            }
+            if ($actor['kind'] === self::CUSTOMER && ! $order->customer_edit_allowed) {
+                throw new OrderRefused(403, 'customer_edit_locked');
+            }
+            $shipped = $this->shippedPerLine($order->id);
+            $full = self::fullyEditable($order, $shipped !== []);
+
+            /** @var array<string, WebOrderLine> $lines */
+            $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get()->keyBy('id')->all();
+            $before = $order->total_incl_cents;
+            $summary = [];
+            $added = [];
+            $position = $lines === [] ? 0 : max(array_map(static fn (WebOrderLine $line): int => $line->position, array_values($lines)));
+            $buyer = $this->buyerOf($order);
+
+            foreach ($ops as $op) {
+                if ($op['op'] === 'add') {
+                    $position++;
+                    $line = $this->addedLine($order, $op, $buyer, $position);
+                    $added[] = $line;
+                    $summary[] = ['op' => 'add', 'code' => $line['code'], 'name' => $line['name'], 'qty' => $line['qty']];
+
+                    continue;
+                }
+                $line = $lines[$op['line_id'] ?? ''] ?? null;
+                if ($line === null) {
+                    throw new OrderRefused(404, 'line_not_found');
+                }
+                if (! $full) {
+                    throw new OrderRefused(409, 'lines_locked');
+                }
+                if ($op['op'] === 'remove') {
+                    $summary[] = ['op' => 'remove', 'code' => $line->code, 'name' => $line->name, 'qty' => $line->qty];
+                    $line->delete();
+                    unset($lines[$line->id]);
+
+                    continue;
+                }
+                $qty = (int) ($op['qty'] ?? 0);
+                if ($qty < 1) {
+                    throw new OrderRefused(422, 'invalid_quantity');
+                }
+                $amounts = ManualOrders::amounts($line->unit_excl_cents, $qty, $line->vat_rate, $order->prices_excl);
+                $summary[] = ['op' => 'qty', 'code' => $line->code, 'name' => $line->name, 'from' => $line->qty, 'qty' => $qty];
+                $line->forceFill(['qty' => $qty, ...$amounts])->save();
+            }
+
+            $changeId = (string) Str::uuid();
+            $now = now();
+            $rows = [];
+            foreach ($added as $line) {
+                $rows[] = [...$line, 'id' => (string) Str::uuid(), 'tenant_id' => $this->tenancy->id(), 'web_order_id' => $order->id, 'created_at' => $now, 'updated_at' => $now];
+            }
+            $totals = $this->totalsOf($order, array_values($lines), $added);
+            DB::table('web_order_changes')->insert([
+                'id' => $changeId,
+                'tenant_id' => $this->tenancy->id(),
+                'web_order_id' => $order->id,
+                'actor_kind' => $actor['kind'],
+                'actor_id' => $actor['id'],
+                'actor_name' => mb_substr($actor['name'], 0, 120),
+                'summary' => json_encode($summary, JSON_THROW_ON_ERROR),
+                'total_before_cents' => $before,
+                'total_after_cents' => $totals['incl_cents'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            if ($rows !== []) {
+                WebOrderLine::query()->insert(array_map(static fn (array $row): array => [...$row, 'added_by_change_id' => $changeId], $rows));
+            }
+            $order->forceFill([
+                'excl_cents' => $totals['excl_cents'],
+                'vat_cents' => $totals['vat_cents'],
+                'total_incl_cents' => $totals['incl_cents'],
+            ])->save();
+            $this->reserve($order, $shipped);
+            $this->audit->record('bestelling_gewijzigd', $actor['id'], ['order' => $order->number, 'door' => $actor['kind'], 'wijzigingen' => count($summary)]);
+
+            return $order;
+        });
+    }
+
+    /**
+     * The new line of an `add` operation, priced for this buyer (staff may override the unit price).
+     *
+     * @param  Op  $op
+     * @return AddedLine
+     *
+     * @throws OrderRefused
+     */
+    private function addedLine(WebOrder $order, array $op, Buyer $buyer, int $position): array
+    {
+        $qty = (int) ($op['qty'] ?? 0);
+        $code = trim((string) ($op['code'] ?? ''));
+        if ($qty < 1 || $code === '') {
+            throw new OrderRefused(422, 'invalid_quantity');
+        }
+        $cart = $this->pricer->price([['code' => $code, 'qty' => $qty]], $buyer);
+        $found = $cart['lines'][0] ?? null;
+        if ($cart['missing'] !== [] || $found === null) {
+            throw new OrderRefused(422, 'unknown_article', ['codes' => [$code]]);
+        }
+        $rate = $order->vat_shifted ? 0 : $found['vat_rate'];
+        $override = $op['unit_excl_cents'] ?? null;
+        $unit = $override ?? $found['unit_excl_cents'];
+        $amounts = $override === null && ! $order->vat_shifted
+            ? ['unit_excl_cents' => $found['unit_excl_cents'], 'unit_incl_cents' => $found['unit_incl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'line_incl_cents' => $found['line_incl_cents']]
+            : ManualOrders::amounts($unit, $found['qty'], $rate, $order->prices_excl);
+
+        return [
+            'position' => $position,
+            'article_id' => $found['article_id'],
+            'code' => mb_substr($found['code'], 0, 60),
+            'base_code' => mb_substr($found['base_code'], 0, 60),
+            'name' => $found['name'],
+            'unit' => mb_substr($found['unit'] !== '' ? $found['unit'] : 'st', 0, 20),
+            'qty' => $found['qty'],
+            'stock_per' => $found['packaging']['factor'] ?? 1,
+            'vat_rate' => $rate,
+            ...$amounts,
+        ];
+    }
+
+    /**
+     * The order totals over the remaining lines and the lines to add, the shipping unchanged.
+     *
+     * @param  list<WebOrderLine>  $lines
+     * @param  list<AddedLine>  $added
+     * @return array{excl_cents: int, vat_cents: int, incl_cents: int}
+     */
+    private function totalsOf(WebOrder $order, array $lines, array $added): array
+    {
+        $all = [];
+        foreach ($lines as $line) {
+            $all[] = ['vat_rate' => $line->vat_rate, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents];
+        }
+        foreach ($added as $line) {
+            $all[] = ['vat_rate' => $line['vat_rate'], 'line_excl_cents' => $line['line_excl_cents'], 'line_incl_cents' => $line['line_incl_cents']];
+        }
+        $totals = ManualOrders::totals($all, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
+
+        return ['excl_cents' => $totals['excl_cents'], 'vat_cents' => $totals['vat_cents'], 'incl_cents' => $totals['incl_cents']];
+    }
+
+    /**
+     * Holds the stock of what is still to ship (ordered minus shipped, in the base unit) again, as far as it is free;
+     * the rest waits as backorder. An order whose hold was released stays released.
+     *
+     * @param  array<string, int>  $shipped
+     */
+    private function reserve(WebOrder $order, array $shipped): void
+    {
+        if ($order->reservation_released_at !== null) {
+            return;
+        }
+        $wanted = [];
+        foreach (WebOrderLine::query()->select(['id', 'article_id', 'qty', 'stock_per'])->where('web_order_id', $order->id)->whereNotNull('article_id')->get() as $line) {
+            $open = $line->qty - ($shipped[$line->id] ?? 0);
+            if ($open > 0) {
+                $wanted[] = ['article_id' => (string) $line->article_id, 'qty' => $open * $line->stock_per];
+            }
+        }
+        // Free what the order holds first: the free stock counts that hold as taken.
+        $this->stock->release($order);
+        $this->stock->reserveAvailable($order, $wanted);
+    }
+
+    /**
+     * Quantity shipped so far per order line id.
+     *
+     * @return array<string, int>
+     */
+    private function shippedPerLine(string $orderId): array
+    {
+        $sums = [];
+        foreach (ShipmentLine::query()->select(['web_order_line_id', 'qty'])->whereIn('shipment_id', DB::table('web_order_shipments')->where('web_order_id', $orderId)->select('id'))->get() as $row) {
+            $sums[$row->web_order_line_id] = ($sums[$row->web_order_line_id] ?? 0) + $row->qty;
+        }
+
+        return $sums;
+    }
+
+    private function buyerOf(WebOrder $order): Buyer
+    {
+        $profile = $order->customer_id === null ? null : $this->customers->pricingProfile($order->customer_id);
+
+        return $profile === null ? Buyer::guest() : Buyer::fromProfile($profile);
+    }
+}
