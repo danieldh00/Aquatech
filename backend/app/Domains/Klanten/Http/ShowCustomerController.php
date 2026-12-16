@@ -7,7 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The customer card. The quotes, work orders and invoices of the customer join here when those domains move.
+ * The customer card with the quotes, work orders and invoices of the customer, each part only with its own right.
  */
 final class ShowCustomerController
 {
@@ -15,6 +15,6 @@ final class ShowCustomerController
     {
         $customer->load('account');
 
-        return new JsonResponse(CustomerCard::of($request, $customer));
+        return new JsonResponse([...CustomerCard::of($request, $customer), ...CustomerCard::documents($request, $customer)]);
     }
 }
