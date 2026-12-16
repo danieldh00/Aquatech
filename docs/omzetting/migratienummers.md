@@ -66,26 +66,3 @@ Zelfde regels als bij migraties: alleen nummers uit het eigen blok, gaten mogen,
 | 0100-0104 | Meldingen, installatiedossier en seizoensherinneringen (portaal) |
 | 0110-0124 | Laatste restschermen |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR |
-| Blok | Thread | Gebruikt |
-|---|---|---|
-| 0010-0021 | Fundament en golf 1 (al uitgegeven) | 0010-0021 |
-| 0022 | Klanten en debiteuren | 0022 |
-| 0023 | Leveranciers en artikelen | 0023 |
-| 0024 | Klanten-rest | 0024 |
-| 0025-0029 | Golf 1 (instellingen, zijbalk, AI-koppeling) | 0025 |
-| 0030-0034 | Voorraad en telling | |
-| 0035-0039 | Inkoop | |
-| 0040-0044 | Artikelen-rest (import/export) | |
-| 0045-0049 | Webshop-API | 0045, 0047, 0048, 0049 |
-| 0050-0054 | Facturen en Visma | 0050-0052 |
-| 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
-| 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
-| 0070-0074 | Offertes | 0070 |
-| 0075-0079 | Beregeningsplanner | 0075-0078 |
-| 0080-0084 | Werkorders en uren | 0080-0084 |
-| 0085-0089 | Alle instellingen uit de oude app overnemen | 0085 |
-| 0095-0099 | Proefomgeving naast de oude app | 0095 |
-| 0110-0119 | Laatste restschermen | 0118, 0119 |
-| 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
-
-`laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.
