@@ -65,7 +65,9 @@ final class MailTemplatesTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $answer = $this->postJson('/api/admin/mail-templates/account_verify/preview', ['subject' => 'Hallo {klant}', 'body' => "Beste {klant},\n\n{link}"])->assertOk();
         $this->assertSame('Hallo Jan Jansen', $answer->json('subject'));
-        $page = (string) $this->getJson((string) $answer->json('url'))->assertOk()->getContent();
+        $url = $answer->json('url');
+        $this->assertIsString($url);
+        $page = (string) $this->getJson($url)->assertOk()->getContent();
         $this->assertStringContainsString('Beste Jan Jansen,', $page);
         $this->assertStringContainsString('<table', $page);
         $this->postJson('/api/admin/mail-templates/bestaat_niet/preview', ['subject' => 'x', 'body' => 'y'])->assertNotFound();
