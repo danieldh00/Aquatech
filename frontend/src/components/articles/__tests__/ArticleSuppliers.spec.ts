@@ -142,8 +142,8 @@ describe('ArticleSuppliers', () => {
   it('sends the manufacturer name, note and purchase packs', async () => {
     const requests = recordFetch(200, article())
     const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
-    await wrapper.get('input[aria-label="Productnaam bij de fabrikant Hunter"]').setValue('PGP Ultra')
-    await wrapper.get('input[aria-label="Notitie voor de fabrikant Hunter"]').setValue('Graag Engels etiket')
+    await wrapper.get('textarea[aria-label="Productnaam bij de fabrikant Hunter"]').setValue('PGP Ultra')
+    await wrapper.get('textarea[aria-label="Notitie voor de fabrikant Hunter"]').setValue('Graag Engels etiket\nTweede regel')
     await wrapper.findAll('button').find((button) => button.text() === '+ Inkoopverpakking')?.trigger('click')
     await wrapper.get('input[aria-label="Naam verpakking 1 Hunter"]').setValue('Doos')
     await wrapper.get('input[aria-label="Stuks per verpakking 1 Hunter"]').setValue('40')
@@ -153,7 +153,7 @@ describe('ArticleSuppliers', () => {
     const body = requests[0]?.body as { suppliers: { supplier_product_name: string; supplier_note: string; packs: unknown[] }[] }
     expect(body.suppliers[0]).toMatchObject({
       supplier_product_name: 'PGP Ultra',
-      supplier_note: 'Graag Engels etiket',
+      supplier_note: 'Graag Engels etiket\nTweede regel',
       packs: [{ name: 'Doos', qty: 40, supplier_sku: '', cost_price_cents: 8000 }],
     })
   })

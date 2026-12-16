@@ -76,4 +76,10 @@ describe('install tip', () => {
     expect(showInstallTip(standalone)).toBe(false)
     expect(showInstallTip({ ...standalone, matchMedia: () => ({ matches: false }) as unknown as MediaQueryList })).toBe(true)
   })
+
+  it('opens Ontvangst inside the app with the right Mobiele app: ontvangst', () => {
+    expect(quickLinksFor((right) => right === 'orderpick', () => true).map((link) => link.label)).not.toContain('Scannen')
+    const link = quickLinksFor((right) => right === 'pwa.ontvangst', () => true).find((entry) => entry.label === 'Scannen')
+    expect(link?.href).toBe('/pwa/ontvangst')
+  })
 })
