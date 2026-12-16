@@ -2,3 +2,4 @@
 A customer order for an article the supplier delivers directly creates a draft supplier order with the customer's delivery address and tracking.
 Where: backend/app/Domains/Purchasing/CustomerOrders/, frontend/src/components/purchasing/SupplierOrderPanel.vue
 ADR: 0128
+The Backorders tab also lists supplier orders for customer orders with status and filters (TAK-0094).
