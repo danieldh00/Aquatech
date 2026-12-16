@@ -12,6 +12,7 @@ use App\Domains\Stock\Freight\Http\UpdateFreightSettingsController;
 use App\Domains\Stock\Http\CountImportController;
 use App\Domains\Stock\Http\ExportCountSheetController;
 use App\Domains\Stock\Http\ExportMovementsController;
+use App\Domains\Stock\Http\ExportStockController;
 use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::get('/', ListStockController::class)->name('stock.index');
+    Route::get('/export', ExportStockController::class)->name('stock.export');
     Route::get('/movements', ListMovementsController::class)->name('stock.movements.index');
     Route::get('/movements/export', ExportMovementsController::class)->name('stock.movements.export');
     Route::get('/count-sheet', ExportCountSheetController::class)->name('stock.count-sheet');

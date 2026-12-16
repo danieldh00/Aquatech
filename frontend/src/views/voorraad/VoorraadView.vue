@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   bookMovement,
+  downloadStock,
   fetchStock,
   fetchStockArticle,
   MOVEMENT_KINDS,
@@ -28,6 +29,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
@@ -104,6 +106,16 @@ async function load(): Promise<void> {
     loadError.value = errorText(error)
   } finally {
     if (current === requestNumber) loading.value = false
+  }
+}
+
+/** Excel of the list with the current search and "Toon" choice, like the export of the old screen. */
+async function exportExcel(): Promise<void> {
+  try {
+    const result = await downloadStock({ search: search.value, show: show.value })
+    saveFile(result.blob, result.filename)
+  } catch (error) {
+    loadError.value = errorText(error)
   }
 }
 
@@ -283,6 +295,9 @@ function dateTime(value: string): string {
         :options="showOptions"
         @update:model-value="show = $event as StockShow"
       />
+      <UiButton @click="exportExcel">
+        Excel-export
+      </UiButton>
     </div>
 
       <div

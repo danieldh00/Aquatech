@@ -380,6 +380,24 @@ final class WorkOrdersTest extends TestCase
         $this->assertStringStartsWith('PK', (string) $export->getContent());
     }
 
+    /** The head settings of the installer come as their own sheet, as in the old export (TAK-0112). */
+    public function test_work_order_export_has_the_sheet_afstelling_koppen(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $head = ['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen'], 'data' => ['heads' => [$head]]])->assertCreated());
+
+        $file = tempnam(sys_get_temp_dir(), 'wo');
+        $this->assertIsString($file);
+        file_put_contents($file, (string) $this->get('/api/workorders/'.$id.'.xlsx')->assertOk()->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file) === true);
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        unlink($file);
+        $this->assertStringContainsString('Afstelling koppen', $workbook);
+    }
+
     public function test_link_by_name_links_only_an_exact_single_match(): void
     {
         $this->actingAs(User::factory()->admin()->create());

@@ -156,6 +156,15 @@ export function stockPath(query: StockQuery = {}): string {
   return `/api/stock?${params.toString()}`
 }
 
+/** The stock list as an Excel file with the filters of the screen (all matching rows, not one page). */
+export function downloadStock(query: StockQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams()
+  if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
+  if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
+  const text = params.toString()
+  return client.download(text === '' ? '/api/stock/export' : `/api/stock/export?${text}`)
+}
+
 export interface MovementQuery {
   article?: string
   kind?: string
