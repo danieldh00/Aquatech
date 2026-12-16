@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Transfer\ArticleImport;
+use App\Domains\Webshop\ShippingClasses\ShippingClasses;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
@@ -260,6 +261,55 @@ final class ArticleTransferTest extends TestCase
 
         $long = $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'KW.3', 'Zoekwoorden' => implode(', ', array_map(static fn (int $number): string => 'woord'.$number, range(1, 100)))]])]);
         $long->assertJsonPath('counts.fout', 1);
+    }
+
+    public function test_the_shipping_class_column_is_exported_and_imported(): void
+    {
+        $this->category();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
+        $with = $this->article('SC.1', 'Met klasse');
+        $with->forceFill(['shipping_class_id' => $classes['Europallet']])->save();
+        $this->article('SC.2', 'Volgt');
+        $this->article('SC.3', 'Wordt leeg')->forceFill(['shipping_class_id' => $classes['Blokpallet']])->save();
+
+        $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
+        $table = (new XlsxReader)->read($content);
+        $column = array_search('Verzendklasse', $table['headers'], true);
+        $this->assertIsInt($column);
+        $byCode = [];
+        foreach ($table['rows'] as $row) {
+            $byCode[$row['cells'][0]] = $row['cells'][$column] ?? '';
+        }
+        $this->assertSame('Europallet', $byCode['SC.1']);
+        $this->assertSame('', $byCode['SC.2']);
+
+        // The file reads back without the column being reported as unknown or changing anything.
+        $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
+        $this->assertSame([], $preview->json('unknown'));
+        $preview->assertJsonPath('counts.wijzigt', 0);
+
+        $rows = [
+            ['Code' => 'SC.1', 'Verzendklasse' => 'blokpallet'],
+            ['Code' => 'SC.2', 'Verzendklasse' => 'Europallet'],
+            ['Code' => 'SC.3', 'Verzendklasse' => 'volgt'],
+        ];
+        $plan = $this->postJson('/api/articles/import', ['file' => $this->file($rows)])->assertOk();
+        $plan->assertJsonPath('counts.wijzigt', 3);
+        $changes = $plan->json('rows.0.changes');
+        $this->assertIsArray($changes);
+        $this->assertContains(['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => 'Europallet', 'to' => 'Blokpallet'], $changes);
+
+        $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true])->assertOk();
+        $this->assertSame($classes['Blokpallet'], Article::query()->where('code', 'SC.1')->value('shipping_class_id'));
+        $this->assertSame($classes['Europallet'], Article::query()->where('code', 'SC.2')->value('shipping_class_id'));
+        $this->assertNull(Article::query()->where('code', 'SC.3')->value('shipping_class_id'));
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'SC.1', 'Verzendklasse' => 'Bestaat niet']])])
+            ->assertOk()->assertJsonPath('counts.fout', 1);
+        // An empty cell leaves the class alone.
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'SC.2', 'Verzendklasse' => '']]), 'apply' => true])->assertOk();
+        $this->assertSame($classes['Europallet'], Article::query()->where('code', 'SC.2')->value('shipping_class_id'));
     }
 
     public function test_unknown_columns_are_reported_not_used(): void

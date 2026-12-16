@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Webshop\ShippingClasses\ShippingClasses;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -169,5 +170,34 @@ final class BulkArticlesTest extends TestCase
             ->assertJsonPath('rows.0.fields.1.field', 'brand')->assertJsonPath('rows.0.fields.1.before', null)->assertJsonPath('rows.0.fields.1.after', 'Hunter');
         $this->assertFalse(Article::query()->findOrFail($article)->supplier_delivers);
         $this->assertSame(0, ShopArticleTerms::query()->count());
+    }
+
+    public function test_the_shipping_class_is_set_and_cleared_in_bulk(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_id' => $classes['Europallet'], 'preview' => true])
+            ->assertOk()->assertJsonPath('changing', 2)->assertJsonPath('rows.0.fields.0.field', 'shipping_class_id')->assertJsonPath('rows.0.fields.0.after', $classes['Europallet']);
+        $this->assertNull(Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_id' => $classes['Europallet']])->assertOk()->assertJsonPath('done', 2);
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first], 'shipping_class_clear' => true])->assertOk()->assertJsonPath('done', 1);
+        $this->assertNull(Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+    }
+
+    public function test_an_unknown_shipping_class_is_refused(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'shipping_class_id' => (string) Str::uuid7()])
+            ->assertUnprocessable()->assertJsonValidationErrors('shipping_class_id');
     }
 }
