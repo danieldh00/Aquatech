@@ -80,7 +80,9 @@ final class SeoSuggestionTest extends TestCase
 
         $response->assertJsonPath('keywords', 'druppelen, slang, druppelslang, tuinbewatering set');
         $response->assertJsonPath('added', ['druppelslang', 'tuinbewatering set']);
-        $this->assertLessThanOrEqual(160, mb_strlen((string) $response->json('seo_description')));
+        $description = $response->json('seo_description');
+        $this->assertIsString($description);
+        $this->assertLessThanOrEqual(160, mb_strlen($description));
         $this->assertSame('druppelen, slang', ShopArticleTerms::query()->where('article_id', $article->id)->value('keywords'));
     }
 
