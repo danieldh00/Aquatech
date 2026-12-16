@@ -152,4 +152,43 @@ describe('Zendingen', () => {
     expect(wrapper.text()).toContain('TO2026-0001')
     expect(wrapper.text()).toContain(`Totaal vracht: ${formatCents(45000)}`)
   })
+  it('shows the deviation, the route average and the documents, and edits the mail text before sending', async () => {
+    const documentId = '0193a1c2-7d4e-7f00-8a00-0000000f0060'
+    const rich = {
+      ...detail,
+      transport_orders: [transportOrder],
+      deviation_days: 5,
+      deviation_flagged: true,
+      route_average: { count: 3, average_transit_days: 32, average_deviation_days: 1.5 },
+      documents: [{ id: documentId, name: 'packing.pdf', size: 2048, with_transport_order: false }],
+      legs: [],
+    }
+    const calls = stubFetch({
+      [`GET /api/purchasing/shipments/${shipmentId}`]: [200, rich],
+      'GET /api/suppliers?page=1&per_page=200': [200, carriers],
+      [`PUT /api/purchasing/shipment-documents/${documentId}`]: [200, { ...rich, documents: [{ ...rich.documents[0], with_transport_order: true }] }],
+      [`GET /api/purchasing/transport-orders/${transportOrder.id}/mail`]: [200, { to: 'planning@westland.test', subject: 'Transportopdracht TO2026-0001', text: 'Beste Kees', sent_at: null, sent_to: '' }],
+      [`POST /api/purchasing/transport-orders/${transportOrder.id}/send`]: [200, rich],
+    })
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}`)
+    const wrapper = mount(VerzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Aankomst 5 dagen te laat')
+    expect(wrapper.text()).toContain('gemiddeld 32 dagen onderweg')
+    expect(wrapper.text()).toContain('packing.pdf')
+
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/purchasing/shipment-documents/${documentId}`)
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Mailtekst aanpassen')?.trigger('click')
+    await flushPromises()
+    const text = wrapper.findAll('textarea').find((element) => (element.element as HTMLTextAreaElement).value === 'Beste Kees')
+    expect(text).toBeDefined()
+    await text?.setValue('Beste Kees, graag vrijdag laden.')
+    await wrapper.findAll('button').find((button) => button.text() === 'Versturen')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/purchasing/transport-orders/${transportOrder.id}/send`)
+  })
 })

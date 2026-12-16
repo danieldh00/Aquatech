@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Shipments\Transport;
 
+use App\Domains\Purchasing\Shipments\ShipmentDocument;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -9,6 +10,7 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * A transport order to the carrier with the PDF attached (Melding: TAK-0088). Queued (ADR 0019); the PDF is drawn when
@@ -51,6 +53,11 @@ final class TransportOrderMail extends Mailable implements ShouldBeEncrypted, Sh
         $order = TransportOrder::query()->findOrFail($this->orderId);
         $pdf = app(TransportOrderPdf::class);
 
-        return [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
+        $attachments = [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
+        foreach (ShipmentDocument::query()->select(['id', 'name', 'data'])->where('shipment_id', $order->shipment_id)->where('with_transport_order', true)->orderBy('created_at')->get() as $document) {
+            $attachments[] = Attachment::fromData(static fn (): string => Crypt::decryptString($document->data), $document->name)->withMime('application/pdf');
+        }
+
+        return $attachments;
     }
 }
