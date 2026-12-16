@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,6 +25,7 @@ final class ProjectListsTest extends TestCase
     {
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
+        app(Settings::class)->set('modules', ['webshop' => true]);
         $this->shopArticle('SPR-1', 30000);
         $this->shopArticle('PIJP-32', 1000);
     }
