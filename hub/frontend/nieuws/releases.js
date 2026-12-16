@@ -13,6 +13,54 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.86.3',
+      date: '2026-12-16',
+      title: 'Categorieregels uit de oude app alsnog overgenomen',
+      items: [
+        { text: 'Prijsfactoren, zakelijke kortingen en levermethodes per categorie uit de oude app komen nu mee, ook als de oude webshop het standaardmenu gebruikte. Bij de volgende start worden de ontbrekende regels één keer aangevuld; wat je hier al hebt ingesteld blijft staan.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.86.2',
+      date: '2026-12-16',
+      title: 'Melding met foto in Mijn portaal werkt weer',
+      items: [
+        { text: 'Een melding met foto\'s in Mijn portaal wordt weer zonder foutmelding verstuurd, en opnieuw proberen maakt geen tweede melding meer. Mijn portaal en Artikelen samenvoegen passen weer op een telefoonscherm.', for: ['portaal'] },
+      ],
+    },
+    {
+      version: '1.86.1',
+      date: '2026-12-16',
+      title: 'Klanten openen hun overgenomen plannen weer',
+      items: [
+        { text: 'Een klant opent, bewerkt en biedt ter controle aan de plannen die uit de oude app zijn overgenomen; de link in Mijn portaal geeft geen foutpagina meer.', for: ['portaal'] },
+      ],
+    },
+    {
+      version: '1.86.0',
+      date: '2026-12-16',
+      title: 'Online betalen en bestellen als gast in de webshop op de nieuwe API',
+      items: [
+        { text: 'De webshop biedt weer online betalen (iDEAL) en bestellen zonder account aan zodra Mollie is ingesteld.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.85.9',
+      date: '2026-12-16',
+      title: 'Past bij met AI opzoeken',
+      items: [
+        { text: 'Bij Artikelen > Import/export kun je de AI Past bij-artikelen laten opzoeken voor artikelen zonder koppelingen. Het loopt op de achtergrond en voegt alleen bewezen, bestaande artikelen toe.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.8',
+      date: '2026-12-16',
+      title: 'Facturen en webshopbestellingen in het archief',
+      items: [
+        { text: 'Beheer > Archief kent nu ook facturen en webshopbestellingen: afgeronde stukken kun je archiveren en terughalen. Gearchiveerde stukken staan niet meer in de lijsten. Facturen en bestellingen worden hier niet definitief verwijderd.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.85.7',
       date: '2026-12-16',
       title: 'Klant in groep Groothandel krijgt het groothandelsvenster',

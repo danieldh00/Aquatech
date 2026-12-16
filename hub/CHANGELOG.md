@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.86.3
+
+- Takeover (TAK-0098): `LegacyMenuCategories` matches an old webshop menu slug to an article category on the slug of its name, else on the name of the old menu node (published, else draft, else the default tree in `ContentDefaults`).
+- Business discounts and delivery rules per category are taken over by `artikelen:import-oud --auto` after the categories exist (`categoryRulesImport`); the settings step runs before the articles and found no categories. Unmatched slugs are reported.
+- Price factors per category: a run that skipped categories retries only the category factors once (`categories_retried_at`), filling only empty factors.
+
+## 1.86.2
+
+- Melding: TAK-0122. `POST /api/portal/requests` geeft de melding opnieuw gelezen terug (`reply`/`handled_by_name` waren `null` en braken het schema in de SPA, waarna de foto's niet volgden). `PortalMeldingForm` onthoudt de gemaakte melding en het aantal verstuurde foto's: opnieuw proberen maakt geen tweede melding.
+- `.pt-page` één kolom `minmax(0, 1fr)`: een brede tabel scrolt in zijn eigen vak; vinkje en link "Alle plannen" 24 px (WCAG doelgrootte). Samenvoegen: tabel in een eigen scrollvak.
+- e2e-mock: de klant heeft tweestapsverificatie aan, zodat de schermcontrole echt Mijn portaal meet (daarvoor kwam de test op de 2FA-pagina uit).
+
+## 1.86.1
+
+- Melding: TAK-0121. `PlanStore::find` en `PlanView::list` tellen naast `owner_id` ook plannen van de klantkaart van het account (`customer_id` via `customers.user_id`, niet geanonimiseerd); verwijderen door de eigenaar volgt dezelfde regel (`PlanStore::isOwner`). Een andere klant krijgt nog steeds 404.
+
+## 1.86.0
+
+- Melding: TAK-0120. `GET /api/shop/catalogue` geeft `payments.online` (aan in Beheer > Webshop > Betalen, Mollie-sleutel en webadres van de winkel); de Node-winkel las die sleutel al en bood zonder alleen "op rekening" en geen gastbestelling.
+
+## 1.85.9
+
+New background round for "Past bij" links (migration 0619, `related_looked_up_at`), ceiling `relatedAiDailyItems`. Melding: TAK-0106.
+
+## 1.85.8
+
+Migration 0620 `archived_at` on invoices and web_orders; kinds `facturen` and `webshopbestellingen` in ArchiveKind (no purge); invoice and order lists skip archived rows; the legacy importers keep `archived_at`. Melding: TAK-0125.
+
 ## 1.85.7
 
 Placing a sign-up or saving a customer's price group sets `customers.wholesale` from the group (name starts with Groothandel; an unchanged group leaves a hand-set mark). Melding: TAK-0123.
