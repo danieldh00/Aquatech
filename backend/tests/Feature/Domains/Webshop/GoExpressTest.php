@@ -448,6 +448,7 @@ final class GoExpressTest extends TestCase
         $this->assertSame('probleem', GoTracking::map('Not picked up: closed'));
         $this->assertNull(GoTracking::map('Not yet picked up'));
         $this->assertNull(GoTracking::map('Nog niet opgehaald'));
+        $this->assertSame('onderweg', GoTracking::map('Nog onderweg'));
         $this->assertSame('opgehaald', GoTracking::map('Picked up'));
     }
 

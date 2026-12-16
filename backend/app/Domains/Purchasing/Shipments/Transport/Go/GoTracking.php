@@ -41,7 +41,7 @@ final class GoTracking
     ];
 
     /** A negation right before a word: then that word does not set the status. */
-    private const string NEGATION = '/(?<!\\p{L})(?:not|niet|nicht|nog|noch|nog niet|noch nicht)(?:\\s+(?:yet|nog|noch))?\\s+$/u';
+    private const string NEGATION = '/(?<!\\p{L})(?:not|niet|nicht)(?:\\s+(?:yet|nog|noch))?\\s+$/u';
 
     public function __construct(private readonly GoSettings $settings, private readonly GoClient $client, private readonly SalesShipments $shipments) {}
 
@@ -130,7 +130,10 @@ final class GoTracking
                     continue;
                 }
                 foreach ($hits[0] as [, $offset]) {
-                    if (preg_match(self::NEGATION, substr($lower, 0, $offset)) !== 1) {
+                    $before = substr($lower, 0, $offset);
+                    // "nog"/"noch" alone means "still" ("Nog onderweg"); only before a negated word ("nog niet afgeleverd") it negates.
+                    $stillNot = preg_match('/^(?:niet|nicht)\\b/u', $word) === 1 && preg_match('/(?<!\\p{L})(?:nog|noch)\\s+$/u', $before) === 1;
+                    if (! $stillNot && preg_match(self::NEGATION, $before) !== 1) {
                         return $status;
                     }
                 }
