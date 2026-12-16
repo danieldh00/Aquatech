@@ -168,6 +168,8 @@ services:
           - hooks.slack.com
           - hc-ping.com
           - stream.aisstream.io
+          - ws.api.general-overnight.com
+          - ws-tst.api.general-overnight.com
           - www.google.com
           - challenges.cloudflare.com
       egress:

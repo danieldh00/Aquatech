@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Shipments\Transport\Units;
 
+use App\Domains\Purchasing\Shipments\Transport\Go\GoLimits;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use Illuminate\Container\Attributes\Bind;
 
@@ -11,7 +12,7 @@ use Illuminate\Container\Attributes\Bind;
  *
  * @phpstan-import-type Limits from ShipmentUnits
  */
-#[Bind(NoCarrierLimits::class)]
+#[Bind(GoLimits::class)]
 interface CarrierLimits
 {
     /**

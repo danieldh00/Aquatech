@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -34,6 +34,9 @@ import { useSubmit } from '@/composables/useSubmit'
  */
 
 const props = defineProps<{ transportOrderId: string }>()
+
+/** GO! Express registration (TAK-0035): only shown when the carrier of the order is GO!. */
+const GoPanel = defineAsyncComponent(() => import('./GoPanel.vue'))
 
 interface Row {
   selected: boolean
@@ -525,6 +528,7 @@ async function save(): Promise<void> {
           Zendingseenheden opslaan
         </UiButton>
       </div>
+      <GoPanel :transport-order-id="transportOrderId" />
     </template>
   </section>
 </template>
