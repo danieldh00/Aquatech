@@ -26,6 +26,7 @@ const summary = {
   total_incl_cents: 3140,
   paid_at: null,
   created_at: '2026-12-12T10:00:00+00:00',
+  source: 'webshop',
 }
 
 const order = {

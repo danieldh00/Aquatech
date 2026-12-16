@@ -45,6 +45,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $allow_partial
  * @property CarbonImmutable|null $packing_slip_printed_at
  * @property string|null $quote_id
+ * @property string $source
  * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $stock_hold_until
  * @property array{text: string, min: int|null, max: int|null, day_type: string|null}|null $eta
@@ -66,6 +67,13 @@ final class WebOrder extends Model
     public const string CANCELLED = 'geannuleerd';
 
     public const array STATUSES = [self::NEW, self::SHIPPED, self::CANCELLED];
+
+    public const string SOURCE_SHOP = 'webshop';
+
+    public const string SOURCE_QUOTE = 'offerte';
+
+    /** Where an order came from: the shop, a channel entered by hand, or an accepted quote. */
+    public const array SOURCES = [self::SOURCE_SHOP, 'whatsapp', 'telefoon', 'email', 'balie', self::SOURCE_QUOTE];
 
     public const string ONLINE = 'online';
 
@@ -92,14 +100,14 @@ final class WebOrder extends Model
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
-        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id',
+        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id', 'source',
         'stock_hold_until', 'reserved_until', 'reservation_released_at', 'eta',
     ];
 
     /** The columns of an order list. */
     public const array LIST_COLUMNS = [
         'id', 'number', 'customer_id', 'customer_group', 'status', 'payment_method', 'pay_status', 'name', 'email',
-        'shipping_method', 'total_incl_cents', 'paid_at', 'created_at',
+        'shipping_method', 'total_incl_cents', 'paid_at', 'created_at', 'source', 'quote_id',
     ];
 
     /**
