@@ -12,6 +12,7 @@ import {
   type BackorderReason,
   scanMatches,
   type PickLine,
+  type PickingStatus,
   type PickOrder,
   type PickResult,
   type Shipment,
@@ -26,6 +27,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
 import OrderpickHead from './OrderpickHead.vue'
+import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
 import { refreshQueue, userId } from './useOrderpickQueue'
 import './orderpick.css'
@@ -94,6 +96,11 @@ const totals = computed(() => ({
   shortLines: lines.value.filter(staysBehind).length,
   shortPieces: lines.value.filter(staysBehind).reduce((sum, line) => sum + line.remaining - (states.value[line.id] === 'ok' ? quantityOf(line) : 0), 0),
 }))
+
+/** The picking status changed (start, cancel, finish): keep it on the order shown. */
+function onPickingChanged(status: PickingStatus): void {
+  if (order.value !== null) order.value = { ...order.value, picking: status }
+}
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -427,6 +434,13 @@ onBeforeUnmount(() => {
         >
           Gepickt. Zonder verbinding: dit wordt verstuurd zodra er weer verbinding is. Pakbon en label maak je daarna in Picken.
         </UiAlert>
+
+        <OrderpickPickingBar
+          v-if="order.pickable && result === null && !queuedPick && offlineSince === null"
+          :order-id="order.id"
+          :status="order.picking"
+          @changed="onPickingChanged"
+        />
 
         <UiCard
           v-if="result !== null"

@@ -65,6 +65,7 @@ final class Picking
                 'waiting_for_stock' => $ready === 0,
                 'had_shipments' => ($counts[$order->id] ?? 0) > 0,
                 'slip_printed_at' => $order->slipPrintedAt?->toIso8601String(),
+                'picking' => self::statusOf($order)['status'],
                 'dropshipping' => $order->dropshipping,
             ];
         }
@@ -237,10 +238,124 @@ final class Picking
             'pickable' => $order->pickable,
             'allow_partial' => $order->allowPartial,
             'shipment_count' => count($shipments),
+            'picking' => self::statusOf($order),
             'lines' => $lines,
             'shipments' => $shipments,
             'backorder_log' => $this->backorderLog($order),
             'label' => ['needed' => $this->labels->needed($order), 'available' => $this->labels->available($order)],
+        ];
+    }
+
+    /**
+     * Starts picking (TAK-0042): the order gets the status "In picking" with who and when, and is locked for edits by
+     * the customer and for changes of lines by staff. A prepaid order waits until it is paid, additional invoice
+     * included. Starting again by the same user is a no-op; another user gets 409 `picking_taken`.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function start(string $id, User $actor): array
+    {
+        $order = DB::transaction(function () use ($id, $actor): PickOrder {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if (! $order->pickable) {
+                throw new ShipmentRefused(409, 'not_pickable');
+            }
+            if ($this->orders->hasOpenSupplement($order->id)) {
+                throw new ShipmentRefused(409, 'supplement_unpaid');
+            }
+            if ($order->pickedAt !== null) {
+                throw new ShipmentRefused(409, 'already_picked');
+            }
+            if ($order->pickingStartedAt !== null) {
+                if ($order->pickingStartedBy !== $actor->id) {
+                    throw new ShipmentRefused(409, 'picking_taken');
+                }
+
+                return $order;
+            }
+            $this->orders->setPicking($order->id, now()->toImmutable(), $actor->id, null);
+            $this->audit->record('orderpick.picking_started', $actor->id, ['order' => $order->number]);
+
+            return $order;
+        });
+
+        return $this->status($order->id);
+    }
+
+    /**
+     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function cancel(string $id, User $actor): array
+    {
+        DB::transaction(function () use ($id, $actor): void {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if ($order->pickingStartedAt === null) {
+                return;
+            }
+            if ((Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
+                throw new ShipmentRefused(409, 'picking_cancel_refused');
+            }
+            $this->orders->setPicking($order->id, null, null, null);
+            $this->audit->record('orderpick.picking_cancelled', $actor->id, ['order' => $order->number]);
+        });
+
+        return $this->status($id);
+    }
+
+    /**
+     * Finishes picking: status "Gepickt". Only after picking was started; repeating it changes nothing.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function finish(string $id, User $actor): array
+    {
+        DB::transaction(function () use ($id, $actor): void {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if ($order->pickingStartedAt === null) {
+                throw new ShipmentRefused(409, 'picking_not_started');
+            }
+            if ($order->pickedAt !== null) {
+                return;
+            }
+            $this->orders->setPicking($order->id, $order->pickingStartedAt, $order->pickingStartedBy, now()->toImmutable());
+            $this->audit->record('orderpick.picking_finished', $actor->id, ['order' => $order->number]);
+        });
+
+        return $this->status($id);
+    }
+
+    /**
+     * The picking status of an order: `none`, `in_picking` or `picked`, with when and by whom (user id).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function status(string $id): array
+    {
+        $order = $this->orders->find($id) ?? throw new ShipmentRefused(404, 'not_found');
+
+        return self::statusOf($order);
+    }
+
+    /**
+     * @return array{status: string, started_at: string|null, started_by: string|null, picked_at: string|null}
+     */
+    private static function statusOf(PickOrder $order): array
+    {
+        return [
+            'status' => $order->pickedAt !== null ? 'picked' : ($order->pickingStartedAt !== null ? 'in_picking' : 'none'),
+            'started_at' => $order->pickingStartedAt?->toIso8601String(),
+            'started_by' => $order->pickingStartedBy,
+            'picked_at' => $order->pickedAt?->toIso8601String(),
         ];
     }
 

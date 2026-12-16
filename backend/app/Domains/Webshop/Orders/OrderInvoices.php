@@ -25,4 +25,10 @@ interface OrderInvoices
      * @return array{name: string, body: string}|null
      */
     public function pdfFor(string $orderId): ?array;
+
+    /**
+     * Whether the order has an additional invoice (for a change of a paid order, TAK-0041) that is not paid yet: a
+     * draft or an open final invoice. Picking of a prepaid order waits for it (TAK-0042).
+     */
+    public function hasOpenSupplement(string $orderId): bool;
 }
