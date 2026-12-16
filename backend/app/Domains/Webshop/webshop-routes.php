@@ -197,7 +197,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::post('/orders/{order}/changes', ChangeOrderController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.changes');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
-    Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->name('webshop.orders.customer-edit');
+    Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.customer-edit');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
 });
 

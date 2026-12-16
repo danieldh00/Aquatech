@@ -27,7 +27,7 @@ return new class extends Migration
             $table->integer('total_after_cents');
             $table->timestampsTz();
 
-            $table->index(['web_order_id', 'created_at']);
+            $table->index(['tenant_id', 'web_order_id', 'created_at']);
         });
         Schema::table('web_order_lines', function (Blueprint $table) {
             $table->foreignUuid('added_by_change_id')->nullable()->constrained('web_order_changes')->nullOnDelete();

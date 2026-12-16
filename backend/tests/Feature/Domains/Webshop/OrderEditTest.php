@@ -169,6 +169,14 @@ final class OrderEditTest extends TestCase
         $this->putJson('/api/webshop/orders/'.$id.'/customer-edit', ['allow' => false])->assertNotFound();
     }
 
+    public function test_a_closed_order_cannot_be_locked(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'geannuleerd']);
+        $this->putJson('/api/webshop/orders/'.$id.'/customer-edit', ['allow' => false])->assertStatus(409)->assertJsonPath('code', 'order_not_open');
+    }
+
     public function test_staff_can_lock_the_order_for_the_customer(): void
     {
         $this->actingAs(User::factory()->admin()->create());

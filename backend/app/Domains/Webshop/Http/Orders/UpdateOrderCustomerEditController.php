@@ -23,7 +23,11 @@ final class UpdateOrderCustomerEditController
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);
         }
         $allow = $request->boolean('allow');
-        WebOrder::query()->whereKey($found->id)->where('status', WebOrder::NEW)->update(['customer_edit_allowed' => $allow]);
+        // Conditional on the status, so an order that closed in the meantime is not answered with a silent success.
+        $changed = WebOrder::query()->whereKey($found->id)->where('status', WebOrder::NEW)->update(['customer_edit_allowed' => $allow]);
+        if ($changed === 0) {
+            return new JsonResponse(['message' => __('webshop.order_not_open'), 'code' => 'order_not_open'], 409);
+        }
         /** @var User $actor */
         $actor = $request->user();
         $audit->record('webshop.order_customer_edit_changed', $actor->id, ['order' => $found->number, 'allow' => $allow]);
