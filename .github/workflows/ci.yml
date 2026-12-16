@@ -70,7 +70,7 @@ jobs:
           if echo "$files" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/(workflows/(ci|release)\.yml|scripts/))'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             # Everything that is not an allowed storefront/shop/host-tasks file forces the full suite.
-            allowed='^hub/(backend/src/webshop/storefront|backend/src/platform/host-tasks\.js$|backend/test/(shop|storefront|api-storefront|host-tasks))|^changes/'
+            allowed='^hub/(backend/src/webshop/storefront|backend/src/platform/host-tasks\.js$|backend/test/(shop[a-z-]*|storefront[a-z-]*|api-storefront[a-z-]*|host-tasks)\.test\.js$)|^changes/'
             if echo "$files" | grep -Ev "$allowed" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/)'; then
               echo "full=true" >> "$GITHUB_OUTPUT"
             else
@@ -140,7 +140,8 @@ jobs:
           node --import ./test/helpers/fast-scrypt.js --test
           test/shop*.test.js test/storefront*.test.js test/api-storefront*.test.js test/web-*.test.js
           test/webshop-*.test.js test/host-tasks.test.js test/codestyle.test.js test/tenant-filter.test.js
-          test/queries.test.js test/typecheck.test.js
+          test/queries.test.js test/typecheck.test.js test/captcha.test.js test/tenant-rls.test.js
+          test/runtime-role.test.js
 
   # Bouwt de image voor beide architecturen (amd64 = gewone server/VPS,
   # arm64 = Raspberry Pi e.d.) en start de container om te zien dat hij antwoordt.
