@@ -146,14 +146,19 @@ final class WorkOrderBook
      *
      * @throws WorkOrderRefused
      */
-    public function delete(WorkOrder $workOrder, ?User $actor, bool $canPlan, bool $hasInvoice): void
+    public function delete(WorkOrder $workOrder, ?User $actor, bool $canPlan, bool $hasInvoice, ?string $confirm = null): void
     {
-        DB::transaction(function () use ($workOrder, $actor, $canPlan, $hasInvoice): void {
+        DB::transaction(function () use ($workOrder, $actor, $canPlan, $hasInvoice, $confirm): void {
             $locked = $this->lock($workOrder->id);
             if (! $canPlan && ($locked->status === WorkOrder::DONE || $hasInvoice
                 || WorkOrderHour::query()->where('work_order_id', $locked->id)->exists()
                 || WorkOrderMaterial::query()->where('work_order_id', $locked->id)->exists())) {
                 throw WorkOrderRefused::because('has_registrations');
+            }
+            // Booked hours or material are only deleted after typing the work order number (old app FU-14).
+            if ($confirm !== $locked->number && (WorkOrderHour::query()->where('work_order_id', $locked->id)->exists()
+                || WorkOrderMaterial::query()->where('work_order_id', $locked->id)->exists())) {
+                throw WorkOrderRefused::because('confirm_required');
             }
             $locked->deleted_at = CarbonImmutable::now();
             $locked->save();

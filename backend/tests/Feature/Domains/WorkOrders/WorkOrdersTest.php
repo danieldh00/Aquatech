@@ -278,7 +278,11 @@ final class WorkOrdersTest extends TestCase
         $this->deleteJson('/api/workorders/'.$id)->assertConflict()->assertJsonPath('code', 'has_registrations');
 
         $this->actingAs(User::factory()->admin()->create());
-        $this->deleteJson('/api/workorders/'.$id)->assertNoContent();
+        $number = (string) $this->getJson('/api/workorders/'.$id)->assertOk()->json('number');
+        $this->deleteJson('/api/workorders/'.$id)->assertConflict()->assertJsonPath('code', 'confirm_required');
+        $this->deleteJson('/api/workorders/'.$id.'?confirm=WO-0000')->assertConflict()->assertJsonPath('code', 'confirm_required');
+        $this->getJson('/api/workorders/'.$id)->assertOk();
+        $this->deleteJson('/api/workorders/'.$id.'?confirm='.$number)->assertNoContent();
         $this->getJson('/api/workorders/'.$id)->assertNotFound();
         $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->postJson('/api/workorders/'.$id.'/restore')->assertOk()->assertJsonPath('id', $id);
