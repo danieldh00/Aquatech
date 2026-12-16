@@ -59,7 +59,7 @@ final class CopySubItemTest extends TestCase
         $this->assertSame($original->category_id, $copy->category_id);
 
         $supplier = ArticleSupplier::query()->where('article_id', $copy->id)->firstOrFail();
-        $this->assertSame('LEV-20', $supplier->supplier_sku);
+        $this->assertNull($supplier->supplier_sku);
         $this->assertNull($supplier->cost_price_cents);
         $this->assertTrue($supplier->preferred);
         $box = ArticlePackaging::query()->where('article_id', $copy->id)->firstOrFail();

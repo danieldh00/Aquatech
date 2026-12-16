@@ -53,7 +53,7 @@ export function nameForValue(name: string, oldValue: string, newValue: string): 
     .filter((part) => part !== '')
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('\\s*[×xX]?\\s*')
-  const found = new RegExp(pattern, 'i').exec(name)
+  const found = new RegExp(`(?<![\\d.,])${pattern}(?![\\d.,])`, 'i').exec(name)
   if (found === null) return name
   const writtenWithX = /x/i.test(found[0]) && !found[0].includes('×')
   return name.slice(0, found.index) + (writtenWithX ? next.replace(/×/g, 'x') : next) + name.slice(found.index + found[0].length)

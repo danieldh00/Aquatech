@@ -67,9 +67,11 @@ watch(open, (value) => {
 }, { immediate: true })
 
 /** The name follows the typed option value as long as the name was not typed by hand. */
-function valueChanged(option: string): void {
+function valueChanged(): void {
   if (nameTouched.value) return
-  form.value.name = nameForValue(props.source?.name ?? '', originalValues.value[option] ?? '', form.value.values[option] ?? '')
+  let name = props.source?.name ?? ''
+  for (const [option, oldValue] of Object.entries(originalValues.value)) name = nameForValue(name, oldValue, form.value.values[option] ?? '')
+  form.value.name = name
 }
 
 const errorText = computed(() => {
@@ -168,7 +170,7 @@ async function saveAndAgain(): Promise<void> {
             :described-by="describedBy"
             :invalid="invalid"
             autocomplete="off"
-            @update:model-value="valueChanged(option.name)"
+            @update:model-value="valueChanged()"
           />
         </UiField>
         <UiField

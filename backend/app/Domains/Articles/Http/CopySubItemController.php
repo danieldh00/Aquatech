@@ -64,10 +64,10 @@ final class CopySubItemController
     /** Suppliers, packagings and shop terms of the original, for the copy. */
     private function copyRelated(Article $from, Article $to): void
     {
-        // The price a supplier asked for the original is not the price for the copy: the link follows the cost price of the article.
+        // Price and supplier article number are size-specific: the copy gets neither, so orders and incoming documents never link the copy to the original's part.
         foreach (ArticleSupplier::query()->where('article_id', $from->id)->get() as $link) {
             $new = $link->replicate(['id', 'created_at', 'updated_at']);
-            $new->forceFill(['article_id' => $to->id, 'cost_price_cents' => null])->save();
+            $new->forceFill(['article_id' => $to->id, 'cost_price_cents' => null, 'supplier_sku' => null])->save();
         }
         $terms = ShopArticleTerms::query()->where('article_id', $from->id)->first();
         if ($terms !== null) {
