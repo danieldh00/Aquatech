@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $brand brand for the product data of the shop page (migration 0548)
  * @property string|null $seo_title title in search results; empty = built from the name
  * @property string|null $seo_description description in search results; empty = the start of the description
- * @property string|null $keywords comma separated search keywords for the shop search; never shown (migration 0607)
+ * @property string|null $keywords comma separated search keywords for the shop search; never shown in the shop, only to staff (article form, Excel export) (migration 0607)
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */

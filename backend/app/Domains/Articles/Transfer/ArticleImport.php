@@ -30,7 +30,7 @@ use Throwable;
 final class ArticleImport
 {
     /** Headings of the export that only inform: they are not read, and not reported as unknown. */
-    public const array INFO_HEADINGS = ['Merk', 'Soort', 'Artikelgroep', 'Voorkeursleverancier', 'Artikelnr. leverancier', 'Status'];
+    public const array INFO_HEADINGS = ['Merk', 'Soort', 'Artikelgroep', 'Voorkeursleverancier', 'Artikelnr. leverancier', 'Status', 'Zoekwoorden'];
 
     /** Fields a sub-article takes over from its group; the file may not change them there. */
     private const array FOLLOWS_GROUP = ['unit', 'vat_rate', 'revenue_group', 'category'];

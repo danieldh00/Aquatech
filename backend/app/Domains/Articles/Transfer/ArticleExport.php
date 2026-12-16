@@ -9,6 +9,7 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Kind;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -30,6 +31,7 @@ final class ArticleExport
         $paths = $this->categoryPaths();
         $aliases = $this->aliases();
         $suppliers = $this->preferredSuppliers();
+        $keywords = ShopArticleTerms::query()->whereNotNull('keywords')->pluck('keywords', 'article_id')->all();
         $brands = Brand::query()->pluck('name', 'id')->all();
         $kinds = Kind::query()->pluck('name', 'id')->all();
         $groups = Article::query()->where('is_group', true)->pluck('code', 'id')->all();
@@ -48,7 +50,7 @@ final class ArticleExport
                 $article->description, $article->notes,
                 $brands[$article->main_group_id ?? ''] ?? '', $kinds[$article->sub_group_id ?? ''] ?? '',
                 $article->is_group ? $article->code : ($groups[$article->group_id ?? ''] ?? ''),
-                $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd',
+                $supplier['name'], $supplier['sku'], $article->archived_at === null ? 'actief' : 'gearchiveerd', $keywords[$article->id] ?? '',
             ];
         }
 
