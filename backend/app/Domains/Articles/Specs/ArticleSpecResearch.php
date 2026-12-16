@@ -18,14 +18,17 @@ use Illuminate\Support\Facades\DB;
  */
 final class ArticleSpecResearch
 {
-    public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly ArticleSpecResearcher $researcher, private readonly AiUsageRecorder $usage) {}
+    public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly ArticleSpecResearcher $researcher, private readonly AiUsageRecorder $usage, private readonly BulkDailyQuota $bulkQuota) {}
 
     /**
+     * A bulk lookup (`$bulk`) counts against the bulk ceiling (`descriptionBulkDailyItems`) instead of the general AI
+     * ceiling. The model is the setting `relatedAiModel`.
+     *
      * @return array{added: list<array{name: string, value: string}>, skipped: int, model: string}
      *
      * @throws OrderDocumentFailed when the article is a sub-article, AI is off or not set up, the ceiling is reached or the lookup failed
      */
-    public function lookup(Article $article): array
+    public function lookup(Article $article, bool $bulk = false): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: zoek de kenmerken bij de artikelgroep.', 422);
@@ -37,16 +40,16 @@ final class ArticleSpecResearch
         if ($apiKey === '') {
             throw new OrderDocumentFailed('not_configured', 'Opzoeken is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
         }
-        $model = $this->settings->string('aiModel');
-        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
-        if (! $this->quota->take()) {
+        $model = $this->settings->string('relatedAiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
+        if (! ($bulk ? $this->bulkQuota : $this->quota)->take()) {
             throw new OrderDocumentFailed('daily_limit', 'Het dagelijkse maximum voor AI-verzoeken is bereikt. Probeer het morgen opnieuw.', 429);
         }
         try {
             $found = $this->researcher->research($apiKey, $model, $this->fields($article));
         } catch (OrderDocumentFailed $error) {
             if (in_array($error->errorCode, ['auth', 'no_credit', 'rate_limited', 'api_error', 'unreachable'], true)) {
-                $this->quota->release();
+                ($bulk ? $this->bulkQuota : $this->quota)->release();
             }
             throw $error;
         }
