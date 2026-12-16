@@ -29,8 +29,11 @@ use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
 use App\Domains\Articles\Http\ShowPriceSettingsController;
 use App\Domains\Articles\Http\ShowRelatedController;
+use App\Domains\Articles\Http\ShowRelatedLookupRunController;
 use App\Domains\Articles\Http\ShowSpecLookupRunController;
+use App\Domains\Articles\Http\StartRelatedLookupRunController;
 use App\Domains\Articles\Http\StartSpecLookupRunController;
+use App\Domains\Articles\Http\StopRelatedLookupRunController;
 use App\Domains\Articles\Http\StopSpecLookupRunController;
 use App\Domains\Articles\Http\StoreArticleController;
 use App\Domains\Articles\Http\StoreBrandController;
@@ -161,6 +164,9 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voo
 
 /** "Past bij" links between articles: only with the module on (Beheer > Modules). */
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad', 'module:gerelateerde-artikelen'])->prefix('articles')->group(function (): void {
+    Route::get('/related-lookup-run', ShowRelatedLookupRunController::class)->name('articles.related-lookup-run.show');
+    Route::post('/related-lookup-run', StartRelatedLookupRunController::class)->middleware('throttle:6,60,articles-related-lookup-run')->name('articles.related-lookup-run.start');
+    Route::post('/related-lookup-run/stop', StopRelatedLookupRunController::class)->name('articles.related-lookup-run.stop');
     Route::get('/{article}/related', ShowRelatedController::class)->whereUuid('article')->name('articles.related.show');
     Route::put('/{article}/related', UpdateRelatedController::class)->whereUuid('article')->name('articles.related.update');
 });

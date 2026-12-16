@@ -32,6 +32,7 @@ final class AiUsage extends Model
         'inkoop_inlezen' => 'Inkoopdocument inlezen',
         'kenmerken_pdf' => 'Specificaties uit PDF lezen',
         'kenmerken_zoeken' => 'Kenmerken opzoeken op internet',
+        'past_bij_zoeken' => 'Past bij opzoeken op internet',
     ];
 
     public $timestamps = false;

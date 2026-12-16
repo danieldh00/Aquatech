@@ -13,12 +13,12 @@ use Illuminate\Support\Str;
  * "alles in één keer"). The jobs run on the queue worker, so closing the window does not stop it; the state lives in
  * the cache. It stops by itself when the AI is off, not set up, out of credit or at the daily ceiling.
  */
-final class SpecLookupRun
+class SpecLookupRun
 {
     /** At most this many articles in one round (the daily ceiling of the settings is lower by default). */
     public const int MAX_ARTICLES = 500;
 
-    private const string KEY_PREFIX = 'articles:spec-lookup-run:';
+    protected const string KEY_PREFIX = 'articles:spec-lookup-run:';
 
     /** A running round without progress for this many minutes counts as dead and may be replaced. */
     private const int STALE_MINUTES = 30;
@@ -69,7 +69,7 @@ final class SpecLookupRun
         }
         // Dispatched after the lock is released: a synchronous queue runs the jobs right here, and they take the lock.
         foreach ($started['ids'] as $articleId) {
-            LookupArticleSpecsJob::dispatch($started['run'], $articleId);
+            $this->dispatchJob($started['run'], $articleId);
         }
 
         return $started['ids'];
@@ -116,7 +116,7 @@ final class SpecLookupRun
     /** The cache key of this organisation's round; the queue worker resolves the same single organisation (ADR 0011). */
     private function key(): string
     {
-        return self::KEY_PREFIX.app(Tenancy::class)->id();
+        return static::KEY_PREFIX.app(Tenancy::class)->id();
     }
 
     /** Whether the running round has made no progress for `STALE_MINUTES` (its jobs died). */
@@ -127,10 +127,16 @@ final class SpecLookupRun
         return ! is_int($at) || $at < now()->subMinutes(self::STALE_MINUTES)->getTimestamp();
     }
 
+    /** Queues the job that looks one article up; the "Past bij" round overrides this. */
+    protected function dispatchJob(string $runId, string $articleId): void
+    {
+        LookupArticleSpecsJob::dispatch($runId, $articleId);
+    }
+
     /**
      * @return Builder<Article>
      */
-    private function candidates(): Builder
+    protected function candidates(): Builder
     {
         return Article::query()->whereNull('archived_at')->whereNull('group_id')->whereNull('specs_looked_up_at')->whereRaw("specifications = '[]'::jsonb");
     }
