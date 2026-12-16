@@ -782,6 +782,20 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/price-agreements'), (route) =>
+    route.fulfill({ json: {
+      groups: [
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis', sort: 0, customer_count: 14 },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M', sort: 1, customer_count: 9 },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0103', name: 'Installatieservice', sort: 2, customer_count: 2 },
+      ],
+      rules: [
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', category_id: categoryId, adjustment_bp: -500 },
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', category_id: categoryId, adjustment_bp: -1500 },
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0103', category_id: categoryId, adjustment_bp: 1000 },
+      ],
+    } }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),

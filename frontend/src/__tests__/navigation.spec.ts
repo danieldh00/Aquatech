@@ -42,7 +42,7 @@ describe('visibleNavigation', () => {
   })
 
   it('keeps the old group order and hides items without the right', () => {
-    expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
+    expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Verkoop', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
     const visible = visibleBeheerMenu((right) => right === 'facturen', () => true)
     expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
     expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])

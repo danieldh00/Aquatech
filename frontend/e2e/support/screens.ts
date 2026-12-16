@@ -105,6 +105,7 @@ export const screens: Screen[] = [
   { name: 'webshop-content', path: './beheer/webshop/inhoud', view: 'src/views/webshop/WebshopInhoudView.vue' },
   { name: 'webshop-delivery-rules', path: './beheer/webshop/levermethodes', view: 'src/views/webshop/LevermethodesView.vue' },
   { name: 'webshop-category-discounts', path: './beheer/webshop/zakelijke-kortingen', view: 'src/views/webshop/ZakelijkeKortingenView.vue' },
+  { name: 'price-agreements', path: './beheer/prijsafspraken', view: 'src/views/PrijsafsprakenView.vue' },
   { name: 'webshop-shipping', path: './beheer/webshop/verzenden', view: 'src/views/webshop/VerzendenView.vue' },
   { name: 'webshop-payment', path: './beheer/webshop/betalen', view: 'src/views/webshop/BetalenView.vue' },
   { name: 'webshop-seo', path: './beheer/webshop/zoekmachines', view: 'src/views/webshop/ZoekmachinesView.vue' },
