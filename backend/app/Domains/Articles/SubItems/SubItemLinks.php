@@ -85,7 +85,7 @@ final class SubItemLinks
     {
         $siblings = Article::query()->where('group_id', $group->id)->whereKeyNot($new->id)->get(['id', 'code', 'sub_sort'])->values()->all();
         $position = 0;
-        foreach (self::ordered($siblings) as $sibling) {
+        foreach (self::ordered(array_values($siblings)) as $sibling) {
             Article::query()->whereKey($sibling->id)->update(['sub_sort' => ++$position]);
             if ($sibling->id === $original->id) {
                 Article::query()->whereKey($new->id)->update(['sub_sort' => ++$position]);
