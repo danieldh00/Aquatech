@@ -14,6 +14,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Renamed from 0618 after a release already ran it: do nothing when the tables exist.
+        if (Schema::hasTable('shop_project_lists')) {
+            return;
+        }
+
         Schema::create('shop_project_lists', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants');
