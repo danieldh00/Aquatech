@@ -34,6 +34,8 @@ final class ChangeArticleCodeTest extends TestCase
     {
         $id = (string) Str::uuid7();
         $this->postJson("/api/articles/{$id}/change-code", ['code' => 'X'])->assertUnauthorized();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->loose('GAST-1');
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->postJson("/api/articles/{$id}/change-code", ['code' => 'X'])->assertForbidden();
     }
