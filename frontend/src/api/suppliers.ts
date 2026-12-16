@@ -168,6 +168,20 @@ export function checkSupplierVat(id: string, client: ApiClient = api): Promise<S
   return client.request(`/api/suppliers/${encodeURIComponent(id)}/vat-check`, { method: 'POST', schema: supplierSchema })
 }
 
+const vatLookupSchema = z.object({
+  vat_number: z.string(),
+  status: z.enum(['geldig', 'ongeldig', 'onbereikbaar']),
+  checked_at: z.string(),
+  name: z.nullable(z.string()),
+  address: z.nullable(z.string()),
+})
+export type SupplierVatLookup = z.infer<typeof vatLookupSchema>
+
+/** Looks up a VAT number with VIES for the form, also for a supplier that is not saved yet; writes nothing. */
+export function lookupSupplierVat(vatNumber: string, client: ApiClient = api): Promise<SupplierVatLookup> {
+  return client.request(`/api/suppliers/vat-lookup?${new URLSearchParams({ vat_number: vatNumber }).toString()}`, { schema: vatLookupSchema })
+}
+
 export function archiveSupplier(id: string, client: ApiClient = api): Promise<Supplier> {
   return client.request(`${path(id)}/archive`, { method: 'POST', schema: supplierSchema })
 }

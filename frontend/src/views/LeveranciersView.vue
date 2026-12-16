@@ -5,6 +5,7 @@ import { ApiError } from '@/api/errors'
 import {
   archiveSupplier,
   checkSupplierVat,
+  lookupSupplierVat,
   createSupplier,
   deleteSupplier,
   fetchSupplier,
@@ -237,12 +238,15 @@ const localErrors = ref<Record<string, string>>({})
 const confirmDelete = ref(false)
 const vatBusy = ref(false)
 const vatError = ref<string | null>(null)
+/** The outcome of a lookup on a number that is not saved yet (a new supplier or an edited number). */
+const lookupNote = ref<string | null>(null)
 
-/** The VIES check works on the saved number: not on a new supplier and not while the field has an unsaved change. */
+/** The check that keeps its result works on the saved number; a new supplier or an edited number is only looked up. */
 const canCheckVat = computed(() => editing.value !== null && editing.value.vat_no !== null && editing.value.vat_no.trim() !== '' && form.value.text.vat_no.trim() === editing.value.vat_no.trim())
 
 /** The last result of the check as one sentence, with the name VIES knows next to the supplier's own name. */
 const vatNote = computed(() => {
+  if (lookupNote.value !== null) return lookupNote.value
   const supplier = editing.value
   if (supplier === null || supplier.vat_status === null) return null
   const when = supplier.vat_checked_at === null ? '' : ` (${new Date(supplier.vat_checked_at).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' })})`
@@ -252,15 +256,33 @@ const vatNote = computed(() => {
 })
 
 async function checkVat(): Promise<void> {
-  if (editing.value === null) return
   vatBusy.value = true
   vatError.value = null
+  lookupNote.value = null
   try {
-    editing.value = await checkSupplierVat(editing.value.id)
+    if (editing.value !== null && canCheckVat.value) {
+      editing.value = await checkSupplierVat(editing.value.id)
+    } else {
+      await lookupVat()
+    }
   } catch (error) {
     vatError.value = errorText(error)
   } finally {
     vatBusy.value = false
+  }
+}
+
+/** Looks the typed number up and fills an empty name and address with what VIES knows; nothing is saved. */
+async function lookupVat(): Promise<void> {
+  const result = await lookupSupplierVat(form.value.text.vat_no)
+  if (result.status === 'geldig') {
+    if (form.value.text.name.trim() === '' && result.name !== null) form.value.text.name = result.name
+    if (form.value.text.address.trim() === '' && result.address !== null) form.value.text.address = result.address
+    lookupNote.value = result.name === null ? 'VIES: geldig btw-nummer.' : `VIES: geldig, op naam van ${result.name}. Lege velden zijn aangevuld; controleer het adres.`
+  } else if (result.status === 'ongeldig') {
+    lookupNote.value = 'VIES: dit btw-nummer bestaat niet.'
+  } else {
+    lookupNote.value = 'VIES is nu niet bereikbaar. Probeer het later opnieuw.'
   }
 }
 
@@ -279,6 +301,7 @@ const generalError = computed(() => {
 function openNew(): void {
   editing.value = null
   vatError.value = null
+  lookupNote.value = null
   form.value = emptyForm()
   resetErrors()
   dialogOpen.value = true
@@ -296,6 +319,7 @@ async function openEdit(summary: SupplierSummary): Promise<void> {
   }
   editing.value = result.supplier
   vatError.value = null
+  lookupNote.value = null
   form.value = formOf(result.supplier)
   dialogOpen.value = true
 }
@@ -563,14 +587,11 @@ async function onDelete(): Promise<void> {
             autocomplete="off"
           />
         </UiField>
-        <div
-          v-if="editing"
-          class="full vat-check"
-        >
+        <div class="full vat-check">
           <UiButton
             variant="secondary"
             :busy="vatBusy"
-            :disabled="!canCheckVat"
+            :disabled="form.text.vat_no.trim() === ''"
             @click="checkVat"
           >
             Btw-nummer controleren (VIES)

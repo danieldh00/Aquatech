@@ -91,6 +91,22 @@ describe('LeveranciersView', () => {
     expect(wrapper.text()).toContain('Eigen naam: Groothandel Noord')
   })
 
+  it('looks up a VAT number on a new supplier and fills the empty name and address', async () => {
+    const lookup = { vat_number: 'NL123456789B01', status: 'geldig', checked_at: '2026-12-12T10:00:00Z', name: 'BOSTA BV', address: 'Industrieweg 1, 1234 AB STAD' }
+    const { wrapper, calls } = await mountWith({ 'GET /api/suppliers/vat-lookup?vat_number=NL123456789B01': [200, lookup] })
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const form = wrapper.get('#supplier-form')
+    const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Btw-nummer'))
+    await form.get(`#${label?.attributes('for') ?? ''}`).setValue('NL123456789B01')
+    await button(wrapper, 'Btw-nummer controleren (VIES)').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/suppliers/vat-lookup?vat_number=NL123456789B01')
+    const values = form.findAll('input').map((input) => (input.element as HTMLInputElement).value)
+    expect(values).toContain('BOSTA BV')
+    expect(values).toContain('Industrieweg 1, 1234 AB STAD')
+    expect(wrapper.text()).toContain('geldig, op naam van BOSTA BV')
+  })
+
   it('requires country, currency and order e-mail before asking the server', async () => {
     const { wrapper, calls } = await mountWith()
     await button(wrapper, '+ Leverancier').trigger('click')
