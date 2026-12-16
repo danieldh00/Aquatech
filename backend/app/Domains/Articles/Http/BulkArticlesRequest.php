@@ -57,7 +57,9 @@ final class BulkArticlesRequest extends FormRequest
                 if ($this->filled('unit') && ! Unit::query()->whereRaw('lower(name) = ?', [Str::lower($this->string('unit')->trim()->toString())])->exists()) {
                     $validator->errors()->add('unit', ArticleText::get('unit_unknown'));
                 }
-                if ($this->filled('category_id')) {
+                if ($this->has('category_id') && ! $this->filled('category_id')) {
+                    $validator->errors()->add('category_id', ArticleText::get('category_required'));
+                } elseif ($this->filled('category_id')) {
                     $category = Category::query()->select(['id', 'level', 'archived_at'])->find($this->string('category_id')->toString());
                     if ($category === null || $category->level < Category::MIN_ARTICLE_LEVEL || $category->archived_at !== null) {
                         $validator->errors()->add('category_id', ArticleText::get('category_invalid'));
@@ -83,7 +85,7 @@ final class BulkArticlesRequest extends FormRequest
     }
 
     /**
-     * The columns to set (action `set`). An absent field stays as it is; an empty category clears it.
+     * The columns to set (action `set`). An absent field stays as it is; a category cannot be cleared (checked above).
      *
      * @return array<string, mixed>
      */

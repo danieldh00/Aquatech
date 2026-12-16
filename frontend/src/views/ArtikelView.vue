@@ -128,7 +128,7 @@ const categoryOptions = computed(() => {
     .filter((category) => category.level >= 2 && (!category.archived || category.id === chosen))
     .map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))
     .sort((left, right) => left.label.localeCompare(right.label, 'nl'))
-  return [{ value: '', label: 'Geen categorie' }, ...options]
+  return [{ value: '', label: 'Kies een categorie' }, ...options]
 })
 
 /** The unit of the article stays selectable even when the catalogue does not list it. */
