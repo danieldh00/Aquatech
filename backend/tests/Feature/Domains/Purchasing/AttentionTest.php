@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
@@ -82,6 +83,12 @@ final class AttentionTest extends TestCase
         $this->assertSame($late, $answer->json('attention.1.order_id'));
         $this->assertSame($quiet, $answer->json('attention.2.order_id'));
         $this->assertStringNotContainsString('cents', (string) $answer->getContent());
+
+        // Beheer > Instellingen > Mobiele app: with 1 day the free time (2 days left) no longer needs attention.
+        app(Settings::class)->set('pwaAttentionDays', 1);
+        $fewer = $this->getJson('/api/purchasing/attention')->assertOk()->json('attention');
+        $this->assertIsArray($fewer);
+        $this->assertSame(['late', 'not_confirmed'], array_column($fewer, 'kind'));
     }
 
     public function test_an_order_late_on_its_ready_date_is_not_pushed_out_by_its_later_arrival_date(): void

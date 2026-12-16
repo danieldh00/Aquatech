@@ -10,7 +10,7 @@ export interface PwaScreen {
   /** Path inside the app (router base /pwa/). */
   readonly to: string
   readonly icon: string
-  readonly group: 'Inkoop' | 'Magazijn' | null
+  readonly group: 'Werk' | 'Verkoop' | 'Inkoop' | 'Magazijn' | null
   readonly right: string | null
   readonly modules: readonly string[]
   readonly quick: boolean
@@ -18,11 +18,19 @@ export interface PwaScreen {
 
 export const PWA_SCREENS: readonly PwaScreen[] = [
   { label: 'Start', hint: '', to: '/', icon: 'home', group: null, right: null, modules: [], quick: false },
-  { label: 'Gesprek vastleggen', hint: 'WhatsApp of plakken', to: '/gesprek', icon: 'handshake', group: 'Inkoop', right: 'pwa.inkoop', modules: ['voorraad'], quick: true },
-  { label: 'Inkooporders', hint: 'Status en datums', to: '/inkooporders', icon: 'truck', group: 'Inkoop', right: 'pwa.inkoop', modules: ['voorraad'], quick: true },
-  { label: 'Picken', hint: 'Orders verzamelen', to: '/picken', icon: 'box', group: 'Magazijn', right: 'orderpick', modules: ['orderpick'], quick: true },
-  { label: 'Ontvangen', hint: 'Scannen', to: '/ontvangst', icon: 'clipboard', group: 'Magazijn', right: 'pwa.ontvangst', modules: ['orderpick', 'ontvangst'], quick: true },
-  { label: 'Tellen', hint: 'Voorraadtelling', to: '/tellen', icon: 'table', group: 'Magazijn', right: 'orderpick', modules: ['orderpick', 'voorraadtelling'], quick: true },
+  // Every part has its own switch in Beheer > Modules (pwa-…) and also follows the module it works on.
+  { label: 'Planning', hint: 'Dag en week', to: '/planning', icon: 'calendar', group: 'Werk', right: 'pwa.planning', modules: ['pwa-planning', 'planning', 'werkorders'], quick: true },
+  { label: 'Werkbon', hint: 'Afmelden', to: '/werkbonnen', icon: 'clipboard', group: 'Werk', right: 'pwa.werkbon', modules: ['pwa-werkbon', 'werkorders'], quick: true },
+  { label: 'Klanten', hint: 'Opzoeken en bellen', to: '/klanten', icon: 'user', group: 'Verkoop', right: 'pwa.klanten', modules: ['pwa-klanten'], quick: true },
+  { label: 'Voorraad', hint: 'Scan of zoek', to: '/voorraad', icon: 'tag', group: 'Magazijn', right: 'pwa.artikel', modules: ['pwa-voorraad', 'voorraad'], quick: true },
+  { label: 'Offerte', hint: 'Snel een concept', to: '/offerte', icon: 'quote', group: 'Verkoop', right: 'pwa.offerte', modules: ['pwa-offerte', 'offertes'], quick: true },
+  { label: 'Notities', hint: 'Taken en notities', to: '/notities', icon: 'news', group: 'Werk', right: 'pwa.notities', modules: ['pwa-notities'], quick: true },
+  { label: 'Facturen', hint: 'Openstaand', to: '/facturen', icon: 'invoice', group: 'Verkoop', right: 'pwa.facturen', modules: ['pwa-facturen', 'facturen'], quick: true },
+  { label: 'Gesprek vastleggen', hint: 'WhatsApp of plakken', to: '/gesprek', icon: 'handshake', group: 'Inkoop', right: 'pwa.inkoop', modules: ['pwa-inkoop', 'voorraad'], quick: true },
+  { label: 'Inkooporders', hint: 'Status en datums', to: '/inkooporders', icon: 'truck', group: 'Inkoop', right: 'pwa.inkoop', modules: ['pwa-inkoop', 'voorraad'], quick: true },
+  { label: 'Picken', hint: 'Orders verzamelen', to: '/picken', icon: 'box', group: 'Magazijn', right: 'orderpick', modules: ['pwa-magazijn', 'orderpick'], quick: true },
+  { label: 'Ontvangen', hint: 'Scannen', to: '/ontvangst', icon: 'clipboard', group: 'Magazijn', right: 'pwa.ontvangst', modules: ['pwa-magazijn', 'orderpick', 'ontvangst'], quick: true },
+  { label: 'Tellen', hint: 'Voorraadtelling', to: '/tellen', icon: 'table', group: 'Magazijn', right: 'orderpick', modules: ['pwa-magazijn', 'orderpick', 'voorraadtelling'], quick: true },
 ]
 
 /** The screens this user may open: the right of the role (none for Start) and every module of the screen switched on. */

@@ -40,12 +40,19 @@ const allSections: SettingsSection[] = [
       { key: 'shopQuoteRequestMinEuro', label: 'Vanaf bedrag (euro excl. btw)', hint: 'Zakelijke klanten zien de knop Offerte aanvragen vanaf dit bedrag. Aan/uit staat bij Modules.' },
     ],
   },
+  {
+    title: 'Mobiele app',
+    fields: [
+      { key: 'pwaAttentionDays', label: 'Aandacht nodig (dagen)', hint: 'Waarschuw zoveel dagen voor het einde van de free time, en als een leverancier zoveel dagen een bestelling niet bevestigt.' },
+    ],
+  },
 ]
 
 /** Sections of a module (Beheer > Modules), by title: hidden while that module is off. */
 const sectionModules: Record<string, string> = {
   'Webshop: online betalen': 'webshop',
   'Webshop: offerte aanvragen': 'webshop-offerte',
+  'Mobiele app': 'pwa',
 }
 
 const sections = computed(() => allSections.filter((section) => sectionModules[section.title] === undefined || moduleOn(sectionModules[section.title] ?? '')))

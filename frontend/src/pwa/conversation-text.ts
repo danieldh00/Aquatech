@@ -1,4 +1,4 @@
-import type { DateField } from './api/timeline'
+import type { DateField } from '@/api/order-timeline'
 
 /**
  * Reads a conversation shared from WhatsApp or pasted in the mobile app (Melding: TAK-0036): the dates in the text

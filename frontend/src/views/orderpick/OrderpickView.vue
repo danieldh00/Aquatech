@@ -11,6 +11,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
+import { AUTO_REFRESH_MS, inPwa } from '@/pwa/in-pwa'
+
 import OrderpickModes from './OrderpickModes.vue'
 import { queueState, userId } from './useOrderpickQueue'
 import './orderpick.css'
@@ -82,11 +84,27 @@ function onOnline(): void {
   void load(true)
 }
 
+/** In the mobile app: the list refreshes itself every minute and on return to the foreground. */
+const appPage = inPwa()
+let refreshTimer: number | undefined
+
+function onVisible(): void {
+  if (document.visibilityState === 'visible') void load(true)
+}
+
 onMounted(() => {
   void load(false)
   window.addEventListener('online', onOnline)
+  if (appPage) {
+    document.addEventListener('visibilitychange', onVisible)
+    refreshTimer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true) }, AUTO_REFRESH_MS)
+  }
 })
-onBeforeUnmount(() => { window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => {
+  window.removeEventListener('online', onOnline)
+  document.removeEventListener('visibilitychange', onVisible)
+  window.clearInterval(refreshTimer)
+})
 watch(() => queueState.tick, () => { void load(true) })
 </script>
 
@@ -95,7 +113,9 @@ watch(() => queueState.tick, () => { void load(true) })
     <OrderpickModes active="pick" />
     <div class="op-head">
       <h1>Te picken</h1>
+      <!-- The app refreshes the list by itself; only the pc keeps the button. -->
       <UiButton
+        v-if="!appPage"
         :busy="loading"
         @click="load(true)"
       >

@@ -53,6 +53,30 @@ describe('screensFor', () => {
     expect(screenAllowed('/ontvangst', (right) => right === 'pwa.ontvangst', () => true)).toBe(true)
   })
 
+  it('hides a part switched off in Beheer > Modules, and a part whose own module is off', () => {
+    const all = (): boolean => true
+    const labels = (off: string) => screensFor(all, (module) => module !== off).map((screen) => screen.label)
+    expect(labels('pwa-planning')).not.toContain('Planning')
+    expect(labels('planning')).not.toContain('Planning')
+    expect(labels('pwa-werkbon')).not.toContain('Werkbon')
+    expect(labels('pwa-notities')).not.toContain('Notities')
+    expect(labels('facturen')).not.toContain('Facturen')
+    expect(labels('pwa-inkoop')).not.toContain('Inkooporders')
+    expect(labels('pwa-magazijn')).not.toEqual(expect.arrayContaining(['Picken']))
+    expect(labels('pwa-notities')).toContain('Planning')
+  })
+
+  it('shows each new part only with its own right', () => {
+    const only = (right: string) => screensFor((given) => given === right, () => true).map((screen) => screen.label)
+    expect(only('pwa.planning')).toEqual(['Start', 'Planning'])
+    expect(only('pwa.werkbon')).toEqual(['Start', 'Werkbon'])
+    expect(only('pwa.klanten')).toEqual(['Start', 'Klanten'])
+    expect(only('pwa.artikel')).toEqual(['Start', 'Voorraad'])
+    expect(only('pwa.offerte')).toEqual(['Start', 'Offerte'])
+    expect(only('pwa.notities')).toEqual(['Start', 'Notities'])
+    expect(only('pwa.facturen')).toEqual(['Start', 'Facturen'])
+  })
+
   it('names only paths inside the app that its router knows', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
     for (const screen of PWA_SCREENS) {

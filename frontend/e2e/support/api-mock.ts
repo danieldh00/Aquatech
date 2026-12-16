@@ -13,7 +13,13 @@ export const owner = {
 }
 
 /** Who the mocked API thinks is visiting. */
-export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer'
+export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer' | 'app-user'
+
+/** The owner with every right of the mobile app (/pwa, Melding: TAK-0036). */
+export const appUser = {
+  ...owner,
+  rights: [...owner.rights, 'pwa', 'pwa.inkoop', 'pwa.ontvangst', 'pwa.artikel', 'pwa.planning', 'pwa.werkbon', 'pwa.klanten', 'pwa.offerte', 'pwa.notities', 'pwa.facturen'],
+}
 
 /** A customer with an account (Mijn portaal, ADR 0083). */
 export const customerUser = {
@@ -54,6 +60,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
       return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } })
     }
     if (state.visitor === 'customer') return route.fulfill({ json: customerUser })
+    if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
   await page.route('**/api/account/profile', (route) =>
@@ -74,6 +81,15 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockFreight(page)
   await mockOrderpick(page)
   await mockWebshopSettings(page)
+  await page.route((url) => url.pathname.endsWith('/api/notes'), (route) =>
+    route.fulfill({
+      json: {
+        open: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', kind: 'taak', body: 'Klant terugbellen over de offerte', due_on: '2026-12-18', done_at: null, has_photo: false, created_at: '2026-12-16T09:00:00+00:00' }],
+        done: [],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/purchasing/attention'), (route) => route.fulfill({ json: { attention: [], recent: [] } }))
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)

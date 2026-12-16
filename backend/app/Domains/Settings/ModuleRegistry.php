@@ -82,7 +82,17 @@ final class ModuleRegistry
             // Dashboard en app
             new ModuleDefinition('dashboard-cijfers', 'KPI\'s op het dashboard', category: 'app', summary: 'De tegels met cijfers bovenaan het dashboard van beheerders.'),
             new ModuleDefinition('dashboard-taken', 'Openstaande taken', category: 'app', summary: 'Het blok en de bel met wat er nog te doen ligt.'),
-            new ModuleDefinition('pwa', 'Mobiele app', category: 'app', summary: 'De backoffice als app op de telefoon (adres /pwa), met snelknoppen voor inkoop en ontvangst.'),
+            new ModuleDefinition('pwa', 'Mobiele app', category: 'app', summary: 'De backoffice als app op de telefoon (adres /pwa), met snelknoppen voor planning, werkbonnen, klanten, voorraad, offertes, inkoop en het magazijn.'),
+            // Parts of the mobile app (Melding: TAK-0036): each one can be switched off, and a part also needs its own module.
+            new ModuleDefinition('pwa-planning', 'Planning in de app', partOf: 'pwa', needs: 'planning'),
+            new ModuleDefinition('pwa-werkbon', 'Werkbon afmelden in de app', partOf: 'pwa', needs: 'werkorders'),
+            new ModuleDefinition('pwa-klanten', 'Klant opzoeken in de app', partOf: 'pwa'),
+            new ModuleDefinition('pwa-voorraad', 'Voorraadcheck en artikel in de app', partOf: 'pwa', needs: 'voorraad'),
+            new ModuleDefinition('pwa-offerte', 'Snelle offerte in de app', partOf: 'pwa', needs: 'offertes'),
+            new ModuleDefinition('pwa-notities', 'Taken en notities in de app', partOf: 'pwa'),
+            new ModuleDefinition('pwa-facturen', 'Openstaande facturen in de app', partOf: 'pwa', needs: 'facturen'),
+            new ModuleDefinition('pwa-inkoop', 'Inkoop in de app', partOf: 'pwa', needs: 'voorraad'),
+            new ModuleDefinition('pwa-magazijn', 'Picken, ontvangen en tellen in de app', partOf: 'pwa', needs: 'orderpick'),
         ];
         $modules = [];
         foreach ($list as $module) {
