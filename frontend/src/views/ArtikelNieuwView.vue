@@ -673,8 +673,17 @@ onBeforeUnmount(() => {
       </UiButton>
     </UiCard>
     <template v-else>
-      <UiAlert tone="info">
+      <UiAlert
+        v-if="draft.archived"
+        tone="info"
+      >
         Het artikel is als concept aangemaakt en staat gearchiveerd tot je op Opslaan drukt. Code en soort liggen nu vast.
+      </UiAlert>
+      <UiAlert
+        v-else
+        tone="error"
+      >
+        Het artikel is aangemaakt maar kon niet als concept worden gearchiveerd en is dus al zichtbaar. Druk op Opslaan om het te houden, of op Annuleren om het te verwijderen.
       </UiAlert>
       <ArticleStockSettings
         v-if="!draft.is_group && draft.stock_managed"
