@@ -12,6 +12,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
+import LocationOptions from './LocationOptions.vue'
 import { allMessages, inputToInt } from './submit-errors'
 
 /** Card "Verpakkingen": packagings of an article (box of 12, pallet of 40 boxes), saved as one list. */
@@ -31,6 +32,7 @@ interface Row {
   ean: string
   audience: string
   active: boolean
+  location: string
   /** Shown only: base stock divided by the factor, and the base cost times the factor. */
   stock: number | null
   cost: number | null
@@ -51,6 +53,7 @@ const columns = [
   { key: 'business', label: 'Zakelijk', sortKey: 'businessPrice' },
   { key: 'ean', label: 'EAN' },
   { key: 'audience', label: 'Voor wie' },
+  { key: 'location', label: 'Locatie' },
   { key: 'stock', label: 'Voorraad' },
   { key: 'cost', label: 'Kostprijs' },
   { key: 'active', label: 'Actief' },
@@ -83,6 +86,7 @@ watch(() => props.article, (article) => {
     ean: packaging.ean ?? '',
     audience: packaging.audience,
     active: packaging.active,
+    location: packaging.location,
     stock: packaging.stock,
     cost: packaging.cost_price_cents,
   }))
@@ -107,7 +111,7 @@ const splitText = computed(() => {
 })
 
 function addRow(): void {
-  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, stock: null, cost: null }]
+  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, location: '', stock: null, cost: null }]
 }
 
 function removeRow(row: Row): void {
@@ -137,6 +141,7 @@ async function save(): Promise<void> {
       ean: row.ean.trim() === '' ? null : row.ean.trim(),
       audience: row.audience,
       active: row.active,
+      location: row.location.trim(),
     })
   }
   const result: { article: Article | null } = { article: null }
@@ -152,6 +157,7 @@ async function save(): Promise<void> {
 
 <template>
   <UiCard title="Verpakkingen">
+    <LocationOptions id="packaging-location-codes" />
     <form
       novalidate
       class="packagings"
@@ -245,6 +251,18 @@ async function save(): Promise<void> {
               v-model="row.audience"
               aria-label="Voor wie"
               :options="AUDIENCES"
+            />
+          </div>
+        </template>
+        <template #cell-location="{ row }">
+          <div class="packagings__cell">
+            <UiInput
+              v-model="row.location"
+              list="packaging-location-codes"
+              maxlength="60"
+              autocomplete="off"
+              placeholder="Zoals artikel"
+              aria-label="Locatie van de verpakking"
             />
           </div>
         </template>

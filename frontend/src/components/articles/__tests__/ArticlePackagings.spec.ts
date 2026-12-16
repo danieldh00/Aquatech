@@ -18,10 +18,14 @@ const packaging = (extra: Record<string, unknown> = {}) => ({
   ean: null,
   audience: 'iedereen',
   active: true,
+  location: '',
   stock: 4,
   cost_price_cents: 3000,
   ...extra,
 })
+
+/** The saves only: the location datalist also reads the list of locations. */
+const saves = (requests: { method: string }[]) => requests.filter((request) => request.method !== 'GET')
 
 function mountIt(packagings: unknown[] = [], extra: Record<string, unknown> = {}) {
   return mount(ArticlePackagings, { props: { article: article({ packagings, ...extra }) as unknown as Article }, attachTo: document.body })
@@ -95,13 +99,13 @@ describe('ArticlePackagings', () => {
     await wrapper.findAll('input[aria-label="Verpakking actief"]')[1]?.setValue(false)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(requests).toEqual([{
+    expect(saves(requests)).toEqual([{
       method: 'PUT',
       path: `/api/articles/${ids.article}/packagings`,
       body: {
         packagings: [
-          { code: 'DOOS', name: 'Doos 12', parent_code: null, parent_qty: null, factor: 12, sale_price_cents: 2550, business_price_cents: null, ean: '8712345678906', audience: 'zakelijk', active: true },
-          { code: 'PALLET', name: 'Pallet', parent_code: 'DOOS', parent_qty: 40, factor: null, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: false },
+          { code: 'DOOS', name: 'Doos 12', parent_code: null, parent_qty: null, factor: 12, sale_price_cents: 2550, business_price_cents: null, ean: '8712345678906', audience: 'zakelijk', active: true, location: '' },
+          { code: 'PALLET', name: 'Pallet', parent_code: 'DOOS', parent_qty: 40, factor: null, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: false, location: '' },
         ],
       },
     }])
@@ -115,7 +119,7 @@ describe('ArticlePackagings', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('DOOS: controleer de bedragen en het aantal.')
-    expect(requests).toEqual([])
+    expect(saves(requests)).toEqual([])
   })
 
   it('names a code-less row generically', async () => {

@@ -22,6 +22,14 @@ interface ShipmentStock
     public function snapshot(array $articleIds): array;
 
     /**
+     * The walking route of the warehouse (Melding: TAK-0049): lower-case location code => place in the route. Codes that
+     * are not in the route are not in the map.
+     *
+     * @return array<string, int>
+     */
+    public function routeOrder(): array;
+
+    /**
      * Books a shipment off the stock, inside the caller's transaction. Refuses (ShipmentRefused, 409
      * `not_enough_stock`) when an article has less on hand than picked.
      *

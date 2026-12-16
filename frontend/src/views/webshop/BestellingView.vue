@@ -31,6 +31,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
@@ -297,7 +298,16 @@ async function confirmRefund(): Promise<void> {
   <UiPageHeader
     :title="order ? `Bestelling ${order.number}` : 'Bestelling'"
     :subtitle="order ? orderMoment(order.created_at) : undefined"
-  />
+  >
+    <template
+      v-if="order?.picking && order.picking.status !== 'none'"
+      #actions
+    >
+      <UiPill :tone="order.picking.status === 'picked' ? 'success' : 'warning'">
+        {{ order.picking.status === 'picked' ? 'Gepickt' : `In picking${order.picking.started_by ? ` (${order.picking.started_by})` : ''}` }}
+      </UiPill>
+    </template>
+  </UiPageHeader>
 
   <UiAlert
     v-if="loadError"

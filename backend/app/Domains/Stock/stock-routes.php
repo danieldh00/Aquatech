@@ -20,6 +20,7 @@ use App\Domains\Stock\Http\ShowStockArticleController;
 use App\Domains\Stock\Http\StoreMovementController;
 use App\Domains\Stock\Http\UpdateLayerCostController;
 use App\Domains\Stock\Http\UpdateStockSettingsController;
+use App\Domains\Stock\Http\WarehouseLocationsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -64,4 +65,17 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::post('/freight/preview', PreviewFreightInvoiceController::class)->name('stock.freight.preview');
     Route::post('/freight/invoices', StoreFreightInvoiceController::class)->name('stock.freight.invoices.store');
+});
+
+/*
+ * Warehouse locations in walking-route order (Melding: TAK-0049): everyone with `voorraad` reads, only `beheer` changes.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock/locations')->group(function (): void {
+    Route::get('/', [WarehouseLocationsController::class, 'index'])->name('stock.locations.index');
+    Route::middleware('right:beheer')->group(function (): void {
+        Route::post('/', [WarehouseLocationsController::class, 'store'])->name('stock.locations.store');
+        Route::put('/order', [WarehouseLocationsController::class, 'reorder'])->name('stock.locations.reorder');
+        Route::put('/{location}', [WarehouseLocationsController::class, 'update'])->whereUuid('location')->name('stock.locations.update');
+        Route::delete('/{location}', [WarehouseLocationsController::class, 'destroy'])->whereUuid('location')->name('stock.locations.destroy');
+    });
 });

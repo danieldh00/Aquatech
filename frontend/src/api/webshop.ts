@@ -114,6 +114,13 @@ const orderDetailSchema = z.object({
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
+  /** Picking status (TAK-0042): not started, in picking by someone, or picked. */
+  picking: z.optional(z.object({
+    status: z.enum(['none', 'in_picking', 'picked']),
+    started_at: z.nullable(z.string()),
+    started_by: z.nullable(z.string()),
+    picked_at: z.nullable(z.string()),
+  })),
   /** Changing the order afterwards (TAK-0041): can lines still be changed (`full`) or only added, may the customer change it, and the log. */
   edit: z.optional(z.object({
     open: z.boolean(),

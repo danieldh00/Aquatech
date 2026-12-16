@@ -23,6 +23,7 @@ export const beheerScreens = {
   'webshop-content': { load: () => import('../views/webshop/WebshopInhoudView.vue') },
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },
   'webshop-category-discounts': { load: () => import('../views/webshop/ZakelijkeKortingenView.vue') },
+  'warehouse-locations': { load: () => import('../views/LocatiesView.vue') },
   'price-agreements': { load: () => import('../views/PrijsafsprakenView.vue'), data: ['/api/price-agreements'] },
   'customer-sign-ups': { load: () => import('../views/klanten/NieuweAanmeldingenView.vue') },
   'webshop-shipping': { load: () => import('../views/webshop/VerzendenView.vue') },

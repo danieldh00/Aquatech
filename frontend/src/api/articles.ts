@@ -108,6 +108,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
+    location: z.string(),
     stock: z.nullable(z.int()),
     cost_price_cents: z.nullable(z.int()),
   })),
@@ -300,6 +301,7 @@ export interface PackagingInput {
   ean: string | null
   audience: string
   active: boolean
+  location: string
 }
 
 export interface SubItemInput {
