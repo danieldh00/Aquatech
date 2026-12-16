@@ -416,7 +416,7 @@ onMounted(async () => {
             Opslaan
           </UiButton>
           <UiButton
-            v-if="shipment && shipment.status === 'ingepland'"
+            v-if="shipment && shipment.status === 'ingepland' && !shipment.transport_orders.some((order) => order.kind === 'opdracht' && (order.mail_sent_at !== null || order.status !== 'concept'))"
             variant="ghost"
             :busy="submit.busy.value"
             @click="remove"
