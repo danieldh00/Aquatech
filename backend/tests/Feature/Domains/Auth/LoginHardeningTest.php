@@ -30,6 +30,7 @@ final class LoginHardeningTest extends TestCase
     public function test_visitor_is_the_ipv4_address_or_the_ipv6_64_network(): void
     {
         $this->assertSame('203.0.113.9', LoginDelay::visitor('203.0.113.9'));
+        $this->assertSame('203.0.113.9', LoginDelay::visitor('::ffff:203.0.113.9'));
         $this->assertSame('20010db800010002::/64', LoginDelay::visitor('2001:db8:1:2:aaaa:bbbb:cccc:dddd'));
         $this->assertSame(LoginDelay::visitor('2001:db8:1:2::1'), LoginDelay::visitor('2001:db8:1:2:ffff::2'));
         $this->assertNotSame(LoginDelay::visitor('2001:db8:1:2::1'), LoginDelay::visitor('2001:db8:1:3::1'));

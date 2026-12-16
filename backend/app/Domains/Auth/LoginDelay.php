@@ -32,6 +32,10 @@ final class LoginDelay
             return $ip;
         }
 
+        if (str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
+            return (string) inet_ntop(substr($packed, 12));
+        }
+
         return bin2hex(substr($packed, 0, 8)).'::/64';
     }
 
