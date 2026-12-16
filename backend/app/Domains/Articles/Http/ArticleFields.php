@@ -25,6 +25,9 @@ final class ArticleFields
     /** Longest option value of an article group: as long as an article name, so a whole name fits as a value (TAK-0142). */
     public const VALUE_MAX = 200;
 
+    /** Longest article name (the column is varchar(200)). */
+    public const NAME_MAX = 200;
+
     /**
      * @return array<string, list<mixed>>
      */

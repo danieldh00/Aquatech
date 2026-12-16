@@ -99,6 +99,20 @@ final class SubItemOrderTest extends TestCase
         $this->assertSame(['Vermogen' => $name], Article::query()->findOrFail($long)->sub_values);
     }
 
+    public function test_a_derived_sub_article_name_that_is_too_long_is_refused_instead_of_failing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [
+            ...$this->articleInput(['code' => 'LNG', 'name' => str_repeat('g', 190)]),
+            'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['0,5 kW']]],
+        ]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => str_repeat('x', 50)], 'code' => 'LNG-1'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => str_repeat('x', 50)], 'code' => 'LNG-1', 'name' => 'Eigen naam'])->assertCreated();
+    }
+
     public function test_linked_articles_come_after_sub_articles_without_a_saved_order(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

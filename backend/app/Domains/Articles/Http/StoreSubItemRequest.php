@@ -64,6 +64,11 @@ final class StoreSubItemRequest extends FormRequest
 
                     return;
                 }
+                if (mb_strlen($this->subName()) > ArticleFields::NAME_MAX) {
+                    $validator->errors()->add($this->firstOptionKey($group), ArticleText::get('sub_name_too_long', ['max' => ArticleFields::NAME_MAX]));
+
+                    return;
+                }
                 $this->readCode($group, $validator);
             },
         ];
