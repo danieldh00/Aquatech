@@ -285,8 +285,9 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
             ->assertCreated()->assertJsonPath('order.lines.0.unit_incl_cents', 1210);
 
-        // Wholesale: tier 5%, customer 8%, category 10%: the highest (10%), never added up.
-        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 800, 'email' => 'w@example.nl']);
+        // Wholesale: tier 5%, price group 10% (Prijsafspraken, ADR 0150): the lowest price wins, never added up.
+        $group = $this->priceGroup('Groothandel 8%', [$category->id => -1000]);
+        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 800, 'email' => 'w@example.nl', 'price_group_id' => $group]);
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $wholesale->id]), $headers)
             ->assertCreated()->assertJsonPath('order.wholesale', true)->assertJsonPath('order.lines.0.unit_excl_cents', 900);
     }

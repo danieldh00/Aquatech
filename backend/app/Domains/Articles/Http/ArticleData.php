@@ -72,6 +72,7 @@ final class ArticleData
             'unit_content' => $article->unit_content,
             'stock_managed' => $article->stock_managed,
             'supplier_delivers' => $article->supplier_delivers,
+            'no_customer_discount' => $article->no_customer_discount,
             'stock_display' => $article->stock_display,
             'stock_display_days' => $article->stock_display_days,
             'specifications' => $article->specifications,

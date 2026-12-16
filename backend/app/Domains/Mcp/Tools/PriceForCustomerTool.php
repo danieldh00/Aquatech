@@ -51,7 +51,7 @@ final class PriceForCustomerTool implements McpTool
         return [
             'title' => 'Prijs voor een klant',
             'description' => 'Wat een klant betaalt voor één of meer artikelen (codes uit zoek_artikelen), met de beschikbare voorraad. Geeft de offerteprijs '
-                .'(die maak_concept_offerte gebruikt) en de webshopprijs voor deze klant: zakelijke prijs, staffel- en groothandelskorting tellen daar mee.',
+                .'(die maak_concept_offerte gebruikt) en de webshopprijs voor deze klant: prijsafspraken (prijsgroep en maatwerk), zakelijke prijs en staffel tellen daar mee.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [

@@ -94,6 +94,7 @@ const form = ref({
   unitContent: '',
   stockManaged: true,
   supplierDelivers: false,
+  noCustomerDiscount: false,
   stockDisplay: 'auto',
   stockDisplayDays: '',
   description: '',
@@ -149,6 +150,7 @@ function fillForm(source: Article): void {
     unitContent: source.unit_content ?? '',
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
+    noCustomerDiscount: source.no_customer_discount ?? false,
     stockDisplay: source.stock_display,
     stockDisplayDays: source.stock_display_days === null ? '' : String(source.stock_display_days),
     description: source.description ?? '',
@@ -263,6 +265,7 @@ async function saveForm(): Promise<void> {
     unit_content: optional(values.unitContent),
     stock_managed: values.stockManaged,
     supplier_delivers: !isGroup.value && values.supplierDelivers,
+    no_customer_discount: values.noCustomerDiscount,
     stock_display: values.stockDisplay,
     stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
@@ -663,6 +666,22 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                       :invalid="invalid"
                     />
                   </UiField>
+                  <div class="full checkbox">
+                    <label>
+                      <input
+                        v-model="form.noCustomerDiscount"
+                        type="checkbox"
+                        aria-describedby="no-customer-discount-hint"
+                      >
+                      Geen klantkorting
+                    </label>
+                    <p
+                      id="no-customer-discount-hint"
+                      class="hint"
+                    >
+                      Nettoartikel: geen korting uit een prijsgroep of categorieafspraak. Een opslag en een afspraak op dit artikel gelden wel.
+                    </p>
+                  </div>
                 </UiFormGrid>
                 <dl class="facts">
                   <div>

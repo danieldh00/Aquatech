@@ -360,9 +360,11 @@ export function searchQuoteCustomers(search: string, client: ApiClient = api): P
     .then((result) => result.data)
 }
 
-export function searchQuoteArticles(search: string, client: ApiClient = api): Promise<ArticleHit[]> {
+/** Articles for a quote line; with a customer the price is that customer's price (Prijsafspraken). */
+export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api): Promise<ArticleHit[]> {
+  const customer = customerId === null ? '' : `&customer_id=${encodeURIComponent(customerId)}`
   return client
-    .request(`${base}/articles?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
+    .request(`${base}/articles?q=${encodeURIComponent(search)}${customer}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
     .then((result) => result.data)
 }
 

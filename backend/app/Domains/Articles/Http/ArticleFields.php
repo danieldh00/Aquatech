@@ -53,6 +53,7 @@ final class ArticleFields
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
             'supplier_delivers' => ['nullable', 'boolean'],
+            'no_customer_discount' => ['nullable', 'boolean'],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'specifications' => ['nullable', 'array', 'max:50'],
@@ -221,6 +222,10 @@ final class ArticleFields
         // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
         if ($request->exists('transport_cost_cents')) {
             $values['transport_cost_cents'] = $isGroup ? null : $optional('transport_cost_cents');
+        }
+        // "Geen klantkorting" (Prijsafspraken, ADR 0150): only changed when the caller sends the field.
+        if ($request->exists('no_customer_discount')) {
+            $values['no_customer_discount'] = $request->boolean('no_customer_discount');
         }
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {

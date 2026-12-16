@@ -600,7 +600,7 @@ watch(articleSearch, (text) => {
     return
   }
   articleTimer = setTimeout(() => {
-    searchQuoteArticles(text.trim())
+    searchQuoteArticles(text.trim(), form.customer_id)
       .then((hits) => {
         articleResults.value = hits
       })

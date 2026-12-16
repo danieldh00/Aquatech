@@ -7,6 +7,7 @@ use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\Planner\Plan;
+use App\Domains\PriceAgreements\CustomerPriceAgreement;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteAccepted;
 use App\Domains\Quotes\QuoteMail;
@@ -444,8 +445,13 @@ final class QuotesTest extends TestCase
         $customer->forceFill(['name' => 'Piet Gras', 'company_name' => 'Gras BV', 'email' => 'piet@example.com', 'customer_group' => 'zakelijk'])->save();
         $this->getJson('/api/quotes/customers?q=gras')->assertOk()->assertJsonPath('data.0.id', $customer->id)
             ->assertJsonPath('data.0.name', 'Gras BV')->assertJsonPath('data.0.contact', 'Piet Gras');
-        $this->article('UD.KBI.20.12');
+        $article = $this->article('UD.KBI.20.12');
         $this->getJson('/api/quotes/articles?q=KBI')->assertOk()->assertJsonPath('data.0.code', 'UD.KBI.20.12')->assertJsonPath('data.0.unit_price_cents', 250);
+        // With the quote's customer the price is that customer's price (Prijsafspraken: a net price on the article).
+        $agreement = new CustomerPriceAgreement;
+        $agreement->forceFill(['customer_id' => $customer->id, 'article_id' => $article->id, 'kind' => 'netto', 'net_price_cents' => 199])->save();
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id='.$customer->id)->assertOk()->assertJsonPath('data.0.unit_price_cents', 199);
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id=nope')->assertUnprocessable();
         $this->getJson('/api/quotes/articles?q='.str_repeat('x', 101))->assertUnprocessable();
 
         // A quote with a known customer takes its payment term and language.
