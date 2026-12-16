@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { search, type SearchGroup } from '@/api/search'
 import { can, moduleOn } from '@/session'
 
+import { fetchAttention, type AttentionItem, type AttentionOverview, type RecentItem } from '../api/attention'
+import { TOPIC_LABELS } from '../conversation-text'
 import { quickLinksFor } from '../quick-links'
 
 /*
  * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles, orders,
- * customers and suppliers, and big buttons to the screens used most on the road. The ☰ menu holds everything else.
+ * customers and suppliers, big buttons to the screens used most on the road, "Aandacht nodig" (free time, late, not
+ * confirmed) and "Recent vastgelegd". The ☰ menu holds everything else.
  */
 const MIN_LENGTH = 2
 const PAUSE_MS = 250
@@ -53,6 +56,47 @@ function onInput(): void {
 function appHref(href: string): string {
   return `/app${href}`
 }
+
+const PHOTO_LABELS: Record<string, string> = { pakbon: 'Pakbon', cmr: 'CMR', schade: 'Schade' }
+const timeFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+const purchasing = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
+const overview = ref<AttentionOverview | null>(null)
+
+/** A search hit of an article or purchase order opens in the mobile app when the role has that part; else empty. */
+function pwaPath(href: string): string {
+  const article = /^\/artikelen\/artikel\/([0-9a-f-]{36})$/i.exec(href)
+  if (article !== null && can('pwa.artikel') && moduleOn('voorraad')) return `/artikelen/${article[1] ?? ''}`
+  const order = /^\/inkooporders\/([0-9a-f-]{36})$/i.exec(href)
+  if (order !== null && purchasing.value) return `/inkooporders/${order[1] ?? ''}`
+  return ''
+}
+
+/** Where an attention line about a shipment leads: the shipment on the screen of the app. */
+function attentionHref(item: AttentionItem): string {
+  return item.shipment_id === null ? '/app/zendingen' : `/app/zendingen/${item.shipment_id}`
+}
+
+/** "Irriplast – "goods ready 18/12"" or "Irriplast – foto schade". */
+function recentTitle(item: RecentItem): string {
+  const what = item.kind === 'foto' ? `foto ${(PHOTO_LABELS[item.topic] ?? item.topic).toLowerCase()}` : `"${item.body}"`
+  return `${item.supplier} – ${what}`
+}
+
+/** "Afspraak · 13 dec 14:02 · IO2026-0041 · Justin". */
+function recentMeta(item: RecentItem): string {
+  const topic = item.kind === 'gesprek' ? ((TOPIC_LABELS as Record<string, string>)[item.topic] ?? '') : ''
+  return [topic, timeFormat.format(new Date(item.occurred_at)), item.order_number, item.by].filter((part) => part !== '').join(' · ')
+}
+
+onMounted(async () => {
+  if (!purchasing.value) return
+  try {
+    overview.value = await fetchAttention()
+  } catch {
+    overview.value = null
+  }
+})
 
 /** A button to a screen of the mobile app itself opens without reloading: its path inside /pwa, else empty. */
 function inApp(href: string): string {
@@ -111,18 +155,33 @@ onBeforeUnmount(() => {
         class="pwa-result-group"
       >
         <h2>{{ group.title }}</h2>
-        <a
+        <template
           v-for="entry in group.items"
           :key="entry.id"
-          class="pwa-result"
-          :href="appHref(entry.href)"
         >
-          <span class="pwa-result-title">{{ entry.title }}</span>
-          <span
-            v-if="entry.subtitle"
-            class="pwa-result-sub"
-          >{{ entry.subtitle }}</span>
-        </a>
+          <RouterLink
+            v-if="pwaPath(entry.href)"
+            class="pwa-result"
+            :to="pwaPath(entry.href)"
+          >
+            <span class="pwa-result-title">{{ entry.title }}</span>
+            <span
+              v-if="entry.subtitle"
+              class="pwa-result-sub"
+            >{{ entry.subtitle }}</span>
+          </RouterLink>
+          <a
+            v-else
+            class="pwa-result"
+            :href="appHref(entry.href)"
+          >
+            <span class="pwa-result-title">{{ entry.title }}</span>
+            <span
+              v-if="entry.subtitle"
+              class="pwa-result-sub"
+            >{{ entry.subtitle }}</span>
+          </a>
+        </template>
       </div>
     </section>
     <nav
@@ -152,10 +211,113 @@ onBeforeUnmount(() => {
         </a>
       </template>
     </nav>
+    <section
+      v-if="overview !== null && overview.attention.length > 0"
+      class="pwa-list"
+      aria-labelledby="pwa-attention"
+    >
+      <h2 id="pwa-attention">
+        Aandacht nodig
+      </h2>
+      <template
+        v-for="item in overview.attention"
+        :key="`${item.kind}-${item.order_id ?? item.shipment_id ?? ''}`"
+      >
+        <RouterLink
+          v-if="item.order_id !== null"
+          class="pwa-card"
+          :class="`pwa-card--${item.kind}`"
+          :to="`/inkooporders/${item.order_id}`"
+        >
+          <strong>{{ item.title }}</strong>
+          <span>{{ item.meta }}</span>
+        </RouterLink>
+        <a
+          v-else
+          class="pwa-card"
+          :class="`pwa-card--${item.kind}`"
+          :href="attentionHref(item)"
+        >
+          <strong>{{ item.title }}</strong>
+          <span>{{ item.meta }}</span>
+        </a>
+      </template>
+    </section>
+    <section
+      v-if="overview !== null && overview.recent.length > 0"
+      class="pwa-list"
+      aria-labelledby="pwa-recent"
+    >
+      <h2 id="pwa-recent">
+        Recent vastgelegd
+      </h2>
+      <template
+        v-for="item in overview.recent"
+        :key="item.id"
+      >
+        <RouterLink
+          v-if="item.order_id !== null"
+          class="pwa-card"
+          :to="`/inkooporders/${item.order_id}`"
+        >
+          <strong>{{ recentTitle(item) }}</strong>
+          <span>{{ recentMeta(item) }}</span>
+        </RouterLink>
+        <div
+          v-else
+          class="pwa-card"
+        >
+          <strong>{{ recentTitle(item) }}</strong>
+          <span>{{ recentMeta(item) }}</span>
+        </div>
+      </template>
+    </section>
   </div>
 </template>
 
 <style scoped>
+.pwa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-list h2 {
+  margin: 0;
+  padding-bottom: 4px;
+  font-size: 16px;
+  border-bottom: 2px solid var(--color-border-strong);
+}
+
+.pwa-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: var(--color-text);
+  text-decoration: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-left-width: 4px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.pwa-card span {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.pwa-card--free_time,
+.pwa-card--late {
+  border-left-color: var(--color-danger);
+}
+
+.pwa-card--not_confirmed {
+  border-left-color: var(--color-warning);
+}
+
 .pwa-start {
   display: flex;
   flex-direction: column;

@@ -11,7 +11,7 @@ final class RightsTest extends TestCase
     {
         $this->assertSame([
             'plannen', 'plannen.alle', 'plannen.goedkeuren', 'offertes', 'offertes.alle', 'klanten', 'werkorders',
-            'planning', 'uitvoerder', 'nieuws', 'voorraad', 'orderpick', 'nacalculatie', 'facturen', 'pwa', 'pwa.inkoop',
+            'planning', 'uitvoerder', 'nieuws', 'voorraad', 'orderpick', 'nacalculatie', 'facturen', 'pwa', 'pwa.inkoop', 'pwa.artikel',
             'offertes.klant', 'portaal', 'beheer',
         ], Rights::keys());
         $this->assertFalse(Rights::exists('uitbesteden'));
