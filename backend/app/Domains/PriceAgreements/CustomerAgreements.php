@@ -83,7 +83,9 @@ final class CustomerAgreements
     public function save(Customer $customer, ?string $priceGroupId, array $agreements, string $actorId): void
     {
         DB::transaction(function () use ($customer, $priceGroupId, $agreements): void {
-            Customer::query()->whereKey($customer->id)->update(['price_group_id' => $priceGroupId]);
+            // A new group decides the wholesale mark (the /groothandel/ window); an unchanged group leaves a hand-set mark alone.
+            $changes = $customer->price_group_id === $priceGroupId ? [] : ['wholesale' => PriceGroup::isWholesaleGroup($priceGroupId) && $customer->customer_group === Customer::BUSINESS];
+            Customer::query()->whereKey($customer->id)->update(['price_group_id' => $priceGroupId, ...$changes]);
             CustomerPriceAgreement::query()->where('customer_id', $customer->id)->delete();
             foreach ($agreements as $input) {
                 $row = new CustomerPriceAgreement;

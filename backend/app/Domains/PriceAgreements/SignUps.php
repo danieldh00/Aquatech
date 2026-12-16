@@ -90,7 +90,7 @@ final class SignUps
     {
         $closed = Customer::query()->whereKey($customer->id)->whereNotNull('business_requested_at')
             ->whereNull('archived_at')->whereNull('anonymized_at')
-            ->update(['customer_group' => Customer::BUSINESS, 'price_group_id' => $priceGroupId, 'business_requested_at' => null, 'updated_at' => now()]);
+            ->update(['customer_group' => Customer::BUSINESS, 'price_group_id' => $priceGroupId, 'wholesale' => PriceGroup::isWholesaleGroup($priceGroupId), 'business_requested_at' => null, 'updated_at' => now()]);
         if ($closed !== 1) {
             return false;
         }

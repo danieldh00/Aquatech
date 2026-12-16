@@ -45,6 +45,22 @@ final class CustomerPriceAgreementsApiTest extends TestCase
         $this->getJson('/api/customers/'.Str::uuid().'/price-agreements')->assertNotFound();
     }
 
+    public function test_a_wholesale_group_sets_the_wholesale_mark_and_a_hand_set_mark_survives_an_unchanged_group(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = $this->customer('zakelijk');
+        $url = "/api/customers/{$customer->id}/price-agreements";
+
+        $this->putJson($url, ['price_group_id' => $this->group('Groothandel')->id, 'agreements' => []])->assertOk();
+        $this->assertTrue($customer->refresh()->wholesale);
+        $this->putJson($url, ['price_group_id' => $this->group('Installateur M')->id, 'agreements' => []])->assertOk();
+        $this->assertFalse($customer->refresh()->wholesale);
+
+        $customer->forceFill(['wholesale' => true])->save();
+        $this->putJson($url, ['price_group_id' => $this->group('Installateur M')->id, 'agreements' => []])->assertOk();
+        $this->assertTrue($customer->refresh()->wholesale);
+    }
+
     public function test_group_and_agreements_give_the_customer_price_with_source(): void
     {
         $beregening = $this->category('Beregening');

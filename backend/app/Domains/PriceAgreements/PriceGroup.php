@@ -27,8 +27,22 @@ final class PriceGroup extends Model
     /** The group a business sign-up with a valid VAT number lands in. */
     public const string BASIS = 'Basis';
 
+    /** A group whose name starts with this word (Groothandel, Groothandel 15%) makes its customers wholesale customers. */
+    public const string WHOLESALE_PREFIX = 'Groothandel';
+
     /** @var list<string> */
     protected $fillable = ['name', 'sort'];
+
+    /** Whether a customer in this group is a wholesale customer (the /groothandel/ window of the shop). */
+    public static function isWholesaleGroup(?string $groupId): bool
+    {
+        if ($groupId === null) {
+            return false;
+        }
+        $name = self::query()->whereKey($groupId)->value('name');
+
+        return is_string($name) && str_starts_with(mb_strtolower($name), mb_strtolower(self::WHOLESALE_PREFIX));
+    }
 
     /**
      * @return array<string, string>
