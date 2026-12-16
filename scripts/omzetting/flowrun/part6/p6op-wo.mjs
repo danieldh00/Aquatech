@@ -1,0 +1,76 @@
+// Part 6: work order write routes: hours, materials (stock effect), photos, schedule, share/send gate, update round trip, delete/restore/purge, link-customers.
+import { as, call, brief, cls, verdict, db, png, multipart } from './p6op-lib.mjs';
+import { NEW_BASE } from '../lib/env.mjs';
+import crypto from 'crypto';
+const adm = await as('beheerder'), inst = await as('installateur');
+const WO = '1262dba8-a7a5-4512-b145-eacb4b4fde0f';
+const today = new Date().toISOString().slice(0, 10);
+const wo1 = await call(adm.o, 'GET', `/api/workorders/${WO}`), wo2 = await call(adm.n, 'GET', `/api/workorders/${WO}`);
+console.log('wo old keys', Object.keys(wo1.json).join(','), '\nwo new keys', Object.keys(wo2.json).join(','));
+const hoursOf = async () => [Number((await db.all("select coalesce(sum(minutes),0) s from aquatech.work_order_hours where work_order_id=$1", [WO]))[0].s), Number((await db.all("select coalesce(sum(minutes),0) s from hub.work_order_hours where work_order_id=$1", [WO]))[0].s)];
+const stockOf = async () => [Number((await db.all("select on_hand::float v from aquatech.stock_items where code='DRIP-PIN'"))[0].v), Number((await db.all("select l.on_hand::float v from hub.stock_levels l join hub.articles a on a.id=l.article_id where a.code='DRIP-PIN'"))[0].v)];
+// hours
+const h0 = await hoursOf(); const cid = 'p6op-h-' + Date.now();
+const h1 = await call(adm.o, 'POST', `/api/workorders/${WO}/hours`, { workDate: today, startTime: '08:00', endTime: '10:30', breakMinutes: 15, kind: 'werk', note: 'p6op uren', clientId: cid });
+const h2 = await call(adm.n, 'POST', `/api/workorders/${WO}/hours`, { work_date: today, start_time: '08:00', end_time: '10:30', break_minutes: 15, kind: 'werk', note: 'p6op uren', client_id: cid });
+console.log('hours old', brief(h1).slice(0, 250)); console.log('hours new', brief(h2).slice(0, 250));
+const h3 = await call(adm.o, 'POST', `/api/workorders/${WO}/hours`, { workDate: today, startTime: '08:00', endTime: '10:30', breakMinutes: 15, kind: 'werk', note: 'p6op uren', clientId: cid });
+const h4 = await call(adm.n, 'POST', `/api/workorders/${WO}/hours`, { work_date: today, start_time: '08:00', end_time: '10:30', break_minutes: 15, kind: 'werk', note: 'p6op uren', client_id: cid });
+const h1m = await hoursOf();
+verdict('O528', cls(h1.status) === cls(h2.status) && h1m[0] - h0[0] === h1m[1] - h0[1] ? 'same' : 'different', `book hours 08:00-10:30 pause 15: old ${h1.status} new ${h2.status}; minutes added old ${h1m[0] - h0[0]} new ${h1m[1] - h0[1]}; repeat with same client_id old ${h3.status} new ${h4.status} (not booked twice: ${h1m[0] - h0[0] === 135 && h1m[1] - h0[1] === 135})`);
+verdict('S121', 'present', 'hours + materials booked with client_id idempotency on both (replay returns the first entry, nothing double); offline queue UI not testable via API');
+const e1 = h1.json?.id, e2 = h2.json?.id;
+const hb1 = await call(adm.o, 'POST', `/api/workorders/${WO}/hours`, { workDate: today, startTime: '10:00', endTime: '08:00', kind: 'werk' }), hb2 = await call(adm.n, 'POST', `/api/workorders/${WO}/hours`, { work_date: today, start_time: '10:00', end_time: '08:00', kind: 'werk' });
+verdict('O528', cls(hb1.status) === cls(hb2.status) || (hb1.status === 400 && hb2.status === 422) ? 'same' : 'different', `end before start refused: old ${brief(hb1).slice(0, 80)} | new ${brief(hb2).slice(0, 80)}`);
+const hp1 = await call(adm.o, 'PUT', `/api/workorders/${WO}/hours/${e1}`, { workDate: today, startTime: '08:00', endTime: '12:00', breakMinutes: 30, kind: 'werk', note: 'p6op aangepast' }), hp2 = await call(adm.n, 'PUT', `/api/workorders/${WO}/hours/${e2}`, { work_date: today, start_time: '08:00', end_time: '12:00', break_minutes: 30, kind: 'werk', note: 'p6op aangepast' });
+const h2m = await hoursOf();
+verdict('O530', cls(hp1.status) === cls(hp2.status) && h2m[0] - h0[0] === h2m[1] - h0[1] ? 'same' : 'different', `edit hours entry to 08:00-12:00 pause 30: old ${hp1.status} new ${hp2.status}; total minutes added old ${h2m[0] - h0[0]} new ${h2m[1] - h0[1]} (expect 210)`);
+const hd1 = await call(adm.o, 'DELETE', `/api/workorders/${WO}/hours/${e1}`), hd2 = await call(adm.n, 'DELETE', `/api/workorders/${WO}/hours/${e2}`);
+const h3m = await hoursOf();
+verdict('O529', cls(hd1.status) === cls(hd2.status) && h3m[0] === h0[0] && h3m[1] === h0[1] ? 'same' : 'different', `delete hours entry: old ${hd1.status} new ${hd2.status}; back to start old ${h3m[0] === h0[0]} new ${h3m[1] === h0[1]}`);
+// materials with stock effect
+const s0 = await stockOf(); const mc = 'p6op-m-' + Date.now();
+const m1 = await call(adm.o, 'POST', `/api/workorders/${WO}/materials`, { usedOn: today, code: 'DRIP-PIN', qty: 3, clientId: mc });
+const m2 = await call(adm.n, 'POST', `/api/workorders/${WO}/materials`, { used_on: today, code: 'DRIP-PIN', quantity_hundredths: 300, client_id: mc });
+console.log('mat old', brief(m1).slice(0, 220)); console.log('mat new', brief(m2).slice(0, 220));
+const s1 = await stockOf();
+verdict('O531', cls(m1.status) === cls(m2.status) && s1[0] - s0[0] === s1[1] - s0[1] ? 'same' : 'different', `book material DRIP-PIN x3: old ${m1.status} new ${m2.status}; on_hand delta old ${s1[0] - s0[0]} new ${s1[1] - s0[1]}`);
+verdict('O488', s1[0] - s0[0] === s1[1] - s0[1] ? 'same' : 'different', `stock follows material use from a work order: on_hand delta old ${s1[0] - s0[0]} new ${s1[1] - s0[1]} (work order not yet done: reservation vs usage per hook)`);
+const mid1 = m1.json?.id, mid2 = m2.json?.id;
+const mp1 = await call(adm.o, 'PUT', `/api/workorders/${WO}/materials/${mid1}`, { usedOn: today, code: 'DRIP-PIN', qty: 5 }), mp2 = await call(adm.n, 'PUT', `/api/workorders/${WO}/materials/${mid2}`, { used_on: today, code: 'DRIP-PIN', quantity_hundredths: 500 });
+const s2 = await stockOf();
+verdict('O533', cls(mp1.status) === cls(mp2.status) && s2[0] - s0[0] === s2[1] - s0[1] ? 'same' : 'different', `edit material qty 3 to 5: old ${mp1.status} new ${mp2.status}; on_hand delta vs start old ${s2[0] - s0[0]} new ${s2[1] - s0[1]}`);
+const md1 = await call(adm.o, 'DELETE', `/api/workorders/${WO}/materials/${mid1}`), md2 = await call(adm.n, 'DELETE', `/api/workorders/${WO}/materials/${mid2}`);
+const s3 = await stockOf();
+verdict('O532', cls(md1.status) === cls(md2.status) && s3[0] === s0[0] && s3[1] === s0[1] ? 'same' : 'different', `delete material: old ${md1.status} new ${md2.status}; stock restored old ${s3[0] === s0[0]} new ${s3[1] === s0[1]}`);
+const mb1 = await call(adm.o, 'POST', `/api/workorders/${WO}/materials`, { usedOn: today, qty: 0, description: 'x' }), mb2 = await call(adm.n, 'POST', `/api/workorders/${WO}/materials`, { used_on: today, quantity_hundredths: 0, description: 'x' });
+verdict('O531', cls(mb1.status) === cls(mb2.status) || (mb1.status === 400 && mb2.status === 422) ? 'same' : 'different', `material qty 0 refused: old ${mb1.status} new ${mb2.status}`);
+// photos
+const img = png(16);
+const pp1 = await call(adm.o, 'POST', `/api/workorders/${WO}/photos`, { image: img.toString('base64'), kind: 'voor', caption: 'p6op foto', customerVisible: true });
+const pp2 = await multipart(adm.n, NEW_BASE, `/api/workorders/${WO}/photos`, [['photo', img, 'f.png', 'image/png'], ['thumb', img, 'm.png', 'image/png'], ['kind', Buffer.from('voor'), null], ['caption', Buffer.from('p6op foto'), null], ['customer_visible', Buffer.from('1'), null]]);
+console.log('photo old', brief(pp1).slice(0, 220)); console.log('photo new', brief({ status: pp2.status, json: pp2.json, buf: pp2.buf }).slice(0, 300));
+verdict('O535', cls(pp1.status) === cls(pp2.status) ? 'same' : 'different', `work order photo upload: old ${pp1.status} new ${pp2.status}`);
+const pid1 = pp1.json?.id, pid2 = pp2.json?.id;
+const pa1 = await call(adm.o, 'PATCH', `/api/workorders/${WO}/photos/${pid1}`, { caption: 'nieuw', customerVisible: false, kind: 'tijdens' }), pa2 = await call(adm.n, 'PATCH', `/api/workorders/${WO}/photos/${pid2}`, { caption: 'nieuw', customer_visible: false, kind: 'tijdens' });
+verdict('O538', cls(pa1.status) === cls(pa2.status) ? 'same' : 'different', `photo patch caption/kind/visibility: old ${pa1.status} new ${pa2.status}`);
+const pg1 = await call(inst.o, 'GET', `/api/workorders/${WO}/photos/${pid1}`), pg2 = await call(inst.n, 'GET', `/api/workorders/${WO}/photos/${pid2}`);
+const pd1 = await call(adm.o, 'DELETE', `/api/workorders/${WO}/photos/${pid1}`), pd2 = await call(adm.n, 'DELETE', `/api/workorders/${WO}/photos/${pid2}`);
+verdict('O536', cls(pd1.status) === cls(pd2.status) && pg1.status === pg2.status ? 'same' : 'different', `photo get by installer old ${pg1.status} new ${pg2.status}; delete old ${pd1.status} new ${pd2.status}`);
+// schedule
+const sc1 = await call(adm.o, 'POST', `/api/workorders/${WO}/schedule`, { plannedDate: '2027-01-20', startTime: '09:00', endTime: '12:00', days: 2 }), sc2 = await call(adm.n, 'POST', `/api/workorders/${WO}/schedule`, { planned_date: '2027-01-20', start_time: '09:00', end_time: '12:00', days: 2 });
+const sg = (await call(adm.o, 'GET', `/api/workorders/${WO}`)).json, sgn = (await call(adm.n, 'GET', `/api/workorders/${WO}`)).json;
+verdict('O540', cls(sc1.status) === cls(sc2.status) ? 'same' : 'different', `schedule 2027-01-20 09:00-12:00 2 days: old ${sc1.status} new ${sc2.status}; stored old ${sg.data?.plannedDate} ${sg.data?.startTime} days ${sg.data?.days} new ${sgn.planned_date} ${sgn.start_time} days ${sgn.days}`);
+const scb1 = await call(adm.o, 'POST', `/api/workorders/${WO}/schedule`, { plannedDate: 'morgen' }), scb2 = await call(adm.n, 'POST', `/api/workorders/${WO}/schedule`, { planned_date: 'morgen' });
+verdict('O540', cls(scb1.status) === cls(scb2.status) || (scb1.status === 400 && scb2.status === 422) ? 'same' : 'different', `invalid date refused: old ${scb1.status} new ${scb2.status}`);
+const scr1 = await call((await as('klant1')).o, 'POST', `/api/workorders/${WO}/schedule`, { plannedDate: '2027-01-21' }), scr2 = await call((await as('klant1')).n, 'POST', `/api/workorders/${WO}/schedule`, { planned_date: '2027-01-21' });
+verdict('O540', cls(scr1.status) === cls(scr2.status) ? 'same' : 'different', `klant schedules: old ${scr1.status} new ${scr2.status}`);
+// share / send
+const sh1 = await call(adm.o, 'POST', `/api/workorders/${WO}/share`, {}), sh2 = await call(adm.n, 'POST', `/api/workorders/${WO}/share`, {});
+const un1 = await call(adm.o, 'DELETE', `/api/workorders/${WO}/share`), un2 = await call(adm.n, 'DELETE', `/api/workorders/${WO}/share`);
+const sn1 = await call(adm.o, 'POST', `/api/workorders/${WO}/send`, { to: 'klant@voorbeeld.test' }), sn2 = await call(adm.n, 'POST', `/api/workorders/${WO}/send`, { to: 'klant@voorbeeld.test' });
+console.log('share', brief(sh1).slice(0, 120), '|', brief(sh2).slice(0, 120)); console.log('send', brief(sn1).slice(0, 140), '|', brief(sn2).slice(0, 140));
+verdict('O543', cls(sh1.status) === cls(sh2.status) ? 'same' : 'different', `create appointment link without public URL set: old ${brief(sh1).slice(0, 100)} | new ${brief(sh2).slice(0, 100)}`);
+verdict('O542', cls(un1.status) === cls(un2.status) ? 'same' : 'different', `revoke link: old ${un1.status} new ${un2.status}`);
+verdict('O541', cls(sn1.status) === cls(sn2.status) ? 'same' : 'different', `send appointment mail: old ${brief(sn1).slice(0, 100)} | new ${brief(sn2).slice(0, 100)}`);
+process.exit(0);

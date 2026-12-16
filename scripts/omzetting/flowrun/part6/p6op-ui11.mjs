@@ -1,0 +1,18 @@
+import { chromium, pageAs, open, summary } from '../part5/p5-lib.mjs';
+const browser = await chromium.launch();
+const { page, events } = await pageAs(browser, 'klant1'); await page.setViewportSize({ width: 1440, height: 900 }); page.setDefaultTimeout(6000);
+events.reset(); await open(page, '/portaal#melden'); await page.waitForTimeout(600);
+const form = page.locator('form').filter({ has: page.locator('input[type=file]') }).first();
+await form.locator('input[type=file]').setInputFiles('/tmp/p6op-test2.png');
+await page.waitForTimeout(1000);
+console.log('figures', await form.locator('figure').count(), 'imgs', await form.locator('figure img').count());
+await form.getByLabel(/onderwerp/i).fill('p6op ui foto b'); await form.locator('textarea').fill('Vraag over een foto bij de melding, graag reageren.');
+console.log('figures after fill', await form.locator('figure').count());
+page.on('console', (m) => console.log('CONSOLE', m.type(), m.text().slice(0, 200)));
+page.on('response', async (r) => { if (r.url().includes('/api/portal/requests')) console.log('RESP', r.request().method(), r.url().slice(-50), r.status(), r.headers()['content-type'], (await r.text().catch(() => '')).slice(0, 200)); });
+await form.getByRole('button', { name: /Melding versturen/ }).click(); page.on('request', (r) => { if (r.url().includes('/api/')) console.log('REQ', r.method(), r.url().slice(-70)); });
+await page.waitForTimeout(6000);
+console.log('after', summary(events));
+const m = await page.evaluate(() => (document.querySelector('[role=dialog], dialog')?.innerText || document.body.innerText).slice(-400));
+console.log(m.replace(/\n+/g, ' | '));
+await browser.close(); process.exit(0);

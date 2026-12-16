@@ -1,0 +1,10 @@
+import { as, call, brief, cls, verdict, db } from './p6op-lib.mjs';
+const adm = await as('beheerder'); const WO = '1262dba8-a7a5-4512-b145-eacb4b4fde0f';
+const Q = 'a50aa894-05c3-47b3-abd0-376c2ef2e33f';
+const cd1 = await call(adm.o, 'POST', '/api/workorders', { quoteId: Q }), cd2 = await call(adm.n, 'POST', '/api/workorders', { quote_id: Q });
+console.log(brief(cd1).slice(0, 120), '|', brief(cd2).slice(0, 160));
+verdict('O521', cls(cd1.status) === cls(cd2.status) ? 'same' : 'different', `second work order for a quote that already has one (OF-2026-0004): old ${brief(cd1).slice(0, 70)} | new ${brief(cd2).slice(0, 80)}`);
+const g1 = (await call(adm.o, 'GET', `/api/workorders/${WO}`)).json;
+const st1 = await call(adm.o, 'PUT', `/api/workorders/${WO}`, { data: { ...g1.data, instructions: 'stale' } }, { 'x-aquatech-if-base': '2020-01-01T00:00:00.000Z' }), st2 = await call(adm.n, 'PUT', `/api/workorders/${WO}`, { instructions: 'stale', revision: 1 });
+verdict('O526', cls(st1.status) === cls(st2.status) ? 'same' : 'different', `update with stale base (old header X-Aquatech-If-Base, new revision): old ${brief(st1).slice(0, 80)} | new ${brief(st2).slice(0, 80)}`);
+process.exit(0);
