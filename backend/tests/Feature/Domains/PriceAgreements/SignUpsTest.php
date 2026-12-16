@@ -105,6 +105,21 @@ final class SignUpsTest extends TestCase
         $this->assertSame($installer->id, $invalid->refresh()->price_group_id);
     }
 
+    public function test_placing_a_sign_up_in_a_wholesale_group_marks_the_customer_wholesale(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $wholesale = PriceGroup::query()->where('name', 'Groothandel')->firstOrFail();
+        $basis = PriceGroup::query()->where('name', 'Basis')->firstOrFail();
+        $first = $this->signUp('NL001234567B01');
+        $second = $this->signUp('NL009999999B01', 'jansen@example.nl');
+
+        $this->postJson("/api/price-agreements/sign-ups/{$first->id}", ['price_group_id' => $wholesale->id])->assertOk();
+        $this->postJson("/api/price-agreements/sign-ups/{$second->id}", ['price_group_id' => $basis->id])->assertOk();
+
+        $this->assertTrue($first->refresh()->wholesale);
+        $this->assertFalse($second->refresh()->wholesale);
+    }
+
     public function test_vies_down_keeps_the_normal_price(): void
     {
         $this->vies = 'down';
