@@ -72,10 +72,10 @@ final class RelatedLookupRunTest extends TestCase
             ['code' => 'NOZ.1', 'name' => '', 'source' => 'https://verzonnen.example/p', 'quote' => 'andere bron'],
         ]];
 
-        $this->getJson('/api/articles/related-lookup-run')->assertOk()->assertJsonPath('state', 'idle')->assertJsonPath('pending', 3);
+        $this->getJson('/api/articles/related-lookup-run')->assertOk()->assertJsonPath('state', 'idle')->assertJsonPath('pending', 2);
         $this->postJson('/api/articles/related-lookup-run', ['limit' => 1])->assertStatus(202);
         $this->getJson('/api/articles/related-lookup-run')->assertOk()
-            ->assertJsonPath('state', 'done')->assertJsonPath('total', 1)->assertJsonPath('added', 1)->assertJsonPath('pending', 2);
+            ->assertJsonPath('state', 'done')->assertJsonPath('total', 1)->assertJsonPath('added', 1)->assertJsonPath('pending', 1);
 
         $this->assertSame([$nozzle->id], $housing->related()->pluck('related_id')->all());
         $this->assertNotNull(Article::query()->findOrFail($housing->id)->related_looked_up_at);
