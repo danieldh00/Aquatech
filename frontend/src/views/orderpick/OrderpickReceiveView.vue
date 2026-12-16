@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchReceipts, lookupReceipt, type ReceiptSummary } from '@/api/receipts'
@@ -22,6 +22,10 @@ import './orderpick.css'
  */
 
 const router = useRouter()
+const route = useRoute()
+/** Receiving without a purchase order is the same screen with `?zonder=1` (keeps the main bundle small). */
+const direct = computed(() => route.query.zonder === '1')
+const DirectView = defineAsyncComponent(() => import('./OrderpickReceiveDirectView.vue'))
 const orders = ref<ReceiptSummary[]>([])
 const note = ref('')
 const loading = ref(true)
@@ -96,14 +100,18 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisib
 </script>
 
 <template>
-  <div class="op">
+  <DirectView v-if="direct" />
+  <div
+    v-else
+    class="op"
+  >
     <OrderpickModes active="receive" />
     <div class="op-head">
       <h1>Goederen ontvangen</h1>
       <div class="op-links">
         <RouterLink
           class="op-link"
-          :to="{ name: 'orderpick-receive-direct' }"
+          :to="{ name: 'orderpick-receive', query: { zonder: '1' } }"
         >
           Ontvangen zonder inkooporder
         </RouterLink>
