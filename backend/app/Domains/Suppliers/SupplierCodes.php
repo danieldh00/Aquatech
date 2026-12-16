@@ -4,6 +4,7 @@ namespace App\Domains\Suppliers;
 
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The supplier code series L0001, L0002, ... (Melding: TAK-0054). A new supplier gets the next free number; a code is
@@ -30,7 +31,7 @@ final class SupplierCodes
      */
     public static function next(): string
     {
-        DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['supplier-code:'.app(Tenancy::class)->id()]);
+        self::lock();
         $highest = 0;
         foreach (Supplier::query()->where('code', '~*', '^L[0-9]+$')->pluck('code') as $code) {
             $highest = max($highest, is_string($code) ? (int) substr($code, 1) : 0);
@@ -41,6 +42,27 @@ final class SupplierCodes
         }
 
         return self::format($number);
+    }
+
+    /**
+     * Takes the per-organisation lock until the transaction ends; every path that saves a code takes it, so a typed code
+     * and a handed-out number never collide.
+     */
+    public static function lock(): void
+    {
+        DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['supplier-code:'.app(Tenancy::class)->id()]);
+    }
+
+    /**
+     * Refuses a code that another supplier has meanwhile taken (call after lock()).
+     *
+     * @throws ValidationException
+     */
+    public static function assertFree(string $code, ?string $exceptId = null): void
+    {
+        if (self::taken($code, $exceptId)) {
+            throw ValidationException::withMessages(['code' => SupplierText::get('code_taken')]);
+        }
     }
 
     private static function format(int $number): string

@@ -6,6 +6,7 @@ use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
 use App\Domains\Suppliers\SupplierContact;
 use App\Domains\Suppliers\SupplierText;
+use App\Domains\Team\Rights;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -93,7 +94,7 @@ final class SupplierRequest extends FormRequest
                 }
                 // A code is unique; an empty one is filled in with the next free number when the supplier is saved.
                 $code = $this->string('code')->trim()->toString();
-                if ($code !== '' && SupplierCodes::taken($code, $current instanceof Supplier ? $current->id : null)) {
+                if ($code !== '' && $this->user()?->hasRight(Rights::MANAGE) === true && SupplierCodes::taken($code, $current instanceof Supplier ? $current->id : null)) {
                     $validator->errors()->add('code', SupplierText::get('code_taken'));
                 }
             },

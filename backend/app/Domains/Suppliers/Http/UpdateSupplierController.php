@@ -26,6 +26,9 @@ final class UpdateSupplierController
             // The code is kept unless an admin sends another one; a supplier without a code gets the next free number.
             if ($values['code'] === '' || ! $actor->hasRight(Rights::MANAGE)) {
                 $values['code'] = $supplier->code !== '' ? $supplier->code : SupplierCodes::next();
+            } else {
+                SupplierCodes::lock();
+                SupplierCodes::assertFree((string) $values['code'], $supplier->id);
             }
             $supplier->fill($values);
             $before = $supplier->getOriginal('vat_no');

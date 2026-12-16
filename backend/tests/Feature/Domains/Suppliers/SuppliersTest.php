@@ -107,8 +107,9 @@ final class SuppliersTest extends TestCase
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertUnprocessable()->assertJsonValidationErrors('code');
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0099'))->assertOk()->assertJsonPath('code', 'L0099');
 
-        // Everyone else cannot change the code of an existing supplier.
+        // Everyone else cannot change the code of an existing supplier, and a taken code they send is ignored, not refused.
         $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertOk()->assertJsonPath('code', 'L0099');
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'ANDERS'))->assertOk()->assertJsonPath('code', 'L0099');
     }
 

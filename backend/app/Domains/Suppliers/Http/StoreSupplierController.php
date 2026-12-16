@@ -25,6 +25,9 @@ final class StoreSupplierController
             // Only an admin may choose the code; everyone else gets the next free number (Melding: TAK-0054).
             if ($values['code'] === '' || ! $actor->hasRight(Rights::MANAGE)) {
                 $values['code'] = SupplierCodes::next();
+            } else {
+                SupplierCodes::lock();
+                SupplierCodes::assertFree((string) $values['code']);
             }
             $supplier = Supplier::query()->create($values);
             $supplier->contacts()->createMany($request->contacts());
