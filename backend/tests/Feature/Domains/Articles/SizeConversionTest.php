@@ -58,7 +58,7 @@ final class SizeConversionTest extends TestCase
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2', '20 mm 3/4']]],
         ]));
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'TYL-16'])->assertSuccessful();
-        $sub = (string) Article::query()->where('code', 'TYL-16')->value('id');
+        $sub = Article::query()->where('code', 'TYL-16')->firstOrFail()->id;
         $other = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-1', 'name' => 'Buis 63 × 32 × 63 mm'])));
         $unconfirmed = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-2', 'name' => 'Nippel 20 mm 3/4'])));
 
@@ -95,7 +95,7 @@ final class SizeConversionTest extends TestCase
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2']]],
         ]));
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'GRP-16', 'name' => 'Eigen'])->assertSuccessful();
-        $sub = (string) Article::query()->where('code', 'GRP-16')->value('id');
+        $sub = Article::query()->where('code', 'GRP-16')->firstOrFail()->id;
 
         $this->postJson('/api/articles/size-conversion', ['ids' => [$group]])->assertOk()->assertJsonPath('converted', 2);
         $this->assertSame(['Maat' => '16 x 1/2'], Article::query()->findOrFail($sub)->sub_values);
