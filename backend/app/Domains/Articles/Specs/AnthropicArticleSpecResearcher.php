@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
  * tool. The answer is JSON in the text; the addresses of the search results are collected so the code can check that
  * every source is a page the search really returned.
  */
-final class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
+class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
 {
     private const string URL = 'https://api.anthropic.com/v1/messages';
 
@@ -34,6 +34,12 @@ final class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
         .'Maximaal 12 kenmerken, de belangrijkste eerst. Vind je geen betrouwbare bron voor dit exacte artikel, geef dan een lege lijst. '
         .'Antwoord alleen met één JSON-object: {"specifications": [{"name": "", "value": "", "source": "", "quote": ""}]}.';
 
+    /** The instructions of the search; the "Past bij" researcher overrides them. */
+    protected function system(): string
+    {
+        return self::SYSTEM;
+    }
+
     public function research(string $apiKey, string $model, array $fields): array
     {
         $text = '';
@@ -44,7 +50,7 @@ final class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
             'model' => $model,
             'max_tokens' => 3000,
             'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => self::MAX_SEARCHES]],
-            'system' => self::SYSTEM,
+            'system' => $this->system(),
             'messages' => [['role' => 'user', 'content' => "Bronvelden van het artikel:\n\n{$text}\nZoek de kenmerken en antwoord met het JSON-object."]],
         ];
         try {

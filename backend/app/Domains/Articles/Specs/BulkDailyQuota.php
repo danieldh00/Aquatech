@@ -15,13 +15,16 @@ final class BulkDailyQuota
 {
     public function __construct(private readonly Settings $settings, private readonly Tenancy $tenancy) {}
 
-    /** Takes one article of today; false when the ceiling is reached. */
-    public function take(): bool
+    /** The setting that holds the ceiling of the "Past bij" round (kind `related`). */
+    public const string RELATED = 'relatedAiDailyItems';
+
+    /** Takes one article of today; false when the ceiling is reached. `$setting` picks the ceiling (own counter per setting). */
+    public function take(string $setting = 'descriptionBulkDailyItems'): bool
     {
-        $key = $this->key();
+        $key = $this->key($setting);
         Cache::add($key, 0, now()->addDays(2));
         $count = Cache::increment($key);
-        if (is_int($count) && $count > $this->settings->int('descriptionBulkDailyItems')) {
+        if (is_int($count) && $count > $this->settings->int($setting)) {
             Cache::decrement($key);
 
             return false;
@@ -31,16 +34,19 @@ final class BulkDailyQuota
     }
 
     /** Gives back an article taken today, when the service itself failed. */
-    public function release(): void
+    public function release(string $setting = 'descriptionBulkDailyItems'): void
     {
-        $used = Cache::get($this->key(), 0);
+        $used = Cache::get($this->key($setting), 0);
         if (is_int($used) && $used > 0) {
-            Cache::decrement($this->key());
+            Cache::decrement($this->key($setting));
         }
     }
 
-    private function key(): string
+    private function key(string $setting): string
     {
-        return 'articles:bulk-day:'.$this->tenancy->id().':'.now('Europe/Amsterdam')->format('Y-m-d');
+        // The description ceiling keeps its old key, so a counter of today survives the deploy.
+        $kind = $setting === 'descriptionBulkDailyItems' ? 'bulk-day' : 'bulk-day:'.$setting;
+
+        return 'articles:'.$kind.':'.$this->tenancy->id().':'.now('Europe/Amsterdam')->format('Y-m-d');
     }
 }
