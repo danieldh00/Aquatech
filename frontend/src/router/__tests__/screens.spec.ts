@@ -1,7 +1,7 @@
 import { defineComponent } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isScreenName, screens, warmScreen } from '@/router/screens'
+import { isScreenName, screens, warmScreenCode as warmScreen } from '@/router/screens'
 
 describe('screens', () => {
   afterEach(() => {
