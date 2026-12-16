@@ -109,6 +109,32 @@ describe('ArticleSubItems', () => {
     expect(requests).toEqual([])
   })
 
+  it('moves a sub-article to the chosen main product and reads the group again', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
+    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
+    await flushPromises()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Verplaatsen' && button.closest('dialog'))
+    confirm?.click()
+    await flushPromises()
+    expect(requests.some((request) => request.method === 'POST' && request.path === `/api/articles/${ids.article}/regroup`)).toBe(true)
+    expect(wrapper.emitted('saved')).toBeDefined()
+  })
+
+  it('shows the error when the chosen main product cannot be read', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    recordFetch(500, { message: 'Kapot' })
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
+    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
+    await flushPromises()
+    expect(document.body.querySelector('dialog [role="alert"], dialog .ui-alert')).not.toBeNull()
+  })
+
   it('opens the copy dialog from a row and posts the copy to the copy route', async () => {
     const requests = recordFetch(200, article({ id: ids.packaging, code: 'UD.KBI.25', name: 'Koppeling 25 mm' }))
     const wrapper = await mountIt()
