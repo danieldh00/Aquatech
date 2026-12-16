@@ -6,6 +6,7 @@ use App\Domains\Articles\PurchasePrices;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\PurchasingText;
+use App\Domains\Purchasing\SupplierPriceHistory;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +31,12 @@ final class StoreArticlePriceController
         $linked = $articles->supplierLinks([$article])[$article] ?? [];
         if (! in_array($supplierId, array_column($linked, 'supplier_id'), true)) {
             throw ValidationException::withMessages(['supplier_id' => [PurchasingText::get('price_entry.not_linked')]]);
+        }
+
+        // A price that took effect later is the current one: a back-dated price would overwrite it and break the history.
+        $newest = SupplierPriceHistory::query()->where('article_id', $article)->where('supplier_id', $supplierId)->max('effective_on');
+        if (is_string($newest) && $request->effectiveOn() < substr($newest, 0, 10)) {
+            throw ValidationException::withMessages(['effective_on' => [PurchasingText::get('price_entry.older_than_current', ['date' => substr($newest, 0, 10)])]]);
         }
 
         $outcome = $prices->enterPrice($article, $supplierId, $request->integer('cost_price_cents'), $request->grossCents(), $request->discountPct(), $request->effectiveOn(), $actor->id);

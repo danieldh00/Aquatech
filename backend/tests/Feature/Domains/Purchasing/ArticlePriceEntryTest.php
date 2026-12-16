@@ -116,6 +116,22 @@ final class ArticlePriceEntryTest extends TestCase
             ->assertJsonPath('history.0.effective_on', '2027-04-01');
     }
 
+    public function test_a_back_dated_price_is_refused_when_a_newer_one_is_current(): void
+    {
+        CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$supplier, 1000]]);
+        $url = "/api/purchasing/articles/{$article}/prices";
+        $this->postJson($url, ['supplier_id' => $supplier->id, 'cost_price_cents' => 1200])->assertCreated();
+
+        $this->postJson($url, ['supplier_id' => $supplier->id, 'cost_price_cents' => 900, 'effective_on' => '2027-01-01'])
+            ->assertUnprocessable()->assertJsonValidationErrors('effective_on');
+        $this->assertSame(1200, Article::query()->findOrFail($article)->cost_price_cents);
+        $this->assertSame(1, SupplierPriceHistory::query()->count());
+    }
+
     public function test_a_price_list_leaves_history_per_article(): void
     {
         CarbonImmutable::setTestNow('2027-03-01 10:00:00');
