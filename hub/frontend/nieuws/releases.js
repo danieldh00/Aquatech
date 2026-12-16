@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.83.1',
+      date: '2026-12-16',
+      title: 'Prijsafspraken gelden in winkelwagen, bestellingen en offertes',
+      items: [
+        { text: 'Zakelijke klanten betalen nu de prijs uit hun prijsafspraken: in de winkelwagen, bij bestellingen, bij het zoeken van artikelen in een offerte en in de AI-koppeling (prijs voor klant). Een opslag ziet de klant nergens: alleen de eindprijs. De bestaande categoriekortingen staan nu in prijsgroep Basis en klanten met een vaste groothandelskorting in een groep "Groothandel X%".', for: ['beheer'] },
+        { text: 'Nieuw vinkje "Geen klantkorting" op het artikel: geen korting uit prijsgroep of categorieafspraak, een opslag en een afspraak op het artikel gelden wel.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.0',
+      date: '2026-12-16',
+      title: 'Prijsafspraken op de klantkaart',
+      items: [
+        { text: 'Op de klantkaart van een zakelijke klant staat nu het blok Prijsafspraken: kies de prijsgroep, leg eigen afspraken vast per categorie of artikel (korting, opslag of nettoprijs, eventueel met einddatum) en controleer in de tabel welke prijs de klant per artikel krijgt en waar die vandaan komt. De prijzen gelden nog niet in de webshop en offertes; dat volgt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.82.9',
       date: '2026-12-16',
       title: 'Schepen van zendingen automatisch volgen',

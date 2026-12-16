@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.83.1
+
+Prijsafspraken deel 4 (Melding: TAK-0043, ADR 0150): `ShopPricer` rekent zakelijke klanten met klantkaart via `CustomerPriceRules`; `GET /api/quotes/articles?customer_id=` geeft de klantprijs (`CustomerPrices`); artikelveld `no_customer_discount`; migratie 0551 zet categoriekortingen en vaste groothandelskortingen om naar prijsgroepen.
+
+## 1.83.0
+
+Prijsafspraken deel 3 (Melding: TAK-0043, ADR 0150): API `GET|PUT /api/customers/{customer}/price-agreements` en `POST /api/customers/{customer}/price-check` (recht `beheer`, alleen zakelijke klanten); blok `CustomerPriceAgreementsCard` op `KlantView` met afsprakenregels en controletabel.
+
 ## 1.82.9
 
 TAK-0088: `ShipTracking` (uurlijks commando `inkoop:schepen-volgen`), `WebSocketAisFeed`, migratie 0616 (AIS-kolommen op etappes en zendingen), `ais_eta_on` in `ShipmentSchedule`, instellingen `aisStream`, host `stream.aisstream.io` in de uitgang.
