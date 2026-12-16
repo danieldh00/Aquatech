@@ -65,7 +65,7 @@ final class ArticleShippingClassController
             'switch_class_id' => $row?->shipping_switch_class_id,
             'packagings' => array_values($packagings),
             'applies' => $this->resolver->sourceOf($article->id),
-            'classes' => array_map(static fn (array $class): array => ['id' => $class['id'], 'name' => $class['name'], 'pickup_only' => $class['pickup_only']], $this->classes->all()),
+            'classes' => array_map(static fn (array $class): array => ['id' => $class['id'], 'name' => $class['name'], 'pickup_only' => $class['pickup_only']], $this->classes->rows()),
         ];
     }
 }

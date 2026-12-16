@@ -57,6 +57,7 @@ final class ShippingClassesTest extends TestCase
         $this->getJson('/api/webshop/shipping-classes')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/webshop/shipping-classes')->assertForbidden();
+        $this->putJson('/api/webshop/shipping-classes', ['classes' => [], 'islands' => []])->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
         $response = $this->getJson('/api/webshop/shipping-classes')->assertOk()
@@ -132,6 +133,8 @@ final class ShippingClassesTest extends TestCase
         $packaging->forceFill(['article_id' => $item->id, 'code' => 'PAL', 'name' => 'Pallet', 'factor' => 40, 'audience' => 'iedereen'])->save();
         $url = '/api/articles/'.$item->id.'/shipping-class';
 
+        $this->getJson('/api/articles/00000000-0000-4000-8000-000000000000/shipping-class')->assertNotFound();
+
         $this->getJson($url)->assertOk()
             ->assertJsonPath('data.applies.source', 'categorie')
             ->assertJsonPath('data.applies.source_name', 'Beregening')
@@ -146,13 +149,14 @@ final class ShippingClassesTest extends TestCase
         $this->putJson($url, [...$valid, 'switch_class_id' => null])->assertUnprocessable()->assertJsonValidationErrors('switch_class_id');
         $this->putJson($url, [...$valid, 'packagings' => [['code' => 'KIST', 'shipping_class_id' => null]]])->assertUnprocessable()->assertJsonValidationErrors('packagings');
         $this->putJson($url, [...$valid, 'shipping_class_id' => '00000000-0000-4000-8000-000000000000'])->assertUnprocessable()->assertJsonValidationErrors('shipping_class_id');
-        $this->putJson($url, $valid)->assertOk()
+        $this->putJson($url, [...$valid, 'switch_qty' => '20'])->assertOk()
             ->assertJsonPath('data.switch_qty', 20)
             ->assertJsonPath('data.packagings.0.shipping_class_id', $classes['Europallet']);
         $this->assertSame(1, DB::table('audit_log')->where('event', 'articles.shipping_class_updated')->count());
 
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson($url)->assertForbidden();
+        $this->putJson($url, $valid)->assertForbidden();
     }
 
     public function test_a_line_gets_the_heaviest_of_packaging_article_and_quantity_switch(): void
@@ -179,6 +183,13 @@ final class ShippingClassesTest extends TestCase
         ], $classes)));
     }
 
+    public function test_the_article_route_needs_a_session(): void
+    {
+        $url = '/api/articles/'.$this->article('A-1')->id.'/shipping-class';
+        $this->getJson($url)->assertUnauthorized();
+        $this->putJson($url, [])->assertUnauthorized();
+    }
+
     public function test_a_class_of_another_organisation_cannot_be_used(): void
     {
         $other = Tenant::query()->create(['name' => 'Ander bedrijf']);
@@ -191,5 +202,6 @@ final class ShippingClassesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('shipping_class_id');
         DB::table('articles')->where('id', $article->id)->update(['tenant_id' => $other->id]);
         $this->getJson('/api/articles/'.$article->id.'/shipping-class')->assertNotFound();
+        $this->putJson('/api/articles/'.$article->id.'/shipping-class', ['shipping_class_id' => null, 'switch_qty' => null, 'switch_class_id' => null, 'packagings' => []])->assertNotFound();
     }
 }

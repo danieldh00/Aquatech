@@ -85,8 +85,9 @@ final class IslandPostcodes
             if (! is_array($entry)) {
                 continue;
             }
-            $from = $entry['from'] ?? null;
-            $to = $entry['to'] ?? $from;
+            // Validation lets "1791" through as an integer; read numeric text as a number.
+            $from = filter_var($entry['from'] ?? null, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+            $to = filter_var($entry['to'] ?? null, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE) ?? $from;
             $name = is_string($entry['name'] ?? null) ? mb_substr(trim($entry['name']), 0, 60) : '';
             if (! is_int($from) || ! is_int($to) || $from < 1000 || $to > 9999 || $to < $from || $name === '') {
                 continue;

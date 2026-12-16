@@ -46,6 +46,11 @@ final class ShippingClasses
         $rows = $this->rows();
         if ($rows === [] && ! $this->settings->bool(self::SEEDED_KEY)) {
             DB::transaction(function (): void {
+                // Two first visits at once: the second waits here and then sees the marker.
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['shipping_classes:seed:'.$this->tenancy->id()]);
+                if ($this->settings->bool(self::SEEDED_KEY) || ShippingClass::query()->exists()) {
+                    return;
+                }
                 foreach (self::START_SET as $index => [$name, $rate, $private, $business, $wholesale, $pickup, $island, $surcharge]) {
                     $class = new ShippingClass;
                     $class->forceFill([
@@ -106,8 +111,9 @@ final class ShippingClasses
             }
             $gone = $existing->except($kept);
             if ($gone->isNotEmpty()) {
-                $this->forgetClasses($gone->keys()->all());
-                ShippingClass::query()->whereKey($gone->keys()->all())->delete();
+                $goneIds = array_values(array_map('strval', $gone->keys()->all()));
+                $this->forgetClasses($goneIds);
+                ShippingClass::query()->whereKey($goneIds)->delete();
             }
             $this->settings->set(self::SEEDED_KEY, true);
 
@@ -137,20 +143,27 @@ final class ShippingClasses
     }
 
     /**
-     * Sets the default class of categories; only the given categories change. An unknown category is skipped.
+     * Sets the default class of categories; only the given categories change, one query per class. An unknown or
+     * archived category is skipped.
      *
      * @param  array<string, string|null>  $classByCategory  category id => class id or null (= follows the category above)
      * @return int the number of categories that changed
      */
     public function setCategoryClasses(array $classByCategory): int
     {
-        $changed = 0;
+        $byClass = [];
         foreach ($classByCategory as $categoryId => $classId) {
+            $byClass[$classId ?? ''][] = $categoryId;
+        }
+        $changed = 0;
+        foreach ($byClass as $classId => $categoryIds) {
+            $target = $classId === '' ? null : $classId;
             $changed += DB::table('item_categories')
                 ->where('tenant_id', $this->tenancy->id())
-                ->where('id', $categoryId)
-                ->where(static fn ($query) => $classId === null ? $query->whereNotNull('shipping_class_id') : $query->whereNull('shipping_class_id')->orWhere('shipping_class_id', '<>', $classId))
-                ->update(['shipping_class_id' => $classId]);
+                ->whereNull('archived_at')
+                ->whereIn('id', $categoryIds)
+                ->where(static fn ($query) => $target === null ? $query->whereNotNull('shipping_class_id') : $query->whereNull('shipping_class_id')->orWhere('shipping_class_id', '<>', $target))
+                ->update(['shipping_class_id' => $target]);
         }
 
         return $changed;
@@ -188,16 +201,13 @@ final class ShippingClasses
     }
 
     /**
-     * Removes deleted classes from the quantity switches and the packaging classes of the articles (the packaging
-     * classes are a jsonb map, so no foreign key does it).
+     * Removes deleted classes from the packaging classes of the articles (a jsonb map, so no foreign key does it; the
+     * foreign keys clear the article class, the quantity switch pair and the category default).
      *
      * @param  list<string>  $classIds
      */
     private function forgetClasses(array $classIds): void
     {
-        // The quantity switch is a pair (check constraint): clear both before the foreign key would clear only the class.
-        DB::table('articles')->where('tenant_id', $this->tenancy->id())->whereIn('shipping_switch_class_id', $classIds)
-            ->update(['shipping_switch_qty' => null, 'shipping_switch_class_id' => null]);
         DB::update(
             "update articles set shipping_packaging_classes = (select coalesce(jsonb_object_agg(entry.key, entry.value), '{}'::jsonb) from jsonb_each_text(shipping_packaging_classes) entry where entry.value <> all(?::text[]))
              where tenant_id = ? and exists (select 1 from jsonb_each_text(shipping_packaging_classes) used where used.value = any(?::text[]))",

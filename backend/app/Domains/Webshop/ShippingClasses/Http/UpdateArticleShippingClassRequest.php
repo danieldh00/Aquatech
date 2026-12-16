@@ -85,7 +85,8 @@ final class UpdateArticleShippingClassRequest extends FormRequest
      */
     public function fields(): array
     {
-        $qty = $this->safe()->offsetGet('switch_qty');
+        // The integer rule also lets "20" through; read it as a number.
+        $qty = filter_var($this->safe()->offsetGet('switch_qty'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
         $switchClass = $this->safe()->offsetGet('switch_class_id');
         $own = $this->safe()->offsetGet('shipping_class_id');
 
