@@ -57,7 +57,9 @@ final class ShopShippingClassesTest extends TestCase
         $this->assertTrue($prices->json('shipping_class.active'));
         $this->assertSame('Losse bulk', $prices->json('shipping_class.class.name'));
         $this->assertSame(3500, $prices->json('shipping_class.shipping_excl_cents'));
-        $this->assertSame(75000 - $prices->json('totals.excl_cents'), $prices->json('shipping_class.remaining_cents'));
+        $subtotal = $prices->json('totals.excl_cents');
+        $this->assertIsInt($subtotal);
+        $this->assertSame(75000 - $subtotal, $prices->json('shipping_class.remaining_cents'));
 
         $texel = $this->postJson('/api/shop/prices', ['lines' => [['code' => 'SLANG', 'qty' => 1]], 'country' => 'NL', 'postcode' => '1791 AB'], $this->shopHeaders())->assertOk();
         $this->assertSame(2500, $texel->json('shipping_class.island_surcharge_cents'));

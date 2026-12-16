@@ -44,7 +44,9 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
+import { calculateClassShipping, postcodeIn, type ClassQuote } from '@/api/shippingClasses'
 import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
+import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import AddressLookupFields from '@/components/AddressLookupFields.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -167,6 +169,7 @@ function blankLine(section: QuoteSection = 'materiaal'): LineForm {
 
 /** Fills the form from a quote of the server. */
 function fill(source: Quote): void {
+  resetClassShipping()
   const draft = draftOf(source)
   const customer = draft.customer ?? {}
   form.customer_id = draft.customer_id ?? null
@@ -550,6 +553,88 @@ function amountOf(line: LineForm): number | null {
   if (!locked.value && preview.value !== null) return preview.value.lines[index]?.amount_cents ?? null
   return quote.value?.lines.find((saved) => saved.key === line.key)?.amount_cents ?? null
 }
+
+// Shipping classes (Melding: TAK-0080): the class cost of the article lines becomes the line "Verzendkosten" in
+// Overig. It follows the lines while nobody typed another price; a typed price stays and is marked "aangepast", and
+// "Opnieuw berekenen" puts the calculated amount back. A quote that is opened is not changed until its lines change.
+const SHIPPING_CODE = 'VERZENDKOSTEN'
+const classQuote = ref<ClassQuote | null>(null)
+const classError = ref<string | null>(null)
+const classBusy = ref(false)
+let lastClassCents: number | null = null
+let classSeen = false
+let classRequest = 0
+
+/** Forgets the class state of the quote that was open. */
+function resetClassShipping(): void {
+  classRequest++
+  classQuote.value = null
+  classError.value = null
+  lastClassCents = null
+  classSeen = false
+}
+
+const shippingLine = computed(() => lines.value.find((line) => line.code === SHIPPING_CODE))
+
+/** The price of the shipping line in cents, or null without a line. */
+const shippingLineCents = computed(() => (shippingLine.value === undefined ? null : priceCents(shippingLine.value.price)))
+
+/** What the class cost depends on, or null when there is nothing to calculate yet. */
+const classInput = computed(() => {
+  if (locked.value || preview.value === null) return null
+  const articleLines = filledLines.value
+    .filter((line) => line.code !== SHIPPING_CODE && line.code.trim() !== '' && line.section !== 'arbeid' && (!line.optional || line.selected))
+    .map((line) => ({ code: line.code.trim(), qty: Math.max(1, Math.ceil(Number(inputToQuantity(line.quantity) ?? '0'))) }))
+  const shippingIndex = shippingLine.value === undefined ? -1 : filledLines.value.indexOf(shippingLine.value)
+  const shippingAmount = shippingIndex < 0 ? 0 : (preview.value.lines[shippingIndex]?.amount_cents ?? 0)
+  return {
+    customer_id: form.customer_id,
+    lines: articleLines,
+    subtotal_excl_cents: preview.value.excl_cents - shippingAmount,
+    postcode: postcodeIn(form.delivery_same ? form.address : form.delivery_address),
+  }
+})
+
+/** Puts the calculated class cost on the shipping line: adds the line, updates it, or removes it when there is no delivery. */
+function applyClassCost(): void {
+  const quote = classQuote.value
+  if (quote === null) return
+  if (!quote.active || !quote.delivery_possible) {
+    if (shippingLine.value !== undefined) removeLine(shippingLine.value.id)
+    lastClassCents = null
+    return
+  }
+  lastClassCents = quote.total_excl_cents
+  const description = quote.island_surcharge_cents > 0 ? 'Verzendkosten incl. toeslag Waddeneilanden' : 'Verzendkosten'
+  const line = shippingLine.value ?? blankLine('overig')
+  Object.assign(line, { code: SHIPPING_CODE, article_id: null, description, quantity: '1', price: centsToInput(quote.total_excl_cents), discount: '', unit: '', vat_rate: '21', optional: false, selected: true })
+  if (shippingLine.value === undefined) lines.value = [...lines.value, line]
+}
+
+watch(() => JSON.stringify(classInput.value), () => {
+  const wanted = classInput.value
+  if (wanted === null) return
+  const mine = ++classRequest
+  classBusy.value = true
+  calculateClassShipping('quote', wanted).then((quote) => {
+    if (mine !== classRequest) return
+    classQuote.value = quote
+    classError.value = null
+    const current = shippingLineCents.value
+    if (!classSeen) {
+      // The quote as it was opened: only remember whether its shipping line is the calculated one.
+      classSeen = true
+      if (current !== null && quote.active && current === quote.total_excl_cents) lastClassCents = current
+      return
+    }
+    if (current === null || current === lastClassCents) applyClassCost()
+  }, (error: unknown) => {
+    if (mine !== classRequest) return
+    classError.value = error instanceof ApiError ? error.userMessage : 'Verzendkosten berekenen lukt nu niet.'
+  }).finally(() => {
+    if (mine === classRequest) classBusy.value = false
+  })
+})
 
 // Customer search
 const customerSearch = ref('')
@@ -1561,6 +1646,15 @@ async function send(): Promise<void> {
               </UiButton>
             </div>
           </template>
+
+          <ClassShippingHint
+            v-if="!locked && (classQuote || classError)"
+            :quote="classQuote"
+            :current="shippingLineCents"
+            :busy="classBusy"
+            :error="classError"
+            @recalculate="applyClassCost"
+          />
 
           <UiFormGrid :columns="3">
             <UiField

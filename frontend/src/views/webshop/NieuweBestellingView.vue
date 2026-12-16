@@ -21,6 +21,7 @@ import {
   type EntryFormLine,
   type EntryInput,
 } from '@/api/manualOrders'
+import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -30,6 +31,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
@@ -216,6 +218,61 @@ function pricedLine(index: number): Entry['lines'][number] | undefined {
 const sourceLabel: Record<string, string> = { staffel: 'staffelkorting', klant: 'klantkorting', categorie: 'categoriekorting', actie: 'actieprijs' }
 
 const showAddress = computed(() => form.shipping_method !== 'ophalen')
+
+// Shipping classes (Melding: TAK-0080): the class cost of the article lines fills "Verzendkosten" automatically while
+// nobody typed another amount; a typed amount stays and is marked "aangepast". Pickup has no shipping cost.
+const classQuote = ref<ClassQuote | null>(null)
+const classError = ref<string | null>(null)
+const classBusy = ref(false)
+let lastClassCents: number | null = null
+let classRequest = 0
+
+/** What the class cost depends on, or null when there is nothing to calculate (pickup, no priced lines). */
+const classInput = computed(() => {
+  if (form.shipping_method === 'ophalen' || entry.value === null || form.customer === null) return null
+  const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: Number(line.qty) }))
+  return {
+    customer_id: form.customer.id,
+    lines,
+    subtotal_excl_cents: entry.value.totals.excl_cents - entry.value.totals.shipping_excl_cents,
+    postcode: form.postcode.trim() === '' ? null : form.postcode.trim(),
+  }
+})
+
+/** The shipping amount on the form now, in cents (null while empty or not a valid amount). */
+const shippingCents = computed(() => (form.shipping_cost.trim() === '' ? null : inputToCents(form.shipping_cost) ?? null))
+
+/** Puts the calculated class cost in the shipping field. */
+function applyClassCost(): void {
+  const quote = classQuote.value
+  if (quote === null || !quote.active || !quote.delivery_possible) return
+  lastClassCents = quote.total_excl_cents
+  form.shipping_cost = centsToInput(quote.total_excl_cents)
+}
+
+watch(() => JSON.stringify(classInput.value), () => {
+  const wanted = classInput.value
+  const mine = ++classRequest
+  if (wanted === null) {
+    classQuote.value = null
+    classError.value = null
+    return
+  }
+  classBusy.value = true
+  calculateClassShipping('manual-order', wanted).then((quote) => {
+    if (mine !== classRequest) return
+    classQuote.value = quote
+    classError.value = null
+    // Follow the classes only while the field holds nothing or the previous calculation.
+    if (shippingCents.value === null || shippingCents.value === lastClassCents) applyClassCost()
+  }, (error: unknown) => {
+    if (mine !== classRequest) return
+    classQuote.value = null
+    classError.value = errorText(error)
+  }).finally(() => {
+    if (mine === classRequest) classBusy.value = false
+  })
+})
 const canConfirm = computed(() => entry.value !== null && !pricing.value)
 const shortageLines = computed(() => entry.value?.lines.filter((line) => line.backorder > 0) ?? [])
 
@@ -579,6 +636,15 @@ onBeforeUnmount(() => {
             />
           </template>
         </UiField>
+        <ClassShippingHint
+          v-if="showAddress && (classQuote || classError)"
+          class="full"
+          :quote="classQuote"
+          :current="shippingCents"
+          :busy="classBusy"
+          :error="classError"
+          @recalculate="applyClassCost"
+        />
         <template v-if="showAddress">
           <UiField label="Straat">
             <template #default="slot">

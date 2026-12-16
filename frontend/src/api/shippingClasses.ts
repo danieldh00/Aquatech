@@ -82,3 +82,45 @@ export async function saveArticleShippingClass(
 ): Promise<ArticleShippingClass> {
   return (await client.request(`/api/articles/${articleId}/shipping-class`, { method: 'PUT', body, schema: articleClassSchema })).data
 }
+
+const classQuoteSchema = z.object({
+  shipping_class: z.object({
+    active: z.boolean(),
+    class: z.nullable(z.object({ id: z.guid(), name: z.string() })),
+    rate_cents: z.int(),
+    free_from_cents: z.nullable(z.int()),
+    free: z.boolean(),
+    remaining_cents: z.nullable(z.int()),
+    shipping_excl_cents: z.int(),
+    island: z.nullable(z.string()),
+    island_surcharge_cents: z.int(),
+    total_excl_cents: z.int(),
+    delivery_possible: z.boolean(),
+    blocked_reason: z.nullable(z.enum(['alleen_afhalen', 'eiland'])),
+    blocked_articles: z.array(z.string()),
+  }),
+})
+/** The shipping-class cost of a set of lines (inactive = no line has a class). */
+export type ClassQuote = z.infer<typeof classQuoteSchema>['shipping_class']
+
+/** Where the lines come from: a quote (right offertes) or a manual order (right beheer). */
+export type ClassQuoteSource = 'quote' | 'manual-order'
+
+/**
+ * The shipping-class cost for the lines of a quote or a manual order. Nothing is saved; codes without an article
+ * count for nothing.
+ */
+export async function calculateClassShipping(
+  source: ClassQuoteSource,
+  body: { customer_id: string | null; lines: { code: string; qty: number }[]; subtotal_excl_cents: number; postcode: string | null },
+  client: ApiClient = api,
+): Promise<ClassQuote> {
+  const path = source === 'quote' ? '/api/quotes/shipping-class' : '/api/webshop/manual-orders/shipping-class'
+  return (await client.request(path, { method: 'POST', body, schema: classQuoteSchema })).shipping_class
+}
+
+/** The four digits of the first Dutch postcode (1234 AB) in an address text, or null (enough for the islands). */
+export function postcodeIn(text: string): string | null {
+  const match = /\b(\d{4})\s?[A-Za-z]{2}\b/.exec(text)
+  return match?.[1] ?? null
+}
