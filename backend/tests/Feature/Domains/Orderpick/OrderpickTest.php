@@ -409,6 +409,21 @@ final class OrderpickTest extends TestCase
         $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
     }
 
+    public function test_an_order_with_only_non_stock_lines_can_be_picked_and_shipped(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $stock = $this->lineId($order, 'SPR-1');
+        WebOrderLine::query()->whereKey($stock)->update(['article_id' => null, 'code' => 'ARBEID', 'base_code' => 'ARBEID']);
+
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.waiting_for_stock', false);
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonCount(1, 'order.lines');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $stock, 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', true);
+        $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
+    }
+
     public function test_a_packaging_line_books_the_base_units(): void
     {
         $article = $this->stocked('SPR-1', '10');

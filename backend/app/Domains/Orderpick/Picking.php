@@ -48,9 +48,10 @@ final class Picking
                 continue;
             }
             $ready = 0;
+            $stockOrder = self::hasStockLine($order);
             foreach ($open as $index => $progress) {
-                // Lines without a stock article are always deliverable and do not make an order "ready".
-                $ready += $order->lines[$index]->articleId === null ? 0 : $progress['ready'];
+                // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
+                $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
             }
             $data[] = [
                 'id' => $order->id,
@@ -184,17 +185,18 @@ final class Picking
             $packagingEans[$packaging['article_id'].'@'.mb_strtoupper($packaging['code'])] = $packaging['ean'] ?? '';
         }
 
+        $hasStockLine = self::hasStockLine($order);
         $lines = [];
         foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
             if ($progress['remaining'] <= 0) {
                 continue;
             }
             $line = $order->lines[$index];
-            if ($line->articleId === null) {
+            if ($line->articleId === null && $hasStockLine) {
                 // Labour, discount or a free code: nothing to scan or pick, it ships with the last stock line (TAK-0097).
                 continue;
             }
-            $article = $articles[$line->articleId] ?? null;
+            $article = $line->articleId === null ? null : ($articles[$line->articleId] ?? null);
             $packaging = $line->packagingCode();
             $codes = $packaging === null
                 ? [$article['ean'] ?? '', $article['code'] ?? $line->baseCode]
@@ -205,7 +207,7 @@ final class Picking
                 'code' => $line->code,
                 'name' => $line->name,
                 'unit' => $line->unit,
-                'location' => $stock[$line->articleId]['location'] ?? '',
+                'location' => $line->articleId === null ? '' : ($stock[$line->articleId]['location'] ?? ''),
                 'ordered' => $line->qty,
                 'shipped' => $progress['shipped'],
                 'remaining' => $progress['remaining'],
@@ -481,6 +483,20 @@ final class Picking
         }
 
         return $progress;
+    }
+
+    /**
+     * Whether the order has a line with a stock article (otherwise it is only labour, discount or free text).
+     */
+    private static function hasStockLine(PickOrder $order): bool
+    {
+        foreach ($order->lines as $line) {
+            if ($line->articleId !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
