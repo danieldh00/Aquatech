@@ -17,6 +17,8 @@ import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
 import OrderPhotosCard from '@/views/orderpick/OrderPhotosCard.vue'
 
+import { ACTION_SLOT } from '../in-pwa'
+
 import { TOPIC_LABELS } from '../conversation-text'
 
 import {
@@ -146,12 +148,6 @@ onMounted(() => {
 
 <template>
   <div class="pwa-page">
-    <RouterLink
-      class="pwa-back"
-      :to="{ name: 'pwa-orders' }"
-    >
-      ← Inkooporders
-    </RouterLink>
     <UiAlert
       v-if="!allowed"
       tone="warning"
@@ -217,13 +213,6 @@ onMounted(() => {
             <dd>{{ formatDate(timeline.dates[dateField]) }}</dd>
           </template>
         </dl>
-        <UiButton
-          v-if="active && !editing"
-          variant="primary"
-          @click="startEdit"
-        >
-          Nieuwe datum van leverancier
-        </UiButton>
         <form
           v-if="editing"
           class="pwa-form"
@@ -278,13 +267,26 @@ onMounted(() => {
         </form>
       </UiCard>
 
-      <RouterLink
-        v-if="active"
-        class="pwa-conversation"
-        :to="{ name: 'pwa-conversation', query: { order: order.id } }"
+      <!-- Main actions in the bar above the tab bar, within thumb reach. -->
+      <Teleport
+        v-if="active && !editing"
+        defer
+        :to="ACTION_SLOT"
       >
-        + Gesprek vastleggen
-      </RouterLink>
+        <RouterLink
+          class="pwa-action"
+          :to="{ name: 'pwa-conversation', query: { order: order.id } }"
+        >
+          Gesprek
+        </RouterLink>
+        <button
+          type="button"
+          class="pwa-action pwa-action--primary"
+          @click="startEdit"
+        >
+          Nieuwe datum
+        </button>
+      </Teleport>
 
       <OrderPhotosCard
         :order-id="order.id"
@@ -342,12 +344,6 @@ onMounted(() => {
   gap: 12px;
 }
 
-.pwa-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-}
 
 .pwa-head h1 {
   margin: 0;
@@ -457,17 +453,6 @@ onMounted(() => {
   border-radius: 6px;
 }
 
-.pwa-conversation {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  font-weight: 600;
-  color: var(--color-accent);
-  text-decoration: none;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 8px;
-}
 
 .pwa-muted {
   margin: 0;

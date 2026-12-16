@@ -24,6 +24,8 @@ import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, 
 import OrderpickModes from './OrderpickModes.vue'
 import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import { inPwa } from '@/pwa/in-pwa'
+
 import OrderpickHead from './OrderpickHead.vue'
 import './orderpick.css'
 
@@ -145,7 +147,19 @@ async function show(): Promise<void> {
 
 watch(() => route.query.locatie, () => { void show() })
 watch(() => queueState.tick, () => { void show() })
-onMounted(() => { void show() })
+/** In the mobile app: the count refreshes itself on return to the foreground instead of a Vernieuwen button. */
+const appPage = inPwa()
+
+/** Back in the foreground on the list of locations: load the count again (not while counting a location). */
+function onVisible(): void {
+  if (appPage && document.visibilityState === 'visible' && location.value === null) void loadCount()
+}
+
+onMounted(() => {
+  void show()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible) })
 
 function resetEntry(): void {
   loose.value = ''
@@ -259,7 +273,9 @@ onBeforeUnmount(() => { camera.stop() })
     <template v-if="location === null">
       <div class="op-head">
         <h1>{{ count ? `Telling ${count.number}` : 'Voorraad tellen' }}</h1>
+        <!-- The app refreshes by itself on return to the foreground; only the pc keeps the button. -->
         <UiButton
+          v-if="!appPage"
           :busy="loading"
           @click="loadCount()"
         >

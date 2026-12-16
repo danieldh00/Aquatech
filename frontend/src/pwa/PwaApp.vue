@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -8,18 +8,19 @@ import UiCard from '@/components/ui/UiCard.vue'
 import { refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
+import PwaActionBar from './PwaActionBar.vue'
 import PwaInstallTip from './PwaInstallTip.vue'
 import PwaTabBar from './PwaTabBar.vue'
 import PwaUpdateBanner from './PwaUpdateBanner.vue'
 
 /*
- * Shell of the mobile app (Melding: TAK-0036): the navy top bar (back arrow on detail screens, logo = start screen,
- * the user's name opens the account popup with Uitloggen), the bottom tab bar and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
+ * Shell of the mobile app (Melding: TAK-0036): the navy top bar (logo = start screen, an avatar with the initials opens
+ * the account popup with the name and Uitloggen), the action bar with the back arrow above the bottom tab bar on every
+ * screen but Start (thumb reach), the tab bar and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
  */
 /** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
 const LOGO = '/app/logo-white.png'
 const route = useRoute()
-const router = useRouter()
 const ready = ref(false)
 const failed = ref(false)
 const accountOpen = ref(false)
@@ -35,11 +36,13 @@ watch(() => route.fullPath, () => {
 /** The start screen is the root; every other screen shows a back arrow in the bar. */
 const isStart = computed(() => route.name === 'pwa-start')
 
-/** Back to the previous screen, or to the start screen when the app was opened straight on this one. */
-function goBack(): void {
-  if (window.history.state?.back) router.back()
-  else void router.push('/')
-}
+/** Initials of the signed-in user for the avatar in the bar ("Daniël den Hollander" → "DH"). */
+const initials = computed(() => {
+  const words = (session.user?.name ?? '').trim().split(/\s+/).filter((word) => word !== '')
+  const first = words[0]?.charAt(0) ?? ''
+  const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : ''
+  return (first + last).toUpperCase()
+})
 
 /** Ends the session and returns to the sign-in of the app. */
 async function logout(): Promise<void> {
@@ -104,23 +107,6 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="topbar">
-    <button
-      v-if="showApp && !isStart"
-      class="pwa-back"
-      type="button"
-      title="Terug"
-      aria-label="Terug"
-      @click="goBack"
-    >
-      <svg
-        class="ico"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        data-layout-ignore
-      >
-        <path d="M15 5l-7 7 7 7" />
-      </svg>
-    </button>
     <RouterLink
       class="brand"
       to="/"
@@ -138,9 +124,14 @@ onBeforeUnmount(() => {
         class="pwa-user"
         type="button"
         :aria-expanded="accountOpen"
+        :aria-label="`Account van ${session.user.name}`"
+        :title="session.user.name"
         @click="accountOpen = !accountOpen"
       >
-        {{ session.user.name }}
+        <span
+          class="pwa-avatar"
+          aria-hidden="true"
+        >{{ initials }}</span>
       </button>
     </div>
   </header>
@@ -165,8 +156,12 @@ onBeforeUnmount(() => {
       </UiButton>
     </div>
   </div>
+  <PwaActionBar v-if="showApp && !isStart" />
   <PwaTabBar v-if="showApp" />
-  <main class="app-main">
+  <main
+    class="app-main"
+    :class="{ 'has-actionbar': showApp && !isStart }"
+  >
     <div class="pwa-content">
       <UiAlert
         v-if="failed"
@@ -245,6 +240,11 @@ body.pwa .topbar {
     /* Room for the floating tab bar. */
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
+
+  /* And for the action bar above it on every screen but Start. */
+  body.pwa .app-main.has-actionbar {
+    padding-bottom: calc(140px + env(safe-area-inset-bottom));
+  }
 }
 </style>
 
@@ -294,18 +294,29 @@ body.pwa .topbar {
   text-align: left;
 }
 
+/* The account button: a round avatar with the initials; the popup shows the full name and Uitloggen. */
 .pwa-user {
-  overflow: hidden;
-  max-width: calc(50vw - 76px);
-  min-height: 44px;
-  padding: 0 4px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--color-inverse-text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  padding: 0;
   background: none;
   border: 0;
+}
+
+.pwa-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--at-navy);
+  background: var(--color-surface);
+  border-radius: 50%;
 }
 
 .topbar .brand {
@@ -314,16 +325,6 @@ body.pwa .topbar {
   transform: translateX(-50%);
 }
 
-.pwa-back {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-left: -8px;
-  color: #fff;
-  background: none;
-  border: 0;
-}
 
 .pwa-account {
   position: fixed;

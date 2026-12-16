@@ -46,6 +46,10 @@ async function mountOrder(rights: string[], routes: Routes) {
   const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
   await router.push({ name: 'pwa-order', params: { id: orderId } })
   await router.isReady()
+  // The action bar of the app shell, where the screen puts its main actions.
+  const slot = document.createElement('div')
+  slot.id = 'pwa-action-slot'
+  document.body.appendChild(slot)
   const wrapper = mount(PwaOrderView, { props: { id: orderId }, attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
   return { wrapper, ...calls }
@@ -94,7 +98,10 @@ describe('PwaOrderView', () => {
         events: [{ id: eventId, kind: 'datums', topic: '', channel: '', body: 'Belde net', changes: [{ field: 'expected_on', from: '2026-12-12', to: '2026-12-18' }], occurred_at: '2026-12-16T10:00:00Z', by: 'Eigenaar' }],
       })],
     })
-    await button(wrapper, 'Nieuwe datum van leverancier').trigger('click')
+    const action = [...document.querySelectorAll<HTMLButtonElement>('#pwa-action-slot button')].find((candidate) => candidate.textContent.trim() === 'Nieuwe datum')
+    expect(action).toBeDefined()
+    action?.click()
+    await flushPromises()
     await wrapper.get('input[type="date"]').setValue('2026-12-18')
     await wrapper.get('textarea').setValue('Belde net')
     await wrapper.get('form').trigger('submit')

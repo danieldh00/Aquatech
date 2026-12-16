@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchOrder, formatDate } from '@/api/purchasing'
@@ -247,12 +247,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pwa-page">
-    <RouterLink
-      class="pwa-back"
-      :to="{ name: 'pwa-start' }"
-    >
-      ← Start
-    </RouterLink>
     <h1 class="pwa-title">
       Gesprek vastleggen
     </h1>
@@ -470,12 +464,6 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.pwa-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-}
 
 .pwa-title {
   margin: 0;

@@ -10,6 +10,7 @@ import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
 import { fetchIncoming, type ArticleIncoming } from '../api/attention'
+import { ACTION_SLOT } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
 
 /*
@@ -121,18 +122,18 @@ onMounted(() => {
         </li>
       </ul>
 
-      <nav
+      <Teleport
         v-if="canCount"
-        class="pwa-buttons"
-        aria-label="Snelknoppen"
+        defer
+        :to="ACTION_SLOT"
       >
         <RouterLink
-          class="pwa-button"
+          class="pwa-action pwa-action--primary"
           :to="{ path: '/tellen' }"
         >
           Voorraad tellen
         </RouterLink>
-      </nav>
+      </Teleport>
     </template>
   </div>
 </template>
@@ -155,11 +156,6 @@ onMounted(() => {
 }
 
 .pwa-figures,
-.pwa-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
 
 .pwa-figure {
   display: flex;
@@ -211,19 +207,5 @@ onMounted(() => {
   font-size: 13px;
 }
 
-.pwa-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 8px;
-  font-weight: 600;
-  color: var(--color-text);
-  text-align: center;
-  text-decoration: none;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
-}
 
 </style>

@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+
+/*
+ * Action bar of the mobile app (Melding: TAK-0036, thumb reach option A): right above the tab bar, so the back arrow
+ * and the main actions of a screen are within reach of the thumb. A screen puts its actions here with
+ * <Teleport defer to="#pwa-action-slot">; the start screen has no bar.
+ */
+const router = useRouter()
+
+/** Back to the previous screen, or to the start screen when the app was opened straight on this one. */
+function goBack(): void {
+  if (window.history.state?.back) router.back()
+  else void router.push('/')
+}
+</script>
+
+<template>
+  <div
+    class="pwa-actionbar"
+    role="toolbar"
+    aria-label="Acties"
+  >
+    <button
+      class="pwa-actionbar-back"
+      type="button"
+      title="Terug"
+      aria-label="Terug"
+      @click="goBack"
+    >
+      <svg
+        class="ico"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+    </button>
+    <div
+      id="pwa-action-slot"
+      class="pwa-actionbar-slot"
+    />
+  </div>
+</template>
+
+<style scoped>
+.pwa-actionbar {
+  position: fixed;
+  right: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  left: 12px;
+  z-index: 29;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 696px;
+  margin: 0 auto;
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 26px;
+  box-shadow: 0 6px 20px var(--color-popup-shadow);
+}
+
+.pwa-actionbar-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 0;
+  border-radius: 50%;
+}
+
+.pwa-actionbar-back .ico {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pwa-actionbar-slot {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Every action in the bar: a full-height, rounded button that shares the width (one action fills it). */
+.pwa-actionbar-slot :deep(.pwa-action) {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: center;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.pwa-actionbar-slot :deep(.pwa-action--primary) {
+  color: var(--color-inverse-text);
+  background: var(--color-inverse-bg);
+  border-color: var(--color-inverse-bg);
+}
+
+.pwa-actionbar-slot :deep(.pwa-action:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+</style>

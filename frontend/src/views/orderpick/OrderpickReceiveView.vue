@@ -11,6 +11,8 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
+import { ACTION_SLOT, AUTO_REFRESH_MS, inPwa } from '@/pwa/in-pwa'
+
 import OrderpickModes from './OrderpickModes.vue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import './orderpick.css'
@@ -92,11 +94,19 @@ function onVisible(): void {
   if (document.visibilityState === 'visible') void load()
 }
 
+/** In the mobile app: the page, which refreshes itself every minute and on return to the foreground. */
+const appPage = inPwa()
+let refreshTimer: number | undefined
+
 onMounted(() => {
   void load()
   document.addEventListener('visibilitychange', onVisible)
+  if (appPage) refreshTimer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, AUTO_REFRESH_MS)
 })
-onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible) })
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisible)
+  window.clearInterval(refreshTimer)
+})
 </script>
 
 <template>
@@ -109,13 +119,22 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisib
     <div class="op-head">
       <h1>Goederen ontvangen</h1>
       <div class="op-links">
-        <RouterLink
-          class="op-link"
-          :to="{ name: 'orderpick-receive', query: { zonder: '1' } }"
+        <!-- In the mobile app this is a button in the bar above the tab bar (thumb reach). -->
+        <Teleport
+          defer
+          :to="ACTION_SLOT"
+          :disabled="!appPage"
         >
-          Ontvangen zonder inkooporder
-        </RouterLink>
+          <RouterLink
+            :class="appPage ? 'pwa-action pwa-action--primary' : 'op-link'"
+            :to="{ name: 'orderpick-receive', query: { zonder: '1' } }"
+          >
+            Ontvangen zonder inkooporder
+          </RouterLink>
+        </Teleport>
+        <!-- The app refreshes the list by itself; only the pc keeps the button. -->
         <UiButton
+          v-if="!appPage"
           :busy="loading"
           @click="load()"
         >
