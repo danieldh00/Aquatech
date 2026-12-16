@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -21,7 +21,6 @@ import {
   type SupplierSummary,
 } from '@/api/suppliers'
 import SupplierDiscountRules from '@/components/purchasing/SupplierDiscountRules.vue'
-import SupplierLogbook from '@/components/purchasing/SupplierLogbook.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -39,6 +38,9 @@ import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import { countryOptions } from './supplier-countries'
+
+// Loaded on demand so the logbook code stays out of the main bundle's preload list.
+const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
 
 /**
  * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.

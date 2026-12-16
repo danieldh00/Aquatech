@@ -57,7 +57,7 @@ final class SupplierLogbookTest extends TestCase
         $this->putJson("/api/purchasing/orders/{$otherOrder}/dates", ['dates' => ['ready_on' => '2026-12-19'], 'note' => 'Andere leverancier'])->assertOk();
         $this->postJson('/api/purchasing/conversations', [
             'supplier_id' => $supplier->id, 'topic' => 'opmerking', 'channel' => 'handmatig', 'body' => 'Nieuwe prijslijst in januari',
-            'occurred_at' => '2099-01-01T10:00:00+01:00',
+            'occurred_at' => now()->addHour()->toIso8601String(),
         ])->assertCreated();
 
         $this->getJson("/api/purchasing/suppliers/{$supplier->id}/logbook")->assertOk()
