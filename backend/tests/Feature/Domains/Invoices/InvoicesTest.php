@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ConfiguresMail;
 use Tests\Support\PdfText;
 use Tests\TestCase;
 
@@ -27,8 +28,15 @@ use Tests\TestCase;
  */
 final class InvoicesTest extends TestCase
 {
+    use ConfiguresMail;
     use RefreshDatabase;
     use StockTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->configureMail();
+    }
 
     public function test_routes_need_sign_in_and_the_right_facturen(): void
     {

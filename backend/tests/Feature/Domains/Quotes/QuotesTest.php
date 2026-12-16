@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ConfiguresMail;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -34,6 +35,7 @@ use Tests\TestCase;
  */
 final class QuotesTest extends TestCase
 {
+    use ConfiguresMail;
     use FakesPdok;
     use RefreshDatabase;
     use StockTestHelpers;
@@ -42,6 +44,7 @@ final class QuotesTest extends TestCase
     {
         parent::setUp();
         $this->fakePdok();
+        $this->configureMail();
     }
 
     public function test_customer_and_delivery_address_must_be_exactly_the_bag_address(): void
