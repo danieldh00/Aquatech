@@ -21,8 +21,10 @@ final class WarehouseLocations
         $usage = [];
         foreach ([StockLevel::query(), ArticlePackaging::query()] as $query) {
             foreach ($query->where('location', '<>', '')->selectRaw('location, count(*) as total')->groupBy('location')->get() as $row) {
-                $key = mb_strtolower((string) $row->getAttribute('location'));
-                $usage[$key] = ($usage[$key] ?? 0) + (int) $row->getAttribute('total');
+                $location = $row->getAttribute('location');
+                $total = $row->getAttribute('total');
+                $key = mb_strtolower(is_string($location) ? $location : '');
+                $usage[$key] = ($usage[$key] ?? 0) + (is_numeric($total) ? (int) $total : 0);
             }
         }
 
@@ -91,7 +93,7 @@ final class WarehouseLocations
     public function reorder(array $ids): void
     {
         DB::transaction(function () use ($ids): void {
-            $known = WarehouseLocation::query()->orderBy('position')->orderBy('code')->pluck('id')->all();
+            $known = array_values(array_filter(WarehouseLocation::query()->orderBy('position')->orderBy('code')->pluck('id')->all(), is_string(...)));
             $order = array_values(array_unique([...array_filter($ids, static fn (string $id): bool => in_array($id, $known, true)), ...$known]));
             foreach ($order as $position => $id) {
                 WarehouseLocation::query()->whereKey($id)->update(['position' => $position, 'updated_at' => now()]);

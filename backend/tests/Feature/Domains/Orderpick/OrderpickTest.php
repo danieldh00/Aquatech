@@ -95,7 +95,7 @@ final class OrderpickTest extends TestCase
     {
         $anchors = $this->stocked('GRA-1', '10');
         $couplings = $this->stocked('KOP-1', '10');
-        $loose = $this->stocked('ZZZ-1', '10');
+        $this->stocked('ZZZ-1', '10');
         $this->packaging($anchors, 'DOOS', 5, ['location' => '20C-1']);
         StockLevel::query()->where('article_id', $anchors->id)->update(['location' => '40C-3']);
         StockLevel::query()->where('article_id', $couplings->id)->update(['location' => '40C-10']);
@@ -116,7 +116,6 @@ final class OrderpickTest extends TestCase
             ->assertJsonPath('order.lines.2.location', '40C-3')
             ->assertJsonPath('order.lines.3.code', 'ZZZ-1')
             ->assertJsonPath('order.lines.3.location', '');
-        $this->assertNotNull($loose->id);
     }
 
     public function test_partial_pick_ships_part_keeps_the_rest_reserved_and_the_last_pick_ships_the_order(): void
