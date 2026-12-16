@@ -76,6 +76,7 @@ const { createWebPayments } = require('./webshop/web-payments');
 const { shopApiConfig, createShopApi } = require('./webshop/shop-api');
 const { createApiStorefrontData } = require('./webshop/api-storefront-data');
 const { createOrderEdit } = require('./webshop/storefront-order-edit');
+const { createProjectLists } = require('./webshop/storefront-project-lists');
 const { withVatNumberOnOrders } = require('./webshop/storefront-vat-evidence');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
 const { createApiOrderSlips } = require('./webshop/api-order-slips');
@@ -3362,7 +3363,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
       content: shopApiContent, accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
-      orders: shopApiOrders, orderEdit: createOrderEdit({ api: shopApi }), orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
+      orders: shopApiOrders, orderEdit: createOrderEdit({ api: shopApi }), projectLists: createProjectLists({ api: shopApi }), orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {
       accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
