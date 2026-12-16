@@ -52,7 +52,8 @@ final class ShipTracking
         }
         $seen = [];
         $updated = 0;
-        $error = $this->feed->listen($this->settings->apiKey(), array_values(array_unique($mmsis)), $seconds, function (array $message) use ($byImo, $now, &$seen, &$updated): bool {
+        $error = null;
+        $onMessage = function (array $message) use ($byImo, $now, &$seen, &$updated): bool {
             $static = self::parse($message, $now);
             if ($static === null || ! isset($byImo[$static['imo']])) {
                 return false;
@@ -64,7 +65,16 @@ final class ShipTracking
             }
 
             return count($seen) >= count($byImo);
-        });
+        };
+        // The feed accepts a limited number of ships per subscription: more ships take several rounds that share the time.
+        $rounds = $mmsis === [] ? [[]] : array_chunk(array_values(array_unique($mmsis)), WebSocketAisFeed::MAX_MMSIS);
+        $share = max(1, intdiv($seconds, count($rounds)));
+        foreach ($rounds as $round) {
+            $error = $this->feed->listen($this->settings->apiKey(), $round, $share, $onMessage) ?? $error;
+            if (count($seen) >= count($byImo)) {
+                break;
+            }
+        }
         if ($updated > 0) {
             $this->updateShipments(array_values(array_unique(array_map(static fn (ShipmentLeg $leg): string => $leg->shipment_id, $legs))));
         }
@@ -84,12 +94,14 @@ final class ShipTracking
         if (($message['MessageType'] ?? null) !== 'ShipStaticData') {
             return null;
         }
-        $body = $message['Message']['ShipStaticData'] ?? null;
+        $inner = $message['Message'] ?? null;
+        $body = is_array($inner) ? ($inner['ShipStaticData'] ?? null) : null;
         if (! is_array($body)) {
             return null;
         }
+        $meta = $message['MetaData'] ?? null;
         $imo = $body['ImoNumber'] ?? null;
-        $mmsi = $body['UserID'] ?? ($message['MetaData']['MMSI'] ?? null);
+        $mmsi = $body['UserID'] ?? (is_array($meta) ? ($meta['MMSI'] ?? null) : null);
         if (! is_int($imo) || $imo <= 0 || ! is_int($mmsi)) {
             return null;
         }
@@ -122,7 +134,7 @@ final class ShipTracking
                 continue;
             }
             $moment = CarbonImmutable::create($year, $month, $day, $hour, $minute, 0, 'UTC');
-            if ($moment->greaterThanOrEqualTo($oldest)) {
+            if ($moment !== null && $moment->greaterThanOrEqualTo($oldest)) {
                 return $moment;
             }
         }
@@ -139,7 +151,7 @@ final class ShipTracking
     {
         $open = Shipment::query()->select('id')->whereIn('status', Shipment::OPEN_STATUSES)->whereNull('arrival_on');
 
-        return ShipmentLeg::query()->where('vessel_imo', '!=', '')->whereIn('shipment_id', $open)->orderBy('shipment_id')->orderBy('position')->get()->all();
+        return ShipmentLeg::query()->where('vessel_imo', '!=', '')->whereIn('shipment_id', $open)->orderBy('shipment_id')->orderBy('position')->get()->values()->all();
     }
 
     /**

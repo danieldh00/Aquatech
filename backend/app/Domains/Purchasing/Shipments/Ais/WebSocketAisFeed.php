@@ -10,6 +10,9 @@ final class WebSocketAisFeed implements AisFeed
 {
     private const string HOST = 'stream.aisstream.io';
 
+    /** The most ships one subscription may filter on. */
+    public const int MAX_MMSIS = 50;
+
     /** @var resource|null */
     private $socket = null;
 
@@ -21,7 +24,8 @@ final class WebSocketAisFeed implements AisFeed
         }
         $subscription = ['APIKey' => $apiKey, 'BoundingBoxes' => [[[-90, -180], [90, 180]]], 'FilterMessageTypes' => ['ShipStaticData']];
         if ($mmsis !== []) {
-            $subscription['FiltersShipMMSI'] = array_slice($mmsis, 0, 50);
+            // The caller sends at most MAX_MMSIS per round (the feed accepts 50).
+            $subscription['FiltersShipMMSI'] = array_slice($mmsis, 0, self::MAX_MMSIS);
         }
         $this->send(json_encode($subscription, JSON_THROW_ON_ERROR));
 
@@ -43,7 +47,13 @@ final class WebSocketAisFeed implements AisFeed
                 if (isset($message['error']) && is_string($message['error'])) {
                     return $message['error'];
                 }
-                if ($onMessage($message)) {
+                $typed = [];
+                foreach ($message as $key => $value) {
+                    if (is_string($key)) {
+                        $typed[$key] = $value;
+                    }
+                }
+                if ($onMessage($typed)) {
                     break;
                 }
             }
@@ -90,7 +100,7 @@ final class WebSocketAisFeed implements AisFeed
         $length = strlen($payload);
         $frame = chr(0x81);
         if ($length < 126) {
-            $frame .= chr(0x80 | $length);
+            $frame .= chr((0x80 | $length) & 0xFF);
         } elseif ($length < 65536) {
             $frame .= chr(0x80 | 126).pack('n', $length);
         } else {
@@ -122,18 +132,33 @@ final class WebSocketAisFeed implements AisFeed
         }
         $opcode = ord($head[0]) & 0x0F;
         $length = ord($head[1]) & 0x7F;
-        if ($length === 126) {
-            $extra = $this->read(2);
-            $length = $extra === null ? 0 : (int) (unpack('n', $extra)[1] ?? 0);
-        } elseif ($length === 127) {
-            $extra = $this->read(8);
-            $length = $extra === null ? 0 : (int) (unpack('J', $extra)[1] ?? 0);
+        if ($length === 126 || $length === 127) {
+            $extra = $this->read($length === 126 ? 2 : 8);
+            $unpacked = $extra === null ? false : unpack($length === 126 ? 'n' : 'J', $extra);
+            $value = is_array($unpacked) ? ($unpacked[1] ?? null) : null;
+            if (! is_int($value)) {
+                // A frame cut in half cannot be resumed: end the round instead of reading the rest as a new frame.
+                $this->close();
+
+                return null;
+            }
+            $length = $value;
         }
         if ($length > 4_000_000) {
+            $this->close();
+
             return null;
         }
         $payload = $length > 0 ? $this->read($length) : '';
         if ($payload === null) {
+            $this->close();
+
+            return null;
+        }
+        if ($opcode === 0x8) {
+            // The server closes the connection.
+            $this->close();
+
             return null;
         }
         if ($opcode === 0x9) {
@@ -150,9 +175,10 @@ final class WebSocketAisFeed implements AisFeed
     {
         $data = '';
         while (strlen($data) < $bytes && $this->socket !== null) {
-            $chunk = fread($this->socket, $bytes - strlen($data));
+            $chunk = fread($this->socket, max(1, $bytes - strlen($data)));
             if ($chunk === false || $chunk === '') {
-                if (feof($this->socket)) {
+                if ($data !== '' || feof($this->socket)) {
+                    // Part of a frame arrived before the timeout: the stream is out of step, so end it.
                     $this->close();
                 }
 
@@ -172,7 +198,7 @@ final class WebSocketAisFeed implements AisFeed
             $masked .= $payload[$index] ^ $mask[$index % 4];
         }
         if ($this->socket !== null && strlen($payload) < 126) {
-            fwrite($this->socket, chr(0x80 | $opcode).chr(0x80 | strlen($payload)).$mask.$masked);
+            fwrite($this->socket, chr((0x80 | $opcode) & 0xFF).chr((0x80 | strlen($payload)) & 0xFF).$mask.$masked);
         }
     }
 

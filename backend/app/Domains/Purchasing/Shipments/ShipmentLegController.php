@@ -37,7 +37,7 @@ final class ShipmentLegController
                 ShipmentLeg::query()->create([
                     'mmsi' => $before?->mmsi,
                     'ais_eta_at' => $before?->ais_eta_at,
-                    'ais_destination' => $before?->ais_destination ?? '',
+                    'ais_destination' => $before->ais_destination ?? '',
                     'ais_seen_at' => $before?->ais_seen_at,
                     'shipment_id' => $shipment->id,
                     'position' => ++$position,

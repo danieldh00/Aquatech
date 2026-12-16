@@ -22,31 +22,11 @@ final class ShipTrackingTest extends TestCase
     use RefreshDatabase;
 
     /** @param list<array<string, mixed>> $messages */
-    private function feed(array $messages, ?string $error = null): AisFeed
+    private function feed(array $messages, ?string $error = null): FakeAisFeed
     {
-        return new class($messages, $error) implements AisFeed
-        {
-            /** @var list<list<string>> */
-            public array $asked = [];
-
-            /** @param list<array<string, mixed>> $messages */
-            public function __construct(private readonly array $messages, private readonly ?string $error) {}
-
-            public function listen(string $apiKey, array $mmsis, int $seconds, callable $onMessage): ?string
-            {
-                $this->asked[] = $mmsis;
-                foreach ($this->messages as $message) {
-                    if ($onMessage($message)) {
-                        break;
-                    }
-                }
-
-                return $this->error;
-            }
-        };
+        return new FakeAisFeed($messages, $error);
     }
 
-    /** @return array<string, mixed> */
     private function staticData(int $imo, int $mmsi, int $month, int $day, string $destination = 'NLRTM'): array
     {
         return ['MessageType' => 'ShipStaticData', 'MetaData' => ['MMSI' => $mmsi], 'Message' => ['ShipStaticData' => [
@@ -74,6 +54,8 @@ final class ShipTrackingTest extends TestCase
         $this->getJson('/api/admin/ais-stream')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/admin/ais-stream')->assertForbidden();
+        $this->putJson('/api/admin/ais-stream', ['enabled' => true])->assertForbidden();
+        $this->postJson('/api/admin/ais-stream/test')->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/ais-stream', ['enabled' => true, 'api_key' => 'geheim-1'])->assertOk()
             ->assertJsonPath('ais.enabled', true)->assertJsonPath('ais.api_key_set', true)->assertJsonPath('ais.ready', true)->assertJsonMissingPath('ais.api_key');
@@ -140,6 +122,21 @@ final class ShipTrackingTest extends TestCase
 
         Shipment::query()->update(['status' => Shipment::RECEIVED]);
         $this->assertNull(app(ShipTracking::class)->poll(1), 'no open shipment');
+    }
+
+    public function test_more_than_fifty_ships_are_followed_in_several_rounds(): void
+    {
+        $this->enable();
+        $shipment = Shipment::query()->create(['number' => 'ZD-9002', 'status' => Shipment::UNDERWAY, 'transport_type' => 'container_40ft']);
+        for ($index = 1; $index <= 120; $index++) {
+            ShipmentLeg::query()->create(['shipment_id' => $shipment->id, 'position' => $index, 'vessel' => 'Schip '.$index, 'vessel_imo' => (string) (9000000 + $index), 'mmsi' => (string) (200000000 + $index)]);
+        }
+        $feed = $this->feed([]);
+        $this->app->instance(AisFeed::class, $feed);
+
+        app(ShipTracking::class)->poll(30);
+
+        $this->assertSame([50, 50, 20], array_map('count', $feed->asked));
     }
 
     public function test_eta_without_a_year_and_unusable_messages(): void
