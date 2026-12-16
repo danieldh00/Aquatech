@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.1
+
+- Migratie 0607: `shop_article_terms.keywords` (nullable, 500 tekens). Veld in `ArticleShopTerms.vue`, opslag via de terms-route, en `CatalogueFeed` voegt de zoekwoorden van artikel en artikelgroep toe aan `aliases`, zodat de bestaande zoekfunctie ze meeneemt. Melding: TAK-0039 (deel 1; AI-concept, migratie van bestaande meta-omschrijvingen en Excel volgen).
+
 ## 1.80.0
 
 Een bestelling op rekening die volledig is verzonden, krijgt een controle: de facturen per levering samen moeten gelijk zijn aan het besteltotaal. Bij een verschil komt er een waarschuwing in het log (`WebOrderInvoicer::checkSum`); er wordt niets automatisch aangepast. Melding: TAK-0045.

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.1',
+      date: '2026-12-16',
+      title: 'Zoekwoorden per artikel',
+      items: [
+        { text: 'Bij Webshop-gegevens van een artikel staat nu een veld Zoekwoorden. Zet er synoniemen en spelfouten in (bijvoorbeeld "presflo, drukschakelaar"); de zoekbalk van de webshop vindt het artikel er dan mee. Klanten zien de woorden nergens.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.80.0',
       date: '2026-12-16',
       title: 'Controle op de som van facturen per levering',
