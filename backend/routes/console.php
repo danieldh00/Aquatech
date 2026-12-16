@@ -12,6 +12,7 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
+use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
@@ -131,6 +132,11 @@ Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
 // (listening at most 8 minutes, in the background so the scheduler is not held up); nothing happens without a key and the switch in Beheer > Koppelingen.
 Schedule::command('inkoop:schepen-volgen')
     ->hourly()->name('inkoop-scheepsvolging')->runInBackground()->withoutOverlapping(15);
+
+// GO! Express status (TAK-0035): every hour registered transport orders ask GO! for their last status; a sales
+// shipment follows (track link, onderweg, afgeleverd with the customer mail of that moment). Nothing without the link.
+Schedule::call(fn () => app(GoTracking::class)->poll())
+    ->hourly()->name('transport-go-status')->withoutOverlapping(30);
 
 // Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
 Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
