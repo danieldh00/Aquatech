@@ -89,6 +89,11 @@ test('artikel en landingspagina tonen de gekoppelde producten', () => {
   assert.match(article, /Benodigde producten/);
   assert.match(article, /Druppelslang 16 mm/);
   assert.match(article, /"@type":"Article"/);
+  assert.doesNotMatch(article, /In dit artikel/, 'één kop is geen inhoudsopgave');
+  const long = page('lang', { type: 'artikel', rubriek: 'tips', blocks: [{ type: 'text', html: '<h2>Lengte</h2><p>a</p><h2>Drukregelaar</h2><p>b</p>' }] });
+  const toc = renderWith({ site: DEFAULT_SITE, pages: PAGES }, () => KnowledgePages.articlePage({ page: long, groups: [], catalog: CATALOG }));
+  assert.match(toc, /<h2 id="kop-2">Drukregelaar<\/h2>/);
+  assert.match(toc, /href="#kop-1">Lengte/);
   const landing = renderWith({ site: DEFAULT_SITE, pages: PAGES }, () => KnowledgePages.landingPage({ page: PAGES[3], pages: PAGES, groups: [], catalog: CATALOG, today: TODAY }));
   assert.match(landing, /Populaire producten/);
   assert.match(landing, /Lees ook/);

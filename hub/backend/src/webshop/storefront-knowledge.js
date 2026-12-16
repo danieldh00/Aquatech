@@ -85,6 +85,25 @@ function linkedProducts(page, catalog) {
 }
 
 /**
+ * Geeft elke H2 in de tekstblokken een id en verzamelt de koppen voor "In dit artikel".
+ * @param {object[]} blocks De blokken van het artikel.
+ * @returns {{ blocks: object[], headings: { id: string, text: string }[] }} De blokken met id's en de koppen.
+ */
+function withHeadingIds(blocks) {
+  const headings = [];
+  const marked = blocks.map((block) => {
+    if (block.type !== 'text') return block;
+    const html = block.html.replace(/<h2>([\s\S]*?)<\/h2>/g, (_match, inner) => {
+      const id = `kop-${headings.length + 1}`;
+      headings.push({ id, text: inner.replace(/<[^>]*>/g, '').trim() });
+      return `<h2 id="${id}">${inner}</h2>`;
+    });
+    return { ...block, html };
+  });
+  return { blocks: marked, headings };
+}
+
+/**
  * Een artikel van de kennisbank.
  * @param {{ page: object, groups: object[], catalog: object }} input Het artikel, de hoofdcategorieën en de catalogus.
  * @returns {string} De HTML-pagina.
@@ -95,15 +114,17 @@ function articlePage({ page, groups, catalog }) {
   const products = linkedProducts(page, catalog);
   const rubriek = page.rubriek in RUBRIEK_TITLES ? page.rubriek : 'tips';
   const date = dutchDate(page.publishedOn);
+  const { blocks, headings } = withHeadingIds(page.blocks || []);
+  const toc = headings.length > 1 ? `<nav class="kb-toc" aria-label="In dit artikel"><h2>In dit artikel</h2><ol>${headings.map((heading) => `<li><a href="#${heading.id}">${escapeHtml(heading.text)}</a></li>`).join('')}</ol></nav>` : '';
   const body = `<div class="wrap"><nav class="crumbs" aria-label="Kruimelpad"><a href="${root}">Shop</a> › <a href="${root}kennisbank/">Kennisbank</a> › <a href="${root}kennisbank/${rubriek}/">${escapeHtml(RUBRIEK_TITLES[rubriek])}</a> › <span>${escapeHtml(page.title)}</span></nav>
-<div class="kb-article${products.length ? ' with-side' : ''}">
+<div class="kb-article${products.length || toc ? ' with-side' : ''}">
 <article class="cms-page kb-main"><h1>${escapeHtml(page.title)}</h1>
 <p class="kb-meta">${escapeHtml(RUBRIEK_SINGULAR[rubriek])}${date ? ` · ${escapeHtml(date)}` : ''} · ${Knowledge.readingMinutes(page)} min lezen</p>
 ${cover ? `<img class="kb-cover" src="${cover}" alt="">` : ''}
 ${page.intro ? `<p class="kb-lead">${escapeHtml(page.intro)}</p>` : ''}
-${Pages.renderPageBlocks(page.blocks || [], root, catalog)}
+${Pages.renderPageBlocks(blocks, root, catalog)}
 </article>
-${products.length ? `<aside class="kb-side"><section class="cms-products"><h2>Benodigde producten</h2><div class="product-grid">\n${products.map((product) => Pages.productCard(product, root)).join('\n')}\n</div></section></aside>` : ''}
+${products.length || toc ? `<aside class="kb-side">${toc}${products.length ? `<section class="cms-products"><h2>Benodigde producten</h2><div class="product-grid">\n${products.map((product) => Pages.productCard(product, root)).join('\n')}\n</div></section>` : ''}</aside>` : ''}
 </div></div>`;
   const jsonLd = [{ '@context': 'https://schema.org', '@type': 'Article', headline: page.title, description: page.intro || page.description || undefined, datePublished: page.publishedOn || undefined, publisher: { '@type': 'Organization', name: SHOP_NAME } }];
   return Pages.layout({ root, groups, wide: true, canonicalPath: Knowledge.pagePathOf(page), jsonLd, title: Seo.pageTitleOf(page.seoTitle, `${page.title} – ${SHOP_NAME}`), description: page.description || page.intro || `${page.title} bij ${SHOP_NAME}.`, body });
