@@ -4,8 +4,8 @@ namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Purchasing\Mail\PurchaseOrderPdf;
 use App\Domains\Purchasing\PurchaseOrder;
-use Tests\Support\PdfText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PdfText;
 use Tests\TestCase;
 
 /**
@@ -58,6 +58,15 @@ final class ManufacturerTextOrderLinesTest extends TestCase
         $text = PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($id)->sole()));
         $this->assertStringContainsString('Industrieweg 1', $text);
         $this->assertStringContainsString('8071 AA Nunspeet', $text);
+        // Without a manufacturer code on the line the internal code stays in brackets.
+        $this->assertStringContainsString('(A-1)', $text);
+
+        // With a manufacturer code the PDF shows that one and not the internal code.
+        $order = PurchaseOrder::query()->whereKey($id)->sole();
+        $order->lines()->update(['supplier_sku' => 'MFR-77']);
+        $coded = PdfText::of(app(PurchaseOrderPdf::class)->render($order->refresh()));
+        $this->assertStringContainsString('(MFR-77)', $coded);
+        $this->assertStringNotContainsString('(A-1)', $coded);
 
         // A supplier without address renders without error.
         $bare = $this->supplier('Zonder adres');
