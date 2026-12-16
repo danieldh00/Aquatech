@@ -28,17 +28,25 @@ final class RelatedValidator
                 || ! is_string($row['quote'] ?? null) || trim($row['quote']) === '') {
                 continue;
             }
-            $id = self::match(is_string($row['code'] ?? null) ? trim($row['code']) : '', is_string($row['name'] ?? null) ? trim($row['name']) : '');
-            if ($id !== null && $id !== $article->id && ! in_array($id, $ids, true)) {
-                $ids[] = $id;
+            $code = is_string($row['code'] ?? null) ? trim($row['code']) : '';
+            $name = is_string($row['name'] ?? null) ? trim($row['name']) : '';
+            $found = self::match($code, $name);
+            // The source sentence must name the article it supports (the matched code or name), not just any text.
+            if ($found !== null && $found[0] !== $article->id && ! in_array($found[0], $ids, true)
+                && str_contains(mb_strtolower($row['quote']), mb_strtolower($found[1]))) {
+                $ids[] = $found[0];
             }
         }
 
         return $ids;
     }
 
-    /** The one loose, active article that code, EAN, supplier number or name names; null when none or more than one. */
-    private static function match(string $code, string $name): ?string
+    /**
+     * The one loose, active article that code, EAN, supplier number or name names, with the text that matched; null when none or more than one.
+     *
+     * @return array{string, string}|null
+     */
+    private static function match(string $code, string $name): ?array
     {
         foreach ([['code', $code], ['ean', $code], ['name', $name]] as [$column, $value]) {
             if ($value === '') {
@@ -46,14 +54,14 @@ final class RelatedValidator
             }
             $found = Article::query()->whereNull('archived_at')->whereNull('group_id')->whereRaw("lower({$column}) = ?", [mb_strtolower($value)])->limit(2)->pluck('id');
             if ($found->count() === 1) {
-                return is_string($found[0]) ? $found[0] : null;
+                return is_string($found[0]) ? [$found[0], $value] : null;
             }
         }
         if ($code !== '') {
             $found = Article::query()->whereNull('archived_at')->whereNull('group_id')
                 ->whereHas('supplierLinks', fn ($query) => $query->whereRaw('lower(supplier_sku) = ?', [mb_strtolower($code)]))->limit(2)->pluck('id');
             if ($found->count() === 1) {
-                return is_string($found[0]) ? $found[0] : null;
+                return is_string($found[0]) ? [$found[0], $code] : null;
             }
         }
 

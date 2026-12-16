@@ -20,7 +20,7 @@ final class RelatedLookupRunTest extends TestCase
 {
     use ArticleTestHelpers, RefreshDatabase;
 
-    private const string PAGE = 'https://www.bosta.com/p/pgp-ultra';
+    public const string PAGE = 'https://www.bosta.com/p/pgp-ultra';
 
     /** @var array<mixed> */
     public array $answer = [];

@@ -63,7 +63,8 @@ final class RelatedResearch
                 return 0;
             }
             $ids = array_values(array_diff(RelatedValidator::validate($found['answer'], $pages, $locked, $room), $existing));
-            $sort = (int) $locked->related()->max('sort') + 1;
+            $max = $locked->related()->max('sort');
+            $sort = (is_numeric($max) ? (int) $max : -1) + 1;
             foreach ($ids as $position => $id) {
                 $locked->related()->create(['related_id' => $id, 'sort' => $sort + $position]);
             }
