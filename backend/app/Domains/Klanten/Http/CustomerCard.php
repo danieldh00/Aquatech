@@ -2,8 +2,8 @@
 
 namespace App\Domains\Klanten\Http;
 
-use App\Domains\Klanten\Customer;
 use App\Domains\Invoices\Invoice;
+use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Quotes\Quote;
 use App\Domains\WorkOrders\WorkOrder;
