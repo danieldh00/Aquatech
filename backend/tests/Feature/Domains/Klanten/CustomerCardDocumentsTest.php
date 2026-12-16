@@ -71,7 +71,7 @@ final class CustomerCardDocumentsTest extends TestCase
         $quote = new Quote;
         $quote->forceFill(['number' => 'OF-'.$name, 'status' => Quote::DRAFT, 'title' => 'Tuin', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'customer_name' => $name, 'vat_breakdown' => [], 'quote_date' => '2026-12-01', 'valid_until' => '2026-12-31'])->save();
         $workOrder = new WorkOrder;
-        $workOrder->forceFill(['number' => 'WO-'.$name, 'status' => WorkOrder::OPEN, 'title' => 'Aanleg', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'data' => [], 'planned_date' => '2026-12-20'])->save();
+        $workOrder->forceFill(['number' => 'WO-'.$name, 'status' => WorkOrder::OPEN, 'title' => 'Aanleg', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'data' => ['kind' => 'test'], 'planned_date' => '2026-12-20'])->save();
         $invoice = new Invoice;
         $invoice->forceFill(['number' => 'F-'.$name, 'status' => Invoice::FINAL, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'customer_name' => $name, 'vat_breakdown' => [], 'invoice_date' => '2026-12-01', 'due_date' => '2026-12-15', 'total_cents' => 12100])->save();
 
