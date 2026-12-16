@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * Whether the visitor is signed in to the app (the Laravel session cookie, which the shop forwards) as staff: the shop
- * then shows the button "Naar het beheer" even without a shop session. Says nothing else about the account.
+ * then shows the button "Naar het beheer" even without a shop session. Says nothing else about the account. It also says yes for a half-signed-in staff session (2FA setup or password change pending); it only toggles a button and the target page enforces those gates.
  */
 final class ShowAppStaffController
 {

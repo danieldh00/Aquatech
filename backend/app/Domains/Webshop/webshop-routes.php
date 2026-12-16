@@ -66,9 +66,9 @@ use App\Domains\Webshop\Http\UpdateSeoController;
 use App\Domains\Webshop\Http\UpdateShippingController;
 use App\Domains\Webshop\Report\ExportReportController;
 use App\Domains\Webshop\Report\ShowReportController;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 
 /*
  * Webshop (ADR 0045). Two kinds of callers:
