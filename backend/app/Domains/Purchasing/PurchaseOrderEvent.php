@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $supplier_id
  * @property string|null $purchase_order_id
  * @property string $kind
+ * @property string $topic
  * @property string $channel
  * @property string $body
  * @property list<array{field: string, from: string|null, to: string|null}> $changes
@@ -40,11 +41,14 @@ final class PurchaseOrderEvent extends Model
 
     public const array KINDS = [self::CONVERSATION, self::STATUS, self::DATES];
 
+    /** What a conversation is about, with its Dutch label. */
+    public const array TOPICS = ['nieuwe_datum' => 'Nieuwe datum', 'afspraak' => 'Afspraak', 'prijs' => 'Prijs', 'opmerking' => 'Opmerking'];
+
     /** Where a conversation came from: shared from WhatsApp, pasted, or typed. */
     public const array CHANNELS = ['whatsapp', 'plakken', 'handmatig'];
 
     /** @var list<string> */
-    protected $fillable = ['supplier_id', 'purchase_order_id', 'kind', 'channel', 'body', 'changes', 'occurred_at', 'created_by'];
+    protected $fillable = ['supplier_id', 'purchase_order_id', 'kind', 'topic', 'channel', 'body', 'changes', 'occurred_at', 'created_by'];
 
     /**
      * @return array<string, string>

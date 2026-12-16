@@ -67,7 +67,7 @@ describe('PwaApp', () => {
     const menu = wrapper.get('#app-sidebar')
     expect(menu.findAll('a.at-nav-item').every((link) => (link.attributes('href') ?? '').startsWith('/'))).toBe(true)
     expect(menu.text()).toContain('Inkooporders')
-    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Inkooporders', 'Bestellingen', 'Artikelen'])
+    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Inkooporders', 'Bestellingen', 'Artikelen'])
 
     await wrapper.get('.pwa-search-input').setValue('dru')
     vi.advanceTimersByTime(300)

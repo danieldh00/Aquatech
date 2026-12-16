@@ -21,7 +21,7 @@ final class TimelineData
     public function of(PurchaseOrder $order): array
     {
         $events = PurchaseOrderEvent::query()
-            ->select(['id', 'kind', 'channel', 'body', 'changes', 'occurred_at', 'created_by'])
+            ->select(['id', 'kind', 'topic', 'channel', 'body', 'changes', 'occurred_at', 'created_by'])
             ->where('purchase_order_id', $order->id)
             ->orderByDesc('occurred_at')
             ->orderByDesc('id')
@@ -39,6 +39,7 @@ final class TimelineData
             'events' => $events->map(fn (PurchaseOrderEvent $event): array => [
                 'id' => $event->id,
                 'kind' => $event->kind,
+                'topic' => $event->topic,
                 'channel' => $event->channel,
                 'body' => $event->body,
                 // jsonb does not keep key order: give every change the same field order.

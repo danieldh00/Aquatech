@@ -151,6 +151,30 @@ onBeforeUnmount(() => {
   </main>
 </template>
 
+<style>
+/*
+ * The phone keeps the header in place: fixed instead of sticky, and no pull-down bounce of the whole page, so a swipe
+ * down at the top no longer drags the header along (Melding: TAK-0036). `body.pwa` is set in pwa/index.html.
+ */
+html:has(body.pwa),
+body.pwa {
+  overscroll-behavior-y: none;
+}
+
+@media (max-width: 899px) {
+  body.pwa .topbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+  }
+
+  body.pwa .app-main {
+    padding-top: calc(48px + max(8px, env(safe-area-inset-top)));
+  }
+}
+</style>
+
 <style scoped>
 .pwa-content {
   display: flex;
@@ -158,6 +182,13 @@ onBeforeUnmount(() => {
   gap: 16px;
   max-width: 720px;
   padding: 16px var(--space-page) 32px;
+}
+
+/* Tap targets on the phone: the shared buttons and fields are made for the pc and are 38 px high. */
+.pwa-content :deep(.ui-button),
+.pwa-content :deep(.ui-input),
+.pwa-content :deep(.ui-select) {
+  min-height: 44px;
 }
 
 .pwa-user {
