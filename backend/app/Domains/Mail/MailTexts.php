@@ -3,7 +3,7 @@
 namespace App\Domains\Mail;
 
 use App\Domains\Settings\Settings;
-use Illuminate\Support\Facades\Facade;
+use Illuminate\Container\Container;
 
 /**
  * The subject and text of the editable mail templates (setting `mailTemplates`, Beheer > Mail-opmaak). A text class asks
@@ -27,7 +27,7 @@ final class MailTexts
     public static function resolve(string $key, array $default): array
     {
         // Plain unit tests of a text class run without an application: the built-in text applies.
-        if (Facade::getFacadeApplication() === null) {
+        if (! Container::getInstance()->bound('config')) {
             return $default;
         }
 
