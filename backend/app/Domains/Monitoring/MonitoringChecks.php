@@ -426,7 +426,7 @@ final class MonitoringChecks
         if ($rows === []) {
             return self::ok();
         }
-        $shown = array_slice($rows, 0, 10);
+        $shown = array_map('strval', array_slice($rows, 0, 10));
         $more = count($rows) > 10 ? ' en meer' : '';
 
         return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');

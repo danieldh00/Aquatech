@@ -17,7 +17,7 @@ final class ShopPackagingsCheckTest extends TestCase
     use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     /** @return array{ok: bool, skip?: bool, severity?: string, message?: string} */
-    private function result(): array
+    private function checkResult(): array
     {
         foreach (app(MonitoringChecks::class)->all() as $check) {
             if ($check['key'] === 'webshop-verpakkingen') {
@@ -31,14 +31,14 @@ final class ShopPackagingsCheckTest extends TestCase
     {
         $good = $this->shopArticle('GOED', 1000);
         $this->packaging($good, 'DOOS', 12);
-        $this->assertTrue($this->result()['ok']);
+        $this->assertTrue($this->checkResult()['ok']);
 
         $inactive = $this->shopArticle('UIT', 1000);
         $this->packaging($inactive, 'DOOS', 12, ['active' => false]);
         $business = $this->shopArticle('ZAKELIJK', 1000);
         $this->packaging($business, 'DOOS', 12, ['audience' => 'zakelijk']);
 
-        $result = $this->result();
+        $result = $this->checkResult();
         $this->assertFalse($result['ok']);
         $this->assertSame('waarschuwing', $result['severity'] ?? null);
         $this->assertStringContainsString('UIT, ZAKELIJK', $result['message'] ?? '');
