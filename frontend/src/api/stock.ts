@@ -229,6 +229,15 @@ export function updateStockSettings(id: string, input: StockSettingsInput, clien
   return client.request(`/api/stock/articles/${encodeURIComponent(id)}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
 }
 
+/** Fills in the purchase price (cents) of a layer whose price was unknown, or of the opening stock. */
+export function setLayerCost(articleId: string, layerId: string, unitCostCents: number, client: ApiClient = api): Promise<{ layer_id: string; unit_cost_cents: number }> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(articleId)}/layers/${encodeURIComponent(layerId)}`, {
+    method: 'PUT',
+    body: { unit_cost_cents: unitCostCents },
+    schema: z.object({ layer_id: z.guid(), unit_cost_cents: z.int() }),
+  })
+}
+
 export function fetchMovements(query: MovementQuery = {}, client: ApiClient = api): Promise<MovementPage> {
   return client.request(movementsPath(query), { schema: movementPageSchema })
 }
