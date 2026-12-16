@@ -1,5 +1,6 @@
 name: Layoutcheck
 
+# hub/frontend is frozen, so only the webshop storefront (and the check itself) triggers this run.
 # Doorloopt alle app- en shoppagina's per rol op 1440 en 375 px met Playwright en faalt bij nieuwe uitlijnproblemen
 # (horizontale overflow, elementen buiten hun container, overlap, tabelcellen die uit hun rij vallen, afgekapte tekst,
 # kaarten van ongelijke hoogte). Draait alleen als een PR frontend, webshop-CSS of de check zelf raakt (ca. 3 minuten).
@@ -9,7 +10,6 @@ name: Layoutcheck
 on:
   pull_request:
     paths:
-      - "hub/frontend/**"
       - "hub/backend/src/webshop/**"
       - "tests/layout/**"
       - ".github/workflows/layout.yml"
