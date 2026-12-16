@@ -86,6 +86,41 @@ final class QuoteRequestTest extends TestCase
         Mail::assertQueued(QuoteRequestMail::class, 1);
     }
 
+    public function test_project_fields_land_on_the_quote_and_mark_the_project_list(): void
+    {
+        $this->shopArticle('SPR-1', 30000);
+        [$headers] = $this->account('zakelijk');
+        $lines = [['code' => 'SPR-1', 'qty' => 2]];
+        $listId = $this->postJson('/api/shop/account/project-lists', ['name' => 'Villa Nunspeet', 'lines' => $lines], $headers)->assertCreated()->json('list.id');
+        $this->assertIsString($listId);
+
+        $project = ['name' => 'Villa Nunspeet', 'wish_date' => now()->addDays(14)->toDateString(), 'address' => 'Tuinweg 1, 8071 AA Nunspeet', 'contact_name' => 'Piet', 'contact_phone' => '0612345678', 'remark' => 'Graag in week 3', 'ofa_number' => 'OFA-123', 'project_list_id' => $listId];
+        $made = $this->postJson('/api/shop/account/quote-requests', ['lines' => $lines, 'project' => $project], $headers)->assertCreated();
+
+        $quote = DB::table('quotes')->where('id', $made->json('quote.id'))->first(['title', 'reference', 'delivery_same', 'delivery_address', 'internal_note']);
+        $this->assertNotNull($quote);
+        $this->assertSame('Aanvraag webshop – Villa Nunspeet', $quote->title);
+        $this->assertSame('OFA-123', $quote->reference);
+        $this->assertFalse((bool) $quote->delivery_same);
+        $this->assertSame('Tuinweg 1, 8071 AA Nunspeet', $quote->delivery_address);
+        $this->assertIsString($quote->internal_note);
+        $this->assertStringContainsString('Bron: Webshop-aanvraag', $quote->internal_note);
+        $this->assertStringContainsString('Piet (0612345678)', $quote->internal_note);
+        $this->assertStringContainsString('Graag in week 3', $quote->internal_note);
+        $this->assertSame('offerte_aangevraagd', DB::table('shop_project_lists')->where('id', $listId)->value('status'));
+    }
+
+    public function test_another_customers_project_list_and_a_past_wish_date_are_refused(): void
+    {
+        $this->shopArticle('SPR-1', 30000);
+        [$headers] = $this->account('zakelijk');
+        $lines = [['code' => 'SPR-1', 'qty' => 2]];
+
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => $lines, 'project' => ['project_list_id' => '0193a1c2-7d4e-7f00-8a00-00000000aaaa']], $headers)->assertNotFound();
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => $lines, 'project' => ['wish_date' => '2020-01-01']], $headers)->assertUnprocessable();
+        $this->assertSame(0, DB::table('quotes')->count());
+    }
+
     public function test_a_daily_limit_per_account_with_a_clear_message(): void
     {
         $this->shopArticle('SPR-1', 30000);

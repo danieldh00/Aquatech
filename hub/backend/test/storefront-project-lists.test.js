@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { createProjectLists } = require('../src/webshop/storefront-project-lists');
-const { projectListsPage, projectListPage, saveFormHtml } = require('../src/webshop/storefront-project-list-pages');
+const { projectListsPage, projectListPage, saveFormHtml, quoteFormPage } = require('../src/webshop/storefront-project-list-pages');
 
 const LIST = '22222222-2222-4222-8222-222222222222';
 
@@ -53,4 +53,26 @@ test('de pagina\'s escapen namen, tonen niet-leverbare regels en bevatten de act
   assert.ok(detail.includes('Niet meer leverbaar'));
   assert.ok(detail.includes('value="replace"') && detail.includes('value="add"') && detail.includes('verwijderen/'));
   assert.ok(saveFormHtml().includes('name="name"'));
+});
+
+test('requestQuote stuurt regels met alleen ingevulde projectvelden en vertaalt de uitkomst', async () => {
+  let sent = null;
+  const ok = createProjectLists({ api: { request: async (method, path, options) => { sent = { method, path, body: options.body }; return { status: 201, data: { quote: { id: 'q1', number: 'OF2026-0001' }, duplicate: false } }; } } });
+  const made = await ok.requestQuote({ shopSession: 's1' }, { lines: [{ code: 'A1', qty: 2 }], project: { name: ' Tuin ', remark: '  ', wish_date: '' } });
+  assert.deepStrictEqual(made, { quote: { id: 'q1', number: 'OF2026-0001' }, duplicate: false });
+  assert.strictEqual(sent.path, 'shop/account/quote-requests');
+  assert.deepStrictEqual(sent.body, { lines: [{ code: 'A1', qty: 2 }], project: { name: 'Tuin' } });
+  for (const [status, error] of [[409, 'not_possible'], [429, 'limit'], [422, 'invalid'], [404, 'not_found'], [500, 'failed']]) {
+    const failing = createProjectLists({ api: { request: async () => ({ status, data: {} }) } });
+    assert.deepStrictEqual(await failing.requestQuote({ shopSession: 's1' }, { lines: [], project: {} }), { error });
+  }
+  assert.deepStrictEqual(await createProjectLists({ api: { request: async () => ({ status: 201, data: {} }) } }).requestQuote({ headers: {} }, { lines: [], project: {} }), { error: 'failed' });
+});
+
+test('het offerteformulier escapet ingevulde waarden en toont de lijstkeuze en foutmelding', () => {
+  const page = quoteFormPage({ lists: [{ id: LIST, name: '<i>Tuin</i>' }], values: { name: '"><script>', project_list_id: LIST }, error: 'ongeldig' }, []);
+  assert.ok(!page.includes('<script>'));
+  assert.ok(page.includes('&lt;i&gt;Tuin&lt;/i&gt;') && page.includes(`value="${LIST}" selected`));
+  assert.ok(page.includes('niet in het verleden'));
+  assert.ok(!quoteFormPage({ lists: [] }, []).includes('name="project_list_id"'));
 });

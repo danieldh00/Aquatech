@@ -86,4 +86,39 @@ function saveFormHtml() {
 <button class="button secondary" type="submit">Opslaan als projectlijst</button></form>`;
 }
 
-module.exports = { projectListsPage, projectListPage, saveFormHtml, noticeHtml, NOTICES };
+/** Meldingen op het offerteformulier, vast per code. */
+const QUOTE_FORM_ERRORS = {
+  ongeldig: 'Controleer de ingevulde gegevens. De gewenste leverdatum mag niet in het verleden liggen.',
+  niet: 'Een offerte aanvragen kan niet bij deze winkelwagen. Controleer of alles te bestellen is en of het bedrag hoog genoeg is.',
+  limiet: 'Je hebt vandaag al veel offertes aangevraagd. Probeer het morgen opnieuw of neem contact met ons op.',
+  fout: 'Je offerteaanvraag is niet gelukt. Probeer het later opnieuw of neem contact met ons op.',
+};
+
+/**
+ * Het formulier om een offerte aan te vragen met projectgegevens (TAK-0044): projectnaam, gewenste leverdatum, adres, contactpersoon,
+ * opmerking, OFA-aanvraagnummer en eventueel de projectlijst waar de aanvraag bij hoort.
+ * @param {{ lists?: object[], values?: Record<string, string>, error?: string }} input De projectlijsten van de klant, de ingevulde waarden (bij een fout) en de foutcode.
+ * @param {object[]} groups Alle hoofdcategorieën.
+ * @returns {string} De HTML-pagina.
+ */
+function quoteFormPage({ lists = [], values = {}, error = '' } = {}, groups = []) {
+  const value = (name) => escapeHtml(values[name] || '');
+  const options = lists.map((list) => `<option value="${escapeHtml(String(list.id))}"${values.project_list_id === list.id ? ' selected' : ''}>${escapeHtml(list.name)}</option>`).join('');
+  const errorHtml = QUOTE_FORM_ERRORS[error] ? `<div class="form-error" role="alert"><p>${QUOTE_FORM_ERRORS[error]}</p></div>` : '';
+  const body = `<section class="account-card"><h1>Offerte aanvragen</h1>${errorHtml}
+<p>Vertel ons kort waarvoor je de offerte nodig hebt. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p>
+<form method="post" action="./" class="form-grid">
+<label>Projectnaam <input type="text" name="name" maxlength="120" value="${value('name')}"></label>
+<label>Gewenste leverdatum <input type="date" name="wish_date" value="${value('wish_date')}"></label>
+<label class="full">Leveradres project <input type="text" name="address" maxlength="300" value="${value('address')}" placeholder="Straat, huisnummer, postcode en plaats"></label>
+<label>Contactpersoon <input type="text" name="contact_name" maxlength="120" value="${value('contact_name')}"></label>
+<label>Telefoon contactpersoon <input type="tel" name="contact_phone" maxlength="40" value="${value('contact_phone')}"></label>
+<label>OFA-aanvraagnummer <input type="text" name="ofa_number" maxlength="120" value="${value('ofa_number')}"></label>
+${lists.length ? `<label>Projectlijst <select name="project_list_id"><option value="">Geen</option>${options}</select></label>` : ''}
+<label class="full">Opmerking <textarea name="remark" rows="4" maxlength="600">${value('remark')}</textarea></label>
+<p class="form-actions full"><button class="button" type="submit">Offerte aanvragen</button> <a class="button secondary" href="../">Terug naar de winkelwagen</a></p>
+</form></section>`;
+  return layout({ root: '../../', title: 'Offerte aanvragen – Aquatechshop.nl', description: 'Vraag een offerte aan bij Aquatechshop.nl.', body, groups });
+}
+
+module.exports = { projectListsPage, projectListPage, saveFormHtml, quoteFormPage, noticeHtml, NOTICES };

@@ -21,7 +21,7 @@ const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
-const { projectListsPage, projectListPage } = require('./storefront-project-list-pages');
+const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
@@ -928,8 +928,36 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         return Boolean(quoteRequests && viewer && viewer.isCustomer && viewer.customerGroup === 'zakelijk' && quoteRequests.offered(tenantId, cart));
       };
       const quoteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `offerte:${(accounts.viewer(req) || {}).id || clientKey(req)}` });
+      /**
+       * De projectgegevens uit het offerteformulier: alleen de bekende velden, als tekst, zonder lege waarden.
+       * @param {any} body Het formulier.
+       * @returns {Record<string, string>} Bekende velden met inhoud.
+       */
+      const projectFieldsOf = (body) => {
+        const out = {};
+        for (const key of ['name', 'wish_date', 'address', 'contact_name', 'contact_phone', 'remark', 'ofa_number', 'project_list_id']) {
+          const value = String((body || {})[key] || '').trim();
+          if (value) out[key] = value;
+        }
+        return out;
+      };
+      // Het formulier om een offerte aan te vragen met projectgegevens (alleen zakelijk en op de webshop-API; anders gaat de knop direct).
+      router.get('/winkelwagen/offerte', async (req, res, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          if (!orderingOn()) return orderingOff(req, res);
+          if (!accounts.viewer(req)) return res.redirect(303, '../../inloggen/');
+          if (!quoteRequests || !projectListsOffered(req)) return res.redirect(303, '../');
+          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
+          const overview = await projectLists.overview(req);
+          const listId = String(req.query.lijst || '');
+          res.setHeader('Cache-Control', 'no-store');
+          sendWithGroups(req, res, 200, (groups) => quoteFormPage({ lists: overview.lists || [], values: listId ? { project_list_id: listId } : {} }, groups));
+        } catch (error) { next(error); }
+      });
       // Een zakelijke klant vraagt een offerte aan voor zijn winkelwagen: dat maakt een concept in Offertes (nooit verstuurd) en meldt het aan het bedrijf.
-      router.post('/winkelwagen/offerte', quoteLimiter, express.urlencoded({ extended: false, limit: '2kb' }), async (req, res, next) => {
+      router.post('/winkelwagen/offerte', quoteLimiter, express.urlencoded({ extended: false, limit: '4kb' }), async (req, res, next) => {
         try {
           if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
           if (!orderingOn()) return orderingOff(req, res);
@@ -938,6 +966,16 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (!quoteRequests || !viewer.isCustomer || viewer.customerGroup !== 'zakelijk') return res.redirect(303, '../');
           const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
           if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
+          // Met projectgegevens (het formulier): de API maakt de aanvraag met die gegevens en zet de projectlijst op "offerte aangevraagd".
+          const project = projectFieldsOf(req.body);
+          if (projectListsOffered(req) && Object.keys(project).length) {
+            const asked = await projectLists.requestQuote(req, { lines: cart.lines, project });
+            if (asked.error) {
+              if (asked.error === 'invalid' || asked.error === 'not_found') return sendWithGroups(req, res, 422, (groups) => quoteFormPage({ lists: [], values: project, error: 'ongeldig' }, groups));
+              return res.redirect(303, `../?offerte=${asked.error === 'not_possible' ? 'niet' : asked.error === 'limit' ? 'limiet' : 'fout'}`);
+            }
+            return res.redirect(303, '../?offerte=ja');
+          }
           const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart, req);
           // Een mislukte aanvraag krijgt een vaste melding op de winkelwagen (nooit de tekst van de API in het adres).
           if (made.error) return res.redirect(303, `../?offerte=${made.status === 409 ? 'niet' : made.status === 429 ? 'limiet' : 'fout'}`);
@@ -1095,7 +1133,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
+        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', quoteForm: projectListsOffered(req), reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
       });
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.

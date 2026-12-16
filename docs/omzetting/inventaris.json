@@ -4271,6 +4271,13 @@
       "status": "open"
     },
     {
+      "methode": "GET",
+      "pad": "/winkelwagen/offerte",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
       "methode": "POST",
       "pad": "/winkelwagen/offerte",
       "bestand": "hub/backend/src/webshop/storefront.js",

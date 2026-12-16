@@ -573,6 +573,24 @@ test('shop-API: een zakelijke klant vraagt vanuit de winkelwagen een offerte aan
   assert.match((await shopper.get('/winkelwagen/?offerte=ja')).text, /offerteaanvraag is ontvangen/);
 });
 
+test('shop-API: het offerteformulier stuurt de projectgegevens mee en weigert een lege of verkeerde aanvraag niet', async () => {
+  const { base, api } = await setup();
+  const shopper = await businessShopper(base, api, {});
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '50' });
+  const cart = await shopper.get('/winkelwagen/');
+  assert.match(cart.text, /href="offerte\/">Offerte aanvragen</, 'zakelijk: de knop opent het formulier');
+  const form = await shopper.get('/winkelwagen/offerte/');
+  assert.strictEqual(form.status, 200);
+  assert.match(form.text, /name="wish_date"/);
+  assert.match(form.text, /name="ofa_number"/);
+
+  const asked = await postForm(base, shopper, '/winkelwagen/offerte/', { name: 'Villa Nunspeet', wish_date: '2099-01-01', address: 'Tuinweg 1', remark: 'Graag snel', ofa_number: 'OFA-1', unknown: 'x' });
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  assert.match(asked.location, /offerte=ja/);
+  assert.deepStrictEqual(api.quoteRequests[0].project, { name: 'Villa Nunspeet', wish_date: '2099-01-01', address: 'Tuinweg 1', remark: 'Graag snel', ofa_number: 'OFA-1' }, 'alleen bekende velden');
+  assert.deepStrictEqual(api.quoteRequests[0].lines, [{ code: 'SPR.1', qty: 50 }]);
+});
+
 test('shop-API: een mislukte offerteaanvraag geeft een duidelijke melding op de winkelwagen', async () => {
   const { base, api } = await setup();
   const shopper = await businessShopper(base, api, {});
