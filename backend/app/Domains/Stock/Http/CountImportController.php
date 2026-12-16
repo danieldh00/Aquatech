@@ -8,7 +8,9 @@ use App\Domains\Stock\CountSheet;
 use App\Domains\Stock\StockText;
 use App\Models\User;
 use App\Support\Spreadsheet\SpreadsheetException;
+use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 /**
  * POST /api/stock/count-import: check (and with apply: book) a stock count from Excel. The Import/export page sends
@@ -17,7 +19,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class CountImportController
 {
-    public function __invoke(CountImportRequest $request, CountImport $import, CountSheet $sheet, AuditLog $audit): JsonResponse
+    public function __invoke(CountImportRequest $request, CountImport $import, CountSheet $sheet, AuditLog $audit, XlsxWriter $writer): JsonResponse|Response
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -33,8 +35,24 @@ final class CountImportController
         foreach ($results as $result) {
             $counts[$result['status']]++;
         }
+        if ($request->boolean('errors_file')) {
+            return $this->errorFile($results, $writer);
+        }
+        $valueDifference = 0;
+        $withoutPrice = 0;
+        foreach ($results as $result) {
+            if ($result['status'] !== CountImport::CHANGES) {
+                continue;
+            }
+            if ($result['value_difference_cents'] === null) {
+                $withoutPrice++;
+            } else {
+                $valueDifference += $result['value_difference_cents'];
+            }
+        }
         $preview = [
             'counts' => $counts,
+            'totals' => ['value_difference_cents' => $valueDifference, 'without_price' => $withoutPrice],
             'rows' => array_map(static fn (array $result): array => [
                 'line' => $result['line'],
                 'code' => $result['code'],
@@ -43,6 +61,7 @@ final class CountImportController
                 'problems' => $result['problems'],
                 'warnings' => $result['warnings'],
                 'changes' => $result['changes'],
+                'value_difference_cents' => $result['value_difference_cents'],
             ], $results),
         ];
         if (! $request->applies()) {
@@ -55,5 +74,27 @@ final class CountImportController
         $audit->record('stock.count_import', $actor->id, ['booked' => $done['updated'], 'skipped' => $counts[CountImport::SKIPPED], 'errors' => $counts[CountImport::ERROR], 'failed' => count($done['failed'])]);
 
         return new JsonResponse([...$done, 'skipped' => $counts[CountImport::SKIPPED] + $counts[CountImport::ERROR], 'unchanged' => $counts[CountImport::UNCHANGED]]);
+    }
+
+    /**
+     * The lines with an error as an Excel file (line, code, name, problems), so they can be fixed in the count file.
+     *
+     * @param  list<array<string, mixed>>  $results
+     */
+    private function errorFile(array $results, XlsxWriter $writer): Response
+    {
+        $rows = [];
+        foreach ($results as $result) {
+            if ($result['status'] === CountImport::ERROR) {
+                $rows[] = [(int) $result['line'], (string) $result['code'], (string) $result['name'], implode(' ', (array) $result['problems'])];
+            }
+        }
+        $bytes = $writer->build([['name' => 'Fouten', 'header' => ['Regel', 'Artikelcode', 'Naam', 'Fout'], 'rows' => $rows]]);
+
+        return new Response($bytes, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="telling-fouten-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 }

@@ -154,4 +154,36 @@ final class CountImportTest extends TestCase
 
         return UploadedFile::fake()->createWithContent('telling.xlsx', $bytes);
     }
+
+    public function test_the_preview_gives_the_value_difference_and_an_error_file(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->article('A.1', 100);
+        $this->receive($first, '10');
+        $this->article('B.1', null);
+        $rows = [
+            ['code' => 'A.1', 'counted' => '8', 'cost_price' => '', 'date' => '', 'note' => ''],
+            ['code' => 'B.1', 'counted' => '3', 'cost_price' => '', 'date' => '', 'note' => ''],
+            ['code' => 'ONBEKEND', 'counted' => '1', 'cost_price' => '', 'date' => '', 'note' => ''],
+        ];
+
+        $this->postJson('/api/stock/count-import', ['rows' => $rows])->assertOk()
+            ->assertJsonPath('rows.0.value_difference_cents', -200)
+            ->assertJsonPath('rows.1.value_difference_cents', null)
+            ->assertJsonPath('totals.value_difference_cents', -200)
+            ->assertJsonPath('totals.without_price', 1);
+
+        $file = $this->post('/api/stock/count-import', ['rows' => $rows, 'errors_file' => true], ['Accept' => 'application/json'])->assertOk();
+        $table = (new XlsxReader)->read((string) $file->getContent());
+        $this->assertSame(['Regel', 'Artikelcode', 'Naam', 'Fout'], $table['headers']);
+        $this->assertCount(1, $table['rows']);
+        $this->assertSame('ONBEKEND', $table['rows'][0]['cells'][1]);
+    }
+
+    public function test_the_unit_price_heading_of_the_voorraad_export_is_read_as_the_purchase_price(): void
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'Telling', 'header' => ['Artikelcode', 'Geteld aantal', 'Inkoopprijs per eenheid (excl. btw)'], 'rows' => [['A.1', '4', '1,25']]]]);
+
+        $this->assertSame('1,25', app(CountSheet::class)->rows($bytes)[0]['cost_price']);
+    }
 }
