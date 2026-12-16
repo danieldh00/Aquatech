@@ -132,7 +132,7 @@ final class GoLabelTest extends TestCase
         // The article has no shipping data: the screen asks for the colli instead of guessing.
         $missing = $prepared->json('go.missing');
         $this->assertIsArray($missing);
-        $this->assertContains('KOP-25', array_map(static fn (mixed $name): string => explode(' ', (string) $name)[0], $missing));
+        $this->assertContains('KOP-25 Artikel KOP-25', array_values(array_filter($missing, 'is_string')));
         $this->assertSame(1, SalesShipment::query()->where('web_order_id', $id)->count());
         $this->assertSame(1, TransportOrder::query()->count());
 
