@@ -1,0 +1,25 @@
+# Graphify scope for the frozen old app (hub/). Copied to hub/.graphifyignore by .claude/hooks/graphify-start.sh
+# unless GRAPHIFY_HUB=1 (use that when porting old behaviour to backend/ + frontend/).
+# Kept in the graph: the webshop storefront (hub/backend/src/webshop), the server-task list (platform/host-tasks.js),
+# and their tests. Everything else in hub/ is frozen reference and only costs search tokens.
+frontend/
+DOCS.md
+CHANGELOG.md
+backend/tools/
+backend/src/*.js
+backend/src/artikelen/
+backend/src/beregening/
+backend/src/beveiliging/
+backend/src/database/
+backend/src/mcp/
+backend/src/paginas/
+backend/src/uitvoering/
+backend/src/verkoop/
+backend/src/platform/*
+!backend/src/platform/host-tasks.js
+backend/test/*
+!backend/test/helpers/
+!backend/test/host-tasks.test.js
+!backend/test/shop*.test.js
+!backend/test/storefront*.test.js
+!backend/test/api-storefront-related.test.js

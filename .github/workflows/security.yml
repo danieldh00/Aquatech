@@ -43,7 +43,15 @@ jobs:
           MD_TELT_MEE: '^hub/'
         run: |
           if [ -z "${{ github.event.pull_request.number }}" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            # hub/ is frozen: a master push that leaves hub/, deploy/ and the workflows alone no longer rebuilds and scans
+            # the old image (PRs that touch them and the weekly schedule still do).
+            # A push still scans when it touches the image inputs (same file rule as for PRs below).
+            if [ "${{ github.event_name }}" = push ]; then
+              pushed=$(gh api "repos/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }}" --paginate --jq '.files[]?.filename' 2>/dev/null) || pushed=ALLES
+              if [ "$pushed" = ALLES ] || echo "$pushed" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/)'; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+            else
+              echo "code=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           # Zonder script in de basis (de eerste PR die het toevoegt) draait alles.
