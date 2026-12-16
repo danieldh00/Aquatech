@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
- * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, plan_id?: string|null, plan_title?: string|null, lines?: list<DraftLine>}
+ * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, plan_id?: string|null, plan_title?: string|null, source?: string|null, lines?: list<DraftLine>}
  */
 final class QuoteBook
 {
@@ -52,6 +52,8 @@ final class QuoteBook
             $quote = new Quote;
             $quote->forceFill(['owner_id' => $ownerId]);
             $this->fill($quote, $draft);
+            // The source is set once, when the quote is made; a later change of the content never moves it.
+            $quote->forceFill(['source' => ($draft['source'] ?? null) === Quote::SOURCE_WEBSHOP ? Quote::SOURCE_WEBSHOP : null]);
             $quote->forceFill(['number' => $this->nextNumber($settings['number_prefix'], (int) $quote->quote_date->format('Y'))]);
             $quote->save();
             $this->writeLines($quote, $draft['lines'] ?? []);

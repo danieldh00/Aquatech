@@ -108,6 +108,12 @@ final class QuoteRequestTest extends TestCase
         $this->assertStringContainsString('Piet (0612345678)', $quote->internal_note);
         $this->assertStringContainsString('Graag in week 3', $quote->internal_note);
         $this->assertSame('offerte_aangevraagd', DB::table('shop_project_lists')->where('id', $listId)->value('status'));
+
+        // Employees find the request with the source filter.
+        $this->assertSame('webshop', DB::table('quotes')->where('id', $made->json('quote.id'))->value('source'));
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/quotes?source=webshop')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.source', 'webshop');
+        $this->getJson('/api/quotes?source=anders')->assertUnprocessable();
     }
 
     public function test_another_customers_project_list_and_a_past_wish_date_are_refused(): void
