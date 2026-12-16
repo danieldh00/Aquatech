@@ -33,6 +33,17 @@ final class ShipmentDocument extends Model
     protected $fillable = ['shipment_id', 'name', 'size', 'content_hash', 'data', 'with_transport_order', 'created_by'];
 
     /**
+     * Route binding without the encrypted PDF, so a toggle or delete never loads the file; `show` fetches `data` itself.
+     *
+     * @param  mixed  $value
+     * @param  string|null  $field
+     */
+    public function resolveRouteBinding($value, $field = null): ?Model
+    {
+        return $this->newQuery()->select(self::COLUMNS)->where($field ?? $this->getRouteKeyName(), $value)->first();
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

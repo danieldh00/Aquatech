@@ -24,6 +24,8 @@ final class ShipmentLegController
             'legs.*.arrival_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
         DB::transaction(function () use ($shipment, $input): void {
+            // Two saves at the same moment would otherwise both delete first and then both insert their legs.
+            Shipment::query()->whereKey($shipment->id)->lockForUpdate()->first();
             ShipmentLeg::query()->where('shipment_id', $shipment->id)->delete();
             $position = 0;
             foreach ($input['legs'] as $leg) {
