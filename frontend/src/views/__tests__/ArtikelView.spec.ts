@@ -370,6 +370,26 @@ describe('ArtikelView', () => {
       expect(calls).toContain(`DELETE /api/articles/${newId}`)
     })
 
+    it('with ?groep= Opslaan before the draft makes a sub-article, not a loose article, and asks for every option value first', async () => {
+      const created = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, groupArticle],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, created],
+        [`PUT /api/articles/${newId}`]: [200, created],
+      }, 'nieuw', { groep: groupId })
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Vul elke waarde van het hoofdproduct in.')
+      expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(calls).toContain(`POST /api/articles/${groupId}/sub-items`)
+      expect(calls).toContain(`PUT /api/articles/${newId}`)
+      expect(calls).not.toContain('POST /api/articles')
+    })
+
     it('creates the article in one go when Opslaan comes before the draft', async () => {
       const created = article({ id: newId, code: 'ABC', name: 'Iets' })
       const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')

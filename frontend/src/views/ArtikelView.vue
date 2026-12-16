@@ -373,14 +373,58 @@ function newPayload(input: ArticleInput): NewArticleInput {
   }
 }
 
+/**
+ * Creates the new article: a loose one, or (with `?groep=`) a sub-article through the sub-items route, which builds the
+ * code and name. The suppliers of the group are copied as a starting point (best effort: they can be changed after saving).
+ */
+async function createNew(input: ArticleInput): Promise<Article> {
+  const group = parentGroup.value
+  if (group === null) return createArticle(newPayload(input))
+  const meta = newMeta.value
+  const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
+  const created = await createSubItem(group.id, {
+    values: Object.fromEntries(Object.entries(meta.values).map(([name, value]) => [name, value.trim()])),
+    // Unchanged prefill: the server builds the name from the group and the values.
+    name: input.name === group.name ? null : input.name,
+    code: group.sub_group_id === null ? optional(meta.code) : null,
+    diameter: optional(meta.diameter),
+    thread: optional(meta.thread),
+    cost_price_cents: input.cost_price_cents ?? null,
+    sale_price_cents: input.sale_price_cents ?? null,
+  })
+  if (group.suppliers.length > 0) {
+    await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({
+      supplier_id: link.supplier_id,
+      supplier_sku: link.supplier_sku,
+      cost_price_cents: link.cost_price_cents,
+      order_qty: link.order_qty,
+      lead_days: link.lead_days,
+      lead_days_min: link.lead_days_min,
+      preferred: link.preferred,
+      supplier_product_name: link.supplier_product_name,
+      supplier_note: link.supplier_note,
+      packs: link.packs.map((pack) => ({ name: pack.name, qty: pack.qty, supplier_sku: pack.supplier_sku, cost_price_cents: pack.cost_price_cents })),
+    }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
+  }
+  return created
+}
+
 /** Opslaan on a new article: the draft (if any) is updated and restored, otherwise the article is created; then the real screen opens. */
 async function saveNew(input: ArticleInput): Promise<void> {
   const current = article.value
   if (current === null) return
+  if (parentGroup.value !== null && Object.values(newMeta.value.values).some((value) => value.trim() === '')) {
+    notice.value = 'Vul elke waarde van het hoofdproduct in.'
+    return
+  }
+  notice.value = null
   const result: { id: string | null } = { id: null }
   const ok = await saving.run(async () => {
     if (current.id === '') {
-      result.id = (await createArticle(newPayload(input))).id
+      const created = await createNew(input)
+      // The sub-items route takes only a few fields: the rest of the form goes in a second step.
+      if (parentGroup.value !== null) await updateArticle(created.id, input)
+      result.id = created.id
       return
     }
     await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : input)
@@ -425,37 +469,10 @@ async function startDraft(): Promise<void> {
   }
   const result: { article: Article | null } = { article: null }
   await saving.run(async () => {
-    const meta = newMeta.value
-    const created = group === null
-      ? await createArticle(newPayload(input))
-      : await createSubItem(group.id, {
-        values: Object.fromEntries(Object.entries(meta.values).map(([name, value]) => [name, value.trim()])),
-        // Unchanged prefill: the server builds the name from the group and the values.
-        name: input.name === group.name ? null : input.name,
-        code: group.sub_group_id === null ? optional(meta.code) : null,
-        diameter: optional(meta.diameter),
-        thread: optional(meta.thread),
-        cost_price_cents: input.cost_price_cents ?? null,
-        sale_price_cents: input.sale_price_cents ?? null,
-      })
+    const created = await createNew(input)
     // Known at once, so a failed archive never leads to a second article.
     article.value = { ...created }
     result.article = await archiveArticle(created.id)
-    // The suppliers of the group are the starting point of a sub-article (best effort: they can be changed after saving).
-    if (group !== null && group.suppliers.length > 0) {
-      await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({
-        supplier_id: link.supplier_id,
-        supplier_sku: link.supplier_sku,
-        cost_price_cents: link.cost_price_cents,
-        order_qty: link.order_qty,
-        lead_days: link.lead_days,
-        lead_days_min: link.lead_days_min,
-        preferred: link.preferred,
-        supplier_product_name: link.supplier_product_name,
-        supplier_note: link.supplier_note,
-        packs: link.packs.map((pack) => ({ name: pack.name, qty: pack.qty, supplier_sku: pack.supplier_sku, cost_price_cents: pack.cost_price_cents })),
-      }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
-    }
   })
   if (result.article !== null) {
     article.value = result.article
