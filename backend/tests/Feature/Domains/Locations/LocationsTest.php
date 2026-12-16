@@ -98,6 +98,21 @@ final class LocationsTest extends TestCase
         $this->assertSame(ExportLocationsController::CUSTOMER_HEADER, WorkbookText::header($bytes, 2));
     }
 
+    public function test_the_account_email_is_in_the_export_only_with_the_right_klanten(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $this->workOrder($customer, self::ADDRESS, 'gereed');
+        $withRight = WorkbookText::texts((string) $this->get('/api/locations/export')->assertOk()->getContent(), 2);
+        $this->assertContains($user->email, $withRight);
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs(User::factory()->withRole('planner')->create());
+        $without = WorkbookText::texts((string) $this->get('/api/locations/export')->assertOk()->getContent(), 2);
+        $this->assertContains($customer->name, $without);
+        $this->assertNotContains($user->email, $without);
+    }
+
     public function test_customer_sees_only_own_installations_and_shared_photos(): void
     {
         [$user, $customer] = $this->customerAccount();

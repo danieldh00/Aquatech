@@ -4,9 +4,12 @@ namespace App\Domains\Locations\Http;
 
 use App\Domains\Klanten\Customer;
 use App\Domains\Locations\Locations;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The overview of all dossiers as Excel, like the two exports of the old Klantdossiers screen: a sheet per address
@@ -21,7 +24,7 @@ final class ExportLocationsController
     /** @var list<string> */
     public const array CUSTOMER_HEADER = ['Klant', 'Klantaccount', 'Adres(sen)', 'Installaties', 'Opgeleverd', "Foto's", 'Laatst opgeleverd', 'Laatste activiteit'];
 
-    public function __invoke(Locations $locations, XlsxWriter $writer): Response
+    public function __invoke(Request $request, Locations $locations, XlsxWriter $writer): Response
     {
         $list = $locations->list();
         $locationRows = [];
@@ -44,12 +47,19 @@ final class ExportLocationsController
         }
         ksort($customers, SORT_NATURAL | SORT_FLAG_CASE);
 
-        // One query for the login accounts of all customers by name, never one per customer.
+        // Login emails are customer contact data: only with the right `klanten`, like the customer list. One query per chunk, never one per customer.
         $accounts = [];
-        $names = array_map('strval', array_keys($customers));
-        foreach (array_chunk($names, 500) as $chunk) {
-            foreach (Customer::query()->select(['id', 'name', 'user_id'])->whereNotNull('user_id')->whereIn('name', $chunk)->with('account')->get() as $customer) {
-                $accounts[mb_strtolower($customer->name)] = $customer->account->email;
+        if ($request->user()?->hasRight('klanten') === true) {
+            $names = array_map('strval', array_keys($customers));
+            foreach (array_chunk($names, 500) as $chunk) {
+                $links = [];
+                foreach (Customer::query()->select(['id', 'name', 'user_id'])->whereNotNull('user_id')->whereIn(DB::raw('lower(name)'), array_map(mb_strtolower(...), $chunk))->get() as $customer) {
+                    $links[mb_strtolower($customer->name)] = $customer->user_id;
+                }
+                $emails = User::query()->whereIn('id', array_values($links))->pluck('email', 'id');
+                foreach ($links as $name => $userId) {
+                    $accounts[$name] = (string) ($emails[$userId] ?? '');
+                }
             }
         }
         $customerRows = [];
