@@ -118,7 +118,7 @@ function momentOf(iso: string): string {
   >
     <template v-if="edit.open">
       <p class="oe-hint">
-        {{ edit.full ? 'Je kunt artikelen toevoegen, aantallen wijzigen en regels verwijderen zolang het picken niet is begonnen.' : 'Het picken is begonnen: je kunt alleen nog artikelen toevoegen.' }}
+        {{ edit.paid === true ? 'De bestelling is betaald: je kunt alleen artikelen toevoegen. Het verschil gaat op een bijfactuur met onze bankgegevens.' : edit.full ? 'Je kunt artikelen toevoegen, aantallen wijzigen en regels verwijderen zolang het picken niet is begonnen.' : 'Het picken is begonnen: je kunt alleen nog artikelen toevoegen.' }}
         De voorraadreservering en de totalen worden bijgewerkt.
       </p>
       <ul class="oe-lines">

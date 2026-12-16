@@ -41,7 +41,7 @@ final class OrderEditor
      */
     public static function fullyEditable(WebOrder $order, bool $hasShipments): bool
     {
-        return $order->status === WebOrder::NEW && $order->packing_slip_printed_at === null && ! $hasShipments;
+        return $order->status === WebOrder::NEW && $order->pay_status !== WebOrder::PAY_PAID && $order->packing_slip_printed_at === null && ! $hasShipments;
     }
 
     /**
@@ -66,7 +66,9 @@ final class OrderEditor
             if ($order->status !== WebOrder::NEW) {
                 throw new OrderRefused(409, 'order_not_open');
             }
-            if ($order->pay_status === WebOrder::PAY_PAID) {
+            // A paid order only grows: extra lines get an additional invoice (the paid amount never changes).
+            $paid = $order->pay_status === WebOrder::PAY_PAID;
+            if ($paid && array_filter($ops, static fn (array $op): bool => $op['op'] !== 'add') !== []) {
                 throw new OrderRefused(409, 'order_paid');
             }
             // An open checkout link still carries the old amount: a payment of it would never match the changed order.
@@ -149,6 +151,9 @@ final class OrderEditor
             ])->save();
             $this->reserve($order, $shipped);
             $this->audit->record('bestelling_gewijzigd', $actor['id'], ['order' => $order->number, 'door' => $actor['kind'], 'wijzigingen' => count($summary)]);
+            if ($paid && $rows !== []) {
+                DB::afterCommit(static fn () => WebOrderSupplemented::dispatch($order->id, $changeId));
+            }
 
             return $order;
         });

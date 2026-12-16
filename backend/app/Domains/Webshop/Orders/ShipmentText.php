@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 
 /**
  * The text of the shipping mail, word for word as the old shop sent it (hub/backend/src/webshop/web-orders-mail.js
@@ -17,7 +18,7 @@ use App\Domains\Mail\MailTemplate;
 final class ShipmentText
 {
     /** @var array<string, array{subject: string, body: string}> */
-    private const array TYPES = [
+    public const array TYPES = [
         'verzonden_volgcode' => ['subject' => 'Je bestelling {nummer} is onderweg (volgcode {volgcode})', 'body' => "Beste {klant},\n\nJe bestelling {nummer} is onderweg. Volg je pakket met de code {volgcode}: {volglink}\n\n{bestelling}\n\n{bestellink}\n\n{backorder}"],
         'verzonden' => ['subject' => 'Je bestelling {nummer} is onderweg', 'body' => "Beste {klant},\n\nJe bestelling {nummer} is onderweg met DPD. Zodra we de volgcode hebben, sturen we hem je toe.\n\n{bestelling}\n\n{bestellink}\n\n{backorder}"],
         'klaar_ophalen' => ['subject' => 'Je bestelling {nummer} staat klaar', 'body' => "Beste {klant},\n\nJe bestelling {nummer} staat klaar om op te halen.\n\nOphaaladres:\n{ophaaladres}\n\n{bestelling}\n\n{bestellink}\n\n{backorder}"],
@@ -37,10 +38,14 @@ final class ShipmentText
         $pickup = $order['carrier'] === 'ophalen';
         $tracking = ! $pickup && ($order['tracking_code'] ?? '') !== '' ? (string) $order['tracking_code'] : null;
         $key = ($order['partial'] ? 'deel_' : '').($pickup ? 'klaar_ophalen' : ($tracking !== null ? 'verzonden_volgcode' : 'verzonden'));
-        $type = self::TYPES[$key];
+        $type = MailTexts::resolve('shipment_'.$key, self::TYPES[$key]);
         $body = $type['body'];
         if ($order['carrier'] !== 'dpd' && ! $pickup) {
             $body = str_replace([' met DPD. Zodra we de volgcode hebben, sturen we hem je toe.', ' met DPD.'], ['.', '.'], $body);
+        }
+        if ($tracking !== null && ($order['tracking_url'] ?? '') === '') {
+            // A code typed by hand for another carrier has no public link.
+            $body = str_replace('{volgcode}: {volglink}', '{volgcode}', $body);
         }
         $backorder = implode("\n", array_map(static fn (array $line): string => $line['qty'].' × '.$line['name'].' ('.$line['code'].')'
             .($line['expected'] !== null ? ', verwacht '.self::date($line['expected']) : ''), $order['backorder']));

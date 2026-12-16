@@ -13,6 +13,28 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.81.3',
+      date: '2026-12-16',
+      title: 'Mailteksten bewerken met voorbeeld',
+      items: [
+        { text: 'Beheer > Mail-opmaak heeft een lijst met alle mailteksten van de webshop (accountmails, orderbevestiging, betalingsherinnering, verzending, retour, weer op voorraad). Elke mail is standaard dichtgevouwen; open hem om onderwerp en tekst te wijzigen en bekijk het voorbeeld in je eigen opmaak.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.2',
+      date: '2026-12-16',
+      title: 'Vrachtfacturen boeken veiliger bij gelijktijdig gebruik',
+      items: [],
+    },
+    {
+      version: '1.81.1',
+      date: '2026-12-16',
+      title: 'Pakbon maken vanuit de bestelling',
+      items: [
+        { text: 'In het detail van een bestelling staat een knop Pakbon maken. Meerdere bestellingen tegelijk in één PDF blijft in Te picken.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.81.0',
       date: '2026-12-16',
       title: 'Wachtwoord opnieuw laten instellen is nu verplicht',

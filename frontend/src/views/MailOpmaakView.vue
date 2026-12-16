@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { mailLayoutPreload, previewMailLayout, sendMailLayoutTest, updateMailLayout, type MailLayout, type MailLayoutOverview } from '@/api/mail-layout'
+import MailTemplatesPanel from '@/components/mail/MailTemplatesPanel.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -410,6 +411,8 @@ function reset(): void {
         </UiButton>
       </div>
     </form>
+
+    <MailTemplatesPanel v-if="!loadError" />
   </div>
 </template>
 

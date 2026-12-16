@@ -75,7 +75,10 @@ final class InvoiceSender
                 'nummer' => $invoice->number ?? '(volgt)',
                 'vervaldatum' => $dueDate,
             ]);
-            if ($invoice->status === Invoice::FINAL) {
+            // An additional invoice of a changed paid order is paid by transfer (EPC-QR on the PDF); a payment link only
+            // from the amount in the settings (TAK-0041).
+            $threshold = $settings['supplement_pay_link_from_cents'];
+            if ($invoice->status === Invoice::FINAL && ($invoice->web_order_change_id === null || ($threshold !== null && $invoice->total_cents >= $threshold))) {
                 $link = (string) $this->payments->linkFor($invoice);
             }
             if ($link !== '') {

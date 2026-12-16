@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.81.3
+
+Instelling `mailTemplates` (alleen gewijzigde sjablonen), `MailTexts::resolve` in de tekstklassen, `MailTemplateCatalog`, routes `/api/admin/mail-templates`.
+
+## 1.81.2
+
+TAK-0068: `FreightInvoices::book` vergrendelt eerst de ontvangstlagen (vaste volgorde) en telt daarna pas de facturen per laag op, zodat twee gelijktijdige vrachtfacturen geen update verliezen. Een dubbel factuurnummer dat langs de controle glipt (unieke index) geeft 409 `duplicate_invoice` in plaats van 500. Tests toegevoegd.
+
+## 1.81.1
+
+TAK-0070: knop Pakbon maken in `BestellingView` (zelfde `POST /api/orderpick/packing-slips` als Te picken, dus dezelfde dropshipping-regel). Bulk-PDF van een selectie bestond al in Te picken.
+
 ## 1.81.0
 
 `InviteUserController` zet `must_change_password` (TAK-0066 gap): een beheerder-reset forceert een nieuw wachtwoord. Test toegevoegd.

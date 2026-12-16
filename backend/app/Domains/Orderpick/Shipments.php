@@ -127,7 +127,7 @@ final class Shipments
      * @param  array<string, int>  $pieces  order line id => pieces
      * @return array<string, mixed>
      */
-    public static function create(PickOrder $order, int $number, array $pieces, User $actor, ?string $clientId = null): array
+    public static function create(PickOrder $order, int $number, array $pieces, User $actor, ?string $clientId = null, ?string $trackingCode = null): array
     {
         $shipment = Shipment::query()->create([
             'web_order_id' => $order->id,
@@ -136,6 +136,7 @@ final class Shipments
             'shipped_by_name' => mb_substr($actor->name, 0, 120),
             'carrier' => $order->shippingMethod,
             'client_id' => $clientId,
+            'tracking_code' => $trackingCode,
         ]);
         foreach ($pieces as $lineId => $qty) {
             ShipmentLine::query()->create(['shipment_id' => $shipment->id, 'web_order_line_id' => $lineId, 'qty' => $qty]);

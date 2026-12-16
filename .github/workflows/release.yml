@@ -8,13 +8,12 @@ name: Release
 # (met [skip ci], zodat er geen tweede run ontstaat). Zie changes/README.md. Faalt een stap, dan komt er
 # geen nieuw image en rolt de server (deploy/apps01/update.sh) niets uit.
 
+# Batched: one run every 30 minutes (and by hand) instead of one per merged PR. All fragments that
+# piled up in changes/ get their version in that run; without fragments and with the image already
+# in GHCR the run ends after `prepare`.
 on:
-  push:
-    branches: [master]
-    paths:
-      - "hub/**"
-      - "changes/**"
-      - ".github/workflows/release.yml"
+  schedule:
+    - cron: "0,30 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -39,8 +38,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      packages: read
     outputs:
       ref: ${{ steps.bump.outputs.ref }}
+      build: ${{ steps.bump.outputs.build }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -78,10 +79,21 @@ jobs:
             sleep $((attempt * 5))
           done
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Build only when something new exists: a fresh bump, or a version whose image is missing
+          # (a failed earlier run). Otherwise the half-hourly run ends here.
+          version=$(jq -r .version hub/backend/package.json)
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          if docker manifest inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Image $IMAGE:$version bestaat al; niets te bouwen."
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
 
   # De tests tegen PostgreSQL (de enige database).
   test:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -114,6 +126,7 @@ jobs:
 
   publish:
     needs: [prepare, test]
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

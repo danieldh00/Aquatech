@@ -28,6 +28,7 @@ final class PickOrderRequest extends FormRequest
             'backorder.*.reason' => ['required', 'string', Rule::in(BackorderEntry::REASONS)],
             'backorder.*.actual_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'client_id' => ['nullable', 'uuid'],
+            'tracking_code' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9._\\- ]*$/'],
             'shipment_count' => ['required', 'integer', 'min:0', 'max:1000'],
         ];
     }
@@ -71,6 +72,14 @@ final class PickOrderRequest extends FormRequest
         $key = $this->validated('client_id');
 
         return is_string($key) ? strtolower($key) : null;
+    }
+
+    /** The tracking code typed with this shipment (a parcel that goes out outside the DPD label flow), or null. */
+    public function trackingCode(): ?string
+    {
+        $code = trim($this->string('tracking_code')->toString());
+
+        return $code === '' ? null : $code;
     }
 
     public function shipmentCount(): int
