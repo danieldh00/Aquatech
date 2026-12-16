@@ -9,6 +9,7 @@ use App\Domains\Purchasing\Shipments\ShipmentLegController;
 use App\Domains\Purchasing\Shipments\ShowShipmentController;
 use App\Domains\Purchasing\Shipments\StoreShipmentController;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderController;
+use App\Domains\Purchasing\Shipments\Transport\Units\TransportUnitsController;
 use App\Domains\Purchasing\Shipments\UpdateShipmentController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,shipments', 'right:voorraad']
     Route::get('/transport-orders/{transportOrder}/mail', [TransportOrderController::class, 'draft'])->whereUuid('transportOrder')->name('purchasing.transport-orders.draft');
     Route::post('/transport-orders/{transportOrder}/send', [TransportOrderController::class, 'send'])->whereUuid('transportOrder')->name('purchasing.transport-orders.send');
     Route::get('/transport-orders/{transportOrder}/pdf', [TransportOrderController::class, 'pdf'])->whereUuid('transportOrder')->name('purchasing.transport-orders.pdf');
+    Route::get('/transport-orders/{transportOrder}/units', [TransportUnitsController::class, 'show'])->whereUuid('transportOrder')->name('purchasing.transport-orders.units.show');
+    Route::put('/transport-orders/{transportOrder}/units', [TransportUnitsController::class, 'update'])->whereUuid('transportOrder')->name('purchasing.transport-orders.units.update');
+    Route::post('/transport-orders/{transportOrder}/units/suggest', [TransportUnitsController::class, 'suggest'])->whereUuid('transportOrder')->name('purchasing.transport-orders.units.suggest');
+    Route::post('/transport-units/stack', [TransportUnitsController::class, 'stack'])->name('purchasing.transport-units.stack');
     Route::put('/shipments/{shipment}/legs', ShipmentLegController::class)->whereUuid('shipment')->name('purchasing.shipments.legs');
     Route::post('/shipments/{shipment}/documents', [ShipmentDocumentController::class, 'store'])->whereUuid('shipment')->name('purchasing.shipments.documents.store');
     Route::get('/shipment-documents/{document}', [ShipmentDocumentController::class, 'show'])->whereUuid('document')->name('purchasing.shipment-documents.show');

@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $delivery_to
  * @property string $delivery_times
  * @property string $notes
+ * @property list<array<string, mixed>> $units
  * @property CarbonImmutable|null $mail_sent_at
  * @property string $mail_sent_to
  * @property string|null $mail_sent_by
@@ -72,7 +73,7 @@ final class TransportOrder extends Model
      */
     protected function casts(): array
     {
-        return ['amount_cents' => 'integer', 'invoiced_cents' => 'integer', 'mail_sent_at' => 'immutable_datetime'];
+        return ['amount_cents' => 'integer', 'invoiced_cents' => 'integer', 'mail_sent_at' => 'immutable_datetime', 'units' => 'array'];
     }
 
     /** A price request that was not answered with a chosen carrier does not count as a cost; an answered one counts as expected freight. */
