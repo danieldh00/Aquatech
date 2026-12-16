@@ -229,6 +229,10 @@ function draft(): Draft {
   }
 }
 
+// Declared before the immediate route watch below: load('nieuw') schedules a preview while the setup still runs.
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewNumber = 0
+
 async function load(id: string): Promise<void> {
   notice.value = null
   if (id === 'nieuw') {
@@ -260,9 +264,6 @@ watch(
 )
 
 // Totals: asked from the server a moment after the last change, newest answer wins.
-let previewTimer: ReturnType<typeof setTimeout> | undefined
-let previewNumber = 0
-
 function schedulePreview(): void {
   if (!isDraft.value) return
   clearTimeout(previewTimer)

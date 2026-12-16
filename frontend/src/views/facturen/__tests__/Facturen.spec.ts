@@ -196,6 +196,17 @@ describe('Facturen', () => {
     expect(values).toContain('12,50')
   })
 
+  it('opens a new loose invoice without a page error and runs the first totals preview', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({ 'POST /api/invoices/preview': [200, preview] })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router('/facturen/nieuw')] } })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(calls).toContain('POST /api/invoices/preview')
+    wrapper.unmount()
+  })
+
   it('shows the expiry date and lets a new payment term make it follow again', async () => {
     stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview] })
     const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
