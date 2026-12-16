@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 
 import {
   applyShipmentFreight,
@@ -37,6 +37,8 @@ import { useSupplierOptions } from './supplier-options'
 const props = defineProps<{ shipment: ShipmentDetail }>()
 const emit = defineEmits<{ changed: [shipment: ShipmentDetail] }>()
 
+const TransportUnitsPanel = defineAsyncComponent(() => import('@/components/shipping/TransportUnitsPanel.vue'))
+const unitsOpen = reactive<Record<string, boolean>>({})
 const submit = useSubmit()
 const suppliers = useSupplierOptions()
 const notice = ref<string | null>(null)
@@ -179,6 +181,19 @@ function invoiceValue(order: TransportOrder): string {
             <span>{{ order.invoiced_cents === null ? `${formatCents(order.amount_cents)} (verwacht)` : formatCents(order.invoiced_cents) }}</span>
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
+          <div class="units-toggle">
+            <UiButton
+              variant="ghost"
+              :aria-expanded="unitsOpen[order.id] === true"
+              @click="unitsOpen[order.id] = !unitsOpen[order.id]"
+            >
+              {{ unitsOpen[order.id] ? 'Zendingseenheden verbergen' : 'Zendingseenheden' }}
+            </UiButton>
+          </div>
+          <TransportUnitsPanel
+            v-if="unitsOpen[order.id]"
+            :transport-order-id="order.id"
+          />
           <div
             v-if="mails[order.id]"
             class="mail-edit"
@@ -412,5 +427,9 @@ function invoiceValue(order: TransportOrder): string {
   padding: 10px 12px;
   display: grid;
   gap: 8px;
+}
+
+.units-toggle {
+  margin-top: 4px;
 }
 </style>
