@@ -83,7 +83,7 @@ final class ArticleData
                 'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $article->cost_price_cents),
             ],
             'group' => $group !== null ? ['id' => $group->id, 'code' => $group->code, 'name' => $group->name] : null,
-            'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind])->values()->all(),
+            'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind, 'created_at' => $alias->created_at?->toIso8601String(), 'by' => $alias->creator?->name])->values()->all(),
             'suppliers' => $article->supplierLinks->map(fn ($link): array => [
                 'supplier_id' => $link->supplier_id,
                 'supplier_name' => $supplierNames[$link->supplier_id] ?? '',

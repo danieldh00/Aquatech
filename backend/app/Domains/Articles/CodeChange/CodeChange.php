@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Domains\Articles\CodeChange;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleAlias;
+use App\Domains\Articles\CodeRegistry;
+use App\Domains\Invoices\Invoice;
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Quotes\Quote;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Changes the code of an article (Melding: TAK-0083). Everything hangs on the article id, so only the text copies of the
+ * code in documents that are still open follow: concept quotes and invoices, open purchase orders, new web orders and
+ * running stock counts. Sent or final documents keep the code they were sent with. The old code becomes an old number
+ * (`article_aliases`, kind oud), so a search on it still finds the article.
+ */
+final class CodeChange
+{
+    /**
+     * Whether the code may be used for this article: free in the shared name space of codes and old numbers.
+     */
+    public static function free(string $code, string $articleId): bool
+    {
+        return ! CodeRegistry::taken($code, $articleId);
+    }
+
+    /**
+     * Gives the article its new code, keeps the old one as old number and updates the open documents.
+     *
+     * @return array{old: string, new: string, documents: int}
+     */
+    public function change(Article $article, string $newCode, ?string $actorId): array
+    {
+        return DB::transaction(function () use ($article, $newCode, $actorId): array {
+            $old = $article->code;
+            $article->forceFill(['code' => $newCode])->save();
+            // A code that was an old number of this very article is promoted: it stops being an old number.
+            ArticleAlias::query()->where('article_id', $article->id)->whereRaw('lower(alias) = ?', [mb_strtolower($newCode)])->delete();
+            $alias = new ArticleAlias(['alias' => $old, 'kind' => 'oud']);
+            $alias->forceFill(['article_id' => $article->id, 'created_by' => $actorId])->save();
+
+            return ['old' => $old, 'new' => $newCode, 'documents' => $this->followOpenDocuments($article->id, $old, $newCode)];
+        });
+    }
+
+    /**
+     * Updates the code copies in open documents; returns the number of lines changed.
+     */
+    private function followOpenDocuments(string $articleId, string $old, string $new): int
+    {
+        $tenant = app(Tenancy::class)->id();
+        $count = 0;
+        $targets = [
+            ['quote_lines', 'quote_id', 'quotes', [Quote::DRAFT]],
+            ['invoice_lines', 'invoice_id', 'invoices', [Invoice::DRAFT]],
+            ['purchase_order_lines', 'order_id', 'purchase_orders', PurchaseOrder::OPEN_STATUSES],
+            ['web_order_lines', 'web_order_id', 'web_orders', [WebOrder::NEW]],
+            ['stock_count_lines', 'count_id', 'stock_counts', ['tellen']],
+        ];
+        foreach ($targets as [$lines, $foreign, $parents, $statuses]) {
+            $count += DB::table($lines)
+                ->where('tenant_id', $tenant)
+                ->where('article_id', $articleId)
+                ->where('code', $old)
+                ->whereIn($foreign, DB::table($parents)->select('id')->where('tenant_id', $tenant)->whereIn('status', $statuses))
+                ->update(['code' => $new]);
+        }
+
+        // The base code of an order line is the article code without the packaging part.
+        DB::table('web_order_lines')
+            ->where('tenant_id', $tenant)
+            ->where('article_id', $articleId)
+            ->where('base_code', $old)
+            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->update(['base_code' => $new]);
+
+        return $count;
+    }
+}

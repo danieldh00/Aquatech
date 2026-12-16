@@ -81,7 +81,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     margin_pct: z.nullable(z.number()),
   }),
   group: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
-  aliases: z.array(z.object({ alias: z.string(), kind: z.string() })),
+  aliases: z.array(z.object({ alias: z.string(), kind: z.string(), created_at: z.optional(z.nullable(z.string())), by: z.optional(z.nullable(z.string())) })),
   suppliers: z.array(z.object({
     supplier_id: z.guid(),
     supplier_name: z.string(),
@@ -393,6 +393,11 @@ export function regroupSubItem(id: string, target: { group_id: string; attribute
 }
 
 /** Replaces the old numbers (search names) of an article. */
+/** Gives an article another code (admin only); the old code stays searchable as old number and open documents follow. */
+export function changeArticleCode(id: string, code: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/change-code`, { method: 'POST', body: { code }, schema: articleSchema })
+}
+
 export function updateAliases(id: string, aliases: string[], client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(id)}/aliases`, { method: 'PUT', body: { aliases }, schema: articleSchema })
 }

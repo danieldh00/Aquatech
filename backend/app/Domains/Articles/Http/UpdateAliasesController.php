@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleAlias;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -19,9 +20,18 @@ final class UpdateAliasesController
         $actor = $request->user();
 
         DB::transaction(function () use ($request, $article): void {
-            $article->aliases()->delete();
+            // Only the difference is written, so the date and user of an old code made by a code change stay.
+            $wanted = array_map(static fn (string $alias): string => mb_strtolower($alias), $request->aliases());
+            $article->aliases()->get()->each(static function (ArticleAlias $existing) use ($wanted): void {
+                if (! in_array(mb_strtolower($existing->alias), $wanted, true)) {
+                    $existing->delete();
+                }
+            });
+            $kept = $article->aliases()->pluck('alias')->map(static fn (string $alias): string => mb_strtolower($alias))->all();
             foreach ($request->aliases() as $alias) {
-                $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
+                if (! in_array(mb_strtolower($alias), $kept, true)) {
+                    $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
+                }
             }
         });
         $audit->record('articles.aliases_updated', $actor->id, ['article' => $article->code, 'count' => count($request->aliases())]);

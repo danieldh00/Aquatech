@@ -18,6 +18,7 @@ import {
   type ArticleInput,
   type Catalogue,
 } from '@/api/articles'
+import ArticleCodeChange from '@/components/articles/ArticleCodeChange.vue'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
@@ -441,13 +442,17 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 <UiField
                   v-slot="{ id, describedBy }"
                   label="Code"
-                  hint="Een uitgegeven code verandert nooit."
+                  hint="Alleen een beheerder kan de code wijzigen."
                 >
                   <UiInput
                     :id="id"
                     :model-value="article.code"
                     :described-by="describedBy"
                     disabled
+                  />
+                  <ArticleCodeChange
+                    :article="article"
+                    @saved="replaceFromBlock($event, 'De code is gewijzigd.')"
                   />
                 </UiField>
                 <UiField

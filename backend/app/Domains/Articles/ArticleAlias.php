@@ -4,7 +4,9 @@ namespace App\Domains\Articles;
 
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * An old number or other search name of an article; unique in the organisation and never equal to an article code.
@@ -14,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $article_id
  * @property string $alias
  * @property string $kind
+ * @property string|null $created_by
+ * @property \Illuminate\Support\Carbon|null $created_at
  */
 final class ArticleAlias extends Model
 {
@@ -21,4 +25,14 @@ final class ArticleAlias extends Model
 
     /** @var list<string> */
     protected $fillable = ['alias', 'kind'];
+
+    /**
+     * The user who made this old number (a code change), if known.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 }

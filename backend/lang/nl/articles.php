@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'code_same' => 'Dit is al de code van het artikel.',
     'code_taken' => 'De code :code is al in gebruik (als artikelcode of oud nummer).',
     'code_invalid' => 'Een code bestaat uit letters, cijfers en . - _ / (hoogstens 40 tekens).',
     'code_or_kind' => 'Kies een soort of vul een eigen code in.',
