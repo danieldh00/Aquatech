@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -218,6 +218,13 @@ usePwaActions(() => {
 })
 
 onMounted(() => {
+  if (allowed.value) void load()
+})
+
+// The router reuses this view when only the id changes: start fresh for the other work order.
+watch(() => props.id, () => {
+  signatureSent.value = false
+  signature.value?.clear()
   if (allowed.value) void load()
 })
 </script>
