@@ -107,6 +107,7 @@ function businessSection(viewer, profile, { error, values, requested, viesName =
   return `<details class="business-request"${error ? ' open' : ''}><summary>Zakelijk bestellen? Vraag een zakelijk account aan</summary>
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="${ROOT}account/zakelijk/" class="account-form">
+${formStamp()}
 ${businessFields(values)}
 ${viesName ? `<p class="form-error" role="alert">Bij dit btw-nummer hoort volgens VIES (de btw-database van de EU) de naam <strong>${escapeHtml(viesName)}</strong>. Jij vulde <strong>${escapeHtml(values.companyName || '')}</strong> in. Welke naam wil je gebruiken?</p>
 <button class="button secondary" type="submit" name="viesChoice" value="keep">Mijn eigen naam houden</button>

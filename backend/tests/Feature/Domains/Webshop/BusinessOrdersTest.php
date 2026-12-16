@@ -266,7 +266,7 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV'], $this->shopHeaders())->assertUnauthorized();
         $this->postJson('/api/shop/account/business-request', ['company_name' => '', 'kvk_number' => '12', 'vat_number' => 'XX1'], $headers)
             ->assertUnprocessable()->assertJsonValidationErrors(['company_name', 'kvk_number', 'vat_number']);
-        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'vat_number' => 'be 0123.456.789'], $headers)
+        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'vat_number' => 'be 0123.456.789', 'form_ms' => 5000], $headers)
             ->assertOk()
             ->assertJsonPath('account.customer.business_requested', true)
             ->assertJsonPath('account.customer.group', 'particulier')
@@ -281,7 +281,7 @@ final class BusinessOrdersTest extends TestCase
             ->assertJsonPath('account.customer.wholesale', true)
             ->assertJsonPath('account.customer.wholesale_discount_bp', 1200)
             ->assertJsonPath('account.customer.vat_number', 'BE0123456789');
-        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678'], $headers)
+        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'form_ms' => 5000], $headers)
             ->assertConflict()->assertJsonPath('code', 'business_not_possible');
         $this->assertNotNull(User::query()->where('email', 'jan@example.nl')->value('id'));
     }
