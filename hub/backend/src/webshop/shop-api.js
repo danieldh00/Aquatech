@@ -65,15 +65,15 @@ function visitorOf(req) {
 /**
  * Maakt de verbinding met de webshop-API.
  * @param {{ url: string, key: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options Adres en shopsleutel (zie shopApiConfig); fetchImpl voor tests.
- * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string }) => Promise<{ status: number, data: any }>, upload: (path: string, options: { req?: object, bytes: Buffer, contentType: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string, guestToken?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, upload = bestand versturen (pakbon), binary = bestand ophalen (foto of PDF).
+ * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string, cookie?: string }) => Promise<{ status: number, data: any }>, upload: (path: string, options: { req?: object, bytes: Buffer, contentType: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string, guestToken?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, upload = bestand versturen (pakbon), binary = bestand ophalen (foto of PDF).
  */
 function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   /**
    * De koppen van een aanroep.
-   * @param {{ req?: object, session?: string, guestToken?: string }} options De bezoeker (zonder: het verzoek uit requestScope), zijn shopsessie en zijn gasttoken.
+   * @param {{ req?: object, session?: string, guestToken?: string, cookie?: string }} options De bezoeker (zonder: het verzoek uit requestScope), zijn shopsessie, zijn gasttoken en (alleen voor de controle op medewerkers) zijn cookies.
    * @returns {Record<string, string>} De koppen.
    */
-  const headersOf = ({ req, session, guestToken }) => {
+  const headersOf = ({ req, session, guestToken, cookie }) => {
     const visitor = req || requestScope.getStore();
     return {
       Authorization: `Bearer ${key}`,
@@ -81,6 +81,7 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
       ...(visitor ? { 'X-Shop-Visitor': visitorOf(visitor) } : {}),
       ...(session ? { 'X-Shop-Session': session } : {}),
       ...(guestToken ? { 'X-Guest-Token': guestToken } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
     };
   };
 
@@ -108,8 +109,8 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
      * @param {{ req?: object, body?: unknown, session?: string, guestToken?: string, idempotencyKey?: string }} [options] De bezoeker (voor X-Shop-Visitor), de body, de shopsessie, het gasttoken en de Idempotency-Key.
      * @returns {Promise<{ status: number, data: any }>} Status en het gelezen antwoord (leeg object als er geen JSON kwam).
      */
-    async request(method, path, { req, body, session, guestToken, idempotencyKey } = {}) {
-      const headers = headersOf({ req, session, guestToken });
+    async request(method, path, { req, body, session, guestToken, idempotencyKey, cookie } = {}) {
+      const headers = headersOf({ req, session, guestToken, cookie });
       if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       const response = await call(method, path, headers, body === undefined ? undefined : JSON.stringify(body));

@@ -174,6 +174,22 @@ final class ShopAccountsTest extends TestCase
             ->assertForbidden()->assertJsonPath('code', 'two_factor');
     }
 
+    public function test_shop_staff_check_sees_staff_signed_in_to_the_app_only_for_the_shop_client(): void
+    {
+        // Without a shop key nobody can ask; without an app session the answer is no.
+        $this->getJson('/api/shop/staff')->assertUnauthorized();
+        $this->getJson('/api/shop/staff', $this->shopHeaders())->assertOk()->assertExactJson(['staff' => false]);
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin, 'web')->getJson('/api/shop/staff', $this->shopHeaders())->assertOk()->assertExactJson(['staff' => true]);
+    }
+
+    public function test_shop_staff_check_says_no_for_a_customer_role(): void
+    {
+        $customer = User::factory()->withRole('klant')->create();
+        $this->actingAs($customer, 'web')->getJson('/api/shop/staff', $this->shopHeaders())->assertOk()->assertExactJson(['staff' => false]);
+    }
+
     public function test_password_recovery_mails_a_link_only_for_customer_accounts_and_ends_the_sessions(): void
     {
         $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl'], $this->shopHeaders())

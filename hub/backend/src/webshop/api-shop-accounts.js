@@ -4,6 +4,7 @@
 // kop X-Shop-Session mee. Een middleware (resolve) zoekt per verzoek het account op, zodat viewer(req) synchroon blijft.
 
 // @ts-check
+const crypto = require('node:crypto');
 const { parseCookies } = require('../beveiliging/auth');
 
 /** Naam van de sessiecookie van de shop op de API (over https met voorvoegsel `__Host-`). */
@@ -16,6 +17,10 @@ const COOKIE_MAX_AGE = 90 * 24 * 60 * 60;
 const CACHE_MS = 30 * 1000;
 /** Hoeveel sessies het geheugen hoogstens onthoudt. */
 const CACHE_MAX = 5000;
+/** De cookie die alleen de app (Laravel) zet; zonder die cookie is de bezoeker nooit in de app ingelogd. */
+const APP_COOKIE_PATTERN = /(?:^|;\s*)XSRF-TOKEN=/;
+/** De cookies van de shop zelf (shopsessie, gasttoken): die gaan nooit mee naar de controle op medewerkers. */
+const SHOP_COOKIE_PATTERN = /^(?:__Host-)?aquatech_/;
 
 /**
  * Of het verzoek via https binnenkomt (achter de tunnel de kop X-Forwarded-Proto).
@@ -81,6 +86,8 @@ function viewerFromAccount(account) {
 function createApiShopAccounts({ api }) {
   /** Per sessie het opgezochte account (of null) en tot wanneer dat geldt. */
   const cache = new Map();
+  /** Per set cookies van de app (als hash) of de bezoeker daar als medewerker is ingelogd, en tot wanneer dat geldt. */
+  const staffCache = new Map();
 
   /**
    * Onthoudt het account van een sessie (begrensd geheugen).
@@ -100,7 +107,7 @@ function createApiShopAccounts({ api }) {
    * @param {object} res Het antwoord.
    * @returns {Promise<void>}
    */
-  async function resolve(req, res) {
+  async function resolveSession(req, res) {
     const session = sessionOf(req);
     req.shopSession = session;
     req.shopAccount = null;
@@ -120,6 +127,45 @@ function createApiShopAccounts({ api }) {
   }
 
   /**
+   * Zet op het verzoek of de bezoeker in de app als medewerker is ingelogd (de sessiecookie van de app komt mee naar de shop,
+   * dezelfde herkomst), zodat de knop Beheer ook zonder shopaccount verschijnt. Alleen met de cookies van de app, kort onthouden;
+   * een fout bij de API betekent "geen medewerker" en stoort de pagina nooit.
+   * @param {object} req Het verzoek.
+   * @returns {Promise<void>}
+   */
+  async function resolveAppStaff(req) {
+    req.shopAppStaff = false;
+    const header = String(req.headers.cookie || '');
+    if (!APP_COOKIE_PATTERN.test(header)) return;
+    const cookie = header.split(';').map((part) => part.trim()).filter((part) => part && !SHOP_COOKIE_PATTERN.test(part)).join('; ');
+    const key = crypto.createHash('sha256').update(cookie).digest('hex');
+    const known = staffCache.get(key);
+    if (known && known.until > Date.now()) { req.shopAppStaff = known.staff; return; }
+    let staff = false;
+    try {
+      const { status, data } = await api.request('GET', 'shop/staff', { req, cookie });
+      staff = status === 200 && Boolean(data) && data.staff === true;
+    } catch (error) {
+      console.error(`Controle op medewerker bij de webshop-API mislukt: ${/** @type {Error} */ (error).message}`);
+    }
+    if (staffCache.size >= CACHE_MAX) staffCache.clear();
+    staffCache.set(key, { staff, until: Date.now() + CACHE_MS });
+    req.shopAppStaff = staff;
+  }
+
+  /**
+   * Zoekt de shopsessie en (zonder medewerkersaccount in de shop) de app-sessie van de bezoeker op en zet ze op het verzoek.
+   * @param {object} req Het verzoek.
+   * @param {object} res Het antwoord.
+   * @returns {Promise<void>}
+   */
+  async function resolve(req, res) {
+    await resolveSession(req, res);
+    if (req.shopAccount && req.shopAccount.staff) req.shopAppStaff = false;
+    else await resolveAppStaff(req);
+  }
+
+  /**
    * Een foutantwoord van de API als foutmelding voor de shop.
    * @param {number} status De status.
    * @param {any} data Het antwoord.
@@ -136,6 +182,12 @@ function createApiShopAccounts({ api }) {
      * @returns {?object} De bezoeker.
      */
     viewer: (req) => (req.shopAccount ? viewerFromAccount(req.shopAccount) : null),
+    /**
+     * Of de bezoeker in de app als medewerker is ingelogd (na resolve), ook zonder shopaccount: voor de knop naar het beheer.
+     * @param {object} req Het verzoek.
+     * @returns {boolean} true bij een medewerker.
+     */
+    appStaff: (req) => req.shopAppStaff === true,
     /**
      * Een nieuw wachtwoord forceren kent de shop op de API niet.
      * @returns {boolean} Altijd false.
