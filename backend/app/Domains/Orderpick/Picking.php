@@ -449,7 +449,7 @@ final class Picking
             }
             $before = null;
             $after = null;
-            if ($reason === BackorderEntry::REASON_WRONG && $line->articleId !== null && ! isset($corrected[$line->articleId])) {
+            if ($reason === BackorderEntry::REASON_WRONG && ! isset($corrected[$line->articleId])) {
                 // Correcting the stock is a stock action: the picker role alone may not do it.
                 if (! $actor->hasRight('voorraad')) {
                     throw new ShipmentRefused(403, 'stock_right');
@@ -465,7 +465,7 @@ final class Picking
                 }
                 $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
             }
-            if ($line->articleId !== null && isset($corrected[$line->articleId])) {
+            if (isset($corrected[$line->articleId])) {
                 $before = $corrected[$line->articleId]['before'];
                 $after = $corrected[$line->articleId]['after'];
             }
