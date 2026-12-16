@@ -85,6 +85,21 @@ function linkedProducts(page, catalog) {
 }
 
 /**
+ * Strips markup from a heading until no tag is left (also nested or broken tags).
+ * @param {string} html Heading HTML.
+ * @returns {string} Plain text without angle brackets.
+ */
+function plainText(html) {
+  let text = String(html);
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^<>]*>/g, '');
+  } while (text !== previous);
+  return text.replace(/[<>]/g, '').trim();
+}
+
+/**
  * Geeft elke H2 in de tekstblokken een id en verzamelt de koppen voor "In dit artikel".
  * @param {object[]} blocks De blokken van het artikel.
  * @returns {{ blocks: object[], headings: { id: string, text: string }[] }} De blokken met id's en de koppen.
@@ -95,7 +110,7 @@ function withHeadingIds(blocks) {
     if (block.type !== 'text') return block;
     const html = block.html.replace(/<h2>([\s\S]*?)<\/h2>/g, (_match, inner) => {
       const id = `kop-${headings.length + 1}`;
-      headings.push({ id, text: inner.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim() });
+      headings.push({ id, text: plainText(inner) });
       return `<h2 id="${id}">${inner}</h2>`;
     });
     return { ...block, html };
