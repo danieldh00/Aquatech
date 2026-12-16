@@ -85,6 +85,16 @@ describe('ArticleSubItems', () => {
     expect(wrapper.emitted('saved')).toHaveLength(2)
   })
 
+  it('shows the error when detaching fails and does not read the group again', async () => {
+    const requests = recordFetch(500, { message: 'Kapot' })
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Losmaken')?.trigger('click')
+    await flushPromises()
+    expect(requests).toHaveLength(1)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(wrapper.findAll('[role="alert"], .ui-alert').length).toBeGreaterThan(0)
+  })
+
   it('refuses a move without a chosen main product and keeps the dialog', async () => {
     HTMLDialogElement.prototype.showModal = vi.fn()
     HTMLDialogElement.prototype.close = vi.fn()

@@ -345,6 +345,31 @@ describe('ArtikelView', () => {
       expect(sent).toMatchObject({ supplier_id: supplierId, preferred: true, packs: [{ name: 'Doos', qty: 10 }] })
     })
 
+    it('shows a notice when the supplier copy fails and Annuleren goes back to the group', async () => {
+      vi.useFakeTimers()
+      const link = {
+        supplier_id: supplierId, supplier_name: 'Hunter', supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, lead_days_min: null,
+        preferred: false, supplier_product_name: '', supplier_note: '', packs: [],
+      }
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}/suppliers`]: [422, { message: 'Nee' }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+      }, 'nieuw', { groep: groupId })
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(wrapper.text()).toContain('konden niet worden gekopieerd')
+      await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain(`DELETE /api/articles/${newId}`)
+    })
+
     it('creates the article in one go when Opslaan comes before the draft', async () => {
       const created = article({ id: newId, code: 'ABC', name: 'Iets' })
       const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')
