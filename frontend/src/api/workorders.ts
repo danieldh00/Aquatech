@@ -375,8 +375,9 @@ export function refreshMaterials(id: string, client: ApiClient = api): Promise<W
   return client.request(`${one(id)}/rematerials`, { method: 'POST', schema: workOrderSchema })
 }
 
-export function deleteWorkOrder(id: string, client: ApiClient = api): Promise<void> {
-  return client.request(one(id), { method: 'DELETE' })
+/** Deletes a work order; with booked hours or material the server wants the work order number as `confirm`. */
+export function deleteWorkOrder(id: string, confirm?: string, client: ApiClient = api): Promise<void> {
+  return client.request(confirm ? `${one(id)}?confirm=${encodeURIComponent(confirm)}` : one(id), { method: 'DELETE' })
 }
 
 /** Wipes a work order for good, with photos, hours and material (right beheer). */

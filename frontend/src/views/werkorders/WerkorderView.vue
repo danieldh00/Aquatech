@@ -103,6 +103,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const saved = ref<string | null>(null)
 const confirmDelete = ref(false)
+const askNumber = ref(false)
+const typedNumber = ref('')
 const confirmWipe = ref(false)
 const confirmMaterials = ref(false)
 /** Points of attention of the plan after taking over the zones again. */
@@ -764,9 +766,20 @@ async function wipe(): Promise<void> {
 async function remove(): Promise<void> {
   const current = workOrder.value
   if (!current) return
-  const done = await acting.run(() => deleteWorkOrder(current.id))
+  const result = { deleted: false }
+  await acting.run(async () => {
+    try {
+      await deleteWorkOrder(current.id, askNumber.value ? typedNumber.value.trim() : undefined)
+      result.deleted = true
+    } catch (error) {
+      // Booked hours or material: ask for the work order number before deleting (old app FU-14).
+      if (error instanceof ApiError && error.code === 'confirm_required' && !askNumber.value) askNumber.value = true
+      else throw error
+    }
+  })
+  if (!result.deleted) return
   confirmDelete.value = false
-  if (done) await router.push({ name: 'workorders' })
+  await router.push({ name: 'workorders' })
 }
 
 const offlineText = computed(() => (offlineSince.value === null ? '' : new Date(offlineSince.value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })))
@@ -877,7 +890,7 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           <button
             type="button"
             class="wo-menu__danger"
-            @click="menuOpen = false; confirmDelete = true"
+            @click="menuOpen = false; askNumber = false; typedNumber = ''; confirmDelete = true"
           >
             Verwijderen
           </button>
@@ -2039,6 +2052,24 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
     title="Werkorder verwijderen?"
   >
     <p>De werkorder verdwijnt uit de lijst. Het nummer komt niet terug; iemand met het recht Planning kan hem terugzetten.</p>
+    <UiField
+      v-if="askNumber"
+      v-slot="{ id: fieldId, describedBy }"
+      :label="`Er zijn uren of materiaal geboekt. Typ ${workOrder?.number ?? 'het nummer'} om te bevestigen`"
+    >
+      <UiInput
+        :id="fieldId"
+        v-model="typedNumber"
+        :described-by="describedBy"
+        autocomplete="off"
+      />
+    </UiField>
+    <UiAlert
+      v-if="acting.error.value"
+      tone="error"
+    >
+      {{ acting.error.value }}
+    </UiAlert>
     <template #actions>
       <UiButton @click="confirmDelete = false">
         Annuleren

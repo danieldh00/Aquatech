@@ -11,8 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * DELETE /api/workorders/{workOrder}: deletes (soft, can be restored). With registrations, an invoice or Gereed only
- * with the right `planning`. The reservation of the material is released.
+ * DELETE /api/workorders/{workOrder}[?confirm=<number>]: deletes (soft, can be restored). With registrations, an invoice or Gereed only
+ * with the right `planning`. Booked hours or material also need `confirm` = the work order number (409 confirm_required). The reservation of the material is released.
  */
 final class DeleteWorkOrderController
 {
@@ -20,7 +20,7 @@ final class DeleteWorkOrderController
     {
         /** @var User $user */
         $user = $request->user();
-        $book->delete($workOrder, $user, $user->hasRight('planning'), $invoicer->hasInvoice($workOrder->id));
+        $book->delete($workOrder, $user, $user->hasRight('planning'), $invoicer->hasInvoice($workOrder->id), $request->query('confirm') === null ? null : $request->string('confirm')->toString());
         $audit->record('werkorder_verwijderd', $user->id, ['werkorder' => $workOrder->number]);
 
         return new Response(status: 204);
