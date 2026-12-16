@@ -9,7 +9,6 @@ use App\Domains\Purchasing\SupplierPriceChange;
 use App\Domains\Purchasing\SupplierPriceHistory;
 use App\Domains\Purchasing\SupplierPriceList;
 use App\Domains\Suppliers\SupplierDirectory;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -54,7 +53,7 @@ final class ShowArticlePriceHistoryController
                 'supplier_name' => '',
                 'source' => $change->source,
                 'file_name' => '',
-                'effective_on' => CarbonImmutable::parse((string) $change->getRawOriginal('created_at'))->setTimezone(config()->string('app.timezone'))->toDateString(),
+                'effective_on' => $change->created_at?->copy()->setTimezone(config()->string('app.timezone'))->toDateString() ?? '',
                 'gross_price_cents' => null,
                 'discount_pct' => null,
                 'cost_price_cents' => $change->cost_price_cents,

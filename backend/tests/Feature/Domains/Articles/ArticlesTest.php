@@ -273,6 +273,8 @@ final class ArticlesTest extends TestCase
         $this->assertSame('artikel', $rows[1]->source);
 
         $history = $this->getJson("/api/purchasing/articles/{$id}/price-history")->assertOk()->assertJsonCount(2, 'history');
-        $this->assertContains(650, array_column($history->json('history'), 'cost_price_cents'));
+        $rowsJson = $history->json('history');
+        $this->assertIsArray($rowsJson);
+        $this->assertContains(650, array_column($rowsJson, 'cost_price_cents'));
     }
 }
