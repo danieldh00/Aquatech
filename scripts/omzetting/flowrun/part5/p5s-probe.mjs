@@ -1,0 +1,10 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { call } from './p5s-lib.mjs';
+import { close } from '../lib/db.mjs';
+const role = process.env.ROLE || 'beheerder';
+const [m, p1, p2, b1, b2] = process.argv.slice(2);
+const o = await oldAs(role), n = await newAs(role);
+const show = (r) => `${r.status} ${r.json ? JSON.stringify(r.json) : r.buf.toString()}`.slice(0, Number(process.env.W || 900));
+if (p1 !== '-') console.log('OLD', show(await call(o, m, p1, b1 ? JSON.parse(b1) : undefined)));
+if (p2 && p2 !== '-') console.log('NEW', show(await call(n, m, p2, (b2 || b1) ? JSON.parse(b2 || b1) : undefined)));
+await close();

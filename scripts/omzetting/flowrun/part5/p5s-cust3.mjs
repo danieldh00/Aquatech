@@ -1,0 +1,23 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { all, one, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oI = await oldAs('installateur'), nI = await newAs('installateur'), oK = await oldAs('klant1'), nK = await newAs('klant1');
+const od = (await o.call('GET', '/api/debtors')).json.items.find((d) => d.name === 'P5 Klant'), nd = (await n.call('GET', '/api/debtors?per_page=50')).json.data.find((d) => d.name === 'P5 Klant');
+const a = await call(o, 'PUT', `/api/debtors/${od.id}`, { name: 'P5 Klant', contact: 'Piet', email: 'p5@voorbeeld.test', phone: '0611111111', vatNumber: '' });
+const b = await call(n, 'PUT', `/api/debtors/${nd.id}`, { name: 'P5 Klant', contact: 'Piet', email: 'p5@voorbeeld.test', phone: '0611111111' });
+const ra = await one("select contact||'|'||phone from aquatech.debtors where id=$1", [od.id]), rb = await one("select contact||'|'||phone from hub.debtors where id=$1", [nd.id]);
+const c = await call(o, 'PUT', `/api/debtors/${od.id}`, { name: '' }), d = await call(n, 'PUT', `/api/debtors/${nd.id}`, { name: '' });
+const e = await call(oK, 'PUT', `/api/debtors/${od.id}`, { name: 'x' }), f = await call(nK, 'PUT', `/api/debtors/${nd.id}`, { name: 'x' });
+verdict('O171', a.status === 200 && b.status === 200 && ra === rb && cls(c.status) === cls(d.status) && cls(e.status) === cls(f.status) ? 'same' : 'different', `debtor PUT ${a.status}/${b.status} stored '${ra}' vs '${rb}'; empty name ${c.status}/${d.status}; klant ${e.status}/${f.status}`);
+// invite + vat-check on a fresh customer
+const t = Date.now().toString().slice(-6);
+const oid = (await call(o, 'POST', '/api/customers', { displayName: `P5 Inv ${t}`, email: `inv${t}@voorbeeld.test` })).json.customer.id;
+const nr = await call(n, 'POST', '/api/customers', { name: `P5 Inv ${t}`, email: `inv${t}@voorbeeld.test`, customer_group: 'particulier', document_language: 'nl' }); const nid = nr.json.customer?.id ?? nr.json.id;
+const i1 = await call(o, 'POST', `/api/customers/${oid}/invite`, {}), i2 = await call(n, 'POST', `/api/customers/${nid}/invite`, {});
+const i3 = await call(oI, 'POST', `/api/customers/${oid}/invite`, {}), i4 = await call(nI, 'POST', `/api/customers/${nid}/invite`, {});
+console.log('invite', brief(i1), '\n', brief(i2), '\n inst', i3.status, i4.status);
+const v1 = await call(o, 'POST', `/api/customers/${oid}/vat-check`, {}), v2 = await call(n, 'POST', `/api/customers/${nid}/vat-check`, {});
+console.log('vat', brief(v1), '\n', brief(v2));
+verdict('O160', cls(i1.status) === cls(i2.status) ? 'same' : 'different', `invite no mail/url: ${i1.status}/${i2.status}; installateur ${i3.status}/${i4.status} | ${String(i1.json?.error)} vs ${String(i2.json?.code||i2.json?.message).slice(0,60)}`);
+verdict('O162', cls(v1.status) === cls(v2.status) ? 'same' : 'different', `vat-check customer without VAT number: ${v1.status}/${v2.status} (${String(v1.json?.error)} vs ${String(v2.json?.code||v2.json?.message).slice(0,60)})`);
+await close();

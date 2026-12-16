@@ -1,0 +1,15 @@
+import { client } from '../lib/client.mjs';
+import { NEW_BASE, OLD_BASE } from '../lib/env.mjs';
+import { oldAs, newAs } from '../lib/login.mjs';
+import { all, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const oPub = client(OLD_BASE), nPub = client(NEW_BASE, { origin: 'http://localhost:5173' });
+const dBody = { org: 'default-pariteit', name: 'Piet Tester', email: 'piet@voorbeeld.test', phone: '0612345678', question: 'Klopt het?', consent: true, form_ms: 9000, data: { areas: [{ id: 'a', type: 'lawn', points: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }] }], elements: [], sprinklers: [], zones: [] } };
+const dp = [await oPub.call('POST', '/api/public/drawing', dBody), await nPub.call('POST', '/api/public/drawing', dBody)];
+const dbad = [await oPub.call('POST', '/api/public/drawing', { ...dBody, email: 'x', email2: 1 }), await nPub.call('POST', '/api/public/drawing', { ...dBody, email: 'x' })];
+const dnc = [await oPub.call('POST', '/api/public/drawing', { ...dBody, consent: false, email: 'b@voorbeeld.test' }), await nPub.call('POST', '/api/public/drawing', { ...dBody, consent: false, email: 'b@voorbeeld.test' })];
+const dem = [await oPub.call('POST', '/api/public/drawing', { ...dBody, data: { areas: [] }, email: 'c@voorbeeld.test' }), await nPub.call('POST', '/api/public/drawing', { ...dBody, data: { areas: [] }, email: 'c@voorbeeld.test' })];
+console.log(dp.map(brief).map((x) => x.slice(0, 200)), 'bad email', dbad.map((x) => x.status), 'no consent', dnc.map((x) => x.status), 'empty areas', dem.map((x) => x.status));
+const cnt = [(await all("select count(*) c from aquatech.plans where review_status='ter_controle'"))[0].c, (await all("select count(*) c from hub.plans where review_status='ter_controle'"))[0].c];
+verdict('O283', dp[0].status === 201 && dp[1].status === 201 && cls(dbad[0].status) === cls(dbad[1].status) && cls(dnc[0].status) === cls(dnc[1].status) && cls(dem[0].status) === cls(dem[1].status) ? 'same' : 'different', `public drawing submit ${dp[0].status}/${dp[1].status}; bad email ${dbad[0].status}/${dbad[1].status}; no consent ${dnc[0].status}/${dnc[1].status}; empty areas ${dem[0].status}/${dem[1].status}; ter_controle plans ${cnt}. New also requires form_ms (honeypot/too_fast guard)`);
+await close();

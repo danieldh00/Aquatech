@@ -1,0 +1,42 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { client } from '../lib/client.mjs';
+import { NEW_BASE, OLD_BASE } from '../lib/env.mjs';
+import { one, all, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oI = await oldAs('installateur'), nI = await newAs('installateur'), oK = await oldAs('klant1'), nK = await newAs('klant1');
+const plan = { title: 'P5 plan', areas: [{ id: 'a1', type: 'lawn', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }] }], elements: [], sprinklers: [], zones: [] };
+const oc = await call(o, 'POST', '/api/plans', { data: plan }), nc = await call(n, 'POST', '/api/plans', { data: plan });
+console.log(brief(oc).slice(0, 200), '\n', brief(nc).slice(0, 250));
+const oid = oc.json?.id, nid = nc.json?.id ?? nc.json?.data?.id;
+const bad = [await call(o, 'POST', '/api/plans', { data: { areas: 'x' } }), await call(n, 'POST', '/api/plans', { data: { areas: 'x' } })];
+const up = [await call(o, 'PUT', `/api/plans/${oid}`, { data: { ...plan, title: 'P5 plan 2' } }), await call(n, 'PUT', `/api/plans/${nid}`, { data: { ...plan, title: 'P5 plan 2' } })];
+const g = [(await o.call('GET', `/api/plans/${oid}`)).json, (await n.call('GET', `/api/plans/${nid}`)).json];
+const ot = g[0].title ?? g[0].data?.title, nt = g[1].title ?? g[1].data?.data?.title ?? g[1].data?.title;
+const hist = [await one("select count(*) from aquatech.plan_history where plan_id=$1", [oid]).catch(() => null), await one("select count(*) from hub.plan_history where plan_id=$1", [nid]).catch(() => null)];
+console.log('plan titles', ot, nt, 'history rows', hist);
+// klant creates own plan; another user's plan
+const kc = [await call(oK, 'POST', '/api/plans', { data: plan }), await call(nK, 'POST', '/api/plans', { data: plan })];
+const kOther = [await call(oK, 'PUT', `/api/plans/${oid}`, { data: plan }), await call(nK, 'PUT', `/api/plans/${nid}`, { data: plan })];
+const kDel = [await call(oK, 'DELETE', `/api/plans/${oid}`), await call(nK, 'DELETE', `/api/plans/${nid}`)];
+console.log('klant create', kc.map((x) => x.status), 'other plan PUT', kOther.map((x) => x.status), 'DELETE', kDel.map((x) => x.status));
+verdict('O245', 'open', 'placeholder'); 
+// review request/review on klant's own plan
+const kid = [kc[0].json.id, kc[1].json.id ?? kc[1].json.data?.id];
+const rr = [await call(oK, 'POST', `/api/plans/${kid[0]}/review-request`, { question: 'Klopt dit?' }), await call(nK, 'POST', `/api/plans/${kid[1]}/review-request`, { question: 'Klopt dit?' })];
+const rs = [await one("select review_status from aquatech.plans where id=$1", [kid[0]]), await one("select review_status from hub.plans where id=$1", [kid[1]])];
+const rrx = [await call(oK, 'POST', `/api/plans/${oid}/review-request`, {}), await call(nK, 'POST', `/api/plans/${nid}/review-request`, {})];
+const rk = [await call(oK, 'POST', `/api/plans/${kid[0]}/review`, { action: 'approve' }), await call(nK, 'POST', `/api/plans/${kid[1]}/review`, { action: 'approve' })];
+const ra = [await call(oI, 'POST', `/api/plans/${kid[0]}/review`, { action: 'approve' }), await call(nI, 'POST', `/api/plans/${kid[1]}/review`, { action: 'approve' })];
+const rs2 = [await one("select review_status from aquatech.plans where id=$1", [kid[0]]), await one("select review_status from hub.plans where id=$1", [kid[1]])];
+const rb = [await call(oI, 'POST', `/api/plans/${kid[0]}/review`, { action: 'zzz' }), await call(nI, 'POST', `/api/plans/${kid[1]}/review`, { action: 'zzz' })];
+const ro = [await call(oI, 'POST', `/api/plans/${kid[0]}/review`, { action: 'reopen' }), await call(nI, 'POST', `/api/plans/${kid[1]}/review`, { action: 'reopen' })];
+const rs3 = [await one("select review_status from aquatech.plans where id=$1", [kid[0]]), await one("select review_status from hub.plans where id=$1", [kid[1]])];
+console.log('review-request', rr.map((x) => x.status), rs, 'foreign', rrx.map((x) => x.status), 'klant approve', rk.map((x) => x.status), 'inst approve', ra.map((x) => x.status), rs2, 'bad', rb.map((x) => x.status), 'reopen', ro.map((x) => x.status), rs3);
+verdict('O246', rr[0].status === 200 && rr[1].status < 300 && rs[0] === rs[1] && cls(rrx[0].status) === cls(rrx[1].status) ? 'same' : 'different', `review-request ${rr[0].status}/${rr[1].status} stored review_status ${rs}; foreign plan ${rrx[0].status}/${rrx[1].status}`);
+verdict('O245', ra[0].status === 200 && ra[1].status < 300 && rs2[0] === rs2[1] && cls(rk[0].status) === cls(rk[1].status) && cls(rb[0].status) === cls(rb[1].status) && ro[0].status === 200 && ro[1].status < 300 && rs3[0] === rs3[1] ? 'same' : 'different', `review approve ${ra[0].status}/${ra[1].status} -> ${rs2}; reopen ${ro[0].status}/${ro[1].status} -> ${rs3}; klant approve ${rk[0].status}/${rk[1].status}; bad action ${rb[0].status}/${rb[1].status}`);
+// delete
+const d = [await call(o, 'DELETE', `/api/plans/${oid}`), await call(n, 'DELETE', `/api/plans/${nid}`)];
+const d2 = [await call(o, 'DELETE', `/api/plans/${oid}`), await call(n, 'DELETE', `/api/plans/${nid}`)];
+console.log('delete', d.map((x) => x.status), d2.map((x) => x.status));
+console.log('plan create/update', oc.status, nc.status, bad.map((x) => x.status), up.map((x) => x.status), ot, nt, 'klant', kc.map((x) => x.status), kOther.map((x) => x.status), kDel.map((x) => x.status));
+await close();

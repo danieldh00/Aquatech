@@ -1,0 +1,52 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { all, one, close } from '../lib/db.mjs';
+import { seed } from '../lib/env.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const pw = seed().password;
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+const oI = await oldAs('installateur'), nI = await newAs('installateur');
+const oK = await oldAs('klant1'), nK = await newAs('klant1');
+const tag = Date.now().toString().slice(-6);
+const oc = await call(o, 'POST', '/api/customers', { displayName: `P5 Klant ${tag}`, email: `p5${tag}@voorbeeld.test`, phone: '0612345678', paymentDays: 21, documentLanguage: 'en' });
+const nc = await call(n, 'POST', '/api/customers', { name: `P5 Klant ${tag}`, email: `p5${tag}@voorbeeld.test`, phone: '0612345678', customer_group: 'particulier', payment_days: 21, document_language: 'en' });
+console.log(brief(oc), '\n', brief(nc));
+const oid = oc.json?.customer?.id, nid = nc.json?.id ?? nc.json?.customer?.id ?? nc.json?.data?.id;
+const ors = await all("select u.display_name, u.email, u.phone, u.payment_days, u.document_language, u.customer_group from aquatech.users u where id=$1", [oid]);
+const nrs = await all("select name,email,phone,payment_days,document_language,customer_group from hub.customers where id=$1", [nid]);
+console.log(JSON.stringify(ors), JSON.stringify(nrs));
+const eq = ors[0] && nrs[0] && ors[0].email === nrs[0].email && ors[0].payment_days == nrs[0].payment_days && ors[0].document_language === nrs[0].document_language;
+// invalid
+const oBad = await call(o, 'POST', '/api/customers', { displayName: '', email: 'nope' }), nBad = await call(n, 'POST', '/api/customers', { name: '', email: 'nope', customer_group: 'particulier', document_language: 'nl' });
+const oDup = await call(o, 'POST', '/api/customers', { displayName: 'Dup', email: `p5${tag}@voorbeeld.test` }), nDup = await call(n, 'POST', '/api/customers', { name: 'Dup', email: `p5${tag}@voorbeeld.test`, customer_group: 'particulier', document_language: 'nl' });
+const oBiz = await call(o, 'POST', '/api/customers', { displayName: `P5 Biz ${tag}`, customerGroup: 'zakelijk', companyName: 'P5 BV', kvkNumber: '12345678', vatNumber: 'NL001234567B01', email: `biz${tag}@voorbeeld.test` });
+const nBiz = await call(n, 'POST', '/api/customers', { name: `P5 Biz ${tag}`, customer_group: 'zakelijk', company_name: 'P5 BV', kvk_number: '12345678', vat_number: 'NL001234567B01', email: `biz${tag}@voorbeeld.test`, document_language: 'nl' });
+const oBizI = await call(oI, 'POST', '/api/customers', { displayName: `P5 BizI ${tag}`, customerGroup: 'zakelijk', companyName: 'P5 BV' }), nBizI = await call(nI, 'POST', '/api/customers', { name: `P5 BizI ${tag}`, customer_group: 'zakelijk', company_name: 'P5 BV', document_language: 'nl' });
+const oKl = await call(oK, 'POST', '/api/customers', { displayName: 'x' }), nKl = await call(nK, 'POST', '/api/customers', { name: 'x', customer_group: 'particulier', document_language: 'nl' });
+console.log('invalid', oBad.status, nBad.status, 'dup', oDup.status, nDup.status, 'biz', brief(oBiz).slice(0,100), brief(nBiz).slice(0,200), 'inst biz', oBizI.status, nBizI.status, 'klant', oKl.status, nKl.status);
+verdict('O155', oc.status === 201 && nc.status === 201 && eq && cls(oBad.status) === cls(nBad.status) && cls(oDup.status) === cls(nDup.status) ? 'same' : 'different', `create ${oc.status}/${nc.status}, stored email/payment_days/language equal=${eq}; invalid ${oBad.status}/${nBad.status}; dup email ${oDup.status}/${nDup.status}; zakelijk ${oBiz.status}/${nBiz.status}; installateur zakelijk ${oBizI.status}/${nBizI.status}; klant ${oKl.status}/${nKl.status}`);
+// patch
+const op = await call(o, 'PATCH', `/api/customers/${oid}`, { displayName: `P5 Klant ${tag} B`, phone: '0687654321', paymentDays: 7, documentLanguage: 'nl' });
+const np = await call(n, 'PUT', `/api/customers/${nid}`, { name: `P5 Klant ${tag} B`, email: `p5${tag}@voorbeeld.test`, phone: '0687654321', customer_group: 'particulier', payment_days: 7, document_language: 'nl', wholesale: false, wholesale_discount_bp: 0, reminders_off: false });
+const ors2 = await all("select display_name, phone, payment_days, document_language from aquatech.users where id=$1", [oid]);
+const nrs2 = await all("select name,phone,payment_days,document_language from hub.customers where id=$1", [nid]);
+console.log('patch', op.status, np.status, JSON.stringify(ors2), JSON.stringify(nrs2), brief(np).slice(0,300));
+const opBad = await call(o, 'PATCH', `/api/customers/${oid}`, { displayName: '' }), npBad = await call(n, 'PUT', `/api/customers/${nid}`, { name: '' });
+const opG = await call(oI, 'PATCH', `/api/customers/${oid}`, { customerGroup: 'zakelijk' }), npG = await call(nI, 'PUT', `/api/customers/${nid}`, { name: `P5 Klant ${tag} B`, customer_group: 'zakelijk', company_name: 'X', wholesale: false, wholesale_discount_bp: 0, reminders_off: false, document_language: 'nl' });
+const same2 = ors2[0]?.phone === nrs2[0]?.phone && ors2[0]?.payment_days == nrs2[0]?.payment_days && ors2[0]?.display_name === nrs2[0]?.name;
+verdict('O157', op.status === 200 && np.status === 200 && same2 && cls(opBad.status) === cls(npBad.status) ? 'same' : 'different', `edit ${op.status}/${np.status} stored equal=${same2}; invalid ${opBad.status}/${npBad.status}; installateur changes group ${opG.status}/${npG.status}`);
+// archive/restore via bulk
+const oBulk = await call(o, 'POST', '/api/customers/bulk', { action: 'archiveren', ids: [oid] }), nBulk = await call(n, 'POST', '/api/customers/bulk', { action: 'archive', ids: [nid] });
+const oa = await one("select archived_at is not null from aquatech.users where id=$1", [oid]).catch(() => null), na = await one("select (archived_at is not null)::text from hub.customers where id=$1", [nid]);
+console.log('archive', brief(oBulk).slice(0,200), brief(nBulk).slice(0,200), oa, na);
+const oBulkR = await call(o, 'POST', '/api/customers/bulk', { action: 'terughalen', ids: [oid] }), nBulkR = await call(n, 'POST', '/api/customers/bulk', { action: 'restore', ids: [nid] });
+const oBulkBad = await call(o, 'POST', '/api/customers/bulk', { action: 'x', ids: [] }), nBulkBad = await call(n, 'POST', '/api/customers/bulk', { action: 'x', ids: [] });
+verdict('O163', oBulk.status === 200 && nBulk.status === 200 && oBulkR.status === 200 && nBulkR.status === 200 && cls(oBulkBad.status) === cls(nBulkBad.status) ? 'same' : 'different', `bulk archive ${oBulk.status}/${nBulk.status} (db archived old=${oa} new=${na}); restore ${oBulkR.status}/${nBulkR.status}; invalid ${oBulkBad.status}/${nBulkBad.status}; old verwijderen needs password`);
+console.log(JSON.stringify({ oid, nid }));
+// anonymize preview + anonymize
+const an0 = await call(o, 'POST', `/api/customers/${oid}/anonymize`, { confirm: 'wrong', password: pw }), nn0 = await call(n, 'POST', `/api/customers/${nid}/anonymize`, { confirm: 'wrong', password: pw });
+const an = await call(o, 'POST', `/api/customers/${oid}/anonymize`, { confirm: `P5 Klant ${tag} B`, password: pw }), nn = await call(n, 'POST', `/api/customers/${nid}/anonymize`, { confirm: `P5 Klant ${tag} B`, password: pw });
+const oname = await one("select display_name from aquatech.users where id=$1", [oid]), nname = await one("select name from hub.customers where id=$1", [nid]);
+const anI = await call(oI, 'POST', `/api/customers/${oid}/anonymize`, { confirm: 'x' }), nnI = await call(nI, 'POST', `/api/customers/${nid}/anonymize`, { confirm: 'x', password: 'x' });
+verdict('O158', an.status === 200 && nn.status < 300 && cls(an0.status) === cls(nn0.status) ? 'same' : 'different', `anonymize wrong confirm ${an0.status}/${nn0.status}; ok ${an.status}/${nn.status}; names after old '${oname}' new '${nname}'; installateur ${anI.status}/${nnI.status}`);
+console.log(brief(an), brief(nn));
+await close();
