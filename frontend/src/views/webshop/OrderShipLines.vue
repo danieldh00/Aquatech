@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { api } from '@/api/http'
 import { pickOrder, type BackorderChoice, type BackorderReason, type PickLine, type PickOrder } from '@/api/orderpick'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -94,7 +95,7 @@ const complete = computed(
 
 async function ship(): Promise<void> {
   const lines = openLines.value.filter((line) => quantityOf(line) > 0).map((line) => ({ line_id: line.id, qty: quantityOf(line) }))
-  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value, undefined, typedText(trackingCode.value)))
+  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value, undefined, api, typedText(trackingCode.value)))
   if (ok) emit('shipped')
 }
 

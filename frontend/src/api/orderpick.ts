@@ -113,8 +113,8 @@ export function pickOrder(
   shipmentCount: number,
   backorder: BackorderChoice[] = [],
   clientId?: string,
-  trackingCode = '',
   client: ApiClient = api,
+  trackingCode = '',
 ): Promise<PickResult> {
   return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
     method: 'POST',
