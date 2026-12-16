@@ -86,6 +86,33 @@ final class SuppliersTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'suppliers.created')->where('user_id', $user->id)->exists());
     }
 
+    public function test_a_new_supplier_gets_the_next_free_code_and_codes_stay_unique(): void
+    {
+        // Melding: TAK-0054: L0001 and L0002 exist (one typed by hand), the next one is L0003.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $input = static fn (string $name, string $code = ''): array => [...self::SUPPLIER, 'name' => $name, 'code' => $code, 'contacts' => []];
+        $this->postJson('/api/suppliers', $input('Jilin Yicheng'))->assertCreated()->assertJsonPath('code', 'L0001');
+        Supplier::query()->create([...Supplier::query()->firstOrFail()->only(['order_email', 'country', 'currency']), 'name' => 'Teruplast', 'code' => 'L0002']);
+        $this->postJson('/api/suppliers', $input('Derde'))->assertCreated()->assertJsonPath('code', 'L0003');
+        // Someone without the right to choose a code gets the number, whatever was typed.
+        $this->postJson('/api/suppliers', $input('Vierde', 'ZELF'))->assertCreated()->assertJsonPath('code', 'L0004');
+
+        // A code that exists (capitals do not matter) is refused; a code on a supplier is kept when it is left empty.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/suppliers', $input('Vijfde', 'l0002'))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/suppliers', $input('Zesde', 'EIGEN'))->assertCreated()->assertJsonPath('code', 'EIGEN');
+        $this->postJson('/api/suppliers', $input('Zevende'))->assertCreated()->assertJsonPath('code', 'L0005');
+        $third = Supplier::query()->where('name', 'Derde')->firstOrFail();
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', ''))->assertOk()->assertJsonPath('code', 'L0003');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0099'))->assertOk()->assertJsonPath('code', 'L0099');
+
+        // Everyone else cannot change the code of an existing supplier, and a taken code they send is ignored, not refused.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertOk()->assertJsonPath('code', 'L0099');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'ANDERS'))->assertOk()->assertJsonPath('code', 'L0099');
+    }
+
     public function test_the_financial_and_delivery_terms_are_saved_and_checked(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

@@ -111,4 +111,20 @@ describe('PwaOrderView', () => {
     expect(button(wrapper, 'Bevestigd').attributes('disabled')).toBeDefined()
     expect(wrapper.text()).not.toContain('Nieuwe datum van leverancier')
   })
+
+  it('shows a photo of the packing slip in the logbook with its thumbnail', async () => {
+    const photoId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
+    const { wrapper } = await mountOrder(['pwa', 'voorraad', 'pwa.inkoop'], {
+      [`GET ${timelinePath}`]: [200, timeline({
+        events: [{ id: eventId, kind: 'foto', topic: 'schade', channel: '', body: 'Doos ingedeukt', changes: [], occurred_at: '2026-12-16T10:00:00Z', by: 'Piet', photo_id: photoId }],
+      })],
+      [`GET /api/purchasing/orders/${orderId}/photos`]: [200, { data: [], max: 50, kinds: { pakbon: 'Pakbon', cmr: 'CMR', schade: 'Schade' } }],
+    })
+    expect(wrapper.text()).toContain('Foto · Schade')
+    expect(wrapper.text()).toContain('Doos ingedeukt')
+    const thumb = wrapper.get('.pwa-log-photo img')
+    expect(thumb.attributes('src')).toBe(`/api/purchasing/orders/${orderId}/photos/${photoId}?thumb=1`)
+    expect(button(wrapper, 'Pakbon / CMR').exists()).toBe(true)
+    expect(button(wrapper, 'Schade + foto').exists()).toBe(true)
+  })
 })

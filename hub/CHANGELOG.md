@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.88.9
+
+- Nieuw: `shipment_transport_orders.units` (jsonb, migratie 0629). Routes `GET|PUT /api/purchasing/transport-orders/{id}/units`, `POST …/units/suggest` en `POST /api/purchasing/transport-units/stack` (recht `voorraad`). Service `Transport\Units\ShipmentUnits` (opschonen, gordelmaat, stapelingen, controle per dienst), `UnitProposal` (voorstel uit verkooporderregels of openstaande inkoopregels, rollen in elkaar), poort `CarrierLimits` (nu zonder grenzen; de GO!-koppeling vult die). Paneel `TransportUnitsPanel.vue` lazy in beide transportkaarten. Melding: TAK-0035 (deel 2).
+
 ## 1.88.8
 
 Melding: TAK-0036. `POST /api/purchasing/conversations/recognize` (schrijft niets; leverancier via ordernummer, telefoonnummer van leverancier of contactpersoon, naam zonder rechtsvorm of contactpersoon; met open orders) en `POST /api/purchasing/conversations` (regel `gesprek` in `purchase_order_events`, met order wijzigen de aangevinkte datums; order moet van die leverancier en open zijn, anders 409). Beide met de rechten `voorraad` en `pwa.inkoop`. Migratie 0627: kolom `topic` (nieuwe_datum, afspraak, prijs, opmerking). Scherm `/pwa/gesprek`, `share_target` in het manifest, datums lezen in de browser (`conversation-text.ts`).

@@ -135,6 +135,35 @@ describe('ArtikelView', () => {
     expect(calls).toContain(`PUT /api/stock/articles/${articleId}/settings`)
   })
 
+  it('shows the stock figures and Mutatie boeken for a standalone article, also when Voorraad bijhouden is off (Melding: TAK-0078)', async () => {
+    const line = {
+      article_id: articleId, code: 'ATN.PF230V13A', name: 'Pressflow', unit: 'st', archived: false, stock_managed: false,
+      location: '', on_hand: '0', reserved: '0', available: '0', min_qty: '0', reorder_qty: null, below_minimum: false, shortage: false,
+      value_cents: 0, value_complete: true, layers: [], movements: [], reservations: [],
+    }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article({ stock_managed: false })],
+      [`GET /api/stock/articles/${articleId}`]: [200, line],
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Mutatie boeken')
+    expect(wrapper.text()).toContain('op voorraad')
+  })
+
+  it('says why the stock figures are missing instead of hiding them (Melding: TAK-0078)', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article()],
+      [`GET /api/stock/articles/${articleId}`]: [500, { message: 'Server error' }],
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Opnieuw proberen')
+    expect(wrapper.text()).not.toContain('Mutatie boeken')
+  })
+
   it('saves the data with a PUT and shows a success message', async () => {
     const { wrapper, calls } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article()],

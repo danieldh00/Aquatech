@@ -34,6 +34,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import { countryOptions } from './supplier-countries'
@@ -235,6 +236,10 @@ const editing = ref<Supplier | null>(null)
 const form = ref<SupplierForm>(emptyForm())
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
+/** Only an admin may choose or change the supplier code; everyone else gets the next free number (Melding: TAK-0054). */
+const canEditCode = computed(() => can('beheer'))
+/** Set once the admin has seen the warning about a changed code and saves again. */
+const codeChangeConfirmed = ref(false)
 const confirmDelete = ref(false)
 const vatBusy = ref(false)
 const vatError = ref<string | null>(null)
@@ -300,6 +305,7 @@ const generalError = computed(() => {
 
 function openNew(): void {
   editing.value = null
+  codeChangeConfirmed.value = false
   vatError.value = null
   lookupNote.value = null
   form.value = emptyForm()
@@ -318,6 +324,7 @@ async function openEdit(summary: SupplierSummary): Promise<void> {
     return
   }
   editing.value = result.supplier
+  codeChangeConfirmed.value = false
   vatError.value = null
   lookupNote.value = null
   form.value = formOf(result.supplier)
@@ -395,6 +402,12 @@ async function submit(): Promise<void> {
   const input = inputOf(form.value)
   if (input === null) return
   const current = editing.value
+  // A changed code can break references: warn once, the second click on Opslaan goes through.
+  if (current !== null && canEditCode.value && !codeChangeConfirmed.value && form.value.text.code.trim() !== '' && form.value.text.code.trim() !== (current.code ?? '')) {
+    localErrors.value = { code: 'Een andere leverancierscode kan verwijzingen breken. Klik nogmaals op Opslaan om te bevestigen.' }
+    codeChangeConfirmed.value = true
+    return
+  }
   const result: { saved: Supplier | null } = { saved: null }
   const ok = await saving.run(async () => {
     result.saved = current === null ? await createSupplier(input) : await updateSupplier(current.id, input)
@@ -584,6 +597,8 @@ async function onDelete(): Promise<void> {
             :type="field.type"
             :described-by="describedBy"
             :invalid="invalid"
+            :disabled="field.key === 'code' && !canEditCode"
+            :placeholder="field.key === 'code' && editing === null ? 'Wordt automatisch ingevuld' : undefined"
             autocomplete="off"
           />
         </UiField>

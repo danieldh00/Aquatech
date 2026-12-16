@@ -4,12 +4,13 @@ namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderEvent;
+use App\Domains\Purchasing\PurchaseOrderPhoto;
 use App\Domains\Purchasing\PurchaseOrderTimeline;
 use App\Models\User;
 
 /**
  * The dates, milestone and logbook of a purchase order as the API gives them (Melding: TAK-0036). Newest line first;
- * the logbook shows at most the last 200 lines.
+ * the logbook shows at most the last 200 lines. A photo line carries the id of its photo.
  */
 final class TimelineData
 {
@@ -30,6 +31,9 @@ final class TimelineData
         $userIds = $events->pluck('created_by')->filter(fn (mixed $id): bool => is_string($id))->unique()->values()->all();
         /** @var array<string, string> $names */
         $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->all();
+        $photoEvents = $events->where('kind', PurchaseOrderEvent::PHOTO)->pluck('id')->all();
+        /** @var array<string, string> $photos event id => photo id */
+        $photos = $photoEvents === [] ? [] : PurchaseOrderPhoto::query()->where('purchase_order_id', $order->id)->whereIn('event_id', $photoEvents)->pluck('id', 'event_id')->all();
 
         return [
             'order_id' => $order->id,
@@ -46,6 +50,8 @@ final class TimelineData
                 'changes' => array_map(static fn (array $change): array => ['field' => $change['field'], 'from' => $change['from'], 'to' => $change['to']], $event->changes),
                 'occurred_at' => $event->occurred_at->toIso8601String(),
                 'by' => $event->created_by === null ? '' : ($names[$event->created_by] ?? ''),
+                // A photo line names its photo; the picture is at …/orders/{order}/photos/{photo_id}.
+                'photo_id' => $photos[$event->id] ?? null,
             ])->values()->all(),
         ];
     }

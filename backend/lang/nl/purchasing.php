@@ -94,4 +94,9 @@ return [
         'unknown_supplier' => 'Kies een leverancier.',
         'unknown_order' => 'Deze inkooporder bestaat niet.',
     ],
+    'photos' => [
+        'invalid' => 'Dit is geen geldige foto (JPEG, PNG of WebP, hoogstens 3 MB).',
+        'invalid_thumb' => 'De verkleinde foto ontbreekt of is te groot. Probeer het opnieuw.',
+        'too_many' => 'Deze inkooporder heeft al :max foto\'s.',
+    ],
 ];
