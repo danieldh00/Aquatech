@@ -5,7 +5,11 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { saveFile } from '@/utils/save-file'
+
 import VoorraadView from '../VoorraadView.vue'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const articleId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
 const line = {
@@ -97,5 +101,19 @@ describe('VoorraadView', () => {
     await flushPromises()
     expect(calls).not.toContain(post)
     expect(form.text()).toContain('Geef een geldig aantal.')
+  })
+
+  it('downloads the Excel with the chosen "Toon" choice, not one page', async () => {
+    const exportRoute = 'GET /api/stock/export?show=tekort'
+    const { wrapper, calls } = await mountWith({
+      'GET /api/stock?show=tekort&per_page=50': [200, { data: [], total: 0, page: 1, per_page: 50, kpis }],
+      [exportRoute]: [200, { x: 1 }],
+    })
+    await wrapper.findAll('select')[0]?.setValue('tekort')
+    await flushPromises()
+    await button(wrapper, 'Excel-export').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(exportRoute)
+    expect(saveFile).toHaveBeenCalledTimes(1)
   })
 })
