@@ -138,11 +138,21 @@ async function suggest(): Promise<void> {
   })
   const suggestion = result.suggestion
   if (!ok || suggestion === null) return
-  keywords.value = suggestion.keywords
-  if (suggestion.seo_description !== '') seoDescription.value = suggestion.seo_description
+  // Merge only the new words into what is in the form now, so unsaved edits stay.
+  const current = keywords.value.split(',').map((word) => word.trim()).filter((word) => word !== '')
+  const have = new Set(current.map((word) => word.toLowerCase()))
+  for (const word of suggestion.added) {
+    const next = [...current, word].join(', ')
+    if (!have.has(word.toLowerCase()) && next.length <= 500) {
+      current.push(word)
+      have.add(word.toLowerCase())
+    }
+  }
+  keywords.value = current.join(', ')
+  if (seoDescription.value.trim() === '' && suggestion.seo_description !== '') seoDescription.value = suggestion.seo_description
   notice.value =
     suggestion.added.length > 0
-      ? `Voorstel ingevuld: ${suggestion.added.length} nieuwe zoekwoorden. Controleer en sla op.`
+      ? `Voorstel ingevuld: ${String(suggestion.added.length)} nieuwe zoekwoorden. Controleer en sla op.`
       : 'Voorstel ingevuld: geen nieuwe zoekwoorden. Controleer en sla op.'
 }
 
