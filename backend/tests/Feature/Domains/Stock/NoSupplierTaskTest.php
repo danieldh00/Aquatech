@@ -34,7 +34,7 @@ final class NoSupplierTaskTest extends TestCase
         $link = new ArticleSupplier;
         $link->forceFill(['article_id' => $covered->id, 'supplier_id' => $supplier->id, 'preferred' => true])->save();
 
-        $task = collect($this->getJson('/api/tasks')->assertOk()->json('tasks'))->firstWhere('key', 'zonder-leverancier');
+        $task = $this->tasks()['zonder-leverancier'] ?? null;
         $this->assertIsArray($task);
         $this->assertSame(1, $task['count']);
         $this->assertSame('/artikelen/voorraad?show=zonder-leverancier', $task['route']);
@@ -47,7 +47,25 @@ final class NoSupplierTaskTest extends TestCase
     public function test_the_task_needs_the_right_voorraad(): void
     {
         $this->actingAs(User::factory()->withRole('picker')->create());
-        $this->assertNotContains('zonder-leverancier', collect($this->getJson('/api/tasks')->assertOk()->json('tasks'))->pluck('key')->all());
+        $this->assertArrayNotHasKey('zonder-leverancier', $this->tasks());
 
+    }
+
+    /**
+     * The open tasks of the signed-in user by key.
+     *
+     * @return array<string, mixed>
+     */
+    private function tasks(): array
+    {
+        $tasks = $this->getJson('/api/tasks')->assertOk()->json('tasks');
+        $byKey = [];
+        foreach (is_array($tasks) ? $tasks : [] as $task) {
+            if (is_array($task) && is_string($task['key'] ?? null)) {
+                $byKey[$task['key']] = $task;
+            }
+        }
+
+        return $byKey;
     }
 }
