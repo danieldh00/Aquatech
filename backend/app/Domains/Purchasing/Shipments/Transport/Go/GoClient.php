@@ -95,8 +95,8 @@ final class GoClient
     }
 
     /**
-     * Logs in with a harmless call: a tracking question for a number that does not exist. A refused login is an error;
-     * anything else means the account works.
+     * Logs in with a harmless call: a tracking question for a number that does not exist. Only GO!'s "not found"
+     * (404) or a normal answer means the account works; missing details, a refused login or a GO! error are errors.
      *
      * @throws GoError
      */
@@ -105,7 +105,8 @@ final class GoClient
         try {
             $this->send('get', sprintf(self::TRACKING_PATH, '00000000000'), null);
         } catch (GoError $error) {
-            if ($error->status === 401 || $error->status === 403 || $error->status === 0) {
+            // 404 = the dummy waybill is unknown, which proves the login works; anything else is a real problem.
+            if ($error->status !== 404) {
                 throw $error;
             }
         }
