@@ -6,6 +6,7 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Stock\CountSheetExport;
 use App\Domains\Suppliers\Supplier;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -33,7 +34,7 @@ final class ExportCountSheetController
     /**
      * The id of a filter value that exists in this organisation, null when the filter is not used.
      *
-     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $model
+     * @param  class-string<Model>  $model
      */
     private function knownId(Request $request, string $key, string $model): ?string
     {
