@@ -9,6 +9,7 @@ use App\Domains\Settings\Http\EnforceModuleRoutes;
 use App\Domains\Settings\Http\EnsureModuleOn;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -49,6 +50,11 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
+        // There is no login page in this API: an unauthenticated request is always a JSON 401, never a redirect to a
+        // route named `login` (which does not exist and gave RouteNotFoundException in the Logboek).
+        $exceptions->render(fn (AuthenticationException $error, Request $request) => response()->json(['message' => $error->getMessage()], 401));
+        // A refusal the app answers on purpose (409, 422, ...) is not an error: no Logboek line, no error code.
+        $exceptions->dontReportWhen(fn (Throwable $error): bool => AppLog::isExpectedRefusal($error));
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
         $exceptions->report(AppLog::reportError(...))->stop();
     })->create();
