@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.87.6
+
+Melding: TAK-0039. `Zoekwoorden` is nu een gewoon importveld (`ArticleImport::fields()`), geschoond via `KeywordLists::clean` (max. 500 tekens), geschreven naar `shop_article_terms.keywords`; de export zet de kolom bij de veldkolommen.
+
+## 1.87.5
+
+Melding: TAK-0044. Migratie 0622 `quotes.source` (`webshop` of leeg, gezet bij het aanmaken; bestaande aanvragen herkend aan de notitie). Filter `source=webshop` op `GET /api/quotes`, veld `source` in de offerte, melding bovenaan de offerte-editor.
+
 ## 1.87.4
 
 Melding: TAK-0041. `OrderEditor::change`: staff `add` on a `verzonden` order reopens it (`nieuw`, picking columns and pre-pick slip reset) and dispatches `WebOrderSupplemented`; `WebOrderInvoicer::supplement` only counts a whole-order invoice (`web_order_shipment_id` null) as original, so shipment-invoiced orders invoice the added line with the next shipment. Order screen: `edit.open` also for `verzonden`. No migration.
