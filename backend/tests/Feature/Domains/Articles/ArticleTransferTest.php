@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Transfer\ArticleImport;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -192,6 +193,31 @@ final class ArticleTransferTest extends TestCase
         $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
         $preview->assertJsonPath('counts', ['nieuw' => 0, 'wijzigt' => 0, 'ongewijzigd' => 1, 'fout' => 0]);
         $this->assertSame([], $preview->json('unknown'));
+    }
+
+    public function test_export_has_the_shop_search_keywords_as_an_information_column(): void
+    {
+        $this->category();
+        $with = $this->article('KW.1', 'Met zoekwoorden');
+        $this->article('KW.2', 'Zonder');
+        ShopArticleTerms::query()->create(['article_id' => $with->id, 'keywords' => 'tuinslang, waterslang']);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
+        $table = (new XlsxReader)->read($content);
+        $column = array_search('Zoekwoorden', $table['headers'], true);
+        $this->assertIsInt($column);
+        $byCode = [];
+        foreach ($table['rows'] as $row) {
+            $byCode[$row['cells'][0]] = $row['cells'][$column] ?? '';
+        }
+        $this->assertSame('tuinslang, waterslang', $byCode['KW.1']);
+        $this->assertSame('', $byCode['KW.2']);
+
+        // The column only informs: the file reads back without it being reported as unknown or changing anything.
+        $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
+        $this->assertSame([], $preview->json('unknown'));
+        $preview->assertJsonPath('counts.wijzigt', 0);
     }
 
     public function test_unknown_columns_are_reported_not_used(): void
