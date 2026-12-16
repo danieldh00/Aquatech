@@ -75,7 +75,9 @@ final class ProjectListsTest extends TestCase
         $copy = $this->postJson('/api/shop/account/project-lists/'.$id.'/copy', [], $headers)->assertCreated()->assertJsonPath('list.name', 'Villa 12 (kopie)')->assertJsonCount(1, 'list.lines');
         $this->getJson('/api/shop/account/project-lists', $headers)->assertJsonCount(2, 'data');
 
-        $this->deleteJson('/api/shop/account/project-lists/'.$copy->json('list.id'), [], $headers)->assertOk();
+        $copyId = $copy->json('list.id');
+        $this->assertIsString($copyId);
+        $this->deleteJson('/api/shop/account/project-lists/'.$copyId, [], $headers)->assertOk();
         $this->getJson('/api/shop/account/project-lists', $headers)->assertJsonCount(1, 'data');
         $this->assertSame(1, DB::table('shop_project_list_lines')->count());
     }
