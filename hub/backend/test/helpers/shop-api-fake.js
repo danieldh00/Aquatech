@@ -25,7 +25,7 @@ const withVat = (exclCents) => Math.round(exclCents * 1.21);
 /**
  * Maakt de nagebootste API.
  * @param {{ online?: boolean }} [options] online = online betalen werkt in de API.
- * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: object, slips: Map<string, object> }} De API (state: online, priceCents, customerGroup, deliveryRules, leadDays, supplierLeadDays, expectedOn en testschakelaars).
+ * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: object, slips: Map<string, object> }} De API (state: online, priceCents, customerGroup, deliveryRules, leadDays, supplierLeadDays, expectedOn, shippingClass (functie van de body van POST shop/prices die `shipping_class` geeft, TAK-0080) en testschakelaars).
  */
 function createShopApiFake({ online = true } = {}) {
   const calls = [];
@@ -36,7 +36,7 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', packagings: [], deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', packagings: [], deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null, shippingClass: null };
   /** Geüploade pakbonnen per bestelling (ADR 0093). */
   const slips = new Map();
   /** Offerteaanvragen vanuit de winkelwagen (ADR 0094). */
@@ -170,7 +170,7 @@ function createShopApiFake({ online = true } = {}) {
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online }, ...(state.shipping ? { shipping: state.shipping } : {}), ...(state.seo ? { seo: state.seo } : {}) });
     // Medewerker ingelogd in de app: de cookie 'app-sessie=medewerker' (de shop stuurt de cookies van de app mee).
     if (method === 'GET' && path === 'shop/staff') return json(200, { staff: /(?:^|; )app-sessie=medewerker(?:;|$)/.test(headers.get('cookie') || '') });
-    if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || [], body.customer_id));
+    if (method === 'POST' && path === 'shop/prices') return json(200, { ...priceLines(body.lines || [], body.customer_id), shipping_class: state.shippingClass ? state.shippingClass(body) : { active: false } });
     if (method === 'GET' && path === 'shop/content') return json(200, state.content || { site: null, menu: null, pages: [] });
     if (method === 'GET' && path === `shop/content/images/${CONTENT_IMAGE_ID}`) return new Response(Buffer.from('webp-bytes'), { status: 200, headers: { 'content-type': 'image/webp' } });
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/image`) return new Response(Buffer.from('png-bytes'), { status: 200, headers: { 'content-type': 'image/png', etag: `"${IMAGE_HASH}"` } });
