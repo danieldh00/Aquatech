@@ -33,7 +33,8 @@ final class SalesShipments
             ]);
             $shipment->save();
 
-            return $shipment;
+            // Read back so the column defaults (the four mail switches) are on the model.
+            return $shipment->refresh();
         });
         if ($shipment->planned_on !== null) {
             $this->notify($shipment, 'ingepland');
