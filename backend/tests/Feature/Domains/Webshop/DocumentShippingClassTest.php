@@ -51,6 +51,8 @@ final class DocumentShippingClassTest extends TestCase
 
         // The address text of a quote decides the country, as when the quote becomes an order: abroad = no class.
         $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Rue 1\n1000 Brussel\nBE"])->assertOk()->assertJsonPath('shipping_class.active', false);
+        $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Rue 1\n1000 Brussel\nBelgië"])->assertOk()->assertJsonPath('shipping_class.active', false);
+        $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Dorpsstraat 1\n8071 AA Nunspeet\nNederland"])->assertOk()->assertJsonPath('shipping_class.active', true);
         $texel = $this->postJson('/api/quotes/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'address' => "Dorpsstraat 1\n1792 AB Oosterend"])->assertOk();
         $this->assertSame('Texel', $texel->json('shipping_class.island'));
         $this->postJson('/api/webshop/manual-orders/shipping-class', ['lines' => $lines, 'subtotal_excl_cents' => 10000, 'country' => 'DE'])->assertOk()->assertJsonPath('shipping_class.active', false);

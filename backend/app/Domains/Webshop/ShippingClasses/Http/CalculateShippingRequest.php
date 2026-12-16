@@ -77,8 +77,13 @@ final class CalculateShippingRequest extends FormRequest
         $address = $this->input('address');
         if (is_string($address) && trim($address) !== '') {
             $parsed = AddressParser::parse($address, '', null);
+            // The parser keeps only a two-letter code and reads anything else as NL; a written country name
+            // (België, Germany) on the third line means abroad here.
+            $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $address) ?: []), static fn (string $line): bool => $line !== ''));
+            $third = mb_strtolower($lines[2] ?? '');
+            $country = $third !== '' && preg_match('/^[a-z]{2}$/', $third) !== 1 && ! in_array($third, ['nederland', 'netherlands', 'the netherlands', 'holland'], true) ? 'XX' : $parsed['country'];
 
-            return ['country' => $parsed['country'], 'postcode' => $parsed['postcode'] !== '' ? $parsed['postcode'] : null];
+            return ['country' => $country, 'postcode' => $parsed['postcode'] !== '' ? $parsed['postcode'] : null];
         }
         $postcode = $this->input('postcode');
         $country = $this->input('country');
