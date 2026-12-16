@@ -81,6 +81,8 @@ case "${1:-app}" in
     php artisan meldingen:import-oud --auto --no-interaction || true
     # Nieuwsberichten and the visits ("gezien") after the staff accounts: authors and readers are matched on e-mail address.
     php artisan import:nieuws --auto --no-interaction || true
+    # Plan timeline, AI usage and audit log (TAK-0098): after the staff accounts and the plans; rows keep their id.
+    php artisan historie:import-oud --auto --no-interaction || true
     # The version log of Nieuws, straight from the release notes in the image; the scheduler keeps it up to date after this.
     php artisan nieuws:versies-bijwerken --no-interaction || true
     exit 0 ;;

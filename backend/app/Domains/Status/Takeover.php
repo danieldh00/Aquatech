@@ -34,6 +34,7 @@ final class Takeover
         ['key' => 'werkorders', 'label' => 'Werkorders en uren', 'setting' => 'workOrdersImport'],
         ['key' => 'meldingen', 'label' => 'Meldingen van klanten', 'setting' => 'serviceRequestsImport'],
         ['key' => 'nieuws', 'label' => 'Nieuwsberichten', 'setting' => 'newsImport'],
+        ['key' => 'historie', 'label' => 'Plangeschiedenis, AI-gebruik en auditlog', 'setting' => 'historyImport'],
     ];
 
     /**
