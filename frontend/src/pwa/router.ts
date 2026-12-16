@@ -24,5 +24,10 @@ export const pwaRoutes = [
 ]
 
 export function createPwaRouter() {
-  return createRouter({ history: createWebHistory('/pwa/'), routes: pwaRoutes })
+  return createRouter({ history: createWebHistory('/pwa/'),
+    routes: pwaRoutes,
+    // Every screen opens at the top, like in an app (the page used to keep the scroll of the previous screen).
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the experimental replacement is not stable yet
+    scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
+  })
 }

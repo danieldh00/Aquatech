@@ -1,47 +1,70 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { refreshSession, session } from '@/session'
+import { refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
 import PwaInstallTip from './PwaInstallTip.vue'
-import PwaMenu from './PwaMenu.vue'
+import PwaTabBar from './PwaTabBar.vue'
 import PwaUpdateBanner from './PwaUpdateBanner.vue'
 
 /*
- * Shell of the mobile app (Melding: TAK-0036): the navy top bar with the ☰ button and the logo (tap = start screen),
- * the menu of the app's own screens as a drawer and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
+ * Shell of the mobile app (Melding: TAK-0036): the navy top bar (back arrow on detail screens, logo = start screen,
+ * the user's name opens the account popup with Uitloggen), the bottom tab bar and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
  */
 /** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
 const LOGO = '/app/logo-white.png'
 const route = useRoute()
+const router = useRouter()
 const ready = ref(false)
 const failed = ref(false)
-const menuOpen = ref(false)
+const accountOpen = ref(false)
+const signingOut = ref(false)
 
 const access = computed(() => pwaAccess(session.user))
 const showApp = computed(() => ready.value && access.value === 'ok')
 
-watch(
-  () => route.fullPath,
-  () => {
-    menuOpen.value = false
-  },
-)
+/** The start screen is the root; every other screen shows a back arrow in the bar. */
+const isStart = computed(() => route.name === 'pwa-start')
 
-// The shell stylesheet keys its layout on these classes (as in the app).
-watchEffect(() => {
-  document.body.classList.toggle('has-nav', showApp.value)
-  document.body.classList.toggle('nav-open', showApp.value && menuOpen.value)
-})
+/** Back to the previous screen, or to the start screen when the app was opened straight on this one. */
+function goBack(): void {
+  if (window.history.state?.back) router.back()
+  else void router.push('/')
+}
 
-/** Escape closes the menu. */
+/** Ends the session and returns to the sign-in of the app. */
+async function logout(): Promise<void> {
+  signingOut.value = true
+  try {
+    await signOut()
+    window.location.replace(loginAddress('/pwa/'))
+  } catch {
+    signingOut.value = false
+  }
+}
+
+/** The fixed bar's real height (incl. the iPhone status-bar area) goes in a variable, so content never starts under it. */
+let barObserver: ResizeObserver | null = null
+function watchBar(): void {
+  const bar = document.querySelector<HTMLElement>('.topbar')
+  if (!bar) return
+  const apply = (): void => {
+    document.documentElement.style.setProperty('--pwa-bar-h', `${String(Math.ceil(bar.getBoundingClientRect().height))}px`)
+  }
+  apply()
+  if (typeof ResizeObserver === 'undefined') return
+  barObserver = new ResizeObserver(apply)
+  barObserver.observe(bar)
+}
+
+/** Escape closes the account popup. */
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') menuOpen.value = false
+  if (event.key === 'Escape') accountOpen.value = false
 }
 
 /** Loads the session; a missing session or 2FA set-up leaves for the app's own screens. */
@@ -66,25 +89,24 @@ async function load(): Promise<void> {
 
 onMounted(() => {
   document.addEventListener('keydown', onKeydown)
+  watchBar()
   void load()
 })
 onBeforeUnmount(() => {
+  barObserver?.disconnect()
   document.removeEventListener('keydown', onKeydown)
-  document.body.classList.remove('has-nav', 'nav-open')
-})
+  })
 </script>
 
 <template>
   <header class="topbar">
     <button
-      v-if="showApp"
-      class="at-nav-toggle"
+      v-if="showApp && !isStart"
+      class="pwa-back"
       type="button"
-      title="Menu"
-      aria-label="Menu"
-      aria-controls="app-sidebar"
-      :aria-expanded="menuOpen"
-      @click="menuOpen = !menuOpen"
+      title="Terug"
+      aria-label="Terug"
+      @click="goBack"
     >
       <svg
         class="ico"
@@ -92,7 +114,7 @@ onBeforeUnmount(() => {
         aria-hidden="true"
         data-layout-ignore
       >
-        <path d="M4 6h16M4 12h16M4 18h16" />
+        <path d="M15 5l-7 7 7 7" />
       </svg>
     </button>
     <RouterLink
@@ -107,17 +129,39 @@ onBeforeUnmount(() => {
       >
     </RouterLink>
     <div class="topbar-right">
-      <span
+      <button
         v-if="session.user"
         class="pwa-user"
-      >{{ session.user.name }}</span>
+        type="button"
+        :aria-expanded="accountOpen"
+        @click="accountOpen = !accountOpen"
+      >
+        {{ session.user.name }}
+      </button>
     </div>
   </header>
-  <PwaMenu
-    v-if="showApp"
-    :open="menuOpen"
-    @close="menuOpen = false"
-  />
+  <div
+    v-if="accountOpen"
+    class="pwa-account"
+  >
+    <button
+      class="pwa-account-backdrop"
+      type="button"
+      aria-label="Sluiten"
+      tabindex="-1"
+      @click="accountOpen = false"
+    />
+    <div class="pwa-account-card">
+      <strong>{{ session.user?.name }}</strong>
+      <UiButton
+        :busy="signingOut"
+        @click="logout"
+      >
+        Uitloggen
+      </UiButton>
+    </div>
+  </div>
+  <PwaTabBar v-if="showApp" />
   <main class="app-main">
     <div class="pwa-content">
       <UiAlert
@@ -177,8 +221,7 @@ body.pwa {
   -webkit-tap-highlight-color: transparent;
 }
 
-body.pwa .topbar,
-body.pwa #app-sidebar {
+body.pwa .topbar {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -193,7 +236,10 @@ body.pwa #app-sidebar {
   }
 
   body.pwa .app-main {
-    padding-top: calc(48px + max(8px, env(safe-area-inset-top)));
+    padding-top: var(--pwa-bar-h, calc(60px + env(safe-area-inset-top)));
+
+    /* Room for the floating tab bar. */
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
 </style>
@@ -204,7 +250,20 @@ body.pwa #app-sidebar {
   flex-direction: column;
   gap: 16px;
   max-width: 720px;
-  padding: 16px var(--space-page) 32px;
+  padding: 16px var(--space-page) calc(32px + env(safe-area-inset-bottom));
+}
+
+/* One look for the title of every screen of the app. */
+.pwa-content :deep(.pwa-title) {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.pwa-content :deep(.pwa-muted) {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
 }
 
 /* Tap targets on the phone: the shared buttons and fields are made for the pc and are 38 px high. */
@@ -233,11 +292,61 @@ body.pwa #app-sidebar {
 
 .pwa-user {
   overflow: hidden;
-  max-width: 40vw;
+  max-width: calc(50vw - 76px);
+  min-height: 44px;
+  padding: 0 4px;
+  font: inherit;
   font-size: 14px;
   color: var(--color-inverse-text);
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: none;
+  border: 0;
+}
+
+.topbar .brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pwa-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -8px;
+  color: #fff;
+  background: none;
+  border: 0;
+}
+
+.pwa-account {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.pwa-account-backdrop {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border: 0;
+}
+
+.pwa-account-card {
+  position: absolute;
+  top: calc(var(--pwa-bar-h, 60px) + 4px);
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 200px;
+  padding: 14px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px var(--color-popup-shadow);
 }
 
 .pwa-retry {
