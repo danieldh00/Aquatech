@@ -38,4 +38,55 @@ describe('SizeFormatCard', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Alle maten staan al in de vaste notatie')
   })
+  it('shows an error when the preview fails', async () => {
+    stubFetch({ 'GET /api/articles/size-conversion': [500, { message: 'stuk' }] })
+    const wrapper = mount(SizeFormatCard)
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  })
+
+  it('takes sub-articles along with a main product, reports skipped and truncation', async () => {
+    const groupId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+    const subId = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
+    const many = {
+      total: 5,
+      items: [
+        { id: groupId, code: 'WC-1', group_id: null, changes: [{ field: 'Naam', old: 'a', new: 'b' }, { field: 'Maat', old: 'c', new: 'd' }] },
+        { id: subId, code: 'WC-2', group_id: groupId, changes: [{ field: 'Naam', old: 'e', new: 'f' }] },
+      ],
+    }
+    stubFetch({
+      'GET /api/articles/size-conversion': [200, many],
+      'POST /api/articles/size-conversion': [200, { converted: 2, skipped: [{ id: subId, code: 'WC-2', reason: 'dubbel' }] }],
+    })
+    const wrapper = mount(SizeFormatCard)
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('5 artikelen veranderen')
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    await boxes[0]?.setValue(false)
+    expect(wrapper.text()).toContain('0 artikelen omzetten')
+    await boxes[0]?.setValue(true)
+    expect(wrapper.text()).toContain('2 artikelen omzetten')
+    const convert = wrapper.findAll('button').find((button) => button.text().includes('omzetten'))
+    await convert?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('2 artikelen omgezet')
+    expect(wrapper.text()).toContain('WC-2: dubbel')
+  })
+
+  it('shows an error when applying fails', async () => {
+    stubFetch({
+      'GET /api/articles/size-conversion': [200, preview],
+      'POST /api/articles/size-conversion': [500, { message: 'stuk' }],
+    })
+    const wrapper = mount(SizeFormatCard)
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    const convert = wrapper.findAll('button').find((button) => button.text().includes('omzetten'))
+    await convert?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  })
 })
