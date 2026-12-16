@@ -41,7 +41,8 @@ final class TimelineData
                 'kind' => $event->kind,
                 'channel' => $event->channel,
                 'body' => $event->body,
-                'changes' => $event->changes,
+                // jsonb does not keep key order: give every change the same field order.
+                'changes' => array_map(static fn (array $change): array => ['field' => $change['field'], 'from' => $change['from'], 'to' => $change['to']], $event->changes),
                 'occurred_at' => $event->occurred_at->toIso8601String(),
                 'by' => $event->created_by === null ? '' : ($names[$event->created_by] ?? ''),
             ])->values()->all(),
