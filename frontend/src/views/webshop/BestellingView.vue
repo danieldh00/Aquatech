@@ -20,7 +20,7 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
-import { downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -34,6 +34,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import OrderEditBlock from './OrderEditBlock.vue'
 import OrderShipLines from './OrderShipLines.vue'
@@ -204,6 +205,7 @@ const shipmentColumns = [
   { key: 'shipped_by_name', label: 'Door' },
   { key: 'carrier', label: 'Vervoerder' },
   { key: 'tracking', label: 'Volgcode' },
+  { key: 'slip', label: 'Pakbon' },
 ]
 
 /** The shipments load next to the order; an order that cannot be picked and has none just shows no block. */
@@ -227,6 +229,18 @@ async function makeSlip(): Promise<void> {
   })
   const made = file as { blob: Blob; filename: string } | null
   if (ok && made !== null) slipLink.value = { url: URL.createObjectURL(made.blob), filename: made.filename }
+}
+
+/** The packing slip of one shipment (the follow-up slip from the second shipment on), as the picker prints it. */
+const shipmentSlipBusy = useSubmit()
+
+async function shipmentSlip(shipmentId: string): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  await shipmentSlipBusy.run(async () => {
+    const file = await downloadPackingSlip(current.id, shipmentId)
+    saveFile(file.blob, file.filename)
+  })
 }
 
 async function saveTracking(shipmentId: string): Promise<void> {
@@ -475,6 +489,15 @@ async function confirmRefund(): Promise<void> {
         <template #cell-at="{ row }">
           {{ row.shipped_at === null ? '' : orderMoment(row.shipped_at) }}
         </template>
+        <template #cell-slip="{ row }">
+          <UiButton
+            :busy="shipmentSlipBusy.busy.value"
+            :aria-label="`Pakbon van zending ${row.number}`"
+            @click="shipmentSlip(row.id)"
+          >
+            Pakbon
+          </UiButton>
+        </template>
         <template #cell-carrier="{ row }">
           {{ pickCarrierLabel(row.carrier) }}
         </template>
@@ -497,6 +520,12 @@ async function confirmRefund(): Promise<void> {
           </span>
         </template>
       </UiTable>
+      <p
+        v-if="shipmentSlipBusy.error.value"
+        class="wo-muted"
+      >
+        {{ shipmentSlipBusy.error.value }}
+      </p>
       <p
         v-if="trackingSaving.error.value"
         class="wo-muted"

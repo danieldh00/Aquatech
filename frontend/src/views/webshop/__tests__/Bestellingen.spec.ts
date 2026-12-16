@@ -6,9 +6,12 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { ordersPath } from '@/api/webshop'
 import { refreshSession, resetSessionForTests } from '@/session'
+import { saveFile } from '@/utils/save-file'
 
 import BestellingenView from '../BestellingenView.vue'
 import BestellingView from '../BestellingView.vue'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const ORDER_ID = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
 
@@ -281,6 +284,30 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(calls).toContain('POST /api/orderpick/packing-slips')
     expect(wrapper.text()).toContain('Pakbon openen')
+  })
+  it('downloads the packing slip of one shipment from the order detail', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+    const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 1,
+      lines: [{ id: lineId, code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 2, shipped: 1, remaining: 1, ready: 1, packaging: null, scan_codes: [] }],
+      shipments: [{ id: shipmentId, number: 1, shipped_at: '2026-12-12T11:00:00+00:00', shipped_by_name: 'Piet', carrier: 'eigen', tracking_code: null, has_label: false, lines: [{ line_id: lineId, qty: 1 }] }],
+      label: { needed: false, available: false },
+    }
+    const slipRoute = `GET /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/packing-slip.pdf`
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      [slipRoute]: [200, '%PDF-1.4'],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.get('button[aria-label="Pakbon van zending 1"]').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(slipRoute)
+    expect(saveFile).toHaveBeenCalledTimes(1)
   })
   it('asks a reason and the real stock when a line ships short', async () => {
     resetSessionForTests()
