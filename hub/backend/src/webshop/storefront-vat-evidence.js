@@ -1,38 +1,37 @@
-// Stuurt het btw-nummer dat een ingelogde particuliere klant bij het afrekenen invult mee naar de webshop-API (TAK-0095), zodat de API
-// het bij VIES controleert en met de uitslag op de bestelling bewaart. Staat in de storefront-bestanden, zodat de adapter
-// api-web-orders.js ongemoeid blijft.
+// Passes the VAT number a logged-in private customer types at checkout to the webshop API (TAK-0095), so the API checks it with
+// VIES and stores the result on the order. Lives in the storefront files so the api-web-orders.js adapter stays untouched.
 
 // @ts-check
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 
-/** Het nummer van de bestelling die nu wordt geplaatst (alleen binnen withVatNumber). */
+/** The VAT number of the order being placed (only set inside withVatNumber). */
 const current = new AsyncLocalStorage();
 
 /**
- * Voert het plaatsen van een bestelling uit met het ingevulde btw-nummer in de context.
- * @param {?{ number: string }} vatCheck De uitslag van de btw-controle in de shop, of null zonder nummer.
- * @param {Function} work Het plaatsen van de bestelling.
- * @returns {*} Wat work teruggeeft.
+ * Runs the placing of an order with the typed VAT number in the context.
+ * @param {?{ number: string }} vatCheck The VAT check result in the shop, or null without a number.
+ * @param {Function} work The code that places the order.
+ * @returns {*} What work returns.
  */
 function withVatNumber(vatCheck, work) {
   return current.run(vatCheck && vatCheck.number ? String(vatCheck.number) : null, work);
 }
 
 /**
- * Wikkelt de webshop-API-client: een POST naar shop/orders krijgt het ingevulde btw-nummer als `vat_number`.
- * @param {{ request: Function }} api De webshop-API-client.
- * @returns {{ request: Function }} Een client met dezelfde functies.
+ * Wraps the webshop API client: a POST to shop/orders gets the typed VAT number as `vat_number`.
+ * @param {{ request: Function }} api The webshop API client.
+ * @returns {{ request: Function }} A client with the same functions.
  */
 function withVatNumberOnOrders(api) {
   return {
     ...api,
     /**
-     * Stuurt het verzoek door en zet bij het plaatsen van een bestelling het btw-nummer in de body.
-     * @param {string} method HTTP-methode.
-     * @param {string} path Pad van de API.
-     * @param {{ body?: object }} [options] Opties van het verzoek.
-     * @returns {Promise<*>} Het antwoord van de API.
+     * Forwards the request and, when an order is placed, puts the VAT number in the body.
+     * @param {string} method HTTP method.
+     * @param {string} path API path.
+     * @param {{ body?: object }} [options] Request options.
+     * @returns {Promise<*>} The API response.
      */
     request(method, path, options = {}) {
       const number = current.getStore();
