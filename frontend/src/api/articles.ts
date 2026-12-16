@@ -327,7 +327,7 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api)
 }
 
 const articleIdsSchema = z.object({
-  data: z.array(z.object({ id: z.string(), is_group: z.boolean() })),
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: z.nullable(z.number()), is_group: z.boolean() })),
   total: z.int().check(z.nonnegative()),
   max: z.int(),
 })
@@ -375,6 +375,21 @@ export function deleteArticle(id: string, client: ApiClient = api): Promise<void
 /** Adds a sub-article to a group; returns the group with its sub-articles. */
 export function createSubItem(groupId: string, input: SubItemInput, client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
+}
+
+/** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
+export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
+}
+
+/** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */
+export function reorderSubItems(groupId: string, ids: readonly string[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })
+}
+
+/** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */
+export function regroupSubItem(id: string, target: { group_id: string; attribute_name: string; value: string } | null, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: target ?? {}, schema: articleSchema })
 }
 
 /** Replaces the old numbers (search names) of an article. */

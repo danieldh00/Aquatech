@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $cost_price_cents
  * @property int|null $transport_cost_cents
  * @property bool $supplier_delivers
+ * @property int $sub_sort order of a sub-article in its group, set by dragging (0 = not set)
  * @property string $stock_display
  * @property int|null $stock_display_days
  * @property int|null $sale_price_cents
@@ -92,6 +93,7 @@ final class Article extends Model
             'cost_price_cents' => 'integer',
             'transport_cost_cents' => 'integer',
             'stock_display_days' => 'integer',
+            'sub_sort' => 'integer',
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',
             'price_factor' => 'decimal:4',

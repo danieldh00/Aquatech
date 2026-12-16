@@ -23,7 +23,7 @@ final class ArticleResponse
             'supplierLinks:id,article_id,supplier_id,supplier_sku,cost_price_cents,order_qty,lead_days,lead_days_min,preferred,supplier_product_name,supplier_note,created_at',
             'supplierLinks.packs:id,article_supplier_id,name,qty,supplier_sku,cost_price_cents,sort',
             'packagings:id,article_id,code,name,parent_id,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,sort',
-            'subItems:id,group_id,code,name,sub_values,sale_price_cents,archived_at',
+            'subItems:id,group_id,code,name,sub_values,sub_sort,sale_price_cents,archived_at',
             'articleGroup:id,code,name',
         ]);
         $supplierIds = [];

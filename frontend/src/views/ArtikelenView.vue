@@ -143,7 +143,7 @@ function rowClass(row: ArticleSummary): string | undefined {
 const selectedIds = ref<string[]>([])
 const pageSelection = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
 /** Everything within the current filter, after "Kies alle … binnen dit filter" (at most `max`); null = only ticked rows. */
-const filterSelection = ref<{ rows: { id: string; is_group: boolean }[]; total: number } | null>(null)
+const filterSelection = ref<{ rows: { id: string; code: string; name: string; sale_price_cents: number | null; is_group: boolean }[]; total: number } | null>(null)
 const selectedRows = computed(() => filterSelection.value?.rows ?? pageSelection.value)
 const filterBusy = ref(false)
 const allSelected = computed(() => rows.value.length > 0 && selectedIds.value.length === rows.value.length)

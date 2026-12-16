@@ -1,0 +1,379 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+import { mergeArticles } from '@/api/articleMerge'
+import { fetchArticle, linkSubItems, type Article, type ArticleSummary } from '@/api/articles'
+import { ApiError, ApiValidationError } from '@/api/errors'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import { useDragOrder } from '@/composables/useDragOrder'
+import { formatCents } from '@/utils/money'
+import { proposeGroupCode, proposeVariantNames } from '@/utils/variant-names'
+
+import ArticlePicker from './ArticlePicker.vue'
+
+/** An article that is going under a main product. */
+export interface GroupCandidate {
+  id: string
+  code: string
+  name: string
+  sale_price_cents: number | null
+}
+
+/**
+ * Dialog "Onder hoofdproduct zetten" (TAK-0081): loose articles become sub-articles of a new or an existing main
+ * product (article group), with an editable variant name per article (proposal: the part of the name that differs) and
+ * an order set by dragging. Codes, stock, prices, suppliers, packagings and history stay with the article. With
+ * `fixedGroup` the group is given (the button "+ Bestaand artikel toevoegen" on the group itself).
+ */
+const props = defineProps<{ articles: readonly GroupCandidate[]; fixedGroup?: Article | null }>()
+const emit = defineEmits<{ done: [message: string, groupId: string] }>()
+const open = defineModel<boolean>('open', { default: false })
+
+interface Row extends GroupCandidate {
+  variant: string
+}
+
+const rows = ref<Row[]>([])
+const mode = ref<'new' | 'existing'>('new')
+const newName = ref('')
+const newCode = ref('')
+const attribute = ref('Variant')
+const existing = ref<Article | null>(null)
+const busy = ref(false)
+const error = ref<string | null>(null)
+const fieldErrors = ref<Record<string, string>>({})
+
+const order = useDragOrder(rows, () => undefined)
+
+const target = computed<Article | null>(() => props.fixedGroup ?? (mode.value === 'existing' ? existing.value : null))
+const excluded = computed(() => rows.value.map((row) => row.id))
+
+/** Fills the table from the given articles and proposes names; called every time the dialog opens. */
+function start(): void {
+  const proposals = proposeVariantNames(props.articles.map((article) => article.name))
+  rows.value = props.articles.map((article, index) => ({ ...article, variant: proposals[index] ?? article.name }))
+  mode.value = props.fixedGroup ? 'existing' : 'new'
+  newName.value = ''
+  newCode.value = proposeGroupCode(props.articles.map((article) => article.code))
+  existing.value = null
+  attribute.value = props.fixedGroup?.options?.[0]?.name ?? 'Variant'
+  error.value = null
+  fieldErrors.value = {}
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) start()
+})
+
+/** Adds a loose article found by the search to the table, with the name part that differs as proposal. */
+function add(article: ArticleSummary): void {
+  rows.value = [...rows.value, { id: article.id, code: article.code, name: article.name, sale_price_cents: article.sale_price_cents, variant: article.name }]
+}
+
+function remove(index: number): void {
+  rows.value = rows.value.filter((_, other) => other !== index)
+}
+
+async function pickGroup(article: ArticleSummary): Promise<void> {
+  try {
+    existing.value = await fetchArticle(article.id)
+    attribute.value = existing.value.options?.[0]?.name ?? 'Variant'
+  } catch (caught) {
+    error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+  }
+}
+
+/** Orders the rows by sale price, cheapest first; articles without a price go last. */
+function sortByPrice(): void {
+  rows.value = [...rows.value].sort((left, right) => (left.sale_price_cents ?? Number.MAX_SAFE_INTEGER) - (right.sale_price_cents ?? Number.MAX_SAFE_INTEGER))
+}
+
+function sortByName(): void {
+  rows.value = [...rows.value].sort((left, right) => left.variant.localeCompare(right.variant, 'nl', { numeric: true }))
+}
+
+const problem = computed(() => {
+  if (rows.value.length === 0) return 'Kies minstens één artikel.'
+  if (rows.value.some((row) => row.variant.trim() === '')) return 'Geef elk artikel een variantnaam.'
+  if (target.value === null) {
+    if (mode.value === 'existing') return 'Kies een bestaand hoofdproduct.'
+    if (rows.value.length < 2) return 'Een nieuw hoofdproduct heeft minstens twee artikelen: kies anders een bestaand hoofdproduct.'
+    if (newName.value.trim() === '' || newCode.value.trim() === '') return 'Vul de naam en de code van het nieuwe hoofdproduct in.'
+  }
+  return null
+})
+
+async function confirm(): Promise<void> {
+  if (problem.value !== null) {
+    error.value = problem.value
+    return
+  }
+  busy.value = true
+  error.value = null
+  fieldErrors.value = {}
+  const ids = rows.value.map((row) => row.id)
+  const values = Object.fromEntries(rows.value.map((row) => [row.id, row.variant.trim()]))
+  try {
+    let groupId: string
+    if (target.value === null) {
+      groupId = (await mergeArticles({ ids, code: newCode.value.trim(), name: newName.value.trim(), attribute_name: attribute.value.trim(), values })).id
+    } else {
+      groupId = (await linkSubItems(target.value.id, ids, attribute.value.trim(), values)).id
+    }
+    open.value = false
+    emit('done', `${String(ids.length)} ${ids.length === 1 ? 'artikel staat' : 'artikelen staan'} onder het hoofdproduct.`, groupId)
+  } catch (caught) {
+    if (caught instanceof ApiValidationError) {
+      fieldErrors.value = Object.fromEntries(Object.entries(caught.fieldErrors).map(([field, messages]) => [field, messages.join(' ')]))
+      error.value = Object.values(fieldErrors.value).join(' ')
+    } else {
+      error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+    }
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <UiDialog
+    v-model:open="open"
+    title="Onder hoofdproduct zetten"
+  >
+    <h3>1. Hoofdproduct</h3>
+    <template v-if="fixedGroup">
+      <p>{{ fixedGroup.code }} {{ fixedGroup.name }}</p>
+    </template>
+    <template v-else>
+      <div class="modes">
+        <label><input
+          v-model="mode"
+          type="radio"
+          value="new"
+        > Nieuw hoofdproduct</label>
+        <label><input
+          v-model="mode"
+          type="radio"
+          value="existing"
+        > Bestaand hoofdproduct</label>
+      </div>
+      <UiFormGrid v-if="mode === 'new'">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Naam"
+          hint="Categorie en omschrijving komen van het eerste artikel en kun je later aanpassen."
+        >
+          <UiInput
+            :id="id"
+            v-model="newName"
+            autocomplete="off"
+            :described-by="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Code"
+          :error="fieldErrors.code"
+        >
+          <UiInput
+            :id="id"
+            v-model="newCode"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
+      <template v-else>
+        <p v-if="existing">
+          {{ existing.code }} {{ existing.name }}
+        </p>
+        <ArticlePicker
+          kind="group"
+          label="Hoofdproduct zoeken"
+          @pick="pickGroup"
+        />
+      </template>
+    </template>
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Kenmerk van de variant"
+      hint="De naam boven de keuzelijst, bijvoorbeeld Variant of Vermogen."
+    >
+      <UiInput
+        :id="id"
+        v-model="attribute"
+        autocomplete="off"
+        :described-by="describedBy"
+      />
+    </UiField>
+
+    <h3>2. Subartikelen, variantnaam en volgorde</h3>
+    <p class="hint">
+      Sleep aan het handvat of gebruik de pijlen. De volgorde geldt in de lijst en in de webshop.
+    </p>
+    <div class="table-scroll">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th />
+            <th>#</th>
+            <th>Code</th>
+            <th>Huidige naam</th>
+            <th>Variantnaam (keuzelijst webshop)</th>
+            <th>Prijs</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(row, index) in rows"
+            :key="row.id"
+            :class="{ over: order.over.value === index }"
+            @dragover="order.enter(index, $event)"
+            @drop="order.drop(index, $event)"
+          >
+            <td>
+              <span
+                class="handle"
+                draggable="true"
+                title="Sleep om te ordenen"
+                @dragstart="order.start(index, $event)"
+                @dragend="order.end"
+              >⋮⋮</span>
+            </td>
+            <td>{{ index + 1 }}</td>
+            <td>{{ row.code }}</td>
+            <td>{{ row.name }}</td>
+            <td>
+              <UiInput
+                v-model="row.variant"
+                autocomplete="off"
+                :aria-label="`Variantnaam van ${row.code}`"
+              />
+            </td>
+            <td>{{ row.sale_price_cents === null ? '' : formatCents(row.sale_price_cents) }}</td>
+            <td class="moves">
+              <button
+                type="button"
+                :aria-label="`${row.code} omhoog`"
+                :disabled="index === 0"
+                @click="order.move(index, index - 1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                :aria-label="`${row.code} omlaag`"
+                :disabled="index === rows.length - 1"
+                @click="order.move(index, index + 1)"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                :aria-label="`${row.code} weghalen`"
+                @click="remove(index)"
+              >
+                ×
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="sorts">
+      <UiButton @click="sortByPrice">
+        Sorteer op prijs
+      </UiButton>
+      <UiButton @click="sortByName">
+        Sorteer op naam
+      </UiButton>
+    </div>
+    <ArticlePicker
+      kind="loose"
+      label="Nog een los artikel toevoegen"
+      :exclude-ids="excluded"
+      @pick="add"
+    />
+
+    <h3>3. Controle</h3>
+    <p>
+      {{ rows.length }} {{ rows.length === 1 ? 'artikel wordt subartikel' : 'artikelen worden subartikel' }}. Codes, voorraad, prijzen, leveranciers, verpakkingen en historie blijven per artikel ongewijzigd. Een subartikel volgt categorie, eenheid en btw van het hoofdproduct.
+    </p>
+    <UiAlert
+      v-if="error"
+      tone="error"
+    >
+      {{ error }}
+    </UiAlert>
+    <template #actions>
+      <UiButton @click="open = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="busy"
+        @click="confirm"
+      >
+        Onder hoofdproduct zetten
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.modes {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.handle {
+  cursor: grab;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.over {
+  outline: 2px solid var(--color-accent);
+}
+
+.moves {
+  white-space: nowrap;
+}
+
+.moves button {
+  margin-right: 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.sorts {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+</style>

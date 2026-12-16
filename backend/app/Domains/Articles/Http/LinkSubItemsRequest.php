@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Merge\MergeSuggestions;
+use App\Domains\Articles\SubItems\SubItemLinks;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
+
+/**
+ * Loose articles that become sub-articles of an existing article group (Melding: TAK-0081): the name of the option
+ * (Maat, Kleur) and a value of that option per article, in the order the articles are given.
+ */
+final class LinkSubItemsRequest extends FormRequest
+{
+    /** @var array<string, Article> */
+    private array $articles = [];
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'ids' => ['required', 'array', 'min:1', 'max:'.MergeSuggestions::MAX_GROUP_SIZE],
+            'ids.*' => ['uuid', 'distinct'],
+            'attribute_name' => ['required', 'string', 'max:40'],
+            'values' => ['required', 'array'],
+            'values.*' => ['nullable', 'string', 'max:40'],
+        ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+                /** @var Article $group */
+                $group = $this->route('article');
+                if (! $group instanceof Article || ! $group->is_group || $group->archived_at !== null) {
+                    $validator->errors()->add('article', ArticleText::get('link_group_invalid'));
+
+                    return;
+                }
+                $ids = $this->ids();
+                foreach (Article::query()->whereIn('id', $ids)->get() as $article) {
+                    $this->articles[$article->id] = $article;
+                }
+                if (count($this->articles) !== count($ids)) {
+                    $validator->errors()->add('ids', ArticleText::get('merge_few'));
+
+                    return;
+                }
+                $links = new SubItemLinks;
+                $seen = [];
+                foreach ($ids as $id) {
+                    $value = $this->valueOf($id);
+                    $article = $this->articles[$id];
+                    $problem = match (true) {
+                        $value === '' => ['merge_value_missing', []],
+                        isset($seen[mb_strtolower($value)]) || $links->valueTaken($group, $this->attributeName(), $value) => ['merge_value_twice', ['value' => $value]],
+                        $article->archived_at !== null => ['merge_archived', ['code' => $article->code]],
+                        $article->group_id !== null => ['merge_in_group', ['code' => $article->code]],
+                        $article->is_group => ['merge_is_group', ['code' => $article->code]],
+                        $article->unit !== $group->unit || $article->vat_rate !== $group->vat_rate || $article->revenue_group !== $group->revenue_group => ['merge_unlike', []],
+                        default => null,
+                    };
+                    if ($problem !== null) {
+                        $validator->errors()->add($problem[0] === 'merge_value_missing' || $problem[0] === 'merge_value_twice' ? 'values' : 'ids', ArticleText::get($problem[0], $problem[1]));
+
+                        return;
+                    }
+                    $seen[mb_strtolower($value)] = true;
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function ids(): array
+    {
+        return array_values(array_filter($this->array('ids'), is_string(...)));
+    }
+
+    /**
+     * The articles in the order of the request, loaded while validating.
+     *
+     * @return list<Article>
+     */
+    public function articles(): array
+    {
+        return array_map(fn (string $id): Article => $this->articles[$id], $this->ids());
+    }
+
+    public function attributeName(): string
+    {
+        return $this->string('attribute_name')->trim()->toString();
+    }
+
+    public function valueOf(string $id): string
+    {
+        $value = $this->array('values')[$id] ?? '';
+
+        return is_string($value) ? trim($value) : '';
+    }
+
+    /**
+     * One option value per article id.
+     *
+     * @return array<string, string>
+     */
+    public function values(): array
+    {
+        $values = [];
+        foreach ($this->ids() as $id) {
+            $values[$id] = $this->valueOf($id);
+        }
+
+        return $values;
+    }
+}

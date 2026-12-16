@@ -196,7 +196,7 @@ describe('ArtikelenView', () => {
     for (const box of wrapper.findAll('tbody input[type="checkbox"]')) await box.setValue(true)
     await flushPromises()
     expect(wrapper.text()).toContain('1 artikel gekozen (+ 1 artikelgroep)')
-    expect(wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())).toEqual(['Bulk bewerken', 'Etiketten printen', 'Selectie wissen'])
+    expect(wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())).toEqual(['Bulk bewerken', 'Etiketten printen', 'Onder hoofdproduct zetten', 'Selectie wissen'])
     const bar = wrapper.find('.article-bulk').element
     const table = wrapper.find('table').element
     expect(bar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -205,7 +205,7 @@ describe('ArtikelenView', () => {
   })
 
   it('selects everything within the filter, not only the page, for a bulk action', async () => {
-    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, is_group: false }))
+    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `C${String(index)}`, name: `Artikel ${String(index)}`, sale_price_cents: 1000, is_group: false }))
     const { wrapper, calls } = await mountWith({
       [firstPage]: [200, { ...page([summary()]), total: 40 }],
       'GET /api/articles/ids': [200, { data: ids, total: 40, max: 500 }],

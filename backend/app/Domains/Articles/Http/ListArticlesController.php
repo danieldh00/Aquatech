@@ -23,11 +23,15 @@ final class ListArticlesController
     public function __invoke(ListArticlesRequest $request, StockDirectory $stock, StockLedger $ledger, ArticlePromos $promos, CostLayers $layers): JsonResponse
     {
         $query = Article::query()
-            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'archived_at'])
+            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'sub_sort', 'archived_at'])
             ->withCount('subItems');
 
         ArticleListFilter::apply($query, $request, $stock);
 
+        if ($request->group() !== '') {
+            // The sub-articles of one group in the order set by dragging; without one (0) they follow by code.
+            $query->orderByRaw('CASE WHEN sub_sort = 0 THEN 1 ELSE 0 END')->orderBy('sub_sort');
+        }
         $page = $query->orderBy('code')->orderBy('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
         $articleIds = [];

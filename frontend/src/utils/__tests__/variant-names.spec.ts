@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+
+import { proposeGroupCode, proposeVariantNames } from '../variant-names'
+
+describe('proposeVariantNames', () => {
+  it('keeps the part that differs', () => {
+    expect(proposeVariantNames(['Franklin 4" bronpompmotor 230V 0,75 kW - 1 pk', 'Franklin 4" bronpompmotor 230V 1,1 kW - 1,5 pk'])).toEqual(['0,75 kW - 1 pk', '1,1 kW - 1,5 pk'])
+  })
+
+  it('never leaves a name empty when one name is the start of another', () => {
+    expect(proposeVariantNames(['Motor', 'Motor 2 kW'])).toEqual(['Motor', 'Motor 2 kW'])
+  })
+
+  it('returns a single name as it is', () => {
+    expect(proposeVariantNames([' Motor 1 kW '])).toEqual(['Motor 1 kW'])
+  })
+})
+
+describe('proposeGroupCode', () => {
+  it('uses the common start of the codes', () => {
+    expect(proposeGroupCode(['FR.E4.230.075', 'FR.E4.230.11'])).toBe('FR.E4.230')
+  })
+
+  it('gives nothing when there is no useful common start', () => {
+    expect(proposeGroupCode(['A-1', 'B-2'])).toBe('')
+    expect(proposeGroupCode([])).toBe('')
+  })
+})

@@ -7,29 +7,38 @@ import UiButton from '@/components/ui/UiButton.vue'
 
 import ArticleBulkEdit from './ArticleBulkEdit.vue'
 import ArticleBulkLabels from './ArticleBulkLabels.vue'
+import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 
 /**
  * Balk boven de artikellijst voor de gekozen rijen (TAK-0009, TAK-0014, TAK-0051): "Bulk bewerken" (prijzen, aanbieding,
  * merk, categorie, eenheid, voorraadstatus, afbeelding, archief en levering door leverancier in één dialoog met
  * controle), "Etiketten printen" en "Selectie wissen". Een artikelgroep telt niet als artikel in de teller.
  */
-const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'is_group'>[]; catalogue: Catalogue | null }>()
+const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'code' | 'name' | 'sale_price_cents' | 'is_group'>[]; catalogue: Catalogue | null }>()
 const emit = defineEmits<{ done: []; clear: [] }>()
 
 const editOpen = ref(false)
 const labelsOpen = ref(false)
+const groupOpen = ref(false)
 const editDialog = useTemplateRef<{ reset: () => void }>('editDialog')
 const message = ref<string | null>(null)
 
 const articleCount = computed(() => props.selected.filter((row) => !row.is_group).length)
 const groupCount = computed(() => props.selected.length - articleCount.value)
 const ids = computed(() => props.selected.map((row) => row.id))
+const looseRows = computed(() => props.selected.filter((row) => !row.is_group))
 const labelIds = computed(() => props.selected.filter((row) => !row.is_group).map((row) => row.id))
 
 function openEdit(): void {
   editDialog.value?.reset()
   message.value = null
   editOpen.value = true
+}
+
+function groupDone(text: string): void {
+  message.value = text
+  emit('done')
+  emit('clear')
 }
 
 function editDone(text: string): void {
@@ -58,6 +67,12 @@ function editDone(text: string): void {
     >
       Etiketten printen
     </UiButton>
+    <UiButton
+      :disabled="looseRows.length === 0"
+      @click="groupOpen = true"
+    >
+      Onder hoofdproduct zetten
+    </UiButton>
     <UiButton @click="emit('clear')">
       Selectie wissen
     </UiButton>
@@ -74,6 +89,11 @@ function editDone(text: string): void {
     :ids="ids"
     :catalogue="catalogue"
     @done="editDone"
+  />
+  <ArticleToGroupDialog
+    v-model:open="groupOpen"
+    :articles="looseRows"
+    @done="groupDone"
   />
   <ArticleBulkLabels
     v-model:open="labelsOpen"

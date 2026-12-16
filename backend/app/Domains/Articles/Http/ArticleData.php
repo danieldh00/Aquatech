@@ -3,9 +3,9 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
-use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\PriceRounding;
+use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Stock\Quantity;
 
 /**
@@ -53,7 +53,7 @@ final class ArticleData
     public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null): array
     {
         $subItems = $article->is_group ? $article->subItems->all() : [];
-        usort($subItems, static fn (Article $left, Article $right): int => ArticleCode::compare($left->code, $right->code));
+        $subItems = SubItemLinks::ordered($subItems);
         $group = $article->group_id !== null ? $article->articleGroup : null;
 
         return [
