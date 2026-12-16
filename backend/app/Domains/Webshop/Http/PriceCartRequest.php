@@ -6,7 +6,8 @@ use App\Domains\Webshop\ShopPricer;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * A cart to price: optionally the customer it is for, and the lines (article code or CODE@PACK, quantity).
+ * A cart to price: optionally the customer it is for, the lines (article code or CODE@PACK, quantity) and, for the
+ * shipping classes, the delivery country and postcode.
  */
 final class PriceCartRequest extends FormRequest
 {
@@ -21,6 +22,9 @@ final class PriceCartRequest extends FormRequest
             'lines.*' => ['array:code,qty'],
             'lines.*.code' => ['required', 'string', 'max:60'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.ShopPricer::MAX_QTY],
+            // Where it goes, for the shipping classes (Melding: TAK-0080): country code and postcode, both optional.
+            'country' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Z]{2}$/'],
+            'postcode' => ['sometimes', 'nullable', 'string', 'max:10'],
         ];
     }
 
@@ -30,6 +34,22 @@ final class PriceCartRequest extends FormRequest
     public function attributes(): array
     {
         return ['customer_id' => 'klant', 'lines' => 'regels', 'lines.*.code' => 'artikelcode', 'lines.*.qty' => 'aantal'];
+    }
+
+    /** The delivery country, or null when not known yet. */
+    public function country(): ?string
+    {
+        $country = $this->input('country');
+
+        return is_string($country) ? $country : null;
+    }
+
+    /** The delivery postcode, or null when not known yet. */
+    public function postcode(): ?string
+    {
+        $postcode = $this->input('postcode');
+
+        return is_string($postcode) ? $postcode : null;
     }
 
     public function customerId(): ?string
