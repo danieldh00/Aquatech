@@ -8,7 +8,7 @@ return [
     'supplement_unpaid' => 'Er staat nog een bijfactuur open bij deze bestelling. Pick pas als die is betaald.',
     'already_picked' => 'Het picken van deze bestelling is al afgerond.',
     'picking_taken' => 'Een collega is deze bestelling al aan het picken.',
-    'picking_cancel_refused' => 'Picken annuleren kan niet meer: de bestelling is gepickt of heeft al een zending.',
+    'picking_cancel_refused' => 'Picken annuleren kan niet meer: de bestelling heeft al een zending.',
     'picking_not_started' => 'Start eerst het picken van deze bestelling.',
     'changed' => 'Deze bestelling is intussen gewijzigd of al (deels) verzonden. Laad haar opnieuw.',
     'partial_not_allowed' => 'Deze bestelling mag niet in delen worden geleverd. Lever alles in één keer of laat de bestelling wachten.',
