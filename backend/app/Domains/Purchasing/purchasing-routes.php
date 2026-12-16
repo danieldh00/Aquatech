@@ -83,7 +83,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::post('/conversations', StoreConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.store');
     // Start screen of the mobile app: Aandacht nodig and Recent vastgelegd; the article screen: what is on the way.
     Route::get('/attention', ShowAttentionController::class)->middleware('right:pwa.inkoop')->name('purchasing.attention');
-    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->name('purchasing.articles.incoming');
+    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:pwa.artikel')->name('purchasing.articles.incoming');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).

@@ -12,7 +12,8 @@ use Illuminate\Http\JsonResponse;
 /**
  * GET /api/purchasing/articles/{article}/incoming: what of an article is on the way (Melding: TAK-0036, artikelscherm in
  * the mobile app): the open quantity per placed order that comes to our warehouse, with its expected arrival. Concepts
- * are not on the way yet. No prices.
+ * are not on the way yet. No prices. All open lines count for the total (one article has few open orders); only the
+ * list is cut off at LIMIT.
  */
 final class ShowArticleIncomingController
 {
@@ -29,7 +30,6 @@ final class ShowArticleIncomingController
             ->whereIn('purchase_orders.status', [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED])
             ->where(fn ($match) => $match->whereNull('purchase_orders.web_order_id')->orWhere('purchase_orders.delivery_kind', PurchaseOrder::TO_WAREHOUSE))
             ->orderBy('purchase_orders.expected_on')->orderBy('purchase_orders.number')
-            ->limit(200)
             ->get(['purchase_order_lines.order_id', 'purchase_order_lines.quantity', 'purchase_order_lines.received_quantity', 'purchase_order_lines.pack_qty', 'purchase_orders.number', 'purchase_orders.expected_on']);
         $total = 0;
         $orders = [];

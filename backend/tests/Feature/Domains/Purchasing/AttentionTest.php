@@ -18,7 +18,7 @@ final class AttentionTest extends TestCase
 {
     use PurchasingTestHelpers, RefreshDatabase;
 
-    /** Signs in a user whose role has voorraad and Mobiele app: inkoop. */
+    /** Signs in a user whose role has voorraad and Mobiele app: inkoop and artikel. */
     private function appUser(): User
     {
         $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
@@ -26,7 +26,7 @@ final class AttentionTest extends TestCase
         $raw = $role->rights;
         $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
         $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'pwa', 'pwa.inkoop'], JSON_THROW_ON_ERROR)]);
+        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'pwa', 'pwa.inkoop', 'pwa.artikel'], JSON_THROW_ON_ERROR)]);
 
         return $this->stockUser();
     }
@@ -45,10 +45,10 @@ final class AttentionTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/purchasing/attention')->assertForbidden();
         $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertForbidden();
-        // Voorraad alone gives what is on the way, not the start screen of the app.
+        // Voorraad alone does not open the screens of the app.
         $this->stockUser();
         $this->getJson('/api/purchasing/attention')->assertForbidden();
-        $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertNotFound();
+        $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertForbidden();
     }
 
     public function test_late_and_unconfirmed_orders_and_containers_need_attention(): void
@@ -104,6 +104,9 @@ final class AttentionTest extends TestCase
         $this->assertNotSame($concept, $id);
 
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        // Conversations and orders of another organisation never show.
+        DB::table('purchase_order_events')->update(['tenant_id' => $other->id]);
+        $this->getJson('/api/purchasing/attention')->assertOk()->assertJsonCount(0, 'recent')->assertJsonCount(0, 'attention');
         DB::table('articles')->where('id', $article)->update(['tenant_id' => $other->id]);
         $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertNotFound();
     }
