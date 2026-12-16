@@ -13,7 +13,8 @@ return new class extends Migration
     {
         $roles = DB::table('roles')->where('key', 'beheerder')->where('locked', true)->get(['id', 'rights']);
         foreach ($roles as $role) {
-            $rights = json_decode((string) $role->rights, true, 512, JSON_THROW_ON_ERROR);
+            $raw = $role->rights;
+            $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : null;
             if (! is_array($rights) || in_array('pwa', $rights, true)) {
                 continue;
             }
@@ -26,7 +27,8 @@ return new class extends Migration
     {
         $roles = DB::table('roles')->where('key', 'beheerder')->where('locked', true)->get(['id', 'rights']);
         foreach ($roles as $role) {
-            $rights = json_decode((string) $role->rights, true, 512, JSON_THROW_ON_ERROR);
+            $raw = $role->rights;
+            $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : null;
             if (! is_array($rights)) {
                 continue;
             }
