@@ -160,4 +160,18 @@ final class ShipTrackingTest extends TestCase
             ->assertOk()->assertJsonPath('legs.0.ais_destination', 'ESALG')->assertJsonPath('legs.1.ais_destination', '');
         $this->assertSame('247000001', ShipmentLeg::query()->where('vessel_imo', '9776418')->value('mmsi'));
     }
+
+    public function test_a_swapped_last_vessel_takes_its_ais_eta_off_the_shipment(): void
+    {
+        [$shipment, , $last] = $this->shipmentWithLegs();
+        $last->forceFill(['ais_eta_at' => CarbonImmutable::parse('2026-12-16 10:00:00', 'UTC'), 'ais_seen_at' => CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC')])->save();
+        $shipment->forceFill(['ais_eta_on' => '2026-12-16', 'ais_seen_at' => CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC')])->save();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $this->putJson("/api/purchasing/shipments/{$shipment->id}/legs", ['legs' => [['vessel' => 'MSC Anna', 'vessel_imo' => '9776418'], ['vessel' => 'Ander schip', 'vessel_imo' => '7654321']]])->assertOk();
+
+        $shipment->refresh();
+        $this->assertNull($shipment->ais_eta_on);
+        $this->assertNull($shipment->ais_seen_at);
+    }
 }

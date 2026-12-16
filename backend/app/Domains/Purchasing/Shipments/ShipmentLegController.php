@@ -49,6 +49,12 @@ final class ShipmentLegController
                     'arrival_on' => $leg['arrival_on'] ?? null,
                 ]);
             }
+            // The AIS ETA of the shipment follows the last vessel: a vessel that was swapped out takes its ETA with it.
+            $last = ShipmentLeg::query()->where('shipment_id', $shipment->id)->where('vessel_imo', '!=', '')->orderByDesc('position')->first();
+            Shipment::query()->whereKey($shipment->id)->update([
+                'ais_eta_on' => $last?->ais_eta_at?->setTimezone('Europe/Amsterdam')->toDateString(),
+                'ais_seen_at' => $last?->ais_seen_at,
+            ]);
         });
 
         return new JsonResponse($data->detail($shipment));
