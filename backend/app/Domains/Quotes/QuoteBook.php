@@ -3,7 +3,6 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Articles\ArticleDirectory;
-use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\VatCheckResult;
 use App\Support\Tenancy\Tenancy;
@@ -18,7 +17,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type QuoteTotals from QuoteMath
  *
- * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool}
+ * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
  * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, plan_id?: string|null, plan_title?: string|null, source?: string|null, lines?: list<DraftLine>}
  */
@@ -110,6 +109,7 @@ final class QuoteBook
             $lines[] = [
                 'key' => $line->line_key, 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
                 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
+                'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
                 'vat_rate' => $line->vat_rate, 'section' => $line->section, 'optional' => $line->optional, 'selected' => $line->selected,
                 'note' => $line->note, 'note_checked' => $line->note_checked,
             ];
@@ -150,7 +150,7 @@ final class QuoteBook
             'vat' => $quote->vat_breakdown['vat'] ?? [],
             'sections' => QuoteData::sections($quote->vat_breakdown['sections'] ?? []),
             'deposit_amount_cents' => self::depositAmount($quote),
-            'lines' => array_map(static fn (array $line): array => ['amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents'])], $draft['lines'] ?? []),
+            'lines' => array_map(static fn (array $line): array => ['amount_cents' => LineDiscount::amount([...$line, ...LineDiscount::normalize($line['discount_type'] ?? null, $line['discount_bp'] ?? null, $line['discount_cents'] ?? null)])], $draft['lines'] ?? []),
         ];
     }
 
@@ -167,6 +167,7 @@ final class QuoteBook
         foreach ($quote->lines as $line) {
             $lines[] = [
                 'section' => $line->section, 'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+                'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
                 'vat_rate' => $line->vat_rate, 'optional' => $line->optional, 'selected' => $line->optional ? isset($chosen[$line->line_key]) : true,
             ];
         }
@@ -208,6 +209,7 @@ final class QuoteBook
         $lines = QuoteLine::query()->select(QuoteLine::COLUMNS)->where('quote_id', $quote->id)->orderBy('position')->get();
         $totals = QuoteMath::totals(array_values(array_map(static fn (QuoteLine $line): array => [
             'section' => $line->section, 'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+            'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
             'vat_rate' => $line->vat_rate, 'optional' => $line->optional, 'selected' => $line->selected,
         ], $lines->all())), $quote->discount_type, $quote->discount_bp, $quote->discount_cents, $quote->vat_reverse_charge);
         $quote->forceFill(self::totalColumns($totals))->save();
@@ -222,7 +224,7 @@ final class QuoteBook
         $lines = [];
         foreach ($quote->lines as $line) {
             $lines[] = [$line->line_key, $line->section, $line->code, $line->description, $line->quantity_hundredths, $line->unit,
-                $line->unit_price_cents, $line->vat_rate, $line->optional, $line->selected];
+                $line->unit_price_cents, $line->discount_type, $line->discount_bp, $line->discount_cents, $line->vat_rate, $line->optional, $line->selected];
         }
 
         return hash('sha256', (string) json_encode([
@@ -334,7 +336,7 @@ final class QuoteBook
      * The lines cut to size, with a known article or none, a known section and a unique key.
      *
      * @param  list<DraftLine>  $lines
-     * @return list<array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool}>
+     * @return list<array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool}>
      *
      * @throws QuoteRefused
      */
@@ -366,6 +368,7 @@ final class QuoteBook
                 'quantity_hundredths' => max(-100000000, min(100000000, $line['quantity_hundredths'])),
                 'unit' => self::nullable($line['unit'] ?? null, 12),
                 'unit_price_cents' => max(-1000000000, min(1000000000, $line['unit_price_cents'])),
+                ...LineDiscount::normalize($line['discount_type'] ?? null, $line['discount_bp'] ?? null, $line['discount_cents'] ?? null),
                 'vat_rate' => in_array($vat, [0, 9, 21], true) ? $vat : 21,
                 'section' => array_key_exists($line['section'], Quote::SECTIONS) ? $line['section'] : 'overig',
                 'optional' => $optional,
@@ -398,7 +401,10 @@ final class QuoteBook
                 'quantity_hundredths' => $line['quantity_hundredths'],
                 'unit' => $line['unit'],
                 'unit_price_cents' => $line['unit_price_cents'],
-                'amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']),
+                'discount_type' => $line['discount_type'],
+                'discount_bp' => $line['discount_bp'],
+                'discount_cents' => $line['discount_cents'],
+                'amount_cents' => LineDiscount::amount($line),
                 'vat_rate' => $quote->vat_reverse_charge ? 0 : $line['vat_rate'],
                 'optional' => $line['optional'],
                 'selected' => $line['selected'],

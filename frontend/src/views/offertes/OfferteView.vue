@@ -83,6 +83,8 @@ interface LineForm {
   description: string
   quantity: string
   price: string
+  /** "10%" for a percentage or "2,50" for an amount per unit off the price; empty = no discount (Melding: TAK-0079). */
+  discount: string
   unit: string
   vat_rate: string
   section: QuoteSection
@@ -157,7 +159,7 @@ const layoutOptions = [{ value: 'specificatie', label: 'Specificatie per regel' 
 
 function blankLine(section: QuoteSection = 'materiaal'): LineForm {
   return {
-    id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21',
+    id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
     section, optional: false, selected: true, note: '', note_checked: false,
   }
 }
@@ -205,6 +207,7 @@ function fill(source: Quote): void {
     description: line.description,
     quantity: quantityToInput(line.quantity),
     price: centsToInput(line.unit_price_cents),
+    discount: discountToInput(line),
     unit: line.unit ?? '',
     vat_rate: String(line.vat_rate),
     section: line.section,
@@ -213,6 +216,28 @@ function fill(source: Quote): void {
     note: line.note ?? '',
     note_checked: line.note_checked ?? false,
   }))
+}
+
+/** The discount of a line as typed: "10%" for a percentage, "2,50" for an amount, empty for none. */
+function discountToInput(line: { discount_type?: 'pct' | 'amount'; discount_bp?: number; discount_cents?: number }): string {
+  if (line.discount_type === 'amount') return line.discount_cents ? centsToInput(line.discount_cents) : ''
+  return line.discount_bp ? `${centsToInput(line.discount_bp).replace(/,00$/, '').replace(/(,\d)0$/, '$1')}%` : ''
+}
+
+/** Reads "10%" (percentage) or "2,50" (amount per unit); undefined when the text is neither, null for empty. */
+function parseDiscount(text: string): { discount_type: 'pct' | 'amount'; discount_bp: number; discount_cents: number } | null | undefined {
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  const percent = trimmed.endsWith('%')
+  const value = inputToCents(percent ? trimmed.slice(0, -1) : trimmed)
+  if (value === null || value === undefined || value === 0) return value === 0 ? null : undefined
+  if (percent) return value > 10000 ? undefined : { discount_type: 'pct', discount_bp: value, discount_cents: 0 }
+  return { discount_type: 'amount', discount_bp: 0, discount_cents: value }
+}
+
+/** A message under the Korting field when the text cannot be read. */
+function discountError(line: LineForm): string | undefined {
+  return parseDiscount(line.discount) === undefined ? 'Typ een percentage (10%) of een bedrag per stuk (2,50).' : undefined
 }
 
 /** Reads a price typed with or without a minus sign. */
@@ -269,6 +294,7 @@ function draft(): Draft {
       quantity: inputToQuantity(line.quantity) ?? '0',
       unit: line.unit || null,
       unit_price_cents: priceCents(line.price),
+      ...(parseDiscount(line.discount) ?? { discount_type: 'pct' as const, discount_bp: 0, discount_cents: 0 }),
       vat_rate: Number(line.vat_rate),
       section: line.section,
       optional: line.optional,
@@ -1422,6 +1448,20 @@ async function send(): Promise<void> {
                       :id="id"
                       v-model="line.price"
                       inputmode="decimal"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    label="Korting"
+                    :error="discountError(line) ?? lineError(line, 'discount_bp') ?? lineError(line, 'discount_cents')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.discount"
+                      inputmode="decimal"
+                      placeholder="10% of 2,50"
                       :described-by="describedBy"
                       :invalid="invalid"
                     />

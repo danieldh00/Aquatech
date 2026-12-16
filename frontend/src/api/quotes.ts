@@ -67,6 +67,11 @@ const lineSchema = z.object({
   quantity: z.string(),
   unit: z.nullable(z.string()),
   unit_price_cents: z.int(),
+  /** Discount per unit on this line (Melding: TAK-0079): `pct` in basis points or `amount` in cents; the unit price stays gross. */
+  discount_type: z.optional(z.enum(['pct', 'amount'])),
+  discount_bp: z.optional(z.int()),
+  discount_cents: z.optional(z.int()),
+  net_unit_price_cents: z.optional(z.int()),
   amount_cents: z.int(),
   vat_rate: z.int(),
   optional: z.boolean(),
@@ -217,6 +222,9 @@ export interface DraftLine {
   quantity: string
   unit?: string | null
   unit_price_cents: number
+  discount_type?: 'pct' | 'amount'
+  discount_bp?: number
+  discount_cents?: number
   vat_rate: number
   section: QuoteSection
   optional?: boolean
@@ -517,6 +525,9 @@ export function draftOf(quote: Quote): Draft {
       quantity: line.quantity,
       unit: line.unit,
       unit_price_cents: line.unit_price_cents,
+      discount_type: line.discount_type ?? 'pct',
+      discount_bp: line.discount_bp ?? 0,
+      discount_cents: line.discount_cents ?? 0,
       vat_rate: line.vat_rate,
       section: line.section,
       optional: line.optional,
@@ -538,6 +549,10 @@ const publicLineSchema = z.object({
   quantity: z.string(),
   unit: z.nullable(z.string()),
   unit_price_cents: z.nullable(z.int()),
+  discount_type: z.optional(z.nullable(z.enum(['pct', 'amount']))),
+  discount_bp: z.optional(z.nullable(z.int())),
+  discount_cents: z.optional(z.nullable(z.int())),
+  net_unit_price_cents: z.optional(z.nullable(z.int())),
   amount_cents: z.nullable(z.int()),
   vat_rate: z.int(),
   optional: z.boolean(),
