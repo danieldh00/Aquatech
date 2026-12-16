@@ -15,8 +15,9 @@ use Illuminate\Support\Str;
  * Changing an order after it was placed (TAK-0041): add an article, change a quantity, remove a line. One call is one
  * change: the lines, the totals and the stock reservation move together and the change is logged on the order (who,
  * when, what). Until picking has started (a pre-pick slip printed, or a shipment made) every change is possible; after
- * that lines can only be added, so nothing that was picked or shipped is touched. A paid order is not changed here:
- * the difference needs an additional invoice (next slice).
+ * that lines can only be added, so nothing that was picked or shipped is touched. A paid order only grows, the extra
+ * lines get an additional invoice. Staff may also add to an order that was already shipped: the order is opened again
+ * (status `nieuw`, a new picking round) and the added line goes out as a later delivery (nalevering) or for pick-up.
  *
  * @phpstan-type Op array{op: string, line_id?: string, code?: string, qty?: int, unit_excl_cents?: int|null}
  * @phpstan-type Actor array{kind: string, id: string|null, name: string}
@@ -63,7 +64,9 @@ final class OrderEditor
             if ($order === null) {
                 throw new OrderRefused(404, 'order_not_found');
             }
-            if ($order->status !== WebOrder::NEW) {
+            // A shipped order can be added to by staff (reopened below); a cancelled order and a customer never.
+            $reopen = $order->status === WebOrder::SHIPPED && $actor['kind'] === self::STAFF;
+            if ($order->status !== WebOrder::NEW && ! $reopen) {
                 throw new OrderRefused(409, 'order_not_open');
             }
             // A paid order only grows: extra lines get an additional invoice (the paid amount never changes).
@@ -173,10 +176,16 @@ final class OrderEditor
                 'excl_cents' => $totals['excl_cents'],
                 'vat_cents' => $totals['vat_cents'],
                 'total_incl_cents' => $totals['incl_cents'],
-            ])->save();
+            ]);
+            if ($reopen) {
+                // Open again for a new round: the earlier picking and pre-pick slip belong to what was shipped already.
+                $order->forceFill(['status' => WebOrder::NEW, 'picking_started_at' => null, 'picking_started_by' => null, 'picked_at' => null, 'packing_slip_printed_at' => null]);
+            }
+            $order->save();
             $this->reserve($order, $shipped);
             $this->audit->record('bestelling_gewijzigd', $actor['id'], ['order' => $order->number, 'door' => $actor['kind'], 'wijzigingen' => count($summary)]);
-            if ($paid && $rows !== []) {
+            // The invoicer decides: only an order with a whole-order invoice gets an additional invoice; per-shipment invoices follow the shipment.
+            if (($paid || $reopen) && $rows !== []) {
                 DB::afterCommit(static fn () => WebOrderSupplemented::dispatch($order->id, $changeId));
             }
 
