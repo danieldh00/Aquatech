@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $business_requested_at
  * @property bool $wholesale
  * @property int $wholesale_discount_bp
+ * @property string|null $price_group_id
  * @property int|null $payment_days
  * @property string $document_language
  * @property bool $reminders_off
