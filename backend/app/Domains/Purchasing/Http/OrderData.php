@@ -71,11 +71,25 @@ final class OrderData
     public function detail(PurchaseOrder $order): array
     {
         $received = in_array($order->status, [PurchaseOrder::PARTLY_RECEIVED, PurchaseOrder::RECEIVED], true);
+        $detail = $this->details(new Collection([$order]))[0];
+        $source = 'inkoop:'.$order->number;
+        if ($received) {
+            // Freight and cost including freight per line (TAK-0093): from the receipt layers of this order, per article.
+            $perArticle = $this->freight->linesForSource($source);
+            /** @var list<array<string, mixed>> $lines */
+            $lines = $detail['lines'];
+            foreach ($lines as $index => $line) {
+                $entry = $perArticle[is_string($line['article_id'] ?? null) ? $line['article_id'] : ''] ?? null;
+                $lines[$index]['freight_cents'] = $entry === null ? null : $entry['freight_cents'];
+                $lines[$index]['cost_incl_freight_cents'] = $entry === null || $entry['units'] <= 0 ? null : (int) round(($entry['purchase_cents'] + $entry['freight_cents']) * Quantity::SCALE / $entry['units']);
+            }
+            $detail['lines'] = $lines;
+        }
 
         return [
-            ...$this->details(new Collection([$order]))[0],
+            ...$detail,
             // Freight in the cost price of what was received (ADR 0120): the amount on the slip and what the layers carry now.
-            'freight' => $received ? ['declared_cents' => $order->freight_cents, 'note' => $order->freight_note, ...$this->freight->summaryForSource('inkoop:'.$order->number)] : null,
+            'freight' => $received ? ['declared_cents' => $order->freight_cents, 'note' => $order->freight_note, ...$this->freight->summaryForSource($source)] : null,
         ];
     }
 

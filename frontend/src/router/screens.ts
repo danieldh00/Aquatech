@@ -59,6 +59,7 @@ export const screens = {
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
   'orderpick-count': { load: () => import('../views/orderpick/OrderpickCountView.vue') },
   'orderpick-receive': { load: () => import('../views/orderpick/OrderpickReceiveView.vue') },
+  'orderpick-receive-direct': { load: () => import('../views/orderpick/OrderpickReceiveDirectView.vue') },
   'orderpick-receive-order': { load: () => import('../views/orderpick/OrderpickReceiveOrderView.vue') },
   visma: { load: () => import('../views/koppelingen/VismaKoppelingView.vue'), data: ['/api/visma'], warm: warmWith(() => import('@/api/visma'), (module) => module.vismaPreload) },
   vismaReturn: { load: () => import('../views/koppelingen/VismaTerugView.vue') },

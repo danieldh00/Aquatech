@@ -234,6 +234,32 @@ final class FreightInvoices
     }
 
     /**
+     * Freight and cost per article of the receipts of one source (the slip of an order, TAK-0093): the received quantity
+     * in 1/10000 units, the purchase value and the freight over those layers, both in cents. The cost per unit including
+     * freight follows from those two and the quantity.
+     *
+     * @return array<string, array{units: int, purchase_cents: int, freight_cents: int}> by article id
+     */
+    public function linesForSource(string $source): array
+    {
+        $layerIds = $this->layerIdsForSource($source);
+        $lines = [];
+        if ($layerIds === []) {
+            return $lines;
+        }
+        foreach (StockLayer::query()->whereIn('id', $layerIds)->get(['article_id', 'quantity', 'unit_cost_cents', 'freight_cents']) as $layer) {
+            $units = Quantity::parse($layer->quantity);
+            $entry = $lines[$layer->article_id] ?? ['units' => 0, 'purchase_cents' => 0, 'freight_cents' => 0];
+            $entry['units'] += $units;
+            $entry['purchase_cents'] += (int) round(($layer->unit_cost_cents ?? 0) * $units / Quantity::SCALE);
+            $entry['freight_cents'] += $layer->freight_cents ?? 0;
+            $lines[$layer->article_id] = $entry;
+        }
+
+        return $lines;
+    }
+
+    /**
      * The booked freight invoices, newest first (at most 500).
      *
      * @return list<array<string, mixed>>

@@ -100,12 +100,20 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisib
     <OrderpickModes active="receive" />
     <div class="op-head">
       <h1>Goederen ontvangen</h1>
-      <UiButton
-        :busy="loading"
-        @click="load()"
-      >
-        Vernieuwen
-      </UiButton>
+      <div class="op-links">
+        <RouterLink
+          class="op-link"
+          :to="{ name: 'orderpick-receive-direct' }"
+        >
+          Ontvangen zonder inkooporder
+        </RouterLink>
+        <UiButton
+          :busy="loading"
+          @click="load()"
+        >
+          Vernieuwen
+        </UiButton>
+      </div>
     </div>
 
     <div

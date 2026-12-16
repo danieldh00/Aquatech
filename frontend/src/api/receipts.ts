@@ -76,3 +76,33 @@ export function receiveReceipt(
     schema: resultSchema,
   })
 }
+
+/** Receipt without a purchase order (TAK-0093): the suppliers to choose from, a scanned article and the receipt itself. */
+const directSupplierSchema = z.object({ id: z.guid(), name: z.string() })
+export type DirectSupplier = z.infer<typeof directSupplierSchema>
+
+const directArticleSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), unit: z.string() })
+export type DirectArticle = z.infer<typeof directArticleSchema>
+
+export async function fetchDirectSuppliers(client: ApiClient = api): Promise<DirectSupplier[]> {
+  const result = await client.request('/api/orderpick/receipts/direct/suppliers', { schema: z.object({ data: z.array(directSupplierSchema) }) })
+  return result.data
+}
+
+export async function lookupDirectArticle(code: string, client: ApiClient = api): Promise<DirectArticle | null> {
+  const result = await client.request(`/api/orderpick/receipts/direct/article?code=${encodeURIComponent(code)}`, {
+    schema: z.object({ article: z.nullable(directArticleSchema) }),
+  })
+  return result.article
+}
+
+export function createDirectReceipt(
+  body: { supplier_id: string; supplier_reference: string; lines: { article_id: string; quantity: string }[] },
+  client: ApiClient = api,
+): Promise<{ number: string; pieces: string; lines: number }> {
+  return client.request('/api/orderpick/receipts/direct', {
+    method: 'POST',
+    body,
+    schema: z.object({ number: z.string(), pieces: z.string(), lines: z.int() }),
+  })
+}
