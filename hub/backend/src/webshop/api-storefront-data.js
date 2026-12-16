@@ -238,7 +238,7 @@ function relatedFromFeed(feed) {
  * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
  */
 function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
-  /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object> }>} */
+  /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object>, related?: Map<string, { fits: string[], together: string[] }> }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<void>>} */
   const warming = new Map();
