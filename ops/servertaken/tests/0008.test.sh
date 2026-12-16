@@ -32,7 +32,7 @@ grep -q "alleen rapport" "$WORK/out" || fail "report mode message"
 
 : >"$FAKE_LOG"
 bash "$TASK" hub-prod --opruimen >"$WORK/out" || fail "cleanup failed"
-grep -q '^image prune' "$FAKE_LOG" || fail "dangling prune"
+! grep -qE '^(image|builder) prune' "$FAKE_LOG" || fail "no host-wide prune"
 grep -q '^rmi a3' "$FAKE_LOG" || fail "stale image removed"
 ! grep -qE '^rmi (a1|a2|a4)' "$FAKE_LOG" || fail "current/previous/prev-tag kept"
 bash "$TASK" hub-prod --x >/dev/null 2>&1 && fail "unknown option accepted"

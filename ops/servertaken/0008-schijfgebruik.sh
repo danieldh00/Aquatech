@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Servertaak 0008 — schijfgebruik van de server in kaart brengen en veilig opruimen.
 # Doel:      uitzoeken wat de schijf vult (Docker-images, build-cache, back-ups, WAL-archief, databasemap, logs) en
-#            met --opruimen alleen weghalen wat nooit data of terugvalmateriaal is: dangling images, build-cache,
-#            Docker-images van de hub-repo's die nergens meer in gebruik zijn en niet de huidige/vorige versie zijn,
-#            en de systemd-journal boven JOURNAL_MAX. Back-ups, WAL, databases en de oude app blijven onaangeroerd:
+#            met --opruimen alleen weghalen wat nooit data of terugvalmateriaal is: Docker-images van de hub-repo's die nergens meer in gebruik zijn en niet de huidige/vorige versie zijn
+#            (ook de untagged, op digest opgehaalde), en de systemd-journal boven JOURNAL_MAX. Geen host-brede prune: back-ups, WAL, databases en de oude app (images, build-cache) blijven onaangeroerd:
 #            het rapport laat zien of daar iets te snoeien valt, dat beslis je dan apart.
 # Gebruik:   sudo ops/servertaken/0008-schijfgebruik.sh hub-prod [--opruimen]
 #              zonder optie: alleen rapporteren (schrijft niets, verwijdert niets).
@@ -77,8 +76,6 @@ report
 
 before="$(disk_free_pct "$DOCKER_ROOT")"
 log "== opruimen =="
-docker image prune -f >/dev/null 2>&1 || log "image prune mislukt"
-docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
 for id in $(unused_hub_images); do
   docker rmi "$id" >/dev/null 2>&1 && log "ongebruikt image $id verwijderd" || true
 done
