@@ -42,6 +42,10 @@ final class ShipmentText
         if ($order['carrier'] !== 'dpd' && ! $pickup) {
             $body = str_replace([' met DPD. Zodra we de volgcode hebben, sturen we hem je toe.', ' met DPD.'], ['.', '.'], $body);
         }
+        if ($tracking !== null && ($order['tracking_url'] ?? '') === '') {
+            // A code typed by hand for another carrier has no public link.
+            $body = str_replace('{volgcode}: {volglink}', '{volgcode}', $body);
+        }
         $backorder = implode("\n", array_map(static fn (array $line): string => $line['qty'].' × '.$line['name'].' ('.$line['code'].')'
             .($line['expected'] !== null ? ', verwacht '.self::date($line['expected']) : ''), $order['backorder']));
         $values = [

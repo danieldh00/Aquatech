@@ -167,6 +167,20 @@ final class OrderpickTest extends TestCase
         $this->assertSame('DPD123', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
     }
 
+    public function test_a_tracking_code_typed_with_the_shipment_is_stored_and_checked(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0, 'tracking_code' => 'bad<code>'])
+            ->assertUnprocessable();
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0, 'tracking_code' => ' 3SABC 123 '])
+            ->assertCreated()->assertJsonPath('shipment.tracking_code', '3SABC 123');
+        $this->assertSame('3SABC 123', DB::table('web_order_shipments')->where('web_order_id', $order)->value('tracking_code'));
+    }
+
     public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void
     {
         $this->stocked('SPR-1', '10');

@@ -241,13 +241,14 @@ final class Picking
      * @param  list<array{line_id: string, qty: int}>  $picked
      * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons  why a line stays on backorder (default: too little stock)
      * @param  string|null  $clientId  key from the device: the same key again returns the first shipment and books nothing
+     * @param  string|null  $trackingCode  tracking code typed with the shipment (TAK-0056); it goes into the shipping mail for any carrier
      * @return array{shipment: array<string, mixed>, complete: bool, number: string}
      *
      * @throws ShipmentRefused
      */
-    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null): array
+    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null, ?string $trackingCode = null): array
     {
-        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId): array {
+        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId, $trackingCode): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
             if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
                 // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
@@ -318,7 +319,7 @@ final class Picking
                 throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
-            $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId);
+            $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId, $trackingCode);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
                 if (! $this->orders->markShipped($order->id)) {
