@@ -192,20 +192,3 @@ test('een oud nummer (alias) vindt het artikel, ook via een subartikel', () => {
   assert.deepStrictEqual(searchProducts(catalog, 'kb20').products.map((product) => product.code), []);
   assert.deepStrictEqual(searchProducts(catalog, 'KB-20').products.map((product) => product.code), ['UD.KBI']);
 });
-
-test('een treffer in de naam staat boven een treffer in een zoekwoord (TAK-0039)', () => {
-  const catalog = [
-    { code: 'A1', name: 'Verloopstuk', categoryName: 'Fittingen', aliases: 'tuinslang koppeling', inStock: true },
-    { code: 'B1', name: 'Tuinslang 25 meter', categoryName: 'Slangen', inStock: true },
-    { code: 'C1', name: 'Slangenhaspel', categoryName: 'Slangen', aliases: 'tuinslang', inStock: true },
-  ];
-  /**
-   * De codes van de gevonden producten in deze kleine catalogus.
-   * @param {string} query De zoekterm.
-   * @returns {string[]} De codes in volgorde.
-   */
-  const codes = (query) => searchProducts(catalog, query).products.map((product) => product.code);
-  assert.deepStrictEqual([...codes('tuinslang')].sort(), ['A1', 'B1', 'C1'], 'ook de zoekwoorden vinden het product');
-  assert.strictEqual(codes('tuinslang')[0], 'B1', 'naam eerst');
-  assert.ok(codes('koppeling').includes('A1'), 'een zoekwoord vindt het product nog steeds');
-});

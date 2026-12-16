@@ -113,17 +113,14 @@ function withinDistance(left, right, limit) {
  * Bereidt één zoekbare eenheid voor (een product, of een product met één subartikel): genormaliseerde naam, code en woorden.
  * @param {object} product De artikelgroep (code, name, categoryName, aliases = oude nummers).
  * @param {?object} subartikel Het subartikel (code, label) of null.
- * @returns {{ code: string, compactCode: string, core: string, aliasText: string, coreTokens: string[], aliasTokens: string[], haystack: string, tokens: string[], inStock: boolean }} De eenheid.
+ * @returns {{ code: string, compactCode: string, haystack: string, tokens: string[], inStock: boolean }} De eenheid.
  */
 function candidateOf(product, subItem) {
   const code = normalize(subItem ? subItem.code : product.code);
   // Een code met streepje of spatie (SPR-10) is ook zonder te vinden (SPR10): de samengevoegde code is een eigen woord.
   const compactCode = code.replace(/ /g, '');
-  // Naam, code en categorie tellen zwaarder dan oude nummers en zoekwoorden (aliases): een treffer in de naam staat boven een treffer in een zoekwoord (TAK-0039).
-  const core = normalize(`${product.name} ${product.code} ${product.categoryName || ''} ${subItem ? `${subItem.code} ${subItem.label}` : ''} ${compactCode}`);
-  const aliasText = normalize(`${product.aliases || ''} ${subItem ? subItem.aliases || '' : ''}`);
-  const haystack = `${core} ${aliasText}`.trim();
-  return { code, compactCode, core, aliasText, coreTokens: core.split(' ').filter(Boolean), aliasTokens: aliasText.split(' ').filter(Boolean), haystack, tokens: haystack.split(' ').filter(Boolean), inStock: subItem ? Boolean(subItem.inStock) : Boolean(product.inStock) };
+  const haystack = normalize(`${product.name} ${product.code} ${product.categoryName || ''} ${subItem ? `${subItem.code} ${subItem.label}` : ''} ${compactCode} ${product.aliases || ''} ${subItem ? subItem.aliases || '' : ''}`);
+  return { code, compactCode, haystack, tokens: haystack.split(' ').filter(Boolean), inStock: subItem ? Boolean(subItem.inStock) : Boolean(product.inStock) };
 }
 
 /**
@@ -137,13 +134,9 @@ function candidateOf(product, subItem) {
  */
 function wordScore(word, candidate, wide, forms = []) {
   if (candidate.code === word || candidate.compactCode === word) return 100;
-  // Dezelfde trap voor een treffer in de naam of in een alias (zoekwoord of oud nummer), die vijf punten lager telt.
-  if (candidate.coreTokens.includes(word)) return 40;
-  if (candidate.aliasTokens.includes(word)) return 35;
-  if (candidate.coreTokens.some((token) => token.startsWith(word))) return 30;
-  if (candidate.aliasTokens.some((token) => token.startsWith(word))) return 25;
-  if (candidate.core.includes(word)) return 20;
-  if (candidate.aliasText.includes(word)) return 15;
+  if (candidate.tokens.includes(word)) return 40;
+  if (candidate.tokens.some((token) => token.startsWith(word))) return 30;
+  if (candidate.haystack.includes(word)) return 20;
   if (!wide) return 0;
   // Een vorm van drie tekens (koppen → kop) telt alleen als begin van een woord, anders vindt kop ook Koppeling.
   if (forms.some((form) => (form.length > 3 ? candidate.haystack.includes(form) : candidate.tokens.some((token) => token.startsWith(form))))) return 18;
