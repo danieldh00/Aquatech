@@ -27,10 +27,12 @@ final class GoTracking
 
     /**
      * Words in GO!'s status code or text per status, checked in this order. GO!'s exact codes are not documented
-     * publicly, so the mapping reads Dutch, English and German words; an unknown status keeps its text as is.
+     * publicly, so the mapping reads Dutch, English and German words; an unknown status keeps its text as is. A word
+     * matches only at the start of a word ("undelivered" is not "delivered"); a word of three letters or less only as a
+     * whole word.
      */
     private const array WORDS = [
-        'probleem' => ['problem', 'exception', 'damage', 'beschadig', 'refused', 'geweigerd', 'not delivered', 'niet afgeleverd', 'nicht zugestellt', 'fehl', 'failed', 'mislukt'],
+        'probleem' => ['problem', 'exception', 'damage', 'beschadig', 'refused', 'geweigerd', 'undelivered', 'not delivered', 'not yet', 'niet afgeleverd', 'niet bezorgd', 'nog niet', 'onbestelbaar', 'nicht zugestellt', 'noch nicht', 'fehl', 'failed', 'mislukt'],
         'afgeleverd' => ['delivered', 'afgeleverd', 'bezorgd', 'zugestellt', 'pod'],
         'onderweg' => ['transit', 'onderweg', 'unterwegs', 'out for delivery', 'in bezorging', 'arrived', 'departed', 'hub'],
         'opgehaald' => ['picked up', 'pickup done', 'opgehaald', 'abgeholt', 'collected'],
@@ -108,7 +110,8 @@ final class GoTracking
         $lower = mb_strtolower($text);
         foreach (self::WORDS as $status => $words) {
             foreach ($words as $word) {
-                if (str_contains($lower, $word)) {
+                $end = mb_strlen($word) <= 3 ? '(?!\p{L})' : '';
+                if (preg_match('/(?<!\p{L})'.preg_quote($word, '/').$end.'/u', $lower) === 1) {
                     return $status;
                 }
             }

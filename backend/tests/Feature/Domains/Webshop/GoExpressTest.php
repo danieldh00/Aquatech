@@ -406,6 +406,13 @@ final class GoExpressTest extends TestCase
         $this->assertSame('afgeleverd', GoTracking::map('Zugestellt'));
         $this->assertSame('probleem', GoTracking::map('Not delivered: address unknown'));
         $this->assertNull(GoTracking::map('Order released'));
+        // Never "afgeleverd" for a failed or pending delivery, and no short word inside another word.
+        $this->assertSame('probleem', GoTracking::map('Undelivered - consignee absent'));
+        $this->assertSame('probleem', GoTracking::map('Not yet delivered'));
+        $this->assertSame('probleem', GoTracking::map('Niet bezorgd'));
+        $this->assertSame('afgeleverd', GoTracking::map('POD received'));
+        $this->assertNull(GoTracking::map('Podium order'));
+        $this->assertSame('probleem', GoTracking::map('Fehlzustellung'));
     }
 
     public function test_a_written_address_is_split_for_go(): void
