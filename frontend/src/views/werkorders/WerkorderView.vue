@@ -38,6 +38,7 @@ import {
   type WorkOrderHour,
   type WorkOrderMaterial,
   type StockRow,
+  type UnreservedLine,
   type WorkOrder,
   type WorkOrderInput,
   type WorkOrderStep,
@@ -276,6 +277,8 @@ const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum,
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
 const stockRows = ref<StockRow[]>([])
+const notInStock = ref<UnreservedLine[]>([])
+const chooseSubItem = ref<UnreservedLine[]>([])
 const stockQuantity = reactive<Record<string, string>>({})
 const stockSort = ref<SortState | undefined>(undefined)
 const stockPage = ref(1)
@@ -387,7 +390,10 @@ async function refreshBookings(workOrderId: string): Promise<void> {
 
 /** Reads the stock picture; a failure leaves the panel empty. */
 async function loadStock(workOrderId: string): Promise<void> {
-  stockRows.value = await fetchStockPanel(workOrderId).catch(() => [])
+  const panel = await fetchStockPanel(workOrderId).catch(() => ({ rows: [], notInStock: [], chooseSubItem: [] }))
+  stockRows.value = panel.rows
+  notInStock.value = panel.notInStock
+  chooseSubItem.value = panel.chooseSubItem
 }
 
 /** What a stock line still misses: planned minus booked off minus reserved (never negative). */
@@ -1475,13 +1481,14 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
         </UiCard>
 
         <UiCard
-          v-if="stockRows.length > 0"
+          v-if="stockRows.length > 0 || notInStock.length > 0 || chooseSubItem.length > 0"
           title="Voorraad"
         >
           <p class="wo-lead">
             {{ stockSummary }}
           </p>
           <UiTable
+            v-if="stockRows.length > 0"
             v-model:sort="stockSort"
             :columns="stockColumns"
             :rows="stockShown"
@@ -1524,6 +1531,7 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </template>
           </UiTable>
           <UiPager
+            v-if="stockRows.length > 0"
             v-model:page="stockPage"
             v-model:page-size="stockPageSize"
             :total="stockRows.length"
@@ -1539,6 +1547,32 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               Alles afboeken wat gereserveerd staat
             </UiButton>
           </div>
+          <template
+            v-for="group in [
+              { key: 'not-in-stock', title: 'Niet op voorraad', lines: notInStock, hint: 'Geen voorraadartikel: hiervoor wordt niets gereserveerd.' },
+              { key: 'choose-sub-item', title: 'Maat kiezen', lines: chooseSubItem, hint: 'Artikelgroep: kies eerst het subartikel, tot dan wordt niets gereserveerd.' },
+            ]"
+            :key="group.key"
+          >
+            <div
+              v-if="group.lines.length > 0"
+              :data-testid="`stock-${group.key}`"
+            >
+              <p class="wo-lead">
+                <strong>{{ group.title }}</strong> · {{ group.hint }}
+              </p>
+              <ul class="wo-unreserved">
+                <li
+                  v-for="(line, index) in group.lines"
+                  :key="`${line.code}-${String(index)}`"
+                >
+                  <span class="wo-name">{{ line.code }}</span>
+                  <span class="wo-sub">{{ line.description }}</span>
+                  {{ line.quantity }} {{ line.unit }}
+                </li>
+              </ul>
+            </div>
+          </template>
         </UiCard>
 
         <UiCard title="Uren en materiaalverbruik">

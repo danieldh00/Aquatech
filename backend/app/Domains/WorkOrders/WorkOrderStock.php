@@ -178,6 +178,52 @@ final class WorkOrderStock
     }
 
     /**
+     * The planned material lines that reserve nothing (Melding: TAK-0105): `not_in_stock` has no stock article (unknown
+     * code, archived article or no code), `choose_sub_item` is an article group that needs a size choice first.
+     *
+     * @return array{not_in_stock: list<array{code: string, description: string, quantity: string, unit: string}>, choose_sub_item: list<array{code: string, description: string, quantity: string, unit: string}>}
+     */
+    public function unreserved(WorkOrder $workOrder): array
+    {
+        $materials = is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [];
+        $ids = [];
+        $codes = [];
+        foreach ($materials as $material) {
+            if (! is_array($material)) {
+                continue;
+            }
+            if (is_string($material['article_id'] ?? null) && $material['article_id'] !== '') {
+                $ids[] = $material['article_id'];
+            } elseif (is_string($material['code'] ?? null) && trim($material['code']) !== '') {
+                $codes[] = trim($material['code']);
+            }
+        }
+        $byId = $this->articles->byIds($ids);
+        $byCode = $codes === [] ? [] : $this->articles->byCodes($codes);
+        $result = ['not_in_stock' => [], 'choose_sub_item' => []];
+        foreach ($materials as $material) {
+            if (! is_array($material) || ! is_int($material['quantity_hundredths'] ?? null) || $material['quantity_hundredths'] <= 0) {
+                continue;
+            }
+            $id = is_string($material['article_id'] ?? null) ? $material['article_id'] : '';
+            $code = is_string($material['code'] ?? null) ? trim($material['code']) : '';
+            $article = $id !== '' ? ($byId[$id] ?? null) : ($byCode[mb_strtoupper($code)] ?? null);
+            if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
+                continue;
+            }
+            $key = $article !== null && $article['is_group'] && ! $article['archived'] ? 'choose_sub_item' : 'not_in_stock';
+            $result[$key][] = [
+                'code' => $code !== '' ? $code : ($article['code'] ?? ''),
+                'description' => is_string($material['description'] ?? null) ? $material['description'] : '',
+                'quantity' => Quantity::format($material['quantity_hundredths'] * (Quantity::SCALE / 100)),
+                'unit' => is_string($material['unit'] ?? null) ? $material['unit'] : '',
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Gereed: what is still reserved is booked off, unless usage was booked; then only the reservation lapses.
      *
      * @throws WorkOrderRefused
