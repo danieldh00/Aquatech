@@ -40,7 +40,6 @@ final class CustomerCardDocumentsTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $response = $this->getJson('/api/customers/'.$customer->id)->assertOk();
         $response->assertJsonMissingPath('invoices');
-        $this->assertNotContains('F-Jansen', array_column($this->rows($response->json('invoices')), 'number'));
         $response->assertJsonPath('work_orders.0.number', 'WO-Jansen');
     }
 
@@ -63,14 +62,6 @@ final class CustomerCardDocumentsTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/customers/'.Str::uuid())->assertNotFound();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function rows(mixed $value): array
-    {
-        return is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
     }
 
     private function customerWithDocuments(string $name): Customer

@@ -56,7 +56,7 @@ final class CustomerCard
             }
             $documents['quotes'] = [];
             foreach ($query->select(['id', 'number', 'status', 'title', 'total_cents', 'quote_date'])->orderByDesc('quote_date')->orderByDesc('number')->limit(100)->get() as $quote) {
-                $documents['quotes'][] = ['id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status, 'title' => $quote->title, 'total_cents' => $quote->total_cents, 'date' => $quote->quote_date?->toDateString()];
+                $documents['quotes'][] = ['id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status, 'title' => $quote->title, 'total_cents' => $quote->total_cents, 'date' => $quote->quote_date->toDateString()];
             }
         }
         if ($user->hasRight('werkorders')) {
@@ -74,7 +74,7 @@ final class CustomerCard
             foreach ($rows as $invoice) {
                 $documents['invoices'][] = [
                     'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'status_label' => Invoice::STATUSES[$invoice->status] ?? $invoice->status, 'kind' => $invoice->kind, 'total_cents' => $invoice->total_cents,
-                    'invoice_date' => $invoice->invoice_date?->toDateString(), 'due_date' => $invoice->due_date?->toDateString(),
+                    'invoice_date' => $invoice->invoice_date->toDateString(), 'due_date' => $invoice->due_date->toDateString(),
                 ];
             }
         }
