@@ -67,7 +67,7 @@ final class LegacyArticleImporter
      * that were deleted on purpose do not come back; a packaging of a missing article is dropped again.
      *
      * @param  string  $schema  schema of the old hub (a plain identifier)
-     * @return array{packagings: int, packagings_dropped: int}
+     * @return array<string, int>
      */
     public function runPackagings(ConnectionInterface $legacy, string $schema): array
     {

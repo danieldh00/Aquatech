@@ -109,7 +109,9 @@ final class ImportLegacyArticlesCommand extends Command
     private function retryDroppedPackagings(LegacyArticleImporter $importer, Settings $settings): void
     {
         $stored = $settings->array('articlesImport');
-        if (((int) ($stored['packagings_dropped'] ?? 0)) < 1 || isset($stored['packagings_retried_at'])) {
+        $dropped = $stored['packagings_dropped'] ?? 0;
+        $before = $stored['packagings'] ?? 0;
+        if (! is_int($dropped) || $dropped < 1 || isset($stored['packagings_retried_at'])) {
             return;
         }
         try {
@@ -122,7 +124,7 @@ final class ImportLegacyArticlesCommand extends Command
 
             return;
         }
-        $settings->set('articlesImport', [...$stored, 'packagings' => (int) ($stored['packagings'] ?? 0) + $counts['packagings'], 'packagings_dropped' => $counts['packagings_dropped'], 'packagings_retried_at' => now()->toIso8601String()]);
+        $settings->set('articlesImport', [...$stored, 'packagings' => (is_int($before) ? $before : 0) + $counts['packagings'], 'packagings_dropped' => $counts['packagings_dropped'], 'packagings_retried_at' => now()->toIso8601String()]);
         $this->info('Verpakkingen opnieuw overgenomen: '.json_encode($counts));
     }
 
