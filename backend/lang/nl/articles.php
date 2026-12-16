@@ -79,6 +79,8 @@ return [
     'import_alias_many' => 'Een artikel heeft hoogstens :max oude nummers.',
     'merge_few' => 'Kies minstens twee artikelen om samen te voegen.',
     'merge_value_missing' => 'Geef elk artikel een waarde voor het kenmerk (bijv. 16 mm).',
+    'sub_name_too_long' => 'De naam van het subartikel (hoofdproduct met de waarden) is te lang (max. :max tekens). Geef het subartikel een eigen, kortere naam.',
+    'value_too_long' => 'Variantnaam van :code is te lang (max. :max tekens).',
     'merge_value_twice' => 'De waarde :value komt twee keer voor; elk subartikel heeft een eigen waarde.',
     'merge_archived' => ':code is gearchiveerd.',
     'merge_in_group' => ':code is al een subartikel van een artikelgroep.',

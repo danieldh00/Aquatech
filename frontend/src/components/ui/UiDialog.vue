@@ -2,7 +2,7 @@
 import { onMounted, useTemplateRef, watch } from 'vue'
 
 /** Modal dialog on the native <dialog>: focus trap and focus return come from the browser. */
-const props = defineProps<{ title: string }>()
+const props = defineProps<{ title: string; wide?: boolean }>()
 
 defineSlots<{ default(): unknown; actions?(): unknown }>()
 
@@ -30,6 +30,7 @@ watch(open, sync)
   <dialog
     ref="dialog"
     class="ui-dialog"
+    :class="{ 'ui-dialog--wide': props.wide }"
     :aria-label="props.title"
     @cancel="onCancel"
     @close="open = false"
@@ -57,6 +58,10 @@ watch(open, sync)
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+.ui-dialog--wide {
+  width: min(64rem, calc(100vw - 32px));
 }
 
 .ui-dialog::backdrop {
