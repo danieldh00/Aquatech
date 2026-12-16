@@ -60,10 +60,8 @@ jobs:
             echo "Geen code gewijzigd: beveiligingsscans overgeslagen."
           fi
 
-  # Zoekt geheimen (sleutels, tokens, wachtwoorden) in de hele git-historie.
+  # Zoekt geheimen (sleutels, tokens, wachtwoorden) in de hele git-historie. Draait op elke PR (ook backend/ en frontend/), dus zonder scope-controle.
   secrets:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
