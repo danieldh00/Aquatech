@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.4
+
+Webshop (Melding: TAK-0087): `api-web-orders.js` neemt het blok `fulfilment` van de bestelling en `backordersForUser` (`shop/customers/{id}/backorders`) over; `storefront-order-pages.js` toont het blok Openstaande backorders in de bestelhistorie en het blok Levering op de bestelpagina. Een fout bij het ophalen van de backorders laat de historie gewoon laden. Factuur- en pakbondownloads per bestelling volgen later.
+
 ## 1.80.3
 
 - Migratie 0490: `web_orders.source` (default `webshop`, bestaande bestellingen uit een offerte krijgen `offerte`). `GET /api/webshop/orders` en de Excel-export kennen `source`; zoeken (`q`) zoekt ook op het offertenummer. Melding: TAK-0040 (deel 1; handmatig bestelling invoeren, VO-nummering, automatisch aanmaken bij online akkoord en gecombineerde mail volgen).
