@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.87.8
+
+Melding: TAK-0044. API `GET /api/shop/account/quotes[/{quote}]` en `POST …/{quote}/accept` (`ShopQuoteController`; alleen zakelijk, eigen offertes, module webshop-offerte). Het akkoord loopt via `QuoteFlow::respond` (via `webshop`, zonder handtekening); adres en notitie staan in het akkoordbewijs (`order_address`, `order_note`) en gaan naar de bestelling (`QuoteOrderConverter`, `QuoteOrderPlacer`). Shop: `storefront-shop-quotes.js` en `storefront-shop-quote-pages.js`, routes `/account/offertes/`.
+
+## 1.87.7
+
+Melding: TAK-0130. In API-stand (`SHOP_API_URL`) stuurt de Node-shop zoektermen zonder resultaat, funnelstappen en voorraadmeldingen naar `POST /api/shop/search-misses|events|stock-alerts` in plaats van naar de oude database (`webshop/storefront-api-insights.js`, bedraad in `server.js`). Zonder `SHOP_API_URL` verandert niets. Uitrolvolgorde: eerst of tegelijk het shop-image (deze wijziging), want de API-routes bestaan al.
+
 ## 1.87.6
 
 Melding: TAK-0039. `Zoekwoorden` is nu een gewoon importveld (`ArticleImport::fields()`), geschoond via `KeywordLists::clean` (max. 500 tekens), geschreven naar `shop_article_terms.keywords`; de export zet de kolom bij de veldkolommen.

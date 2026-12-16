@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.87.8',
+      date: '2026-12-16',
+      title: 'Offertes bekijken en accepteren in Mijn account',
+      items: [
+        { text: 'Zakelijke klanten zien in de webshop onder Mijn account > Offertes hun offertes (Aangevraagd, Ontvangen, Geaccepteerd, Verlopen, Afgewezen). Bij een open offerte kun je met "Akkoord, bestellen" accepteren, met een eventueel ander afleveradres en een projectnaam of notitie voor de bestelling.' },
+      ],
+    },
+    {
+      version: '1.87.7',
+      date: '2026-12-16',
+      title: 'Zoektermen, funnel en voorraadmeldingen van de webshop komen in de nieuwe app',
+      items: [
+        { text: 'Zoektermen zonder resultaat en de stappen van de koopfunnel uit de webshop verschijnen nu in de nieuwe app, en "Mail mij als hij weer binnen is" werkt weer.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.87.6',
       date: '2026-12-16',
       title: 'Zoekwoorden ook inlezen via Excel',
