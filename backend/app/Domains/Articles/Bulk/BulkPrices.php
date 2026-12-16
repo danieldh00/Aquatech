@@ -25,7 +25,7 @@ final class BulkPrices
     /** At most this many rows in the preview; the counts cover all articles. */
     public const int PREVIEW_ROWS = 200;
 
-    public function __construct(private readonly PriceFactors $factors) {}
+    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges) {}
 
     /**
      * What happens to each article. `patch` holds the columns that change; `skip` is the reason an article stays as it is.
@@ -61,11 +61,14 @@ final class BulkPrices
     }
 
     /**
-     * Writes the planned changes in one transaction and puts the factor prices right. Returns the number of articles changed.
+     * Writes the planned changes in one transaction and puts the factor prices right. With an effective date in the
+     * future the new purchase price is not written but planned (the other fields change at once); the sale price of an
+     * article on a factor follows when the purchase price takes effect. Returns the number of articles changed or planned.
      *
      * @param  list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>  $plans
+     * @param  string|null  $costEffectiveOn  Y-m-d; a date of today or earlier (or null) means at once
      */
-    public function commit(array $plans, ?string $actorId): int
+    public function commit(array $plans, ?string $actorId, ?string $costEffectiveOn = null): int
     {
         $changed = [];
         foreach ($plans as $plan) {
@@ -73,14 +76,32 @@ final class BulkPrices
                 $changed[] = $plan;
             }
         }
-        DB::transaction(function () use ($changed, $actorId): void {
+        $later = self::isLater($costEffectiveOn);
+        DB::transaction(function () use ($changed, $actorId, $later, $costEffectiveOn): void {
             foreach ($changed as $plan) {
-                Article::query()->whereKey($plan['article']->id)->update($plan['patch']);
+                $patch = $plan['patch'];
+                if ($later && $costEffectiveOn !== null && isset($patch['cost_price_cents']) && is_int($patch['cost_price_cents'])) {
+                    $this->costChanges->schedule($plan['article']->id, $patch['cost_price_cents'], $costEffectiveOn, $actorId);
+                    unset($patch['cost_price_cents']);
+                }
+                if (isset($patch['cost_price_cents'])) {
+                    // An immediate price replaces an earlier plan of this article.
+                    $this->costChanges->cancel([$plan['article']->id]);
+                }
+                if ($patch !== []) {
+                    Article::query()->whereKey($plan['article']->id)->update($patch);
+                }
             }
             $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $changed));
         });
 
         return count($changed);
+    }
+
+    /** Whether the effective date lies after today (Europe/Amsterdam). */
+    public static function isLater(?string $effectiveOn): bool
+    {
+        return $effectiveOn !== null && $effectiveOn > ArticleCostChanges::today();
     }
 
     /**
