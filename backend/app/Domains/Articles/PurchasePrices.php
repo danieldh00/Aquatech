@@ -44,14 +44,14 @@ final class PurchasePrices
      * The supplier links of the given articles (or of all articles), preferred first.
      *
      * @param  list<string>|null  $articleIds
-     * @return array<string, list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, preferred: bool}>>
+     * @return array<string, list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, preferred: bool, supplier_product_name: string, supplier_note: string}>>
      */
     public function supplierLinks(?array $articleIds): array
     {
         if ($articleIds === []) {
             return [];
         }
-        $query = ArticleSupplier::query()->select(['article_id', 'supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'preferred'])
+        $query = ArticleSupplier::query()->select(['article_id', 'supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'preferred', 'supplier_product_name', 'supplier_note'])
             ->orderByDesc('preferred')->orderBy('created_at')->orderBy('id');
         if ($articleIds !== null) {
             $query->whereIn('article_id', $articleIds);
@@ -64,6 +64,8 @@ final class PurchasePrices
                 'cost_price_cents' => $link->cost_price_cents,
                 'order_qty' => $link->order_qty,
                 'preferred' => $link->preferred,
+                'supplier_product_name' => $link->supplier_product_name,
+                'supplier_note' => $link->supplier_note,
             ];
         }
 

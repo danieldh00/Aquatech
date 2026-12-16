@@ -66,6 +66,9 @@ export const orderLineSchema = z.object({
   name: z.string(),
   unit: z.string(),
   supplier_sku: z.nullable(z.string()),
+  /** Snapshot of the product name at the manufacturer and the note for the manufacturer (TAK-0086). */
+  supplier_product_name: z.optional(z.string()),
+  supplier_note: z.optional(z.string()),
   quantity: quantitySchema,
   received_quantity: quantitySchema,
   open_quantity: quantitySchema,

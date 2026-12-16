@@ -120,6 +120,38 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
 });
 
+test('shop-API: Mijn bestellingen toont openstaande backorders en de bestelling de leverstatus per regel (TAK-0087)', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 300));
+  const [order] = [...api.orders.values()];
+  order.fulfilment = {
+    has_backorder: true,
+    lines: [{ position: 1, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', ordered: 5, delivered: 2, backorder: 3, status: 'deels_geleverd', expected_on: null }],
+    shipments: [{ number: 'Z-1', carrier: 'dpd', tracking_code: 'TRACK123', shipped_at: '2026-12-10T10:00:00Z' }],
+  };
+  api.state.backorders = [{ order_id: order.id, order_number: order.number, ordered_at: '2026-12-09T10:00:00Z', code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', ordered: 5, delivered: 2, backorder: 3, status: 'deels_geleverd', expected_on: null }];
+
+  const history = (await shopper.get('/bestellingen/')).text;
+  assert.match(history, /Openstaande backorders/);
+  assert.match(history, /Levertijd volgt/);
+  assert.match(history, /Sproeier Pro/);
+
+  api.state.backorders[0].expected_on = '2026-12-24';
+  assert.match((await shopper.get('/bestellingen/')).text, /Verwacht/);
+
+  const detail = (await shopper.get(`/bestelling/${order.id}/`)).text;
+  assert.match(detail, /<h2>Levering<\/h2>/);
+  assert.match(detail, /Deels in backorder/);
+  assert.match(detail, /TRACK123/);
+
+  api.state.backorders = [];
+  assert.doesNotMatch((await shopper.get('/bestellingen/')).text, /Openstaande backorders/);
+});
+
 test('shop-API: levermethoderegels en levertijd komen uit de API (ADR 0093), niet uit de eigen database', async () => {
   const { base, api, admin } = await setup();
   // Een artikel met dezelfde code in de oude database mag niets meer uitmaken: daar mag alles, in de API alleen pallet.
