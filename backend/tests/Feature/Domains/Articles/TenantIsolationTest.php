@@ -189,8 +189,9 @@ final class TenantIsolationTest extends TestCase
         $this->assertSame(['EIGEN.1'], array_column(array_column($table['rows'], 'cells'), 0));
 
         // A code of the other organisation is simply new here: nothing of theirs is shown or changed.
+        $this->category();
         $file = UploadedFile::fake()->createWithContent('a.xlsx', (new XlsxWriter)->build([
-            ['name' => 'Artikelen', 'header' => ['Code', 'Naam', 'Eenheid'], 'rows' => [['ANDERS.9', 'Nieuw hier', 'st']]],
+            ['name' => 'Artikelen', 'header' => ['Code', 'Naam', 'Eenheid', 'Categorie'], 'rows' => [['ANDERS.9', 'Nieuw hier', 'st', 'Beregening > Sproeiers']]],
         ]));
         $this->postJson('/api/articles/import', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
         $this->assertSame('Artikel van een ander', Article::query()->withoutGlobalScopes()->where('tenant_id', $this->other->id)->where('code', 'ANDERS.9')->value('name'));
