@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Bulk;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\PriceFactors;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,9 @@ final class ArticleCostChanges
             foreach ($due as $change) {
                 $article = $articles->get($change->article_id);
                 if ($article !== null && ! $article->is_group && $article->archived_at === null) {
+                    $old = Article::query()->whereKey($article->id)->value('cost_price_cents');
                     Article::query()->whereKey($article->id)->update(['cost_price_cents' => $change->cost_price_cents]);
+                    ArticleCostHistory::note($article->id, is_int($old) ? $old : null, $change->cost_price_cents, 'bulk', $actor);
                     $applied[] = $article->id;
                 }
                 $change->delete();

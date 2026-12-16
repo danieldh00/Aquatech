@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Http;
 
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\PurchasePrices;
 use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\SupplierPriceChange;
@@ -41,8 +42,25 @@ final class ShowArticlePriceHistoryController
                 'gross_price_cents' => $row->gross_price_cents,
                 'discount_pct' => $row->discount_pct,
                 'cost_price_cents' => $row->cost_price_cents,
+                'old_cost_price_cents' => null,
             ];
         }
+        // The price of the article itself (TAK-0118): form, receipt, bulk, ...; also for an article without supplier.
+        foreach (ArticleCostHistory::query()->select(['id', 'source', 'old_cost_price_cents', 'cost_price_cents', 'created_at'])
+            ->where('article_id', $article)->orderByDesc('created_at')->limit(self::LIMIT)->get() as $change) {
+            $historyRows[] = [
+                'id' => $change->id,
+                'supplier_name' => '',
+                'source' => $change->source,
+                'file_name' => '',
+                'effective_on' => $change->created_at?->copy()->setTimezone(config()->string('app.timezone'))->toDateString() ?? '',
+                'gross_price_cents' => null,
+                'discount_pct' => null,
+                'cost_price_cents' => $change->cost_price_cents,
+                'old_cost_price_cents' => $change->old_cost_price_cents,
+            ];
+        }
+        usort($historyRows, static fn (array $left, array $right): int => strcmp($right['effective_on'], $left['effective_on']));
         $pendingRows = [];
         foreach ($pending as $row) {
             $pendingRows[] = [
@@ -54,6 +72,7 @@ final class ShowArticlePriceHistoryController
                 'gross_price_cents' => $row->gross_price_cents,
                 'discount_pct' => $row->discount_pct,
                 'cost_price_cents' => $row->cost_price_cents,
+                'old_cost_price_cents' => null,
             ];
         }
 

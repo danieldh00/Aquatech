@@ -147,12 +147,14 @@ final class PurchasePrices
      */
     public function recordCostPrice(string $articleId, int $costPriceCents, ?string $actorId, string $source): bool
     {
+        $old = Article::query()->whereKey($articleId)->value('cost_price_cents');
         $changed = Article::query()->whereKey($articleId)
             ->where(fn (Builder $query) => $query->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $costPriceCents))
             ->update(['cost_price_cents' => $costPriceCents]);
         if ($changed === 0) {
             return false;
         }
+        ArticleCostHistory::note($articleId, is_int($old) ? $old : null, $costPriceCents, $source, $actorId);
         $this->factors->reprice($actorId, $source, [$articleId]);
 
         return true;

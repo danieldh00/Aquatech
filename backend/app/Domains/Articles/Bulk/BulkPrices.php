@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Bulk;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Articles\PriceRounding;
@@ -89,6 +90,9 @@ final class BulkPrices
                     $this->costChanges->cancel([$plan['article']->id]);
                 }
                 if ($patch !== []) {
+                    if (isset($patch['cost_price_cents']) && is_int($patch['cost_price_cents'])) {
+                        ArticleCostHistory::note($plan['article']->id, $plan['article']->cost_price_cents, $patch['cost_price_cents'], 'bulk', $actorId);
+                    }
                     Article::query()->whereKey($plan['article']->id)->update($patch);
                 }
             }

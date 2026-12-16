@@ -64,7 +64,14 @@ function formatDay(day: string): string {
 function sourceLabel(row: PriceHistoryRow): string {
   if (row.source === 'ingepland') return 'Ingepland'
   if (row.source === 'prijslijst') return row.file_name === '' ? 'Prijslijst' : `Prijslijst ${row.file_name}`
-  return 'Handmatig'
+  const labels: Record<string, string> = { artikel: 'Artikelkaart', bulk: 'Bulkwijziging', ontvangst: 'Ontvangst', telling: 'Telling', import: 'Import', voorkeursleverancier: 'Voorkeursleverancier' }
+  return labels[row.source] ?? 'Handmatig'
+}
+
+/** The price, with the earlier one when the change of the article itself knows it. */
+function costText(row: PriceHistoryRow): string {
+  const old = row.old_cost_price_cents
+  return old === null || old === undefined ? formatCents(row.cost_price_cents) : `${formatCents(row.cost_price_cents)} (was ${formatCents(old)})`
 }
 
 async function save(): Promise<void> {
@@ -162,7 +169,7 @@ async function save(): Promise<void> {
           {{ formatDay(row.effective_on) }}
         </template>
         <template #cell-cost="{ row }">
-          {{ formatCents(row.cost_price_cents) }}
+          {{ costText(row) }}
         </template>
         <template #cell-source="{ row }">
           {{ sourceLabel(row) }}
@@ -179,7 +186,7 @@ async function save(): Promise<void> {
           {{ formatDay(row.effective_on) }}
         </template>
         <template #cell-cost="{ row }">
-          {{ formatCents(row.cost_price_cents) }}
+          {{ costText(row) }}
         </template>
         <template #cell-source="{ row }">
           {{ sourceLabel(row) }}

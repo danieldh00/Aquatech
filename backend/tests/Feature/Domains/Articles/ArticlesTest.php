@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
@@ -263,5 +264,27 @@ final class ArticlesTest extends TestCase
         $this->postJson("/api/articles/{$id}/restore")->assertOk()->assertJsonPath('archived', false);
         $this->deleteJson("/api/articles/{$id}")->assertNoContent();
         $this->assertSame(0, Article::query()->count());
+    }
+
+    public function test_cost_price_changes_on_the_article_form_keep_a_history_row_also_without_supplier(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['cost_price_cents' => 410]))->assertCreated());
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['cost_price_cents' => 650]))->assertOk()->assertJsonPath('cost_price_cents', 650);
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['cost_price_cents' => 650]))->assertOk();
+
+        $rows = ArticleCostHistory::query()->where('article_id', $id)->orderBy('created_at')->get();
+        $this->assertCount(2, $rows);
+        $this->assertNull($rows[0]->old_cost_price_cents);
+        $this->assertSame(410, $rows[0]->cost_price_cents);
+        $this->assertSame(410, $rows[1]->old_cost_price_cents);
+        $this->assertSame(650, $rows[1]->cost_price_cents);
+        $this->assertSame('artikel', $rows[1]->source);
+
+        $history = $this->getJson("/api/purchasing/articles/{$id}/price-history")->assertOk()->assertJsonCount(2, 'history');
+        $rowsJson = $history->json('history');
+        $this->assertIsArray($rowsJson);
+        $this->assertContains(650, array_column($rowsJson, 'cost_price_cents'));
     }
 }
