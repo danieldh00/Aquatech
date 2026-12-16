@@ -48,7 +48,7 @@ final class Picking
                 continue;
             }
             $ready = 0;
-            $stockOrder = self::hasStockLine($order);
+            $stockOrder = self::hasStockLine($order, $shipped);
             foreach ($open as $index => $progress) {
                 // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
                 $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
@@ -185,7 +185,7 @@ final class Picking
             $packagingEans[$packaging['article_id'].'@'.mb_strtoupper($packaging['code'])] = $packaging['ean'] ?? '';
         }
 
-        $hasStockLine = self::hasStockLine($order);
+        $hasStockLine = self::hasStockLine($order, $shipped);
         $lines = [];
         foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
             if ($progress['remaining'] <= 0) {
@@ -309,7 +309,7 @@ final class Picking
                 if (isset($wanted[$line->id])) {
                     throw new ShipmentRefused(422, 'line_twice');
                 }
-                if ($line->articleId === null && self::hasStockLine($order)) {
+                if ($line->articleId === null && self::hasStockLine($order, $shipped)) {
                     // Labour, discount and free-text lines only ship with the last stock line, never on their own.
                     throw new ShipmentRefused(422, 'unknown_line');
                 }
@@ -377,7 +377,7 @@ final class Picking
      */
     private function withNonStockLines(PickOrder $order, array $shipped, array $wanted): array
     {
-        if (! self::hasStockLine($order)) {
+        if (! self::hasStockLine($order, $shipped)) {
             // Only labour, discount or free text: the picker confirms those lines himself.
             return $wanted;
         }
@@ -503,12 +503,15 @@ final class Picking
     }
 
     /**
-     * Whether the order has a line with a stock article (otherwise it is only labour, discount or free text).
+     * Whether the order has a line with a stock article. With `$shipped` only stock lines that still have
+     * pieces to ship count, so an order whose stock is all shipped lets the picker finish the labour lines.
+     *
+     * @param  array<string, int>|null  $shipped  line id => pieces already shipped
      */
-    private static function hasStockLine(PickOrder $order): bool
+    private static function hasStockLine(PickOrder $order, ?array $shipped = null): bool
     {
         foreach ($order->lines as $line) {
-            if ($line->articleId !== null) {
+            if ($line->articleId !== null && ($shipped === null || $line->qty - ($shipped[$line->id] ?? 0) > 0)) {
                 return true;
             }
         }

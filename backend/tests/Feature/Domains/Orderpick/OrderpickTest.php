@@ -413,6 +413,27 @@ final class OrderpickTest extends TestCase
         $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
     }
 
+    public function test_a_labour_line_left_open_after_all_stock_shipped_can_still_be_picked(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $stock = $this->lineId($order, 'SPR-1');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $stock, 'qty' => 1]], 'shipment_count' => 0])->assertCreated();
+        // Legacy state: all stock shipped, a labour line was left behind on an open order.
+        $line = new WebOrderLine;
+        $line->forceFill([
+            'web_order_id' => $order, 'position' => 2, 'article_id' => null, 'code' => 'ARBEID', 'base_code' => 'ARBEID', 'name' => 'Arbeid', 'unit' => 'st',
+            'qty' => 1, 'vat_rate' => 21, 'unit_excl_cents' => 1000, 'unit_incl_cents' => 1210, 'line_excl_cents' => 1000, 'line_incl_cents' => 1210,
+        ])->save();
+        WebOrder::query()->whereKey($order)->update(['status' => WebOrder::NEW]);
+
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.waiting_for_stock', false);
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonCount(1, 'order.lines')->assertJsonPath('order.lines.0.code', 'ARBEID');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line->id, 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', true);
+    }
+
     public function test_an_order_with_only_non_stock_lines_can_be_picked_and_shipped(): void
     {
         $this->stocked('SPR-1', '10');
