@@ -68,7 +68,9 @@ final class OrderEditor
             }
             // A paid order only grows: extra lines get an additional invoice (the paid amount never changes).
             $paid = $order->pay_status === WebOrder::PAY_PAID;
-            if ($paid && array_filter($ops, static fn (array $op): bool => $op['op'] !== 'add') !== []) {
+            // A customer may raise a quantity on a paid order too; that becomes an added line with the difference (below).
+            $allowed = $actor['kind'] === self::CUSTOMER ? ['add', 'qty'] : ['add'];
+            if ($paid && array_filter($ops, static fn (array $op): bool => ! in_array($op['op'], $allowed, true)) !== []) {
                 throw new OrderRefused(409, 'order_paid');
             }
             // An open checkout link still carries the old amount: a payment of it would never match the changed order.
@@ -102,6 +104,23 @@ final class OrderEditor
                 if ($line === null) {
                     throw new OrderRefused(404, 'line_not_found');
                 }
+                if ($paid) {
+                    // Target-based per line: the wanted quantity of THIS line counts what was already added for it, so a repeated
+                    // request adds nothing (double click, retry). The origin of an added line is kept in the change summary.
+                    $qty = (int) ($op['qty'] ?? 0);
+                    $have = $line->qty + $this->raisedFrom($order->id, $line->id);
+                    if ($qty < $have) {
+                        throw new OrderRefused(409, 'order_paid');
+                    }
+                    if ($qty > $have) {
+                        $position++;
+                        $extra = $this->addedLine($order, ['op' => 'add', 'code' => $line->code, 'qty' => $qty - $have], $buyer, $position);
+                        $added[] = $extra;
+                        $summary[] = ['op' => 'add', 'code' => $extra['code'], 'name' => $extra['name'], 'qty' => $extra['qty'], 'unit_excl_cents' => $extra['unit_excl_cents'], 'from_line' => $line->id];
+                    }
+
+                    continue;
+                }
                 if (! $full) {
                     throw new OrderRefused(409, 'lines_locked');
                 }
@@ -119,6 +138,11 @@ final class OrderEditor
                 $amounts = ManualOrders::amounts($line->unit_excl_cents, $qty, $line->vat_rate, $order->prices_excl);
                 $summary[] = ['op' => 'qty', 'code' => $line->code, 'name' => $line->name, 'from' => $line->qty, 'qty' => $qty];
                 $line->forceFill(['qty' => $qty, ...$amounts])->save();
+            }
+
+            // Nothing changed (a repeated request): no log line, no totals, no invoice.
+            if ($summary === []) {
+                return $order;
             }
 
             $changeId = (string) Str::uuid();
@@ -157,6 +181,24 @@ final class OrderEditor
 
             return $order;
         });
+    }
+
+    /**
+     * The quantity already added because a customer raised this line on a paid order (read from the change log).
+     */
+    private function raisedFrom(string $orderId, string $lineId): int
+    {
+        $total = 0;
+        foreach (DB::table('web_order_changes')->where('tenant_id', $this->tenancy->id())->where('web_order_id', $orderId)->pluck('summary') as $summary) {
+            $items = json_decode(is_string($summary) ? $summary : '[]', true);
+            foreach (is_array($items) ? $items : [] as $item) {
+                if (is_array($item) && ($item['from_line'] ?? null) === $lineId) {
+                    $total += is_numeric($item['qty'] ?? null) ? (int) $item['qty'] : 0;
+                }
+            }
+        }
+
+        return $total;
     }
 
     /**

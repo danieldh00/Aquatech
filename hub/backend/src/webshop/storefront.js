@@ -81,7 +81,7 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
 const CONTACT_POST = /^\/contact\/?$/;
 const ACCOUNT_POSTS = /^\/(inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
-const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
+const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
 /** Hoeveel producten de suggesties onder het zoekveld tonen. */
 const SUGGESTION_COUNT = 6;
 /** Pad van het aanvraagformulier voor een zakelijk account op de startpagina. */
@@ -99,7 +99,7 @@ const FONT_FILE = /^montserrat-latin-(400|600|700|800)-normal\.woff2$/;
  * @param {{ data?: object, addressLookup?: object, addressGuard?: object, db: object, tenantId: string, settingsFor: Function, accounts?: object, content?: object, itemImages?: object, itemDocuments?: object, previewAllowed?: Function, orders?: object, orderMail?: object, orderInvoices?: object, returns?: object, payments?: object, vies?: object, onOrder?: Function, onReturn?: Function, featureOn?: Function, orderSlips?: object, guestOrders?: object, stockAlerts?: object, searchMisses?: object, funnel?: object, quoteRequests?: object, contact?: object, captcha?: object, captchaGate?: Function, onQuoteRequest?: Function, onSlip?: Function, onGuestAccount?: Function, onContact?: Function }} options featureOn(id) = of een onderdeel uit Modules aan staat; data = de gegevenslaag met de catalogus (storefront-data.js; zonder een eigen met de standaard categorieboom), addressLookup = de opzoekdienst voor adressen (platform/address-lookup.js; zonder vult het afrekenformulier niets automatisch in), addressGuard = de adrescontrole (zonder wordt een Nederlands adres niet gecontroleerd), db = database, tenantId = omgeving waarvan de artikelen getoond worden, settingsFor(tenantId) = instellingen van die omgeving (leest `storefront` en `shopOrdering`), accounts = de accountfuncties (shop-accounts.js; zonder geen inloggen), content = de opgeslagen inhoud uit Beheer (shop-content.js; zonder geldt de standaard), itemImages = de afbeeldingen bij artikelen (item-images.js; zonder alleen de adressen van de webshopproducten), itemDocuments = de PDF's bij artikelen (item-documents.js; zonder geen downloads op de productpagina), previewAllowed(req) = of dit verzoek een beheerder is die het concept mag bekijken (`?voorbeeld=1`), orders = de bestelopslag (web-orders.js; zonder geen bestellen), orderMail = de bevestigingsmail (web-orders-mail.js), orderInvoices = de facturen bij bestellingen (web-order-invoices.js; voor de factuur in de bestelhistorie), orderSlips = de pakbonnen van klanten bij dropshipping (order-slips.js; zonder geen uploaden), returns = de retouropslag (web-returns.js; zonder geen retourneren in het account), guestOrders = de toegang van gasten tot hun bestelling (guest-orders.js; zonder geen bestellen als gast), stockAlerts = de voorraadmeldingen (stock-alerts.js; zonder geen formulier "Mail mij als hij weer binnen is"), searchMisses = de teller van zoektermen zonder resultaat (search-misses.js; zonder wordt dat niet bijgehouden), funnel = de eigen koopfunneltelling (funnel.js; zonder wordt er niet geteld), quoteRequests = de offerteaanvragen vanuit de winkelwagen (quote-requests.js; zonder geen knop Offerte aanvragen), contact = het versturen van het contactformulier (contact.js of api-contact.js; zonder toont de contactpagina alleen bellen en mailen), payments = het online betalen (web-payments.js; zonder alleen op rekening), vies = de controle van btw-nummers bij VIES (vies.js; zonder wordt verlegd zonder die controle), captcha = de onzichtbare captcha (beveiliging/captcha.js; zonder geen controle) en captchaGate(req, tenantId, actie, token) = de controle van een formulier met auditlog (server.js), onOrder(req, order) = aanroep na een geplaatste bestelling (auditlog) en onQuoteRequest(req, offerte, klant, gemeld) = aanroep na een offerteaanvraag (auditlog) en onReturn(req, retour) = aanroep na een aangevraagde retour (auditlog) en onSlip(req, order, action) = aanroep na het uploaden of verwijderen van een pakbon (auditlog) en onContact(req, onderwerp) = aanroep na een verstuurd contactbericht (auditlog, zonder gegevens van de bezoeker) en onGuestAccount(req, order, user) = aanroep nadat een gast na zijn bestelling een account maakte en de bestelling eraan is gekoppeld (auditlog).
  * @returns {Function} Express-router, te monteren met app.use('/', router) (zie server.js).
  */
-function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
+function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderEdit = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
   // Een async route die een fout gooit gaat naar de foutafhandeling in plaats van te blijven hangen.
   const router = catchAsync(express.Router());
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: 240, keyFn: clientKey });
@@ -958,6 +958,39 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const notOrderable = [...priced.missing, ...merged.skipped];
         res.redirect(303, `../../../winkelwagen/?opnieuw=${known.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
       });
+      // De klant wijzigt een open bestelling in Mijn account (TAK-0041): aantallen, regels weg of een artikel erbij. Alleen met de webshop-API
+      // en een account; de API beslist wat mag. Een uitkomst komt als vaste code terug in het adres.
+      router.post('/bestelling/:id/wijzigen', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          if (!orderingOn()) return orderingOff(req, res);
+          const access = await orderAccessOf(req, req.params.id);
+          if (!access || access.guest || !orderEdit) return orderAccessDenied(req, res, req.params.id, '../../../inloggen/', '../../../');
+          res.setHeader('Cache-Control', 'no-store');
+          const body = req.body || {};
+          const details = await orderEdit.details(req, req.params.id, access.viewer);
+          if (!details) return res.redirect(303, '../#wijzigen');
+          const changes = [];
+          for (const [index, line] of access.order.lines.entries()) {
+            line.lineId = details.lineIds[index];
+            const wanted = body[`qty:${line.lineId}`];
+            if (!line.lineId || wanted === undefined || wanted === '') continue;
+            const qty = Math.floor(Number(wanted));
+            if (!Number.isFinite(qty) || qty < 0 || qty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
+            if (qty === 0) changes.push({ op: 'remove', line_id: line.lineId });
+            else if (qty !== line.qty) changes.push({ op: 'qty', line_id: line.lineId, qty });
+          }
+          const addCode = String(body.addCode || '').trim().slice(0, 60);
+          if (addCode) {
+            const addQty = Math.floor(Number(body.addQty));
+            if (!Number.isFinite(addQty) || addQty < 1 || addQty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
+            changes.push({ op: 'add', code: addCode, qty: addQty });
+          }
+          if (!changes.length) return res.redirect(303, '../#wijzigen');
+          const out = await orderEdit.change(req, req.params.id, changes);
+          res.redirect(303, `../?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
+        } catch (error) { next(error); }
+      });
       router.get('/winkelwagen', async (req, res) => {
         if (withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
@@ -1364,7 +1397,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           // Een gast zonder ingelogd account krijgt het aanbod om een account te maken, zolang de bestelling nog van niemand is.
           const accountOffer = guest && !viewer && !order.userId && order.status !== 'geannuleerd' && isPaid(order) ? {} : null;
           const returnsHtml = await returnsHtmlOf(order);
-          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1' }));
+          // Wat de klant nog zelf mag wijzigen (TAK-0041): alleen met de webshop-API en een account.
+          const editDetails = orderEdit && !guest ? await orderEdit.details(req, order.id, viewer) : null;
+          if (editDetails) order = { ...order, edit: editDetails.edit, lines: order.lines.map((line, index) => ({ ...line, lineId: editDetails.lineIds[index] })) };
+          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1', editNotice: String(req.query.wijziging || '').replace(/[^a-z_]/g, '').slice(0, 40) }));
         } catch (error) { next(error); }
       });
       if (payments) {

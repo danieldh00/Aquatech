@@ -324,6 +324,23 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api)
   return client.request(articlesPath(query), { schema: articlePageSchema })
 }
 
+const articleIdsSchema = z.object({
+  data: z.array(z.object({ id: z.string(), is_group: z.boolean() })),
+  total: z.int().check(z.nonnegative()),
+  max: z.int(),
+})
+export type ArticleIds = z.infer<typeof articleIdsSchema>
+
+/** The articles within the current filter (id and group flag only, at most `max`), for "select all within the filter". */
+export function fetchArticleIds(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticleIds> {
+  const params = new URLSearchParams(articlesPath(query).split('?')[1] ?? '')
+  params.delete('page')
+  params.delete('per_page')
+  const text = params.toString()
+  const path = text === '' ? '/api/articles/ids' : `/api/articles/ids?${text}`
+  return client.request(path, { schema: articleIdsSchema })
+}
+
 export function fetchCatalogue(client: ApiClient = api): Promise<Catalogue> {
   return client.request('/api/articles/catalogue', { schema: catalogueSchema })
 }

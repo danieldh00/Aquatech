@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Domains\Stock;
 
+use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
+use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,5 +56,28 @@ final class CountSheetExportTest extends TestCase
 
         $content = (string) $response->getContent();
         $this->postJson('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('tellijst.xlsx', $content)])->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0);
+    }
+
+    public function test_the_sheet_filters_on_supplier_brand_and_only_with_stock(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $brand = new Brand;
+        $brand->forceFill(['code' => 'UD', 'name' => 'Unidelta'])->save();
+        $supplier = Supplier::query()->create(['name' => 'Bosta']);
+        $first = $this->article('A.1', 100, ['main_group_id' => $brand->id]);
+        $second = $this->article('B.1', 100);
+        $this->article('C.1', 100);
+        $link = new ArticleSupplier;
+        $link->forceFill(['article_id' => $first->id, 'supplier_id' => $supplier->id, 'supplier_sku' => 'X-1'])->save();
+        $this->receive($second, '5');
+
+        $codes = fn (string $query): array => array_column(array_column((new XlsxReader)->read((string) $this->get('/api/stock/count-sheet'.$query)->assertOk()->getContent())['rows'], 'cells'), 0);
+
+        $this->assertSame(['A.1'], $codes('?supplier='.$supplier->id));
+        $this->assertSame(['A.1'], $codes('?brand='.$brand->id));
+        $this->assertSame(['B.1'], $codes('?only_with_stock=1'));
+        $this->assertSame([], $codes('?supplier='.$supplier->id.'&only_with_stock=1'));
+        $this->getJson('/api/stock/count-sheet?supplier='.Str::uuid7())->assertNotFound();
+        $this->getJson('/api/stock/count-sheet?brand='.Str::uuid7())->assertNotFound();
     }
 }

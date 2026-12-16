@@ -3,11 +3,12 @@
 namespace App\Domains\Stock;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
- * The sheet to count with (TAK-0029): the stock-kept articles, optionally of one category and the categories below it,
+ * The sheet to count with (TAK-0029): the stock-kept articles, optionally of one category and the categories below it, of one supplier or brand, or only with stock on hand,
  * with the columns that `CountSheet` reads back in (Geteld aantal, Inkoopprijs, Inkoopdatum, Opmerking telling). Geteld
  * aantal starts empty, so an article that is not counted is skipped on import.
  */
@@ -19,8 +20,11 @@ final class CountSheetExport
 
     /**
      * @param  string|null  $categoryId  Only this category and its children; null for all.
+     * @param  string|null  $supplierId  Only articles linked to this supplier.
+     * @param  string|null  $brandId  Only articles of this brand (main group).
+     * @param  bool  $onlyWithStock  Only articles with stock on hand now.
      */
-    public function build(?string $categoryId): string
+    public function build(?string $categoryId, ?string $supplierId = null, ?string $brandId = null, bool $onlyWithStock = false): string
     {
         $paths = [];
         $children = [];
@@ -44,10 +48,19 @@ final class CountSheetExport
         if ($wanted !== null) {
             $query->whereIn('category_id', $wanted);
         }
+        if ($supplierId !== null) {
+            $query->whereIn('id', ArticleSupplier::query()->where('supplier_id', $supplierId)->select('article_id'));
+        }
+        if ($brandId !== null) {
+            $query->where('main_group_id', $brandId);
+        }
 
         /** @var list<list<float|string|null>> $rows */
         $rows = [];
         foreach ($query->orderBy('code')->lazyById(500) as $article) {
+            if ($onlyWithStock && ($levels[$article->id] ?? 0.0) <= 0.0) {
+                continue;
+            }
             $rows[] = [
                 (string) $article->code, (string) $article->name, $this->pathOf($article->category_id, $paths), (string) $article->unit, $locations[$article->id] ?? '',
                 $levels[$article->id] ?? 0.0, null,

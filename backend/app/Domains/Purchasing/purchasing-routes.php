@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Http\ApproveProposalsController;
 use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
+use App\Domains\Purchasing\Http\DirectReceiptController;
 use App\Domains\Purchasing\Http\DismissProposalController;
 use App\Domains\Purchasing\Http\ExportOrdersController;
 use App\Domains\Purchasing\Http\ExportProposalController;
@@ -110,6 +111,10 @@ Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:voor
 Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::get('/', ListReceiptsController::class)->name('orderpick.receipts.index');
     Route::get('/lookup', LookupReceiptController::class)->name('orderpick.receipts.lookup');
+    // Goods without a purchase order (Melding: TAK-0093): suppliers, a scanned article and the receipt itself, no prices.
+    Route::get('/direct/suppliers', [DirectReceiptController::class, 'suppliers'])->name('orderpick.receipts.direct.suppliers');
+    Route::get('/direct/article', [DirectReceiptController::class, 'article'])->name('orderpick.receipts.direct.article');
+    Route::post('/direct', [DirectReceiptController::class, 'store'])->name('orderpick.receipts.direct.store');
     Route::get('/{order}', ShowReceiptController::class)->whereUuid('order')->name('orderpick.receipts.show');
     Route::post('/{order}/receive', ReceiveReceiptController::class)->whereUuid('order')->name('orderpick.receipts.receive');
 });

@@ -299,6 +299,85 @@ final class ShopAccountsTest extends TestCase
             && str_starts_with((string) array_last($mail->paragraphs), 'Aan de klant doorgegeven: Verwachte levertijd: ca. 1-2 dagen.'));
     }
 
+    public function test_a_customer_changes_an_open_order_only_while_staff_allows_it_and_never_another_one(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $this->shopArticle('SPR-2', 500);
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.test']);
+        $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
+        $this->assertIsString($session);
+        $order = [
+            'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
+            'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+        ];
+        $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
+        $this->assertIsString($id);
+        $line = DB::table('web_order_lines')->where('web_order_id', $id)->value('id');
+
+        $shown = $this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->assertOk();
+        $this->assertTrue($shown->json('order.edit.allowed'));
+        $this->assertTrue($shown->json('order.edit.full'));
+
+        $add = ['changes' => [['op' => 'add', 'code' => 'SPR-2', 'qty' => 2, 'unit_excl_cents' => 1]]];
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->shopHeaders())->assertUnauthorized();
+        $otherSession = $this->postJson('/api/shop/account/register', $this->registration(['email' => 'piet@example.nl']), $this->shopHeaders())->json('session');
+        $this->assertIsString($otherSession);
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->sessionHeaders($otherSession))->assertNotFound();
+
+        Mail::fake();
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->sessionHeaders($session))->assertOk();
+        // The price of an added line comes from the shop, never from the customer.
+        $this->assertSame(500, DB::table('web_order_lines')->where('web_order_id', $id)->where('code', 'SPR-2')->value('unit_excl_cents'));
+        $this->assertSame('klant', DB::table('web_order_changes')->where('web_order_id', $id)->value('actor_kind'));
+        Mail::assertQueued(OrderNoticeMail::class, fn (OrderNoticeMail $mail): bool => $mail->hasTo('info@aquatech.test') && str_contains($mail->mailSubject, 'wijzigde'));
+
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 3]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(3, DB::table('web_order_lines')->where('id', $line)->value('qty'));
+
+        DB::table('web_orders')->where('id', $id)->update(['customer_edit_allowed' => false]);
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->sessionHeaders($session))->assertForbidden()->assertJsonPath('code', 'customer_edit_locked');
+        $this->assertFalse($this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->json('order.edit.allowed'));
+    }
+
+    public function test_on_a_paid_order_a_customer_can_only_add_or_raise_a_quantity_and_the_difference_is_priced_today(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
+        $this->assertIsString($session);
+        $order = [
+            'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
+            'lines' => [['code' => 'SPR-1', 'qty' => 2]],
+        ];
+        $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
+        $this->assertIsString($id);
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        $line = DB::table('web_order_lines')->where('web_order_id', $id)->value('id');
+        $url = '/api/shop/account/orders/'.$id.'/changes';
+
+        // A higher quantity becomes an added line with the difference, at the price of today; the original line stays.
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 5]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(2, DB::table('web_order_lines')->where('id', $line)->value('qty'));
+        $this->assertSame(3, DB::table('web_order_lines')->where('web_order_id', $id)->where('id', '!=', $line)->value('qty'));
+        // The same request again (double click, retry) adds nothing: the target is 5 in total.
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 5]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(2, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+        $this->assertSame(1, DB::table('web_order_changes')->where('web_order_id', $id)->count());
+
+        // Two lines with the same code: raising the second one counts its own quantity only.
+        $this->postJson($url, ['changes' => [['op' => 'add', 'code' => 'SPR-1', 'qty' => 3]]], $this->sessionHeaders($session))->assertOk();
+        $second = DB::table('web_order_lines')->where('web_order_id', $id)->where('qty', 3)->orderByDesc('position')->value('id');
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $second, 'qty' => 4]]], $this->sessionHeaders($session))->assertOk();
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $second, 'qty' => 4]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(4, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 1]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
+        $this->postJson($url, ['changes' => [['op' => 'remove', 'line_id' => $line]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
+    }
+
     public function test_guests_are_limited_per_address(): void
     {
         $this->shopArticle('SPR-1', 1000);

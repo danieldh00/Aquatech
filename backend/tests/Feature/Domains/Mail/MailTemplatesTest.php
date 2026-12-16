@@ -86,4 +86,43 @@ final class MailTemplatesTest extends TestCase
         $this->assertStringContainsString('<table', $page);
         $this->postJson('/api/admin/mail-templates/bestaat_niet/preview', ['subject' => 'x', 'body' => 'y'])->assertNotFound();
     }
+
+    public function test_every_template_previews_with_its_built_in_text_and_its_page_opens(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (MailTemplateCatalog::all() as $template) {
+            $answer = $this->postJson('/api/admin/mail-templates/'.$template['key'].'/preview', ['subject' => $template['subject'], 'body' => $template['body']])->assertOk();
+            $url = $answer->json('url');
+            $this->assertIsString($url, $template['key']);
+            $page = $this->get($url, ['Accept' => 'text/html'])->assertOk()->getContent();
+            $this->assertStringContainsString('<table', (string) $page, $template['key']);
+        }
+    }
+
+    public function test_a_preview_with_euro_and_times_signs_survives_the_cache(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $answer = $this->postJson('/api/admin/mail-templates/shipment_klaar_ophalen/preview', ['subject' => 'x', 'body' => "{bestelling}\n\n{backorder}"])->assertOk();
+        $url = $answer->json('url');
+        $this->assertIsString($url);
+        $page = (string) $this->getJson($url)->assertOk()->getContent();
+        $this->assertStringContainsString('2 × Sproeikop (SPR.1): € 24,00', $page);
+        $this->assertStringContainsString('backorder', $page);
+    }
+
+    public function test_every_field_has_a_dutch_explanation_in_the_list(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $list = $this->getJson('/api/admin/mail-templates')->assertOk();
+        $count = count(MailTemplateCatalog::all());
+        foreach (range(0, $count - 1) as $index) {
+            $fields = $list->json("data.{$index}.fields");
+            $this->assertIsArray($fields);
+            foreach (array_keys($fields) as $position) {
+                $explanation = $list->json("data.{$index}.fields.{$position}.explanation");
+                $this->assertIsString($explanation);
+                $this->assertGreaterThan(20, strlen($explanation), "template {$index} field {$position}");
+            }
+        }
+    }
 }
