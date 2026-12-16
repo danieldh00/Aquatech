@@ -86,6 +86,7 @@ printf '#!/usr/bin/env bash\\necho "$*" > "%s"\\n' "${path.join(root, 'proef-000
 printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" > "%s"\\n' "${path.join(root, 'prod-0004')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0004-overstap.sh"
 printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" > "%s"\\n' "${path.join(root, 'prod-0005')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0005-back-ups-zichtbaar.sh"
 printf '#!/usr/bin/env bash\\necho "$*" >> "%s"\\n' "${path.join(root, 'proef-0006')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh"
+printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" >> "%s"\\n' "${path.join(root, 'prod-0008')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0008-schijfgebruik.sh"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'grow-disk.sh'), `#!/usr/bin/env bash\necho "schijf vergroot" > "${path.join(root, 'schijf-gedaan')}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'setup-app-update.sh'), `#!/usr/bin/env bash\necho "setup met \$SETUP_REF"\n${setupBody}\n`, { mode: 0o755 });
@@ -159,6 +160,8 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   // Tasks 028 and 029 both set up updating from the app for proef and (after 027) hub-prod, then show the diagnosis.
   const updateRuns = ['hub-proef --installeren', 'hub-proef --diagnose', 'hub-prod --installeren', 'hub-prod --diagnose'];
   assert.deepStrictEqual(fs.readFileSync(path.join(root, 'proef-0006'), 'utf8').trim().split('\n'), [...updateRuns, ...updateRuns], 'tasks 028 and 029 set up updating from the app');
+  // Task 030: servertaken of hub-prod on the fixed commit, mirror as hard links (0005), daily disk measurement and cleanup (0008).
+  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'prod-0008'), 'utf8').trim().split('\n').map((line) => line.split(' ').slice(0, 2).join(' ')), ['hub-prod --installeren', 'hub-prod --opruimen'], 'task 030 sets up and runs the disk task');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
   assert.match(fs.readFileSync(path.join(root, 'systemctl.log'), 'utf8'), /enable --now aquatech-restore-test\.timer aquatech-restore-test\.path aquatech-restore-test-drive\.path/);

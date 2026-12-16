@@ -44,6 +44,34 @@ make_room() {
   log "schijf $path: ${after:-?}% vrij na opruimen (was ${before:-?}%)"
 }
 
+# Removes the images of the given repos (the app and web images of the hub stacks) that nothing uses any more.
+# Images are pulled by digest, so Docker does not count the old ones as dangling and `image prune` never removes them:
+# without this every release stays on disk. Kept: every digest named in images.env / images.prev.env of any stack
+# under HUB_ROOT, every `prev-<stack>` tag and every image a container (also a stopped one) still uses. Never `-f`.
+# Usage: remove_unused_hub_images <repo>...
+remove_unused_hub_images() {
+  local keep="" file key ref repo id tag digest used removed=0
+  for file in "$HUB_ROOT"/hub-*/images.env "$HUB_ROOT"/hub-*/images.prev.env; do
+    [ -f "$file" ] || continue
+    for key in APP_IMAGE WEB_IMAGE; do
+      ref="$(env_get "$key" "$file" 2>/dev/null || true)"
+      [ -n "$ref" ] && keep+=" ${ref#*@}"
+    done
+  done
+  used="$(docker ps -aq 2>/dev/null | xargs -r docker inspect --format '{{.Image}}' 2>/dev/null | sort -u)"
+  for repo in "$@"; do
+    [ -n "$repo" ] || continue
+    while read -r id tag digest; do
+      [ -n "$id" ] || continue
+      [[ "$tag" == prev-* ]] && continue
+      [[ " $keep " == *" $digest "* ]] && continue
+      grep -qxF -- "$id" <<<"$used" && continue
+      if docker rmi "$id" >/dev/null 2>&1; then removed=$((removed + 1)); fi
+    done < <(docker image ls --no-trunc --digests --format '{{.ID}} {{.Tag}} {{.Digest}}' "$repo" 2>/dev/null)
+  done
+  log "ongebruikte hub-images verwijderd: $removed"
+}
+
 # Free space check: refuse to work with less than 20% free on the Docker data disk. Tries to clean up first.
 require_disk() {
   local path="${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" free

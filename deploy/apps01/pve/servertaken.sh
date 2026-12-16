@@ -408,6 +408,7 @@ HOST_TASK_IDS=(
   027-overstap-nieuwe-app
   028-nieuwe-app-updaten-vanuit-de-app
   029-nieuwe-app-updaten-herstellen
+  030-schijfruimte-terugwinnen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -667,6 +668,23 @@ install_updaten_vanuit_de_app() {
 # unit; the diagnosis is in the output.
 hosttask_029_nieuwe_app_updaten_herstellen() {
   install_updaten_vanuit_de_app
+}
+# Task 030: win schijfruimte terug en houd hem vrij. Zet de servertaken van hub-prod op de vaste commit (0001), laat 0005 de
+# back-upspiegel als hard links vullen (geen tweede kopie van de dumps), zet 0008 (dagelijkse schijfmeting voor Beheer > Systeem >
+# Back-ups) aan en ruimt meteen de ongebruikte hub-images op (0008 --opruimen). De volgende updates ruimen zelf op (0002).
+hosttask_030_schijfruimte_terugwinnen() {
+  local dir rc=0 root="${HUB_ROOT:-/opt/aquatech-hub}" stack_dir
+  stack_dir="$root/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0005-back-ups-zichtbaar.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0008-schijfgebruik.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0008-schijfgebruik.sh" hub-prod --opruimen
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.
