@@ -173,3 +173,18 @@ export async function fetchPaymentOptions(client: ApiClient = api): Promise<Paym
 export async function savePaymentOptions(options: PaymentOptions, client: ApiClient = api): Promise<PaymentOptions> {
   return (await client.request('/api/webshop/payment', { method: 'PUT', body: options, schema: paymentSchema })).payment
 }
+
+const keywordItemSchema = z.object({ article_id: z.guid(), code: z.string(), name: z.string(), seo_description: z.string(), keywords_after: z.string() })
+const keywordPreviewSchema = z.object({ total: z.int(), shown: z.int(), items: z.array(keywordItemSchema) })
+/** Articles whose description for search engines is a keyword list, with what Zoekwoorden would become (TAK-0039). */
+export type KeywordPreview = z.infer<typeof keywordPreviewSchema>
+
+/** The preview of the keyword lists that would move from the description for search engines to Zoekwoorden. */
+export function fetchKeywordLists(client: ApiClient = api): Promise<KeywordPreview> {
+  return client.request('/api/webshop/keyword-lists', { schema: keywordPreviewSchema })
+}
+
+/** Moves the keyword lists of the chosen articles; the server checks each one again. Returns how many changed. */
+export async function moveKeywordLists(ids: string[], client: ApiClient = api): Promise<number> {
+  return (await client.request('/api/webshop/keyword-lists', { method: 'POST', body: { ids }, schema: z.object({ changed: z.int() }) })).changed
+}

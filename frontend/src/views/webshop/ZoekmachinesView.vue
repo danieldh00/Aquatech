@@ -9,6 +9,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import KeywordListsCard from './KeywordListsCard.vue'
 import MeasurementCard from './MeasurementCard.vue'
 
 /**
@@ -113,6 +114,7 @@ async function submit(): Promise<void> {
       </div>
     </form>
     <MeasurementCard />
+    <KeywordListsCard />
   </div>
 </template>
 

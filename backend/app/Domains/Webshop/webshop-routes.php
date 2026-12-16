@@ -27,6 +27,7 @@ use App\Domains\Webshop\Http\Insights\ListSearchMissesController;
 use App\Domains\Webshop\Http\Insights\RecordSearchMissController;
 use App\Domains\Webshop\Http\Insights\RecordShopEventController;
 use App\Domains\Webshop\Http\Insights\ShowFunnelController;
+use App\Domains\Webshop\Http\KeywordListsController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\ChangeMyOrderController;
@@ -246,4 +247,6 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('we
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
     Route::get('/articles/{article}/terms', ShowArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.show');
     Route::put('/articles/{article}/terms', UpdateArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.update');
+    Route::get('/keyword-lists', [KeywordListsController::class, 'preview'])->name('webshop.keyword-lists.preview');
+    Route::post('/keyword-lists', [KeywordListsController::class, 'apply'])->name('webshop.keyword-lists.apply');
 });
