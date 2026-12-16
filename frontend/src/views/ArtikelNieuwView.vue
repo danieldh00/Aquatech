@@ -203,7 +203,7 @@ function buildPayload(): NewArticleInput | null {
 /** The article made in the background so suppliers, packagings, pictures and the rest can be filled in; archived until Opslaan. */
 const draft = ref<Article | null>(null)
 const mediaCard = shallowRef<Component | null>(null)
-void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default })
+void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default }).catch(() => undefined)
 
 /** Makes the draft: the same create call as Opslaan, then archived so a half-filled article never shows in the shop or the lists. */
 async function startDraft(): Promise<void> {
@@ -221,15 +221,17 @@ async function startDraft(): Promise<void> {
 
 /** A change in a block of the draft (suppliers, packagings, sub-articles) comes back as the whole article. */
 function onDraftSaved(article: Article): void {
+  const before = draft.value
   draft.value = article
-  // The blocks can change prices on the server (preferred supplier, price factor); Opslaan must not overwrite them with stale values.
+  // The blocks can change prices on the server (preferred supplier, price factor); Opslaan must not overwrite them with stale
+  // values. Only a field whose server value changed is copied, so what is typed but not yet saved stays.
   const form = newForm.value
-  form.cost = centsToInput(article.cost_price_cents)
-  form.transport = centsToInput(article.transport_cost_cents)
-  form.sale = centsToInput(article.sale_price_cents)
-  form.business = centsToInput(article.business_price_cents)
-  form.priceMode = article.price_mode
-  form.priceFactor = article.price_factor ?? ''
+  if (before === null || before.cost_price_cents !== article.cost_price_cents) form.cost = centsToInput(article.cost_price_cents)
+  if (before === null || before.transport_cost_cents !== article.transport_cost_cents) form.transport = centsToInput(article.transport_cost_cents)
+  if (before === null || before.sale_price_cents !== article.sale_price_cents) form.sale = centsToInput(article.sale_price_cents)
+  if (before === null || before.business_price_cents !== article.business_price_cents) form.business = centsToInput(article.business_price_cents)
+  if (before === null || before.price_mode !== article.price_mode) form.priceMode = article.price_mode
+  if (before === null || before.price_factor !== article.price_factor) form.priceFactor = article.price_factor ?? ''
 }
 
 async function submitNew(): Promise<void> {
@@ -261,7 +263,11 @@ async function submitNew(): Promise<void> {
 /** Annuleren: a draft is removed again (when something refers to it it stays archived). */
 async function cancelNew(): Promise<void> {
   const current = draft.value
-  if (current !== null) await deleteArticle(current.id).catch(() => undefined)
+  if (current !== null) {
+    const removed = await creating.run(() => deleteArticle(current.id))
+    // Something still refers to it: stay, so the message is read; the draft stays archived.
+    if (!removed) return
+  }
   await router.push({ name: 'articles' })
 }
 
