@@ -66,6 +66,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Planner: sproeierbibliotheek', to: { name: 'sprinklers' }, right: 'beheer', words: 'behuizingen nozzles rotor sproeiers excel' },
       { label: 'Seizoensherinneringen', to: { name: 'season-reminders' }, right: 'beheer', words: 'mail herinnering winterklaar onderhoud klantportaal' },
       { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, right: 'beheer', words: 'offerte herinnering geen reactie opvolgen follow-up akkoord mail dagen' },
+      { label: 'Artikelen: locaties', to: { name: 'warehouse-locations' }, right: 'beheer', words: 'locatie magazijn container looproute volgorde pickinglijst picken rek sorteren 40C 20C' },
       { label: 'Artikelen: etiketten', to: { name: 'label-templates' }, right: 'beheer', words: 'etiket sticker streepjescode barcode ean code 128 zebra labelprinter afdrukken' },
       { label: 'Dashboard: KPI\'s', to: { name: 'kpis' }, right: 'beheer', words: 'kpi kengetallen kengetal dashboard tegels omzet openstaand offertes bezetting voorraad werkorders webshop periode volgorde' },
     ],

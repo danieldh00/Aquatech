@@ -57,7 +57,8 @@ final class PickingStatusTest extends TestCase
 
         $lineId = $this->lineId($id, 'SPR-1');
         $this->actingAs(User::factory()->admin()->create());
-        $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.full', false);
+        $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.full', false)
+            ->assertJsonPath('picking.status', 'in_picking')->assertJsonPath('picking.started_by', $picker->name);
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'qty', 'line_id' => $lineId, 'qty' => 1]]])->assertStatus(409)->assertJsonPath('code', 'lines_locked');
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'remove', 'line_id' => $lineId]]])->assertStatus(409)->assertJsonPath('code', 'lines_locked');
 

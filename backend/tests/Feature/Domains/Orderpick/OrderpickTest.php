@@ -91,6 +91,33 @@ final class OrderpickTest extends TestCase
         $this->assertStringNotContainsString('Dorpsstraat', (string) $response->getContent());
     }
 
+    public function test_detail_follows_the_walking_route_with_packaging_locations_and_no_location_last(): void
+    {
+        $anchors = $this->stocked('GRA-1', '10');
+        $couplings = $this->stocked('KOP-1', '10');
+        $this->stocked('ZZZ-1', '10');
+        $this->packaging($anchors, 'DOOS', 5, ['location' => '20C-1']);
+        StockLevel::query()->where('article_id', $anchors->id)->update(['location' => '40C-3']);
+        StockLevel::query()->where('article_id', $couplings->id)->update(['location' => '40C-10']);
+        $this->actingAs(User::factory()->admin()->create());
+        // Route: 40C-10 before 40C-2 on purpose, 20C-1 last; 40C-3 is not in the route.
+        foreach (['40C-10', '20C-1'] as $code) {
+            $this->postJson('/api/stock/locations', ['code' => $code])->assertCreated();
+        }
+        $order = $this->placeOrder([['code' => 'ZZZ-1', 'qty' => 1], ['code' => 'GRA-1@DOOS', 'qty' => 1], ['code' => 'GRA-1', 'qty' => 2], ['code' => 'KOP-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()
+            ->assertJsonPath('order.lines.0.code', 'KOP-1')
+            ->assertJsonPath('order.lines.0.location', '40C-10')
+            ->assertJsonPath('order.lines.1.code', 'GRA-1@DOOS')
+            ->assertJsonPath('order.lines.1.location', '20C-1')
+            ->assertJsonPath('order.lines.2.code', 'GRA-1')
+            ->assertJsonPath('order.lines.2.location', '40C-3')
+            ->assertJsonPath('order.lines.3.code', 'ZZZ-1')
+            ->assertJsonPath('order.lines.3.location', '');
+    }
+
     public function test_partial_pick_ships_part_keeps_the_rest_reserved_and_the_last_pick_ships_the_order(): void
     {
         Event::fake([OrderShipped::class]);
