@@ -1,7 +1,8 @@
 // Bestellen in de webshop via de webshop-API van de nieuwe stack (ADR 0046, 0060): dezelfde functies als de bestelopslag
 // (web-orders.js: priceCart, place, getForUser, listForUser, ...), het online betalen (web-payments.js: optionsFor, start,
 // sync) en de toegang van gasten (guest-orders.js), maar prijzen, voorraad, bestellingen en betalingen komen uit de API.
-// Verzendkosten rekent de shop zelf (shipping.js, via de oude bestelopslag); de API controleert methode en bedrag.
+// Verzendkosten rekent de shop zelf (shipping.js, via de oude bestelopslag); de API controleert methode en bedrag. Met
+// verzendklassen (Melding: TAK-0080, ADR 0152) rekent de API de kosten voor Nederland: de shop toont ze en de API rekent ze bij het plaatsen.
 // Een bestelling uit de API wordt omgezet naar de vorm die de bestelpagina's kennen (bedragen in euro's).
 
 // @ts-check
@@ -47,7 +48,10 @@ const REFUSALS = {
   shipping_method_not_allowed: 'Deze bezorgmethode kan niet voor (het aantal van) een artikel in je winkelwagen. Kies een andere methode.',
   dropshipping_needs_account: 'Dropshipping kan alleen met een account. Log in en probeer het opnieuw.',
   dropshipping_no_pickup: 'Dropshipping kan alleen met bezorgen; kies een andere verzendmethode of schakel dropshipping uit.',
+  shipping_class_blocked: 'Bezorgen kan niet voor een of meer artikelen in je winkelwagen (alleen afhalen, of niet naar de Waddeneilanden). Kies Afhalen of pas je winkelwagen aan.',
 };
+/** Het enige land waar de verzendklassen gelden (TAK-0080); elders blijven de verzendkosten van de shop. */
+const CLASS_COUNTRY = 'NL';
 
 /**
  * Zet centen om naar euro's (twee decimalen).
@@ -61,6 +65,80 @@ const euros = (cents) => Math.round(Number(cents) || 0) / 100;
  * @returns {number} Het bedrag in centen.
  */
 const cents = (amount) => Math.round((Number(amount) || 0) * 100);
+/**
+ * Rondt af op centen.
+ * @param {number} amount Het bedrag in euro's.
+ * @returns {number} Het afgeronde bedrag.
+ */
+const round2 = (amount) => Math.round(amount * 100) / 100;
+
+/**
+ * De verzendklasse van de winkelwagen uit de API (`shipping_class`, TAK-0080) in euro's, of null als de API geen (actieve) klasse gaf.
+ * @param {*} raw Het blok `shipping_class` uit `POST shop/prices`.
+ * @returns {?{ name: string, totalExcl: number, freeFrom: ?number, free: boolean, remaining: ?number, deliveryPossible: boolean, blockedReason: string, blockedArticles: string[] }} De klasse.
+ */
+function shippingClassFromApi(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.active) return null;
+  return {
+    name: String(raw.class && raw.class.name || ''),
+    totalExcl: euros(raw.total_excl_cents),
+    freeFrom: raw.free_from_cents === null || raw.free_from_cents === undefined ? null : euros(raw.free_from_cents),
+    free: Boolean(raw.free),
+    remaining: raw.remaining_cents === null || raw.remaining_cents === undefined ? null : euros(raw.remaining_cents),
+    deliveryPossible: raw.delivery_possible !== false,
+    blockedReason: String(raw.blocked_reason || ''),
+    blockedArticles: Array.isArray(raw.blocked_articles) ? raw.blocked_articles.map(String) : [],
+  };
+}
+
+/**
+ * De reden bij een bezorgmethode die door de verzendklassen niet kan (alleen afhalen, of niet naar de Waddeneilanden).
+ * @param {{ blockedReason: string, blockedArticles: string[] }} shippingClass De klasse van de winkelwagen.
+ * @returns {string} De melding voor de klant.
+ */
+function classBlockedReason(shippingClass) {
+  const names = shippingClass.blockedArticles.slice(0, 3).join(', ');
+  if (shippingClass.blockedReason === 'eiland') return names ? `Bezorgen naar de Waddeneilanden kan niet voor ${names}. Kies Afhalen.` : 'Bezorgen naar de Waddeneilanden kan niet voor deze winkelwagen. Kies Afhalen.';
+  return names ? `${names} kun je alleen afhalen.` : 'Deze winkelwagen kun je alleen afhalen.';
+}
+
+/**
+ * Zet de verzendklasse van de winkelwagen (TAK-0080) over de bezorgopties van de shop: in Nederland kost elke beschikbare
+ * bezorgmethode wat de klasse zegt (de zwaarste klasse één keer, met de drempel voor gratis en de toeslag Waddeneilanden),
+ * en kan bezorgen niet als de klassen dat uitsluiten. Afhalen blijft zoals het is. Zonder klasse blijven de opties gelijk.
+ * De drempel vergelijkt de API zonder btw; de shop toont hem op dezelfde basis als het totaal van de winkelwagen.
+ * @param {{ options: object[] }} quote De verzendopties van de shop (shippingQuote).
+ * @param {{ shippingClass?: ?object, totals: { total: number, byRate?: { excl: number }[] } }} cart De geprijsde winkelwagen.
+ * @param {string} country Het land van aflevering.
+ * @returns {object} De verzendopties, met de klasse verwerkt.
+ */
+function withShippingClass(quote, cart, country) {
+  const shippingClass = cart && cart.shippingClass;
+  if (!shippingClass || country !== CLASS_COUNTRY) return quote;
+  const goodsExcl = (cart.totals.byRate || []).reduce((sum, row) => sum + (Number(row.excl) || 0), 0);
+  // Van een bedrag zonder btw naar de basis van het winkelwagentotaal (incl. btw, ook bij een zakelijke klant).
+  const ratio = goodsExcl > 0 && cart.totals.total > 0 ? cart.totals.total / goodsExcl : 1 + Shipping.SHIPPING_VAT_RATE / 100;
+  const price = round2(shippingClass.totalExcl * (1 + Shipping.SHIPPING_VAT_RATE / 100));
+  const freeFrom = shippingClass.free && shippingClass.freeFrom !== null ? round2(shippingClass.freeFrom * ratio)
+    : shippingClass.remaining !== null ? round2(cart.totals.total + shippingClass.remaining * ratio) : 0;
+  const options = quote.options.map((option) => {
+    if (option.method === 'ophalen' || !option.available) return option;
+    if (!shippingClass.deliveryPossible) return { ...option, available: false, reason: classBlockedReason(shippingClass) };
+    return { ...option, price, free: price === 0, freeFrom, shippingClass: shippingClass.name };
+  });
+  return { ...quote, options };
+}
+
+/**
+ * Het land en de postcode van de aflevering uit het afrekenformulier, voor de verzendklassen (toeslag Waddeneilanden).
+ * @param {object} input Het formulier (country, postcode of deliveryPostcode bij een afwijkend afleveradres).
+ * @returns {{ country: string, postcode: string }} Land (twee letters) en postcode.
+ */
+function destinationOf(input) {
+  const country = String(input && input.country || 'NL').toUpperCase();
+  const postcode = String((deliverySameOf(input || {}) ? input && input.postcode : input && input.deliveryPostcode) || '').trim().slice(0, 10);
+  return { country, postcode };
+}
 
 /**
  * Zet een geprijsde regel uit de API om naar een regel zoals priceCart in web-orders.js hem geeft.
@@ -271,13 +349,18 @@ function createApiOrders({ api, local }) {
    * zijn artikel gelden (artikel > artikelgroep > categorie, ADR 0093); daaruit volgen de geblokkeerde bezorgmethodes.
    * @param {string} tenantId Id van de omgeving (niet gebruikt: de shopsleutel bepaalt de organisatie).
    * @param {{ code: string, qty: number }[]} wanted De winkelwagen.
-   * @param {{ customerId?: ?string }} [options] De ingelogde klant (zijn klantgroep en kortingen bepaalt de API).
+   * @param {{ customerId?: ?string, country?: string, postcode?: string }} [options] De ingelogde klant (zijn klantgroep en kortingen
+   * bepaalt de API) en, bij het afrekenen, het land en de postcode van de aflevering (verzendklassen, TAK-0080).
    * @returns {Promise<object>} De geprijsde winkelwagen.
    */
-  async function priceCart(tenantId, wanted, { customerId = null } = {}) {
+  async function priceCart(tenantId, wanted, { customerId = null, country = '', postcode = '' } = {}) {
     const lines = (wanted || []).filter((line) => line && line.code && Number(line.qty) >= 1).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) }));
     if (!lines.length) return { lines: [], missing: [], delivery: { blocked: {}, overrides: [] }, totals: { total: 0, byRate: [] }, ok: false, pricesExcl: false };
-    const { status, data } = await api.request('POST', 'shop/prices', { body: { customer_id: customerId && UUID.test(String(customerId)) ? customerId : null, lines } });
+    const destination = {
+      ...(/^[A-Z]{2}$/.test(String(country)) ? { country: String(country) } : {}),
+      ...(postcode ? { postcode: String(postcode).trim().slice(0, 10) } : {}),
+    };
+    const { status, data } = await api.request('POST', 'shop/prices', { body: { customer_id: customerId && UUID.test(String(customerId)) ? customerId : null, lines, ...destination } });
     if (status !== 200) throw new Error(`Prijzen ophalen bij de webshop-API mislukt (status ${status}).`);
     const business = Boolean(data.totals && data.totals.prices_excl);
     const apiLines = data.lines || [];
@@ -290,6 +373,8 @@ function createApiOrders({ api, local }) {
       totals: { total: euros(data.totals && data.totals.incl_cents), byRate }, ok: Boolean(data.ok), pricesExcl: business,
       // Of een zakelijke klant voor deze wagen een offerte mag aanvragen (ADR 0094): de API beslist.
       quoteRequest: Boolean(data.quote_request),
+      // De verzendklasse van de wagen (TAK-0080): shippingQuote zet hem over de bezorgopties.
+      shippingClass: shippingClassFromApi(data.shipping_class),
     };
   }
 
@@ -349,11 +434,12 @@ function createApiOrders({ api, local }) {
     if (!paymentOptions.includes(paymentMethod)) return { error: 'Kies hoe je wilt betalen.', field: 'paymentMethod', status: 400 };
     if (guest && paymentMethod !== 'online') return { error: 'Een bestelling als gast betaal je direct online.', field: 'paymentMethod', status: 400 };
     const customerId = !guest && UUID.test(String(user.id)) ? user.id : null;
-    const cart = await priceCart(tenantId, wanted, { customerId });
+    // Met land en postcode van de aflevering: de verzendklassen (TAK-0080) rekenen dan dezelfde kosten als de API bij het plaatsen.
+    const cart = await priceCart(tenantId, wanted, { customerId, ...(method === 'ophalen' ? {} : destinationOf(input)) });
     if (!cart.lines.length) return { error: 'Je winkelwagen is leeg.', status: 409, cart };
     if (cart.lines.some((line) => line.packProblem)) return { error: 'Een artikel in je winkelwagen voldoet niet aan de verpakkingseenheid of minimale afname. Controleer je winkelwagen.', status: 409, cart };
     if (!cart.ok) return { error: 'Een artikel in je winkelwagen is niet meer in de gevraagde hoeveelheid beschikbaar. Controleer je winkelwagen.', status: 409, cart };
-    const quote = local.shippingQuote(cart, shippingConfig, country);
+    const quote = withShippingClass(local.shippingQuote(cart, shippingConfig, country), cart, country);
     const option = quote.options.find((candidate) => candidate.method === method);
     if (!option || !option.available) return { error: option ? option.reason : 'Deze verzendmethode is niet beschikbaar.', field: 'shippingMethod', status: 400 };
     const calculated = orderTotals(cart, option, { group, country, vatNumber: checked.value.vatNumber || '', approvedVatNumber: guest ? '' : String(user.vatNumber || '') });
@@ -407,13 +493,14 @@ function createApiOrders({ api, local }) {
     /** De API controleert het btw-nummer zelf bij VIES bij het plaatsen (ADR 0092); de shop doet dat dan niet nog eens. */
     checksVies: true,
     /**
-     * Verzendopties en -kosten rekent de shop zelf (shipping.js, via de oude bestelopslag).
+     * Verzendopties en -kosten rekent de shop zelf (shipping.js, via de oude bestelopslag); de verzendklasse van de wagen
+     * (TAK-0080) gaat daaroverheen voor Nederland.
      * @param {object} cart De geprijsde winkelwagen.
      * @param {object} config De verzendinstelling.
      * @param {string} country Het land.
      * @returns {object} De verzendopties (zie web-orders.js).
      */
-    shippingQuote: (cart, config, country) => local.shippingQuote(cart, config, country),
+    shippingQuote: (cart, config, country) => withShippingClass(local.shippingQuote(cart, config, country), cart, country),
     /**
      * Levermethoderegels per categorie los opvragen hoeft niet: de API rekent ze al mee in de regels van elk artikel (catalogus en prijzen, ADR 0093).
      * @returns {Map<string, object>} Altijd leeg.
@@ -625,4 +712,4 @@ function createApiPayments({ api, onlineOf, local = null, guestCheckoutOn = () =
   };
 }
 
-module.exports = { createApiOrders, createApiGuestOrders, createApiPayments, orderFromApi, lineFromApi, splitStreet, readApiGrants, rememberApiGrant, GUEST_COOKIE, TOKEN_PATTERN };
+module.exports = { createApiOrders, createApiGuestOrders, createApiPayments, orderFromApi, lineFromApi, shippingClassFromApi, withShippingClass, destinationOf, splitStreet, readApiGrants, rememberApiGrant, GUEST_COOKIE, TOKEN_PATTERN };
