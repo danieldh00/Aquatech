@@ -149,40 +149,49 @@ async function merge(draft: Draft): Promise<void> {
             autocomplete="off"
           ></label>
         </div>
-        <table class="grid">
-          <thead>
-            <tr>
-              <th>Mee</th>
-              <th>Code</th>
-              <th>Omschrijving</th>
-              <th>Waarde</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="item in draft.suggestion.items"
-              :key="item.id"
-            >
-              <td>
-                <input
-                  v-model="draft.chosen[item.id]"
-                  type="checkbox"
-                  :aria-label="`${item.code} meenemen`"
-                >
-              </td>
-              <td>{{ item.code }}</td>
-              <td>{{ item.name }}</td>
-              <td>
-                <input
-                  v-model="draft.values[item.id]"
-                  class="input"
-                  maxlength="40"
-                  :aria-label="`Waarde van ${item.code}`"
-                >
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- A wide table scrolls in its own box on a phone, never the page (TAK-0122). -->
+        <div
+          class="table-scroll"
+          data-layout-scroll-x
+          tabindex="0"
+          role="region"
+          aria-label="Artikelen van dit voorstel"
+        >
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Mee</th>
+                <th>Code</th>
+                <th>Omschrijving</th>
+                <th>Waarde</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="item in draft.suggestion.items"
+                :key="item.id"
+              >
+                <td>
+                  <input
+                    v-model="draft.chosen[item.id]"
+                    type="checkbox"
+                    :aria-label="`${item.code} meenemen`"
+                  >
+                </td>
+                <td>{{ item.code }}</td>
+                <td>{{ item.name }}</td>
+                <td>
+                  <input
+                    v-model="draft.values[item.id]"
+                    class="input"
+                    maxlength="40"
+                    :aria-label="`Waarde van ${item.code}`"
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <UiButton
           variant="primary"
           :busy="draft.busy"
@@ -203,7 +212,13 @@ async function merge(draft: Draft): Promise<void> {
 
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .row {
