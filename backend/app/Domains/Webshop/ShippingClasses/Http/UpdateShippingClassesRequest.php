@@ -29,7 +29,9 @@ final class UpdateShippingClassesRequest extends FormRequest
 
         return [
             'classes' => ['present', 'array', 'max:'.ShippingClasses::MAX_CLASSES],
-            'classes.*' => ['array:id,name,rate_cents,free_private_cents,free_business_cents,free_wholesale_cents,pickup_only,island_rule,island_surcharge_cents'],
+            // `sort` is what the list gives back; the order of the list sets it, so a sent value is ignored.
+            'classes.*' => ['array:id,name,sort,rate_cents,free_private_cents,free_business_cents,free_wholesale_cents,pickup_only,island_rule,island_surcharge_cents'],
+            'classes.*.sort' => ['sometimes', 'nullable', 'integer'],
             'classes.*.id' => ['nullable', 'uuid', 'distinct'],
             'classes.*.name' => ['required', 'string', 'max:60', 'distinct:ignore_case'],
             'classes.*.rate_cents' => ['required', ...$amount],

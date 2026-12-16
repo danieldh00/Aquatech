@@ -51,7 +51,14 @@ final class UpdateArticleShippingClassRequest extends FormRequest
                         $codes[] = $code;
                     }
                 }
-                if (array_diff(array_keys($this->packagingClasses()), $codes) !== []) {
+                // Every sent packaging must belong to the article, also one sent without a class.
+                $sent = [];
+                foreach ((array) $this->input('packagings', []) as $row) {
+                    if (is_array($row) && is_string($row['code'] ?? null)) {
+                        $sent[] = $row['code'];
+                    }
+                }
+                if (array_diff($sent, $codes) !== []) {
                     $validator->errors()->add('packagings', 'Een verpakking bestaat niet (meer) bij dit artikel. Vernieuw de pagina.');
                 }
             },
