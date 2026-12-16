@@ -381,6 +381,11 @@ export function createSubItem(groupId: string, input: SubItemInput, client: ApiC
   return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
 }
 
+/** Copies a sub-article (TAK-0137) into a new one with a new option value, name, code and prices; returns the new article. */
+export function copySubItem(id: string, input: SubItemInput, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/copy`, { method: 'POST', body: input, schema: articleSchema })
+}
+
 /** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
 export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
