@@ -54,6 +54,17 @@ final class PurchaseOrderPdf
         if (($supplier['contact_name'] ?? '') !== '') {
             $pdf->text($word('attn').' '.$supplier['contact_name'], $left, $top + 25, 9.5);
         }
+        // The address of the supplier under the name and contact (Melding: TAK-0107); empty parts leave no empty line.
+        $country = trim((string) ($supplier['country'] ?? ''));
+        $addressLines = array_values(array_filter([
+            trim((string) ($supplier['address'] ?? '')),
+            trim(($supplier['postal_code'] ?? '').' '.($supplier['city'] ?? '')),
+            PurchaseOrderLanguage::isDutch($country) ? '' : $country,
+        ], static fn (string $part): bool => $part !== ''));
+        $addressTop = $top + (($supplier['contact_name'] ?? '') !== '' ? 38 : 25);
+        foreach ($addressLines as $index => $addressLine) {
+            $pdf->text($addressLine, $left, $addressTop + $index * 12.5, 9.5);
+        }
         $info = [[$word('order_number'), $order->number], [$word('date'), PurchaseOrderLanguage::day(($order->ordered_at ?? $order->created_at ?? now())->setTimezone('Europe/Amsterdam')->toDateString(), $language)]];
         if ($order->expected_on !== null) {
             $info[] = [$word('requested_delivery'), PurchaseOrderLanguage::day($order->expected_on->toDateString(), $language)];
@@ -70,7 +81,7 @@ final class PurchaseOrderPdf
             $pdf->text($value, 422, $infoY, 9.5, true);
             $infoY += 13;
         }
-        $top = max($top + 44, $infoY) + 14;
+        $top = max($top + (($supplier['contact_name'] ?? '') !== '' ? 38 : 25) + count($addressLines) * 12.5, $infoY) + 14;
 
         $pdf->text($word('purchase_order').' '.$order->number, $left, $top, 18, true, $palette['navy']);
         $top += 30;
@@ -102,7 +113,7 @@ final class PurchaseOrderPdf
             // A purchase pack (Melding: TAK-0030) is ordered in packs at the pack price; the pieces per pack follow the name.
             $packCount = $line->packCountUnits();
             $packNote = $packCount === null ? '' : ', '.($line->pack_qty ?? 0).($line->unit !== '' ? ' '.PurchaseOrderLanguage::unit($line->unit, $language) : '').' / '.PurchaseOrderLanguage::unit($line->pack_name, $language);
-            $description = $pdf->wrap($line->name.' ('.$line->code.')'.$packNote, $nameWidth, 9);
+            $description = $pdf->wrap($line->name.' ('.($line->supplier_sku !== '' ? $line->supplier_sku : $line->code).')'.$packNote, $nameWidth, 9);
             // The product name at the manufacturer and the note for the manufacturer (Melding: TAK-0086), labelled in the language of the order.
             foreach (['product_name' => $line->supplier_product_name, 'note' => $line->supplier_note] as $key => $text) {
                 if ($text !== '') {

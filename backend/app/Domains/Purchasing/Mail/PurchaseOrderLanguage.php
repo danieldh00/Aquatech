@@ -67,9 +67,16 @@ final class PurchaseOrderLanguage
         if (in_array($language, self::LANGUAGES, true)) {
             return $language;
         }
+
+        return self::isDutch($country) ? 'nl' : 'en';
+    }
+
+    /** Whether a country (free text) is the Netherlands; empty counts as the Netherlands. */
+    public static function isDutch(?string $country): bool
+    {
         $country = strtolower(trim((string) $country));
 
-        return $country !== '' && ! in_array($country, self::DUTCH_COUNTRIES, true) ? 'en' : 'nl';
+        return $country === '' || in_array($country, self::DUTCH_COUNTRIES, true);
     }
 
     /**
