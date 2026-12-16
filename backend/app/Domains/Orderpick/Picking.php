@@ -47,7 +47,11 @@ final class Picking
             if ($open === []) {
                 continue;
             }
-            $ready = array_sum(array_column($open, 'ready'));
+            $ready = 0;
+            foreach ($open as $index => $progress) {
+                // Lines without a stock article are always deliverable and do not make an order "ready".
+                $ready += $order->lines[$index]->articleId === null ? 0 : $progress['ready'];
+            }
             $data[] = [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -186,7 +190,11 @@ final class Picking
                 continue;
             }
             $line = $order->lines[$index];
-            $article = $line->articleId === null ? null : ($articles[$line->articleId] ?? null);
+            if ($line->articleId === null) {
+                // Labour, discount or a free code: nothing to scan or pick, it ships with the last stock line (TAK-0097).
+                continue;
+            }
+            $article = $articles[$line->articleId] ?? null;
             $packaging = $line->packagingCode();
             $codes = $packaging === null
                 ? [$article['ean'] ?? '', $article['code'] ?? $line->baseCode]
@@ -197,7 +205,7 @@ final class Picking
                 'code' => $line->code,
                 'name' => $line->name,
                 'unit' => $line->unit,
-                'location' => $line->articleId === null ? '' : ($stock[$line->articleId]['location'] ?? ''),
+                'location' => $stock[$line->articleId]['location'] ?? '',
                 'ordered' => $line->qty,
                 'shipped' => $progress['shipped'],
                 'remaining' => $progress['remaining'],
@@ -298,6 +306,7 @@ final class Picking
                     $wanted[$line->id] = $entry['qty'];
                 }
             }
+            $wanted = $this->withNonStockLines($order, $shipped, $wanted);
             if ($wanted === []) {
                 throw new ShipmentRefused(422, 'nothing_picked');
             }
@@ -344,6 +353,34 @@ final class Picking
     }
 
     /**
+     * Adds the lines without a stock article (labour, discount, free code) to a pick as soon as no stock line stays
+     * behind: they ship with the last shipment and never book stock (TAK-0097).
+     *
+     * @param  array<string, int>  $shipped
+     * @param  array<string, int>  $wanted  line id => pieces
+     * @return array<string, int>
+     */
+    private function withNonStockLines(PickOrder $order, array $shipped, array $wanted): array
+    {
+        $extra = [];
+        foreach ($order->lines as $line) {
+            $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
+            if ($line->articleId !== null) {
+                if ($left > 0) {
+                    return $wanted;
+                }
+
+                continue;
+            }
+            if ($left > 0) {
+                $extra[$line->id] = $left;
+            }
+        }
+
+        return $wanted + $extra;
+    }
+
+    /**
      * The backorder history of an order (newest first): what stayed behind, why, who and when.
      *
      * @return list<array{line_code: string, line_name: string, qty: int, reason: string, actor_name: string, at: string, stock_before: int|null, stock_after: int|null}>
@@ -383,7 +420,7 @@ final class Picking
         $corrected = [];
         foreach ($order->lines as $line) {
             $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
-            if ($left <= 0) {
+            if ($left <= 0 || $line->articleId === null) {
                 continue;
             }
             $reason = $reasons[$line->id]['reason'] ?? BackorderEntry::REASON_SHORT;
@@ -434,7 +471,8 @@ final class Picking
         foreach ($order->lines as $line) {
             $done = $shipped[$line->id] ?? 0;
             $remaining = max(0, $line->qty - $done);
-            $ready = 0;
+            // A line without a stock article (labour, discount, free code) books no stock and is always deliverable.
+            $ready = $line->articleId === null ? $remaining : 0;
             if ($line->articleId !== null && $remaining > 0) {
                 $ready = min($remaining, intdiv($free[$line->articleId] ?? 0, $line->stockPer));
                 $free[$line->articleId] = ($free[$line->articleId] ?? 0) - $ready * $line->stockPer;

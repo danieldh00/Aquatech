@@ -11,6 +11,7 @@ use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\FulfilmentOrders;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -360,6 +361,52 @@ final class OrderpickTest extends TestCase
         $this->assertEquals(10, $this->onHand($article));
         $this->assertEquals(2, $this->reserved($order));
         Event::assertNotDispatched(OrderShipped::class);
+    }
+
+    public function test_lines_without_a_stock_article_ship_with_the_last_pick_and_book_no_stock(): void
+    {
+        Event::fake([OrderShipped::class]);
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $position = 1;
+        foreach ([['Arbeid', 'ARBEID', 3], ['Korting 5%', 'KORTING', 1], ['Verdeler', 'VAL-MANIFOLD', 1]] as [$name, $code, $qty]) {
+            $line = new WebOrderLine;
+            $line->forceFill([
+                'web_order_id' => $order, 'position' => $position++, 'article_id' => null, 'code' => $code, 'base_code' => $code, 'name' => $name, 'unit' => 'st',
+                'qty' => $qty, 'vat_rate' => 21, 'unit_excl_cents' => 1000, 'unit_incl_cents' => 1210, 'line_excl_cents' => 1000 * $qty, 'line_incl_cents' => 1210 * $qty,
+            ])->save();
+        }
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        // Nothing to scan for them: the picker only sees the stock line.
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonCount(1, 'order.lines')->assertJsonPath('order.lines.0.code', 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', true)->assertJsonCount(4, 'shipment.lines');
+        $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
+        $this->assertEquals(8, $this->onHand($article));
+        $this->assertSame(1, StockMovement::query()->where('kind', StockMovement::ISSUE)->count());
+        Event::assertDispatched(OrderShipped::class, fn (OrderShipped $event): bool => $event->orderId === $order);
+    }
+
+    public function test_a_partial_pick_leaves_the_non_stock_lines_for_the_last_shipment(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
+        $line = new WebOrderLine;
+        $line->forceFill([
+            'web_order_id' => $order, 'position' => 1, 'article_id' => null, 'code' => 'ARBEID', 'base_code' => 'ARBEID', 'name' => 'Arbeid', 'unit' => 'st',
+            'qty' => 2, 'vat_rate' => 21, 'unit_excl_cents' => 1000, 'unit_incl_cents' => 1210, 'line_excl_cents' => 2000, 'line_incl_cents' => 2420,
+        ])->save();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $spr = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $spr, 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', false)->assertJsonCount(1, 'shipment.lines');
+        $this->assertSame(0, (int) DB::table('web_order_backorder_log')->where('web_order_line_id', $line->id)->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $spr, 'qty' => 2]], 'shipment_count' => 1])
+            ->assertCreated()->assertJsonPath('complete', true)->assertJsonCount(2, 'shipment.lines');
+        $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
     }
 
     public function test_a_packaging_line_books_the_base_units(): void
