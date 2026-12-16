@@ -42,7 +42,19 @@ describe('ArticleSuppliers', () => {
   it('offers only active suppliers that are not linked yet', () => {
     const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
     const labels = wrapper.get('select').findAll('option').map((option) => option.text())
-    expect(labels).toEqual(['Leverancier toevoegen…', 'Rain Bird'])
+    expect(labels).toEqual(['Leverancier toevoegen…', 'Rain Bird', '+ Nieuwe leverancier'])
+  })
+
+  it('replaces unsaved rows when another article is shown, but keeps them for the same article', async () => {
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
+    await wrapper.get('select').setValue(ids.supplierB)
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    const same = article({ suppliers: [link(ids.supplierA, 'Hunter')] }) as unknown as Article
+    await wrapper.setProps({ article: same })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    const other = { ...(article({ suppliers: [] }) as unknown as Article), id: ids.supplierC }
+    await wrapper.setProps({ article: other })
+    expect(wrapper.text()).toContain('Nog geen leveranciers gekoppeld.')
   })
 
   it('adds a row via the select and removes a row', async () => {
@@ -169,5 +181,58 @@ describe('ArticleSuppliers', () => {
     expect(requests).toEqual([])
     await wrapper.get('button[aria-label="Verpakking 1 van Hunter verwijderen"]').trigger('click')
     expect(wrapper.find('input[aria-label="Naam verpakking 1 Hunter"]').exists()).toBe(false)
+  })
+
+  describe('nieuwe leverancier (TAK-0077)', () => {
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+    const made = {
+      id: newId, name: 'Nieuwe BV', code: 'L0003', contact_name: null, email: null, order_email: 'order@nieuw.nl', phone: null, website: null,
+      address: null, postal_code: null, city: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
+      payment_days: null, min_order_amount_cents: null, franco_amount_cents: null, default_discount_pct: null, notes: null, price_factor: null,
+      vat_status: null, vat_checked_at: null, vat_name: null, archived: false, contacts: [],
+    }
+
+    /** jsdom has no modal dialog; the stubs only toggle the open attribute. */
+    function stubDialog(): void {
+      const proto = HTMLDialogElement.prototype
+      proto.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', '') }
+      proto.close = function close(this: HTMLDialogElement) { this.removeAttribute('open') }
+    }
+
+    it('creates the supplier in a dialog and adds it as a row without saving the article', async () => {
+      stubDialog()
+      const requests = recordFetch(201, made)
+      const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
+      await wrapper.get('select').setValue('__new__')
+      expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('')
+      const dialog = wrapper.get('dialog')
+      const inputs = dialog.findAll('input')
+      await inputs[0]?.setValue('Nieuwe BV')
+      await inputs[1]?.setValue('order@nieuw.nl')
+      await dialog.get('form').trigger('submit')
+      await flushPromises()
+      expect(requests).toHaveLength(1)
+      expect(requests[0]?.method).toBe('POST')
+      expect(requests[0]?.path).toBe('/api/suppliers')
+      expect(requests[0]?.body).toMatchObject({ name: 'Nieuwe BV', order_email: 'order@nieuw.nl', country: 'Nederland', currency: 'EUR', code: null })
+      expect(wrapper.find('input[aria-label="Inkoopprijs Nieuwe BV"]').exists()).toBe(true)
+      expect(dialog.text()).toContain('code L0003')
+      expect(requests.some((request) => request.path.includes('/suppliers') && request.method === 'PUT')).toBe(false)
+    })
+
+    it('warns about an existing name and takes that supplier instead', async () => {
+      stubDialog()
+      const requests = recordFetch(201, made)
+      const wrapper = mountIt()
+      await wrapper.get('select').setValue('__new__')
+      const dialog = wrapper.get('dialog')
+      await dialog.findAll('input')[0]?.setValue(' rain bird ')
+      await dialog.get('form').trigger('submit')
+      await flushPromises()
+      expect(requests).toHaveLength(0)
+      expect(dialog.text()).toContain('Er bestaat al een leverancier met de naam Rain Bird')
+      await dialog.findAll('button').find((button) => button.text() === 'Die leverancier kiezen')?.trigger('click')
+      expect(wrapper.find('input[aria-label="Inkoopprijs Rain Bird"]').exists()).toBe(true)
+    })
   })
 })

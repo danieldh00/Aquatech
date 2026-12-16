@@ -109,7 +109,7 @@ final class QuoteInvoicer
             }
             $lines[] = [
                 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
-                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
+                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
                 'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
             ];
         }

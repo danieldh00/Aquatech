@@ -3,7 +3,6 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Articles\ArticleDirectory;
-use App\Domains\Invoices\InvoiceMath;
 use App\Support\Money;
 
 /**
@@ -14,7 +13,7 @@ use App\Support\Money;
  * for hours as the costing of a work order (WorkOrderCosting). Purchase prices never leave this class: the answer has
  * costs and margins, no prices per unit.
  *
- * @phpstan-type MarginLine array{section: string, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, optional?: bool, selected?: bool}
+ * @phpstan-type MarginLine array{section: string, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, optional?: bool, selected?: bool, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null}
  * @phpstan-type LineMargin array{cost_cents: int, margin_cents: int, margin_bp: int|null, low: bool}|null
  * @phpstan-type Margin array{lines: list<array{counted: bool, margin: LineMargin}>, unknown: list<string>, revenue_cents: int, cost_cents: int, margin_cents: int, margin_bp: int|null, min_margin_bp: int, low: bool, known_lines: int}
  */
@@ -60,7 +59,7 @@ final class QuoteMargin
 
                 continue;
             }
-            $amount = InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']);
+            $amount = LineDiscount::amount($line);
             $code = mb_strtoupper(trim((string) ($line['code'] ?? '')));
             $purchase = $code !== '' ? ($costs[$code] ?? null) : null;
             $lineCost = null;

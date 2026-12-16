@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.89.1',
+      date: '2026-12-16',
+      title: 'GO! Express-koppeling voor transportopdrachten',
+      items: [
+        { text: 'Nieuw in Beheer > Koppelingen: GO! Express. Vul gebruikersnaam, wachtwoord, klantnummer en station van GO! in, kies welke transporteur GO! is, het ophaalvenster, ons adres en per service de grenzen per collo (gordelmaat, lengte, gewicht; voor pallets alleen gewicht). Leeg = niet controleren.', for: ['beheer'] },
+        { text: 'Gaat een transportopdracht met GO!, dan staat onder Zendingseenheden het blok GO! Express: kies service, ophaaldag en -tijd, controleer de adressen en kies Aanmelden bij GO!. Het vrachtbriefnummer en het label komen terug (Label printen), met een link om de zending te volgen. Annuleren bij GO! kan tot twee uur voor het ophalen. Een collo boven de grenzen vraagt eerst om bevestiging; een fout van GO! staat letterlijk in beeld en er wordt dan niets aangemeld.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.0',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 4): ontvangst met scanner en foto\'s',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Ontvangst (snelknop Scannen). Scan de barcode met de camera of typ de code, controleer per regel het aantal (een afwijking zie je meteen) en boek de ontvangst. Met Pakbon / CMR en Schade + foto maak je een foto die bij de inkooporder komt, met een korte opmerking. Per rol aan te zetten met het recht Mobiele app: ontvangst.', for: ['orderpick'] },
+        { text: 'Foto\'s van pakbon, CMR en schade staan ook in het logboek van de inkooporder in de mobiele app, en je kunt er daar zelf een toevoegen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.88.9',
       date: '2026-12-16',
       title: 'Zendingseenheden op transportopdrachten',

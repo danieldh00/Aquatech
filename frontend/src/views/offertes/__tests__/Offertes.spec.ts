@@ -131,6 +131,40 @@ describe('Offertes', () => {
     expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
   })
 
+  it('sends a discount per line as a percentage or an amount and shows it as typed (TAK-0079)', async () => {
+    vi.useFakeTimers()
+    const discounted = {
+      ...full,
+      lines: [{ ...full.lines[0], discount_type: 'pct', discount_bp: 1250, discount_cents: 0, net_unit_price_cents: 5834 }],
+    }
+    const bodies: { lines: { discount_type: string; discount_bp: number; discount_cents: number }[] }[] = []
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, discounted],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, discounted],
+    })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body) as (typeof bodies)[number])
+      return realFetch(input, init)
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const field = wrapper.get('input[placeholder="10% of 2,50"]')
+    expect((field.element as HTMLInputElement).value).toBe('12,5%')
+    await field.setValue('2,50')
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
+    expect(bodies[0]?.lines[0]).toMatchObject({ discount_type: 'amount', discount_bp: 0, discount_cents: 250 })
+    await field.setValue('abc')
+    expect(wrapper.text()).toContain('Typ een percentage (10%) of een bedrag per stuk (2,50).')
+    const sent = bodies.length
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(bodies).toHaveLength(sent)
+  })
+
   it('does not take over a late autosave answer after the route moved to another quote', async () => {
     vi.useFakeTimers()
     const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
@@ -164,6 +198,25 @@ describe('Offertes', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Offerte O2026-0002')
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
+  })
+
+  it('does not save the quote it leaves while a discount text is unreadable', async () => {
+    vi.useFakeTimers()
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      [`GET /api/quotes/${other}`]: [200, { ...full, id: other, number: 'O2026-0002', title: 'Andere' }],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const instance = await router(`/offertes/${ID}`)
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await wrapper.get('input[placeholder="10% of 2,50"]').setValue('abc')
+    await instance.push(`/offertes/${other}`)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
   })
 
   it('chooses the kind of a line like the old app: fixed, option or option ticked', async () => {
@@ -373,6 +426,25 @@ describe('OpenbareOfferteView', () => {
     // "Totaal per onderdeel" (as in the old app): the section total stays, the line prices go.
     expect(totalOnly.find('.qt-doc-subtotal').text()).toContain('100,00')
     expect(totalOnly.text()).not.toContain('50,00')
+  })
+
+  it('shows the columns Korting and Netto on the public quote only when a line has a discount (TAK-0079)', async () => {
+    history.replaceState(null, '', '/offerte#t=geheim')
+    let body: unknown = publicQuote
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })))
+    const plain = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(plain.text()).not.toContain('Korting')
+    plain.unmount()
+
+    history.replaceState(null, '', '/offerte#t=geheim')
+    const first = publicQuote.lines[0]
+    body = { ...publicQuote, lines: [{ ...first, discount_type: 'pct', discount_bp: 1000, discount_cents: 0, net_unit_price_cents: 4500 }, ...publicQuote.lines.slice(1)] }
+    const withDiscount = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(withDiscount.findAll('th').map((cell) => cell.text())).toEqual(expect.arrayContaining(['Korting', 'Netto']))
+    expect(withDiscount.text()).toContain('10%')
+    expect(withDiscount.text()).toContain('45,00')
   })
 
   it('shows an error without a token', async () => {

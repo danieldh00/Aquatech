@@ -11,6 +11,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Card "Vracht": the own freight rule of an article, article group or category (ADR 0120) and the rule that applies now.
@@ -33,6 +34,7 @@ const pct = ref('')
 const perQuantity = ref('')
 const unit = ref('')
 const saving = useSubmit()
+const block = useDirtyBlock('Vracht in de kostprijs', () => [mode.value, pct.value, perQuantity.value, unit.value])
 
 /** Fills the form from what the server sent. */
 function fill(rule: FreightRule): void {
@@ -41,6 +43,7 @@ function fill(rule: FreightRule): void {
   pct.value = rule.rule.pct ?? ''
   perQuantity.value = rule.rule.per_quantity ?? ''
   unit.value = rule.rule.unit
+  block.markClean()
 }
 
 watch(

@@ -122,6 +122,8 @@ final class SettingsRegistry
             'dpd' => SettingDefinition::internal(),
             // Ship tracking by AIS (TAK-0088): on/off and the encrypted aisstream.io key, only via /api/admin/ais-stream.
             'aisStream' => SettingDefinition::internal(),
+            // GO! Express link (TAK-0035): account, pickup address and limits per service; the password is stored encrypted inside it.
+            'goExpress' => SettingDefinition::internal(),
             // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
             'captcha' => SettingDefinition::internal(),
 

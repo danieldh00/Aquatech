@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import type { Supplier } from '@/api/suppliers'
 import { updateArticleSuppliers, type Article, type Catalogue, type SupplierLinkInput } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -10,8 +11,10 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
 
+import SupplierQuickAdd from './SupplierQuickAdd.vue'
 import { allMessages, inputToInt, inputToLeadRange, leadRangeToInput } from './submit-errors'
 
 /** Card "Leveranciers": the suppliers of an article with their own sku, price, order quantity and lead time. */
@@ -43,6 +46,9 @@ const rows = ref<Row[]>([])
 const adding = ref('')
 const localError = ref<string | null>(null)
 const submit = useSubmit()
+const block = useDirtyBlock('Leveranciers', () => rows.value)
+/** True right after our own save, so the answer may replace the rows; another block's save must not wipe unsaved rows. */
+let savedHere = false
 
 const columns = [
   { key: 'name', label: 'Leverancier' },
@@ -54,7 +60,13 @@ const columns = [
   { key: 'actions', label: '', align: 'right' as const },
 ]
 
+/** Id of the article the rows belong to; a different article always replaces unsaved edits. */
+let lastId: string | null = null
+
 watch(() => props.article, (article) => {
+  if (article.id === lastId && block.dirty.value && !savedHere) return
+  lastId = article.id
+  savedHere = false
   rows.value = article.suppliers.map((link) => ({
     supplierId: link.supplier_id,
     name: link.supplier_name,
@@ -67,19 +79,40 @@ watch(() => props.article, (article) => {
     note: link.supplier_note,
     packs: link.packs.map((pack) => ({ name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
   }))
+  block.markClean()
 }, { immediate: true })
+
+const NEW_SUPPLIER = '__new__'
+const quickAddOpen = ref(false)
+/** Bumped to redraw the select, so it shows the placeholder again after "+ Nieuwe leverancier". */
+const selectKey = ref(0)
+/** Suppliers made from this card; the catalogue prop only knows the ones that existed when the screen loaded. */
+const createdHere = ref<{ id: string; name: string; archived: boolean }[]>([])
+const knownSuppliers = computed(() => [...props.catalogue.suppliers, ...createdHere.value.filter((made) => !props.catalogue.suppliers.some((known) => known.id === made.id))])
 
 const addOptions = computed(() => [
   { value: '', label: 'Leverancier toevoegen…' },
-  ...props.catalogue.suppliers
+  ...knownSuppliers.value
     .filter((supplier) => !supplier.archived && !rows.value.some((row) => row.supplierId === supplier.id))
     .map((supplier) => ({ value: supplier.id, label: supplier.name })),
+  { value: NEW_SUPPLIER, label: '+ Nieuwe leverancier' },
 ])
+
+/** Adds the supplier that the dialog just created to the known list and to this article. */
+function onCreated(supplier: Supplier): void {
+  createdHere.value = [...createdHere.value, { id: supplier.id, name: supplier.name, archived: false }]
+  addRow(supplier.id)
+}
 
 function addRow(supplierId: string): void {
   adding.value = ''
-  const supplier = props.catalogue.suppliers.find((candidate) => candidate.id === supplierId)
-  if (supplier === undefined) return
+  if (supplierId === NEW_SUPPLIER) {
+    quickAddOpen.value = true
+    selectKey.value += 1
+    return
+  }
+  const supplier = knownSuppliers.value.find((candidate) => candidate.id === supplierId)
+  if (supplier === undefined || rows.value.some((row) => row.supplierId === supplierId)) return
   rows.value = [...rows.value, { supplierId, name: supplier.name, sku: '', cost: '', orderQty: '', leadDays: '', preferred: false, productName: '', note: '', packs: [] }]
 }
 
@@ -142,7 +175,10 @@ async function save(): Promise<void> {
   const ok = await submit.run(async () => {
     result.article = await updateArticleSuppliers(props.article.id, links)
   })
-  if (ok && result.article !== null) emit('saved', result.article)
+  if (ok && result.article !== null) {
+    savedHere = true
+    emit('saved', result.article)
+  }
 }
 </script>
 
@@ -297,6 +333,7 @@ async function save(): Promise<void> {
       <div class="suppliers__buttons">
         <div class="suppliers__add">
           <UiSelect
+            :key="selectKey"
             v-model="adding"
             aria-label="Leverancier toevoegen"
             :options="addOptions"
@@ -312,6 +349,12 @@ async function save(): Promise<void> {
         </UiButton>
       </div>
     </form>
+    <SupplierQuickAdd
+      v-model:open="quickAddOpen"
+      :existing="knownSuppliers"
+      @created="onCreated"
+      @pick="addRow"
+    />
   </UiCard>
 </template>
 

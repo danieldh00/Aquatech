@@ -11,6 +11,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Card "Levermethode en levertijd" of an article (ADR 0093, Melding: TAK-0101): which delivery methods may carry the
@@ -35,6 +36,7 @@ const leadMin = ref('')
 const leadMax = ref('')
 const localError = ref<string | null>(null)
 const saving = useSubmit()
+const block = useDirtyBlock('Levermethode en levertijd', () => [rows.value, leadMin.value, leadMax.value])
 
 /** Fills the form from what the server sent. */
 function fill(delivery: ArticleDelivery): void {
@@ -42,6 +44,7 @@ function fill(delivery: ArticleDelivery): void {
   rows.value = delivery.delivery_rules.map((rule) => ({ method: rule.method, min: String(rule.min_qty), max: rule.max_qty === null ? '' : String(rule.max_qty) }))
   leadMin.value = delivery.lead_days_min === null ? '' : String(delivery.lead_days_min)
   leadMax.value = delivery.lead_days_max === null ? '' : String(delivery.lead_days_max)
+  block.markClean()
 }
 
 watch(
