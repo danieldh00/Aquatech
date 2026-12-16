@@ -56,7 +56,7 @@ async function mountWith(routes: Routes = {}) {
     routes: [
       { path: '/artikelen/overzicht', name: 'articles', component: ArtikelenView },
       { path: '/artikelen/import-export', name: 'import-export', component: { template: '<div />' } },
-      { path: '/artikelen/artikel/nieuw', name: 'article-new', component: { template: '<p>nieuw</p>' } },
+      
       { path: '/artikelen/artikel/:id', name: 'article', component: { template: '<p>artikel</p>' } },
     ],
   })

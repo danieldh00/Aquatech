@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
       <span class="spacer" />
       <RouterLink
         class="link-button primary"
-        :to="{ name: 'article-new' }"
+        :to="{ name: 'article', params: { id: 'nieuw' } }"
       >
         + Artikel
       </RouterLink>
