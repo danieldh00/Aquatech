@@ -48,4 +48,67 @@ describe('LocatiesView', () => {
     expect(calls).toContain('PUT /api/stock/locations/order')
     expect(wrapper.findAll('.locations__code').map((code) => code.text())).toEqual(['20C-1', '40C-1'])
   })
+
+  it('adds a code and shows the server message on a refused code', async () => {
+    const calls = stubFetch({
+      'GET /api/stock/locations': [200, { data: list }],
+      'POST /api/stock/locations': [200, { data: [...list, { id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: '40C-2', position: 2, in_use: 0 }] }],
+    })
+    const wrapper = mount(LocatiesView)
+    await flushPromises()
+    await wrapper.get('input[maxlength="30"]').setValue('40C-2')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain('POST /api/stock/locations')
+    expect(wrapper.findAll('.locations__code').map((code) => code.text())).toEqual(['40C-1', '20C-1', '40C-2'])
+    expect(wrapper.text()).toContain('Locatie 40C-2 is toegevoegd.')
+  })
+
+  it('renames a code, ignores an unchanged name and deletes an unused code', async () => {
+    const calls = stubFetch({
+      'GET /api/stock/locations': [200, { data: list }],
+      [`PUT /api/stock/locations/${String(ids[0])}`]: [200, { data: [{ ...list[0], code: '40C-9' }, list[1]] }],
+      [`DELETE /api/stock/locations/${String(ids[1])}`]: [200, { data: [list[0]] }],
+    })
+    const wrapper = mount(LocatiesView)
+    await flushPromises()
+    const buttons = () => wrapper.findAll('button')
+    await buttons().find((button) => button.text() === 'Hernoemen')?.trigger('click')
+    await wrapper.get('input[aria-label="Nieuwe code"]').setValue('40C-1')
+    await buttons().find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/stock/locations/${String(ids[0])}`)
+
+    await buttons().find((button) => button.text() === 'Hernoemen')?.trigger('click')
+    await wrapper.get('input[aria-label="Nieuwe code"]').setValue('40C-9')
+    await wrapper.get('input[aria-label="Nieuwe code"]').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.findAll('.locations__code').map((code) => code.text())).toEqual(['40C-9', '20C-1'])
+
+    await buttons().filter((button) => button.text() === 'Verwijderen')[1]?.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.locations__code')).toHaveLength(1)
+    await buttons().find((button) => button.text() === 'Hernoemen')?.trigger('click')
+    await buttons().find((button) => button.text() === 'Annuleren')?.trigger('click')
+    expect(wrapper.find('input[aria-label="Nieuwe code"]').exists()).toBe(false)
+  })
+
+  it('reorders by drag and drop and shows a load error', async () => {
+    const calls = stubFetch({
+      'GET /api/stock/locations': [200, { data: list }],
+      'PUT /api/stock/locations/order': [200, { data: [list[1], list[0]] }],
+    })
+    const wrapper = mount(LocatiesView)
+    await flushPromises()
+    const rows = wrapper.findAll('li')
+    await rows[0]?.trigger('dragstart')
+    await rows[1]?.trigger('drop')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/stock/locations/order')
+    vi.unstubAllGlobals()
+    stubFetch({})
+    const failed = mount(LocatiesView)
+    await flushPromises()
+    expect(failed.text()).toContain('De locaties konden niet worden geladen')
+  })
 })
