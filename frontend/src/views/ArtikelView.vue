@@ -420,11 +420,11 @@ async function startDraft(): Promise<void> {
 }
 
 let draftTimer: ReturnType<typeof setTimeout> | undefined
-// The draft starts a moment after the name stops changing.
-watch(() => form.value.name, () => {
+// The draft starts a moment after the typing stops; any field re-arms it, so a half-typed price or a failed try does not leave the blocks hidden.
+watch(form, () => {
   clearTimeout(draftTimer)
   if (isNew.value) draftTimer = setTimeout(() => void startDraft(), 800)
-})
+}, { deep: true })
 
 let proposalTimer: ReturnType<typeof setTimeout> | undefined
 // Shows the code the server will build while kind, diameter and thread are typed.

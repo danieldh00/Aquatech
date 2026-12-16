@@ -15,15 +15,21 @@ export function isStaleChunkError(error: unknown): boolean {
  * a second failure within a minute is left to the normal error handling.
  */
 export function reloadOnStaleChunk(target: Window, router: Router): void {
-  const reload = (): void => {
-    const last = Number(target.sessionStorage.getItem(RELOAD_KEY) ?? '0')
-    if (Date.now() - last < 60_000) return
-    target.sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+  /** Reloads unless it already did a moment ago; false when the guard blocked it. */
+  const reload = (): boolean => {
+    try {
+      const last = Number(target.sessionStorage.getItem(RELOAD_KEY) ?? '0')
+      if (Date.now() - last < 60_000) return false
+      target.sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+    } catch {
+      // Storage is blocked (private mode): reload anyway; a real missing file is left to the browser.
+    }
     target.location.reload()
+    return true
   }
   target.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault()
-    reload()
+    // Only a handled error is silenced; a repeat inside the minute stays visible.
+    if (reload()) event.preventDefault()
   })
   router.onError((error) => {
     if (isStaleChunkError(error)) reload()
