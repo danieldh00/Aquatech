@@ -8,5 +8,7 @@ export const SUPPLIER_COUNTRIES: readonly string[] = [
 /** The dropdown choices; a saved country that is not in the list stays selectable so editing never loses it. */
 export function countryOptions(current: string): { value: string; label: string }[] {
   const names = current !== '' && !SUPPLIER_COUNTRIES.includes(current) ? [current, ...SUPPLIER_COUNTRIES] : [...SUPPLIER_COUNTRIES]
-  return names.map((name) => ({ value: name, label: name }))
+  const options = names.map((name) => ({ value: name, label: name }))
+
+  return current === '' ? [{ value: '', label: 'Kies een land' }, ...options] : options
 }
