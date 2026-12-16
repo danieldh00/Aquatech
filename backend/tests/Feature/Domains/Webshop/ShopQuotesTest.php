@@ -45,6 +45,9 @@ final class ShopQuotesTest extends TestCase
         return $this->shopHeaders() + ['X-Shop-Session' => $session];
     }
 
+    /**
+     * @param  array<string, string>  $session
+     */
     private function requestedQuote(array $session): string
     {
         $this->shopArticle('SPR-1', 30000);

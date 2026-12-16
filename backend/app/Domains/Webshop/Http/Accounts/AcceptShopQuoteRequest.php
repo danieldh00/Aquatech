@@ -27,6 +27,8 @@ final class AcceptShopQuoteRequest extends FormRequest
     /**
      * Another delivery address must be written as the order needs it: street and number on the first line, a Dutch postcode
      * and city on the second (the same lines the quote address parser reads), otherwise the order gets an incomplete address.
+     *
+     * @return list<\Closure(Validator): void>
      */
     public function after(): array
     {
