@@ -13,6 +13,18 @@ import { record } from './record'
 export const ORDER_STATUSES = ['nieuw', 'verzonden', 'geannuleerd'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
+/** Where an order came from: the "Bron" column and filter of the list. */
+export const ORDER_SOURCES = ['webshop', 'whatsapp', 'telefoon', 'email', 'balie', 'offerte'] as const
+export type OrderSource = (typeof ORDER_SOURCES)[number]
+export const SOURCE_LABELS: Record<OrderSource, string> = {
+  webshop: 'Webshop',
+  whatsapp: 'WhatsApp',
+  telefoon: 'Telefoon',
+  email: 'E-mail',
+  balie: 'Balie',
+  offerte: 'Offerte',
+}
+
 export const PER_PAGE = 50
 
 const orderSummarySchema = z.object({
@@ -29,6 +41,7 @@ const orderSummarySchema = z.object({
   total_incl_cents: z.int(),
   paid_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
+  source: z.enum(ORDER_SOURCES),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -104,6 +117,7 @@ export type OrderDetail = z.infer<typeof orderDetailSchema>
 export interface OrderQuery {
   search?: string
   status?: OrderStatus | ''
+  source?: OrderSource | ''
   page?: number
   perPage?: number
 }
@@ -113,6 +127,7 @@ export function ordersPath(query: OrderQuery = {}): string {
   const search = query.search?.trim() ?? ''
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
+  if (query.source) params.set('source', query.source)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `/api/webshop/orders?${params.toString()}`

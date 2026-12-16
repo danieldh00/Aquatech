@@ -41,7 +41,7 @@ function detail(status: string) {
 const order = {
   id: ORDER_ID, number: 'WEB-2026-0001', customer_id: null, customer_group: 'particulier', status: 'verzonden', payment_method: 'online',
   pay_status: 'betaald', name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3140, paid_at: '2026-12-12T10:05:00+00:00',
-  created_at: '2026-12-12T10:00:00+00:00', guest: false, wholesale: false, phone: null,
+  created_at: '2026-12-12T10:00:00+00:00', source: 'webshop', guest: false, wholesale: false, phone: null,
   address: { name: 'Jan Tuin', company: null, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' },
   billing_address: null, shipping_excl_cents: 595, shipping_vat_cents: 125, prices_excl: false, excl_cents: 2595, vat_cents: 545, note: null,
   cancelled_at: null, allow_partial: true, lines: [],

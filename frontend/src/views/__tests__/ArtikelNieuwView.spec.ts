@@ -133,4 +133,29 @@ describe('ArtikelNieuwView', () => {
     await form.findAll('button').find((button) => button.text() === 'Specificatie toevoegen')?.trigger('click')
     expect(form.findAll('input[placeholder="Naam"]')).toHaveLength(1)
   })
+
+  it('makes an archived draft so suppliers and packagings can be filled in, then saves it (TAK-0084)', async () => {
+    const draftArticle = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], stock_split: [], stock_loose: null, sub_items: [] }
+    const { wrapper, calls, router } = await mountNew({
+      'POST /api/articles': [201, draftArticle],
+      [`POST /api/articles/${newId}/archive`]: [200, { ...draftArticle, archived: true }],
+      [`PUT /api/articles/${newId}`]: [200, draftArticle],
+      [`POST /api/articles/${newId}/restore`]: [200, draftArticle],
+      [`GET /api/stock/${newId}`]: [404, { message: 'x' }],
+    })
+    const form = wrapper.get('#new-article-form')
+    const inputs = form.findAll('input:not([type="checkbox"])')
+    await inputs[0]?.setValue('ABC')
+    await inputs[1]?.setValue('Iets')
+    await wrapper.findAll('button').find((button) => button.text() === 'Verder invullen')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/articles')
+    expect(calls).toContain(`POST /api/articles/${newId}/archive`)
+    expect(wrapper.text()).toContain('als concept aangemaakt')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/articles/${newId}`)
+    expect(calls).toContain(`POST /api/articles/${newId}/restore`)
+    expect(router.currentRoute.value.params.id).toBe(newId)
+  })
 })

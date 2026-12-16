@@ -66,10 +66,13 @@ final class WebshopOrdersAdminTest extends TestCase
         $this->getJson('/api/webshop/orders')->assertOk()->assertJsonPath('total', 2)->assertJsonPath('data.0.name', 'Piet Gras');
         $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $second);
         $this->getJson('/api/webshop/orders?q=-0001')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $first);
+        $this->getJson('/api/webshop/orders?source=webshop')->assertOk()->assertJsonPath('total', 2)->assertJsonPath('data.0.source', 'webshop');
+        $this->getJson('/api/webshop/orders?source=balie')->assertOk()->assertJsonPath('total', 0);
         $this->getJson('/api/webshop/orders?status=geannuleerd')->assertOk()->assertJsonPath('total', 0);
         // The counts are over all orders, whatever the filter.
         $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('counts', ['nieuw' => 2, 'verzonden' => 0, 'geannuleerd' => 0]);
         $this->getJson('/api/webshop/orders?status=weg&per_page=500')->assertUnprocessable()->assertJsonValidationErrors(['status', 'per_page']);
+        $this->getJson('/api/webshop/orders?source=post')->assertUnprocessable()->assertJsonValidationErrors(['source']);
 
         $this->getJson('/api/webshop/orders/'.$first)->assertOk()
             ->assertJsonPath('order.lines.0.code', 'SPR-1')

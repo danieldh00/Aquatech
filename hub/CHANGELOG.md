@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.3
+
+- Migratie 0490: `web_orders.source` (default `webshop`, bestaande bestellingen uit een offerte krijgen `offerte`). `GET /api/webshop/orders` en de Excel-export kennen `source`; zoeken (`q`) zoekt ook op het offertenummer. Melding: TAK-0040 (deel 1; handmatig bestelling invoeren, VO-nummering, automatisch aanmaken bij online akkoord en gecombineerde mail volgen).
+
 ## 1.80.2
 
 Melding: terugval na de omzetting. De shop kende alleen de eigen shopsessie, niet de app-sessie van Laravel. Nieuw: `GET /api/shop/staff` (shopsleutel + sessiecookie van de app, geeft alleen `{ staff }`); de Node-shop vraagt dit alleen als de cookie `XSRF-TOKEN` van de app aanwezig is, stuurt de eigen shopcookies niet mee en onthoudt het antwoord 30 s (`accounts.appStaff`). De legacy-import van verpakkingen kapt codes niet meer af op 10 tekens (migratie 0168 maakte 40 mogelijk). Tests: `shop-api-mode`, `ShopAccountsTest`, `LegacyArticleImportTest`.

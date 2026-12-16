@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   categoryLabels,
+  archiveArticle,
   createArticle,
+  deleteArticle,
   fetchCatalogue,
   proposeCode,
+  restoreArticle,
+  updateArticle,
+  type Article,
+  type ArticleInput,
+  type NewArticleInput,
   type Catalogue,
   type CodeProposal,
 } from '@/api/articles'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
+import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
+import ArticleStockSettings from '@/components/articles/ArticleStockSettings.vue'
+import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
+import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -23,7 +34,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { inputToCents, inputToFactor } from '@/utils/money'
+import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
 
 /**
  * Artikelen > Artikel > Nieuw artikel (Melding: TAK-0082): a full page instead of a pop-up. Gegevens and Prijs are typed
@@ -140,7 +151,8 @@ async function onCategoryCreated(id: string): Promise<void> {
   newForm.value.category = id
 }
 
-async function submitNew(): Promise<void> {
+/** Reads the form into a create payload; null (with the errors shown) when a price, weight or day count is not valid. */
+function buildPayload(): NewArticleInput | null {
   const form = newForm.value
   newPriceErrors.value = {}
   // Bij een artikelgroep zijn prijs en gewicht verborgen: dan niet controleren.
@@ -156,44 +168,107 @@ async function submitNew(): Promise<void> {
   if (weight === undefined) newPriceErrors.value.weight = 'Geen geldig aantal gram'
   if (transport === undefined) newPriceErrors.value.transport = 'Geen geldig bedrag'
   if (displayDays === undefined) newPriceErrors.value.displayDays = 'Geen geldig aantal dagen'
-  if (transport === undefined || displayDays === undefined) return
-  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) return
+  if (cost === undefined || sale === undefined || business === undefined || weight === undefined || transport === undefined || displayDays === undefined) return null
   const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
+  return {
+    is_group: form.isGroup,
+    sub_group_id: form.kind === '' ? null : form.kind,
+    diameter: form.diameter.trim() === '' ? null : form.diameter.trim(),
+    thread: form.thread.trim() === '' ? null : form.thread.trim(),
+    code: form.kind === '' && form.code.trim() !== '' ? form.code.trim() : null,
+    name: form.name,
+    unit: form.unit,
+    ean: optional(form.ean),
+    description: optional(form.description),
+    notes: optional(form.notes),
+    category_id: form.category === '' ? null : form.category,
+    options: null,
+    vat_rate: Number(form.vatRate),
+    revenue_group: null,
+    cost_price_cents: form.isGroup ? null : cost,
+    transport_cost_cents: transport,
+    sale_price_cents: form.isGroup ? null : sale,
+    business_price_cents: form.isGroup ? null : business,
+    price_mode: form.priceMode,
+    price_factor: inputToFactor(form.priceFactor),
+    stock_display: form.stockDisplay,
+    stock_display_days: displayDays,
+    weight_grams: form.isGroup ? null : weight,
+    unit_content: null,
+    stock_managed: !form.isGroup,
+    specifications: form.specifications.filter((row) => row.name.trim() !== '' && row.value.trim() !== '').map((row) => ({ name: row.name.trim(), value: row.value.trim() })),
+  }
+}
+
+/** The article made in the background so suppliers, packagings, pictures and the rest can be filled in; archived until Opslaan. */
+const draft = ref<Article | null>(null)
+const mediaCard = shallowRef<Component | null>(null)
+void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default }).catch(() => undefined)
+
+/** Makes the draft: the same create call as Opslaan, then archived so a half-filled article never shows in the shop or the lists. */
+async function startDraft(): Promise<void> {
+  const payload = buildPayload()
+  if (payload === null) return
+  const result: { article: Article | null } = { article: null }
+  const ok = await creating.run(async () => {
+    const created = await createArticle(payload)
+    // Known as soon as it exists, so a failed archive never leads to a second article.
+    draft.value = created
+    result.article = await archiveArticle(created.id)
+  })
+  if (ok) draft.value = result.article
+}
+
+/** A change in a block of the draft (suppliers, packagings, sub-articles) comes back as the whole article. */
+function onDraftSaved(article: Article): void {
+  const before = draft.value
+  draft.value = article
+  // The blocks can change prices on the server (preferred supplier, price factor); Opslaan must not overwrite them with stale
+  // values. Only a field whose server value changed is copied, so what is typed but not yet saved stays.
+  const form = newForm.value
+  if (before === null || before.cost_price_cents !== article.cost_price_cents) form.cost = centsToInput(article.cost_price_cents)
+  if (before === null || before.transport_cost_cents !== article.transport_cost_cents) form.transport = centsToInput(article.transport_cost_cents)
+  if (before === null || before.sale_price_cents !== article.sale_price_cents) form.sale = centsToInput(article.sale_price_cents)
+  if (before === null || before.business_price_cents !== article.business_price_cents) form.business = centsToInput(article.business_price_cents)
+  if (before === null || before.price_mode !== article.price_mode) form.priceMode = article.price_mode
+  if (before === null || before.price_factor !== article.price_factor) form.priceFactor = article.price_factor ?? ''
+}
+
+async function submitNew(): Promise<void> {
+  const payload = buildPayload()
+  if (payload === null) return
   const result: { id: string | null } = { id: null }
   const ok = await creating.run(async () => {
-    const article = await createArticle({
-      is_group: form.isGroup,
-      sub_group_id: form.kind === '' ? null : form.kind,
-      diameter: form.diameter.trim() === '' ? null : form.diameter.trim(),
-      thread: form.thread.trim() === '' ? null : form.thread.trim(),
-      code: form.kind === '' && form.code.trim() !== '' ? form.code.trim() : null,
-      name: form.name,
-      unit: form.unit,
-      ean: optional(form.ean),
-      description: optional(form.description),
-      notes: optional(form.notes),
-      category_id: form.category === '' ? null : form.category,
-      options: null,
-      vat_rate: Number(form.vatRate),
-      revenue_group: null,
-      cost_price_cents: form.isGroup ? null : cost,
-      sale_price_cents: form.isGroup ? null : sale,
-      business_price_cents: form.isGroup ? null : business,
-      transport_cost_cents: transport,
-      price_mode: form.priceMode,
-      price_factor: inputToFactor(form.priceFactor),
-      stock_display: form.stockDisplay,
-      stock_display_days: displayDays,
-      weight_grams: form.isGroup ? null : weight,
-      unit_content: null,
-      stock_managed: !form.isGroup,
-      specifications: form.specifications.filter((row) => row.name.trim() !== '' && row.value.trim() !== '').map((row) => ({ name: row.name.trim(), value: row.value.trim() })),
-    })
-    result.id = article.id
+    const current = draft.value
+    if (current === null) {
+      result.id = (await createArticle(payload)).id
+      return
+    }
+    // The code, kind and group are fixed once the draft exists.
+    const fields: Partial<NewArticleInput> = { ...payload }
+    delete fields.is_group
+    delete fields.sub_group_id
+    delete fields.diameter
+    delete fields.thread
+    delete fields.code
+    await updateArticle(current.id, fields as ArticleInput)
+    await restoreArticle(current.id)
+    result.id = current.id
   })
   if (!ok || result.id === null) return
   catalogue.value = await fetchCatalogue().catch(() => catalogue.value)
   await router.replace({ name: 'article', params: { id: result.id } })
+}
+
+/** Annuleren: a draft is removed again (when something refers to it it stays archived). */
+async function cancelNew(): Promise<void> {
+  const current = draft.value
+  if (current !== null) {
+    const removed = await creating.run(() => deleteArticle(current.id))
+    // Something still refers to it: stay, so the message is read; the draft stays archived.
+    if (!removed) return
+  }
+  await router.push({ name: 'articles' })
 }
 
 const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams', 'transport_cost_cents', 'price_mode', 'price_factor', 'stock_display', 'stock_display_days', 'specifications']
@@ -224,12 +299,9 @@ onBeforeUnmount(() => {
   <template v-else>
     <UiPageHeader title="Nieuw artikel">
       <template #actions>
-        <RouterLink
-          class="link-button"
-          :to="{ name: 'articles' }"
-        >
+        <UiButton @click="cancelNew">
           Annuleren
-        </RouterLink>
+        </UiButton>
         <UiButton
           variant="primary"
           type="submit"
@@ -251,6 +323,7 @@ onBeforeUnmount(() => {
                 <input
                   v-model="newForm.isGroup"
                   type="checkbox"
+                  :disabled="draft !== null"
                 >
                 Artikelgroep (met subartikelen, zonder eigen voorraad)
               </label>
@@ -264,6 +337,7 @@ onBeforeUnmount(() => {
                 <UiSelect
                   :id="id"
                   v-model="newForm.kind"
+                  :disabled="draft !== null"
                   :described-by="describedBy"
                   :invalid="invalid"
                   :options="kindOptions"
@@ -278,6 +352,7 @@ onBeforeUnmount(() => {
                   <UiInput
                     :id="id"
                     v-model="newForm.diameter"
+                    :disabled="draft !== null"
                     inputmode="numeric"
                     :described-by="describedBy"
                     :invalid="invalid"
@@ -293,6 +368,7 @@ onBeforeUnmount(() => {
                   <UiInput
                     :id="id"
                     v-model="newForm.thread"
+                    :disabled="draft !== null"
                     :described-by="describedBy"
                     :invalid="invalid"
                     autocomplete="off"
@@ -322,6 +398,7 @@ onBeforeUnmount(() => {
                 <UiInput
                   :id="id"
                   v-model="newForm.code"
+                  :disabled="draft !== null"
                   :described-by="describedBy"
                   :invalid="invalid"
                   autocomplete="off"
@@ -587,21 +664,65 @@ onBeforeUnmount(() => {
             </UiFormGrid>
           </form>
     </UiCard>
-    <p class="muted">
-      Leveranciers, verpakkingen, afbeelding en PDF's, subartikelen en voorraadinstellingen vul je in op het artikelscherm dat na het opslaan opent.
-    </p>
+    <UiCard
+      v-if="draft === null"
+      title="Leveranciers, verpakkingen, afbeelding en meer"
+    >
+      <p class="muted">
+        Vul eerst de basis in. Daarna kun je hier direct leveranciers, verpakkingen, afbeelding en PDF's, voorraadinstellingen en subartikelen invullen, zonder eerst op Opslaan te drukken.
+      </p>
+      <UiButton
+        :busy="creating.busy.value"
+        @click="startDraft"
+      >
+        Verder invullen
+      </UiButton>
+    </UiCard>
+    <template v-else>
+      <UiAlert
+        v-if="draft.archived"
+        tone="info"
+      >
+        Het artikel is als concept aangemaakt en staat gearchiveerd tot je op Opslaan drukt. Code en soort liggen nu vast.
+      </UiAlert>
+      <UiAlert
+        v-else
+        tone="error"
+      >
+        Het artikel is aangemaakt maar kon niet als concept worden gearchiveerd en is dus al zichtbaar. Druk op Opslaan om het te houden, of op Annuleren om het te verwijderen.
+      </UiAlert>
+      <ArticleStockSettings
+        v-if="!draft.is_group && draft.stock_managed"
+        :article-id="draft.id"
+      />
+      <ArticlePackagings
+        v-if="!draft.is_group"
+        :article="draft"
+        @saved="onDraftSaved"
+      />
+      <ArticleSuppliers
+        v-if="!draft.is_group"
+        :article="draft"
+        :catalogue="catalogue"
+        @saved="onDraftSaved"
+      />
+      <component
+        :is="mediaCard"
+        v-if="mediaCard"
+        :article-id="draft.id"
+        :specifications="newForm.specifications"
+        @specifications="newForm.specifications = $event"
+      />
+      <ArticleSubItems
+        v-if="draft.is_group"
+        :group="draft"
+        @saved="onDraftSaved"
+      />
+    </template>
   </template>
 </template>
 
 <style scoped>
-.link-button {
-  padding: 7px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-decoration: none;
-}
 .spec-row {
   display: grid;
   grid-template-columns: 1fr 1fr auto;

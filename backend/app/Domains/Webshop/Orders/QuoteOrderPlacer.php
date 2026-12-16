@@ -65,6 +65,7 @@ final class QuoteOrderPlacer
             'vat_shifted' => $spec['vat_shifted'],
             'vat_number' => $spec['vat_shifted'] ? $spec['vat_number'] : null,
             'quote_id' => $spec['quote_id'],
+            'source' => WebOrder::SOURCE_QUOTE,
         ])->save();
 
         $now = now();
