@@ -48,7 +48,7 @@ export function deletePriceGroup(id: string, moveTo: string | null, client: ApiC
  * Null when the text is not a percentage within the bounds.
  */
 export function parseAdjustment(text: string): number | null | undefined {
-  const clean = text.trim().replace('−', '-').replace('%', '').replace(',', '.').trim()
+  const clean = text.trim().replace(/−/g, '-').replace(/%/g, '').replace(/,/g, '.').trim()
   if (clean === '') return undefined
   const surcharge = clean.startsWith('+')
   const value = Number(clean.replace(/^[+-]/, '').trim())
