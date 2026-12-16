@@ -7,6 +7,7 @@ const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat
 const { formStamp } = require('./form-fill');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
+const { saveFormHtml, noticeHtml: projectListNoticeHtml } = require('./storefront-project-list-pages');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 
@@ -138,7 +139,7 @@ const QUOTE_ERRORS = {
  * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
  * @returns {string} De HTML-pagina.
  */
-function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', reordered = null } = {}) {
+function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', reordered = null, projectList = false, projectListNotice = '' } = {}) {
   const leadText = shipping ? `${shipping.leadText[0].toUpperCase()}${shipping.leadText.slice(1)}` : '';
   const planInfo = fromPlan ? `${fromPlan.added > 0 ? `<div class="form-info" role="status"><p>Het materiaal uit je plan staat in je winkelwagen (${fromPlan.added} ${fromPlan.added === 1 ? 'artikel' : 'artikelen'}). Controleer de aantallen en reken af.</p></div>` : ''}${fromPlan.notOrderable.length ? `<div class="form-error" role="alert"><p>Deze onderdelen uit je plan zijn niet in de webshop te bestellen: ${fromPlan.notOrderable.map(escapeHtml).join(', ')}.</p></div>` : ''}${fromPlan.otherUnit && fromPlan.otherUnit.length ? `<div class="form-error" role="alert"><p>Deze onderdelen verkopen we in een andere eenheid dan je plan (bijvoorbeeld per rol in plaats van per meter) en staan daarom niet in je winkelwagen: ${fromPlan.otherUnit.map(escapeHtml).join(', ')}. Kies zelf het aantal dat je nodig hebt.</p></div>` : ''}` : '';
   if (!cart.lines.length && !cart.missing.length) {
@@ -157,12 +158,13 @@ function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = 
   const missing = cart.missing.length ? `<div class="form-error" role="alert"><p>Niet meer te koop: ${cart.missing.map(escapeHtml).join(', ')}.</p>${cart.missing.map((code) => `<form class="inline" method="post" action="./"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" value="${escapeHtml(code)}"><button class="button secondary" type="submit">Verwijder ${escapeHtml(code)}</button></form>`).join('')}</div>` : '';
   const full = notice ? `<div class="form-error" role="alert"><p>${escapeHtml(notice)}</p></div>` : '';
   const body = `<section class="cart cart-page"><h1>Winkelwagen</h1>
-${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${QUOTE_ERRORS[quoteError] ? `<div class="form-error" role="alert"><p>${QUOTE_ERRORS[quoteError]}</p></div>` : ''}${full}${missing}
+${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${projectListNotice ? projectListNoticeHtml(projectListNotice) : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${QUOTE_ERRORS[quoteError] ? `<div class="form-error" role="alert"><p>${QUOTE_ERRORS[quoteError]}</p></div>` : ''}${full}${missing}
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${vatSuffix(showExcl, cart.pricesExcl)}</th><th>Aantal</th><th class="num">Totaal${vatSuffix(showExcl, cart.pricesExcl)}</th><th></th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${totalRows(cart.totals, cart.pricesExcl)}</tfoot></table></div>
 ${shippingBlock(shipping, Boolean(cart.pricesExcl))}
 <p class="note">${cart.pricesExcl ? 'Je ziet zakelijke prijzen. ' : ''}${showExcl ? 'De regels staan excl. btw; het totaal hieronder is het te betalen bedrag. ' : ''}${paymentNote(paymentOptions)}</p>
 <div class="cart-actions"><a class="button secondary" href="${escapeHtml(continueHref)}">Verder winkelen</a>
+${projectList ? saveFormHtml() : ''}
 ${quoteRequest ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
 ${cart.ok ? `<a class="button" href="${ROOT}afrekenen/">Naar afrekenen</a>` : '<span class="note">Pas eerst je winkelwagen aan om af te rekenen.</span>'}</div>
 ${trustStrip(ROOT, { leadText, freeFrom: shipping ? shipping.freeFrom : 0, business: Boolean(cart.pricesExcl), online: paymentOptions.includes('online') })}
