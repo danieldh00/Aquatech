@@ -118,6 +118,7 @@ const orderDetailSchema = z.object({
   edit: z.optional(z.object({
     open: z.boolean(),
     full: z.boolean(),
+    paid: z.optional(z.boolean()),
     customer_allowed: z.boolean(),
     changes: z.array(z.object({
       by: z.string(),
