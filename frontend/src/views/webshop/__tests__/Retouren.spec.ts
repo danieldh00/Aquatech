@@ -120,6 +120,21 @@ describe('Retouren', () => {
     expect(returnsPath({ status: 'afgerond', page: 3, perPage: 25 })).toBe('/api/webshop/returns?status=afgerond&limit=25&offset=50')
   })
 
+  it('downloads the returns as Excel with the chosen status', async () => {
+    const save = vi.fn()
+    vi.doMock('@/utils/save-file', () => ({ saveFile: save }))
+    const requests = stubApi({
+      [`GET ${returnsPath()}`]: [200, { data: [summary], total: 1 }],
+      'GET /api/webshop/returns/export': [200, 'x'],
+    })
+    const wrapper = mount(RetourenView, { attachTo: document.body, global: { plugins: [await router('/retouren')] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')?.trigger('click')
+    await flushPromises()
+    expect(requests.map((request) => request.key)).toContain('GET /api/webshop/returns/export')
+    vi.doUnmock('@/utils/save-file')
+  })
+
   it('lists the returns with a link and filters on status', async () => {
     const requests = stubApi({
       [`GET ${returnsPath()}`]: [200, { data: [summary], total: 1 }],

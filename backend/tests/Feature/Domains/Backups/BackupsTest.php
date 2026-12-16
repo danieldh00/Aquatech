@@ -12,6 +12,7 @@ use App\Domains\Monitoring\MonitoringChecks;
 use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -65,6 +66,7 @@ final class BackupsTest extends TestCase
     public function test_everything_needs_beheer(): void
     {
         $this->getJson('/api/admin/backups')->assertUnauthorized();
+        $this->getJson('/api/admin/backups/restore-test/export')->assertUnauthorized();
         $this->postJson('/api/admin/backups/drive/sync')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/admin/backups')->assertForbidden();
@@ -73,6 +75,7 @@ final class BackupsTest extends TestCase
         $this->postJson('/api/admin/backups/drive/connect')->assertForbidden();
         $this->postJson('/api/admin/backups/drive/sync')->assertForbidden();
         $this->postJson('/api/admin/backups/check/run')->assertForbidden();
+        $this->getJson('/api/admin/backups/restore-test/export')->assertForbidden();
     }
 
     public function test_overview_lists_the_server_dumps_newest_first(): void
@@ -136,6 +139,25 @@ final class BackupsTest extends TestCase
             ->assertJsonPath('restore_test.checks.1.ok', false)
             ->assertJsonPath('restore_test.tables.production', 81)
             ->assertJsonPath('restore_test.migrations.backup', 290);
+    }
+
+    public function test_the_restore_test_exports_to_excel_and_is_404_while_it_never_ran(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/restore-test/export')->assertNotFound();
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode([
+            'state' => 'geslaagd', 'started_at' => '2026-12-12T03:30:00Z', 'finished_at' => '2026-12-12T03:41:00Z',
+            'backup_name' => 'hub-20261212-031600.dump.enc', 'backup_at' => '2026-12-12T02:16:00Z', 'message' => 'Alles teruggezet.',
+            'checks' => [['name' => 'Gebruikers aanwezig', 'ok' => true], ['name' => 'App start', 'ok' => false]],
+            'tables' => ['backup' => 80, 'production' => 80], 'migrations' => ['backup' => 290, 'production' => 290],
+        ], JSON_THROW_ON_ERROR));
+        $response = $this->get('/api/admin/backups/restore-test/export')->assertOk();
+        $this->assertStringContainsString('attachment; filename="hersteltest-', (string) $response->headers->get('Content-Disposition'));
+        $table = (new XlsxReader)->read((string) $response->getContent());
+        $this->assertSame('Onderdeel', $table['headers'][0]);
+        $this->assertSame('Uitslag', $table['rows'][0]['cells'][0]);
+        $this->assertSame('Geslaagd', $table['rows'][0]['cells'][1]);
     }
 
     public function test_an_unreadable_or_odd_restore_test_file_is_never_trusted(): void

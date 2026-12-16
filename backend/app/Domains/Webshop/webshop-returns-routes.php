@@ -3,6 +3,7 @@
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\Returns\CompleteReturnController;
 use App\Domains\Webshop\Http\Returns\DecideReturnController;
+use App\Domains\Webshop\Http\Returns\ExportReturnsController;
 use App\Domains\Webshop\Http\Returns\ListReturnsController;
 use App\Domains\Webshop\Http\Returns\OrderRefundsController;
 use App\Domains\Webshop\Http\Returns\RefundOrderController;
@@ -26,6 +27,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
 
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('webshop')->group(function (): void {
     Route::get('/returns', ListReturnsController::class)->name('webshop.returns.index');
+    Route::get('/returns/export', ExportReturnsController::class)->name('webshop.returns.export');
     Route::get('/returns/{return}', ShowReturnController::class)->whereUuid('return')->name('webshop.returns.show');
     Route::post('/returns/{return}/decision', DecideReturnController::class)->whereUuid('return')->name('webshop.returns.decide');
     Route::post('/returns/{return}/complete', CompleteReturnController::class)->whereUuid('return')->name('webshop.returns.complete');
