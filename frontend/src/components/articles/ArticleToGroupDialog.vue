@@ -37,6 +37,8 @@ const open = defineModel<boolean>('open', { default: false })
 
 interface Row extends GroupCandidate {
   variant: string
+  /** The proposed variant name; a row whose variant still equals it was not edited by hand. */
+  proposal: string
 }
 
 const rows = ref<Row[]>([])
@@ -71,7 +73,7 @@ function proposals(names: string[], group: Article | null | undefined, attribute
 /** Fills the table from the given articles and proposes names; called every time the dialog opens. */
 function start(): void {
   const proposed = proposals(props.articles.map((article) => article.name), props.fixedGroup, props.fixedGroup?.options?.[0]?.name ?? 'Variant')
-  rows.value = props.articles.map((article, index) => ({ ...article, variant: proposed[index] ?? article.name }))
+  rows.value = props.articles.map((article, index) => ({ ...article, variant: proposed[index] ?? article.name, proposal: proposed[index] ?? article.name }))
   mode.value = props.fixedGroup ? 'existing' : 'new'
   newName.value = ''
   newCode.value = proposeGroupCode(props.articles.map((article) => article.code))
@@ -87,7 +89,8 @@ watch(open, (isOpen) => {
 
 /** Adds a loose article found by the search to the table, with the name part that differs as proposal. */
 function add(article: ArticleSummary): void {
-  rows.value = [...rows.value, { id: article.id, code: article.code, name: article.name, sale_price_cents: article.sale_price_cents, variant: proposals([article.name], target.value, attribute.value.trim() || 'Variant')[0] ?? article.name }]
+  const proposal = proposals([article.name], target.value, attribute.value.trim() || 'Variant')[0] ?? article.name
+  rows.value = [...rows.value, { id: article.id, code: article.code, name: article.name, sale_price_cents: article.sale_price_cents, variant: proposal, proposal }]
 }
 
 function remove(index: number): void {
@@ -99,7 +102,7 @@ async function pickGroup(article: ArticleSummary): Promise<void> {
     existing.value = await fetchArticle(article.id)
     attribute.value = existing.value.options?.[0]?.name ?? 'Variant'
     const proposed = proposals(rows.value.map((row) => row.name), existing.value, attribute.value)
-    rows.value = rows.value.map((row, index) => ({ ...row, variant: proposed[index] ?? row.name }))
+    rows.value = rows.value.map((row, index) => (row.variant === row.proposal ? { ...row, variant: proposed[index] ?? row.name, proposal: proposed[index] ?? row.name } : row))
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   }
@@ -112,6 +115,14 @@ function sortByPrice(): void {
 
 function sortByName(): void {
   rows.value = [...rows.value].sort((left, right) => left.variant.localeCompare(right.variant, 'nl', { numeric: true }))
+}
+
+/** True when the server message about the variant names mentions this article code as a whole word. */
+function isOutlined(code: string): boolean {
+  const message = fieldErrors.value.values
+  if (message === undefined) return false
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(message)
 }
 
 const problem = computed(() => {
@@ -273,7 +284,7 @@ async function confirm(): Promise<void> {
                 v-model="row.variant"
                 autocomplete="off"
                 :aria-label="`Variantnaam van ${row.code}`"
-                :invalid="fieldErrors.values !== undefined && fieldErrors.values.includes(row.code)"
+                :invalid="isOutlined(row.code)"
               />
             </td>
             <td>{{ row.sale_price_cents === null ? '' : formatCents(row.sale_price_cents) }}</td>

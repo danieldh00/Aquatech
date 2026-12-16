@@ -19,13 +19,13 @@ final class SizeConversion
     /**
      * The articles whose name or option values change, with old and new text.
      *
-     * @return array{items: list<array{id: string, code: string, changes: list<array{field: string, old: string, new: string}>}>, total: int}
+     * @return array{items: list<array{id: string, code: string, group_id: string|null, changes: list<array{field: string, old: string, new: string}>}>, total: int}
      */
     public function preview(): array
     {
         $items = [];
         $total = 0;
-        Article::query()->select(['id', 'code', 'name', 'options', 'sub_values'])->whereNull('archived_at')->orderBy('code')->chunk(500, function ($articles) use (&$items, &$total): void {
+        Article::query()->select(['id', 'code', 'name', 'options', 'sub_values', 'group_id'])->whereNull('archived_at')->orderBy('code')->chunk(500, function ($articles) use (&$items, &$total): void {
             foreach ($articles as $article) {
                 $changes = $this->changesOf($article);
                 if ($changes === []) {
@@ -33,7 +33,7 @@ final class SizeConversion
                 }
                 $total++;
                 if (count($items) < self::MAX_ROWS) {
-                    $items[] = ['id' => $article->id, 'code' => $article->code, 'changes' => $changes];
+                    $items[] = ['id' => $article->id, 'code' => $article->code, 'group_id' => $article->group_id, 'changes' => $changes];
                 }
             }
         });
@@ -52,7 +52,9 @@ final class SizeConversion
         $converted = 0;
         $skipped = [];
         DB::transaction(function () use ($ids, &$converted, &$skipped): void {
-            foreach (Article::query()->whereIn('id', $ids)->whereNull('archived_at')->orderBy('code')->get() as $article) {
+            // A converted group takes its sub-articles along, so the option values of group and sub-articles never differ.
+            $all = array_values(array_unique([...$ids, ...Article::query()->whereIn('group_id', $ids)->pluck('id')->all()]));
+            foreach (Article::query()->whereIn('id', $all)->whereNull('archived_at')->orderBy('code')->get() as $article) {
                 if ($this->changesOf($article) === []) {
                     continue;
                 }
@@ -62,7 +64,7 @@ final class SizeConversion
                     continue;
                 }
                 $article->forceFill([
-                    'name' => mb_substr(SizeFormat::normalize($article->name), 0, 200),
+                    'name' => $this->nameOf($article),
                     'options' => $this->optionsOf($article),
                     'sub_values' => array_map(static fn ($value): string => SizeFormat::normalize((string) $value), $article->sub_values),
                 ])->save();
@@ -79,7 +81,7 @@ final class SizeConversion
     private function changesOf(Article $article): array
     {
         $changes = [];
-        $name = mb_substr(SizeFormat::normalize($article->name), 0, 200);
+        $name = $this->nameOf($article);
         if ($name !== $article->name) {
             $changes[] = ['field' => 'Naam', 'old' => $article->name, 'new' => $name];
         }
@@ -132,5 +134,13 @@ final class SizeConversion
         }
 
         return false;
+    }
+
+    /** The converted name; a name that would get longer than the column allows keeps its text. */
+    private function nameOf(Article $article): string
+    {
+        $name = SizeFormat::normalize($article->name);
+
+        return mb_strlen($name) > 200 ? $article->name : $name;
     }
 }

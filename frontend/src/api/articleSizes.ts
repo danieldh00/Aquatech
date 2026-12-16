@@ -11,6 +11,7 @@ const previewSchema = z.object({
   items: z.array(z.object({
     id: z.guid(),
     code: z.string(),
+    group_id: z.nullable(z.string()),
     changes: z.array(z.object({ field: z.string(), old: z.string(), new: z.string() })),
   })),
   total: z.int(),

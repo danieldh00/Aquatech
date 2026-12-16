@@ -269,17 +269,17 @@ function shopStockDisplay(value) {
 /**
  * Writes every diameter + thread size in a text as "<diameter> x <thread>" ("16 mm 1/2" and `16 mm * 1/2 "` become "16 x 1/2", TAK-0141).
  * Three-dimension sizes ("63 × 32 × 63 mm") and other numbers stay as they are. Mirrors SizeFormat in the new app.
- * @param {*} text De tekst (naam of waarde van een subartikel).
- * @returns {string} De tekst met de maten in de vaste notatie.
+ * @param {*} text The text (name or value of a sub-article).
+ * @returns {string} The text with the sizes in the fixed notation.
  */
 function sizeFormat(text) {
-  return String(text == null ? '' : text).replace(/(?<![\d/.,])(\d{1,3})(?:\s*mm)?\s*(?:[*xX×]\s*)?((?:\d+\s+)?\d+\/\d+|\d+(?=\s*["”″]))(?:\s*["”″])?(?![\d/]|\s*(?:cm|mtr|m|l|kg|kw|bar|mm)\b)/gu, (_match, diameter, thread) => `${diameter} x ${thread.replace(/\s+/g, ' ').trim()}`);
+  return String(text == null ? '' : text).replace(/(?<![\d/.,])(\d{1,3})(?:\s*mm)?\s*(?:[*xX×]\s*)?((?:\d+\s+)?\d+\/\d+|\d+(?=\s*["”″]))(?:\s*["”″])?(?![\d/]|\s*(?:cm|mtr|m|l|kg|kw|bar|mm)\b)/gu, (match, diameter, thread) => (/mm|[*xX×"”″]/u.test(match) ? `${diameter} x ${thread.replace(/\s+/g, ' ').trim()}` : match));
 }
 
 /**
- * De keuzetekst van een subartikel: waarden met " / ertussen; een diameter met een draadmaat staat als "<diameter> x <draadmaat>".
- * @param {object} values De waarden van het subartikel (bijv. { Diameter: '16', Draadmaat: '1/2' }).
- * @returns {string} De tekst (leeg zonder waarden).
+ * The choice text of a sub-article: values joined with " / "; a diameter with a thread size reads "<diameter> x <thread>".
+ * @param {object} values The values of the sub-article (e.g. { Diameter: '16', Draadmaat: '1/2' }).
+ * @returns {string} The text (empty without values).
  */
 function subItemLabel(values) {
   const entries = Object.entries(values);

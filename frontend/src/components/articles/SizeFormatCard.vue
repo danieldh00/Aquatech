@@ -40,10 +40,15 @@ async function check(): Promise<void> {
   }
 }
 
-/** Ticks or unticks one article. */
+/** Ticks or unticks one article; a main product takes its sub-articles along, so they never differ. */
 function toggle(id: string): void {
   const next = new Set(chosen.value)
-  if (!next.delete(id)) next.add(id)
+  const on = !next.delete(id)
+  const ids = [id, ...(preview.value?.items.filter((item) => item.group_id === id).map((item) => item.id) ?? [])]
+  for (const target of ids) {
+    if (on) next.add(target)
+    else next.delete(target)
+  }
   chosen.value = next
 }
 
