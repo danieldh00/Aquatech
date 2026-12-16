@@ -3,8 +3,10 @@
 namespace Tests\Feature\Domains\Klanten;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\Http\ExportCustomersController;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\WorkbookText;
 use Tests\TestCase;
 
 final class CustomersListTest extends TestCase
@@ -137,6 +139,7 @@ final class CustomersListTest extends TestCase
 
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
         $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $this->assertSame(ExportCustomersController::HEADER, WorkbookText::header((string) $response->getContent()));
         $this->getJson('/api/customers/export?group=vip')->assertUnprocessable();
     }
 

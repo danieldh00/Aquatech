@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Orderpick\Shipment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -19,12 +20,25 @@ final class ExportOrdersController
 
     private const array SHIPPING_LABELS = ['dpd' => 'DPD', 'pallet' => 'Pallet', 'eigen' => 'Eigen transport', 'ophalen' => 'Afhalen'];
 
+    /** @var list<string> */
+    public const array ORDER_HEADER = [
+        'Nummer', 'Besteld', 'Status', 'Klant', 'Bedrijf', 'E-mail', 'Telefoon', 'Afleveradres', 'Postcode', 'Plaats', 'Factuuradres (indien afwijkend)',
+        'Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Klantgroep', 'Btw-nummer', 'Btw verlegd', 'Verzending', 'Verzendkosten', 'Opmerking', 'Levertijd bij bestellen', 'Volgcode',
+    ];
+
     public function __invoke(ListOrdersRequest $request, XlsxWriter $writer): Response
     {
         $orders = ListOrdersController::filtered($request, WebOrder::query()->select(WebOrder::COLUMNS))
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)->orderBy('position')])
             ->orderByDesc('created_at')->orderByDesc('number')->limit(self::LIMIT)->get();
 
+        // One query for the tracking codes of all shipments of these orders, never one per order.
+        $codes = [];
+        foreach (array_chunk($orders->pluck('id')->all(), 500) as $ids) {
+            foreach (Shipment::query()->select(['web_order_id', 'tracking_code'])->whereIn('web_order_id', $ids)->whereNotNull('tracking_code')->orderBy('number')->get() as $shipment) {
+                $codes[$shipment->web_order_id][] = $shipment->tracking_code;
+            }
+        }
         $orderRows = [];
         $lineRows = [];
         foreach ($orders as $order) {
@@ -41,7 +55,7 @@ final class ExportOrdersController
                 $order->customer_group, $order->vat_number ?? '', $order->vat_shifted ? 'ja' : '',
                 self::SHIPPING_LABELS[$order->shipping_method] ?? $order->shipping_method,
                 ($order->shipping_excl_cents + ($order->vat_shifted ? 0 : $order->shipping_vat_cents)) / 100,
-                $order->note ?? '',
+                $order->note ?? '', $order->eta['text'] ?? '', implode(', ', $codes[$order->id] ?? []),
             ];
             foreach ($order->lines as $line) {
                 $lineRows[] = [$order->number, $line->code, $line->name, $line->qty, $line->unit_excl_cents / 100, $line->vat_rate, $line->unit_incl_cents / 100, $line->line_incl_cents / 100];
@@ -49,10 +63,7 @@ final class ExportOrdersController
         }
 
         $sheets = [
-            ['name' => 'Bestellingen', 'header' => [
-                'Nummer', 'Besteld', 'Status', 'Klant', 'Bedrijf', 'E-mail', 'Telefoon', 'Afleveradres', 'Postcode', 'Plaats', 'Factuuradres (indien afwijkend)',
-                'Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Klantgroep', 'Btw-nummer', 'Btw verlegd', 'Verzending', 'Verzendkosten', 'Opmerking',
-            ], 'rows' => $orderRows],
+            ['name' => 'Bestellingen', 'header' => self::ORDER_HEADER, 'rows' => $orderRows],
             ['name' => 'Regels', 'header' => ['Nummer', 'Artikelnummer', 'Omschrijving', 'Aantal', 'Prijs excl. btw', 'Btw %', 'Prijs incl. btw', 'Totaal incl. btw'], 'rows' => $lineRows],
         ];
 
