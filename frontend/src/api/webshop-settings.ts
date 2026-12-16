@@ -114,6 +114,23 @@ export async function saveSeo(indexing: boolean, client: ApiClient = api): Promi
   return (await client.request('/api/webshop/seo', { method: 'PUT', body: { indexing }, schema: seoSchema })).seo.indexing
 }
 
+const measurementSchema = z.object({
+  measurement: z.object({ analytics_id: z.string(), clarity_id: z.string(), analytics_on: z.boolean(), clarity_on: z.boolean() }),
+})
+export type MeasurementSettings = z.infer<typeof measurementSchema>['measurement']
+
+/** The Google Analytics and Clarity IDs of the shop and whether their modules are on (the switch is in Beheer > Modules). */
+export async function fetchMeasurement(client: ApiClient = api): Promise<MeasurementSettings> {
+  return (await client.request('/api/webshop/measurement', { schema: measurementSchema })).measurement
+}
+
+/** Saves both IDs; an empty text clears one. */
+export async function saveMeasurement(analyticsId: string, clarityId: string, client: ApiClient = api): Promise<MeasurementSettings> {
+  return (await client.request('/api/webshop/measurement', {
+    method: 'PUT', body: { analytics_id: analyticsId.trim(), clarity_id: clarityId.trim() }, schema: measurementSchema,
+  })).measurement
+}
+
 /** Cents as a Dutch amount without currency sign ("6,95"). */
 export function centsToEuros(cents: number): string {
   return (cents / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })
