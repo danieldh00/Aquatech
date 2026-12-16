@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { hasUnsavedInput, UPDATE_CHECK_MS, watchForUpdate } from '../app-update'
+import { trackInput, UPDATE_CHECK_MS, watchForUpdate } from '../app-update'
 
 /** A page whose visibility the test sets, with fake timers from Vitest. */
 function fakePage() {
@@ -52,13 +52,27 @@ describe('watchForUpdate', () => {
   })
 })
 
-describe('hasUnsavedInput', () => {
-  it('sees typed text but not untouched fields or buttons', () => {
-    document.body.innerHTML = '<input type="text"><input type="checkbox"><textarea></textarea>'
-    expect(hasUnsavedInput(document)).toBe(false)
-    const note = document.querySelector('textarea')
-    if (note === null) throw new Error('no textarea')
-    note.value = 'Leverancier belt morgen terug'
-    expect(hasUnsavedInput(document)).toBe(true)
+describe('trackInput', () => {
+  it('counts what the user typed or chose, not values the screen filled in itself', () => {
+    document.body.innerHTML = '<input type="text"><input type="radio" name="supplier"><select><option>a</option><option>b</option></select>'
+    const tracker = trackInput(document)
+    const [text, radio] = document.querySelectorAll('input')
+    const select = document.querySelector('select')
+    if (text === undefined || radio === undefined || select === null) throw new Error('fields missing')
+    text.value = '2026-12-16T19:00'
+    expect(tracker.dirty()).toBe(false)
+    radio.click()
+    expect(tracker.dirty()).toBe(true)
+    tracker.reset()
+    expect(tracker.dirty()).toBe(false)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(tracker.dirty()).toBe(true)
+    tracker.reset()
+    text.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(tracker.dirty()).toBe(true)
+    tracker.stop()
+    tracker.reset()
+    text.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(tracker.dirty()).toBe(false)
   })
 })

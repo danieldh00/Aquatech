@@ -81,17 +81,34 @@ export async function serverRelease(): Promise<string | null> {
   }
 }
 
+/** Keeps track of whether the user typed or chose something on the current screen. */
+export interface InputTracker {
+  /** True after the user changed a field, choice or box since the last reset. */
+  dirty: () => boolean
+  /** Starts fresh, at a new screen. */
+  reset: () => void
+  /** Stops listening. */
+  stop: () => void
+}
+
 /**
- * Whether the screen holds input that a reload would lose: a text field, choice or note that was changed.
+ * Follows the user's own input on the page: an `input` or `change` event is something typed, chosen or ticked. Values
+ * a screen fills in itself (a date of today, a loaded order) fire no event, so they do not count.
  *
- * @param root where to look (the screen of the app)
- * @returns true when a field has a value the user typed or chose
+ * @param target the document to listen on
+ * @returns the tracker
  */
-export function hasUnsavedInput(root: ParentNode): boolean {
-  const fields = root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
-  for (const field of fields) {
-    if (field instanceof HTMLInputElement && ['hidden', 'button', 'submit', 'checkbox', 'radio', 'search'].includes(field.type)) continue
-    if (field.value !== field.defaultValue) return true
+export function trackInput(target: Pick<Document, 'addEventListener' | 'removeEventListener'>): InputTracker {
+  let changed = false
+  const onInput = (): void => { changed = true }
+  target.addEventListener('input', onInput, true)
+  target.addEventListener('change', onInput, true)
+  return {
+    dirty: () => changed,
+    reset: () => { changed = false },
+    stop: () => {
+      target.removeEventListener('input', onInput, true)
+      target.removeEventListener('change', onInput, true)
+    },
   }
-  return false
 }

@@ -2,22 +2,28 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { hasUnsavedInput, serverRelease, type UpdateMoment, watchForUpdate } from './app-update'
+import { type InputTracker, serverRelease, trackInput, type UpdateMoment, watchForUpdate } from './app-update'
 
 /*
  * Updates of the mobile app (Melding: TAK-0036). Like a native app it loads a new release by itself: when it comes
- * back to the foreground, or at the next screen change when the release came while the app was in use. Only when
- * the screen holds unsaved input does a bar ask for the tap, so nothing typed is lost.
+ * back to the foreground, or at the next screen change when the release came while the app was in use. Only when the
+ * user typed, chose or ticked something on the current screen does a bar ask for the tap, so nothing is lost.
  */
 const router = useRouter()
 const pending = ref(false)
 const blocked = ref(false)
 let stop: (() => void) | null = null
 let stopRouter: (() => void) | null = null
+let input: InputTracker | null = null
+
+/** Whether the user changed something on this screen that a reload would lose. */
+function unsaved(): boolean {
+  return input?.dirty() ?? false
+}
 
 /** Loads the new release now, unless unsaved input would be lost: then the bar asks for a tap. */
 function applyWhenClean(): void {
-  if (hasUnsavedInput(document)) {
+  if (unsaved()) {
     blocked.value = true
     return
   }
@@ -28,7 +34,7 @@ function applyWhenClean(): void {
 function onUpdate(moment: UpdateMoment): void {
   pending.value = true
   if (moment === 'resume') applyWhenClean()
-  else if (hasUnsavedInput(document)) blocked.value = true
+  else if (unsaved()) blocked.value = true
 }
 
 /** Loads the page again, which brings the new release. */
@@ -37,6 +43,7 @@ function refresh(): void {
 }
 
 onMounted(() => {
+  input = trackInput(document)
   stop = watchForUpdate(
     { document, setInterval: (handler, timeout) => window.setInterval(handler, timeout), clearInterval: (id) => { window.clearInterval(id) } },
     serverRelease,
@@ -44,12 +51,15 @@ onMounted(() => {
   )
   // A screen change is a natural moment: the new release opens the screen the user goes to.
   stopRouter = router.afterEach((to, from) => {
-    if (pending.value && to.fullPath !== from.fullPath) window.location.reload()
+    if (to.fullPath === from.fullPath) return
+    if (pending.value) window.location.reload()
+    else input?.reset()
   })
 })
 onBeforeUnmount(() => {
   stop?.()
   stopRouter?.()
+  input?.stop()
 })
 </script>
 
