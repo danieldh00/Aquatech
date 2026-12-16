@@ -117,7 +117,7 @@ final class PurchasingAttention
         $orders = $this->placed()
             ->where(fn ($late) => $late->where('expected_on', '<', $day)
                 ->orWhere(fn ($ready) => $ready->where('ready_on', '<', $day)->whereNull('shipped_on')))
-            ->orderByRaw('COALESCE(expected_on, ready_on)')->limit(self::LIMIT)
+            ->orderByRaw('CASE WHEN expected_on < ? THEN expected_on ELSE ready_on END', [$day])->limit(self::LIMIT)
             ->get(['id', 'number', 'supplier_id', 'expected_on', 'ready_on', 'shipped_on']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
 

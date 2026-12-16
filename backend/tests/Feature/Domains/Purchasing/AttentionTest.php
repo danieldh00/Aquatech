@@ -84,6 +84,28 @@ final class AttentionTest extends TestCase
         $this->assertStringNotContainsString('cents', (string) $answer->getContent());
     }
 
+    public function test_an_order_late_on_its_ready_date_is_not_pushed_out_by_its_later_arrival_date(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-10 09:00:00', 'Europe/Amsterdam'));
+        $this->appUser();
+        $this->fakeStock();
+        $supplier = $this->supplier('Irriplast');
+        $article = $this->article('A-1');
+        $ids = [];
+        for ($index = 0; $index < 21; $index++) {
+            $id = $this->text($this->order($supplier, [['article_id' => $article, 'quantity' => '1']]), 'id');
+            $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+            $ids[] = $id;
+        }
+        $readyLate = array_pop($ids);
+        DB::table('purchase_orders')->whereIn('id', $ids)->update(['expected_on' => '2026-12-05', 'confirmed_on' => '2026-12-01', 'milestone' => 'bevestigd']);
+        DB::table('purchase_orders')->where('id', $readyLate)->update(['expected_on' => '2026-12-20', 'ready_on' => '2026-12-01', 'confirmed_on' => '2026-12-01', 'milestone' => 'bevestigd']);
+
+        $answer = $this->getJson('/api/purchasing/attention')->assertOk();
+        $this->assertSame($readyLate, $answer->json('attention.0.order_id'));
+        $this->assertSame('Zending te laat', $answer->json('attention.0.title'));
+    }
+
     public function test_recent_conversations_and_what_is_on_the_way(): void
     {
         $this->appUser();
