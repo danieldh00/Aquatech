@@ -74,6 +74,7 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - Auto-merge only when CI and the required reviews are green **and** the review comments on the current head are read and handled (a green review can still have open findings). If a review fails on limits, rerun it.
 - Database migrations are positional: at merge take the next free number on the main branch and rebase right before the merge. Several threads often run at once.
 - Tests for edge cases; the same database as production in the tests.
+- **Prove a migration, audit or big refactor by running old and new side by side** (Daniël 2026-12-16): same seeded data in a sandbox, automatic read compare, business flows compared on their effects, findings filed without duplicates and never fixed in the same run. Method: `docs/testing/flow-compare.md`; AquaTech runner: `scripts/omzetting/flowrun/`.
 - Check UI at 1440 and 375 px via DOM/CSS measurement; no screenshots unless asked.
 - One deep security scan before go-live.
 - Run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
