@@ -52,6 +52,9 @@ function pickPhoto(event: Event): void {
   input.value = ''
 }
 
+// One key per note: a retry after a lost answer gets the first answer back instead of a second note.
+let attemptKey = crypto.randomUUID()
+
 async function save(): Promise<void> {
   // A second tap while the first request runs would store the note twice.
   if (saving.value || body.value.trim() === '') return
@@ -59,7 +62,8 @@ async function save(): Promise<void> {
   try {
     const file = photo.value
     const images = file === null ? null : await Promise.all([resizedImage(file), resizedImage(file, THUMB_SIDE)])
-    await addNote({ kind: kind.value, body: body.value, dueOn: kind.value === 'taak' ? dueOn.value || null : null, photo: images === null ? null : { image: images[0], thumb: images[1] } })
+    await addNote({ kind: kind.value, body: body.value, dueOn: kind.value === 'taak' ? dueOn.value || null : null, photo: images === null ? null : { image: images[0], thumb: images[1] } }, undefined, attemptKey)
+    attemptKey = crypto.randomUUID()
     body.value = ''
     dueOn.value = ''
     photo.value = null

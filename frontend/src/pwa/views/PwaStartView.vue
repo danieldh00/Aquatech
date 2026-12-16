@@ -4,11 +4,15 @@ import { RouterLink } from 'vue-router'
 
 import { search, type SearchGroup } from '@/api/search'
 import NavIcon from '@/components/NavIcon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import { can, moduleOn } from '@/session'
 
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
+import { fetchPushState } from '../api/push'
 import { TOPIC_LABELS } from '../conversation-text'
 import { screensFor } from '../pwa-screens'
+import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } from '../push'
 
 /*
  * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles and purchase
@@ -82,6 +86,29 @@ function recentMeta(item: RecentItem): string {
   return [topic, timeFormat.format(new Date(item.occurred_at)), item.order_number, item.by].filter((part) => part !== '').join(' · ')
 }
 
+// Asks once for notifications on this phone (Melding: TAK-0146): only while not asked yet and not put off for a week.
+const pushCard = ref(moduleOn('pwa-push') && pushSupport() === 'ok' && pushPermission() === 'default' && showPushCard(window.localStorage))
+const pushBusy = ref(false)
+
+/** "Aanzetten": the browser asks the permission; the card goes either way (the answer is the browser's to keep). */
+async function pushOn(): Promise<void> {
+  pushBusy.value = true
+  try {
+    const state = await fetchPushState()
+    if (state.on && state.public_key !== null) await enablePush(state.public_key)
+  } catch {
+    // The screen Meldingen (account popup) can try again.
+  }
+  pushBusy.value = false
+  pushCard.value = pushPermission() === 'default'
+  if (pushCard.value) pushLater()
+}
+
+function pushLater(): void {
+  pushCardLater(window.localStorage)
+  pushCard.value = false
+}
+
 onMounted(async () => {
   if (!purchasing.value) return
   try {
@@ -107,6 +134,30 @@ onBeforeUnmount(() => {
     </h1>
     <!-- Reading at the top; the buttons and the search in the lower half, within thumb reach (option B). -->
     <div class="pwa-start-read">
+      <UiCard
+        v-if="pushCard"
+        title="Meldingen op je telefoon?"
+      >
+        <p class="pwa-push-text">
+          Krijg een melding als er een werkorder voor je is ingepland of als er iets aandacht nodig heeft. Per soort zet je
+          ze aan of uit bij Meldingen (tik op je initialen).
+        </p>
+        <div class="pwa-push-actions">
+          <UiButton
+            variant="primary"
+            :busy="pushBusy"
+            @click="pushOn"
+          >
+            Aanzetten
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            @click="pushLater"
+          >
+            Later
+          </UiButton>
+        </div>
+      </UiCard>
       <section
         v-if="overview !== null && overview.attention.length > 0"
         class="pwa-list"
@@ -256,6 +307,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.pwa-push-text {
+  margin: 0 0 12px;
+}
+
+.pwa-push-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .pwa-list {
   display: flex;
   flex-direction: column;

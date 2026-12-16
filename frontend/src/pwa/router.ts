@@ -22,6 +22,8 @@ export const pwaRoutes = [
   { path: '/gesprek', name: 'pwa-conversation', component: () => import('./views/PwaConversationView.vue') },
   { path: '/inkooporders/:id', name: 'pwa-order', component: () => import('./views/PwaOrderView.vue'), props: true },
   { path: '/artikelen/:id', name: 'pwa-article', component: () => import('./views/PwaArticleView.vue'), props: true },
+  // Push notifications on this phone and the choices of the user (Melding: TAK-0146), from the account popup.
+  { path: '/meldingen', name: 'pwa-push', component: () => import('./views/PwaPushView.vue') },
   // Magazijn reuses the screens of the orderpick app; they link by the names of the app's own routes, so those names
   // live here too.
   { path: '/picken', name: 'orderpick', component: warehouse, props: { screen: 'pick' } },

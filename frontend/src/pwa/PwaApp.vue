@@ -5,13 +5,14 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { refreshSession, session, signOut } from '@/session'
+import { moduleOn, refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
 import PwaActionBar from './PwaActionBar.vue'
 import PwaInstallTip from './PwaInstallTip.vue'
 import PwaTabBar from './PwaTabBar.vue'
 import PwaUpdateBanner from './PwaUpdateBanner.vue'
+import { keepPushInStep } from './push'
 
 /*
  * Shell of the mobile app (Melding: TAK-0036): the navy top bar (logo = start screen, an avatar with the initials opens
@@ -92,6 +93,7 @@ async function load(): Promise<void> {
     return
   }
   ready.value = true
+  if (access.value === 'ok' && moduleOn('pwa-push')) void keepPushInStep()
 }
 
 onMounted(() => {
@@ -148,6 +150,13 @@ onBeforeUnmount(() => {
     />
     <div class="pwa-account-card">
       <strong>{{ session.user?.name }}</strong>
+      <RouterLink
+        v-if="moduleOn('pwa-push')"
+        class="pwa-account-link"
+        to="/meldingen"
+      >
+        Meldingen
+      </RouterLink>
       <UiButton
         :busy="signingOut"
         @click="logout"
@@ -337,6 +346,14 @@ body.pwa .topbar {
   inset: 0;
   background: transparent;
   border: 0;
+}
+
+.pwa-account-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-weight: 600;
 }
 
 .pwa-account-card {

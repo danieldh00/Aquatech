@@ -83,10 +83,14 @@ async function toggleStep(stepId: string): Promise<void> {
   savingStep.value = true
   const steps = current.data.steps.map((step) => (step.id === stepId ? { ...step, done: !step.done } : step))
   try {
-    order.value = await updateWorkOrder(current.id, { data: { steps }, revision: current.revision })
+    const saved = await updateWorkOrder(current.id, { data: { steps }, revision: current.revision })
+    // Another work order was opened while saving: never show this answer on it.
+    if (props.id === current.id && order.value?.id === current.id) order.value = saved
   } catch (error) {
-    fail(error, 'De stap kon niet worden opgeslagen.')
-    await load()
+    if (props.id === current.id) {
+      fail(error, 'De stap kon niet worden opgeslagen.')
+      await load()
+    }
   }
   savingStep.value = false
 }

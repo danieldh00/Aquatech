@@ -307,8 +307,10 @@ export function fetchQuote(id: string, client: ApiClient = api): Promise<Quote> 
   return client.request(one(id), { schema: quoteSchema })
 }
 
-export function createQuote(draft: Draft, client: ApiClient = api): Promise<Quote> {
-  return client.request(base, { method: 'POST', body: draft, schema: quoteSchema })
+/** Creates a quote. With `idempotencyKey` a repeated tap (or a retry after a lost answer) never makes a second quote. */
+export function createQuote(draft: Draft, client: ApiClient = api, idempotencyKey?: string): Promise<Quote> {
+  const headers = idempotencyKey === undefined ? undefined : { 'Idempotency-Key': idempotencyKey }
+  return client.request(base, { method: 'POST', body: draft, schema: quoteSchema, headers })
 }
 
 export function updateQuote(id: string, draft: Draft, client: ApiClient = api): Promise<Quote> {

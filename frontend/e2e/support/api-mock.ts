@@ -89,6 +89,22 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/incoming'), (route) => route.fulfill({ json: { open: '0', orders: [] } }))
+  await page.route((url) => url.pathname.endsWith('/api/push'), (route) =>
+    route.fulfill({
+      json: {
+        on: true,
+        public_key: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        quiet: true,
+        devices: 0,
+        topics: [
+          { key: 'werkorders', label: 'Werkorders', on: true, available: true },
+          { key: 'aandacht', label: 'Aandacht nodig bij inkoop', on: true, available: true },
+          { key: 'meldingen', label: 'Nieuwe meldingen', on: true, available: true },
+        ],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/purchasing/attention'), (route) => route.fulfill({ json: { attention: [], recent: [] } }))
   await mockSettings(page)
   await mockAiConnector(page)

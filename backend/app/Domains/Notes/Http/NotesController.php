@@ -4,6 +4,7 @@ namespace App\Domains\Notes\Http;
 
 use App\Domains\Notes\Notes;
 use App\Models\User;
+use App\Support\Http\Idempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -22,20 +23,23 @@ final class NotesController
         return new JsonResponse($this->notes->list($this->actor($request)), 200, ['Cache-Control' => 'no-store']);
     }
 
-    /** POST /api/notes */
+    /** POST /api/notes; with an `Idempotency-Key` a repeated save returns the first item (Melding: TAK-0147). */
     public function store(NoteRequest $request): JsonResponse
     {
         $due = $request->input('due_on');
-        $note = $this->notes->add(
-            $this->actor($request),
-            $request->string('kind')->toString(),
-            $request->string('body')->toString(),
-            is_string($due) && $due !== '' ? $due : null,
-            $request->bytes('photo'),
-            $request->bytes('thumb'),
-        );
+        $actor = $this->actor($request);
+        $kind = $request->string('kind')->toString();
+        $body = $request->string('body')->toString();
+        $dueOn = is_string($due) && $due !== '' ? $due : null;
+        $photo = $request->bytes('photo');
+        $thumb = $request->bytes('thumb');
+        $fingerprint = hash('sha256', implode('|', [$kind, $body, $dueOn ?? '', $photo === null ? '' : hash('sha256', $photo)]));
 
-        return new JsonResponse(Notes::describe($note), 201);
+        return Idempotency::once($request, 'notes.store', $actor->id, $fingerprint, function () use ($actor, $kind, $body, $dueOn, $photo, $thumb): JsonResponse {
+            $note = $this->notes->add($actor, $kind, $body, $dueOn, $photo, $thumb);
+
+            return new JsonResponse(Notes::describe($note), 201);
+        });
     }
 
     /** PATCH /api/notes/{note} */
