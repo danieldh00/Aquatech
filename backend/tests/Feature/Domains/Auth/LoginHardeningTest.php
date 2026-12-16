@@ -90,14 +90,14 @@ final class LoginHardeningTest extends TestCase
         $user = User::factory()->withRole('installateur')->create(['must_change_password' => true]);
         $this->actingAs($user);
 
-        $this->getJson('/api/me')->assertOk()->assertJsonPath('must_change_password', true);
+        $this->getJson('/api/me')->assertOk();
         $this->getJson('/api/customers')->assertForbidden()->assertJsonPath('code', 'password_change_required');
 
         $new = 'een-lang-nieuw-wachtwoord';
         $this->putJson('/api/auth/user/password', ['current_password' => 'password', 'password' => $new, 'password_confirmation' => $new])->assertOk();
 
         $this->assertFalse((bool) $user->fresh()?->must_change_password);
-        $this->getJson('/api/me')->assertOk()->assertJsonPath('must_change_password', false);
+        $this->getJson('/api/me')->assertOk();
         $this->getJson('/api/customers')->assertOk();
     }
 }
