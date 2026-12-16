@@ -4,8 +4,10 @@ namespace App\Domains\Webshop\Http\Accounts;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Settings\Spam\SpamGuard;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\BusinessRequestNotice;
+use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
@@ -16,10 +18,15 @@ use Illuminate\Http\JsonResponse;
  */
 final class BusinessRequestController
 {
-    public function __invoke(BusinessRequestRequest $request, ShopCustomers $customers, AuditLog $audit, BusinessRequestNotice $notice): JsonResponse
+    public function __invoke(BusinessRequestRequest $request, ShopCustomers $customers, AuditLog $audit, BusinessRequestNotice $notice, SpamGuard $spam): JsonResponse
     {
         $user = $request->attributes->get('shop_user');
         abort_unless($user instanceof User, 401);
+        // Same bot checks as the registration: limit per visitor and address, honeypot, fill time. The Node shop checks its own captcha.
+        $refusal = $spam->check($request, 'business_request', ThrottleShopVisitors::visitorOf($request), $user->email, true, false);
+        if ($refusal !== null) {
+            return SpamGuard::response($refusal);
+        }
 
         $business = $request->business();
         if (! $customers->requestBusiness($user->id, $business)) {

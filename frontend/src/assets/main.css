@@ -162,8 +162,10 @@ input[type='file']:hover::file-selector-button {
 
 .art-filters .ui-select.auto,
 .art-filters .ui-input.auto {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   width: auto;
+  /* A long option text must never make the select wider than the page (phone). */
+  max-width: 100%;
 }
 
 /* Checkbox filters and the push-apart spacer of the filter row (old Artikelen list). */

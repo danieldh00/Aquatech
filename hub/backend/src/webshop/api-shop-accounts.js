@@ -228,6 +228,8 @@ function createApiShopAccounts({ api }) {
       const body = {
         company_name: String(fields.companyName ?? '').trim().slice(0, 160), kvk_number: String(fields.kvkNumber ?? '').replace(/\s/g, '').slice(0, 20),
         vat_number: String(fields.vatNumber ?? '').trim().slice(0, 20) || null,
+        // Spamcontrole van de API (SpamGuard): leeg lokveld en invultijd.
+        website: '', form_ms: fillMsOf(req.body),
       };
       const { status, data } = await api.request('POST', 'shop/account/business-request', { req, session, body });
       if (status !== 200 || !data.account) return refusal(status, data, 'Een zakelijk account aanvragen is niet gelukt.');

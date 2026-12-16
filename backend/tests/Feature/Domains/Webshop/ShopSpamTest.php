@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
@@ -64,6 +65,21 @@ final class ShopSpamTest extends TestCase
         $this->assertFalse(User::query()->where('email', 'jan@example.nl')->exists());
 
         $this->postJson('/api/shop/account/register', $this->registration(['form_ms' => 8000]), $this->shopHeaders())->assertCreated();
+    }
+
+    public function test_a_business_request_needs_the_fill_time_and_an_empty_honeypot(): void
+    {
+        $session = $this->postJson('/api/shop/account/register', $this->registration(['form_ms' => 5000]), $this->shopHeaders())->assertCreated()->json('session');
+        $this->assertIsString($session);
+        $headers = $this->shopHeaders() + ['X-Shop-Session' => $session];
+        $business = ['company_name' => 'Tuin BV', 'kvk_number' => '12345678'];
+
+        $this->postJson('/api/shop/account/business-request', $business, $headers)->assertUnprocessable()->assertJsonPath('code', 'too_fast');
+        $this->postJson('/api/shop/account/business-request', $business + ['website' => 'x', 'form_ms' => 5000], $headers)->assertUnprocessable()->assertJsonPath('code', 'spam');
+        $this->assertNull(Customer::query()->where('email', 'jan@example.nl')->value('business_requested_at'));
+
+        $this->postJson('/api/shop/account/business-request', $business + ['website' => '', 'form_ms' => 5000], $headers)->assertOk();
+        $this->assertNotNull(Customer::query()->where('email', 'jan@example.nl')->value('business_requested_at'));
     }
 
     public function test_a_relayed_captcha_token_is_checked(): void

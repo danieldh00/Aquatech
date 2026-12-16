@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.6
+
+Melding: TAK-0064. Storefront (Node): het formulier *Zakelijk account aanvragen* op Mijn account heeft een verborgen veld `opened` (`formStamp`) en `api-shop-accounts.js` `requestBusiness` stuurt `website` (leeg) en `form_ms` mee. API: `BusinessRequestController` roept `SpamGuard` aan (actie `business_request`, invultijd verplicht, captcha niet verplicht); `UpdateCustomerController` mailt de klant via `BusinessDecisionNotice`/`BusinessDecisionMail` als een beheerder een openstaande aanvraag goedkeurt of afwijst (alleen bij een open aanvraag en met mailinstellingen). De mail naar het bedrijf bij een aanvraag bestond al (`BusinessRequestNotice`).
+
 ## 1.80.5
 
 Melding: TAK-0063. Storefront (Node): `form-fill.js` (`formStamp`, `fillMsOf`) zet een verborgen veld `opened` in de formulieren Registreren, Planner-aanmelding, Wachtwoord vergeten en Afrekenen; `api-shop-accounts.js` en `api-web-orders.js` sturen `website` (leeg) en `form_ms` mee. De captcha controleert de shop zelf (een token kan maar één keer worden gecontroleerd) en wordt niet doorgestuurd. API: `SpamGuard::check(…, $required, $captchaRequired)`; register, forgot-password en gastbestelling zijn `required` (invultijd verplicht), zonder captchatoken verplicht.
