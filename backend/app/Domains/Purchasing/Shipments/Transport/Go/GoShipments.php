@@ -118,7 +118,7 @@ final class GoShipments
                 return;
             }
             if ($order->carrier_status === self::PENDING && ! $retryPending) {
-                throw new GoError('Een eerdere aanmelding bij GO! is niet bevestigd. Kijk bij GO! of zending '.$order->number.' bestaat; zo niet, meld dan toch opnieuw aan.', 409, 'go_pending');
+                throw new GoError('Een eerdere aanmelding bij GO! is niet bevestigd. Controleer eerst bij GO! of zending '.$order->number.' bestaat (de vrachtbrief staat in het logboek); meld alleen opnieuw aan als die er niet is.', 409, 'go_pending');
             }
             // Mark the order before calling GO!: if anything after the booking fails, a retry is refused above instead of
             // booking the shipment twice. When the database is down this write fails and GO! is never called.
