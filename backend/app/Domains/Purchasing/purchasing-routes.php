@@ -41,6 +41,7 @@ use App\Domains\Purchasing\Http\ShowOrderMailController;
 use App\Domains\Purchasing\Http\ShowOrderTimelineController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\ShowReceiptController;
+use App\Domains\Purchasing\Http\ShowSupplierLogbookController;
 use App\Domains\Purchasing\Http\StoreConversationController;
 use App\Domains\Purchasing\Http\StoreOrderController;
 use App\Domains\Purchasing\Http\StoreOrderDocumentController;
@@ -76,8 +77,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
-    // Status buttons, dates and logbook of the mobile app (Melding: TAK-0036): also the right Mobiele app: inkoop.
-    Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.timeline');
+    // Dates and logbook of an order and the logbook of a supplier (Melding: TAK-0036): reading needs only voorraad (the
+    // pc screens show them); the status buttons and date changes of the mobile app also the right Mobiele app: inkoop.
+    Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->name('purchasing.orders.timeline');
+    Route::get('/suppliers/{supplier}/logbook', ShowSupplierLogbookController::class)->whereUuid('supplier')->name('purchasing.suppliers.logbook');
     Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.milestone');
     Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
     Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.recognize');

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -38,6 +38,9 @@ import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import { countryOptions } from './supplier-countries'
+
+// Loaded on demand so the logbook code stays out of the main bundle's preload list.
+const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
 
 /**
  * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.
@@ -891,6 +894,11 @@ async function onDelete(): Promise<void> {
     <SupplierDiscountRules
       v-if="editing"
       :key="editing.id"
+      :supplier-id="editing.id"
+    />
+    <SupplierLogbook
+      v-if="editing"
+      :key="`log-${editing.id}`"
       :supplier-id="editing.id"
     />
     <template #actions>
