@@ -112,7 +112,7 @@ const unitOptions = computed(() => (catalogue.value?.units ?? []).map((unit) => 
 const vatOptions = computed(() => (catalogue.value?.vat_rates ?? [21, 9, 0]).map((rate) => ({ value: String(rate), label: `${String(rate)}%` })))
 /** Articles hang on the second or third level. */
 const articleCategoryOptions = computed(() => [
-  { value: '', label: 'Geen categorie' },
+  { value: '', label: 'Kies een categorie' },
   ...(catalogue.value?.categories ?? []).filter((category) => category.level >= 2 && !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 

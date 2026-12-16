@@ -63,7 +63,7 @@ final class ArticleFields
     }
 
     /**
-     * Checks that need the database: unit, category, EAN, options and the price mode.
+     * Checks that need the database: unit, category (required: a second or third level one, so the main category follows), EAN, options and the price mode.
      */
     public static function check(FormRequest $request, Validator $validator, bool $isGroup, ?string $articleId): void
     {
@@ -73,6 +73,9 @@ final class ArticleFields
         }
 
         $categoryId = $request->string('category_id')->toString();
+        if ($categoryId === '' && ! self::mayLackCategory($articleId)) {
+            $validator->errors()->add('category_id', ArticleText::get('category_required'));
+        }
         if ($categoryId !== '') {
             $category = Category::query()->select(['id', 'level', 'archived_at', 'parent_id'])->find($categoryId);
             if ($category === null || $category->level < Category::MIN_ARTICLE_LEVEL || $category->archived_at !== null) {
@@ -103,6 +106,20 @@ final class ArticleFields
         if ($request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
             $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
         }
+    }
+
+    /**
+     * A sub-article takes the category of its group, and an older article that never had one stays saveable until it is
+     * categorised (the counter on the article overview lists them); a new article or one that has a category must keep it.
+     */
+    private static function mayLackCategory(?string $articleId): bool
+    {
+        if ($articleId === null) {
+            return false;
+        }
+        $article = Article::query()->select(['id', 'group_id', 'category_id'])->find($articleId);
+
+        return $article !== null && ($article->group_id !== null || $article->category_id === null);
     }
 
     /** True when another article or any packaging already has this EAN. */

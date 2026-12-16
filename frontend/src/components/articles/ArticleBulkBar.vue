@@ -21,7 +21,6 @@ const props = defineProps<{ selected: readonly ArticleSummary[]; catalogue: Cata
 const emit = defineEmits<{ done: [] }>()
 
 const KEEP = '__keep__'
-const CLEAR = '__clear__'
 
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -39,7 +38,6 @@ const groupCount = computed(() => props.selected.length - articleCount.value)
 const labels = computed(() => categoryLabels(props.catalogue?.categories ?? []))
 const categoryOptions = computed(() => [
   { value: KEEP, label: 'Geen verandering' },
-  { value: CLEAR, label: 'Geen categorie' },
   ...(props.catalogue?.categories ?? [])
     .filter((item) => item.level >= 2 && !item.archived)
     .map((item) => ({ value: item.id, label: labels.value.get(item.id) ?? item.name })),
@@ -70,7 +68,7 @@ async function run(action: BulkArticleAction, changes: BulkArticleChanges = {}):
 /** Sends only the fields that were changed in the dialog. */
 async function submitChanges(): Promise<void> {
   const changes: BulkArticleChanges = {}
-  if (category.value !== KEEP) changes.category_id = category.value === CLEAR ? null : category.value
+  if (category.value !== KEEP) changes.category_id = category.value
   if (unit.value !== KEEP) changes.unit = unit.value
   if (stockManaged.value !== KEEP) changes.stock_managed = stockManaged.value === 'yes'
   await run('set', changes)

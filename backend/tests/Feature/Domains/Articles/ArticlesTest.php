@@ -114,6 +114,38 @@ final class ArticlesTest extends TestCase
         $this->deleteJson("/api/articles/{$id}")->assertUnprocessable()->assertJsonValidationErrors('article');
     }
 
+    public function test_a_category_is_required_for_a_new_article_and_for_changing_one(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/articles', $this->articleInput(['category_id' => null]))->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['category_id' => null]))->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Nieuwe naam']))->assertOk();
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$id], 'category_id' => null])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+    }
+
+    public function test_an_older_article_without_category_can_still_be_saved(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
+        Article::query()->whereKey($id)->update(['category_id' => null]);
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['category_id' => null, 'name' => 'Nog zonder categorie']))->assertOk();
+    }
+
+    public function test_a_sub_article_inherits_its_category_and_is_saved_without_one(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $kind = $this->kind();
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => null, 'sub_group_id' => $kind->id]), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['20 x 1/2"']]]])->assertCreated());
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '12'])->assertCreated();
+        $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
+        $sub->forceFill(['category_id' => null])->save();
+
+        $this->putJson("/api/articles/{$sub->id}", $this->articleInput(['code' => 'UD.KBI.20.12', 'category_id' => null, 'name' => 'Aangepast']))->assertOk();
+    }
+
     public function test_store_rejects_wrong_input_with_422(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
@@ -192,6 +224,8 @@ final class ArticlesTest extends TestCase
         $category = $this->category();
         $this->postJson('/api/articles', $this->articleInput(['category_id' => $category->id]))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZONDER']))->assertCreated();
+        // An older article without category (they exist from before the rule): made by hand.
+        Article::query()->where('code', 'ZONDER')->update(['category_id' => null]);
 
         $response = $this->getJson('/api/articles/catalogue')->assertOk()
             ->assertJsonPath('kpis.articles', 2)

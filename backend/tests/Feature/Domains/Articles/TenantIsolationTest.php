@@ -154,7 +154,7 @@ final class TenantIsolationTest extends TestCase
         $second = $this->foreign(new Category, ['name' => 'Vreemd 2', 'level' => 2, 'parent_id' => $root->id]);
         $supplier = $this->foreign(new Supplier, ['name' => 'Vreemde leverancier']);
 
-        $this->postJson('/api/articles', $this->body() + ['category_id' => $second->id])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->postJson('/api/articles', [...$this->body(), 'category_id' => $second->id])->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $this->putJson("/api/articles/{$own->id}/suppliers", ['suppliers' => [['supplier_id' => $supplier->id, 'supplier_sku' => 'x', 'order_qty' => 1, 'preferred' => true]]])->assertUnprocessable();
     }
 
@@ -189,8 +189,9 @@ final class TenantIsolationTest extends TestCase
         $this->assertSame(['EIGEN.1'], array_column(array_column($table['rows'], 'cells'), 0));
 
         // A code of the other organisation is simply new here: nothing of theirs is shown or changed.
+        $this->category();
         $file = UploadedFile::fake()->createWithContent('a.xlsx', (new XlsxWriter)->build([
-            ['name' => 'Artikelen', 'header' => ['Code', 'Naam', 'Eenheid'], 'rows' => [['ANDERS.9', 'Nieuw hier', 'st']]],
+            ['name' => 'Artikelen', 'header' => ['Code', 'Naam', 'Eenheid', 'Categorie'], 'rows' => [['ANDERS.9', 'Nieuw hier', 'st', 'Beregening > Sproeiers']]],
         ]));
         $this->postJson('/api/articles/import', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
         $this->assertSame('Artikel van een ander', Article::query()->withoutGlobalScopes()->where('tenant_id', $this->other->id)->where('code', 'ANDERS.9')->value('name'));
