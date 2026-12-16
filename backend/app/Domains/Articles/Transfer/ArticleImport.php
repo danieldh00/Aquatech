@@ -9,6 +9,8 @@ use App\Domains\Articles\Category;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Webshop\KeywordLists;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -30,7 +32,7 @@ use Throwable;
 final class ArticleImport
 {
     /** Headings of the export that only inform: they are not read, and not reported as unknown. */
-    public const array INFO_HEADINGS = ['Merk', 'Soort', 'Artikelgroep', 'Voorkeursleverancier', 'Artikelnr. leverancier', 'Status', 'Zoekwoorden'];
+    public const array INFO_HEADINGS = ['Merk', 'Soort', 'Artikelgroep', 'Voorkeursleverancier', 'Artikelnr. leverancier', 'Status'];
 
     /** Fields a sub-article takes over from its group; the file may not change them there. */
     private const array FOLLOWS_GROUP = ['unit', 'vat_rate', 'revenue_group', 'category'];
@@ -71,6 +73,7 @@ final class ArticleImport
             new TransferField('aliases', 'Oude nummers', ['oude nummers aliassen', 'aliassen'], '', 'Gescheiden door ; . Worden toegevoegd, nooit verwijderd.'),
             new TransferField('description', 'Omschrijving', ['beschrijving'], '', 'Vrije tekst.'),
             new TransferField('notes', 'Notities', ['interne notitie'], '', 'Intern, hoogstens 2000 tekens.'),
+            new TransferField('keywords', 'Zoekwoorden', ['zoektermen'], 'drukschakelaar, presflo', 'Gescheiden door komma\'s, hoogstens 500 tekens. De webshopzoekbalk vindt het artikel erop; klanten zien ze nergens. Leeg = laten staan.'),
         ];
     }
 
@@ -109,6 +112,7 @@ final class ArticleImport
 
         $existing = $this->existing(array_map(static fn (array $line): string => Str::lower(trim($line['cells'][$columns['code']] ?? '')), $table['rows']));
         $categories = $this->categoryPaths();
+        $keywordsOf = $this->currentKeywords($existing);
         $seen = [];
         $rows = [];
         foreach ($table['rows'] as $line) {
@@ -116,7 +120,7 @@ final class ArticleImport
             foreach ($columns as $field => $index) {
                 $values[$field] = trim($line['cells'][$index] ?? '');
             }
-            $rows[] = $this->checkRow($line['line'], $values, $existing, $categories, $seen);
+            $rows[] = $this->checkRow($line['line'], $values, $existing, $categories, $seen, $keywordsOf);
         }
 
         return new ArticleImportPlan($unknown, $rows);
@@ -177,6 +181,11 @@ final class ArticleImport
         foreach ($row['aliases'] as $alias) {
             $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
         }
+        if ($row['keywords'] !== null) {
+            // One terms row per article; a new row starts unpublished like the article form's first save.
+            $terms = ShopArticleTerms::query()->where('article_id', $article->id)->first() ?? new ShopArticleTerms;
+            $terms->forceFill(['article_id' => $article->id, 'keywords' => $row['keywords']])->save();
+        }
         $this->prices->reprice($actorId, 'import', $ids);
     }
 
@@ -212,6 +221,25 @@ final class ArticleImport
         $missing = isset($columns['code']) ? [] : ['Code'];
 
         return [$columns, $unknown, $missing];
+    }
+
+    /**
+     * The Zoekwoorden of the existing articles of the file, by article id.
+     *
+     * @param  array<string, Article>  $existing
+     * @return array<string, string>
+     */
+    private function currentKeywords(array $existing): array
+    {
+        $ids = array_values(array_map(static fn (Article $article): string => $article->id, $existing));
+        $found = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            foreach (ShopArticleTerms::query()->whereIn('article_id', $chunk)->whereNotNull('keywords')->pluck('keywords', 'article_id') as $articleId => $keywords) {
+                $found[(string) $articleId] = is_string($keywords) ? $keywords : '';
+            }
+        }
+
+        return $found;
     }
 
     /**
@@ -264,15 +292,16 @@ final class ArticleImport
      * @param  array<string, Article>  $existing
      * @param  array<string, string>  $categories
      * @param  array<string, int>  $seen
+     * @param  array<string, string>  $keywordsOf  the Zoekwoorden of the existing articles by article id
      * @return ImportRow
      */
-    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen): array
+    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = []): array
     {
         $code = $values['code'] ?? '';
         $key = Str::lower($code);
         $article = $existing[$key] ?? null;
         $problems = [];
-        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => []];
+        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => [], 'keywords' => null];
 
         if ($code === '') {
             $row['problems'] = [ArticleText::get('import_code_missing')];
@@ -302,6 +331,14 @@ final class ArticleImport
         $problems = [...$problems, ...$this->restrictions($article, $values, $input, $current)];
 
         $row['aliases'] = $this->newAliases($values['aliases'] ?? '', $code, $article, $problems);
+        $keywords = null;
+        if (($values['keywords'] ?? '') !== '') {
+            $keywords = KeywordLists::clean($values['keywords']);
+            if (mb_strlen($keywords) > KeywordLists::MAX_LENGTH) {
+                $problems[] = ArticleText::get('import_keywords_long', ['max' => KeywordLists::MAX_LENGTH]);
+            }
+        }
+        $row['keywords'] = $keywords;
         $row['input'] = $input;
         if ($article === null) {
             $row['name'] = is_string($input['name'] ?? null) ? $input['name'] : '';
@@ -311,6 +348,10 @@ final class ArticleImport
         }
         $row['problems'] = $problems;
         $row['changes'] = $article === null || $problems !== [] ? [] : $this->changes($current, $input, $row['aliases'], $categories);
+        $before = $article === null ? '' : KeywordLists::clean($keywordsOf[$article->id] ?? '');
+        if ($article !== null && $problems === [] && $keywords !== null && $keywords !== $before) {
+            $row['changes'][] = ['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => $before, 'to' => $keywords];
+        }
         $row['status'] = match (true) {
             $problems !== [] => ArticleImportPlan::WRONG,
             $article === null => ArticleImportPlan::NEW,

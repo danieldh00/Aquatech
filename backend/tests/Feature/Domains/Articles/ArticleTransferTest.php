@@ -195,7 +195,7 @@ final class ArticleTransferTest extends TestCase
         $this->assertSame([], $preview->json('unknown'));
     }
 
-    public function test_export_has_the_shop_search_keywords_as_an_information_column(): void
+    public function test_export_has_the_shop_search_keywords_column(): void
     {
         $this->category();
         $with = $this->article('KW.1', 'Met zoekwoorden');
@@ -214,10 +214,38 @@ final class ArticleTransferTest extends TestCase
         $this->assertSame('tuinslang, waterslang', $byCode['KW.1']);
         $this->assertSame('', $byCode['KW.2']);
 
-        // The column only informs: the file reads back without it being reported as unknown or changing anything.
+        // The file reads back without the column being reported as unknown or changing anything.
         $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
         $this->assertSame([], $preview->json('unknown'));
         $preview->assertJsonPath('counts.wijzigt', 0);
+    }
+
+    public function test_the_keywords_column_is_imported_cleaned_and_shown_as_a_change(): void
+    {
+        $this->category();
+        $existing = $this->article('KW.3', 'Pressflow');
+        (new ShopArticleTerms)->forceFill(['article_id' => $existing->id, 'keywords' => 'pressflow'])->save();
+        $this->article('KW.4', 'Leeg');
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $rows = [
+            ['Code' => 'KW.3', 'Zoekwoorden' => ' presflo ,drukschakelaar,, Presflo '],
+            ['Code' => 'KW.4', 'Zoekwoorden' => ''],
+            ['Code' => 'KW.5', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50', 'Inkoopprijs (€)' => '8,25', 'Categorie' => 'Beregening > Sproeiers', 'Zoekwoorden' => 'nieuw woord'],
+        ];
+        $preview = $this->postJson('/api/articles/import', ['file' => $this->file($rows)])->assertOk();
+        $preview->assertJsonPath('counts.nieuw', 1)->assertJsonPath('counts.wijzigt', 1)->assertJsonPath('counts.ongewijzigd', 1);
+        $changes = $preview->json('rows.0.changes');
+        $this->assertIsArray($changes);
+        $this->assertContains(['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => 'pressflow', 'to' => 'presflo, drukschakelaar'], $changes);
+
+        $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true])->assertOk();
+        $this->assertSame('presflo, drukschakelaar', ShopArticleTerms::query()->where('article_id', $existing->id)->value('keywords'));
+        $this->assertNull(ShopArticleTerms::query()->where('article_id', Article::query()->where('code', 'KW.4')->value('id'))->value('keywords'));
+        $this->assertSame('nieuw woord', ShopArticleTerms::query()->where('article_id', Article::query()->where('code', 'KW.5')->value('id'))->value('keywords'));
+
+        $long = $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'KW.3', 'Zoekwoorden' => implode(', ', array_map(static fn (int $number): string => 'woord'.$number, range(1, 100)))]])]);
+        $long->assertJsonPath('counts.fout', 1);
     }
 
     public function test_unknown_columns_are_reported_not_used(): void
