@@ -1,0 +1,333 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+
+import {
+  applyShipmentFreight,
+  createTransportOrder,
+  deleteTransportOrder,
+  sendTransportOrder,
+  TRANSPORT_ORDER_STATUS_LABELS,
+  transportOrderPdfUrl,
+  updateTransportOrder,
+  type ShipmentDetail,
+  type TransportOrder,
+  type TransportOrderInput,
+} from '@/api/shipments'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+
+import { useSupplierOptions } from './supplier-options'
+
+/**
+ * Transport orders of one shipment (Melding: TAK-0088): an order to a carrier per leg, mailed as PDF (and sent again
+ * after a changed ETA), the carrier's invoice amount, and the button that puts the total freight on the received
+ * goods (cost price, TAK-0018). Every server answer is the whole shipment, handed to the parent through `changed`.
+ */
+const props = defineProps<{ shipment: ShipmentDetail }>()
+const emit = defineEmits<{ changed: [shipment: ShipmentDetail] }>()
+
+const submit = useSubmit()
+const suppliers = useSupplierOptions()
+const notice = ref<string | null>(null)
+const problem = ref<string | null>(null)
+const invoiceInputs = reactive<Record<string, string>>({})
+
+const form = reactive({ supplierId: '', service: '', amount: '', pickupLocation: '', deliveryTimes: '' })
+
+const TONES = { concept: 'neutral', verstuurd: 'info', gefactureerd: 'success', geannuleerd: 'danger' } as const
+
+onMounted(async () => {
+  try {
+    await suppliers.load()
+  } catch {
+    problem.value = 'De transporteurs konden niet worden geladen.'
+  }
+})
+
+/** Runs a call that answers with the whole shipment and hands that on. */
+async function run(call: () => Promise<ShipmentDetail>, message: string): Promise<boolean> {
+  notice.value = null
+  const result: { shipment: ShipmentDetail | null } = { shipment: null }
+  const ok = await submit.run(async () => {
+    result.shipment = await call()
+  })
+  if (!ok || result.shipment === null) return false
+  emit('changed', result.shipment)
+  notice.value = message
+  return true
+}
+
+async function add(): Promise<void> {
+  problem.value = null
+  const cents = inputToCents(form.amount)
+  if (cents === undefined) {
+    problem.value = 'Vul bij de prijs een bedrag in, bijvoorbeeld 450,00.'
+    return
+  }
+  const body: TransportOrderInput = {
+    supplier_id: form.supplierId,
+    service: form.service,
+    amount_cents: cents ?? 0,
+    pickup_location: form.pickupLocation,
+    delivery_times: form.deliveryTimes,
+  }
+  const ok = await run(() => createTransportOrder(props.shipment.id, body), 'De transportopdracht is gemaakt.')
+  if (ok) Object.assign(form, { supplierId: '', service: '', amount: '', pickupLocation: '', deliveryTimes: '' })
+}
+
+function send(order: TransportOrder): Promise<boolean> {
+  return run(() => sendTransportOrder(order.id, order.mail_sent_at !== null), order.mail_sent_at !== null ? 'De bijgewerkte opdracht is opnieuw verstuurd.' : 'De transportopdracht is verstuurd.')
+}
+
+async function saveInvoice(order: TransportOrder): Promise<void> {
+  problem.value = null
+  const cents = inputToCents(invoiceInputs[order.id] ?? '')
+  if (cents === undefined) {
+    problem.value = 'Vul bij de factuur een bedrag in, bijvoorbeeld 2.600,00.'
+    return
+  }
+  await run(() => updateTransportOrder(order.id, { invoiced_cents: cents }), 'Het factuurbedrag is opgeslagen.')
+}
+
+function cancel(order: TransportOrder): Promise<boolean> {
+  return run(() => updateTransportOrder(order.id, { status: 'geannuleerd' }), 'De transportopdracht is geannuleerd.')
+}
+
+function remove(order: TransportOrder): Promise<boolean> {
+  return run(() => deleteTransportOrder(order.id), 'De transportopdracht is verwijderd.')
+}
+
+async function applyFreight(): Promise<void> {
+  notice.value = null
+  const result: { saved: Awaited<ReturnType<typeof applyShipmentFreight>> | null } = { saved: null }
+  const ok = await submit.run(async () => {
+    result.saved = await applyShipmentFreight(props.shipment.id)
+  })
+  if (!ok || result.saved === null) return
+  emit('changed', result.saved)
+  notice.value = `${formatCents(result.saved.applied.amount_cents)} vracht is verdeeld over ${String(result.saved.applied.layers)} ontvangen regel(s).`
+}
+
+/** The invoice field of an order shows the amount that was typed before, or the saved one. */
+function invoiceValue(order: TransportOrder): string {
+  return invoiceInputs[order.id] ?? centsToInput(order.invoiced_cents)
+}
+</script>
+
+<template>
+  <UiCard title="Transportopdrachten">
+    <div class="stack">
+      <UiAlert
+        v-if="problem || submit.error.value"
+        tone="error"
+      >
+        {{ problem ?? submit.error.value }}
+      </UiAlert>
+      <UiAlert
+        v-if="notice"
+        tone="success"
+      >
+        {{ notice }}
+      </UiAlert>
+
+      <p v-if="shipment.transport_orders.length === 0">
+        Nog geen transportopdrachten.
+      </p>
+      <ul class="transport-list">
+        <li
+          v-for="order in shipment.transport_orders"
+          :key="order.id"
+        >
+          <div class="facts">
+            <strong>{{ order.number }}</strong>
+            <UiPill :tone="TONES[order.status]">
+              {{ TRANSPORT_ORDER_STATUS_LABELS[order.status] }}
+            </UiPill>
+            <span>{{ order.supplier_name }}</span>
+            <span v-if="order.service">{{ order.service }}</span>
+            <span>{{ order.invoiced_cents === null ? `${formatCents(order.amount_cents)} (verwacht)` : formatCents(order.invoiced_cents) }}</span>
+            <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
+          </div>
+          <div
+            v-if="order.status !== 'geannuleerd'"
+            class="form-actions"
+          >
+            <UiButton
+              variant="primary"
+              :busy="submit.busy.value"
+              @click="send(order)"
+            >
+              {{ order.mail_sent_at ? 'Opnieuw versturen' : 'Versturen' }}
+            </UiButton>
+            <a
+              :href="transportOrderPdfUrl(order.id)"
+              target="_blank"
+              rel="noopener"
+            >PDF bekijken</a>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Factuurbedrag transporteur"
+            >
+              <UiInput
+                :id="id"
+                :model-value="invoiceValue(order)"
+                inputmode="decimal"
+                :described-by="describedBy"
+                @update:model-value="invoiceInputs[order.id] = $event"
+              />
+            </UiField>
+            <UiButton
+              :busy="submit.busy.value"
+              @click="saveInvoice(order)"
+            >
+              Factuurbedrag opslaan
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              :busy="submit.busy.value"
+              @click="cancel(order)"
+            >
+              Annuleren
+            </UiButton>
+            <UiButton
+              v-if="order.status === 'concept' && !order.mail_sent_at"
+              variant="danger"
+              :busy="submit.busy.value"
+              @click="remove(order)"
+            >
+              Verwijderen
+            </UiButton>
+          </div>
+        </li>
+      </ul>
+
+      <div class="facts">
+        <strong>Totaal vracht: {{ formatCents(shipment.freight.total_cents) }}</strong>
+        <span v-if="shipment.freight.expected_cents > 0">waarvan nog verwacht (geen factuur): {{ formatCents(shipment.freight.expected_cents) }}</span>
+        <span>Op ontvangen goederen: {{ formatCents(shipment.freight.booked_cents) }} ({{ shipment.freight.received_layers }} regel(s))</span>
+      </div>
+      <div class="form-actions">
+        <UiButton
+          :busy="submit.busy.value"
+          :disabled="shipment.freight.total_cents <= 0 || shipment.freight.received_layers === 0"
+          @click="applyFreight"
+        >
+          Vracht verdelen over ontvangen goederen
+        </UiButton>
+      </div>
+
+      <h3>Transportopdracht maken</h3>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Transporteur"
+          :error="submit.fieldError('supplier_id')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="form.supplierId"
+            :described-by="describedBy"
+            :options="[{ value: '', label: 'Kies een transporteur' }, ...suppliers.options.value]"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Dienst"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.service"
+            :described-by="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Prijs excl. btw (€)"
+          :error="submit.fieldError('amount_cents')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.amount"
+            inputmode="decimal"
+            :described-by="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Ophaallocatie"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.pickupLocation"
+            :described-by="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Aflevertijden"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.deliveryTimes"
+            :described-by="describedBy"
+          />
+        </UiField>
+      </UiFormGrid>
+      <div class="form-actions">
+        <UiButton
+          variant="primary"
+          :busy="submit.busy.value"
+          :disabled="form.supplierId === ''"
+          @click="add"
+        >
+          Transportopdracht maken
+        </UiButton>
+      </div>
+    </div>
+  </UiCard>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.transport-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.transport-list > li {
+  border: 1px solid var(--color-line, #d6dde6);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+</style>

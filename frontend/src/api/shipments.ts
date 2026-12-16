@@ -84,7 +84,50 @@ const shipmentOrderSchema = z.object({
 })
 export type ShipmentOrder = z.infer<typeof shipmentOrderSchema>
 
-export const shipmentDetailSchema = z.extend(shipmentSchema, { orders: z.array(shipmentOrderSchema) })
+export const TRANSPORT_ORDER_STATUSES = ['concept', 'verstuurd', 'gefactureerd', 'geannuleerd'] as const
+export type TransportOrderStatus = (typeof TRANSPORT_ORDER_STATUSES)[number]
+
+export const TRANSPORT_ORDER_STATUS_LABELS: Record<TransportOrderStatus, string> = {
+  concept: 'Concept',
+  verstuurd: 'Verstuurd',
+  gefactureerd: 'Gefactureerd',
+  geannuleerd: 'Geannuleerd',
+}
+
+const transportOrderSchema = z.object({
+  id: z.guid(),
+  number: z.string(),
+  status: z.enum(TRANSPORT_ORDER_STATUSES),
+  supplier_id: z.guid(),
+  supplier_name: z.string(),
+  service: z.string(),
+  amount_cents: z.int(),
+  invoiced_cents: intOrNull,
+  pickup_location: z.string(),
+  pickup_times: z.string(),
+  delivery_to: z.string(),
+  delivery_times: z.string(),
+  notes: z.string(),
+  mail_sent_at: z.nullable(z.string()),
+  mail_sent_to: z.string(),
+})
+export type TransportOrder = z.infer<typeof transportOrderSchema>
+
+const freightSchema = z.object({
+  total_cents: z.int(),
+  expected_cents: z.int(),
+  invoiced_cents: z.int(),
+  orders: z.int(),
+  received_layers: z.int(),
+  booked_cents: z.int(),
+})
+export type ShipmentFreight = z.infer<typeof freightSchema>
+
+export const shipmentDetailSchema = z.extend(shipmentSchema, {
+  orders: z.array(shipmentOrderSchema),
+  transport_orders: z.array(transportOrderSchema),
+  freight: freightSchema,
+})
 export type ShipmentDetail = z.infer<typeof shipmentDetailSchema>
 
 const shipmentListSchema = z.object({ shipments: z.array(shipmentSchema) })
@@ -174,4 +217,50 @@ export function pickupWarning(schedule: ShipmentSchedule): string {
   if (days === 0) return 'Vandaag is de uiterste ophaaldatum'
   if (days <= 3) return `Nog ${String(days)} dag${days === 1 ? '' : 'en'} tot de uiterste ophaaldatum`
   return ''
+}
+
+/** What the transport order form sends; every field is optional on an update. */
+export interface TransportOrderInput {
+  supplier_id?: string
+  status?: TransportOrderStatus
+  service?: string
+  amount_cents?: number
+  invoiced_cents?: number | null
+  pickup_location?: string
+  pickup_times?: string
+  delivery_to?: string
+  delivery_times?: string
+  notes?: string
+}
+
+const transportPath = (id: string): string => `/api/purchasing/transport-orders/${encodeURIComponent(id)}`
+
+/** Makes a transport order (concept) for a shipment; the answer is the whole shipment. */
+export function createTransportOrder(shipmentId: string, input: TransportOrderInput, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(`${shipmentPath(shipmentId)}/transport-orders`, { method: 'POST', body: input, schema: shipmentDetailSchema })
+}
+
+export function updateTransportOrder(id: string, input: TransportOrderInput, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(transportPath(id), { method: 'PUT', body: input, schema: shipmentDetailSchema })
+}
+
+export function deleteTransportOrder(id: string, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(transportPath(id), { method: 'DELETE', schema: shipmentDetailSchema })
+}
+
+/** Mails the order to the carrier with the default text; `resend` sends an updated order again. */
+export function sendTransportOrder(id: string, resend: boolean, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(`${transportPath(id)}/send`, { method: 'POST', body: { resend }, schema: shipmentDetailSchema })
+}
+
+/** Where the PDF of a transport order opens (the session cookie signs the request). */
+export function transportOrderPdfUrl(id: string): string {
+  return `${transportPath(id)}/pdf`
+}
+
+const appliedSchema = z.extend(shipmentDetailSchema, { applied: z.object({ layers: z.int(), amount_cents: z.int() }) })
+
+/** Spreads the freight of the shipment over the received goods of its orders (cost price, TAK-0018). */
+export function applyShipmentFreight(shipmentId: string, client: ApiClient = api): Promise<z.infer<typeof appliedSchema>> {
+  return client.request(`${shipmentPath(shipmentId)}/apply-freight`, { method: 'POST', schema: appliedSchema })
 }

@@ -33,6 +33,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import TransportOrdersCard from './TransportOrdersCard.vue'
+
 /**
  * Inkoop > Zendingen > one shipment (Melding: TAK-0033). The planner types the lead times and any date that must
  * win; the server calculates the expected arrival, delivery at the warehouse and the last pick-up day (free time).
@@ -576,6 +578,12 @@ onMounted(async () => {
           </li>
         </ul>
       </UiCard>
+
+      <TransportOrdersCard
+        v-if="shipment && !isNew"
+        :shipment="shipment"
+        @changed="shipment = $event"
+      />
 
       <UiCard title="Notities">
         <UiField

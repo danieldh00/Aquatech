@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Shipments\OrderShipmentsController;
 use App\Domains\Purchasing\Shipments\ShowShipmentController;
 use App\Domains\Purchasing\Shipments\StoreShipmentController;
 use App\Domains\Purchasing\Shipments\UpdateShipmentController;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrderController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,5 +18,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,shipments', 'right:voorraad']
     Route::get('/shipments/{shipment}', ShowShipmentController::class)->whereUuid('shipment')->name('purchasing.shipments.show');
     Route::put('/shipments/{shipment}', UpdateShipmentController::class)->whereUuid('shipment')->name('purchasing.shipments.update');
     Route::delete('/shipments/{shipment}', DeleteShipmentController::class)->whereUuid('shipment')->name('purchasing.shipments.destroy');
+    Route::post('/shipments/{shipment}/transport-orders', [TransportOrderController::class, 'store'])->whereUuid('shipment')->name('purchasing.transport-orders.store');
+    Route::post('/shipments/{shipment}/apply-freight', [TransportOrderController::class, 'applyFreight'])->whereUuid('shipment')->name('purchasing.shipments.apply-freight');
+    Route::put('/transport-orders/{transportOrder}', [TransportOrderController::class, 'update'])->whereUuid('transportOrder')->name('purchasing.transport-orders.update');
+    Route::delete('/transport-orders/{transportOrder}', [TransportOrderController::class, 'destroy'])->whereUuid('transportOrder')->name('purchasing.transport-orders.destroy');
+    Route::get('/transport-orders/{transportOrder}/mail', [TransportOrderController::class, 'draft'])->whereUuid('transportOrder')->name('purchasing.transport-orders.draft');
+    Route::post('/transport-orders/{transportOrder}/send', [TransportOrderController::class, 'send'])->whereUuid('transportOrder')->name('purchasing.transport-orders.send');
+    Route::get('/transport-orders/{transportOrder}/pdf', [TransportOrderController::class, 'pdf'])->whereUuid('transportOrder')->name('purchasing.transport-orders.pdf');
     Route::get('/orders/{order}/shipments', OrderShipmentsController::class)->whereUuid('order')->name('purchasing.orders.shipments');
 });
