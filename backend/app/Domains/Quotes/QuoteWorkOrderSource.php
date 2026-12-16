@@ -61,7 +61,7 @@ final class QuoteWorkOrderSource implements QuoteSource
             if ($line->counts()) {
                 $lines[] = [
                     'section' => $line->section, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit,
-                    'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents, 'amount_cents' => $line->amount_cents,
+                    'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->netUnitPriceCents(), 'amount_cents' => $line->amount_cents,
                 ];
             }
         }

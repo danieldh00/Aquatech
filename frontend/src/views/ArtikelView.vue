@@ -34,6 +34,8 @@ import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -86,6 +88,8 @@ const STOCK_DISPLAYS = [
   { value: 'niet_leverbaar', label: 'Niet leverbaar' },
   { value: 'samengesteld', label: 'Wordt samengesteld' },
 ]
+
+const guard = provideUnsavedGuard()
 
 const form = ref({
   name: '',
@@ -142,6 +146,8 @@ const unitChoices = computed(() => {
   return unit === '' || unitOptions.value.some((option) => option.value === unit) ? unitOptions.value : [...unitOptions.value, { value: unit, label: unit }]
 })
 
+const formBlock = useDirtyBlock('Gegevens', () => form.value)
+
 function fillForm(source: Article): void {
   form.value = {
     name: source.name,
@@ -167,6 +173,7 @@ function fillForm(source: Article): void {
     priceFactor: source.price_factor ?? '',
   }
   priceErrors.value = {}
+  formBlock.markClean()
 }
 
 /** Puts a returned article in place of the loaded one. */
@@ -175,6 +182,17 @@ function replaceArticle(changed: Article, message: string | null): void {
   fillForm(changed)
   confirmingDelete.value = false
   if (message !== null) notice.value = message
+}
+
+/** The answer of a block's own save (Leveranciers, Verpakkingen, ...): the Gegevens form keeps what is typed in it (Melding: TAK-0053). */
+function replaceFromBlock(changed: Article, message: string): void {
+  if (!formBlock.dirty.value) {
+    replaceArticle(changed, message)
+    return
+  }
+  article.value = changed
+  confirmingDelete.value = false
+  notice.value = message
 }
 
 /**
@@ -311,7 +329,10 @@ async function onDelete(): Promise<void> {
   }
   const ok = await acting.run(() => deleteArticle(current.id))
   confirmingDelete.value = false
-  if (ok) await router.push({ name: 'articles' })
+  if (ok) {
+    formBlock.markClean()
+    await router.push({ name: 'articles' })
+  }
 }
 
 const actionError = computed(() => acting.fieldError('article') ?? acting.error.value)
@@ -760,7 +781,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticlePackagings
         v-if="!isGroup"
         :article="article"
-        @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
+        @saved="replaceFromBlock($event, 'De verpakkingen zijn opgeslagen.')"
       />
       <form
         novalidate
@@ -834,7 +855,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         v-if="!isGroup"
         :article="article"
         :catalogue="catalogue"
-        @saved="replaceArticle($event, 'De leveranciers zijn opgeslagen.')"
+        @saved="replaceFromBlock($event, 'De leveranciers zijn opgeslagen.')"
       />
       <ArticlePriceHistory
         v-if="!isGroup && article.suppliers.length > 0"
@@ -848,7 +869,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       />
       <ArticleAliases
         :article="article"
-        @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
+        @saved="replaceFromBlock($event, 'De oude nummers zijn opgeslagen.')"
       />
       <ArticleRelated
         v-if="article.group_id === null && moduleOn('gerelateerde-artikelen')"
@@ -865,10 +886,15 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleSubItems
         v-if="isGroup"
         :group="article"
-        @saved="replaceArticle($event, 'Het subartikel is toegevoegd.')"
+        @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
       />
     </div>
   </template>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

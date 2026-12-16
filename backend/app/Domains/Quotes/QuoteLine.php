@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $quantity_hundredths
  * @property string|null $unit
  * @property int $unit_price_cents
+ * @property string $discount_type
+ * @property int $discount_bp
+ * @property int $discount_cents
  * @property int $amount_cents
  * @property int $vat_rate
  * @property bool $optional
@@ -37,7 +40,7 @@ final class QuoteLine extends Model
 
     public const array COLUMNS = [
         'id', 'quote_id', 'position', 'line_key', 'section', 'article_id', 'code', 'description', 'quantity_hundredths', 'unit',
-        'unit_price_cents', 'amount_cents', 'vat_rate', 'optional', 'selected', 'note', 'note_checked',
+        'unit_price_cents', 'discount_type', 'discount_bp', 'discount_cents', 'amount_cents', 'vat_rate', 'optional', 'selected', 'note', 'note_checked',
     ];
 
     /**
@@ -49,12 +52,20 @@ final class QuoteLine extends Model
             'position' => 'integer',
             'quantity_hundredths' => 'integer',
             'unit_price_cents' => 'integer',
+            'discount_bp' => 'integer',
+            'discount_cents' => 'integer',
             'amount_cents' => 'integer',
             'vat_rate' => 'integer',
             'optional' => 'boolean',
             'selected' => 'boolean',
             'note_checked' => 'boolean',
         ];
+    }
+
+    /** The price per unit after the line discount (Melding: TAK-0079). */
+    public function netUnitPriceCents(): int
+    {
+        return LineDiscount::netUnitCents($this->unit_price_cents, $this->discount_type, $this->discount_bp, $this->discount_cents);
     }
 
     /** Counts in the totals: a regular line, or an option the customer chose. */

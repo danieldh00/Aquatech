@@ -12,13 +12,14 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 /**
  * Cards "Webshop" and "Tijdelijke prijsaanpassing" of an article (one state, one save) (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
  * private customers (lower or raise, percentage or fixed amount excluding VAT, optional first and last day) and the
- * wholesale pack size and minimum. The sale price itself never changes; the server applies the change only within the
- * period. Price tiers are kept as they are (the import and the old screen set them).
+ * wholesale pack size, minimum and price tiers (Melding: TAK-0075; discount_bp on the wire, % on screen). The sale price
+ * itself never changes; the server applies the change only within the period.
  */
 
 const props = defineProps<{ articleId: string }>()
@@ -49,6 +50,11 @@ const from = ref('')
 const until = ref('')
 const packSize = ref('1')
 const minQty = ref('1')
+const MAX_TIERS = 5
+const MAX_TIER_PCT_BP = 9000
+const tiers = ref<{ qty: string; pct: string }[]>([])
+const tierError = ref<string | null>(null)
+const block = useDirtyBlock('Webshop', () => [published.value, brand.value, seoTitle.value, seoDescription.value, keywords.value, direction.value, kind.value, value.value, from.value, until.value, packSize.value, minQty.value, tiers.value])
 const saving = useSubmit()
 const suggesting = useSubmit()
 
@@ -68,6 +74,35 @@ function fill(terms: ArticleTerms): void {
   until.value = promo?.until ?? ''
   packSize.value = String(terms.pack_size)
   minQty.value = String(terms.min_qty)
+  tiers.value = terms.price_tiers.map((tier) => ({ qty: String(tier.min_qty), pct: centsToInput(tier.discount_bp).replace(/,00$/, '') }))
+  block.markClean()
+}
+
+/** Adds an empty tier row (at most MAX_TIERS, like the server). */
+function addTier(): void {
+  if (tiers.value.length < MAX_TIERS) tiers.value.push({ qty: '', pct: '' })
+}
+
+/** Removes one tier row; saving then removes it from the article. */
+function removeTier(index: number): void {
+  tiers.value.splice(index, 1)
+}
+
+/** The tiers as the API wants them, or a Dutch message when a row is unreadable or breaks a rule. */
+function tiersInput(): { value: ArticleTermsInput['price_tiers'] } | { error: string } {
+  const result: ArticleTermsInput['price_tiers'] = []
+  const seen = new Set<number>()
+  for (const [index, row] of tiers.value.entries()) {
+    const label = `Staffel ${String(index + 1)}`
+    const qty = /^\d+$/.test(row.qty.trim()) ? Number(row.qty.trim()) : 0
+    const bp = inputToCents(row.pct)
+    if (qty < 2) return { error: `${label}: vul een aantal van minimaal 2 in.` }
+    if (seen.has(qty)) return { error: `${label}: dit aantal komt twee keer voor.` }
+    if (bp === null || bp === undefined || bp <= 0 || bp > MAX_TIER_PCT_BP) return { error: `${label}: vul een korting boven 0 en hoogstens ${String(MAX_TIER_PCT_BP / 100)}% in.` }
+    seen.add(qty)
+    result.push({ min_qty: qty, discount_bp: bp })
+  }
+  return { value: result }
 }
 
 watch(
@@ -102,11 +137,17 @@ function promoInput(): ArticleTermsInput['promo'] | undefined {
 async function save(): Promise<void> {
   notice.value = null
   valueError.value = null
+  tierError.value = null
   const current = loaded.value
   if (current === null) return
   const promo = promoInput()
   if (promo === undefined) {
     valueError.value = 'Vul een getal groter dan 0 in, met hoogstens twee decimalen.'
+    return
+  }
+  const parsedTiers = tiersInput()
+  if ('error' in parsedTiers) {
+    tierError.value = parsedTiers.error
     return
   }
   const input: ArticleTermsInput = {
@@ -118,7 +159,7 @@ async function save(): Promise<void> {
     promo,
     pack_size: Number(packSize.value) || 1,
     min_qty: Number(minQty.value) || 1,
-    price_tiers: current.price_tiers,
+    price_tiers: parsedTiers.value,
   }
   const result: { saved: ArticleTerms | null } = { saved: null }
   const ok = await saving.run(async () => {
@@ -314,7 +355,67 @@ function clearPromo(): void {
           />
         </UiField>
       </UiFormGrid>
+
+      <h3 class="subtitle">
+        Staffelkorting
+      </h3>
+      <p class="muted">
+        Vanaf dit aantal krijgt een groothandelsklant deze korting. De hoogste van staffel, klantkorting en categoriekorting telt.
+      </p>
+      <UiAlert
+        v-if="tierError ?? saving.fieldError('price_tiers')"
+        tone="error"
+      >
+        {{ tierError ?? saving.fieldError('price_tiers') }}
+      </UiAlert>
+      <div
+        v-for="(row, index) in tiers"
+        :key="index"
+        class="tier"
+      >
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Vanaf aantal"
+          :error="saving.fieldError(`price_tiers.${String(index)}.min_qty`)"
+        >
+          <UiInput
+            :id="id"
+            v-model="row.qty"
+            inputmode="numeric"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Korting (%)"
+          :error="saving.fieldError(`price_tiers.${String(index)}.discount_bp`)"
+        >
+          <UiInput
+            :id="id"
+            v-model="row.pct"
+            inputmode="decimal"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiButton
+          type="button"
+          @click="removeTier(index)"
+        >
+          Verwijderen
+        </UiButton>
+      </div>
       <div class="actions">
+        <UiButton
+          v-if="tiers.length < MAX_TIERS"
+          type="button"
+          @click="addTier"
+        >
+          Staffel toevoegen
+        </UiButton>
         <UiButton
           variant="primary"
           type="submit"
@@ -457,6 +558,14 @@ function clearPromo(): void {
 .muted {
   margin: 8px 0 0;
   color: var(--color-text-muted);
+}
+
+.tier {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .actions {

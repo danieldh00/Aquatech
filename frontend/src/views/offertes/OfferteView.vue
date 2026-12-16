@@ -36,6 +36,7 @@ import {
   type ArticleHit,
   type CustomerHit,
   type Draft,
+  type DraftLine,
   type Quote,
   type QuoteMargin,
   type QuotePreview,
@@ -83,6 +84,8 @@ interface LineForm {
   description: string
   quantity: string
   price: string
+  /** "10%" for a percentage or "2,50" for an amount per unit off the price; empty = no discount (Melding: TAK-0079). */
+  discount: string
   unit: string
   vat_rate: string
   section: QuoteSection
@@ -157,7 +160,7 @@ const layoutOptions = [{ value: 'specificatie', label: 'Specificatie per regel' 
 
 function blankLine(section: QuoteSection = 'materiaal'): LineForm {
   return {
-    id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21',
+    id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
     section, optional: false, selected: true, note: '', note_checked: false,
   }
 }
@@ -205,6 +208,7 @@ function fill(source: Quote): void {
     description: line.description,
     quantity: quantityToInput(line.quantity),
     price: centsToInput(line.unit_price_cents),
+    discount: discountToInput(line),
     unit: line.unit ?? '',
     vat_rate: String(line.vat_rate),
     section: line.section,
@@ -213,6 +217,37 @@ function fill(source: Quote): void {
     note: line.note ?? '',
     note_checked: line.note_checked ?? false,
   }))
+}
+
+/** A line for a template: templates carry no line discount (the server refuses the fields). */
+function templateLineOf(line: DraftLine): DraftLine {
+  const copy = { ...line }
+  delete copy.discount_type
+  delete copy.discount_bp
+  delete copy.discount_cents
+  return copy
+}
+
+/** The discount of a line as typed: "10%" for a percentage, "2,50" for an amount, empty for none. */
+function discountToInput(line: { discount_type?: 'pct' | 'amount'; discount_bp?: number; discount_cents?: number }): string {
+  if (line.discount_type === 'amount') return line.discount_cents ? centsToInput(line.discount_cents) : ''
+  return line.discount_bp ? `${centsToInput(line.discount_bp).replace(/,00$/, '').replace(/(,\d)0$/, '$1')}%` : ''
+}
+
+/** Reads "10%" (percentage) or "2,50" (amount per unit); undefined when the text is neither, null for empty. */
+function parseDiscount(text: string): { discount_type: 'pct' | 'amount'; discount_bp: number; discount_cents: number } | null | undefined {
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  const percent = trimmed.endsWith('%')
+  const value = inputToCents(percent ? trimmed.slice(0, -1) : trimmed)
+  if (value === null || value === undefined || value === 0) return value === 0 ? null : undefined
+  if (percent) return value > 10000 ? undefined : { discount_type: 'pct', discount_bp: value, discount_cents: 0 }
+  return { discount_type: 'amount', discount_bp: 0, discount_cents: value }
+}
+
+/** A message under the Korting field when the text cannot be read. */
+function discountError(line: LineForm): string | undefined {
+  return parseDiscount(line.discount) === undefined ? 'Typ een percentage (10%) of een bedrag per stuk (2,50).' : undefined
 }
 
 /** Reads a price typed with or without a minus sign. */
@@ -269,6 +304,7 @@ function draft(): Draft {
       quantity: inputToQuantity(line.quantity) ?? '0',
       unit: line.unit || null,
       unit_price_cents: priceCents(line.price),
+      ...(parseDiscount(line.discount) ?? { discount_type: 'pct' as const, discount_bp: 0, discount_cents: 0 }),
       vat_rate: Number(line.vat_rate),
       section: line.section,
       optional: line.optional,
@@ -285,7 +321,7 @@ async function load(id: string): Promise<void> {
   // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
   clearTimeout(autosaveTimer)
   const leaving = quote.value
-  if (leaving !== null && leaving.id !== id && hasUnsavedChanges()) void updateQuote(leaving.id, draft()).catch(() => undefined)
+  if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(leaving.id, draft()).catch(() => undefined)
   notice.value = null
   if (id === 'nieuw') {
     // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
@@ -393,7 +429,7 @@ function applyTemplate(): void {
 async function saveAsTemplate(): Promise<void> {
   const current = draft()
   const ok = await templating.run(async () => {
-    templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines })
+    templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines.map(templateLineOf) })
   })
   if (ok) {
     templateSaveOpen.value = false
@@ -457,9 +493,16 @@ function scheduleAutosave(): void {
   autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
 }
 
+/** True when a Korting field cannot be read; saving then would drop the discount and keep the full price. */
+function hasDiscountError(): boolean {
+  return lines.value.some((line) => discountError(line) !== undefined)
+}
+
 async function autosave(): Promise<void> {
   const current = quote.value
   if (current === null || !hasUnsavedChanges()) return
+  // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
+  if (hasDiscountError()) return
   if (saving.busy.value) {
     scheduleAutosave()
     return
@@ -487,7 +530,7 @@ onBeforeUnmount(() => {
   clearTimeout(autosaveTimer)
   const current = quote.value
   // Changes still waiting for the autosave are sent before the screen goes away.
-  if (current !== null && hasUnsavedChanges()) void updateQuote(current.id, draft()).catch(() => undefined)
+  if (current !== null && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(current.id, draft()).catch(() => undefined)
   clearTimeout(previewTimer)
   clearTimeout(customerTimer)
   clearTimeout(articleTimer)
@@ -1422,6 +1465,20 @@ async function send(): Promise<void> {
                       :id="id"
                       v-model="line.price"
                       inputmode="decimal"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    label="Korting"
+                    :error="discountError(line) ?? lineError(line, 'discount_bp') ?? lineError(line, 'discount_cents')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.discount"
+                      inputmode="decimal"
+                      placeholder="10% of 2,50"
                       :described-by="describedBy"
                       :invalid="invalid"
                     />

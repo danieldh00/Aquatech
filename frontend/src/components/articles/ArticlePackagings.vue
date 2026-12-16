@@ -9,6 +9,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { allMessages, inputToInt } from './submit-errors'
@@ -59,9 +60,18 @@ const columns = [
 const rows = ref<Row[]>([])
 const localError = ref<string | null>(null)
 const submit = useSubmit()
+const block = useDirtyBlock('Verpakkingen', () => rows.value)
+/** True right after our own save; another block's save must not wipe unsaved rows. */
+let savedHere = false
 let nextKey = 1
 
+/** Id of the article the rows belong to; a different article always replaces unsaved edits. */
+let lastId: string | null = null
+
 watch(() => props.article, (article) => {
+  if (article.id === lastId && block.dirty.value && !savedHere) return
+  lastId = article.id
+  savedHere = false
   rows.value = article.packagings.map((packaging) => ({
     key: nextKey++,
     code: packaging.code,
@@ -76,6 +86,7 @@ watch(() => props.article, (article) => {
     stock: packaging.stock,
     cost: packaging.cost_price_cents,
   }))
+  block.markClean()
 }, { immediate: true })
 
 /** "Basiseenheid" plus the codes of the other packagings. */
@@ -132,7 +143,10 @@ async function save(): Promise<void> {
   const ok = await submit.run(async () => {
     result.article = await updatePackagings(props.article.id, packagings)
   })
-  if (ok && result.article !== null) emit('saved', result.article)
+  if (ok && result.article !== null) {
+    savedHere = true
+    emit('saved', result.article)
+  }
 }
 </script>
 

@@ -195,7 +195,7 @@ final class QuoteOrderConverter
             if (! $whole) {
                 $name = mb_substr($name, 0, 170).' ('.self::quantity($line->quantity_hundredths).($unit !== '' ? ' '.$unit : '').')';
             }
-            $unitExcl = $whole ? $line->unit_price_cents : $line->amount_cents;
+            $unitExcl = $whole ? $line->netUnitPriceCents() : $line->amount_cents;
             $lines[] = [
                 'article_id' => $whole ? ($line->article_id ?? $byCode[mb_strtoupper(trim((string) $line->code))] ?? null) : null,
                 'code' => (string) $line->code,
