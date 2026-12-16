@@ -59,6 +59,8 @@ function move(event: PointerEvent): void {
 }
 
 function end(): void {
+  // Every finished stroke counts as a change, so the screen knows the drawing differs from what it sent before.
+  if (drawing && drawn) emit('change', false)
   drawing = false
 }
 

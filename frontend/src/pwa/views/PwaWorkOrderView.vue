@@ -177,6 +177,16 @@ const closing = ref(false)
 /** The signature went up already: a retry after a failed close must not add it a second time. */
 const signatureSent = ref(false)
 
+/**
+ * The pad changed: a new or wiped drawing must be sent again on the next close.
+ *
+ * @param empty whether the pad is empty now
+ */
+function signChanged(empty: boolean): void {
+  signed.value = !empty
+  signatureSent.value = false
+}
+
 async function close(): Promise<void> {
   const current = order.value
   if (current === null) return
@@ -551,7 +561,7 @@ watch(() => props.id, () => {
             </UiField>
             <PwaSignaturePad
               ref="signature"
-              @change="signed = !$event"
+              @change="signChanged($event)"
             />
             <UiButton
               type="submit"
