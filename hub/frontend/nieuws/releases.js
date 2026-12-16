@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.2',
+      date: '2026-12-16',
+      title: 'Knop Beheer in de webshop voor wie in de app is ingelogd',
+      items: [
+        { text: 'De knop Beheer staat weer in de webshop als je in de app bent ingelogd; een apart shopaccount is niet meer nodig.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.80.1',
       date: '2026-12-16',
       title: 'Zoekwoorden per artikel',

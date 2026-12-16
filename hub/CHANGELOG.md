@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.2
+
+Melding: terugval na de omzetting. De shop kende alleen de eigen shopsessie, niet de app-sessie van Laravel. Nieuw: `GET /api/shop/staff` (shopsleutel + sessiecookie van de app, geeft alleen `{ staff }`); de Node-shop vraagt dit alleen als de cookie `XSRF-TOKEN` van de app aanwezig is, stuurt de eigen shopcookies niet mee en onthoudt het antwoord 30 s (`accounts.appStaff`). De legacy-import van verpakkingen kapt codes niet meer af op 10 tekens (migratie 0168 maakte 40 mogelijk). Tests: `shop-api-mode`, `ShopAccountsTest`, `LegacyArticleImportTest`.
+
 ## 1.80.1
 
 - Migratie 0607: `shop_article_terms.keywords` (nullable, 500 tekens). Veld in `ArticleShopTerms.vue`, opslag via de terms-route, en `CatalogueFeed` voegt de zoekwoorden van artikel en artikelgroep toe aan `aliases`, zodat de bestaande zoekfunctie ze meeneemt. Melding: TAK-0039 (deel 1; AI-concept, migratie van bestaande meta-omschrijvingen en Excel volgen).
