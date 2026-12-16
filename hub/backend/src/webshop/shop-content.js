@@ -124,6 +124,35 @@ function imageRef(value, fallback) {
   return asset && ASSET_NAMES.has(asset[1]) ? value : fallback;
 }
 
+/** Soorten pagina: vaste informatiepagina, kennisbankartikel, landingspagina. */
+const PAGE_TYPES = ['informatie', 'artikel', 'landing'];
+/** Rubrieken van een kennisbankartikel. */
+const RUBRIEKEN = ['installatiegidsen', 'tips', 'blog'];
+/** Kolommen van de voet waarin een pagina kan staan. */
+const FOOTER_COLUMNS = ['niet', 'kennisbank', 'klantenservice', 'account', 'over-ons'];
+
+/**
+ * Een kalenderdatum als JJJJ-MM-DD.
+ * @param {*} value De invoer.
+ * @returns {string} De datum, of een lege tekst als het geen echte datum is.
+ */
+function cleanDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
+}
+
+/**
+ * Categorienamen (zoals in het adres) uit een lijst of een tekst met komma's: geldige tekens, uniek, hooguit `max`.
+ * @param {*} value De invoer.
+ * @param {number} max Maximaal aantal.
+ * @returns {string[]} De namen.
+ */
+function cleanSlugs(value, max) {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]+/) : [];
+  return [...new Set(list.map((slug) => cleanText(String(slug), 81)).filter((slug) => /^[a-z0-9][a-z0-9-]{0,80}$/.test(slug)))].slice(0, max);
+}
+
 /**
  * Een link van een knop: leeg (= standaard), een https-adres of een pad binnen de shop.
  * @param {*} value De invoer.
@@ -423,7 +452,16 @@ function normalizePage(slug, input) {
   // Eén grens voor de hele gesaneerde pagina (tekst, vragen en alle andere blokken samen); de pagina staat in de database.
   if (JSON.stringify(checked.blocks).length > MAX_HTML) return { error: 'too_long', message: 'De pagina is te lang.' };
   const order = Number.isFinite(Number(given.order)) ? Math.max(0, Math.min(999, Math.round(Number(given.order)))) : 100;
-  return { page: { slug, title, description: cleanText(given.description, 200), seoTitle: sanitizeSeoTitle(given.seoTitle), blocks: checked.blocks, menu: given.menu === true, footer: given.footer !== false, order } };
+  const type = PAGE_TYPES.includes(given.type) ? given.type : 'informatie';
+  // Zonder kolom beslist de oude voetvlag: aan = kolom "over-ons" (waar de voet deze pagina's toonde), uit = geen.
+  const column = FOOTER_COLUMNS.includes(given.column) ? given.column : given.footer !== false ? 'over-ons' : 'niet';
+  const rubriek = type === 'artikel' ? (RUBRIEKEN.includes(given.rubriek) ? given.rubriek : 'tips') : '';
+  return {
+    page: {
+      slug, title, description: cleanText(given.description, 200), seoTitle: sanitizeSeoTitle(given.seoTitle), blocks: checked.blocks, menu: given.menu === true, footer: column !== 'niet', order,
+      type, rubriek, intro: cleanText(given.intro, 400), cover: imageRef(given.cover, ''), publishedOn: cleanDate(given.publishedOn), codes: cleanCodes(given.codes, 12), categories: cleanSlugs(given.categories, 6), column,
+    },
+  };
 }
 
 // ---------- Opslag ----------
@@ -851,4 +889,4 @@ function registerShopContentRoutes(app, { content, requireJson, audit, mainTenan
   });
 }
 
-module.exports = { NOTICE_COLORS, createShopContentStore, registerShopContentRoutes, normalizeSite, normalizeTree, normalizePage, sanitizeHtml, DEFAULT_SITE, DEFAULT_ABOUT_BODY, SITE_KEY, MENU_KEY };
+module.exports = { PAGE_TYPES, RUBRIEKEN, FOOTER_COLUMNS, NOTICE_COLORS, createShopContentStore, registerShopContentRoutes, normalizeSite, normalizeTree, normalizePage, sanitizeHtml, DEFAULT_SITE, DEFAULT_ABOUT_BODY, SITE_KEY, MENU_KEY };

@@ -84,6 +84,20 @@ test('normalizeSite vult aan met de standaard en weigert ongeldige waarden', () 
   assert.strictEqual(normalizePage('klantenservice', { title: 'Klantenservice', body: 'x'.repeat(100001) }).error, 'too_long');
 });
 
+test('pagina: soort, rubriek, koppelingen en voetkolom (kennisbank)', () => {
+  const old = normalizePage('verzenden', { title: 'Verzenden', footer: false }).page;
+  assert.deepStrictEqual([old.type, old.column, old.footer], ['informatie', 'niet', false]);
+  assert.strictEqual(normalizePage('over-ons', { title: 'T' }).page.column, 'over-ons');
+  const article = normalizePage('druppelslang', {
+    title: 'Druppelslang', type: 'artikel', rubriek: 'onzin', intro: 'Kort', cover: 'media:nope', publishedOn: '2026-02-30',
+    codes: ['ab.1', 'AB.1', '??'], categories: 'Slangen, druppel-slang,druppel-slang', column: 'kennisbank',
+  }).page;
+  assert.deepStrictEqual([article.type, article.rubriek, article.cover, article.publishedOn], ['artikel', 'tips', '', '']);
+  assert.deepStrictEqual([article.codes, article.categories, article.column, article.footer], [['AB.1'], ['druppel-slang'], 'kennisbank', true]);
+  const landing = normalizePage('hoveniers', { title: 'H', type: 'landing', rubriek: 'blog', publishedOn: '2026-12-14' }).page;
+  assert.deepStrictEqual([landing.rubriek, landing.publishedOn], ['', '2026-12-14']);
+});
+
 test('blokken: concept, voorbeeld, publiceren en vorige versie terugzetten', async () => {
   const { admin, anonymous } = await setup();
   const start = await admin.get('/app/api/admin/shop-content');
