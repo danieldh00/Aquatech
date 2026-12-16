@@ -11,6 +11,7 @@ use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\JsonResponse;
@@ -239,6 +240,29 @@ final class GoExpressTest extends TestCase
         $this->assertSame(self::PDF, $this->get("{$url}/label")->assertOk()->getContent());
         Http::assertSentCount(1);
         $this->assertSame([], Storage::disk('local')->allFiles('go-registrations'));
+    }
+
+    public function test_without_a_parked_copy_the_user_is_told_not_to_register_again(): void
+    {
+        $disk = \Mockery::mock(Filesystem::class);
+        $disk->shouldReceive('put')->andThrow(new \RuntimeException('disk full'));
+        $disk->shouldReceive('exists')->andReturn(false);
+        Storage::set('local', $disk);
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        $url = "/api/purchasing/transport-orders/{$id}/go";
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '444'])]);
+        TransportOrder::saving(function (TransportOrder $order): void {
+            if ($order->carrier_reference !== '') {
+                throw new \RuntimeException('database down');
+            }
+        });
+
+        $this->postJson("{$url}/register", $this->registration())->assertStatus(500)->assertJsonPath('code', 'go_not_stored')
+            ->assertJsonPath('message', 'GO! heeft de zending aangemeld (vrachtbrief 444), maar opslaan is mislukt. Meld niet opnieuw aan: noteer de vrachtbrief en neem contact op met de beheerder.');
+        $this->postJson("{$url}/register", $this->registration())->assertConflict()->assertJsonPath('code', 'go_pending');
+        Http::assertSentCount(1);
     }
 
     public function test_an_unconfirmed_attempt_needs_a_confirmation_before_go_is_called_again(): void

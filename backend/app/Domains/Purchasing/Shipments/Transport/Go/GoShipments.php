@@ -113,7 +113,7 @@ final class GoShipments
             // An earlier booking at GO! that could not be stored is finished from the parked copy, without calling GO! again.
             $parked = $this->parked($order);
             if ($parked !== null) {
-                $this->store($order, $parked);
+                $this->store($order, $parked, true);
 
                 return;
             }
@@ -158,12 +158,13 @@ final class GoShipments
                 'pickup_to' => $input['pickup_to'],
                 'label' => $result['label_pdf'] === null ? null : base64_encode($result['label_pdf']),
             ];
+            $parked = false;
             try {
-                Storage::disk('local')->put(self::parkPath($order), Crypt::encryptString((string) json_encode($booking)));
+                $parked = Storage::disk('local')->put(self::parkPath($order), Crypt::encryptString((string) json_encode($booking))) !== false;
             } catch (Throwable $error) {
                 Log::error('GO! registration could not be parked', ['number' => $order->number, 'error' => $error->getMessage()]);
             }
-            $this->store($order, $booking);
+            $this->store($order, $booking, $parked);
         });
 
         return $order;
@@ -173,10 +174,11 @@ final class GoShipments
      * Saves a GO! booking on the order and removes the parked copy.
      *
      * @param  Booking  $booking
+     * @param  bool  $parked  whether a parked copy exists, so a retry can finish without calling GO!
      *
-     * @throws GoError when the save keeps failing (the parked copy stays for the next attempt)
+     * @throws GoError when the save keeps failing (the parked copy and the mark stay for the next attempt)
      */
-    private function store(TransportOrder $order, array $booking): void
+    private function store(TransportOrder $order, array $booking, bool $parked): void
     {
         $values = [
             'carrier_reference' => $booking['reference'],
@@ -195,7 +197,9 @@ final class GoShipments
             retry(2, static fn () => $order->forceFill($values)->save(), 200);
         } catch (Throwable $error) {
             Log::error('GO! registration could not be stored', ['number' => $order->number, 'reference' => $booking['reference'], 'error' => $error->getMessage()]);
-            throw new GoError('GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Probeer het zo opnieuw: de aanmelding wordt dan afgerond zonder GO! opnieuw te belasten.', 500, 'go_not_stored');
+            throw new GoError($parked
+                ? 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Probeer het zo opnieuw: de aanmelding wordt dan afgerond zonder GO! opnieuw te belasten.'
+                : 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Meld niet opnieuw aan: noteer de vrachtbrief en neem contact op met de beheerder.', 500, 'go_not_stored');
         }
         Storage::disk('local')->delete(self::parkPath($order));
     }
