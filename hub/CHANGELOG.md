@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.90.5
+
+- Artikelen: `POST /api/articles/bulk` (actie `set`) neemt `shipping_class_id` en `shipping_class_clear`; `GET /api/articles/catalogue` geeft `shipping_classes` voor de keuzelijst. Excel-export/import heeft kolom Verzendklasse (`ArticleImport::fields`, klassennaam of "volgt", onbekende naam geeft een fout in de controle). Melding: TAK-0080 (deel 4).
+
+## 1.90.4
+
+Melding: TAK-0049 en TAK-0042 (restpunten). Migratie 0635: `stock_locations` (code uniek per organisatie, `position`) en `article_packagings.location`. `WarehouseLocations` (lijst, toevoegen, hernoemen verplaatst artikelen en verpakkingen mee, verwijderen alleen als ongebruikt, herordenen), routes `/api/stock/locations` (lezen `voorraad`, wijzigen `beheer`), poortmethode `ShipmentStock::routeOrder`, `ArticleDirectory::mainCategoryNames`. `Picking::detail` sorteert gereed eerst, dan op looproute (code buiten de route daarna natuurlijk), zonder locatie onderaan op hoofdcategorie en code; de verpakkingslocatie gaat voor de artikellocatie. Bestelscherm: `picking` in `GET /api/webshop/orders/{order}` en pil. Review-restpunten GO!: `goOf` rekent beschikbaarheid één keer, extra tests voor 404 andere organisatie en onvolledig adres.
+
 ## 1.90.3
 
 - Webshop (shop op de webshop-API): `priceCart` stuurt land en postcode van de aflevering mee naar `POST shop/prices` en neemt `shipping_class` over; `shippingQuote` zet de klasse over de bezorgopties (prijs, gratis-drempel, geblokkeerd). Het afrekenscherm stuurt de postcode mee bij het bijwerken van het totaal. De API rekent bij het plaatsen zelf de klassekosten en weigert met 409 `shipping_class_blocked` als de klassen bezorgen uitsluiten. Uitzondering op de bevroren `api-web-orders.js` met akkoord van de eigenaar. Melding: TAK-0080 (deel 2b).

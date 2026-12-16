@@ -13,6 +13,26 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.90.5',
+      date: '2026-12-16',
+      title: 'Verzendklasse in bulk bewerken en in Excel',
+      items: [
+        { text: 'Bij Artikelen > Bulk bewerken kun je nu de verzendklasse van meerdere artikelen tegelijk instellen, of laten teruggaan naar "volgt artikelgroep of categorie". Je ziet eerst een controle met oud en nieuw per artikel.', for: ['voorraad', 'beheer'] },
+        { text: 'De Excel-export van artikelen heeft een kolom Verzendklasse. Bij het importeren zet je de naam van een klasse uit Beheer > Webshop > Verzenden in die kolom, of "volgt"; een leeg vakje laat het artikel zoals het is.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.90.4',
+      date: '2026-12-16',
+      title: 'Pickinglijst in looproute-volgorde met locaties per verpakking',
+      items: [
+        { text: 'Nieuw scherm Beheer > Locaties: maak magazijnlocaties aan (bijvoorbeeld 40C-1, 20C-1) en zet ze met slepen in de volgorde van de looproute.', for: ['beheer'] },
+        { text: 'Op het artikelscherm kies je de locatie per artikel en eventueel een andere locatie per verpakking. Een doos kan dus in container 20C liggen terwijl de losse stuks in 40C liggen.', for: ['voorraad'] },
+        { text: 'De pickinglijst (app en afdruk) loopt langs de looproute en toont de locatie van de bestelde verpakking. Regels zonder locatie staan onderaan, per hoofdcategorie en artikelcode.' },
+        { text: 'Op het bestelscherm staat een label "In picking" of "Gepickt" zodra het picken is gestart of klaar is.' },
+      ],
+    },
+    {
       version: '1.90.3',
       date: '2026-12-16',
       title: 'Verzendklassen in de webshop',
