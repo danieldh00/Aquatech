@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,10 @@ final class LoginHardeningTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fail(string $email = 'eigenaar@example.com', string $ip = '203.0.113.9'): TestResponse
+    /**
+     * @return TestResponse<Response>
+     */
+    private function failedLogin(string $email = 'eigenaar@example.com', string $ip = '203.0.113.9'): TestResponse
     {
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/auth/login', ['email' => $email, 'password' => 'fout']);
     }
@@ -37,20 +41,20 @@ final class LoginHardeningTest extends TestCase
         $this->travelTo(now()->startOfMinute());
 
         for ($i = 0; $i < 5; $i++) {
-            $this->fail()->assertUnprocessable();
+            $this->failedLogin()->assertUnprocessable();
         }
         // Five free failures, then the limiter per minute; after a minute the sixth one still goes through and starts the delay.
         $this->travel(61)->seconds();
-        $this->fail()->assertUnprocessable();
-        $this->fail()->assertTooManyRequests()->assertJsonPath('code', 'login_delayed')->assertJsonPath('retry_after', 60)->assertHeader('Retry-After', '60');
+        $this->failedLogin()->assertUnprocessable();
+        $this->failedLogin()->assertTooManyRequests()->assertJsonPath('code', 'login_delayed')->assertJsonPath('retry_after', 60)->assertHeader('Retry-After', '60');
         // The correct password is refused too while the delay runs.
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->postJson('/api/auth/login', ['email' => 'eigenaar@example.com', 'password' => 'password'])
             ->assertTooManyRequests()->assertJsonPath('code', 'login_delayed');
 
         $this->travel(61)->seconds();
-        $this->fail()->assertUnprocessable();
+        $this->failedLogin()->assertUnprocessable();
         // The next wait is twice as long.
-        $this->fail()->assertTooManyRequests()->assertJsonPath('retry_after', 120);
+        $this->failedLogin()->assertTooManyRequests()->assertJsonPath('retry_after', 120);
     }
 
     public function test_an_ipv6_visitor_cannot_change_address_inside_its_64_network(): void
@@ -58,22 +62,22 @@ final class LoginHardeningTest extends TestCase
         User::factory()->create(['email' => 'eigenaar@example.com']);
         $this->travelTo(now()->startOfMinute());
         for ($i = 0; $i < 5; $i++) {
-            $this->fail('eigenaar@example.com', '2001:db8:1:2::'.($i + 1))->assertUnprocessable();
+            $this->failedLogin('eigenaar@example.com', '2001:db8:1:2::'.($i + 1))->assertUnprocessable();
         }
         $this->travel(61)->seconds();
-        $this->fail('eigenaar@example.com', '2001:db8:1:2:aaaa::1')->assertUnprocessable();
+        $this->failedLogin('eigenaar@example.com', '2001:db8:1:2:aaaa::1')->assertUnprocessable();
 
-        $this->fail('eigenaar@example.com', '2001:db8:1:2:bbbb::7')->assertTooManyRequests()->assertJsonPath('code', 'login_delayed');
+        $this->failedLogin('eigenaar@example.com', '2001:db8:1:2:bbbb::7')->assertTooManyRequests()->assertJsonPath('code', 'login_delayed');
         // Another network and another account are not slowed down.
-        $this->fail('eigenaar@example.com', '2001:db8:1:3::1')->assertUnprocessable();
-        $this->fail('ander@example.com', '2001:db8:1:2:bbbb::7')->assertUnprocessable();
+        $this->failedLogin('eigenaar@example.com', '2001:db8:1:3::1')->assertUnprocessable();
+        $this->failedLogin('ander@example.com', '2001:db8:1:2:bbbb::7')->assertUnprocessable();
     }
 
     public function test_a_correct_sign_in_clears_the_count_of_the_account(): void
     {
         User::factory()->create(['email' => 'eigenaar@example.com']);
         for ($i = 0; $i < 3; $i++) {
-            $this->fail()->assertUnprocessable();
+            $this->failedLogin()->assertUnprocessable();
         }
 
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->postJson('/api/auth/login', ['email' => 'eigenaar@example.com', 'password' => 'password'])->assertOk();
