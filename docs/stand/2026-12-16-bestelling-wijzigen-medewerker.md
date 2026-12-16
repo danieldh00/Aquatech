@@ -5,7 +5,7 @@
 - Zodra het picken is begonnen (pakbon geprint of er is een zending) kunnen alleen nog artikelen worden toegevoegd.
 - Elke wijziging komt in een logboek op de bestelling (wie, wanneer, wat, totaal voor en na) en in het audit-log. Het vinkje "Bevestiging mailen naar klant" (standaard aan) stuurt de bijgewerkte orderbevestiging.
 - Schakelaar "Wijzigen door klant toegestaan" per bestelling (kolom opgeslagen, door de klantkant in deel 3 gebruikt).
-- Migratie 0612: `web_orders.customer_edit_allowed`, tabel `web_order_changes`, `web_order_lines.added_by_change_id`.
+- Migratie 0613: `web_orders.customer_edit_allowed`, tabel `web_order_changes`, `web_order_lines.added_by_change_id`.
 
 ## Wat nog niet
 - Betaalde bestelling wijzigen en bijfactuur (IBAN, referentie, EPC-QR) met link naar de bestelling: deel 2. Tot die tijd geeft een betaalde bestelling "order_paid".
