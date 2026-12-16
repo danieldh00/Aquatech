@@ -95,8 +95,14 @@ final class ImportLegacyPurchasingCommand extends Command
             return;
         }
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
-        if ($counts['documents_waiting'] + $counts['documents_unreadable'] > 0) {
+        if ($counts['documents_waiting'] > 0) {
             $this->warn('Inkoopdocumenten wachten op de hoofdsleutel van de oude app (LEGACY_MASTER_KEY_FILE).');
+
+            return;
+        }
+        if ($counts['documents_unreadable'] > 0) {
+            // Like the article media: most likely a wrong key file, so not remembered and tried again at the next start.
+            $this->warn('Inkoopdocumenten konden niet worden geopend met de hoofdsleutel van de oude app (LEGACY_MASTER_KEY_FILE): controleer de sleutel.');
 
             return;
         }
