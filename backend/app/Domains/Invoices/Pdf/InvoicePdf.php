@@ -100,7 +100,7 @@ final class InvoicePdf
             $info[] = [$this->t('due'), $this->day($invoice->due_date->toDateString())];
         }
         $debtorNumber = $invoice->debtor_id === null ? null : Debtor::query()->whereKey($invoice->debtor_id)->value('number');
-        if ($debtorNumber !== null) {
+        if (is_scalar($debtorNumber) && (string) $debtorNumber !== '') {
             $info[] = [$this->t('debtor'), (string) $debtorNumber];
         }
         $workOrderNumber = $invoice->work_order_id === null ? null : WorkOrder::query()->whereKey($invoice->work_order_id)->value('number');

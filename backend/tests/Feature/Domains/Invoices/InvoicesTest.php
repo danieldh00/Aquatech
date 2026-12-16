@@ -311,7 +311,7 @@ final class InvoicesTest extends TestCase
         $this->assertStringContainsString('Debiteurnummer', $text);
         $this->assertStringContainsString((string) $debtorNumber, $text);
         $this->assertStringContainsString('Werkorder', $text);
-        $this->assertStringContainsString((string) $workOrderNumber, $text);
+        $this->assertStringContainsString((string) (is_scalar($workOrderNumber) ? $workOrderNumber : ''), $text);
         $this->assertStringContainsString('aquatechservice.nl', $text);
     }
 
