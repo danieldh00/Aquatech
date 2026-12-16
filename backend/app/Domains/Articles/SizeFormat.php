@@ -32,7 +32,7 @@ final class SizeFormat
      * The words that join separate Diameter and Draadmaat values into one label: "16 mm" + "1/2" becomes "16 x 1/2".
      * Null when the values are not a diameter and a thread size.
      *
-     * @param array<string, string> $values Option name => value of a sub-article.
+     * @param  array<string, string>  $values  Option name => value of a sub-article.
      */
     public static function label(array $values): ?string
     {

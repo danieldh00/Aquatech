@@ -44,7 +44,7 @@ final class SizeConversion
     /**
      * Converts the given articles.
      *
-     * @param list<string> $ids
+     * @param  list<string>  $ids
      * @return array{converted: int, skipped: list<array{id: string, code: string, reason: string}>}
      */
     public function apply(array $ids): array
