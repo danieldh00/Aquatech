@@ -3,13 +3,13 @@
 namespace App\Domains\Invoices\Pdf;
 
 use App\Domains\Invoices\Http\InvoiceData;
-use App\Domains\Klanten\Debtor;
-use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
+use App\Domains\Klanten\Debtor;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Pdf\PdfDocument;
 
 /**
