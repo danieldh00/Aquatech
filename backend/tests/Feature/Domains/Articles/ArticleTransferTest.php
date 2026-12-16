@@ -296,7 +296,9 @@ final class ArticleTransferTest extends TestCase
         ];
         $plan = $this->postJson('/api/articles/import', ['file' => $this->file($rows)])->assertOk();
         $plan->assertJsonPath('counts.wijzigt', 3);
-        $this->assertContains(['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => 'Europallet', 'to' => 'Blokpallet'], $plan->json('rows.0.changes'));
+        $changes = $plan->json('rows.0.changes');
+        $this->assertIsArray($changes);
+        $this->assertContains(['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => 'Europallet', 'to' => 'Blokpallet'], $changes);
 
         $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true])->assertOk();
         $this->assertSame($classes['Blokpallet'], Article::query()->where('code', 'SC.1')->value('shipping_class_id'));

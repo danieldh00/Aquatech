@@ -298,7 +298,10 @@ final class ArticleImport
         if ($wanted === null || $wanted['id'] === $article->shipping_class_id) {
             return null;
         }
-        $names = ShippingClass::query()->pluck('name', 'id')->all();
+        $names = [];
+        foreach (ShippingClass::query()->get(['id', 'name']) as $class) {
+            $names[$class->id] = $class->name;
+        }
 
         return ['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => $names[$article->shipping_class_id ?? ''] ?? 'volgt', 'to' => $names[$wanted['id'] ?? ''] ?? 'volgt'];
     }
