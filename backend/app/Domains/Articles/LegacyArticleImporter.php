@@ -62,6 +62,31 @@ final class LegacyArticleImporter
         return $counts;
     }
 
+    /**
+     * Only the packagings, for a repeat after the first import dropped some (TAK-0089: codes cut to 10 characters). Articles
+     * that were deleted on purpose do not come back; a packaging of a missing article is dropped again.
+     *
+     * @param  string  $schema  schema of the old hub (a plain identifier)
+     * @return array{packagings: int, packagings_dropped: int}
+     */
+    public function runPackagings(ConnectionInterface $legacy, string $schema): array
+    {
+        if (preg_match('/^[a-z_][a-z0-9_]*$/', $schema) !== 1) {
+            throw new \InvalidArgumentException('The schema name is not a plain identifier.');
+        }
+        $counts = ['packagings' => 0, 'packagings_dropped' => 0];
+        DB::beginTransaction();
+        try {
+            $this->importPackagings($legacy, $schema, $this->mainTenant($legacy, $schema), $counts);
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+            throw $exception;
+        }
+
+        return $counts;
+    }
+
     /** The main organisation of the old app: the oldest live organisation that has no parent. */
     private function mainTenant(ConnectionInterface $legacy, string $schema): string
     {

@@ -208,6 +208,23 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(2, Article::query()->count(), 'second start does nothing');
     }
 
+    public function test_auto_takes_dropped_packagings_again_once(): void
+    {
+        config(['database.legacy_schema' => 'legacy_hub']);
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertSame(2, ArticlePackaging::query()->count());
+
+        // Simulates the first import that dropped packagings: they are missing here now.
+        ArticlePackaging::query()->delete();
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertSame(2, ArticlePackaging::query()->count(), 'retried at the next start');
+        $this->assertArrayHasKey('packagings_retried_at', (new Settings)->array('articlesImport'));
+
+        ArticlePackaging::query()->delete();
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertSame(0, ArticlePackaging::query()->count(), 'only once');
+    }
+
     public function test_a_bad_schema_name_is_refused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
