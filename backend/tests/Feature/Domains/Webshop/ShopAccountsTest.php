@@ -15,6 +15,7 @@ use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderNoticeMail;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
@@ -339,6 +340,10 @@ final class ShopAccountsTest extends TestCase
         DB::table('web_orders')->where('id', $id)->update(['customer_edit_allowed' => false]);
         $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->sessionHeaders($session))->assertForbidden()->assertJsonPath('code', 'customer_edit_locked');
         $this->assertFalse($this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->json('order.edit.allowed'));
+        // A shipped order cannot be edited by the customer, even when staff once allowed it.
+        DB::table('web_orders')->where('id', $id)->update(['customer_edit_allowed' => true, 'status' => WebOrder::SHIPPED]);
+        $this->assertFalse($this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->json('order.edit.allowed'));
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $this->sessionHeaders($session))->assertStatus(409);
     }
 
     public function test_on_a_paid_order_a_customer_can_only_add_or_raise_a_quantity_and_the_difference_is_priced_today(): void
