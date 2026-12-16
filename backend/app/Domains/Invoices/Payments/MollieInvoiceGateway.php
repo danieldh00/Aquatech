@@ -106,7 +106,8 @@ final class MollieInvoiceGateway implements InvoicePaymentGateway
         }
         $amount = data_get($payment, 'amount.currency') === 'EUR' ? MollieGateway::cents(data_get($payment, 'amount.value')) : -1;
         $checkout = data_get($payment, '_links.checkout.href');
-        $invoiceId = data_get($payment, 'metadata.invoice_id');
+        // The old app wrote invoiceId; payments still open at cutover carry that spelling.
+        $invoiceId = data_get($payment, 'metadata.invoice_id') ?? data_get($payment, 'metadata.invoiceId');
         $method = $payment['method'] ?? null;
         $mode = $payment['mode'] ?? null;
         $paidAt = $payment['paidAt'] ?? null;
