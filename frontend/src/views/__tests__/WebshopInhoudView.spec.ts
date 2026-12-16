@@ -94,6 +94,26 @@ describe('WebshopInhoudView', () => {
     expect(wrapper.text()).toContain('Klantenservice')
   })
 
+  it('filters pages on type and opens a new article with its own fields', async () => {
+    stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('[role="tab"]').find((button) => button.text() === "Kennisbank & pagina's")?.trigger('click')
+    const selects = wrapper.findAll('select').filter((select) => select.isVisible())
+    await selects[0]?.setValue('artikel')
+    expect(wrapper.text()).not.toContain('Klantenservice')
+    await selects[0]?.setValue('')
+    await selects[1]?.setValue('draft')
+    await wrapper.find('input[type="search"]').setValue('zzz')
+    expect(wrapper.text()).toContain('Nog geen eigen')
+    await wrapper.find('input[type="search"]').setValue('')
+    await selects[1]?.setValue('')
+
+    await wrapper.findAll('button').find((button) => button.text() === '+ Nieuw artikel')?.trigger('click')
+    expect(wrapper.text()).toContain('Rubriek')
+    expect(wrapper.text()).toContain('Publicatiedatum')
+  })
+
   it('edits the menu tree and saves it as a draft', async () => {
     const view = contentView()
     stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/menu': [200, view] })

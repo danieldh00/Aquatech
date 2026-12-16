@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { contentImageUrl, savePage, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
 
+import CheckField from './CheckField.vue'
 import {
   BLOCK_LABELS, COLUMN_LABELS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, SLUG_PATTERN, categoryChoices, newBlock, pageForServer, pagePath, startFields,
   type BlockType, type PageBlock, type PageFields, type PageType,
