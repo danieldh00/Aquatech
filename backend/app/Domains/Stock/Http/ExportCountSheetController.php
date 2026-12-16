@@ -44,8 +44,8 @@ final class ExportCountSheetController
         }
         abort_unless(Str::isUuid($id), 404);
 
-        $key = $model::query()->select(['id'])->findOrFail($id)->getKey();
+        $foundId = $model::query()->select(['id'])->findOrFail($id)->getKey();
 
-        return is_scalar($key) ? (string) $key : '';
+        return is_scalar($foundId) ? (string) $foundId : '';
     }
 }
