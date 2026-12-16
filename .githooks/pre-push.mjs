@@ -2,7 +2,8 @@
 // git pre-push hook:
 //  - refuses pushes to master (everything goes through a PR)
 //  - runs the quick lint for the changed files of the new stack when the tools are installed:
-//    ESLint for frontend/, Pint (--test) for backend/. Only changed files, never the test suite.
+//    ESLint for frontend/, Pint (--test) and PHPStan for backend/. Only changed files, never the test suite.
+//    These are the checks that failed CI most often (style and type errors the author never ran locally).
 // A linter that is missing, crashes or times out never stops the push; only real lint findings do.
 // git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -12,9 +13,10 @@ import { pathToFileURL } from 'node:url';
 
 const ZERO = /^0+$/;
 const LINT_TIMEOUT_MS = 60_000;
+const PHPSTAN_TIMEOUT_MS = 180_000;
 
 /**
- * @typedef {{ name: string, dir: string, bin: string, args: string[], matches: (path: string) => boolean }} Linter
+ * @typedef {{ name: string, dir: string, bin: string, args: string[], matches: (path: string) => boolean, timeoutMs?: number }} Linter
  */
 
 /** @type {Linter[]} */
@@ -32,6 +34,14 @@ export const LINTERS = [
     bin: 'vendor/bin/pint',
     args: ['--test'],
     matches: (path) => /^backend\/(?!vendor\/).+\.php$/.test(path),
+  },
+  {
+    name: 'phpstan',
+    dir: 'backend',
+    bin: 'vendor/bin/phpstan',
+    args: ['analyse', '--no-progress', '--memory-limit=2G'],
+    matches: (path) => /^backend\/(?:app|routes|database)\/.+\.php$/.test(path),
+    timeoutMs: PHPSTAN_TIMEOUT_MS,
   },
 ];
 
@@ -66,7 +76,7 @@ export function runLinter(linter, changed, cwd) {
   const files = changed.filter((path) => linter.matches(path) && existsSync(join(cwd, path)));
   if (files.length === 0 || !existsSync(bin)) return null;
   const relative = files.map((path) => path.slice(linter.dir.length + 1));
-  const result = spawnSync(bin, [...linter.args, ...relative], { cwd: dir, encoding: 'utf8', timeout: LINT_TIMEOUT_MS });
+  const result = spawnSync(bin, [...linter.args, ...relative], { cwd: dir, encoding: 'utf8', timeout: linter.timeoutMs ?? LINT_TIMEOUT_MS });
   if (result.status === 1) return `${linter.name} meldt problemen:\n${result.stdout}${result.stderr}`.trim();
   if (result.status !== 0) process.stderr.write(`pre-push: ${linter.name} kon niet draaien en is overgeslagen.\n`);
   return null;
