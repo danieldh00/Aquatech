@@ -84,6 +84,10 @@ final class BulkPrices
                     $this->costChanges->schedule($plan['article']->id, $patch['cost_price_cents'], $costEffectiveOn, $actorId);
                     unset($patch['cost_price_cents']);
                 }
+                if (isset($patch['cost_price_cents'])) {
+                    // An immediate price replaces an earlier plan of this article.
+                    $this->costChanges->cancel([$plan['article']->id]);
+                }
                 if ($patch !== []) {
                     Article::query()->whereKey($plan['article']->id)->update($patch);
                 }

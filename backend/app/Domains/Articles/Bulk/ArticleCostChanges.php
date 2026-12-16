@@ -33,6 +33,15 @@ final class ArticleCostChanges
         );
     }
 
+    /** Drops the planned prices of these articles: an immediate cost change replaces them. */
+    /** @param  list<string>  $articleIds */
+    public function cancel(array $articleIds): void
+    {
+        if ($articleIds !== []) {
+            ArticleCostChange::query()->whereIn('article_id', $articleIds)->delete();
+        }
+    }
+
     /**
      * Applies the prices that are due (hourly round). Returns the number applied.
      */
@@ -45,7 +54,8 @@ final class ArticleCostChanges
         }
         $articles = Article::query()->select(['id', 'is_group', 'archived_at'])->whereIn('id', $due->pluck('article_id'))->get()->keyBy('id');
         $applied = [];
-        DB::transaction(function () use ($due, $articles, &$applied): void {
+        $actor = $due->first()->created_by;
+        DB::transaction(function () use ($due, $articles, $actor, &$applied): void {
             foreach ($due as $change) {
                 $article = $articles->get($change->article_id);
                 if ($article !== null && ! $article->is_group && $article->archived_at === null) {
@@ -54,8 +64,9 @@ final class ArticleCostChanges
                 }
                 $change->delete();
             }
+            // Inside the transaction: a failing reprice rolls the prices back and the plans stay for the next round.
+            $this->factors->reprice($actor, 'bulk', $applied);
         });
-        $this->factors->reprice($due->first()?->created_by, 'bulk', $applied);
 
         return count($applied);
     }

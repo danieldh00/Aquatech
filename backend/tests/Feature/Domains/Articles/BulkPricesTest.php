@@ -127,6 +127,20 @@ final class BulkPricesTest extends TestCase
         $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1300'], 'cost_effective_on' => '2020-01-01'])->assertUnprocessable()->assertJsonValidationErrors('cost_effective_on');
     }
 
+    public function test_a_later_immediate_cost_change_drops_the_plan(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'P-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
+        $date = CarbonImmutable::now('Europe/Amsterdam')->addDays(5)->toDateString();
+
+        $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1500'], 'cost_effective_on' => $date])->assertOk();
+        $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1200']])->assertOk();
+
+        $this->assertSame(0, ArticleCostChange::query()->count());
+        $this->assertSame(0, app(ArticleCostChanges::class)->applyDue($date));
+        $this->assertSame(1200, Article::query()->findOrFail($id)->cost_price_cents);
+    }
+
     public function test_ids_endpoint_returns_the_articles_of_the_filter(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
