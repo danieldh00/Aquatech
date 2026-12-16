@@ -69,9 +69,10 @@ final class ShopQuotesTest extends TestCase
         $version = $shown->json('quote.version');
         $this->assertIsString($version);
 
-        $accept = ['version' => $version, 'terms' => true, 'delivery_address' => 'Tuinweg 5, 8071 AA Nunspeet', 'project_note' => 'Villa Nunspeet fase 2'];
+        $accept = ['version' => $version, 'terms' => true, 'delivery_address' => "Tuinweg 5\n8071 AA Nunspeet", 'project_note' => 'Villa Nunspeet fase 2'];
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', ['version' => $version], $headers)->assertUnprocessable();
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', [...$accept, 'terms' => false], $headers)->assertUnprocessable();
+        $this->postJson('/api/shop/account/quotes/'.$id.'/accept', [...$accept, 'delivery_address' => 'Tuinweg 5, 8071 AA Nunspeet'], $headers)->assertUnprocessable()->assertJsonValidationErrors('delivery_address');
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', [...$accept, 'version' => 'oud'], $headers)->assertConflict()->assertJsonPath('code', 'changed');
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', $accept, $headers)->assertOk()->assertJsonPath('quote.shop_status', 'geaccepteerd');
 
@@ -81,7 +82,7 @@ final class ShopQuotesTest extends TestCase
         $evidence = json_decode(is_string($quote->acceptance) ? $quote->acceptance : '', true);
         $this->assertIsArray($evidence);
         $this->assertSame('webshop', $evidence['via']);
-        $this->assertSame('Tuinweg 5, 8071 AA Nunspeet', $evidence['order_address']);
+        $this->assertSame("Tuinweg 5\n8071 AA Nunspeet", $evidence['order_address']);
         $this->assertSame('Villa Nunspeet fase 2', $evidence['order_note']);
         // Answered once.
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', $accept, $headers)->assertConflict();

@@ -37,7 +37,7 @@ function createShopQuotes({ api }) {
     async overview(req) {
       const { status, data } = await call(req, 'GET', 'shop/account/quotes');
       if (status === 200 && data && Array.isArray(data.data)) return { quotes: data.data };
-      return { error: status === 403 || status === 404 ? 'business_only' : 'failed' };
+      return { error: status === 403 ? 'business_only' : 'failed' };
     },
     /**
      * Leest één offerte zoals de klant hem ziet.

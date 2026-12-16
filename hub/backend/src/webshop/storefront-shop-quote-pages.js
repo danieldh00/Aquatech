@@ -83,7 +83,7 @@ function shopQuotePage(quote, groups = [], notice = '') {
   const form = quote.can_respond ? `<form method="post" action="akkoord/" class="form-grid">
 <input type="hidden" name="version" value="${escapeHtml(String(quote.version || ''))}">
 <h2 class="full">Akkoord, bestellen</h2>
-<label class="full">Ander afleveradres (leeg laten voor het adres van de offerte) <input type="text" name="delivery_address" maxlength="400" placeholder="Straat, huisnummer, postcode en plaats"></label>
+<label class="full">Ander afleveradres (leeg laten voor het adres van de offerte) <textarea name="delivery_address" rows="3" maxlength="400" placeholder="Straat en huisnummer&#10;Postcode en plaats"></textarea></label>
 <label class="full">Projectnaam of notitie voor deze bestelling <input type="text" name="project_note" maxlength="300"></label>
 <label class="full"><input type="checkbox" name="terms" value="ja" required> Ik ga akkoord met deze offerte en de voorwaarden.</label>
 <p class="form-actions full"><button class="button" type="submit">Akkoord, bestellen</button></p>
