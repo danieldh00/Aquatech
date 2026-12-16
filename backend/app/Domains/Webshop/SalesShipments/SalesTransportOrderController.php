@@ -3,12 +3,12 @@
 namespace App\Domains\Webshop\SalesShipments;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Purchasing\Shipments\ShipmentData;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderController;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderMailer;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderRequest;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrders;
-use App\Domains\Purchasing\Shipments\ShipmentData;
-use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
