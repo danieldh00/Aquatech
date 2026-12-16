@@ -55,11 +55,11 @@ final class PurchaseOrderPdf
             $pdf->text($word('attn').' '.$supplier['contact_name'], $left, $top + 25, 9.5);
         }
         // The address of the supplier under the name and contact (Melding: TAK-0107); empty parts leave no empty line.
-        $country = strtoupper(trim((string) ($supplier['country'] ?? '')));
+        $country = trim((string) ($supplier['country'] ?? ''));
         $addressLines = array_values(array_filter([
             trim((string) ($supplier['address'] ?? '')),
             trim(($supplier['postal_code'] ?? '').' '.($supplier['city'] ?? '')),
-            in_array($country, ['', 'NL'], true) ? '' : $country,
+            PurchaseOrderLanguage::isDutch($country) ? '' : $country,
         ], static fn (string $part): bool => $part !== ''));
         $addressTop = $top + (($supplier['contact_name'] ?? '') !== '' ? 38 : 25);
         foreach ($addressLines as $index => $addressLine) {

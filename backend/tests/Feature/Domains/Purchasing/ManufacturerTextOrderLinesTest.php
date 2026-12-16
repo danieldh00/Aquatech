@@ -58,6 +58,8 @@ final class ManufacturerTextOrderLinesTest extends TestCase
         $text = PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($id)->sole()));
         $this->assertStringContainsString('Industrieweg 1', $text);
         $this->assertStringContainsString('8071 AA Nunspeet', $text);
+        // The default country (Nederland) is not printed; a foreign country is.
+        $this->assertStringNotContainsStringIgnoringCase('Nederland', $text);
         // Without a manufacturer code on the line the internal code stays in brackets.
         $this->assertStringContainsString('\\(A-1\\)', $text);
 
@@ -72,5 +74,10 @@ final class ManufacturerTextOrderLinesTest extends TestCase
         $bare = $this->supplier('Zonder adres');
         $bareId = $this->postJson('/api/purchasing/orders', ['supplier_id' => $bare->id, 'lines' => [['article_id' => $article, 'quantity' => '1']]])->assertCreated()->json('id');
         $this->assertStringContainsString('Zonder adres', PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($bareId)->sole())));
+
+        $foreign = $this->supplier('Gartenbau');
+        $foreign->forceFill(['address' => 'Hauptstrasse 2', 'country' => 'Duitsland'])->save();
+        $foreignId = $this->postJson('/api/purchasing/orders', ['supplier_id' => $foreign->id, 'lines' => [['article_id' => $article, 'quantity' => '1']]])->assertCreated()->json('id');
+        $this->assertStringContainsString('Duitsland', PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($foreignId)->sole())));
     }
 }
