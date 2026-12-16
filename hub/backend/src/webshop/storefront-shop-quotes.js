@@ -55,11 +55,12 @@ function createShopQuotes({ api }) {
      * Accepteert de offerte ("Akkoord, bestellen"); de API maakt daarna de bestelling tegen de offerteprijzen.
      * @param {object} req Het verzoek met de shopsessie.
      * @param {string} id Id van de offerte.
-     * @param {{ version: string, deliveryAddress: string, projectNote: string }} input De versie die de klant zag, een ander afleveradres en een projectnaam of notitie (beide mogen leeg zijn).
+     * @param {{ version: string, terms: boolean, deliveryAddress: string, projectNote: string }} input De versie die de klant zag, een ander afleveradres en een projectnaam of notitie (beide mogen leeg zijn).
      * @returns {Promise<{ ok?: boolean, error?: string }>} ok, of een foutcode (`changed`, `expired`, `answered`, `invalid`, `not_found`, `failed`).
      */
-    async accept(req, id, { version, deliveryAddress, projectNote }) {
+    async accept(req, id, { version, terms, deliveryAddress, projectNote }) {
       if (!QUOTE_ID.test(String(id))) return { error: 'not_found' };
+      if (terms !== true) return { error: 'invalid' };
       const body = { version, terms: true };
       if (deliveryAddress) body.delivery_address = deliveryAddress;
       if (projectNote) body.project_note = projectNote;

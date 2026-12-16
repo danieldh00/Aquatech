@@ -71,6 +71,7 @@ final class ShopQuotesTest extends TestCase
 
         $accept = ['version' => $version, 'terms' => true, 'delivery_address' => 'Tuinweg 5, 8071 AA Nunspeet', 'project_note' => 'Villa Nunspeet fase 2'];
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', ['version' => $version], $headers)->assertUnprocessable();
+        $this->postJson('/api/shop/account/quotes/'.$id.'/accept', [...$accept, 'terms' => false], $headers)->assertUnprocessable();
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', [...$accept, 'version' => 'oud'], $headers)->assertConflict()->assertJsonPath('code', 'changed');
         $this->postJson('/api/shop/account/quotes/'.$id.'/accept', $accept, $headers)->assertOk()->assertJsonPath('quote.shop_status', 'geaccepteerd');
 

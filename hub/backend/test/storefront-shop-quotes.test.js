@@ -22,12 +22,16 @@ test('overview en show lezen met de shopsessie en vertalen de uitkomst', async (
 test('accept stuurt versie, akkoord en alleen ingevulde velden, en vertaalt de foutcodes', async () => {
   let sent = null;
   const ok = createProjectLists({ api: { request: async (method, path, options) => { sent = { method, path, body: options.body }; return { status: 200, data: {} }; } } }).quotes;
-  assert.deepStrictEqual(await ok.accept({ shopSession: 's1' }, QUOTE, { version: 'v1', deliveryAddress: '', projectNote: 'Villa' }), { ok: true });
+  assert.deepStrictEqual(await ok.accept({ shopSession: 's1' }, QUOTE, { version: 'v1', terms: true, deliveryAddress: '', projectNote: 'Villa' }), { ok: true });
   assert.strictEqual(sent.path, `shop/account/quotes/${QUOTE}/accept`);
   assert.deepStrictEqual(sent.body, { version: 'v1', terms: true, project_note: 'Villa' });
+  // Zonder aangevinkte voorwaarden gaat er geen verzoek naar de API.
+  sent = null;
+  assert.deepStrictEqual(await ok.accept({ shopSession: 's1' }, QUOTE, { version: 'v1', terms: false, deliveryAddress: '', projectNote: '' }), { error: 'invalid' });
+  assert.strictEqual(sent, null);
   for (const [status, data, error] of [[409, { code: 'changed' }, 'changed'], [409, { code: 'expired' }, 'expired'], [409, { code: 'answered' }, 'answered'], [422, {}, 'invalid'], [404, {}, 'not_found'], [500, {}, 'failed']]) {
     const failing = createProjectLists({ api: { request: async () => ({ status, data }) } }).quotes;
-    assert.deepStrictEqual(await failing.accept({ shopSession: 's1' }, QUOTE, { version: 'v', deliveryAddress: '', projectNote: '' }), { error });
+    assert.deepStrictEqual(await failing.accept({ shopSession: 's1' }, QUOTE, { version: 'v', terms: true, deliveryAddress: '', projectNote: '' }), { error });
   }
 });
 

@@ -1117,7 +1117,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
           await quotesRoot(req, res, async () => {
             const body = req.body || {};
-            const out = await shopQuotes.accept(req, req.params.id, { version: String(body.version || '').slice(0, 64), deliveryAddress: String(body.delivery_address || '').trim().slice(0, 400), projectNote: String(body.project_note || '').trim().slice(0, 300) });
+            const out = await shopQuotes.accept(req, req.params.id, { version: String(body.version || '').slice(0, 64), terms: String(body.terms || '') === 'ja', deliveryAddress: String(body.delivery_address || '').trim().slice(0, 400), projectNote: String(body.project_note || '').trim().slice(0, 300) });
             if (out.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../../', groups));
             res.redirect(303, `../?melding=${out.ok ? 'akkoord' : (out.error || 'fout')}`);
           }, '../../../../');
