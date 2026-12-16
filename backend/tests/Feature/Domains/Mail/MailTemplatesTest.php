@@ -37,9 +37,9 @@ final class MailTemplatesTest extends TestCase
     public function test_the_list_holds_the_built_in_texts_and_saving_and_resetting_work(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $row = collect($this->getJson('/api/admin/mail-templates')->assertOk()->json('data'))->firstWhere('key', 'account_reset');
-        $this->assertFalse($row['custom']);
-        $this->assertSame(AccountMailText::TEMPLATES['reset']['subject'], $row['subject']);
+        $list = $this->getJson('/api/admin/mail-templates')->assertOk();
+        $index = array_search('account_reset', array_column((array) $list->json('data'), 'key'), true);
+        $list->assertJsonPath("data.{$index}.custom", false)->assertJsonPath("data.{$index}.subject", AccountMailText::TEMPLATES['reset']['subject']);
 
         $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => 'Kies een wachtwoord', 'body' => "Hoi {klant},\n\n{link}"])->assertOk();
         $text = AccountMailText::mail(AccountMailText::RESET, 'Jan', 'AquaTech', 'https://x.nl/l');
@@ -65,8 +65,9 @@ final class MailTemplatesTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $answer = $this->postJson('/api/admin/mail-templates/account_verify/preview', ['subject' => 'Hallo {klant}', 'body' => "Beste {klant},\n\n{link}"])->assertOk();
         $this->assertSame('Hallo Jan Jansen', $answer->json('subject'));
-        $page = $this->getJson($answer->json('url'))->assertOk()->getContent();
-        $this->assertStringContainsString('Beste Jan Jansen,', (string) $page);
-        $this->assertStringContainsString('<table', (string) $page);
+        $page = (string) $this->getJson($answer->json('url'))->assertOk()->getContent();
+        $this->assertStringContainsString('Beste Jan Jansen,', $page);
+        $this->assertStringContainsString('<table', $page);
+        $this->postJson('/api/admin/mail-templates/bestaat_niet/preview', ['subject' => 'x', 'body' => 'y'])->assertNotFound();
     }
 }

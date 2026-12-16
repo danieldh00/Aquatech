@@ -29,7 +29,7 @@ final class MailTemplateController
     public function update(MailTemplateRequest $request, MailTexts $texts, AuditLog $audit): JsonResponse
     {
         $template = $request->template();
-        $texts->save($template['key'], (string) $request->input('subject'), (string) $request->input('body'));
+        $texts->save($template['key'], $request->string('subject')->toString(), $request->string('body')->toString());
         $audit->record('mailtekst_gewijzigd', self::userId($request), ['sjabloon' => $template['key']]);
 
         return $this->view($texts);
@@ -48,8 +48,8 @@ final class MailTemplateController
     {
         $template = $request->template();
         $values = MailTemplateCatalog::samples();
-        $subject = MailTemplate::subject((string) $request->input('subject'), $values);
-        $html = $frame->wrap(MailTemplate::html(MailTemplate::paragraphs((string) $request->input('body'), $values)));
+        $subject = MailTemplate::subject($request->string('subject')->toString(), $values);
+        $html = $frame->wrap(MailTemplate::html(MailTemplate::paragraphs($request->string('body')->toString(), $values)));
         $token = Str::random(40);
         Cache::put('mail-layout-preview:'.self::userId($request).':'.$token, $html, self::PREVIEW_SECONDS);
 

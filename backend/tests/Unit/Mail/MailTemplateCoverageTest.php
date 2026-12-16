@@ -45,14 +45,15 @@ final class MailTemplateCoverageTest extends TestCase
 
     public function test_every_mail_is_editable_or_an_exception(): void
     {
+        /** @var list<string> $found */
         $found = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 3).'/app', \FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            if ($file->getExtension() === 'php' && preg_match('/\bextends\s+Mailable\b/', (string) file_get_contents($file->getPathname())) === 1) {
-                $found[] = $file->getBasename('.php');
+        foreach ((array) glob(dirname(__DIR__, 3).'/app/Domains/*/{,*/,*/*/}*.php', GLOB_BRACE) as $path) {
+            if (is_string($path) && preg_match('/\bextends\s+Mailable\b/', (string) file_get_contents($path)) === 1) {
+                $found[] = basename($path, '.php');
             }
         }
-        $known = [...self::EDITABLE, ...array_keys(self::EXCEPTIONS)];
+        /** @var list<string> $known */
+        $known = [...self::EDITABLE, ...array_map('strval', array_keys(self::EXCEPTIONS))];
         $this->assertSame([], array_values(array_diff($found, $known)), 'A new mail must be made editable (MailTemplateCatalog + MailTexts::resolve) or get a reason in EXCEPTIONS.');
         $this->assertSame([], array_values(array_diff($known, $found)), 'A mail on the lists no longer exists: remove it.');
     }

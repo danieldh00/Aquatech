@@ -52,8 +52,8 @@ final class MailTemplateRequest extends FormRequest
     {
         return [function (Validator $validator): void {
             $template = $this->template();
-            $subject = (string) $this->input('subject');
-            $body = (string) $this->input('body');
+            $subject = $this->string('subject')->toString();
+            $body = $this->string('body')->toString();
             preg_match_all('/\{([A-Za-z_]+)\}/', $subject."\n".$body, $used);
             $unknown = array_values(array_diff(array_unique($used[1]), $template['fields']));
             if ($unknown !== []) {
