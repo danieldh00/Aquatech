@@ -89,6 +89,7 @@ export const screens = {
   'purchase-order': { load: () => import('../views/inkoop/InkooporderView.vue') },
   shipments: { load: () => import('../views/inkoop/VerzendingenView.vue') },
   shipment: { load: () => import('../views/inkoop/VerzendingView.vue') },
+  'sales-shipment': { load: () => import('../views/webshop/VerkoopzendingView.vue') },
   'purchase-proposal': { load: () => import('../views/inkoop/BestelvoorstelView.vue') },
   plans: { load: () => import('../views/planner/PlannenView.vue'), data: ['/api/plans?all=1'], warm: warmWith(() => import('@/api/plans'), (module) => module.plansPreload) },
 } satisfies Record<string, Screen>

@@ -21,6 +21,7 @@ import {
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
 import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -604,6 +605,11 @@ async function confirmRefund(): Promise<void> {
       v-if="detail && order"
       :detail="detail"
       @changed="load(order.id)"
+    />
+
+    <OrderSalesShipments
+      v-if="order && can('voorraad')"
+      :order-id="order.id"
     />
 
     <SupplierOrdersBlock
