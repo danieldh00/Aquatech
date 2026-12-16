@@ -34,7 +34,7 @@ final class SubItemOrderTest extends TestCase
         $rows = $this->getJson("/api/articles/{$groupId}")->assertOk()->json('sub_items');
         $this->assertIsArray($rows);
 
-        return array_map(static fn (array $row): string => $row['code'], $rows);
+        return array_values(array_map(static fn (mixed $row): string => is_array($row) && is_string($row['code'] ?? null) ? $row['code'] : '', $rows));
     }
 
     public function test_guest_401_and_without_right_403(): void

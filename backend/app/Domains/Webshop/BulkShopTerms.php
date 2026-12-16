@@ -51,16 +51,14 @@ final class BulkShopTerms
             $values['promo_from'] = $promo['from'] ?? null;
             $values['promo_until'] = $promo['until'] ?? null;
         }
-        $existing = ShopArticleTerms::query()->whereIn('article_id', $articleIds)->pluck('article_id')->all();
+        $existing = array_values(array_filter(ShopArticleTerms::query()->whereIn('article_id', $articleIds)->pluck('article_id')->all(), 'is_string'));
         if ($existing !== []) {
             ShopArticleTerms::query()->whereIn('article_id', $existing)->update($values);
         }
         foreach (array_diff($articleIds, $existing) as $articleId) {
             $row = new ShopArticleTerms;
             $row->article_id = $articleId;
-            foreach ($values as $column => $value) {
-                $row->{$column} = $value;
-            }
+            $row->forceFill($values);
             $row->save();
         }
     }

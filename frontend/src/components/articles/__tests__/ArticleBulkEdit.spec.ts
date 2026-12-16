@@ -176,4 +176,41 @@ describe('ArticleBulkEdit', () => {
     expect(calls).toEqual(['POST /api/articles/bulk', 'POST /api/articles/bulk', 'POST /api/articles/bulk'])
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('gearchiveerd: 1')
   })
+
+  it('checks and applies an archive action and reports it', async () => {
+    const calls = stubFetch({
+      'POST /api/articles/bulk': [200, { action: 'archive', changing: 1, done: 1, blocked: [], rows: [] }],
+    })
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Archief').setValue('archive')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 artikel wordt aangepast')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
+    await flushPromises()
+    expect(calls).toEqual(['POST /api/articles/bulk', 'POST /api/articles/bulk'])
+    expect(wrapper.emitted('done')?.[0]?.[0]).toContain('gearchiveerd: 1')
+  })
+
+  it('needs days for a stock status of nalevering and a valid offer percentage', async () => {
+    const calls = stubFetch({})
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Voorraadstatus (webshop)').setValue('nalevering')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('vul de levertijd in dagen in')
+    await selectOf(wrapper, 'Voorraadstatus (webshop)').setValue('')
+    await selectOf(wrapper, 'Aanbieding %').setValue('lower')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('Aanbieding: vul een percentage')
+    expect(calls).toEqual([])
+  })
+
+  it('shows what the server refuses at the check', async () => {
+    stubFetch({ 'POST /api/articles/bulk': [500, { message: 'Stuk' }] })
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Archief').setValue('restore')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists() || wrapper.text().includes('Stuk')).toBe(true)
+  })
 })

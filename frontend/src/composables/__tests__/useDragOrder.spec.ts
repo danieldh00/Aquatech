@@ -31,4 +31,21 @@ describe('useDragOrder', () => {
     expect(items.value).toEqual(['c', 'a', 'b'])
     expect(order.from.value).toBeNull()
   })
+
+  it('marks the row under the pointer only while dragging and ends cleanly', () => {
+    const items = ref(['a', 'b'])
+    const order = useDragOrder(items, () => undefined)
+    order.enter(1, new Event('dragover') as DragEvent)
+    expect(order.over.value).toBeNull()
+    const transfer = { setData: () => undefined, effectAllowed: 'none' }
+    order.start(0, { dataTransfer: transfer } as unknown as DragEvent)
+    expect(transfer.effectAllowed).toBe('move')
+    order.enter(1, new Event('dragover') as DragEvent)
+    expect(order.over.value).toBe(1)
+    order.end()
+    expect(order.from.value).toBeNull()
+    expect(order.over.value).toBeNull()
+    order.drop(1, new Event('drop') as DragEvent)
+    expect(items.value).toEqual(['a', 'b'])
+  })
 })

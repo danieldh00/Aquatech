@@ -53,7 +53,7 @@ final class ArticleData
     public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null): array
     {
         $subItems = $article->is_group ? $article->subItems->all() : [];
-        $subItems = SubItemLinks::ordered($subItems);
+        $subItems = SubItemLinks::ordered(array_values($subItems));
         $group = $article->group_id !== null ? $article->articleGroup : null;
 
         return [

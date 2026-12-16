@@ -118,7 +118,7 @@ final class SubItemLinks
         foreach ($subs as $sub) {
             $position = max($position, $sub->sub_sort);
         }
-        foreach (self::ordered($subs) as $sub) {
+        foreach (self::ordered(array_values($subs)) as $sub) {
             if ($sub->sub_sort === 0) {
                 Article::query()->whereKey($sub->id)->update(['sub_sort' => ++$position]);
             }
@@ -133,9 +133,9 @@ final class SubItemLinks
         $options = [];
         $found = false;
         foreach ((array) $group->options as $option) {
-            if (is_array($option) && ($option['name'] ?? null) === $attribute) {
+            if ($option['name'] === $attribute) {
                 $found = true;
-                $option['values'] = array_values(array_unique([...(array) ($option['values'] ?? []), $value]));
+                $option['values'] = array_values(array_unique([...$option['values'], $value]));
             }
             $options[] = $option;
         }
@@ -150,8 +150,8 @@ final class SubItemLinks
     {
         $options = [];
         foreach ((array) $group->options as $option) {
-            if (is_array($option) && ($option['name'] ?? null) === $attribute) {
-                $option['values'] = array_values(array_filter((array) ($option['values'] ?? []), static fn ($existing): bool => $existing !== $value));
+            if ($option['name'] === $attribute) {
+                $option['values'] = array_values(array_filter($option['values'], static fn ($existing): bool => $existing !== $value));
             }
             $options[] = $option;
         }

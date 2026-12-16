@@ -44,7 +44,7 @@ final class LinkSubItemsRequest extends FormRequest
                 }
                 /** @var Article $group */
                 $group = $this->route('article');
-                if (! $group instanceof Article || ! $group->is_group || $group->archived_at !== null) {
+                if (! $group->is_group || $group->archived_at !== null) {
                     $validator->errors()->add('article', ArticleText::get('link_group_invalid'));
 
                     return;

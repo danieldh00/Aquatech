@@ -27,7 +27,7 @@ final class UpdateAliasesController
                     $existing->delete();
                 }
             });
-            $kept = $article->aliases()->pluck('alias')->map(static fn (string $alias): string => mb_strtolower($alias))->all();
+            $kept = $article->aliases()->pluck('alias')->map(static fn (mixed $alias): string => is_string($alias) ? mb_strtolower($alias) : '')->all();
             foreach ($request->aliases() as $alias) {
                 if (! in_array(mb_strtolower($alias), $kept, true)) {
                     $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
