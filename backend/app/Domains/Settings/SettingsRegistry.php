@@ -53,6 +53,9 @@ final class SettingsRegistry
             // Shipping methods and findability of the shop (ADR 0123): only via /api/webshop/shipping and /api/webshop/seo.
             'shopShipping' => SettingDefinition::internal(),
             'shopSeo' => SettingDefinition::internal(),
+            // Shipping classes (Melding: TAK-0080, ADR 0152): island postcodes and the start-set marker, only via /api/webshop/shipping-classes.
+            'shippingIslands' => SettingDefinition::internal(),
+            'shippingClassesSeeded' => SettingDefinition::internal(),
             // Google Analytics and Clarity IDs of the shop (switch = the modules): only via /api/webshop/measurement.
             'shopMeasurement' => SettingDefinition::internal(),
             // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
