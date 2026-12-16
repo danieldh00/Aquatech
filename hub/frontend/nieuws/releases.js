@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.6',
+      date: '2026-12-16',
+      title: 'Zakelijk account aanvragen met spamcontrole en antwoordmail',
+      items: [
+        { text: 'Een klant die vanuit Mijn account een zakelijk account aanvraagt, wordt gecontroleerd op spam (lokveld en invultijd), net als bij registreren.' },
+        { text: 'Keurt een beheerder een aanvraag voor een zakelijk account goed of af, dan krijgt de klant daar een mail over.' },
+      ],
+    },
+    {
       version: '1.80.5',
       date: '2026-12-16',
       title: 'Spamcontrole op registreren, wachtwoord vergeten en afrekenen',

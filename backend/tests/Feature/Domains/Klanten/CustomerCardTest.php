@@ -5,10 +5,13 @@ namespace Tests\Feature\Domains\Klanten;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -57,6 +60,32 @@ final class CustomerCardTest extends TestCase
         $request($approved, 'approve')->assertOk()->assertJsonPath('customer.customer_group', 'zakelijk')->assertJsonPath('customer.business_requested', false);
         $request($rejected, 'reject')->assertOk()->assertJsonPath('customer.customer_group', 'particulier')->assertJsonPath('customer.business_requested', false);
         $this->assertNull($rejected->fresh()?->business_requested_at);
+    }
+
+    public function test_the_answer_to_a_business_request_mails_the_customer_once(): void
+    {
+        Mail::fake();
+        $settings = app(Settings::class);
+        $settings->set('mailGraphTenantId', 'tuin.example');
+        $settings->set('mailGraphClientId', '0193a1c2-7d4e-7f00-8a00-00000000c009');
+        $settings->set('mailSender', 'winkel@example.nl');
+        $settings->set('mailGraphSecret', 'geheim-van-graph');
+        $asked = $this->customer(['email' => 'jan@example.nl', 'business_requested_at' => now(), 'company_name' => 'Tuin BV', 'kvk_number' => '12345678']);
+        $refused = $this->customer(['name' => 'Piet Pieters', 'email' => 'piet@example.nl', 'business_requested_at' => now()]);
+        $unasked = $this->customer(['name' => 'Kees Kuiper', 'email' => 'kees@example.nl']);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->putJson('/api/customers/'.$asked->id, $this->input(['email' => 'jan@example.nl', 'customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'business_decision' => 'approve']))->assertOk();
+        $this->putJson('/api/customers/'.$refused->id, $this->input(['name' => 'Piet Pieters', 'email' => 'piet@example.nl', 'business_decision' => 'reject']))->assertOk();
+        $this->putJson('/api/customers/'.$unasked->id, $this->input(['name' => 'Kees Kuiper', 'email' => 'kees@example.nl', 'business_decision' => 'reject']))->assertOk();
+        // A second answer to the same (now closed) request sends nothing.
+        $this->putJson('/api/customers/'.$asked->id, $this->input(['email' => 'jan@example.nl', 'customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'business_decision' => 'approve']))->assertOk();
+
+        Mail::assertQueued(BusinessDecisionMail::class, 2);
+        Mail::assertQueued(BusinessDecisionMail::class, fn (BusinessDecisionMail $mail): bool => $mail->hasTo('jan@example.nl') && $mail->approved);
+        Mail::assertQueued(BusinessDecisionMail::class, fn (BusinessDecisionMail $mail): bool => $mail->hasTo('piet@example.nl') && ! $mail->approved);
+        $this->assertStringContainsString('goedgekeurd', (new BusinessDecisionMail('Jan', true))->render());
+        $this->assertStringContainsString('niet kunnen goedkeuren', (new BusinessDecisionMail('Piet', false))->render());
     }
 
     public function test_unknown_customer_gives_404(): void

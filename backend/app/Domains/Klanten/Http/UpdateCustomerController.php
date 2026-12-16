@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\KlantenText;
 use App\Domains\Klanten\VatChecker;
+use App\Domains\Webshop\Accounts\BusinessDecisionNotice;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class UpdateCustomerController
 {
-    public function __invoke(UpdateCustomerRequest $request, Customer $customer, VatChecker $vat, AuditLog $audit): JsonResponse
+    public function __invoke(UpdateCustomerRequest $request, Customer $customer, VatChecker $vat, AuditLog $audit, BusinessDecisionNotice $notice): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -27,6 +28,7 @@ final class UpdateCustomerController
         }
 
         $fields = $request->customerFields();
+        $wasRequested = $customer->business_requested_at !== null;
         $decision = $request->businessDecision();
         if ($decision !== null) {
             // The answer to a business request is a price change: only for beheer, and it decides the group.
@@ -68,6 +70,11 @@ final class UpdateCustomerController
         });
         if ($vatChanged) {
             $vat->recordOn($customer);
+        }
+
+        if ($decision !== null && $wasRequested) {
+            // The customer hears the answer to the open request (not when the group was set without a request).
+            $notice->send($customer->email, $customer->name, $decision === 'approve');
         }
 
         $audit->record('klanten.customer_updated', $actor->id, [

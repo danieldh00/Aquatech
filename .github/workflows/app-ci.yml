@@ -16,8 +16,9 @@ permissions:
   checks: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: app-ci-${{ github.event.pull_request.number || github.ref }}
+  # Only a newer push to the same PR may cancel a run, never a master push or the other CI workflow.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PHP_VERSION: '8.5'
