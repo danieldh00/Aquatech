@@ -31,9 +31,9 @@ final class ManufacturerTextOrderLinesTest extends TestCase
             ->assertJsonPath('lines.0.supplier_product_name', 'Rotor head 4"')
             ->assertJsonPath('lines.0.supplier_note', 'Please pack per 10')
             ->json('id');
-
-
+        $this->assertIsString($created);
         $id = $created;
+
         // A later change of the supplier block does not rewrite the order that was made.
         $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
             'supplier_id' => $bosta->id, 'cost_price_cents' => 150, 'order_qty' => 1, 'preferred' => true,
