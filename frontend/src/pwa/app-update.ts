@@ -1,0 +1,97 @@
+import { fetchStatus } from '@/api/status'
+
+/*
+ * New release in the mobile app (Melding: TAK-0036). A phone keeps an installed app open in the background, so it
+ * keeps running the code it opened with. The app remembers the release it started with and asks the server again
+ * when it comes back to the foreground and every few minutes. Like a native app it then updates itself without asking:
+ * at once when it comes back to the foreground, otherwise at the next screen change; only unsaved input holds it back.
+ */
+
+/** When the new release was noticed: on return to the foreground, or by the timer while the app was in use. */
+export type UpdateMoment = 'resume' | 'timer'
+
+/** How often the app checks while it stays in the foreground. */
+export const UPDATE_CHECK_MS = 10 * 60 * 1000
+
+/** What the watcher needs from the page, so the tests can give their own. */
+export interface UpdateWatchTarget {
+  document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>
+  setInterval: (handler: () => void, timeout: number) => number
+  clearInterval: (id: number) => void
+}
+
+/**
+ * Starts watching for a new release.
+ *
+ * @param target the page (document, timers)
+ * @param release reads the release the server runs now; null when it cannot be read (no connection)
+ * @param onUpdate called once when the server runs another release than the one the app started with, with the moment
+ * @returns a function that stops watching
+ */
+export function watchForUpdate(
+  target: UpdateWatchTarget,
+  release: () => Promise<string | null>,
+  onUpdate: (moment: UpdateMoment) => void,
+): () => void {
+  let started: string | null = null
+  const state = { done: false }
+
+  /** Asks the server for its release and compares it with the first answer. */
+  async function check(moment: UpdateMoment): Promise<void> {
+    if (state.done) return
+    const current = await release()
+    if (current === null || isDone()) return
+    if (started === null) {
+      started = current
+      return
+    }
+    if (current !== started) {
+      state.done = true
+      onUpdate(moment)
+    }
+  }
+
+  /** Whether watching has ended, read fresh after an await. */
+  function isDone(): boolean {
+    return state.done
+  }
+
+  /** Checks again when the app comes back to the foreground. */
+  function onVisible(): void {
+    if (target.document.visibilityState === 'visible') void check('resume')
+  }
+
+  void check('timer')
+  target.document.addEventListener('visibilitychange', onVisible)
+  const timer = target.setInterval(() => { void check('timer') }, UPDATE_CHECK_MS)
+
+  return () => {
+    state.done = true
+    target.document.removeEventListener('visibilitychange', onVisible)
+    target.clearInterval(timer)
+  }
+}
+
+/** The release the server runs now, or null when it cannot be read. */
+export async function serverRelease(): Promise<string | null> {
+  try {
+    return (await fetchStatus()).version
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether the screen holds input that a reload would lose: a text field, choice or note that was changed.
+ *
+ * @param root where to look (the screen of the app)
+ * @returns true when a field has a value the user typed or chose
+ */
+export function hasUnsavedInput(root: ParentNode): boolean {
+  const fields = root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
+  for (const field of fields) {
+    if (field instanceof HTMLInputElement && ['hidden', 'button', 'submit', 'checkbox', 'radio', 'search'].includes(field.type)) continue
+    if (field.value !== field.defaultValue) return true
+  }
+  return false
+}

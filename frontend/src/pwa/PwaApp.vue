@@ -10,6 +10,7 @@ import { refreshSession, session } from '@/session'
 import { loginAddress, pwaAccess } from './access'
 import PwaInstallTip from './PwaInstallTip.vue'
 import PwaMenu from './PwaMenu.vue'
+import PwaUpdateBanner from './PwaUpdateBanner.vue'
 
 /*
  * Shell of the mobile app (Melding: TAK-0036): the navy top bar with the ☰ button and the logo (tap = start screen),
@@ -152,6 +153,7 @@ onBeforeUnmount(() => {
         <a href="/app/">Naar AquaTech Hub</a>
       </UiCard>
       <template v-else>
+        <PwaUpdateBanner />
         <PwaInstallTip />
         <RouterView />
       </template>
@@ -168,6 +170,18 @@ html:has(body.pwa),
 body.pwa {
   overscroll-behavior-y: none;
   overflow-x: clip;
+}
+
+/* Feels like an app, not a web page: no grey flash on a tap, and the bar and menu are not selectable text. */
+body.pwa {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.pwa .topbar,
+body.pwa #app-sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @media (max-width: 899px) {
