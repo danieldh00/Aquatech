@@ -10,6 +10,7 @@ use App\Domains\Stock\Freight\FreightConflict;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Suppliers\SupplierDirectory;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,10 +30,61 @@ final class TransportOrders
         $this->checkSupplier(is_string($input['supplier_id'] ?? null) ? $input['supplier_id'] : '');
 
         return DB::transaction(function () use ($shipment, $input, $actorId): TransportOrder {
-            $order = new TransportOrder([...$input, 'shipment_id' => $shipment->id, 'number' => $this->nextNumber(), 'status' => TransportOrder::CONCEPT, 'created_by' => $actorId]);
+            $order = new TransportOrder([...$input, 'shipment_id' => $shipment->id, 'number' => $this->nextNumber(), 'status' => TransportOrder::CONCEPT, 'kind' => TransportOrder::KIND_ORDER, 'created_by' => $actorId]);
             $order->save();
 
             return $order;
+        });
+    }
+
+    /**
+     * A transport order or a price request ("Prijsaanvraag, geen opdracht") to a carrier for a sales shipment (Melding:
+     * TAK-0034). A price request starts as asked; the loading and delivery details default to the shipment's.
+     *
+     * @param  array<string, mixed>  $input  validated fields
+     */
+    public function createForSales(SalesShipment $shipment, array $input, ?string $actorId): TransportOrder
+    {
+        $this->checkSupplier(is_string($input['supplier_id'] ?? null) ? $input['supplier_id'] : '');
+        if ($shipment->transport_mode === 'eigen') {
+            throw ValidationException::withMessages(['supplier_id' => 'Bij eigen transport is geen transportopdracht of prijsaanvraag nodig.']);
+        }
+        $quote = ($input['kind'] ?? TransportOrder::KIND_ORDER) === TransportOrder::KIND_QUOTE;
+        $defaults = [
+            'pickup_location' => $shipment->pickup_address,
+            'delivery_to' => $shipment->delivery_address,
+            'delivery_times' => $shipment->delivery_times,
+        ];
+
+        return DB::transaction(function () use ($shipment, $input, $actorId, $quote, $defaults): TransportOrder {
+            $order = new TransportOrder([
+                ...$defaults, ...$input, 'sales_shipment_id' => $shipment->id, 'shipment_id' => null, 'number' => $this->nextNumber(),
+                'kind' => $quote ? TransportOrder::KIND_QUOTE : TransportOrder::KIND_ORDER,
+                'status' => $quote ? TransportOrder::QUOTE_ASKED : TransportOrder::CONCEPT, 'created_by' => $actorId,
+            ]);
+            $order->save();
+
+            return $order;
+        });
+    }
+
+    /**
+     * Turns an answered price request into the real transport order with the agreed price; the other price requests of
+     * the same shipment are closed as not chosen. The order starts as a concept, so the first mail goes out as an order.
+     */
+    public function convert(TransportOrder $order): TransportOrder
+    {
+        return DB::transaction(function () use ($order): TransportOrder {
+            $locked = TransportOrder::query()->lockForUpdate()->findOrFail($order->id);
+            if ($locked->kind !== TransportOrder::KIND_QUOTE || $locked->status !== TransportOrder::QUOTE_RECEIVED || $locked->sales_shipment_id === null) {
+                throw ValidationException::withMessages(['status' => 'Alleen een prijsaanvraag waarvan de prijs is ingevuld kan een opdracht worden.']);
+            }
+            TransportOrder::query()->where('sales_shipment_id', $locked->sales_shipment_id)->where('kind', TransportOrder::KIND_QUOTE)
+                ->whereKeyNot($locked->id)->whereIn('status', [TransportOrder::QUOTE_ASKED, TransportOrder::QUOTE_RECEIVED])
+                ->update(['status' => TransportOrder::QUOTE_NOT_CHOSEN]);
+            $locked->forceFill(['kind' => TransportOrder::KIND_ORDER, 'status' => TransportOrder::CONCEPT, 'mail_sent_at' => null, 'mail_sent_to' => '', 'mail_sent_by' => null])->save();
+
+            return $locked;
         });
     }
 
@@ -44,13 +96,18 @@ final class TransportOrders
      */
     public function update(TransportOrder $order, array $input): TransportOrder
     {
-        if ($order->status === TransportOrder::CANCELLED) {
-            throw ValidationException::withMessages(['status' => 'Een geannuleerde transportopdracht kan niet meer worden gewijzigd.']);
+        if (in_array($order->status, [TransportOrder::CANCELLED, TransportOrder::QUOTE_NOT_CHOSEN], true)) {
+            throw ValidationException::withMessages(['status' => 'Een geannuleerde transportopdracht of niet gekozen prijsaanvraag kan niet meer worden gewijzigd.']);
         }
+        unset($input['kind']);
         if (is_string($input['supplier_id'] ?? null)) {
             $this->checkSupplier($input['supplier_id']);
         }
         $order->fill($input);
+        // The carrier's answer to a price request: entering the price makes it received (a price of 0 takes it back).
+        if ($order->kind === TransportOrder::KIND_QUOTE && array_key_exists('amount_cents', $input) && in_array($order->status, [TransportOrder::QUOTE_ASKED, TransportOrder::QUOTE_RECEIVED], true)) {
+            $order->status = $order->amount_cents > 0 ? TransportOrder::QUOTE_RECEIVED : TransportOrder::QUOTE_ASKED;
+        }
         if ($order->invoiced_cents !== null && $order->status === TransportOrder::SENT) {
             $order->status = TransportOrder::INVOICED;
         } elseif ($order->invoiced_cents === null && $order->status === TransportOrder::INVOICED) {
@@ -64,7 +121,7 @@ final class TransportOrders
     /** Only a concept that was never sent can be removed; send history stays, so cancel the rest. */
     public function delete(TransportOrder $order): void
     {
-        if ($order->status !== TransportOrder::CONCEPT || $order->mail_sent_at !== null) {
+        if (! in_array($order->status, [TransportOrder::CONCEPT, TransportOrder::QUOTE_ASKED], true) || $order->mail_sent_at !== null) {
             throw ValidationException::withMessages(['status' => 'Alleen een concept dat nooit is verstuurd kan worden verwijderd; annuleer de opdracht.']);
         }
         $order->delete();

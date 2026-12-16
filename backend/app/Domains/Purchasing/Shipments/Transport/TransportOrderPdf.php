@@ -9,6 +9,7 @@ use App\Domains\Settings\CompanyProfile;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
 use App\Domains\Suppliers\SupplierDirectory;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
 
 /**
  * A transport order as PDF for the carrier (Melding: TAK-0088), in Dutch: what is transported (format, weight, kind of
@@ -32,10 +33,12 @@ final class TransportOrderPdf
 
     public function render(TransportOrder $order): string
     {
-        $shipment = Shipment::query()->findOrFail($order->shipment_id);
+        $sales = $order->sales_shipment_id !== null ? SalesShipment::query()->findOrFail($order->sales_shipment_id) : null;
+        $shipment = $sales === null ? Shipment::query()->findOrFail($order->shipment_id) : null;
         $carrier = $this->suppliers->contact($order->supplier_id);
-        $dates = $this->schedule->dates($shipment);
-        $document = $this->frames->make('Transportopdracht '.$order->number);
+        // A price request (TAK-0034) is marked as such everywhere: it is not an order.
+        $title = $order->kind === TransportOrder::KIND_QUOTE ? 'Prijsaanvraag (geen opdracht)' : 'Transportopdracht';
+        $document = $this->frames->make($title.' '.$order->number);
         $pdf = $document->pdf;
         $palette = $document->palette;
         $left = FramedDocument::MARGIN;
@@ -49,16 +52,61 @@ final class TransportOrderPdf
             $pdf->text('t.a.v. '.$carrier['contact_name'], $left, $top + 25, 9.5);
         }
         $infoY = $top;
-        foreach ([['Opdrachtnummer', $order->number], ['Datum', $day(now('Europe/Amsterdam')->toDateString())], ['Zending', $shipment->number]] as [$label, $value]) {
+        foreach ([['Opdrachtnummer', $order->number], ['Datum', $day(now('Europe/Amsterdam')->toDateString())], ['Zending', $sales?->number ?? $shipment?->number ?? '']] as [$label, $value]) {
             $pdf->text($label, 330, $infoY, 9, false, $palette['muted']);
             $pdf->text($value, 422, $infoY, 9.5, true);
             $infoY += 13;
         }
         $top = max($top + 44, $infoY) + 14;
-        $pdf->text('Transportopdracht '.$order->number, $left, $top, 18, true, $palette['navy']);
+        $pdf->text($title.' '.$order->number, $left, $top, 18, true, $palette['navy']);
         $top += 30;
 
-        $blocks = [
+        $blocks = $sales !== null ? $this->salesBlocks($order, $sales, $day) : $this->purchaseBlocks($order, $shipment ?? throw new \LogicException('A transport order has a shipment.'), $day);
+        foreach ($blocks as $heading => $lines) {
+            if ($lines === []) {
+                continue;
+            }
+            if ($top + 20 + count($lines) * 12.5 > $document->bottom()) {
+                $top = $document->newPage();
+            }
+            $pdf->rect($left, $top, $right - $left, 16, fill: $palette['greenSoft']);
+            $pdf->text($heading, $left + 4, $top + 4, 8.5, true, $palette['navy']);
+            $top += 22;
+            foreach ($lines as $line) {
+                foreach ($pdf->wrap($line, $right - $left - 8, 9.5) as $wrapped) {
+                    $pdf->text($wrapped, $left + 4, $top, 9.5);
+                    $top += 12.5;
+                }
+            }
+            $top += 8;
+        }
+        if ($order->amount_cents > 0 && $order->kind !== TransportOrder::KIND_QUOTE) {
+            $pdf->text('Afgesproken prijs excl. btw', $left + 4, $top, 9.5);
+            $pdf->text(PurchaseOrderLanguage::money($order->amount_cents, 'nl'), $right - 4, $top, 9.5, true, '#1d2733', 'right');
+            $top += 20;
+        }
+        foreach ($order->notes !== '' ? $pdf->wrap($order->notes, $right - $left, 9.5) : [] as $noteLine) {
+            if ($top + 12 > $document->bottom()) {
+                $top = $document->newPage();
+            }
+            $pdf->text($noteLine, $left, $top, 9.5);
+            $top += 12.5;
+        }
+
+        return $document->output(static fn (int $page, int $pages): string => "Pagina {$page} van {$pages}");
+    }
+
+    /**
+     * The blocks of an order for a purchase shipment: goods, container, loading and delivery.
+     *
+     * @param  callable(?string): string  $day
+     * @return array<string, array<int, string>>
+     */
+    private function purchaseBlocks(TransportOrder $order, Shipment $shipment, callable $day): array
+    {
+        $dates = $this->schedule->dates($shipment);
+
+        return [
             'Opdracht' => array_filter([
                 $order->service !== '' ? $order->service : null,
                 'Formaat: '.self::typeLabel($shipment->transport_type),
@@ -82,38 +130,38 @@ final class TransportOrderPdf
                 ...($order->delivery_times !== '' ? ['Aflevertijden: '.$order->delivery_times] : []),
             ],
         ];
-        foreach ($blocks as $title => $lines) {
-            if ($lines === []) {
-                continue;
-            }
-            if ($top + 20 + count($lines) * 12.5 > $document->bottom()) {
-                $top = $document->newPage();
-            }
-            $pdf->rect($left, $top, $right - $left, 16, fill: $palette['greenSoft']);
-            $pdf->text($title, $left + 4, $top + 4, 8.5, true, $palette['navy']);
-            $top += 22;
-            foreach ($lines as $line) {
-                foreach ($pdf->wrap($line, $right - $left - 8, 9.5) as $wrapped) {
-                    $pdf->text($wrapped, $left + 4, $top, 9.5);
-                    $top += 12.5;
-                }
-            }
-            $top += 8;
-        }
-        if ($order->amount_cents > 0) {
-            $pdf->text('Afgesproken prijs excl. btw', $left + 4, $top, 9.5);
-            $pdf->text(PurchaseOrderLanguage::money($order->amount_cents, 'nl'), $right - 4, $top, 9.5, true, '#1d2733', 'right');
-            $top += 20;
-        }
-        foreach ($order->notes !== '' ? $pdf->wrap($order->notes, $right - $left, 9.5) : [] as $noteLine) {
-            if ($top + 12 > $document->bottom()) {
-                $top = $document->newPage();
-            }
-            $pdf->text($noteLine, $left, $top, 9.5);
-            $top += 12.5;
-        }
+    }
 
-        return $document->output(static fn (int $page, int $pages): string => "Pagina {$page} van {$pages}");
+    /**
+     * The blocks of an order or price request for a sales shipment (TAK-0034): what, loading, delivery with the contact
+     * and the unloading options, and the planned day and window. Never the customer's order lines or prices.
+     *
+     * @param  callable(?string): string  $day
+     * @return array<string, array<int, string>>
+     */
+    private function salesBlocks(TransportOrder $order, SalesShipment $sales, callable $day): array
+    {
+        $unload = array_values(array_filter([$sales->unload_tail_lift ? 'laadklep' : null, $sales->unload_crane ? 'kraan' : null, $sales->unload_forklift ? 'heftruck' : null]));
+        $when = $sales->planned_on === null ? [] : ['Geplande levering: '.$day($sales->planned_on->toDateString()).($sales->window_from !== '' && $sales->window_to !== '' ? ' tussen '.$sales->window_from.' en '.$sales->window_to : '')];
+
+        return [
+            'Opdracht' => array_values(array_filter([$order->service !== '' ? $order->service : null, $sales->size_weight !== '' ? 'Formaat en gewicht: '.$sales->size_weight : null, ...$when])),
+            'Laden' => array_values(array_filter([...array_slice($this->lines($order->pickup_location), 0, 6), $order->pickup_times !== '' ? 'Laadtijden: '.$order->pickup_times : null])),
+            'Afleveren' => array_values(array_filter([
+                ...array_slice($this->deliveryLines($order), 0, 6),
+                $order->delivery_times !== '' ? 'Aflevertijden: '.$order->delivery_times : null,
+                $sales->contact_name !== '' || $sales->contact_phone !== '' ? 'Contact ter plaatse: '.trim($sales->contact_name.' '.$sales->contact_phone) : null,
+                $unload !== [] ? 'Losmogelijkheid: '.implode(', ', $unload) : null,
+            ])),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function lines(string $text): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R/', $text) ?: []), static fn (string $line): bool => $line !== ''));
     }
 
     /**
