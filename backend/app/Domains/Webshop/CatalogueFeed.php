@@ -45,6 +45,7 @@ final class CatalogueFeed
         $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
         // Search keywords of the articles and of their groups (TAK-0039): the shop search reads them like old numbers, a
         // sub-article is found through the keywords of its group, and no page shows them.
+        /** @var array<string, string> $groupKeywords */
         $groupKeywords = $groupIds === [] ? [] : ShopArticleTerms::query()->select(['article_id', 'keywords'])->whereIn('article_id', $groupIds)->whereNotNull('keywords')->pluck('keywords', 'article_id')->all();
         // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
