@@ -111,12 +111,12 @@ final class VatShift
         if (! VatNumber::isValid($number)) {
             return ['number' => $number, 'check' => ['status' => VatCheckResult::INVALID, 'checked_at' => now()->toIso8601String(), 'request_id' => null, 'name' => null]];
         }
-        $result = $this->checker->check($number);
+        $result = $this->checker->check($number, $this->company->get()['vat_number']);
 
         return ['number' => $number, 'check' => [
             'status' => $result->status,
             'checked_at' => $result->checkedAt->toIso8601String(),
-            'request_id' => null,
+            'request_id' => $result->requestId === '' ? null : $result->requestId,
             'name' => $result->name === '' ? null : $result->name,
         ]];
     }
