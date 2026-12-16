@@ -86,7 +86,16 @@ final class CountImportController
         $rows = [];
         foreach ($results as $result) {
             if ($result['status'] === CountImport::ERROR) {
-                $rows[] = [(int) $result['line'], (string) $result['code'], (string) $result['name'], implode(' ', (array) $result['problems'])];
+                $problems = [];
+                foreach (is_array($result['problems']) ? $result['problems'] : [] as $problem) {
+                    $problems[] = is_scalar($problem) ? (string) $problem : '';
+                }
+                $rows[] = [
+                    is_numeric($result['line']) ? (int) $result['line'] : 0,
+                    is_scalar($result['code']) ? (string) $result['code'] : '',
+                    is_scalar($result['name']) ? (string) $result['name'] : '',
+                    implode(' ', $problems),
+                ];
             }
         }
         $bytes = $writer->build([['name' => 'Fouten', 'header' => ['Regel', 'Artikelcode', 'Naam', 'Fout'], 'rows' => $rows]]);
