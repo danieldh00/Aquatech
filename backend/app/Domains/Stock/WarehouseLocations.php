@@ -17,18 +17,18 @@ final class WarehouseLocations
      */
     public function list(): array
     {
+        // Folded in PHP (not SQL lower()), so the keys match mb_strtolower of the codes whatever the database locale.
         $usage = [];
-        foreach (StockLevel::query()->where('location', '<>', '')->selectRaw('lower(location) as code, count(*) as total')->groupByRaw('lower(location)')->get() as $row) {
-            $usage[(string) $row->getAttribute('code')] = (int) $row->getAttribute('total');
-        }
-        foreach (ArticlePackaging::query()->where('location', '<>', '')->selectRaw('lower(location) as code, count(*) as total')->groupByRaw('lower(location)')->get() as $row) {
-            $code = (string) $row->getAttribute('code');
-            $usage[$code] = ($usage[$code] ?? 0) + (int) $row->getAttribute('total');
+        foreach ([StockLevel::query(), ArticlePackaging::query()] as $query) {
+            foreach ($query->where('location', '<>', '')->selectRaw('location, count(*) as total')->groupBy('location')->get() as $row) {
+                $key = mb_strtolower((string) $row->getAttribute('location'));
+                $usage[$key] = ($usage[$key] ?? 0) + (int) $row->getAttribute('total');
+            }
         }
 
         $rows = [];
         foreach (WarehouseLocation::query()->orderBy('position')->orderBy('code')->get() as $location) {
-            $rows[] = ['id' => $location->id, 'code' => $location->code, 'position' => $location->position, 'in_use' => $usage[$location->code] ?? 0];
+            $rows[] = ['id' => $location->id, 'code' => $location->code, 'position' => $location->position, 'in_use' => $usage[mb_strtolower($location->code)] ?? 0];
         }
 
         return $rows;
@@ -43,7 +43,7 @@ final class WarehouseLocations
     {
         $order = [];
         foreach (WarehouseLocation::query()->orderBy('position')->orderBy('code')->get(['code']) as $index => $location) {
-            $order[$location->code] = $index;
+            $order[mb_strtolower($location->code)] = $index;
         }
 
         return $order;

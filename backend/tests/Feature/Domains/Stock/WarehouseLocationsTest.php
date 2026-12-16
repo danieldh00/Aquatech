@@ -53,7 +53,7 @@ final class WarehouseLocationsTest extends TestCase
 
         $this->deleteJson("/api/stock/locations/{$id}")->assertUnprocessable()->assertJsonValidationErrors('code');
 
-        $this->putJson("/api/stock/locations/{$id}", ['code' => '40C-4'])->assertOk()->assertJsonPath('data.0.code', '40C-4');
+        $this->putJson("/api/stock/locations/{$id}", ['code' => '40C-4'])->assertOk()->assertJsonPath('data.0.code', '40C-4')->assertJsonPath('data.0.in_use', 2);
         $this->assertSame('40C-4', StockLevel::query()->where('article_id', $article->id)->value('location'));
         $this->assertSame('40C-4', ArticlePackaging::query()->where('article_id', $article->id)->value('location'));
 
