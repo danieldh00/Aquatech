@@ -65,6 +65,8 @@ final class CatalogueFeed
         $isRelatedOn = $this->modules->isOn('gerelateerde-artikelen');
         $manual = $isRelatedOn ? $this->related->manual($ids, $published) : [];
         $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
+        // Shown on the product page of this article: the articles that list it as "Past bij" (TAK-0134).
+        $fittedBy = $isRelatedOn ? $this->related->fittedBy($ids, $published) : [];
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -114,6 +116,7 @@ final class CatalogueFeed
                 'documents' => $media[$article['id']]['documents'] ?? [],
                 'related' => $manual[$article['id']] ?? [],
                 'bought_together' => $together[$article['id']] ?? [],
+                'fitted_by' => $fittedBy[$article['id']] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
                 'price' => [
                     'excl_cents' => $applied['price'],

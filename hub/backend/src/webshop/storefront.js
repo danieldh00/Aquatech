@@ -2152,7 +2152,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const trust = { freeFrom: firstZone ? firstZone.freeFrom : 0, online: Boolean(orders && payments && payments.optionsFor(tenantId, accounts ? accounts.viewer(req) : null).includes('online')) };
     // Gerelateerde artikelen (Past bij en Vaak samen besteld): alleen met het onderdeel aan en als er iets is; de codes komen uit het geheugen (data.relatedFor).
     const mainCode = articleGroup ? articleGroup.code : product.code;
-    const relatedEntry = featureOn('gerelateerde-artikelen') && data.relatedFor ? data.relatedFor(tenantId).get(mainCode) : null;
+    const relatedAll = featureOn('gerelateerde-artikelen') && data.relatedFor ? data.relatedFor(tenantId) : null;
+    // Een artikelgroep, het getoonde artikel en de gekozen subartikel: van elk de lijsten samen (TAK-0134: een subartikel kan zelf in Past bij-lijsten staan).
+    const relatedParts = relatedAll ? [...new Set([mainCode, product.code, subItem ? subItem.code : ''])].map((code) => relatedAll.get(code)).filter(Boolean) : [];
+    const relatedEntry = relatedParts.length ? { fits: [...new Set(relatedParts.flatMap((part) => part.fits))], together: [...new Set(relatedParts.flatMap((part) => part.together))] } : null;
     const related = relatedEntry && (relatedEntry.fits.length || relatedEntry.together.length) ? { catalog, fits: relatedEntry.fits, together: relatedEntry.together, mainCode } : null;
     sendPage(req, res, 200, () => productPage(product, catalog.groups, chosenCode || (subItem ? subItem.code : ''), details, { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null }));
   });

@@ -17,11 +17,12 @@ import { fieldErrorText } from '@/utils/fieldErrors'
 import { formatCents, inputToCents } from '@/utils/money'
 
 import ArticlePicker from './ArticlePicker.vue'
+import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
- * at once), per row Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and the form to add a new one.
+ * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and the form to add a new one.
  */
 
 const props = defineProps<{ group: Article }>()
@@ -34,6 +35,13 @@ type SubRow = Article['sub_items'][number]
 const rows = ref<SubRow[]>([...props.group.sub_items])
 const listError = ref<string | null>(null)
 const addOpen = ref(false)
+const copying = ref<SubRow | null>(null)
+const copyOpen = computed({
+  get: () => copying.value !== null,
+  set: (value: boolean) => {
+    if (!value) copying.value = null
+  },
+})
 const moving = ref<SubRow | null>(null)
 const moveGroup = ref<Article | null>(null)
 const moveValue = ref('')
@@ -260,6 +268,9 @@ async function save(): Promise<void> {
                 <UiButton @click="detach(row)">
                   Losmaken
                 </UiButton>
+                <UiButton @click="copying = row">
+                  Kopiëren
+                </UiButton>
                 <UiButton @click="startMove(row)">
                   Verplaatsen
                 </UiButton>
@@ -271,6 +282,14 @@ async function save(): Promise<void> {
       <p class="hint">
         Sleep de rijen om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
       </p>
+
+      <ArticleSubItemCopy
+        v-if="copying !== null"
+        v-model:open="copyOpen"
+        :group="group"
+        :source="copying"
+        @saved="emit('saved', $event)"
+      />
 
       <form
         novalidate
