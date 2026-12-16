@@ -337,6 +337,18 @@ final class UserManagementTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'team.user_app_invited')->where('context->target', $colleague->id)->exists());
     }
 
+    public function test_app_invite_escapes_names_and_is_throttled(): void
+    {
+        $colleague = User::factory()->admin()->create(['name' => '<b>x</b>']);
+        $this->actingAs(User::factory()->admin()->create());
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson("/api/team/users/{$colleague->id}/app-invite")->assertOk();
+        }
+        $this->postJson("/api/team/users/{$colleague->id}/app-invite")->assertTooManyRequests();
+
+        Mail::assertQueued(AppInviteMail::class, fn (AppInviteMail $mail): bool => str_contains((string) $mail->content()->htmlString, '&lt;b&gt;x&lt;/b&gt;'));
+    }
+
     public function test_app_invite_needs_the_right_an_active_account_and_the_module(): void
     {
         $this->actingAs(User::factory()->admin()->create());

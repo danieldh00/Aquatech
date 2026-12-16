@@ -84,7 +84,7 @@ final class PurchasingAttention
     {
         $items = [];
         $shipments = Shipment::query()->whereIn('status', [Shipment::UNDERWAY, Shipment::ARRIVED])->whereNotNull('free_time_days')
-            ->orderBy('number')->limit(200)
+            ->orderByRaw('COALESCE(arrival_on, ais_eta_on, eta_on) NULLS LAST')->orderBy('number')->limit(200)
             ->get(['id', 'number', 'container_number', 'status', 'ready_on', 'production_start_on', 'departure_on', 'eta_on', 'ais_eta_on', 'arrival_on', 'production_days', 'handling_days', 'transit_days', 'free_time_days']);
         foreach ($shipments as $shipment) {
             $dates = $this->schedule->dates($shipment, $today);

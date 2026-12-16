@@ -105,6 +105,7 @@ final class AttentionTest extends TestCase
             ->assertJsonPath('orders.0.id', $id);
         $this->assertNotSame($concept, $id);
 
+        $this->getJson('/api/purchasing/articles/'.Str::uuid7().'/incoming')->assertNotFound();
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         // Conversations and orders of another organisation never show.
         DB::table('purchase_order_events')->update(['tenant_id' => $other->id]);
