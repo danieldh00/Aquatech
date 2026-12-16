@@ -23,6 +23,7 @@ const body = ref(props.template.body)
 const notice = ref<string | null>(null)
 const previewUrl = ref<string | null>(null)
 const previewSubject = ref<string | null>(null)
+const previewProblem = ref<string | null>(null)
 const saving = useSubmit()
 const previewing = useSubmit()
 const resetting = useSubmit()
@@ -46,12 +47,26 @@ async function save(): Promise<void> {
   if (ok) notice.value = 'De tekst is opgeslagen.'
 }
 
+/** Whether the preview page answers with a page (not an error). */
+async function pageOpens(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 async function showPreview(): Promise<void> {
   notice.value = null
   await previewing.run(async () => {
+    previewUrl.value = null
+    previewProblem.value = null
     const answer = await previewMailTemplate(props.template.key, { subject: subject.value, body: body.value })
-    previewUrl.value = answer.url
     previewSubject.value = answer.subject
+    // The page is fetched first: a server error would otherwise show as raw JSON inside the frame.
+    if (await pageOpens(answer.url)) previewUrl.value = answer.url
+    else previewProblem.value = 'Het voorbeeld kon niet worden getoond. Probeer het opnieuw; blijft het fout, meld het dan met de tekst van deze mail.'
   })
 }
 
@@ -63,6 +78,7 @@ async function reset(): Promise<void> {
     subject.value = row?.subject ?? props.template.defaultSubject
     body.value = row?.body ?? props.template.defaultBody
     previewUrl.value = null
+    previewProblem.value = null
     emit('changed', rows)
   })
   if (ok) notice.value = 'De standaardtekst is hersteld.'
@@ -128,6 +144,18 @@ async function reset(): Promise<void> {
           {{ tag(field.name) }}
         </button>
       </div>
+      <dl
+        v-if="template.fields.length"
+        class="legend"
+      >
+        <template
+          v-for="field in template.fields"
+          :key="field.name"
+        >
+          <dt>{{ tag(field.name) }}</dt>
+          <dd>{{ field.explanation }}</dd>
+        </template>
+      </dl>
       <UiAlert
         v-if="saving.error.value || previewing.error.value || resetting.error.value"
         tone="error"
@@ -159,6 +187,12 @@ async function reset(): Promise<void> {
           Opslaan
         </UiButton>
       </div>
+      <UiAlert
+        v-if="previewProblem"
+        tone="error"
+      >
+        {{ previewProblem }}
+      </UiAlert>
       <template v-if="previewUrl">
         <p class="muted">
           Onderwerp: <strong>{{ previewSubject }}</strong> (met voorbeeldgegevens)
@@ -212,6 +246,34 @@ summary {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.legend dt {
+  font-family: monospace;
+  font-weight: 600;
+}
+
+.legend dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 600px) {
+  .legend {
+    grid-template-columns: 1fr;
+  }
+
+  .legend dd {
+    margin-bottom: 6px;
+  }
 }
 
 .muted {
