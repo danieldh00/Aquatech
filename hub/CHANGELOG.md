@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.88.8
+
+Melding: TAK-0036. `POST /api/purchasing/conversations/recognize` (schrijft niets; leverancier via ordernummer, telefoonnummer van leverancier of contactpersoon, naam zonder rechtsvorm of contactpersoon; met open orders) en `POST /api/purchasing/conversations` (regel `gesprek` in `purchase_order_events`, met order wijzigen de aangevinkte datums; order moet van die leverancier en open zijn, anders 409). Beide met de rechten `voorraad` en `pwa.inkoop`. Migratie 0627: kolom `topic` (nieuwe_datum, afspraak, prijs, opmerking). Scherm `/pwa/gesprek`, `share_target` in het manifest, datums lezen in de browser (`conversation-text.ts`).
+
 ## 1.88.7
 
 - Nieuw: `articles.shipping_specs` (jsonb, migratie 0627) met per eenheid vorm en maten in mm; het gewicht van de basiseenheid blijft `articles.weight_grams`. Routes `GET|PUT /api/articles/{id}/shipping` (recht `voorraad`), service `Articles\ShippingSpecs` (validatie, terugval artikelgroep en verpakking, buitenmaat). Kaart `ArticleShipping.vue` op het artikelscherm. Melding: TAK-0035 (deel 1).
