@@ -106,6 +106,18 @@ final class LegacyPurchasingImportTest extends TestCase
         $this->assertSame([4550, 'Op de pakbon'], [$order->freight_cents, $order->freight_note]);
     }
 
+    public function test_the_manufacturer_name_and_note_of_a_line_come_along(): void
+    {
+        DB::statement('alter table oude_app_test.purchase_order_lines add column supplier_product_name text, add column supplier_note text');
+        $this->seedOldOrder();
+        DB::table('oude_app_test.purchase_order_lines')->update(['supplier_product_name' => 'Terugstroombeveiliging (fabrikant)', 'supplier_note' => 'Graag per doos verpakken']);
+
+        $this->import()->assertSuccessful();
+
+        $line = PurchaseOrderLine::query()->where('order_id', self::ORDER)->sole();
+        $this->assertSame(['Terugstroombeveiliging (fabrikant)', 'Graag per doos verpakken'], [$line->supplier_product_name, $line->supplier_note]);
+    }
+
     public function test_an_order_for_a_customer_order_keeps_delivery_tracking_and_mail(): void
     {
         DB::statement('alter table oude_app_test.purchase_orders add column web_order_id uuid, add column delivery_kind text, add column delivery_to text,

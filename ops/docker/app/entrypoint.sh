@@ -57,6 +57,8 @@ case "${1:-app}" in
     # (ADR 0036, 0037).
     php artisan voorraad:import-oud --auto --no-interaction || true
     php artisan inkoop:import-oud --auto --no-interaction || true
+    # Stock counts with lines and entries (TAK-0098): after the stock, so the movements of the closed counts are here.
+    php artisan tellingen:import-oud --auto --no-interaction || true
     # The orders of the old webshop come last: they link to the customers and articles (ADR 0049).
     php artisan webshop:import-oud --auto --no-interaction || true
     # Blocks, menu tree, pages and pictures of the shop (ADR 0138); the pictures wait on LEGACY_MASTER_KEY_FILE.

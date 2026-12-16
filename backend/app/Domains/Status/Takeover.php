@@ -22,6 +22,7 @@ final class Takeover
         ['key' => 'artikelmedia', 'label' => "Afbeeldingen en PDF's van artikelen", 'setting' => 'articleMediaImport'],
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
+        ['key' => 'tellingen', 'label' => 'Voorraadtellingen', 'setting' => 'stockCountImport'],
         ['key' => 'webshop', 'label' => 'Webshopbestellingen', 'setting' => 'webshopImport'],
         ['key' => 'webshop-inhoud', 'label' => "Webshop-inhoud (blokken, menu, pagina's)", 'setting' => 'shopContentImport'],
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
