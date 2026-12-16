@@ -50,6 +50,34 @@
       "status": "open"
     },
     {
+      "methode": "GET",
+      "pad": "/account/projectlijsten",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/account/projectlijsten/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/projectlijsten/:id/verwijderen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/projectlijsten/:id/winkelwagen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
       "methode": "POST",
       "pad": "/account/zakelijk",
       "bestand": "hub/backend/src/webshop/storefront.js",
@@ -4252,6 +4280,13 @@
     {
       "methode": "POST",
       "pad": "/winkelwagen/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen/projectlijst",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
