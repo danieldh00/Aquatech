@@ -206,6 +206,32 @@ function deliveryInfoOf(delivery) {
  * @param {{ api: { request: Function }, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
  * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
  */
+/**
+ * Zet de gerelateerde artikelen uit de catalogus van de API om naar code → { fits, together } (artikelcodes):
+ * fits = Past bij (eigen lijst plus de artikelen die dit artikel in hun lijst hebben), together = Vaak samen besteld.
+ * @param {{ articles?: Array<object> }} feed De catalogus van de API (artikelen met id, related, fitted_by, bought_together).
+ * @returns {Map<string, { fits: string[], together: string[] }>} Per artikelcode de codes; leeg als niets gerelateerd is.
+ */
+function relatedFromFeed(feed) {
+  const articles = Array.isArray(feed.articles) ? feed.articles : [];
+  const codeById = new Map(articles.map((article) => [String(article.id), String(article.code)]));
+  const codesOf = (ids) => {
+    const codes = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const code = codeById.get(String(id));
+      if (code && !codes.includes(code)) codes.push(code);
+    }
+    return codes;
+  };
+  const result = new Map();
+  for (const article of articles) {
+    const fits = [...new Set([...codesOf(article.related), ...codesOf(article.fitted_by)])];
+    const together = codesOf(article.bought_together);
+    if (fits.length > 0 || together.length > 0) result.set(String(article.code), { fits, together });
+  }
+  return result;
+}
+
 function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
   /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object> }>} */
   const cache = new Map();
@@ -434,6 +460,11 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
      * @returns {Map<string, { fits: string[], together: string[] }>} Per artikelgroepcode.
      */
     relatedFor(tenantId) {
+      const entry = cache.get(tenantId);
+      if (entry) {
+        if (!entry.related) entry.related = relatedFromFeed(entry.feed);
+        if (entry.related.size > 0) return entry.related;
+      }
       return relatedCache.get(tenantId) || new Map();
     },
     /**
