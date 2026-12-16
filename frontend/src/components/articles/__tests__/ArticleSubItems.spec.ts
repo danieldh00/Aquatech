@@ -128,7 +128,7 @@ describe('ArticleSubItems', () => {
     const wrapper = await mountIt()
     await wrapper.get('button[aria-label="UD.KBI.20.12 omlaag"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[role="alert"]').exists() || wrapper.text().includes('Stuk')).toBe(true)
+    expect(wrapper.text()).toContain('Er ging iets mis')
   })
 
   it('detaches a sub-article and reads the group again', async () => {

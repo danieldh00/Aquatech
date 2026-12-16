@@ -211,6 +211,6 @@ describe('ArticleBulkEdit', () => {
     await selectOf(wrapper, 'Archief').setValue('restore')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('[role="alert"]').exists() || wrapper.text().includes('Stuk')).toBe(true)
+    expect(wrapper.text()).toContain('Er ging iets mis')
   })
 })

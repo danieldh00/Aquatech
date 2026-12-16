@@ -49,7 +49,7 @@ describe('ArticlePicker', () => {
     await wrapper.find('button').trigger('click')
     expect(fetcher).not.toHaveBeenCalled()
     await search(wrapper, 'a')
-    expect(wrapper.find('[role="alert"], .alert').exists() || wrapper.text().length > 0).toBe(true)
+    expect(wrapper.text()).toContain('Er ging iets mis')
     expect(fetcher).toHaveBeenCalled()
   })
 })

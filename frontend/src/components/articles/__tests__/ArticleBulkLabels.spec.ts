@@ -43,7 +43,7 @@ describe('ArticleBulkLabels', () => {
   it('shows an error when the templates cannot be read', async () => {
     stubFetch({ 'GET /api/articles/label-templates': [500, { message: 'Stuk' }] })
     const wrapper = await mountIt()
-    expect(wrapper.text().length).toBeGreaterThan(0)
+    expect(wrapper.text()).toContain('Er ging iets mis')
     expect(wrapper.find('select').exists()).toBe(false)
   })
 
