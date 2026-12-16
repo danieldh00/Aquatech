@@ -3921,6 +3921,13 @@
       "status": "open"
     },
     {
+      "methode": "POST",
+      "pad": "/bestelling/:id/wijzigen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
       "methode": "GET",
       "pad": "/bestellingen",
       "bestand": "hub/backend/src/webshop/storefront.js",
