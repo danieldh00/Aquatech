@@ -6,8 +6,10 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Audit\FailedPasswordConfirmationResponse;
 use App\Domains\Audit\RecordAuthEvents;
 use App\Domains\Auth\DummyHash;
+use App\Domains\Auth\LoginDelay;
 use App\Domains\Auth\NotifyOwnerOfSecurityChanges;
 use App\Domains\Auth\PasswordRehash;
+use App\Domains\Auth\RecordLoginDelay;
 use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\Auth\UpdateUserPassword;
 use App\Models\User;
@@ -71,14 +73,15 @@ final class FortifyServiceProvider extends ServiceProvider
             return $user;
         });
 
-        // ASVS 2.2.1: slow down guessing. Per account+IP, and per IP over all accounts.
+        // ASVS 2.2.1: slow down guessing. Per account+visitor, and per visitor over all accounts (an IPv6 visitor is its /64
+        // network); the rising delay after repeated failures is in LoginDelay.
         RateLimiter::for('login', function (Request $request): array {
             $username = $request->input(Fortify::username());
             $email = Str::lower(is_string($username) ? $username : '');
 
             return [
-                Limit::perMinute(5)->by($email.'|'.$request->ip())->response(self::lockout('login')),
-                Limit::perMinute(20)->by('ip:'.$request->ip())->response(self::lockout('login')),
+                Limit::perMinute(5)->by($email.'|'.LoginDelay::visitor($request->ip()))->response(self::lockout('login')),
+                Limit::perMinute(20)->by('ip:'.LoginDelay::visitor($request->ip()))->response(self::lockout('login')),
             ];
         });
 
@@ -92,7 +95,7 @@ final class FortifyServiceProvider extends ServiceProvider
             $userId = $request->user()?->getAuthIdentifier();
 
             return Limit::perMinute(10)
-                ->by(is_string($userId) ? 'user:'.$userId : 'ip:'.$request->ip())
+                ->by(is_string($userId) ? 'user:'.$userId : 'ip:'.LoginDelay::visitor($request->ip()))
                 ->response(self::lockout('fortify'));
         });
 
@@ -100,11 +103,12 @@ final class FortifyServiceProvider extends ServiceProvider
             $loginId = $request->session()->get('login.id');
 
             return Limit::perMinute(5)
-                ->by(is_string($loginId) ? $loginId : 'ip:'.$request->ip())
+                ->by(is_string($loginId) ? $loginId : 'ip:'.LoginDelay::visitor($request->ip()))
                 ->response(self::lockout('two-factor'));
         });
 
         Event::subscribe(RecordAuthEvents::class);
+        Event::subscribe(RecordLoginDelay::class);
         Event::subscribe(NotifyOwnerOfSecurityChanges::class);
     }
 

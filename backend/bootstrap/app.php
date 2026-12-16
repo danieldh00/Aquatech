@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Auth\RequireConfirmedTwoFactor;
+use App\Domains\Auth\RequirePasswordChange;
 use App\Domains\Logboek\AddDebugDetails;
 use App\Domains\Logboek\AppLog;
 use App\Domains\Logboek\LogRequests;
@@ -30,11 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA authentication: session cookies for requests from the stateful (same-origin) frontend.
         $middleware->statefulApi();
-        // A disabled account is refused on every API route; 2FA is mandatory for users with the right `beheer`
+        // A disabled account is refused on every API route; a user who must change the password can only do that; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
         // Settings\ModuleRoutes. AddDebugDetails: error details for `beheer` while debugMode is on.
-        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
+        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
         // `right:<key>` on a route: only users whose role has that right (ADR 0020).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
         $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
@@ -42,7 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // (403), right (403), and only then the lookup of an id (404). So a user without access never learns
         // whether an id exists. A module that is off (409) comes after the right. Each call places its middleware
         // directly before SubstituteBindings.
-        foreach ([RejectDisabledUser::class, RequireConfirmedTwoFactor::class, RequireRight::class, EnsureModuleOn::class, EnforceModuleRoutes::class] as $gate) {
+        foreach ([RejectDisabledUser::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, RequireRight::class, EnsureModuleOn::class, EnforceModuleRoutes::class] as $gate) {
             $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $gate);
         }
     })

@@ -25,6 +25,7 @@ final class UpdateUserPassword implements UpdatesUserPasswords
             'password' => ['required', 'string', Password::min(12)->max(72)->uncompromised(), 'confirmed'],
         ])->validateWithBag('updatePassword');
 
-        $user->forceFill(['password' => $valid['password']])->save();
+        // A new password of the user's own also answers a forced change (administrator created the account or reset it).
+        $user->forceFill(['password' => $valid['password'], 'must_change_password' => false])->save();
     }
 }
