@@ -14,4 +14,14 @@ final class QuoteWorkOrders
     {
         return WorkOrder::query()->where('quote_id', $quoteId)->whereNull('deleted_at')->exists();
     }
+
+    /**
+     * Whether a (not deleted) work order of this quote carries material (TAK-0144). A work order with only the labour
+     * (made next to a sales order) does not stand in the way of converting the material into orders.
+     */
+    public function hasMaterial(string $quoteId): bool
+    {
+        return WorkOrder::query()->where('quote_id', $quoteId)->whereNull('deleted_at')
+            ->whereRaw("jsonb_array_length(COALESCE(data->'materials', '[]'::jsonb)) > 0")->exists();
+    }
 }

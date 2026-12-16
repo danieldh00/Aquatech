@@ -33,6 +33,7 @@ import {
   type InvoiceArticleHit,
 } from '@/api/invoices'
 import { fetchCustomers, type Customer } from '@/api/klanten'
+import DocumentChain from '@/components/sales/DocumentChain.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -555,6 +556,12 @@ function lineError(index: number, field: string): string | undefined {
       </template>
     </template>
   </UiPageHeader>
+
+  <DocumentChain
+    v-if="invoice && !isNew"
+    :id="invoice.id"
+    kind="invoice"
+  />
 
   <div class="iv-stack">
     <UiAlert

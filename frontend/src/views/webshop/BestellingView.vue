@@ -23,6 +23,7 @@ import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } 
 import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
+import DocumentChain from '@/components/sales/DocumentChain.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -308,6 +309,12 @@ async function confirmRefund(): Promise<void> {
       </UiPill>
     </template>
   </UiPageHeader>
+
+  <DocumentChain
+    v-if="order"
+    :id="order.id"
+    kind="order"
+  />
 
   <UiAlert
     v-if="loadError"

@@ -19,6 +19,7 @@ import {
   type SalesShipmentStatus,
   type TransportMode,
 } from '@/api/sales-shipments'
+import DocumentChain from '@/components/sales/DocumentChain.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -195,6 +196,12 @@ onMounted(async () => {
 
 <template>
   <UiPageHeader :title="title" />
+
+  <DocumentChain
+    v-if="shipment && !isNew"
+    :id="shipment.id"
+    kind="shipment"
+  />
 
   <div
     class="stack"

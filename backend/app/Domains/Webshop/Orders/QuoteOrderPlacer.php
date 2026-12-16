@@ -11,10 +11,11 @@ use Illuminate\Support\Str;
  * Makes a webshop order from an accepted quote (ADR 0129, as "Offerte omzetten naar bestelling" in the old app). The
  * domain Quotes builds the order (QuoteOrderConverter): lines, amounts and totals come from the quote and are never
  * priced again, so the customer pays what was accepted. The order is on account and is delivered with own transport;
- * the stock that is free is reserved, the rest waits (never a refusal for stock). One order per quote.
+ * the stock that is free is reserved, the rest waits (never a refusal for stock). A quote can be converted in parts
+ * (TAK-0144): every order line remembers its quote line and the quantity of it, so the rest stays open on the quote.
  *
  * @phpstan-type QuoteOrderAddress array{name: string, company: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int}
+ * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, quote_line_id?: string|null, quote_hundredths?: int|null}
  * @phpstan-type QuoteOrderSpec array{quote_id: string, quote_number: string, customer_id: string|null, business: bool, name: string, email: string, phone: string|null, address: QuoteOrderAddress, billing_address: QuoteOrderAddress|null, vat_shifted: bool, vat_number: string|null, note?: string|null, excl_cents: int, vat_cents: int, total_incl_cents: int, lines: list<QuoteOrderLine>}
  */
 final class QuoteOrderPlacer
@@ -25,10 +26,56 @@ final class QuoteOrderPlacer
         private readonly Tenancy $tenancy,
     ) {}
 
-    /** The order made from this quote, if any. */
+    /** The first order made from this quote, if any (cancelled ones included). */
     public function orderOf(string $quoteId): ?WebOrder
     {
-        return WebOrder::query()->select(['id', 'number', 'status'])->where('quote_id', $quoteId)->first();
+        return WebOrder::query()->select(['id', 'number', 'status'])->where('quote_id', $quoteId)->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Every order made from this quote, oldest first (TAK-0144: a quote converted in parts has more than one).
+     *
+     * @return list<array{id: string, number: string, status: string, total_incl_cents: int}>
+     */
+    public function ordersOf(string $quoteId): array
+    {
+        $orders = [];
+        foreach (WebOrder::query()->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])->where('quote_id', $quoteId)->orderBy('created_at')->orderBy('id')->limit(100)->get() as $order) {
+            $orders[] = ['id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'total_incl_cents' => $order->total_incl_cents];
+        }
+
+        return $orders;
+    }
+
+    /** Whether the quote has an order that is not cancelled. */
+    public function hasLiveOrder(string $quoteId): bool
+    {
+        return WebOrder::query()->where('quote_id', $quoteId)->where('status', '!=', WebOrder::CANCELLED)->exists();
+    }
+
+    /**
+     * Per quote line what orders that are not cancelled already cover: the quantity of the quote line (hundredths) and
+     * the amount excl. VAT. A cancelled order frees its lines again.
+     *
+     * @return array<string, array{hundredths: int, excl_cents: int}>
+     */
+    public function converted(string $quoteId): array
+    {
+        $rows = WebOrderLine::query()
+            ->join('web_orders', 'web_orders.id', '=', 'web_order_lines.web_order_id')
+            ->where('web_orders.quote_id', $quoteId)->where('web_orders.status', '!=', WebOrder::CANCELLED)
+            ->whereNotNull('web_order_lines.quote_line_id')
+            ->groupBy('web_order_lines.quote_line_id')
+            ->selectRaw('web_order_lines.quote_line_id AS quote_line_id, SUM(web_order_lines.quote_hundredths) AS hundredths, SUM(web_order_lines.line_excl_cents) AS excl_cents')
+            ->toBase()->get();
+        $out = [];
+        foreach ($rows as $row) {
+            if (is_string($row->quote_line_id)) {
+                $out[$row->quote_line_id] = ['hundredths' => is_numeric($row->hundredths) ? (int) $row->hundredths : 0, 'excl_cents' => is_numeric($row->excl_cents) ? (int) $row->excl_cents : 0];
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -89,6 +136,8 @@ final class QuoteOrderPlacer
                 'unit_incl_cents' => $line['unit_incl_cents'],
                 'line_excl_cents' => $line['line_excl_cents'],
                 'line_incl_cents' => $line['line_incl_cents'],
+                'quote_line_id' => $line['quote_line_id'] ?? null,
+                'quote_hundredths' => $line['quote_hundredths'] ?? null,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];

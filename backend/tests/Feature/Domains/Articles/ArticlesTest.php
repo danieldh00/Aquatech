@@ -256,11 +256,15 @@ final class ArticlesTest extends TestCase
         DB::table('articles')->whereIn('id', [$loose, $sub])->update(['supplier_delivers' => true]);
 
         // The sub-article is listed itself (the group never carries the option), so bulk edit can switch it off.
-        $on = $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2);
-        $this->assertEqualsCanonicalizing(['DROP-1', 'GRP-1.20'], array_column($on->json('data'), 'code'));
-        $ids = $this->getJson('/api/articles/ids?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2);
-        $this->assertEqualsCanonicalizing([$loose, $sub], array_column($ids->json('data'), 'id'));
-        $this->assertEqualsCanonicalizing(['GRP-1', 'OWN-1'], array_column($this->getJson('/api/articles?supplier_delivers=uit')->assertOk()->json('data'), 'code'));
+        $on = $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($on);
+        $this->assertEqualsCanonicalizing(['DROP-1', 'GRP-1.20'], array_column($on, 'code'));
+        $ids = $this->getJson('/api/articles/ids?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($ids);
+        $this->assertEqualsCanonicalizing([$loose, $sub], array_column($ids, 'id'));
+        $off = $this->getJson('/api/articles?supplier_delivers=uit')->assertOk()->json('data');
+        $this->assertIsArray($off);
+        $this->assertEqualsCanonicalizing(['GRP-1', 'OWN-1'], array_column($off, 'code'));
         $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 3);
         $this->getJson('/api/articles?supplier_delivers=ja')->assertUnprocessable();
 

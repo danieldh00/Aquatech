@@ -137,8 +137,10 @@ class QuoteOrderTest extends TestCase
 
         $lines = DB::table('web_order_lines')->where('web_order_id', $orderId)->orderBy('position')->pluck('article_id')->all();
         $this->assertSame($article->id, $lines[0]);
-        // An archived article stays unlinked, as an article group would.
-        $this->assertNull($lines[2]);
+        // An archived article stays unlinked, as an article group would. The labour line goes to the work order
+        // (TAK-0144), so the archived line is the second order line.
+        $this->assertCount(2, $lines);
+        $this->assertNull($lines[1]);
         $this->assertSame(2.0, (float) DB::table('stock_reservations')->where('web_order_id', $orderId)->where('article_id', $article->id)->sum('quantity'));
     }
 

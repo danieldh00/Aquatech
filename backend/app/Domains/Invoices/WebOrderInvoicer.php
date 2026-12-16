@@ -15,7 +15,8 @@ use Throwable;
 /**
  * The invoice of a paid webshop order (ADR 0050): the lines of the order as they were priced, the shipping as a line,
  * prices incl. VAT for a private customer (exactly the totals the shop showed), final and paid at once. One invoice
- * per order (unique index); running twice changes nothing.
+ * per order (unique index); running twice changes nothing. An order made from a quote with a deposit invoice deducts the
+ * deposit that is still open on its first invoice (TAK-0144, QuoteDeposits), so the customer never pays it twice.
  *
  * Reads the order through the models of the domain Webshop, read-only, until that domain offers a directory for it.
  *
@@ -29,6 +30,7 @@ final class WebOrderInvoicer
         private readonly InvoiceSettings $settings,
         private readonly CustomerDirectory $customers,
         private readonly InvoiceSender $sender,
+        private readonly QuoteDeposits $deposits,
     ) {}
 
     /** The invoice of the order, made when it does not exist yet; null when invoicing webshop orders is off or the order is neither paid nor shipped. */
@@ -108,7 +110,7 @@ final class WebOrderInvoicer
 
         try {
             $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
-                $invoice = $this->book->create($this->draft($order, $lines, false, ' (aanvulling)'), ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
+                $invoice = $this->book->create($this->draft($order, $lines, false, ' (aanvulling)', false), ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
             });
@@ -233,7 +235,7 @@ final class WebOrderInvoicer
      * @param  bool  $withShipping  put the shipping costs on this invoice
      * @return Draft
      */
-    private function draft(WebOrder $order, ?array $orderLines = null, bool $withShipping = true, string $referenceSuffix = ''): array
+    private function draft(WebOrder $order, ?array $orderLines = null, bool $withShipping = true, string $referenceSuffix = '', bool $deductDeposit = true): array
     {
         $pricesIncl = ! $order->prices_excl;
         $lines = [];
@@ -259,6 +261,17 @@ final class WebOrderInvoicer
                 'vat_rate' => WebOrder::SHIPPING_VAT_RATE,
                 'revenue_group' => 'overig',
             ];
+        }
+        if ($deductDeposit && $order->quote_id !== null) {
+            $base = [];
+            foreach ($lines as $line) {
+                $base[$line['vat_rate']] = ($base[$line['vat_rate']] ?? 0) + intdiv($line['quantity_hundredths'] * $line['unit_price_cents'], 100);
+            }
+            $open = $this->deposits->open($order->quote_id);
+            $quoteNumber = $open === [] ? '' : $open[0]['quote_number'];
+            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate])) as $deduction) {
+                $lines[] = $deduction;
+            }
         }
         $address = $order->billing_address ?? $order->address;
         $company = self::field($address, 'company');
@@ -287,7 +300,7 @@ final class WebOrderInvoicer
         $totals = InvoiceMath::totals(array_map(static fn (array $line): array => [
             'quantity_hundredths' => $line['quantity_hundredths'], 'unit_price_cents' => $line['unit_price_cents'],
             'vat_rate' => $line['vat_rate'], 'revenue_group' => $line['revenue_group'],
-        ], $lines), $pricesIncl, reverseCharge: $order->vat_shifted);
+        ], array_values(array_filter($lines, static fn (array $line): bool => ! ($line['is_deposit'] ?? false)))), $pricesIncl, reverseCharge: $order->vat_shifted);
         if ($wholeOrder && $totals['total_cents'] !== $order->total_incl_cents) {
             Log::warning('Factuur van webshopbestelling wijkt af van het besteltotaal', ['order' => $order->number, 'invoice' => $totals['total_cents'], 'order_total' => $order->total_incl_cents]);
         }

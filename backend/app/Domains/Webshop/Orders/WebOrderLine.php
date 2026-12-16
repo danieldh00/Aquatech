@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $unit_incl_cents
  * @property int $line_excl_cents
  * @property int $line_incl_cents
+ * @property string|null $quote_line_id the quote line this line came from (TAK-0144)
+ * @property int|null $quote_hundredths the quantity of that quote line it covers, in hundredths
  */
 final class WebOrderLine extends Model
 {
