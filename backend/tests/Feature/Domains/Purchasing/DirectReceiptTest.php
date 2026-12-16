@@ -56,6 +56,18 @@ final class DirectReceiptTest extends TestCase
         $this->assertSame('PB-77', $order->supplier_reference);
         $this->assertSame(1, StockLayer::query()->where('article_id', $article->id)->where('source', 'ontvangst')->count());
 
+        // The same request twice (retry, double tap) books once and returns the first answer.
+        $headers = ['Idempotency-Key' => 'abcdef12-3456'];
+        $body = ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '5']]];
+        $first = $this->postJson('/api/orderpick/receipts/direct', $body, $headers)->assertCreated();
+        $again = $this->postJson('/api/orderpick/receipts/direct', $body, $headers)->assertOk();
+        $this->assertSame($first->json('number'), $again->json('number'));
+        $this->assertSame(2, PurchaseOrder::query()->count());
+
+        // A group, an archived article or another supplier is refused.
+        $group = $this->article('GRP.1', 100, ['is_group' => true])->id;
+        $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $group, 'quantity' => '1']]])->assertUnprocessable();
+        $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $archived->id, 'lines' => [['article_id' => $article->id, 'quantity' => '1']]])->assertUnprocessable();
         $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '0']]])->assertUnprocessable();
         $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => []])->assertUnprocessable();
         $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => (string) Str::uuid7(), 'lines' => [['article_id' => $article->id, 'quantity' => '1']]])->assertStatus(422);
@@ -81,5 +93,27 @@ final class DirectReceiptTest extends TestCase
             // Cost per unit: 100 purchase plus a tenth of the freight share (10 pieces per line).
             $this->assertSame(100 + (int) round((int) $line['freight_cents'] / 10), $line['cost_incl_freight_cents']);
         }
+    }
+
+    public function test_an_unknown_price_stays_unknown_and_the_same_article_twice_shows_nothing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $supplier = Supplier::query()->create(['name' => 'Bosta']);
+        $unpriced = $this->article('NOP.1', null);
+        $double = $this->article('DUB.1', 100);
+        $id = (string) $this->postJson('/api/purchasing/orders/received', [
+            'supplier_id' => $supplier->id,
+            'lines' => [
+                ['article_id' => $unpriced->id, 'quantity' => '4'],
+                ['article_id' => $double->id, 'quantity' => '2', 'unit_cost_cents' => 100],
+                ['article_id' => $double->id, 'quantity' => '3', 'unit_cost_cents' => 100],
+            ],
+        ])->assertCreated()->json('id');
+
+        $lines = $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->json('lines');
+        foreach ($lines as $line) {
+            $this->assertNull($line['cost_incl_freight_cents']);
+        }
+        $this->assertNull($lines[1]['freight_cents']);
     }
 }

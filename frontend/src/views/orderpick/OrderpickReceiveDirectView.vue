@@ -39,6 +39,8 @@ const feedback = ref<{ ok: boolean; text: string } | null>(null)
 const error = ref<string | null>(null)
 const done = ref<string | null>(null)
 const busy = ref(false)
+/** One key per receipt: a retry or a double tap returns the first answer instead of booking again. */
+let attemptKey = crypto.randomUUID()
 
 const options = computed(() => [{ value: '', label: 'Kies een leverancier…' }, ...suppliers.value.map((supplier) => ({ value: supplier.id, label: supplier.name }))])
 const canBook = computed(() => supplierId.value !== '' && rows.value.length > 0 && rows.value.every((row) => /^\d+([.,]\d+)?$/.test(row.quantity) && Number(row.quantity.replace(',', '.')) > 0))
@@ -83,7 +85,8 @@ async function book(): Promise<void> {
       supplier_id: supplierId.value,
       supplier_reference: reference.value,
       lines: rows.value.map((row) => ({ article_id: row.article.id, quantity: row.quantity.replace(',', '.') })),
-    })
+    }, attemptKey)
+    attemptKey = crypto.randomUUID()
     done.value = `Ontvangen als ${result.number}: ${String(result.lines)} regels, ${result.pieces} stuks.`
     rows.value = []
     reference.value = ''

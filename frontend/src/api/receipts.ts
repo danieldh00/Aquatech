@@ -98,11 +98,13 @@ export async function lookupDirectArticle(code: string, client: ApiClient = api)
 
 export function createDirectReceipt(
   body: { supplier_id: string; supplier_reference: string; lines: { article_id: string; quantity: string }[] },
+  idempotencyKey: string,
   client: ApiClient = api,
 ): Promise<{ number: string; pieces: string; lines: number }> {
   return client.request('/api/orderpick/receipts/direct', {
     method: 'POST',
     body,
+    headers: { 'Idempotency-Key': idempotencyKey },
     schema: z.object({ number: z.string(), pieces: z.string(), lines: z.int() }),
   })
 }

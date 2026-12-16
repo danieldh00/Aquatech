@@ -10,6 +10,8 @@ use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Goods that arrived without a purchase order, received in the orderpick app (Melding: TAK-0093, from TAK-0020): the
@@ -62,9 +64,47 @@ final class DirectReceiptController
         ]);
         /** @var User $actor */
         $actor = $request->user();
+        // A repeat of the same request (retry after a network error, double tap) must not book twice: the first answer is returned.
+        $key = $request->header('Idempotency-Key');
+        $cacheKey = is_string($key) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $key) === 1 ? "direct-receipt:{$actor->id}:{$key}" : null;
+        if ($cacheKey === null) {
+            return $this->book($input, $actor, $orders, $audit);
+        }
+        $lock = Cache::lock($cacheKey.':lock', 30);
+        if (! $lock->get()) {
+            return new JsonResponse(['message' => 'Deze ontvangst wordt al verwerkt.', 'code' => 'busy'], 409);
+        }
+        try {
+            $earlier = Cache::get($cacheKey);
+            if (is_array($earlier)) {
+                return new JsonResponse($earlier, 200, ['Cache-Control' => 'no-store']);
+            }
+            $response = $this->book($input, $actor, $orders, $audit);
+            Cache::put($cacheKey, $response->getData(true), 86400);
+
+            return $response;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function book(array $input, User $actor, PurchaseOrders $orders, AuditLog $audit): JsonResponse
+    {
+        $supplierId = is_string($input['supplier_id'] ?? null) ? $input['supplier_id'] : '';
+        if (! Supplier::query()->whereKey($supplierId)->whereNull('archived_at')->exists()) {
+            throw ValidationException::withMessages(['supplier_id' => 'Onbekende leverancier.']);
+        }
         $lines = [];
         /** @var list<array{article_id: string, quantity: string}> $given */
         $given = $input['lines'];
+        $ids = array_values(array_unique(array_column($given, 'article_id')));
+        $valid = Article::query()->whereIn('id', $ids)->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')->count();
+        if ($valid !== count($ids)) {
+            throw ValidationException::withMessages(['lines' => 'Een artikel bestaat niet, is gearchiveerd of houdt geen voorraad bij.']);
+        }
         foreach ($given as $line) {
             $lines[] = ['article_id' => $line['article_id'], 'quantity' => $line['quantity'], 'unit_cost_cents' => null, 'supplier_sku' => ''];
         }

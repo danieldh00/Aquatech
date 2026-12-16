@@ -78,10 +78,17 @@ final class OrderData
             $perArticle = $this->freight->linesForSource($source);
             /** @var list<array<string, mixed>> $lines */
             $lines = $detail['lines'];
+            $perLine = [];
+            foreach ($lines as $line) {
+                $articleId = is_string($line['article_id'] ?? null) ? $line['article_id'] : '';
+                $perLine[$articleId] = ($perLine[$articleId] ?? 0) + 1;
+            }
             foreach ($lines as $index => $line) {
-                $entry = $perArticle[is_string($line['article_id'] ?? null) ? $line['article_id'] : ''] ?? null;
+                $articleId = is_string($line['article_id'] ?? null) ? $line['article_id'] : '';
+                // The layers are per article: the same article on two lines cannot be split, so nothing is shown there.
+                $entry = ($perLine[$articleId] ?? 0) > 1 ? null : ($perArticle[$articleId] ?? null);
                 $lines[$index]['freight_cents'] = $entry === null ? null : $entry['freight_cents'];
-                $lines[$index]['cost_incl_freight_cents'] = $entry === null || $entry['units'] <= 0 ? null : (int) round(($entry['purchase_cents'] + $entry['freight_cents']) * Quantity::SCALE / $entry['units']);
+                $lines[$index]['cost_incl_freight_cents'] = $entry === null || $entry['unknown'] || $entry['units'] <= 0 ? null : (int) round(($entry['purchase_cents'] + $entry['freight_cents']) * Quantity::SCALE / $entry['units']);
             }
             $detail['lines'] = $lines;
         }
