@@ -144,12 +144,45 @@ final class InvoicePdf
                 $this->pdf->text($payLine, self::LEFT + 14, $this->top + 8 + $index * 13, 9.5);
             }
             $this->top += $height + 14;
+            $this->epcQr($invoice);
         }
         if ($settings['footer'] !== '') {
             $this->paragraph($settings['footer'], 8, self::MUTED);
         }
 
         return $this->frame->output();
+    }
+
+    /**
+     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041): scan and pay without
+     * typing the IBAN. Skipped when the company has no valid IBAN.
+     */
+    private function epcQr(Invoice $invoice): void
+    {
+        if ($invoice->web_order_change_id === null || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
+            return;
+        }
+        $payload = EpcQr::payload($this->company['company_name'], $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        if ($payload === null) {
+            return;
+        }
+        $matrix = EpcQr::matrix($payload);
+        $module = 2.2;
+        $size = (count($matrix) + 4) * $module;
+        if ($this->top + $size + 14 > $this->bottom) {
+            $this->newPage();
+        }
+        $this->pdf->rect(self::LEFT, $this->top, $size, $size, '#ffffff', self::LINE);
+        foreach ($matrix as $y => $row) {
+            foreach ($row as $x => $dark) {
+                if ($dark) {
+                    $this->pdf->rect(self::LEFT + ($x + 2) * $module, $this->top + ($y + 2) * $module, $module, $module, '#000000');
+                }
+            }
+        }
+        $this->pdf->text($this->t('scan_to_pay'), self::LEFT + $size + 10, $this->top + 8, 9, true);
+        $this->pdf->text($this->t('scan_to_pay_hint'), self::LEFT + $size + 10, $this->top + 22, 8.5, false, self::MUTED);
+        $this->top += $size + 14;
     }
 
     /**

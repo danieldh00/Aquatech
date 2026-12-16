@@ -4,6 +4,9 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceSender;
+use App\Domains\Invoices\Pdf\EpcQr;
+use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -183,6 +186,26 @@ final class OrderEditTest extends TestCase
         // The same change never makes a second invoice.
         app(WebOrderInvoicer::class)->supplement($id, (string) $invoice->web_order_change_id);
         $this->assertSame(1, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());
+    }
+
+    public function test_the_additional_invoice_pdf_carries_an_epc_qr_and_the_mail_has_no_link_by_default(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        WebOrderPaid::dispatch($id);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+        $invoice = Invoice::query()->with('lines')->where('web_order_id', $id)->whereNotNull('web_order_change_id')->firstOrFail();
+
+        $payload = EpcQr::payload('AquaTech Service', 'NL91 ABNA 0417 1643 00', 'ABNANL2A', $invoice->total_cents, (string) $invoice->number);
+        $this->assertSame("BCD\n002\n1\nSCT\nABNANL2A\nAquaTech Service\nNL91ABNA0417164300\nEUR12.10\n\n\n".$invoice->number, $payload);
+        $this->assertNull(EpcQr::payload('X', 'geen iban', '', 1210, 'F1'));
+        $this->assertNull(EpcQr::payload('X', 'NL91ABNA0417164300', '', 0, 'F1'));
+        $this->assertNotEmpty(EpcQr::matrix((string) $payload));
+
+        $values = app(InvoiceSender::class)->values($invoice);
+        $this->assertSame('', $values['betaallink']);
+        $this->assertStringStartsWith('%PDF', app(InvoicePdf::class)->render($invoice));
     }
 
     public function test_a_paid_order_without_invoice_yet_gets_no_additional_invoice(): void
