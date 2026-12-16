@@ -49,6 +49,11 @@ return [
         'tracking_subject' => 'Volgcode van uw bestelling :number',
         'tracking_body' => 'Een deel van uw bestelling :number wordt rechtstreeks door onze leverancier verstuurd. Met deze volgcode kunt u de zending volgen: :code',
     ],
+    'price_entry' => [
+        'article_not_possible' => 'Een inkoopprijs met ingangsdatum kan niet bij een gearchiveerd artikel of een artikelgroep.',
+        'older_than_current' => 'Er geldt al een prijs sinds :date. Kies die datum of een latere.',
+        'not_linked' => 'Koppel eerst deze leverancier aan het artikel en sla op.',
+    ],
     'price_list' => [
         'no_key_column' => 'Kies de kolom met het artikelnummer van de leverancier (of de EAN of je eigen artikelcode).',
         'no_price_column' => 'Kies de kolom met de brutoprijs of de inkoopprijs.',

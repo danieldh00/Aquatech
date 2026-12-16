@@ -25,6 +25,7 @@ import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
+import ArticlePriceHistory from '@/components/articles/ArticlePriceHistory.vue'
 import ArticleStockHistory from '@/components/articles/ArticleStockHistory.vue'
 import ArticleStockSettings from '@/components/articles/ArticleStockSettings.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
@@ -790,6 +791,11 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :article="article"
         :catalogue="catalogue"
         @saved="replaceArticle($event, 'De leveranciers zijn opgeslagen.')"
+      />
+      <ArticlePriceHistory
+        v-if="!isGroup && article.suppliers.length > 0"
+        :article="article"
+        @added="load(article.id, false)"
       />
       <ArticleStockHistory
         v-if="stockLine"

@@ -185,7 +185,7 @@ final class PriceListImport
             ];
             try {
                 DB::transaction(function () use ($change, $values): void {
-                    $this->commit($change->supplier_id, $values, $change->price_list_id, $change->created_by);
+                    $this->commit($change->supplier_id, $values, $change->price_list_id, $change->created_by, $change->effective_on->toDateString());
                     $change->delete();
                 });
                 $applied++;
@@ -198,22 +198,45 @@ final class PriceListImport
     }
 
     /**
+     * A price typed on an article (TAK-0065): effective today or earlier it takes effect at once, later it waits in
+     * supplier_price_changes like a price from a list with an effective date. The supplier must be linked to the
+     * article already. Returns `toegepast` or `ingepland`.
+     */
+    public function enterPrice(string $articleId, string $supplierId, int $costPriceCents, ?int $grossCents, ?string $discountPct, string $effectiveOn, ?string $actorId): string
+    {
+        $values = ['article_id' => $articleId, 'sku' => '', 'price' => $costPriceCents, 'gross' => $grossCents, 'discount' => $discountPct, 'order_qty' => null, 'lead_days' => null, 'follows' => false];
+        if ($effectiveOn > self::today()) {
+            $this->schedule($supplierId, $values, $effectiveOn, null, $actorId);
+
+            return 'ingepland';
+        }
+        DB::transaction(fn () => $this->commit($supplierId, $values, null, $actorId, $effectiveOn));
+
+        return 'toegepast';
+    }
+
+    /**
      * Writes one price: to the supplier link, to the remembered list price and (for the supplier the article follows)
      * to the article. Call inside a transaction.
      *
      * @param  array{article_id: string|null, sku: string, price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, follows: bool}  $values
      */
-    private function commit(string $supplierId, array $values, ?string $listId, ?string $actorId): void
+    private function commit(string $supplierId, array $values, ?string $listId, ?string $actorId, ?string $effectiveOn = null): void
     {
         $articleId = (string) $values['article_id'];
+        $source = $listId === null ? SupplierPriceHistory::MANUAL : SupplierPriceHistory::LIST;
         $follows = $this->articles->saveSupplierPrice($articleId, $supplierId, $values['sku'], $values['price'], $values['order_qty'], $values['lead_days']);
         SupplierPrice::query()->updateOrCreate(
             ['article_id' => $articleId, 'supplier_id' => $supplierId],
             ['price_list_id' => $listId, 'gross_price_cents' => $values['gross'], 'discount_pct' => $values['discount'], 'cost_price_cents' => $values['price'], 'applied_at' => now()],
         );
         if ($follows || $values['follows']) {
-            $this->articles->recordCostPrice($articleId, $values['price'], $actorId, 'prijslijst');
+            $this->articles->recordCostPrice($articleId, $values['price'], $actorId, $source);
         }
+        SupplierPriceHistory::query()->create([
+            'article_id' => $articleId, 'supplier_id' => $supplierId, 'price_list_id' => $listId, 'source' => $source, 'effective_on' => $effectiveOn ?? self::today(),
+            'gross_price_cents' => $values['gross'], 'discount_pct' => $values['discount'], 'cost_price_cents' => $values['price'], 'created_by' => $actorId,
+        ]);
         // A price applied now replaces one that was waiting for this article and supplier.
         SupplierPriceChange::query()->where('article_id', $articleId)->where('supplier_id', $supplierId)->delete();
     }
@@ -223,7 +246,7 @@ final class PriceListImport
      *
      * @param  array{article_id: string|null, sku: string, price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, follows: bool}  $values
      */
-    private function schedule(string $supplierId, array $values, string $effectiveOn, string $listId, ?string $actorId): void
+    private function schedule(string $supplierId, array $values, string $effectiveOn, ?string $listId, ?string $actorId): void
     {
         SupplierPriceChange::query()->updateOrCreate(
             ['article_id' => (string) $values['article_id'], 'supplier_id' => $supplierId],
