@@ -92,11 +92,16 @@ final class SizeConversion
                 $changes[] = ['field' => (string) $option, 'old' => (string) $value, 'new' => $new];
             }
         }
-        foreach ($this->optionsOf($article) ?? [] as $option) {
-            foreach ($option['values'] as $value) {
-                $new = SizeFormat::normalize($value);
-                if ($new !== $value) {
-                    $changes[] = ['field' => 'Keuzelijst '.$option['name'], 'old' => $value, 'new' => $new];
+        // Read the stored values: optionsOf() already converts them, so it would never show a difference.
+        if ($article->getRawOriginal('options') !== null) {
+            /** @var list<array{name: string, values: list<string>}> $stored */
+            $stored = $article->options;
+            foreach ($stored as $option) {
+                foreach ($option['values'] as $value) {
+                    $new = SizeFormat::normalize($value);
+                    if ($new !== $value) {
+                        $changes[] = ['field' => 'Keuzelijst '.$option['name'], 'old' => $value, 'new' => $new];
+                    }
                 }
             }
         }

@@ -98,4 +98,20 @@ final class SizeConversionTest extends TestCase
         $this->postJson('/api/articles/size-conversion', ['ids' => [$group]])->assertOk()->assertJsonPath('converted', 2);
         $this->assertSame(['Maat' => '16 x 1/2'], Article::query()->findOrFail($sub)->sub_values);
     }
+
+    public function test_a_group_with_only_an_option_value_change_is_listed_and_converted(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [
+            ...$this->articleInput(['code' => 'OPT', 'name' => 'Schone naam']),
+            'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2']]],
+        ]));
+
+        $this->getJson('/api/articles/size-conversion')->assertOk()
+            ->assertJsonPath('items.0.code', 'OPT')
+            ->assertJsonPath('items.0.changes.0.field', 'Keuzelijst Maat')
+            ->assertJsonPath('items.0.changes.0.new', '16 x 1/2');
+        $this->postJson('/api/articles/size-conversion', ['ids' => [$group]])->assertOk()->assertJsonPath('converted', 1);
+        $this->assertSame([['name' => 'Maat', 'values' => ['16 x 1/2']]], Article::query()->findOrFail($group)->options);
+    }
 }
