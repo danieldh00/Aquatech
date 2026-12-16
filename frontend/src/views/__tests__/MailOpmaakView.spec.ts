@@ -63,4 +63,27 @@ describe('MailOpmaakView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Te licht voor witte tekst.')
   })
+
+  it('opens the layout preview in a frame that sends a same-origin referrer', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates],
+      'POST /api/admin/mail-layout/preview': [200, { subject: 'x', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [200, {}],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('iframe').attributes('referrerpolicy')).toBe('same-origin')
+  })
+
+  it('shows a Dutch message instead of raw JSON when the layout preview answers 401', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates],
+      'POST /api/admin/mail-layout/preview': [200, { subject: 'x', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [401, { message: 'Unauthenticated.' }],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Je bent niet meer ingelogd.')
+  })
 })

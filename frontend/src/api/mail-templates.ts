@@ -42,3 +42,19 @@ export async function resetMailTemplate(key: string, client: ApiClient = api): P
 export function previewMailTemplate(key: string, text: { subject: string; body: string }, client: ApiClient = api): Promise<{ subject: string; url: string }> {
   return client.request(`/api/admin/mail-templates/${key}/preview`, { method: 'POST', body: text, schema: z.object({ subject: z.string(), url: z.string() }) })
 }
+
+/**
+ * Asks the preview page the way the frame will (same referrer policy) and returns a Dutch message when it does not
+ * open, or null when it does. The frame itself would show the raw JSON of the error.
+ */
+export async function previewPageProblem(url: string): Promise<string | null> {
+  let status = 0
+  try {
+    status = (await fetch(url, { credentials: 'same-origin', referrerPolicy: 'same-origin', headers: { Accept: 'text/html' } })).status
+  } catch {
+    status = 0
+  }
+  if (status >= 200 && status < 300) return null
+  if (status === 401) return 'Je bent niet meer ingelogd. Log opnieuw in en probeer het voorbeeld nog eens.'
+  return 'Het voorbeeld kon niet worden getoond. Probeer het opnieuw; blijft het fout, meld het dan met de tekst van deze mail.'
+}
