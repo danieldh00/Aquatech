@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.90.8
+
+Melding: TAK-0135. Nieuwe controle `webshop-verpakkingen` in `MonitoringChecks` (elk uur): niet-gearchiveerde artikelen met verpakkingen zonder één actieve verpakking voor iedereen. De bewaking telt nu 13 controles.
+
+## 1.90.7
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
+## 1.90.6
+
+Pagina's in `shop_content` (`page:<slug>`) krijgen de velden `type` (informatie|artikel|landing), `rubriek`, `intro`, `cover`, `publishedOn`, `codes`, `categories` en `column` (voetkolom; zonder kolom beslist de oude voetvlag). `ContentSanitizer::page` en `SaveShopPageRequest` kennen ze, de limiet van 30 pagina's is 300. Beheer: soort/rubriek/omslag/koppelingen/voetkolom in de paginaeditor, lijst met zoeken en filters, drie knoppen voor nieuwe pagina's. Shop (alleen storefront*): `storefront-knowledge-core.js` (zichtbaarheid, adressen, voetkolommen), `storefront-knowledge.js` (overzicht, artikel, advies, landing), routes /kennisbank/, /kennisbank/<rubriek>/, /kennisbank/<rubriek>/<naam>/, /advies/, /advies/<naam>/, voet met kolom Kennisbank en copyright, "Handig om te lezen" op de productpagina en sitemap. Concept en toekomstige publicatiedatum geven 404; /pagina/ toont alleen informatiepagina's. `normalizePage` in shop-content.js bewaart de nieuwe velden (zelfde regels als de PHP-sanitizer). Melding: TAK-0048.
+
+## 1.90.5
+
+- Artikelen: `POST /api/articles/bulk` (actie `set`) neemt `shipping_class_id` en `shipping_class_clear`; `GET /api/articles/catalogue` geeft `shipping_classes` voor de keuzelijst. Excel-export/import heeft kolom Verzendklasse (`ArticleImport::fields`, klassennaam of "volgt", onbekende naam geeft een fout in de controle). Melding: TAK-0080 (deel 4).
+
+## 1.90.4
+
+Melding: TAK-0049 en TAK-0042 (restpunten). Migratie 0635: `stock_locations` (code uniek per organisatie, `position`) en `article_packagings.location`. `WarehouseLocations` (lijst, toevoegen, hernoemen verplaatst artikelen en verpakkingen mee, verwijderen alleen als ongebruikt, herordenen), routes `/api/stock/locations` (lezen `voorraad`, wijzigen `beheer`), poortmethode `ShipmentStock::routeOrder`, `ArticleDirectory::mainCategoryNames`. `Picking::detail` sorteert gereed eerst, dan op looproute (code buiten de route daarna natuurlijk), zonder locatie onderaan op hoofdcategorie en code; de verpakkingslocatie gaat voor de artikellocatie. Bestelscherm: `picking` in `GET /api/webshop/orders/{order}` en pil. Review-restpunten GO!: `goOf` rekent beschikbaarheid één keer, extra tests voor 404 andere organisatie en onvolledig adres.
+
 ## 1.90.3
 
 - Webshop (shop op de webshop-API): `priceCart` stuurt land en postcode van de aflevering mee naar `POST shop/prices` en neemt `shipping_class` over; `shippingQuote` zet de klasse over de bezorgopties (prijs, gratis-drempel, geblokkeerd). Het afrekenscherm stuurt de postcode mee bij het bijwerken van het totaal. De API rekent bij het plaatsen zelf de klassekosten en weigert met 409 `shipping_class_blocked` als de klassen bezorgen uitsluiten. Uitzondering op de bevroren `api-web-orders.js` met akkoord van de eigenaar. Melding: TAK-0080 (deel 2b).

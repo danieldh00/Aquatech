@@ -30,7 +30,7 @@ final class UpdatePackagingsRequest extends FormRequest
 
         return [
             'packagings' => ['present', 'array', 'max:10'],
-            'packagings.*' => ['array:code,name,parent_code,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active'],
+            'packagings.*' => ['array:code,name,parent_code,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,location'],
             'packagings.*.code' => ['required', 'string', 'regex:/^[A-Za-z0-9._-]{1,40}$/'],
             'packagings.*.name' => ['required', 'string', 'max:60'],
             'packagings.*.parent_code' => ['nullable', 'string', 'max:40'],
@@ -41,6 +41,7 @@ final class UpdatePackagingsRequest extends FormRequest
             'packagings.*.ean' => ['nullable', 'string', 'max:20'],
             'packagings.*.audience' => ['required', 'string', Rule::in(ArticlePackaging::AUDIENCES)],
             'packagings.*.active' => ['nullable', 'boolean'],
+            'packagings.*.location' => ['nullable', 'string', 'max:60'],
         ];
     }
 
@@ -138,6 +139,7 @@ final class UpdatePackagingsRequest extends FormRequest
                 'ean' => $ean,
                 'audience' => self::text($row['audience'] ?? 'iedereen'),
                 'active' => filter_var($row['active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'location' => trim(self::text($row['location'] ?? '')),
             ];
         }
 

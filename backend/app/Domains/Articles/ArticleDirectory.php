@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>, no_customer_discount: bool}
  * @phpstan-type ArticleGroupRow array{id: string, code: string, name: string, unit: string, options: list<array{name: string, values: list<string>}>, category_id: string|null, description: string}
  * @phpstan-type CategoryRow array{id: string, parent_id: string|null, name: string, level: int, sort: int}
- * @phpstan-type PackagingRow array{article_id: string, code: string, name: string, factor: int, sale_price_cents: int|null, business_price_cents: int|null, ean: string|null, audience: string}
+ * @phpstan-type PackagingRow array{article_id: string, code: string, name: string, factor: int, sale_price_cents: int|null, business_price_cents: int|null, ean: string|null, audience: string, location: string}
  */
 final class ArticleDirectory
 {
@@ -214,18 +214,50 @@ final class ArticleDirectory
         }
         $rows = [];
         $packagings = ArticlePackaging::query()
-            ->select(['article_id', 'code', 'name', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience'])
+            ->select(['article_id', 'code', 'name', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience', 'location'])
             ->where('active', true)->whereIn('article_id', $articleIds)
             ->orderBy('factor')->orderBy('code')->get();
         foreach ($packagings as $packaging) {
             $rows[] = [
                 'article_id' => $packaging->article_id, 'code' => $packaging->code, 'name' => $packaging->name, 'factor' => $packaging->factor,
                 'sale_price_cents' => $packaging->sale_price_cents, 'business_price_cents' => $packaging->business_price_cents,
-                'ean' => $packaging->ean, 'audience' => $packaging->audience,
+                'ean' => $packaging->ean, 'audience' => $packaging->audience, 'location' => $packaging->location,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The name of the main category (level 1) per article, for sorting a picking list; a sub-article follows its group
+     * when it has no category of its own. Articles without a category are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, string>
+     */
+    public function mainCategoryNames(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $articles = Article::query()->select(['id', 'group_id', 'category_id'])->whereIn('id', $articleIds)->get();
+        $groupIds = array_values(array_unique(array_filter($articles->pluck('group_id')->all(), 'is_string')));
+        $groupCategory = $groupIds === [] ? [] : Article::query()->whereIn('id', $groupIds)->pluck('category_id', 'id')->all();
+        $categories = $this->categories();
+        $names = [];
+        foreach ($articles as $article) {
+            $categoryId = $article->category_id ?? ($article->group_id === null ? null : ($groupCategory[$article->group_id] ?? null));
+            for ($depth = 0; is_string($categoryId) && isset($categories[$categoryId]) && $depth < Category::MAX_LEVEL; $depth++) {
+                $parent = $categories[$categoryId]['parent_id'];
+                if ($parent === null || ! isset($categories[$parent])) {
+                    $names[$article->id] = $categories[$categoryId]['name'];
+                    break;
+                }
+                $categoryId = $parent;
+            }
+        }
+
+        return $names;
     }
 
     /**

@@ -20,7 +20,7 @@ import './inhoud/content.css'
  */
 type Tab = 'site' | 'menu' | 'pages' | 'images'
 
-const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['menu', 'Menu'], ['pages', "Pagina's"], ['images', 'Afbeeldingen']]
+const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['menu', 'Menu'], ['pages', "Kennisbank & pagina's"], ['images', 'Afbeeldingen']]
 
 const view = ref<ContentView | null>(null)
 const loadError = ref<string | null>(null)

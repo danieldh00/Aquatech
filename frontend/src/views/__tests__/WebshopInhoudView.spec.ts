@@ -89,9 +89,29 @@ describe('WebshopInhoudView', () => {
     stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
     const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
     await flushPromises()
-    const tab = wrapper.findAll('[role="tab"]').find((button) => button.text() === "Pagina's")
+    const tab = wrapper.findAll('[role="tab"]').find((button) => button.text() === "Kennisbank & pagina's")
     await tab?.trigger('click')
     expect(wrapper.text()).toContain('Klantenservice')
+  })
+
+  it('filters pages on type and opens a new article with its own fields', async () => {
+    stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('[role="tab"]').find((button) => button.text() === "Kennisbank & pagina's")?.trigger('click')
+    const selects = wrapper.findAll('select').filter((select) => select.isVisible())
+    await selects[0]?.setValue('artikel')
+    expect(wrapper.text()).not.toContain('Klantenservice')
+    await selects[0]?.setValue('')
+    await selects[1]?.setValue('draft')
+    await wrapper.find('input[type="search"]').setValue('zzz')
+    expect(wrapper.text()).toContain('Nog geen eigen')
+    await wrapper.find('input[type="search"]').setValue('')
+    await selects[1]?.setValue('')
+
+    await wrapper.findAll('button').find((button) => button.text() === '+ Nieuw artikel')?.trigger('click')
+    expect(wrapper.text()).toContain('Rubriek')
+    expect(wrapper.text()).toContain('Publicatiedatum')
   })
 
   it('edits the menu tree and saves it as a draft', async () => {
@@ -127,9 +147,9 @@ describe('WebshopInhoudView', () => {
     const tab = (name: string) => wrapper.findAll('[role="tab"]').find((button) => button.text() === name)
     const button = (name: string) => wrapper.findAll('button').find((entry) => entry.text().startsWith(name) && entry.isVisible())
     const titleInput = () => wrapper.findAll('input').find((input) => input.isVisible() && input.element.getAttribute('maxlength') === '120')
-    await tab("Pagina's")?.trigger('click')
+    await tab("Kennisbank & pagina's")?.trigger('click')
 
-    await button('Nieuwe pagina')?.trigger('click')
+    await button('+ Nieuwe informatiepagina')?.trigger('click')
     await wrapper.find('input[placeholder="bijv. klantenservice"]').setValue('klantenservice')
     await button('Concept opslaan')?.trigger('click')
     await flushPromises()

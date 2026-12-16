@@ -13,6 +13,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
 import { useSubmit } from '@/composables/useSubmit'
+import { fieldErrorText } from '@/utils/fieldErrors'
 import { formatCents, inputToCents } from '@/utils/money'
 
 import ArticlePicker from './ArticlePicker.vue'
@@ -130,6 +131,14 @@ function valuesText(values: Record<string, string>): string {
 }
 
 const priceError = ref<string | null>(null)
+
+/** Every refused field with its name and reason ("Maat: …"), so the message says what to fix. */
+const errorText = computed(() => {
+  if (priceError.value !== null) return priceError.value
+  const labels: Record<string, string> = { diameter: 'Diameter', thread: 'Draadmaat', name: 'Naam', code: 'Code', cost_price_cents: 'Inkoopprijs', sale_price_cents: 'Verkoopprijs' }
+  for (const option of props.group.options ?? []) labels[`values.${option.name}`] = option.name
+  return fieldErrorText(submit.fieldErrors.value, labels) ?? submit.error.value
+})
 
 async function save(): Promise<void> {
   priceError.value = null
@@ -271,10 +280,10 @@ async function save(): Promise<void> {
       >
         <h3>Subartikel toevoegen</h3>
         <UiAlert
-          v-if="priceError || submit.error.value"
+          v-if="errorText"
           tone="error"
         >
-          {{ priceError ?? submit.error.value }}
+          {{ errorText }}
         </UiAlert>
         <UiFormGrid :columns="3">
           <UiField
@@ -282,7 +291,7 @@ async function save(): Promise<void> {
             :key="option.name"
             v-slot="{ id, describedBy, invalid }"
             :label="option.name"
-            :hint="option.values.length > 0 ? option.values.join(', ') : undefined"
+            :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
             :error="submit.fieldError(`values.${option.name}`)"
           >
             <UiInput
@@ -294,6 +303,7 @@ async function save(): Promise<void> {
             />
           </UiField>
           <UiField
+            v-if="group.sub_group_id !== null"
             v-slot="{ id, describedBy, invalid }"
             label="Diameter"
             :error="submit.fieldError('diameter')"
@@ -307,6 +317,7 @@ async function save(): Promise<void> {
             />
           </UiField>
           <UiField
+            v-if="group.sub_group_id !== null"
             v-slot="{ id, describedBy, invalid }"
             label="Draadmaat"
             :error="submit.fieldError('thread')"

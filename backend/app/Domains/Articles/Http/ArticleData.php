@@ -114,6 +114,7 @@ final class ArticleData
                 'ean' => $packaging->ean,
                 'audience' => $packaging->audience,
                 'active' => $packaging->active,
+                'location' => $packaging->location,
                 ...self::derived($packaging, $article->cost_price_cents, $onHand),
             ])->values()->all(),
             ...self::stockSplit($article, $onHand),

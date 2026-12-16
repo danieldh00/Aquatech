@@ -6,6 +6,7 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
@@ -43,7 +44,7 @@ final class ShowOrderController
 
         // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
         $tenant = app(Tenancy::class)->id();
-        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
+        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'picking_started_by', 'picked_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
         $hasShipments = DB::table('web_order_shipments')->where('tenant_id', $tenant)->where('web_order_id', $found->id)->exists();
         $changes = DB::table('web_order_changes')->select(['actor_kind', 'actor_name', 'summary', 'total_before_cents', 'total_after_cents', 'created_at'])
             ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->limit(50)->get()
@@ -56,7 +57,17 @@ final class ShowOrderController
                 'at' => Carbon::parse(is_string($row->created_at) ? $row->created_at : null)->toIso8601String(),
             ])->all();
 
+        $pickerId = $editing?->picking_started_by;
+        $pickerName = $pickerId === null ? null : User::query()->whereKey($pickerId)->value('name');
+
         return new JsonResponse([
+            // Picking status for the pill on the order screen (TAK-0042).
+            'picking' => [
+                'status' => $editing?->picked_at !== null ? 'picked' : ($editing?->picking_started_at !== null ? 'in_picking' : 'none'),
+                'started_at' => $editing?->picking_started_at?->toIso8601String(),
+                'started_by' => is_string($pickerName) ? $pickerName : null,
+                'picked_at' => $editing?->picked_at?->toIso8601String(),
+            ],
             'edit' => [
                 'open' => $editing !== null && in_array($editing->status, [WebOrder::NEW, WebOrder::SHIPPED], true),
                 'paid' => $editing !== null && $editing->pay_status === WebOrder::PAY_PAID,

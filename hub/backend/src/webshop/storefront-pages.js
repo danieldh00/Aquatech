@@ -10,6 +10,7 @@ const { version: SHOP_VERSION } = require('../../package.json');
 const { DEFAULT_SITE } = require('./shop-content');
 const { LEGAL_SLUGS, LEGAL_TITLES } = require('./legal-pages');
 const Seo = require('./seo');
+const Knowledge = require('./storefront-knowledge-core');
 const { FOOTER_METHODS } = require('./mollie');
 const { blocksOf, faqEntriesOfBlocks } = require('./page-blocks');
 const Analytics = require('./shop-analytics');
@@ -346,7 +347,13 @@ function layout({ root, title, description, body, groups, query = '', wide = fal
   const phone = site.contact.phone;
   const phoneHref = phoneLink(phone);
   const nav = navigation(groups, root);
-  const footerPages = pages.filter((page) => page.footer && page.slug !== 'over-ons' && !LEGAL_SLUGS.includes(page.slug));
+  const footerColumns = Knowledge.footerColumns(pages, Knowledge.todayOf());
+  /**
+   * De links van een kolom van de voet (pagina's die de beheerder erin zette) als lijstitems.
+   * @param {'kennisbank'|'klantenservice'|'account'|'over-ons'} column De kolom.
+   * @returns {string} De li-elementen.
+   */
+  const columnItems = (column) => footerColumns[column].map((link) => `<li><a href="${root}${escapeHtml(link.path)}">${escapeHtml(link.label)}</a></li>`).join('');
   const legalLinks = LEGAL_SLUGS.map((slug) => { const own = pages.find((page) => page.slug === slug); return `<a href="${root}pagina/${slug}/">${escapeHtml(own ? own.title : LEGAL_TITLES[slug])}</a>`; }).join('');
   return `<!doctype html>
 <html lang="nl">
@@ -386,12 +393,13 @@ ${body}
 <footer class="shop-foot">
   <div class="foot-grid">
     <div><strong>Aquatechshop.nl</strong><p>${[site.contact.kvk && `K.v.k.: ${escapeHtml(site.contact.kvk)}`, site.contact.address && escapeHtml(site.contact.address), site.contact.email && `<a href="mailto:${escapeHtml(site.contact.email)}">${escapeHtml(site.contact.email)}</a>`, phone && `<a href="${phoneHref}">${escapeHtml(phone)}</a>`].filter(Boolean).join('<br>')}</p></div>
-    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li></ul></div>
-    <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li></ul></div>
-    <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerPages.length ? `<ul>${footerPages.map((page) => `<li><a href="${root}pagina/${escapeHtml(page.slug)}/">${escapeHtml(page.title)}</a></li>`).join('')}</ul>` : ''}</div>
+    ${footerColumns.kennisbank.length ? `<div><strong>Kennisbank</strong><ul>${columnItems('kennisbank')}</ul></div>` : ''}
+    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li>${columnItems('klantenservice')}</ul></div>
+    <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li>${columnItems('account')}</ul></div>
+    <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerColumns['over-ons'].length ? `<ul>${columnItems('over-ons')}</ul>` : ''}</div>
   </div>
   <nav class="foot-legal" aria-label="Voorwaarden">${legalLinks}${activeShop.analytics || activeShop.clarity ? '<button type="button" class="link-button" data-consent-settings>Cookie-instellingen</button>' : ''}</nav>
-  <div class="foot-note"><span>${activeShop.business ? `Je ziet zakelijke prijzen: alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.` : `Alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.`}</span>${footerPayments(root)}</div>
+  <div class="foot-note"><span>© ${new Date().getFullYear()} AquaTech · Alle rechten voorbehouden</span><span>${activeShop.business ? `Je ziet zakelijke prijzen: alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.` : `Alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.`}</span>${footerPayments(root)}</div>
 </footer>
 </body>
 </html>
@@ -1045,7 +1053,8 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   </div>
 </article>
 ${detailsSection(shownDetails, root)}
-${related ? relatedSections(related, root, shown, product) : ''}`;
+${related ? relatedSections(related, root, shown, product) : ''}
+${readMoreSection(product, root)}`;
   const productPath = pack ? `product/${product.slug}/${Seo.packSegmentOf(pack.packCode)}/` : `product/${product.slug}/`;
   const packLabel = pack ? `${pack.name} (${pack.factor} ${product.unit})` : '';
   // Een subartikelpagina heeft één aanbieding (de eigen prijs en voorraad); een artikelgroep een prijsbereik over de subartikelen.
@@ -1318,6 +1327,20 @@ function faqEntriesOfPage(page, blocks) {
 }
 
 /**
+ * Het blok "Handig om te lezen" op een productpagina: de gepubliceerde kennisbankartikelen waar dit artikel (of een subartikel ervan) aan gekoppeld is.
+ * @param {{ code: string, subItems?: { code: string }[] }} product Het product.
+ * @param {string} root Relatief pad naar de shop-startpagina.
+ * @returns {string} HTML van het blok, of een lege tekst zonder artikelen.
+ */
+function readMoreSection(product, root) {
+  const today = Knowledge.todayOf();
+  const codes = [product.code, ...(product.subItems || []).map((subItem) => subItem.code)];
+  const articles = [...new Map(codes.flatMap((code) => Knowledge.articlesAbout(activeContent.pages, code, today)).map((page) => [page.slug, page])).values()].slice(0, 6);
+  if (!articles.length) return '';
+  return `<section class="related read-more" aria-labelledby="read-more"><h2 id="read-more">Handig om te lezen</h2><ul>${articles.map((page) => `<li><a href="${root}${escapeHtml(Knowledge.pagePathOf(page))}">${escapeHtml(page.title)}</a></li>`).join('')}</ul></section>`;
+}
+
+/**
  * Een vaste pagina uit Beheer.
  * @param {{ slug: string, title: string, description?: string, seoTitle?: string, blocks?: object[], body?: string }} page De pagina.
  * @param {object[]} groups Alle hoofdcategorieën.
@@ -1352,4 +1375,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };

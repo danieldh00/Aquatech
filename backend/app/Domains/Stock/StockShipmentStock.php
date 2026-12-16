@@ -16,6 +16,7 @@ final class StockShipmentStock implements ShipmentStock
     public function __construct(
         private readonly StockLedger $ledger,
         private readonly Reservations $reservations,
+        private readonly WarehouseLocations $locations,
     ) {}
 
     public function snapshot(array $articleIds): array
@@ -26,6 +27,11 @@ final class StockShipmentStock implements ShipmentStock
         }
 
         return $snapshot;
+    }
+
+    public function routeOrder(): array
+    {
+        return $this->locations->routeOrder();
     }
 
     public function issue(string $orderId, string $orderNumber, array $picked, array $remaining, ?User $actor): void

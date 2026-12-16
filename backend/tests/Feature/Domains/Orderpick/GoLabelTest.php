@@ -8,10 +8,12 @@ use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
@@ -157,6 +159,33 @@ final class GoLabelTest extends TestCase
         $label = $this->get('/api/orderpick/orders/'.$id.'/go/label')->assertOk();
         $this->assertSame(self::PDF, $label->getContent());
         $this->assertSame('application/pdf', $label->headers->get('Content-Type'));
+    }
+
+    public function test_an_incomplete_address_stops_the_registration_with_go_failed(): void
+    {
+        $this->configureGo();
+        $id = $this->pickedOrder();
+        DB::table('web_orders')->where('id', $id)->update(['address' => json_encode(['name' => 'Jan Tuin', 'street' => '', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'], JSON_THROW_ON_ERROR)]);
+        Http::fake();
+
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()])->assertUnprocessable()
+            ->assertJsonPath('code', 'go_failed')->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'straat ontbreekt'));
+        Http::assertNothingSent();
+    }
+
+    public function test_an_order_of_another_organisation_is_404_on_every_go_route(): void
+    {
+        $this->configureGo();
+        $id = $this->pickedOrder();
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('web_order_lines')->where('web_order_id', $id)->update(['tenant_id' => $other]);
+        DB::table('web_orders')->where('id', $id)->update(['tenant_id' => $other]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders/'.$id.'/go')->assertNotFound();
+        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => [['line_id' => (string) Str::uuid(), 'qty' => 1]]])->assertStatus(404);
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()])->assertNotFound();
+        $this->getJson('/api/orderpick/orders/'.$id.'/go/label')->assertNotFound();
     }
 
     public function test_the_units_are_checked(): void
