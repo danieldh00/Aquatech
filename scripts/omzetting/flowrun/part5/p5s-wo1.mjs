@@ -1,0 +1,36 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { all, one, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const [oq, nq, ow, nw] = process.argv.slice(2);
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+const oI = await oldAs('installateur'), nI = await newAs('installateur');
+const oK = await oldAs('klant1'), nK = await newAs('klant1');
+const og = (await o.call('GET', `/api/workorders/${ow}`)).json, ng = (await n.call('GET', `/api/workorders/${nw}`)).json;
+const osteps = og.data.steps, nsteps = ng.data?.steps ?? ng.steps;
+console.log('steps', osteps.length, nsteps?.length, JSON.stringify(osteps[3]), JSON.stringify(nsteps?.[3]));
+// UPDATE
+const odata = { ...og.data, instructions: 'Let op hond', siteNotes: 'Poort links', steps: osteps.map((s, i) => (i < 2 ? { ...s, done: true } : s)) };
+const ou = await call(o, 'PUT', `/api/workorders/${ow}`, { data: odata, status: 'bezig' });
+const ndata = { ...(ng.data || {}), steps: nsteps.map((s, i) => (i < 2 ? { ...s, done: true } : s)) };
+const nu = await call(n, 'PUT', `/api/workorders/${nw}`, { instructions: 'Let op hond', site_notes: 'Poort links', status: 'bezig', data: { steps: ndata.steps, materials: ng.data.materials }, revision: ng.revision });
+console.log('upd', brief(ou).slice(0, 150), '|', brief(nu).slice(0, 400));
+const og2 = (await o.call('GET', `/api/workorders/${ow}`)).json, ng2 = (await n.call('GET', `/api/workorders/${nw}`)).json;
+const oDone = og2.data.steps.filter((s) => s.done).length, nDone = (ng2.data?.steps ?? []).filter((s) => s.done).length;
+const same = og2.status === ng2.status && oDone === nDone && og2.data.instructions === (ng2.instructions) && og2.data.siteNotes === ng2.site_notes;
+verdict('O526', ou.status === 200 && nu.status === 200 && same ? 'same' : 'different', `PUT ${ou.status}/${nu.status}; status ${og2.status}/${ng2.status}; done steps ${oDone}/${nDone}; instructions/siteNotes stored equal=${same}`);
+const bs = [await call(o, 'PUT', `/api/workorders/${ow}`, { status: 'bogus' }), await call(n, 'PUT', `/api/workorders/${nw}`, { status: 'bogus' })];
+const bk = [await call(oK, 'PUT', `/api/workorders/${ow}`, { status: 'gereed' }), await call(nK, 'PUT', `/api/workorders/${nw}`, { status: 'gereed' })];
+console.log('bad status', bs.map((r) => r.status), 'klant', bk.map((r) => r.status));
+// SCHEDULE
+const staff = await all("select id::text, display_name from aquatech.users where username='default-pariteit.installateur'");
+const sid = staff[0].id; const nsid = await one("select id::text from hub.users where email='default-pariteit.installateur@voorbeeld.test'");
+const os = await call(o, 'POST', `/api/workorders/${ow}/schedule`, { plannedDate: '2026-12-21', startTime: '08:00', endTime: '12:00', days: 2, assigneeId: sid });
+const ns = await call(n, 'POST', `/api/workorders/${nw}/schedule`, { planned_date: '2026-12-21', start_time: '08:00', end_time: '12:00', days: 2, assignee_id: nsid });
+const orow = await one("select (data->>'plannedDate')||'|'||(data->>'startTime')||'|'||(data->>'endTime')||'|'||(data->>'days')||'|'||status from aquatech.work_orders where id=$1", [ow]);
+const nrow = await one("select planned_date::text||'|'||start_time||'|'||end_time||'|'||days||'|'||status from hub.work_orders where id=$1", [nw]);
+const osb = await call(o, 'POST', `/api/workorders/${ow}/schedule`, { plannedDate: 'xx' }), nsb = await call(n, 'POST', `/api/workorders/${nw}/schedule`, { planned_date: 'xx' });
+const osi = await call(oI, 'POST', `/api/workorders/${ow}/schedule`, { plannedDate: '2026-12-22' }), nsi = await call(nI, 'POST', `/api/workorders/${nw}/schedule`, { planned_date: '2026-12-22' });
+const osk = await call(oK, 'POST', `/api/workorders/${ow}/schedule`, { plannedDate: '2026-12-22' }), nsk = await call(nK, 'POST', `/api/workorders/${nw}/schedule`, { planned_date: '2026-12-22' });
+verdict('O540', os.status === 200 && ns.status === 200 && orow.slice(0, 22) === nrow.slice(0, 22) && cls(osb.status) === cls(nsb.status) && cls(osk.status) === cls(nsk.status) ? 'same' : 'different', `schedule ${os.status}/${ns.status} stored '${orow}' vs '${nrow}'; invalid ${osb.status}/${nsb.status}; installateur ${osi.status}/${nsi.status}; klant ${osk.status}/${nsk.status}`);
+console.log(JSON.stringify({ sid, nsid }));
+await close();

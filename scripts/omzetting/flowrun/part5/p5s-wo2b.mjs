@@ -1,0 +1,16 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { one, close } from '../lib/db.mjs';
+import { verdict, brief, call } from './p5s-lib.mjs';
+const [ow, nw] = process.argv.slice(2);
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+const today = new Date().toISOString().slice(0, 10);
+const oh = (await call(o, 'POST', `/api/workorders/${ow}/hours`, { workDate: today, startTime: '08:00', endTime: '12:00', note: 'a' })).json.id;
+const nh = (await call(n, 'POST', `/api/workorders/${nw}/hours`, { work_date: today, start_time: '08:00', end_time: '12:00', note: 'a' })).json.id;
+const q = async (a, b) => [await one("select minutes||'|'||coalesce(start_time,'')||'|'||coalesce(end_time,'') from aquatech.work_order_hours where id=$1", [a]), await one("select minutes||'|'||coalesce(start_time,'')||'|'||coalesce(end_time,'') from hub.work_order_hours where id=$1", [b])];
+await call(o, 'PUT', `/api/workorders/${ow}/hours/${oh}`, { workDate: today, startTime: '09:00', endTime: '11:00' }); await call(n, 'PUT', `/api/workorders/${nw}/hours/${nh}`, { work_date: today, start_time: '09:00', end_time: '11:00' });
+console.log('times only', await q(oh, nh));
+await call(o, 'PUT', `/api/workorders/${ow}/hours/${oh}`, { workDate: today, minutes: 90 }); await call(n, 'PUT', `/api/workorders/${nw}/hours/${nh}`, { work_date: today, minutes: 90 });
+console.log('minutes only', await q(oh, nh));
+await call(o, 'PUT', `/api/workorders/${ow}/hours/${oh}`, { workDate: today, startTime: '', endTime: '', minutes: 90 }); await call(n, 'PUT', `/api/workorders/${nw}/hours/${nh}`, { work_date: today, start_time: null, end_time: null, minutes: 90 });
+console.log('clear + minutes', await q(oh, nh));
+await close();

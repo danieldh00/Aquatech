@@ -1,0 +1,16 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { one, all, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const [oid, nid] = process.argv.slice(2);
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+console.log(await one("select count(*) from aquatech.invoices where credit_of=$1", [oid]).catch(() => null), await one("select count(*) from hub.invoices where credit_of_id=$1", [nid]));
+const oc = await all("select id::text from aquatech.invoices where data->>'creditOfNumber'<>'' and kind='credit' order by created_at desc limit 3").catch((e) => e.message);
+const nc = await all("select id::text,status from hub.invoices where credit_of_id=$1 order by created_at", [nid]);
+console.log(nc);
+const f = [];
+for (const c of nc) f.push((await call(n, 'POST', `/api/invoices/${c.id}/finalize`, {})).status + ' ' + JSON.stringify((await call(n, 'POST', `/api/invoices/${c.id}/finalize`, {})).json).slice(0, 120));
+console.log('new finalize credits', f);
+const ocs = await all("select id::text from aquatech.invoices where kind='credit' and data->>'creditOfNumber'=(select number from aquatech.invoices where id=$1)", [oid]);
+console.log('old credits', ocs.length);
+for (const c of ocs) console.log('old finalize', brief(await call(o, 'POST', `/api/invoices/${c.id}/finalize`, {})).slice(0, 160));
+await close();
