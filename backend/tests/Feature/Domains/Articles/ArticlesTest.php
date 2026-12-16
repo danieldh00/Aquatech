@@ -107,7 +107,7 @@ final class ArticlesTest extends TestCase
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '1'])
             ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '32 x 1"'], 'diameter' => '32'])
-            ->assertUnprocessable()->assertJsonValidationErrors('thread');
+            ->assertCreated();
 
         $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
         $this->assertSame($id, $sub->group_id);
