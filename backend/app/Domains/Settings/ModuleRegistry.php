@@ -82,6 +82,7 @@ final class ModuleRegistry
             // Dashboard en app
             new ModuleDefinition('dashboard-cijfers', 'KPI\'s op het dashboard', category: 'app', summary: 'De tegels met cijfers bovenaan het dashboard van beheerders.'),
             new ModuleDefinition('dashboard-taken', 'Openstaande taken', category: 'app', summary: 'Het blok en de bel met wat er nog te doen ligt.'),
+            new ModuleDefinition('pwa', 'Mobiele app', category: 'app', summary: 'De backoffice als app op de telefoon (adres /pwa), met snelknoppen voor inkoop en ontvangst.'),
         ];
         $modules = [];
         foreach ($list as $module) {

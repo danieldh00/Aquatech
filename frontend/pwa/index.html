@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/pwa/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/pwa/icon-192.png">
+    <meta name="theme-color" content="#172f5e">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title>AquaTech</title>
+    <!-- Mobile app (Melding: TAK-0036): its own small entry next to the SPA, so the main bundle stays the same. -->
+    <link rel="preload" href="/app/fonts/montserrat-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/app/fonts/montserrat-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/app/huisstijl.css">
+    <link rel="stylesheet" href="/api/theme.css">
+    <link rel="stylesheet" href="/app/app-shell.css">
+  </head>
+  <body>
+    <div id="app">
+      <header class="shell-header"><img class="brand-logo" src="/app/logo-white.png" alt=""></header>
+      <main class="shell-main" aria-busy="true">Laden…</main>
+    </div>
+    <script type="module" src="/src/pwa/main.ts"></script>
+  </body>
+</html>
