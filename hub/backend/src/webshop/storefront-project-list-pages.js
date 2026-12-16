@@ -89,6 +89,7 @@ function saveFormHtml() {
 /** Meldingen op het offerteformulier, vast per code. */
 const QUOTE_FORM_ERRORS = {
   ongeldig: 'Controleer de ingevulde gegevens. De gewenste leverdatum mag niet in het verleden liggen.',
+  lijst: 'Die projectlijst bestaat niet (meer). Kies een andere lijst of kies Geen.',
   niet: 'Een offerte aanvragen kan niet bij deze winkelwagen. Controleer of alles te bestellen is en of het bedrag hoog genoeg is.',
   limiet: 'Je hebt vandaag al veel offertes aangevraagd. Probeer het morgen opnieuw of neem contact met ons op.',
   fout: 'Je offerteaanvraag is niet gelukt. Probeer het later opnieuw of neem contact met ons op.',
@@ -102,6 +103,11 @@ const QUOTE_FORM_ERRORS = {
  * @returns {string} De HTML-pagina.
  */
 function quoteFormPage({ lists = [], values = {}, error = '' } = {}, groups = []) {
+  /**
+   * Een eerder ingevulde waarde, klaar voor in een attribuut.
+   * @param {string} name Naam van het veld.
+   * @returns {string} Geëscapete waarde, leeg als er niets was ingevuld.
+   */
   const value = (name) => escapeHtml(values[name] || '');
   const options = lists.map((list) => `<option value="${escapeHtml(String(list.id))}"${values.project_list_id === list.id ? ' selected' : ''}>${escapeHtml(list.name)}</option>`).join('');
   const errorHtml = QUOTE_FORM_ERRORS[error] ? `<div class="form-error" role="alert"><p>${QUOTE_FORM_ERRORS[error]}</p></div>` : '';

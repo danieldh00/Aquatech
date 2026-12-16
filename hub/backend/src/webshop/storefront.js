@@ -971,7 +971,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (projectListsOffered(req) && Object.keys(project).length) {
             const asked = await projectLists.requestQuote(req, { lines: cart.lines, project });
             if (asked.error) {
-              if (asked.error === 'invalid' || asked.error === 'not_found') return sendWithGroups(req, res, 422, (groups) => quoteFormPage({ lists: [], values: project, error: 'ongeldig' }, groups));
+              if (asked.error === 'invalid' || asked.error === 'not_found') {
+                const overview = await projectLists.overview(req);
+                return sendWithGroups(req, res, 422, (groups) => quoteFormPage({ lists: overview.lists || [], values: project, error: asked.error === 'not_found' ? 'lijst' : 'ongeldig' }, groups));
+              }
               return res.redirect(303, `../?offerte=${asked.error === 'not_possible' ? 'niet' : asked.error === 'limit' ? 'limiet' : 'fout'}`);
             }
             return res.redirect(303, '../?offerte=ja');
