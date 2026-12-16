@@ -113,6 +113,30 @@ final class BackupsTest extends TestCase
         $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('server.configured', false)->assertJsonCount(0, 'server.items');
     }
 
+    public function test_overview_shows_the_disk_usage_written_by_the_server_task(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('disk', null);
+
+        file_put_contents($this->directory.'/schijf.json', json_encode([
+            'checked_at' => '2026-12-16T05:15:00Z',
+            'free_pct' => 21,
+            'total_mb' => 40000,
+            'used_mb' => 31600,
+            'images' => 14,
+            'parts' => [['name' => "Docker\n(images)", 'mb' => 12000], ['name' => 'Logs', 'mb' => -5], 'rommel'],
+        ], JSON_THROW_ON_ERROR));
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('disk.free_pct', 21)
+            ->assertJsonPath('disk.images', 14)
+            ->assertJsonCount(2, 'disk.parts')
+            ->assertJsonPath('disk.parts.0.name', 'Docker (images)')
+            ->assertJsonPath('disk.parts.1.mb', 0);
+
+        file_put_contents($this->directory.'/schijf.json', json_encode(['free_pct' => 500, 'checked_at' => 'gisteren'], JSON_THROW_ON_ERROR));
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('disk.free_pct', null)->assertJsonPath('disk.checked_at', '');
+    }
+
     public function test_overview_shows_the_restore_test_written_by_the_server_task(): void
     {
         $this->dump('hub-20261212-031600.dump.enc', 'inhoud');

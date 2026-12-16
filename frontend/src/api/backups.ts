@@ -63,6 +63,17 @@ const restoreTestSchema = z.object({
 })
 export type RestoreTestRun = z.infer<typeof restoreTestSchema>
 
+const diskSchema = z.object({
+  checked_at: z.string(),
+  /** Free percentage of the Docker data disk; null when the server could not determine it. */
+  free_pct: z.nullable(z.int()),
+  total_mb: z.int(),
+  used_mb: z.int(),
+  images: z.int(),
+  parts: z.array(z.object({ name: z.string(), mb: z.int() })),
+})
+export type DiskUsage = z.infer<typeof diskSchema>
+
 const overviewSchema = z.object({
   server: z.object({
     configured: z.boolean(),
@@ -86,6 +97,8 @@ const overviewSchema = z.object({
   check: checkSchema,
   /** The weekly restore test of the newest dump (servertaak 0007); null while it never ran. */
   restore_test: z.nullable(restoreTestSchema),
+  /** The disk usage report of servertaak 0008; null while it never ran. */
+  disk: z.nullish(diskSchema),
 })
 export type BackupsOverview = z.infer<typeof overviewSchema>
 

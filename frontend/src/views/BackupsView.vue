@@ -75,6 +75,9 @@ const runLabel = (state: string): string =>
 
 const server = computed(() => overview.value?.server ?? null)
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
+const disk = computed(() => overview.value?.disk ?? null)
+/** Megabytes as MB or GB, for the disk card. */
+const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${value} MB`)
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
 const checking = computed(() => runs.value[0]?.state === 'bezig')
 
@@ -309,6 +312,39 @@ function fileNotes(run: CheckRun): string[] {
             class="muted"
           >
             Nog niet gedraaid. Een beheerder van de server zet de wekelijkse test aan met servertaak 0007.
+          </p>
+        </UiCard>
+
+        <UiCard title="Schijfruimte van de server">
+          <template v-if="disk !== null">
+            <p>
+              <UiPill :tone="disk.free_pct === null ? 'info' : disk.free_pct < 20 ? 'danger' : disk.free_pct < 30 ? 'warning' : 'success'">
+                {{ disk.free_pct === null ? 'Onbekend' : `${disk.free_pct}% vrij` }}
+              </UiPill>
+            </p>
+            <p
+              v-if="disk.free_pct !== null && disk.free_pct < 30"
+              class="muted"
+            >
+              Updates stoppen onder 20% vrij (servertaak 0008 ruimt ongebruikte images op).
+            </p>
+            <p class="muted">
+              {{ megabytes(disk.used_mb) }} van {{ megabytes(disk.total_mb) }} in gebruik, {{ disk.images }} images. Stand: {{ moment(disk.checked_at) }}.
+            </p>
+            <ul class="restore-checks">
+              <li
+                v-for="part in disk.parts"
+                :key="part.name"
+              >
+                {{ part.name }}: {{ megabytes(part.mb) }}
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog geen meting. Een beheerder van de server zet de dagelijkse meting aan met servertaak 0008 (--installeren).
           </p>
         </UiCard>
       </div>
