@@ -19,7 +19,7 @@ export function proposeVariantNames(names: readonly string[]): string[] {
   const shortest = Math.min(...words.map((list) => list.length))
   let common = 0
   while (common < shortest - 1 && words.every((list) => list[common]?.toLowerCase() === words[0]?.[common]?.toLowerCase())) common += 1
-  return words.map((list) => trimmed(list.slice(common).join(' ')) || (list.at(-1) ?? ''))
+  return words.map((list) => trimmed(list.slice(common).join(' ')) || (list[list.length - 1] ?? ''))
 }
 
 /**

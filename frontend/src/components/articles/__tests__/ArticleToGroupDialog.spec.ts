@@ -38,7 +38,7 @@ describe('ArticleToGroupDialog', () => {
   it('refuses a new main product without a name', async () => {
     const wrapper = mountDialog()
     await wrapper.setProps({ open: true })
-    await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').at(-1)?.trigger('click')
+    await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
     expect(wrapper.text()).toContain('Vul de naam en de code')
   })
 
@@ -48,7 +48,7 @@ describe('ArticleToGroupDialog', () => {
     await wrapper.setProps({ open: true })
     const name = wrapper.findAll('input').find((input) => input.element.value === '' && !input.attributes('aria-label'))
     await name?.setValue('Koppelingen')
-    await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').at(-1)?.trigger('click')
+    await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
     await flushPromises()
     expect(calls).toContain('POST /api/articles/merge')
     expect(wrapper.emitted('done')?.[0]?.[1]).toBe(ids.group)
