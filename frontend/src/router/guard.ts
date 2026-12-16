@@ -58,14 +58,10 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
 export function onAuthFailure(
   reason: AuthFailure,
   current: Pick<RouteLocationNormalizedLoaded, 'name' | 'fullPath'>,
-  session: { forget: () => void; markTwoFactorMissing: () => void; markPasswordChangeRequired: () => void },
+  session: { forget: () => void; markTwoFactorMissing: () => void },
 ): RouteLocationRaw | null {
   if (reason === 'two-factor-required') {
     session.markTwoFactorMissing()
-    return current.name === 'security' ? null : { name: 'security' }
-  }
-  if (reason === 'password-change-required') {
-    session.markPasswordChangeRequired()
     return current.name === 'security' ? null : { name: 'security' }
   }
   session.forget()
