@@ -4,6 +4,7 @@ use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
+use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
@@ -19,12 +20,15 @@ use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\OrderReservations;
+use App\Domains\Webshop\Orders\PaymentProviderError;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -84,6 +88,16 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())
     ->hourly()->name('facturen-betalingsherinneringen')->withoutOverlapping(60);
+
+// Invoice payments the webhook never reported (TAK-0124): every hour Mollie is asked about the last 7 days, so a
+// payment started in the old app around the cutover, or a webhook that got lost, still marks the invoice paid.
+Schedule::call(function (): void {
+    try {
+        app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7));
+    } catch (PaymentProviderError $error) {
+        Log::warning('Invoice payments could not be reconciled', ['error' => $error->getMessage()]);
+    }
+})->hourly()->name('facturen-betalingen-afstemmen')->withoutOverlapping(60);
 
 // Quote follow-up (ADR 0133): every hour, the round decides itself which sent quotes without an answer are due.
 Schedule::call(fn () => app(QuoteFollowUps::class)->run())

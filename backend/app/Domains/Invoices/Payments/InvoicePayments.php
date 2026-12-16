@@ -175,7 +175,15 @@ final class InvoicePayments
         $row = $providerId === null
             ? $this->latest($invoice)
             : InvoicePayment::query()->select(InvoicePayment::COLUMNS)->where('invoice_id', $invoice->id)->where('provider_id', $providerId)->first();
-        if ($row === null || ! $this->gateway->available()) {
+        if (! $this->gateway->available()) {
+            return;
+        }
+        if ($row === null) {
+            // A payment we have no row for: started in the old app after its data was taken over (TAK-0124).
+            if ($providerId !== null && ($payment = $this->gateway->fetch($providerId)) !== null) {
+                $this->adopt($invoice, $payment);
+            }
+
             return;
         }
         $payment = $this->gateway->fetch($row->provider_id);
@@ -255,6 +263,94 @@ final class InvoicePayments
         $key = hash_hmac('sha256', 'factuur-betaallink', config()->string('app.key'), true);
 
         return substr(rtrim(strtr(base64_encode(hash_hmac('sha256', $this->tenancy->id().':'.$invoiceId, $key, true)), '+/', '-_'), '='), 0, 32);
+    }
+
+    /**
+     * Catches up on payments the webhook never reported (TAK-0124): Mollie is asked for every open attempt made at or
+     * after the moment, and for every payment Mollie made since then that carries an invoice of ours but has no row
+     * here (started in the old app after the cutover). Safe to run again: paid counts once.
+     *
+     * @return array{checked: int, adopted: int, paid: int}
+     *
+     * @throws PaymentProviderError
+     */
+    public function reconcile(CarbonImmutable $from): array
+    {
+        $counts = ['checked' => 0, 'adopted' => 0, 'paid' => 0];
+        if (! $this->gateway->available()) {
+            return $counts;
+        }
+        $open = InvoicePayment::query()->select(InvoicePayment::COLUMNS)->where('status', InvoicePayment::OPEN)->where('created_at', '>=', $from)->orderBy('created_at')->get();
+        $invoices = [];
+        foreach ($open as $row) {
+            $invoices[$row->invoice_id] = true;
+        }
+        $listed = $this->gateway->since($from);
+        foreach ($listed as $payment) {
+            if ($payment->invoiceId !== null && Str::isUuid($payment->invoiceId)) {
+                $invoices[$payment->invoiceId] = true;
+            }
+        }
+        $found = Invoice::query()->select(Invoice::COLUMNS)->whereIn('id', array_keys($invoices))->get()->keyBy('id');
+        $wasPaid = static fn (string $id): bool => Invoice::query()->whereKey($id)->value('status') === Invoice::PAID;
+
+        foreach ($open as $row) {
+            $invoice = $found->get($row->invoice_id);
+            $payment = $invoice instanceof Invoice ? $this->gateway->fetch($row->provider_id) : null;
+            if (! $invoice instanceof Invoice || $payment === null) {
+                continue;
+            }
+            $counts['checked']++;
+            $before = $wasPaid($invoice->id);
+            if ($this->belongs($payment, $invoice, $row)) {
+                $this->apply($invoice, $row, $payment);
+            }
+            $counts['paid'] += ! $before && $wasPaid($invoice->id) ? 1 : 0;
+        }
+        foreach ($listed as $payment) {
+            $invoice = $payment->invoiceId !== null ? $found->get($payment->invoiceId) : null;
+            if (! $invoice instanceof Invoice || InvoicePayment::query()->where('provider_id', $payment->id)->exists()) {
+                continue;
+            }
+            $counts['checked']++;
+            $before = $wasPaid($invoice->id);
+            if ($this->adopt($invoice, $payment)) {
+                $counts['adopted']++;
+            }
+            $counts['paid'] += ! $before && $wasPaid($invoice->id) ? 1 : 0;
+        }
+        if ($counts['adopted'] > 0 || $counts['paid'] > 0) {
+            $this->audit->record('factuurbetalingen_afgestemd', null, ['from' => $from->toIso8601ZuluString(), ...$counts]);
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Takes a Mollie payment we have no row for into invoice_payments and processes it, but only when Mollie itself
+     * says it is for this invoice (metadata, a positive euro amount) and the invoice is a final invoice. The id comes
+     * from a public webhook, so nothing is trusted without asking Mollie first.
+     */
+    private function adopt(Invoice $invoice, ProviderInvoicePayment $payment): bool
+    {
+        if ($payment->invoiceId !== $invoice->id || $payment->amountCents <= 0 || $invoice->kind !== Invoice::INVOICE || $invoice->isDraft()) {
+            return false;
+        }
+        $inserted = InvoicePayment::query()->insertOrIgnore([
+            'id' => (string) Str::uuid(), 'tenant_id' => $this->tenancy->id(), 'invoice_id' => $invoice->id, 'provider_id' => mb_substr($payment->id, 0, 40),
+            'status' => InvoicePayment::OPEN, 'amount_cents' => $payment->amountCents, 'checkout_url' => $payment->checkoutUrl, 'mode' => $payment->mode,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $row = InvoicePayment::query()->select(InvoicePayment::COLUMNS)->where('invoice_id', $invoice->id)->where('provider_id', $payment->id)->first();
+        if ($row === null) {
+            return false;
+        }
+        if ($inserted > 0) {
+            Log::info('Invoice payment from the old app taken over', ['invoice' => $invoice->number, 'payment' => $payment->id]);
+        }
+        $this->apply($invoice, $row, $payment);
+
+        return $inserted > 0;
     }
 
     private function latest(Invoice $invoice): ?InvoicePayment

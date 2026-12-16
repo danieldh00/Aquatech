@@ -6,6 +6,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\PaymentProviderError;
 use App\Domains\Webshop\Orders\SettingsPayments;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\Http;
 final class MollieInvoiceGateway implements InvoicePaymentGateway
 {
     private const int TIMEOUT_SECONDS = 10;
+
+    /** At most 20 x 250 payments per listing (5000): far more than a few days of invoices and shop orders. */
+    private const int MAX_PAGES = 20;
 
     public function __construct(private readonly Settings $settings) {}
 
@@ -34,6 +38,8 @@ final class MollieInvoiceGateway implements InvoicePaymentGateway
             'description' => 'Factuur '.$number,
             'redirectUrl' => $redirectUrl,
             'webhookUrl' => $webhookUrl,
+            // Dutch payment page, as the old app asked (TAK-0124).
+            'locale' => 'nl_NL',
             'metadata' => ['invoice_id' => $invoiceId, 'number' => $number],
         ];
         $response = $this->call(fn (PendingRequest $http): Response => $http->withHeaders(['Idempotency-Key' => $idempotencyKey])->post(MollieGateway::URL, $body));
@@ -69,6 +75,39 @@ final class MollieInvoiceGateway implements InvoicePaymentGateway
         if (! $response->successful()) {
             throw new PaymentProviderError('Mollie refused to cancel: HTTP '.$response->status());
         }
+    }
+
+    /**
+     * Payments created at or after a moment, newest first, a page of 250 at a time (Mollie lists newest first). Stops
+     * at the first payment older than the moment, or after MAX_PAGES pages.
+     */
+    public function since(CarbonImmutable $from): array
+    {
+        $found = [];
+        $url = MollieGateway::URL.'?limit=250';
+        for ($page = 0; $page < self::MAX_PAGES && $url !== null; $page++) {
+            $address = $url;
+            $response = $this->call(fn (PendingRequest $http): Response => $http->get($address));
+            if (! $response->successful()) {
+                throw new PaymentProviderError('Mollie refused the list: HTTP '.$response->status());
+            }
+            $items = data_get($response->json(), '_embedded.payments');
+            foreach (is_array($items) ? $items : [] as $item) {
+                $created = is_array($item) && is_string($item['createdAt'] ?? null) ? CarbonImmutable::parse($item['createdAt']) : null;
+                if ($created !== null && $created->lessThan($from)) {
+                    return $found;
+                }
+                $payment = self::read($item);
+                if ($payment !== null) {
+                    $found[] = $payment;
+                }
+            }
+            $next = data_get($response->json(), '_links.next.href');
+            // Only follow a next page on Mollie's own address: the key travels with it.
+            $url = is_string($next) && str_starts_with($next, MollieGateway::URL.'?') ? $next : null;
+        }
+
+        return $found;
     }
 
     public static function validId(string $providerId): bool

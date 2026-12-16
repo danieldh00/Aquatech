@@ -2,3 +2,4 @@
 Customers pay an invoice online through a payment link in the mail or portal; overdue invoices get automatic reminder mails.
 Where: backend/app/Domains/Invoices/Payments/, frontend/src/views/facturen/BetalingsherinneringenCard.vue, backend/app/Domains/Invoices/invoice-payments-routes.php, backend/app/Domains/Invoices/Reminders/
 ADR: 0053
+Mollie may still call the old app's webhook address (`/app/api/public/invoice-payment/{id}/webhook`); nginx hands it to the same Laravel webhook, which takes over a payment it has no row for once Mollie confirms it is for that invoice. Every hour `facturen-betalingen-afstemmen` asks Mollie about the last 7 days (open attempts and unknown payments of our invoices) and records `factuurbetalingen_afgestemd` in the audit log when it changed something (TAK-0124).
