@@ -13,6 +13,7 @@ use App\Domains\Webshop\Orders\FulfilmentOrders;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -366,6 +367,16 @@ final class OrderpickTest extends TestCase
             public function markSlipsPrinted(array $ids): void
             {
                 $this->real->markSlipsPrinted($ids);
+            }
+
+            public function setPicking(string $id, ?CarbonImmutable $startedAt, ?string $startedBy, ?CarbonImmutable $pickedAt): void
+            {
+                $this->real->setPicking($id, $startedAt, $startedBy, $pickedAt);
+            }
+
+            public function hasOpenSupplement(string $id): bool
+            {
+                return $this->real->hasOpenSupplement($id);
             }
         });
 
