@@ -297,6 +297,20 @@ async function mockCustomers(page: Page): Promise<void> {
     },
   )
   await page.route(
+    (url) => /\/api\/customers\/[0-9a-f-]{36}\/price-agreements$/.test(url.pathname),
+    (route) => route.fulfill({ json: {
+      price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0102',
+      groups: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M' }],
+      agreements: [
+        {
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0201', target: 'artikel', category_id: null, article_id: '0193a1c2-7d4e-7f00-8a00-0000000e0301',
+          article_code: 'WC-5915', article_name: 'Rainbird 5004+', kind: 'netto', value_bp: null, net_price_cents: 1250,
+          project: 'Project Ede', valid_until: '2027-03-31', note: null, expired: false, group_bp: null, group_price_cents: 1442,
+        },
+      ],
+    } }),
+  )
+  await page.route(
     (url) => url.pathname.endsWith('/api/debtors'),
     (route) => route.fulfill({ json: { data: debtors, total: debtors.length, page: 1, per_page: 25 } }),
   )

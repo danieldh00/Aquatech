@@ -59,7 +59,7 @@ final class Customer extends Model
     /** The columns every reader of a customer needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'name', 'company_name', 'email', 'phone', 'address', 'customer_group', 'kvk_number', 'vat_number', 'vat_status',
-        'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'payment_days',
+        'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'price_group_id', 'payment_days',
         'document_language', 'reminders_off', 'auto_invoice', 'user_id', 'archived_at', 'anonymized_at', 'created_at', 'updated_at',
     ];
 

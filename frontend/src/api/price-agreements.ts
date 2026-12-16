@@ -82,3 +82,87 @@ export function inheritedAdjustment(
   }
   return null
 }
+
+const agreementSchema = z.object({
+  id: z.guid(),
+  target: z.enum(['categorie', 'artikel']),
+  category_id: z.nullable(z.guid()),
+  article_id: z.nullable(z.guid()),
+  article_code: z.nullable(z.string()),
+  article_name: z.nullable(z.string()),
+  kind: z.enum(['korting', 'opslag', 'netto']),
+  value_bp: z.nullable(z.int()),
+  net_price_cents: z.nullable(z.int()),
+  project: z.nullable(z.string()),
+  valid_until: z.nullable(z.string()),
+  note: z.nullable(z.string()),
+  expired: z.boolean(),
+  group_bp: z.nullable(z.int()),
+  group_price_cents: z.nullable(z.int()),
+})
+export type CustomerAgreement = z.infer<typeof agreementSchema>
+
+const customerCardSchema = z.object({
+  price_group_id: z.nullable(z.guid()),
+  groups: z.array(z.object({ id: z.guid(), name: z.string() })),
+  agreements: z.array(agreementSchema),
+})
+export type CustomerPriceCard = z.infer<typeof customerCardSchema>
+
+/** One agreement line as the customer card sends it: a category or an article code. */
+export interface AgreementInput {
+  category_id: string | null
+  article_code: string | null
+  kind: 'korting' | 'opslag' | 'netto'
+  value_bp: number | null
+  net_price_cents: number | null
+  project: string | null
+  valid_until: string | null
+  note: string | null
+}
+
+const checkSchema = z.object({
+  lines: z.array(z.object({
+    article_id: z.guid(),
+    code: z.string(),
+    name: z.string(),
+    gross_cents: z.int(),
+    price_cents: z.int(),
+    source: z.string(),
+    source_label: z.string(),
+    surcharge: z.boolean(),
+    cost_cents: z.nullable(z.int()),
+    margin_bp: z.nullable(z.int()),
+    below_cost: z.boolean(),
+  })),
+  missing: z.array(z.string()),
+})
+export type PriceCheck = z.infer<typeof checkSchema>
+
+export function fetchCustomerPriceCard(customerId: string, client: ApiClient = api): Promise<CustomerPriceCard> {
+  return client.request(`/api/customers/${customerId}/price-agreements`, { schema: customerCardSchema })
+}
+
+export function saveCustomerPriceCard(customerId: string, priceGroupId: string | null, agreements: AgreementInput[], client: ApiClient = api): Promise<CustomerPriceCard> {
+  return client.request(`/api/customers/${customerId}/price-agreements`, {
+    method: 'PUT', body: { price_group_id: priceGroupId, agreements }, schema: customerCardSchema,
+  })
+}
+
+export function checkCustomerPrices(customerId: string, codes: string[], client: ApiClient = api): Promise<PriceCheck> {
+  return client.request(`/api/customers/${customerId}/price-check`, { method: 'POST', body: { codes }, schema: checkSchema })
+}
+
+/** A typed positive percentage ("12,5") in basis points, or null when it is not a number from 0,01 up to `max`. */
+export function parsePercent(text: string, max: number): number | null {
+  const clean = text.trim().replace(/%/g, '').replace(/,/g, '.').trim()
+  const value = Number(clean)
+  if (clean === '' || !Number.isFinite(value)) return null
+  const bp = Math.round(value * 100)
+  return bp >= 1 && bp <= max ? bp : null
+}
+
+/** Article codes typed with commas, spaces or new lines, without doubles, in capitals. */
+export function splitCodes(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((code) => code.trim().toUpperCase()).filter((code) => code !== ''))]
+}
