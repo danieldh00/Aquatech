@@ -76,6 +76,10 @@ final class LegacyPurchasingImport
         if ($legacy->hasColumn('purchase_order_lines', 'pack_name') && $legacy->hasColumn('purchase_order_lines', 'pack_qty')) {
             $lineColumns = [...$lineColumns, 'pack_name', 'pack_qty'];
         }
+        // The manufacturer name and the note of a line (Melding: TAK-0086) exist only after the old migration that added them.
+        if ($legacy->hasColumn('purchase_order_lines', 'supplier_product_name') && $legacy->hasColumn('purchase_order_lines', 'supplier_note')) {
+            $lineColumns = [...$lineColumns, 'supplier_product_name', 'supplier_note'];
+        }
         foreach ($legacy->table('purchase_order_lines')->where('tenant_id', $legacyTenantId)->orderBy('position')->get($lineColumns) as $line) {
             $lines[LegacyValue::id($line->order_id)][] = $line;
         }
@@ -189,6 +193,7 @@ final class LegacyPurchasingImport
                 'quantity' => LegacyValue::quantity($quantity), 'unit_cost_cents' => LegacyValue::cents($line->unit_cost),
                 'received_quantity' => LegacyValue::quantity(is_numeric($line->received_qty) ? max(0.0, (float) $line->received_qty) : 0.0),
                 'pack_name' => $packName, 'pack_qty' => $packQty,
+                'supplier_product_name' => LegacyValue::text($line->supplier_product_name ?? '', 200), 'supplier_note' => LegacyValue::text($line->supplier_note ?? '', 1000),
             ];
         }
 
