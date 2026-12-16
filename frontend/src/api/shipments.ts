@@ -81,6 +81,7 @@ const shipmentOrderSchema = z.object({
   supplier_id: z.guid(),
   supplier_name: z.string(),
   expected_on: dateOrNull,
+  deviation_days: z.optional(intOrNull),
 })
 export type ShipmentOrder = z.infer<typeof shipmentOrderSchema>
 
@@ -123,10 +124,35 @@ const freightSchema = z.object({
 })
 export type ShipmentFreight = z.infer<typeof freightSchema>
 
+const documentSchema = z.object({ id: z.guid(), name: z.string(), size: z.int(), with_transport_order: z.boolean() })
+export type ShipmentDocument = z.infer<typeof documentSchema>
+
+const legSchema = z.object({
+  load_port: z.string(),
+  discharge_port: z.string(),
+  vessel: z.string(),
+  vessel_imo: z.string(),
+  departure_on: dateOrNull,
+  arrival_on: dateOrNull,
+})
+export type ShipmentLeg = z.infer<typeof legSchema>
+
+const routeAverageSchema = z.object({
+  count: z.int(),
+  average_transit_days: intOrNull,
+  average_deviation_days: z.nullable(z.number()),
+})
+export type RouteAverage = z.infer<typeof routeAverageSchema>
+
 export const shipmentDetailSchema = z.extend(shipmentSchema, {
   orders: z.array(shipmentOrderSchema),
   transport_orders: z.array(transportOrderSchema),
   freight: freightSchema,
+  deviation_days: z.optional(intOrNull),
+  deviation_flagged: z.optional(z.boolean()),
+  route_average: z.optional(z.nullable(routeAverageSchema)),
+  documents: z.optional(z.array(documentSchema)),
+  legs: z.optional(z.array(legSchema)),
 })
 export type ShipmentDetail = z.infer<typeof shipmentDetailSchema>
 
@@ -249,8 +275,48 @@ export function deleteTransportOrder(id: string, client: ApiClient = api): Promi
 }
 
 /** Mails the order to the carrier with the default text; `resend` sends an updated order again. */
-export function sendTransportOrder(id: string, resend: boolean, client: ApiClient = api): Promise<ShipmentDetail> {
-  return client.request(`${transportPath(id)}/send`, { method: 'POST', body: { resend }, schema: shipmentDetailSchema })
+export function sendTransportOrder(id: string, resend: boolean, mail?: TransportMail, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(`${transportPath(id)}/send`, { method: 'POST', body: { resend, ...mail }, schema: shipmentDetailSchema })
+}
+
+/** The mail of a transport order as the screen shows it before sending. */
+const mailDraftSchema = z.object({ to: z.string(), subject: z.string(), text: z.string(), sent_at: z.nullable(z.string()), sent_to: z.string() })
+export interface TransportMail {
+  to: string
+  subject: string
+  text: string
+}
+
+export function fetchTransportMailDraft(id: string, client: ApiClient = api): Promise<z.infer<typeof mailDraftSchema>> {
+  return client.request(`${transportPath(id)}/mail`, { schema: mailDraftSchema })
+}
+
+const documentPath = (id: string): string => `/api/purchasing/shipment-documents/${encodeURIComponent(id)}`
+
+/** Where a shipment document opens (the session cookie signs the request). */
+export function shipmentDocumentUrl(id: string): string {
+  return documentPath(id)
+}
+
+/** Keeps a PDF with the shipment; the server checks the content. */
+export function uploadShipmentDocument(shipmentId: string, file: File, client: ApiClient = api): Promise<ShipmentDetail> {
+  const body = new FormData()
+  body.set('file', file)
+  return client.request(`${shipmentPath(shipmentId)}/documents`, { method: 'POST', body, schema: shipmentDetailSchema })
+}
+
+/** Chooses whether a document goes with the mail of the transport orders. */
+export function setDocumentWithTransportOrder(id: string, withTransportOrder: boolean, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(documentPath(id), { method: 'PUT', body: { with_transport_order: withTransportOrder }, schema: shipmentDetailSchema })
+}
+
+export function deleteShipmentDocument(id: string, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(documentPath(id), { method: 'DELETE', schema: shipmentDetailSchema })
+}
+
+/** Replaces the legs of the journey (each with its own vessel). */
+export function saveShipmentLegs(shipmentId: string, legs: ShipmentLeg[], client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(`${shipmentPath(shipmentId)}/legs`, { method: 'PUT', body: { legs }, schema: shipmentDetailSchema })
 }
 
 /** Where the PDF of a transport order opens (the session cookie signs the request). */

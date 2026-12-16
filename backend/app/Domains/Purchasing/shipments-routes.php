@@ -3,6 +3,8 @@
 use App\Domains\Purchasing\Shipments\DeleteShipmentController;
 use App\Domains\Purchasing\Shipments\ListShipmentsController;
 use App\Domains\Purchasing\Shipments\OrderShipmentsController;
+use App\Domains\Purchasing\Shipments\ShipmentDocumentController;
+use App\Domains\Purchasing\Shipments\ShipmentLegController;
 use App\Domains\Purchasing\Shipments\ShowShipmentController;
 use App\Domains\Purchasing\Shipments\StoreShipmentController;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderController;
@@ -25,5 +27,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,shipments', 'right:voorraad']
     Route::get('/transport-orders/{transportOrder}/mail', [TransportOrderController::class, 'draft'])->whereUuid('transportOrder')->name('purchasing.transport-orders.draft');
     Route::post('/transport-orders/{transportOrder}/send', [TransportOrderController::class, 'send'])->whereUuid('transportOrder')->name('purchasing.transport-orders.send');
     Route::get('/transport-orders/{transportOrder}/pdf', [TransportOrderController::class, 'pdf'])->whereUuid('transportOrder')->name('purchasing.transport-orders.pdf');
+    Route::put('/shipments/{shipment}/legs', ShipmentLegController::class)->whereUuid('shipment')->name('purchasing.shipments.legs');
+    Route::post('/shipments/{shipment}/documents', [ShipmentDocumentController::class, 'store'])->whereUuid('shipment')->name('purchasing.shipments.documents.store');
+    Route::get('/shipment-documents/{document}', [ShipmentDocumentController::class, 'show'])->whereUuid('document')->name('purchasing.shipment-documents.show');
+    Route::put('/shipment-documents/{document}', [ShipmentDocumentController::class, 'update'])->whereUuid('document')->name('purchasing.shipment-documents.update');
+    Route::delete('/shipment-documents/{document}', [ShipmentDocumentController::class, 'destroy'])->whereUuid('document')->name('purchasing.shipment-documents.destroy');
     Route::get('/orders/{order}/shipments', OrderShipmentsController::class)->whereUuid('order')->name('purchasing.orders.shipments');
 });
