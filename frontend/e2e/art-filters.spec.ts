@@ -10,7 +10,7 @@ test('art-filters select with a long option stays inside the viewport', async ({
   const css = readFileSync('src/assets/main.css', 'utf8')
   const longOption = 'Beregening > Leidingen en koppelingen > PE buis en hulpstukken voor drukleiding'
   await page.setContent(
-    `<!doctype html><html><head><style>${css}</style></head><body style="margin:0;padding:16px">` +
+    `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>select.ui-select{padding:12px 10px;font:inherit}${css}</style></head><body style="margin:0;padding:16px">` +
       '<div class="art-filters"><select class="ui-select auto" aria-label="Categorie">' +
       `<option>${longOption}</option></select></div></body></html>`,
   )
