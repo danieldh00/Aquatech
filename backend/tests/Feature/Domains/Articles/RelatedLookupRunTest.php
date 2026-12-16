@@ -61,13 +61,13 @@ final class RelatedLookupRunTest extends TestCase
     public function test_only_proven_links_to_existing_articles_are_saved_and_each_article_is_looked_up_once(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
-        $housing = $this->article(['code' => 'PGP.1', 'name' => 'Behuizing']);
+        $housing = $this->article(['code' => 'AAA.1', 'name' => 'Behuizing']);
         $nozzle = $this->article(['code' => 'NOZ.1', 'name' => 'Sproeikop']);
         $this->article(['code' => 'OLD.1', 'name' => 'Oud', 'archived_at' => now()]);
         $this->answer = ['related' => [
             ['code' => 'noz.1', 'name' => '', 'source' => self::PAGE, 'quote' => 'Past met NOZ.1'],
             ['code' => 'ONBEKEND', 'name' => '', 'source' => self::PAGE, 'quote' => 'Past met ONBEKEND'],
-            ['code' => 'PGP.1', 'name' => '', 'source' => self::PAGE, 'quote' => 'zichzelf'],
+            ['code' => 'AAA.1', 'name' => '', 'source' => self::PAGE, 'quote' => 'zichzelf'],
             ['code' => 'OLD.1', 'name' => '', 'source' => self::PAGE, 'quote' => 'archief'],
             ['code' => 'NOZ.1', 'name' => '', 'source' => 'https://verzonnen.example/p', 'quote' => 'andere bron'],
         ]];
