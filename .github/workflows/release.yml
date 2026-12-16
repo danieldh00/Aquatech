@@ -9,10 +9,11 @@ name: Release
 # geen nieuw image en rolt de server (deploy/apps01/update.sh) niets uit.
 
 # Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
-# master starts a run that first waits 10 minutes; the concurrency group keeps only ONE waiting run
-# (a newer one replaces an older one), so merges within a window share one release. All fragments that
-# piled up in changes/ get their version in that run. The half-hourly schedule and a manual run are a
-# safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
+# master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
+# every fragment merged in that window gets its version in this one run (the checkout picks them all up).
+# The sleeping run holds the `release` concurrency group; later pushes wait as one pending run (a newer
+# push replaces an older pending one), which then ends as a no-op after its own wait. The half-hourly
+# schedule and a manual run are a safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
 on:
   push:
     branches: [master]
