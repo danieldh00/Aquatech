@@ -30,10 +30,12 @@ async function logIn(page) {
   await page.locator('#email').fill(username);
   await page.locator('#password').fill(password);
   await page.getByRole('button', { name: 'Inloggen' }).click();
-  await page.waitForURL(/\/app\/(?!login)/, { timeout: 20000 }).catch(async () => {
+  // The login route is /app/inloggen (/app/login redirects to it), so both must count as "still on the login page".
+  await page.waitForURL(/\/app\/(?!inloggen|login)/, { timeout: 20000 }).catch(async () => {
     const alert = page.locator('[role="alert"]');
     const message = (await alert.count()) ? await alert.first().innerText() : 'geen foutmelding';
-    throw new Error(`Inloggen mislukt: ${message}`);
+    const codeStep = await page.locator('#code').isVisible().catch(() => false);
+    throw new Error(`Inloggen mislukt: ${message}${codeStep ? ' (account vraagt tweestapscode: testaccount moet zonder 2FA zijn)' : ''}`);
   });
 }
 
