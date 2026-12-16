@@ -27,6 +27,7 @@ final class OrderPhotosController
     public function index(Request $request, PurchaseOrder $order): JsonResponse
     {
         $this->assertReachable($request, $order);
+
         return new JsonResponse([
             'data' => $this->photos->list($order),
             'max' => PurchaseOrderPhotos::MAX_PER_ORDER,
