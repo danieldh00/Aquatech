@@ -82,7 +82,7 @@ final class LegacyOrderImporter
         $skipped = [];
 
         $legacy->table('web_orders')->where('tenant_id', $tenantId)
-            ->select(['id', 'number', 'user_id', 'status', 'customer_name', 'email', 'total', 'data', 'created_at', 'updated_at'])
+            ->select(['id', 'number', 'user_id', 'status', 'customer_name', 'email', 'total', 'data', 'archived_at', 'created_at', 'updated_at'])
             ->chunkById(self::CHUNK, function ($rows) use (&$existing, &$numbers, &$hashes, &$seen, &$skipped, &$counts): void {
                 $decoded = [];
                 foreach ($rows as $object) {
@@ -234,6 +234,7 @@ final class LegacyOrderImporter
             'guest_token_hash' => $hash,
             'paid_at' => $payStatus === WebOrder::PAY_PAID ? ($this->moment($pay['paidAt'] ?? null) ?? $updatedAt) : null,
             'cancelled_at' => $cancelledAt,
+            'archived_at' => $this->moment($row['archived_at'] ?? null),
             'created_at' => $createdAt,
             'updated_at' => $updatedAt,
         ])->save();

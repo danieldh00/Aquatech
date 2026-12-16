@@ -63,6 +63,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $archived_at
  */
 final class WebOrder extends Model
 {
@@ -133,6 +134,7 @@ final class WebOrder extends Model
             'packing_slip_printed_at' => 'datetime',
             'picking_started_at' => 'immutable_datetime',
             'picked_at' => 'immutable_datetime',
+            'archived_at' => 'immutable_datetime',
             'address' => 'array',
             'billing_address' => 'array',
             'eta' => 'array',

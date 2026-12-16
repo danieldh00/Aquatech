@@ -46,7 +46,7 @@ final class LegacyInvoiceImporter
             $rows = $legacy->table($schema.'.invoices')->where('tenant_id', $tenant)
                 ->select(['id', 'number', 'status', 'kind', 'credit_of', 'customer_id', 'customer_name', 'work_order_id', 'quote_id', 'invoice_date', 'due_date',
                     'subtotal', 'vat_total', 'total', 'data', 'stock_booked', 'finalized_at', 'paid_at', 'credited_at', 'exported_at', 'debtor_id',
-                    'shop_order_id', 'sent_at', 'sent_to', 'send_error', 'created_at', 'updated_at'])
+                    'shop_order_id', 'sent_at', 'sent_to', 'send_error', 'archived_at', 'created_at', 'updated_at'])
                 ->orderBy('created_at')->get();
             foreach ($rows as $row) {
                 $id = self::str($row->id);
@@ -179,6 +179,7 @@ final class LegacyInvoiceImporter
             'credited_at' => $row->credited_at ?? null,
             'exported_at' => $row->exported_at ?? null,
             'sent_at' => $row->sent_at ?? null,
+            'archived_at' => $row->archived_at ?? null,
             'sent_to' => self::text($row->sent_to ?? null, 254),
             'send_error' => self::text($row->send_error ?? null, 500),
             'created_at' => $row->created_at ?? CarbonImmutable::now(),

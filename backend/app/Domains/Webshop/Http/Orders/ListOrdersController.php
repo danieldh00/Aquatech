@@ -42,6 +42,8 @@ final class ListOrdersController
      */
     public static function filtered(ListOrdersRequest $request, Builder $query): Builder
     {
+        // Archived orders are out of the list and the Excel export (Beheer > Archief brings them back).
+        $query->whereNull('archived_at');
         $search = $request->search();
         if ($search !== '') {
             $pattern = '%'.addcslashes($search, '%_\\').'%';
@@ -71,7 +73,7 @@ final class ListOrdersController
     private static function counts(): array
     {
         $counts = array_fill_keys(WebOrder::STATUSES, 0);
-        foreach (WebOrder::query()->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
+        foreach (WebOrder::query()->whereNull('archived_at')->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
             $total = $row->getAttribute('total');
             $counts[$row->status] = is_numeric($total) ? (int) $total : 0;
         }

@@ -19,7 +19,7 @@ final class ListInvoicesController
 {
     public function __invoke(ListInvoicesRequest $request): JsonResponse
     {
-        $query = Invoice::query();
+        $query = Invoice::query()->whereNull('archived_at');
 
         $search = $request->filter('q');
         if ($search !== '') {

@@ -64,6 +64,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $archived_at
  */
 final class Invoice extends Model
 {
@@ -158,6 +159,7 @@ final class Invoice extends Model
             'credited_at' => 'immutable_datetime',
             'exported_at' => 'immutable_datetime',
             'sent_at' => 'immutable_datetime',
+            'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
