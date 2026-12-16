@@ -23,6 +23,16 @@ describe('useDragOrder', () => {
     expect(changes).toEqual([])
   })
 
+  it('ignores a move from a place that does not exist and a drop without a drag', () => {
+    const items = ref(['a', 'b'])
+    const changes: string[][] = []
+    const order = useDragOrder(items, (next) => changes.push(next))
+    order.move(5, 0)
+    order.drop(1, new Event('drop') as DragEvent)
+    expect(items.value).toEqual(['a', 'b'])
+    expect(changes).toEqual([])
+  })
+
   it('drops a dragged row on another row', () => {
     const items = ref(['a', 'b', 'c'])
     const order = useDragOrder(items, () => undefined)

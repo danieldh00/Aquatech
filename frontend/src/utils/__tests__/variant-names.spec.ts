@@ -11,6 +11,10 @@ describe('proposeVariantNames', () => {
     expect(proposeVariantNames(['Motor', 'Motor 2 kW'])).toEqual(['Motor', 'Motor 2 kW'])
   })
 
+  it('gives empty names an empty result instead of failing', () => {
+    expect(proposeVariantNames(['', ''])).toEqual(['', ''])
+  })
+
   it('returns a single name as it is', () => {
     expect(proposeVariantNames([' Motor 1 kW '])).toEqual(['Motor 1 kW'])
   })
