@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Mcp;
 use App\Domains\Articles\Article;
 use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
+use App\Domains\Team\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -45,7 +46,7 @@ final class QuoteStatusToolsTest extends TestCase
             ->assertJsonPath('result.structuredContent.recenteOffertes.0.nummer', $quote->number)->assertJsonPath('result.structuredContent.recenteOffertes.0.titel', 'Voortuin');
 
         $this->app['auth']->forgetGuards();
-        $colleagueToken = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
+        $colleagueToken = $this->tokensFor($this->quoteWriterWithoutAll())['access'];
         $this->callTool($colleagueToken, 'status_opvragen', ['soort' => 'offerte', 'nummer' => $quote->number])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($colleagueToken, 'klant_details', ['klantId' => $customer->id])->assertOk()->assertJsonPath('result.structuredContent.recenteOffertes', []);
     }
@@ -60,6 +61,15 @@ final class QuoteStatusToolsTest extends TestCase
 
         $this->callTool($token, 'maak_rapport_excel', ['soort' => 'voorraadlijst'])->assertOk()
             ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.aantalArtikelen', 2);
+    }
+
+    /** A colleague with the right `offertes` and `klanten` but not `offertes.alle`: sees only own quotes. */
+    private function quoteWriterWithoutAll(): User
+    {
+        $role = new Role;
+        $role->forceFill(['key' => 'offertes-eigen', 'name' => 'Offertes eigen', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['offertes', 'klanten']])->save();
+
+        return User::factory()->withRole('offertes-eigen')->create();
     }
 
     /**
