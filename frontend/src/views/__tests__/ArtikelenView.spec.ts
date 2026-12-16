@@ -203,6 +203,22 @@ describe('ArtikelenView', () => {
     expect(wrapper.text()).toContain('nog actieve subartikelen')
   })
 
+  it('selects everything within the filter, not only the page, for a bulk action', async () => {
+    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, is_group: false }))
+    const { wrapper, calls } = await mountWith({
+      [firstPage]: [200, { ...page([summary()]), total: 40 }],
+      'GET /api/articles/ids': [200, { data: ids, total: 40, max: 500 }],
+    })
+    await wrapper.find('thead input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Kies alle 40 artikelen binnen dit filter')
+    await button(wrapper, 'Kies alle 40 artikelen binnen dit filter').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles/ids')
+    expect(wrapper.text()).toContain('40 artikelen gekozen')
+    expect(wrapper.text()).toContain('40 van 40 artikelen binnen dit filter gekozen')
+  })
+
   it('asks the server for concepts only with "Alleen concepten"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?concept=1&page=1&per_page=25': [200, page([summary()])] })
     await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)

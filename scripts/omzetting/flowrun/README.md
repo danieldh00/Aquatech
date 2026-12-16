@@ -30,12 +30,24 @@ About 10 minutes on a fresh cloud sandbox when `/opt/php85` and `backend/vendor`
 | `flows/f5-stock-count.mjs` | Interim count on one location, +2 on a line, close: lines, booking, stock |
 | `flows/f6-documents.mjs` | PDFs in both apps (PO, count statement, count form) + smoke of every new Excel export (`exports.json`) |
 | `flows/jobs.sh` | Every scheduled job of the new app once (`schedule:test`), errors from the log |
+| `flows/f7-mcp.mjs` | AI-koppeling: OAuth (register, consent, PKCE token, refresh, revoke) and every MCP tool on both apps, read tools by value recall, write tools by stored rows |
+| `flows/f8-shop.mjs` | Node shop (hub storefront) on the new shop API (:3301): register, checkout on account, pick, tracking, shipping mail, return, approve, restock, credit, mails |
+| `screens.mjs [roles]` | Playwright click-through of every SPA route per role (opens it, clicks its tabs, records API/page errors) → `screens.json` |
+| `rights.mjs [roles]` | Every GET pair as non-admin roles on both apps: same access (allow/deny) or not → `rights.json` |
+| `settings.mjs` | Settings round-trip per Beheer screen: GET, PUT the same values back, GET again unchanged, old value recall → `settings.json` |
 | `report.py` | Excel: Summary, Functions (per inventory row), Flows |
+| `part3.py` | Folds screens, settings, rights and flows (and `verdicts-part3.json`) into an earlier report's rows → Excel for a Claude Sheet |
 | `lib/` | HTTP client with cookies, login (old; new with 2FA computed from the secret), compare metric, database helper, route parameters |
 
 Manual verdicts (triage of "needs review", rechecked rows) go in `$FLOWRUN_WORK/verdicts.json` as
 `{"<row id>": ["same|by design|different|present|open", "evidence", "TAK-xxxx"]}`; `report.py` uses them over the automatic result.
 Earlier verdicts: `pariteit-flowrun/scripts/` in the project files.
+
+Part 3 needs: all new modules on (`PUT /api/admin/modules`), the old main tenant's `storefront` + `shopOrdering` on, a shop
+client (`f8-shop.mjs` makes one), and dummy Graph values in `backend/.env` so mails go to the log (`GRAPH_TENANT_ID`,
+`GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `MAIL_SETTINGS_WIN=false`). The new API allows 60 requests per minute per user:
+the scripts pace and retry once after a 429. The SPA asks every account to set up 2FA (ADR 0013), so the login helper
+confirms 2FA for every role.
 
 ## A new flow
 

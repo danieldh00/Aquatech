@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
@@ -111,6 +112,10 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 // Prices from supplier price lists with an effective date (ADR 0127): every hour the prices that are due take effect.
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
+
+// Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
+Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
+    ->hourly()->name('artikelen-inkoopprijswijzigingen')->withoutOverlapping(60);
 
 // Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.

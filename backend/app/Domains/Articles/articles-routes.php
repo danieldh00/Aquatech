@@ -16,6 +16,7 @@ use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
+use App\Domains\Articles\Http\ListArticleIdsController;
 use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\ListCodeConversionController;
 use App\Domains\Articles\Http\LookupSpecsController;
@@ -71,6 +72,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
     Route::get('/', ListArticlesController::class)->name('articles.index');
+    Route::get('/ids', ListArticleIdsController::class)->name('articles.ids');
     Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
     Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->name('articles.bulk-prices.preview');
     Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->name('articles.bulk-prices.apply');

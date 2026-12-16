@@ -17,7 +17,7 @@ import ArticleBulkPrices from './ArticleBulkPrices.vue'
  * categorie, eenheid of voorraadbeheer wijzigen. Een artikelgroep telt niet als artikel in de teller; de server
  * archiveert een groep alleen als er geen actief subartikel overblijft en meldt wat hij heeft laten staan.
  */
-const props = defineProps<{ selected: readonly ArticleSummary[]; catalogue: Catalogue | null }>()
+const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'is_group'>[]; catalogue: Catalogue | null }>()
 const emit = defineEmits<{ done: [] }>()
 
 const KEEP = '__keep__'

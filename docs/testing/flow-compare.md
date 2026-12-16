@@ -75,9 +75,23 @@ Order matters (later flows build on earlier ones). Start over with a fresh seed 
 Run every scheduled job of the new system once (`schedule:test --name=…`) and check the log for errors. That proves
 the job runs, not that its effect equals the old one: compare effects in a flow where it matters.
 
+## 7a. Screens, rights, settings, integrations
+
+- **Screens**: open every route of the new UI per role in a headless browser with that role's session, click its tabs,
+  and record API errors (4xx/5xx), page errors and where it landed. *ok* = opens with data and no errors; *refused* =
+  sent home or to login (expected for screens the role has no right to). Map each screen row of the inventory to its
+  view file to mark it *present*. Opening a screen proves it loads, not that every button does the same.
+- **Rights**: call every GET pair as each non-admin role on both systems and compare the access class
+  (allow 2xx, deny 401/403/404). A difference is a real finding unless an ADR changed the rule.
+- **Settings**: per settings screen GET, PUT the same values back, GET again: must be unchanged (ignore "is set" flags);
+  then check the old values came over (value recall). A low recall on a working round-trip usually means a takeover gap.
+- **Integrations** (OAuth/MCP, shop front-end): run the external client against both systems (same tool calls, same
+  checkout) and compare answers by value recall and stored rows. Mails: read subjects from the mail log.
+- Pace every script to the new system's rate limit and retry once after a 429; otherwise every row turns "review".
+
 ## 8. Report
 
-One Excel: *Summary* (counts, % proven = same + by design + present ÷ in scope), *Functions* (one row per inventory row
+One report (Excel, or a Claude Sheet when the reader prefers it): *Summary* (counts, % proven = same + by design + present ÷ in scope), *Functions* (one row per inventory row
 with result, evidence, melding), *Flows*, *Meldingen*. Next run reuses the manual verdicts (`verdicts.json`).
 
 ## 9. Findings without duplicates

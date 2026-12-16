@@ -19,7 +19,7 @@ final class EpcQr
     public static function payload(string $name, string $iban, string $bic, int $cents, string $reference): ?string
     {
         $iban = strtoupper((string) preg_replace('/\s+/', '', $iban));
-        if ($cents <= 0 || preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/', $iban) !== 1) {
+        if (trim($name) === '' || $cents <= 0 || preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/', $iban) !== 1) {
             return null;
         }
         $clean = static fn (string $value, int $length): string => mb_substr(trim((string) preg_replace('/[\r\n]+/', ' ', $value)), 0, $length);

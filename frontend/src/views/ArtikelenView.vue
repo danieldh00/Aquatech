@@ -6,7 +6,9 @@ import {
   ARTICLE_LIST_PAGE_SIZE,
   articlesPreload,
   categoryLabels,
+  fetchArticleIds,
   fetchArticles,
+  type ArticleQuery,
   type ArticleSummary,
   type Catalogue,
 } from '@/api/articles'
@@ -14,6 +16,7 @@ import { ApiError } from '@/api/errors'
 import { fetchStock, type StockKpis } from '@/api/stock'
 import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
 import UiFilterMenu from '@/components/ui/UiFilterMenu.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -138,20 +141,45 @@ function rowClass(row: ArticleSummary): string | undefined {
 
 // Ticked rows of the current page, for the bulk bar.
 const selectedIds = ref<string[]>([])
-const selectedRows = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
+const pageSelection = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
+/** Everything within the current filter, after "Kies alle … binnen dit filter" (at most `max`); null = only ticked rows. */
+const filterSelection = ref<{ rows: { id: string; is_group: boolean }[]; total: number } | null>(null)
+const selectedRows = computed(() => filterSelection.value?.rows ?? pageSelection.value)
+const filterBusy = ref(false)
 const allSelected = computed(() => rows.value.length > 0 && selectedIds.value.length === rows.value.length)
 
 function toggleRow(id: string, on: boolean): void {
+  filterSelection.value = null
   selectedIds.value = on ? [...selectedIds.value, id] : selectedIds.value.filter((other) => other !== id)
 }
 
 function toggleAll(on: boolean): void {
+  filterSelection.value = null
   selectedIds.value = on ? rows.value.map((row) => row.id) : []
+}
+
+/** The filters of the list as a query, without the page. */
+function currentQuery(): ArticleQuery {
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value }
+}
+
+/** Selects every article within the current filter, not only this page (the server caps it at 500). */
+async function selectWithinFilter(): Promise<void> {
+  filterBusy.value = true
+  try {
+    const result = await fetchArticleIds(currentQuery())
+    filterSelection.value = { rows: result.data, total: result.total }
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    filterBusy.value = false
+  }
 }
 
 /** After a bulk action: clear the selection and show the list again. */
 async function onBulkDone(): Promise<void> {
   selectedIds.value = []
+  filterSelection.value = null
   await load()
 }
 
@@ -180,6 +208,7 @@ async function load(): Promise<void> {
     articles.value = result.data
     total.value = result.total
     selectedIds.value = []
+    filterSelection.value = null
     openGroups.value = []
     subArticles.value = {}
     loadError.value = null
@@ -333,6 +362,27 @@ onBeforeUnmount(() => {
           unit=""
           :total="total"
         />
+        <p
+          v-if="filterSelection === null && allSelected && total > rows.length"
+          class="select-filter"
+        >
+          Alle {{ rows.length }} artikelen op deze pagina zijn gekozen.
+          <UiButton
+            :busy="filterBusy"
+            @click="selectWithinFilter"
+          >
+            Kies alle {{ total }} artikelen binnen dit filter
+          </UiButton>
+        </p>
+        <p
+          v-else-if="filterSelection !== null"
+          class="select-filter"
+        >
+          {{ filterSelection.rows.length }} van {{ filterSelection.total }} artikelen binnen dit filter gekozen<template v-if="filterSelection.total > filterSelection.rows.length"> (het maximum per keer; verfijn het filter voor de rest)</template>.
+          <UiButton @click="filterSelection = null; selectedIds = []">
+            Selectie wissen
+          </UiButton>
+        </p>
         <UiTable
           v-model:sort="sort"
           :columns="columns"
@@ -460,6 +510,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.select-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
 .link-button.primary {
   border-color: var(--at-green);
   background: var(--at-green);

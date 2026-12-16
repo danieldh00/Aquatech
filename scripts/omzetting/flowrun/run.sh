@@ -13,5 +13,10 @@ node "$HERE/run-get.mjs"
 # Flows change data: order matters (F5 counts what F4 received). Each flow records itself in flows.jsonl.
 for flow in f3-quote-accept f1-invoice f4-po-receive f5-stock-count f6-documents; do node "$HERE/flows/$flow.mjs" || echo "$flow failed"; done
 bash "$HERE/flows/jobs.sh" | tee "$FLOWRUN_WORK/jobs.txt"
+# Part 3: AI-koppeling, shop on the new API, settings round-trip, screens and rights per role.
+for flow in f7-mcp f8-shop; do node "$HERE/flows/$flow.mjs" || echo "$flow failed"; done
+node "$HERE/settings.mjs" || echo "settings failed"
+node "$HERE/screens.mjs" || echo "screens failed"
+node "$HERE/rights.mjs" || echo "rights failed"
 python3 "$HERE/report.py" "$INVENTORY" "$REPORT"
 echo "Report: $REPORT"
