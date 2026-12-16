@@ -68,6 +68,7 @@ use App\Domains\Webshop\Http\ShowSeoController;
 use App\Domains\Webshop\Http\ShowShippingController;
 use App\Domains\Webshop\Http\StockAlerts\SubscribeStockAlertController;
 use App\Domains\Webshop\Http\StoreShopClientController;
+use App\Domains\Webshop\Http\SuggestSeoController;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
 use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
@@ -251,6 +252,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('we
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
     Route::get('/articles/{article}/terms', ShowArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.show');
     Route::put('/articles/{article}/terms', UpdateArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.update');
+    Route::post('/articles/{article}/seo-suggestion', SuggestSeoController::class)->middleware('throttle:20,1,webshop-seo-suggestion')->whereUuid('article')->name('webshop.article-seo-suggestion');
     Route::get('/keyword-lists', [KeywordListsController::class, 'preview'])->name('webshop.keyword-lists.preview');
     Route::post('/keyword-lists', [KeywordListsController::class, 'apply'])->name('webshop.keyword-lists.apply');
 });
