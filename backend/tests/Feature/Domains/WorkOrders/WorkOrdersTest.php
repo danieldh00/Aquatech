@@ -235,6 +235,20 @@ final class WorkOrdersTest extends TestCase
             ->assertJsonPath('data.0.booked_off', false);
     }
 
+    public function test_stock_panel_lists_lines_without_stock_article(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Verdeler', 'data' => ['materials' => [['code' => 'VAL-MANIFOLD', 'description' => 'Ventielverdeler', 'quantity_hundredths' => 200, 'unit' => 'st']]],
+        ])->assertCreated());
+
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()
+            ->assertJsonPath('data', [])->assertJsonPath('choose_sub_item', [])
+            ->assertJsonPath('not_in_stock.0.code', 'VAL-MANIFOLD')->assertJsonPath('not_in_stock.0.quantity', '2')
+            ->assertJsonPath('not_in_stock.0.unit', 'st');
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+    }
+
     public function test_invoice_from_booked_hours_and_material(): void
     {
         $this->actingAs(User::factory()->admin()->create());

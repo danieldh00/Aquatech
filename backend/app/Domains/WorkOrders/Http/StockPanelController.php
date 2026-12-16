@@ -14,6 +14,6 @@ final class StockPanelController
 {
     public function __invoke(WorkOrder $workOrder, WorkOrderStock $stock): JsonResponse
     {
-        return new JsonResponse(['data' => $stock->panel($workOrder)]);
+        return new JsonResponse(['data' => $stock->panel($workOrder), ...$stock->unreserved($workOrder)]);
     }
 }

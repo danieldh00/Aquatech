@@ -427,9 +427,20 @@ const stockRowSchema = z.object({
 })
 export type StockRow = z.infer<typeof stockRowSchema>
 
-/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse. */
-export function fetchStockPanel(id: string, client: ApiClient = api): Promise<StockRow[]> {
-  return client.request(`${one(id)}/stock`, { schema: z.object({ data: z.array(stockRowSchema) }) }).then((result) => result.data)
+const unreservedLineSchema = z.object({ code: z.string(), description: z.string(), quantity: z.string(), unit: z.string() })
+export type UnreservedLine = z.infer<typeof unreservedLineSchema>
+
+/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse, plus the lines that reserve nothing. */
+export function fetchStockPanel(
+  id: string,
+  client: ApiClient = api,
+): Promise<{ rows: StockRow[]; notInStock: UnreservedLine[]; chooseSubItem: UnreservedLine[] }> {
+  const schema = z.object({
+    data: z.array(stockRowSchema),
+    not_in_stock: z.array(unreservedLineSchema),
+    choose_sub_item: z.array(unreservedLineSchema),
+  })
+  return client.request(`${one(id)}/stock`, { schema }).then((result) => ({ rows: result.data, notInStock: result.not_in_stock, chooseSubItem: result.choose_sub_item }))
 }
 
 /** Changes a booked material line. */
