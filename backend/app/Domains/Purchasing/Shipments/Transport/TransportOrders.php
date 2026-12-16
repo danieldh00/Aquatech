@@ -38,7 +38,7 @@ final class TransportOrders
 
     /**
      * Changes an order. A sent order stays editable (a changed ETA is sent again); a cancelled one does not. Entering the
-     * carrier's invoice amount makes it `gefactureerd`.
+     * carrier's invoice amount makes a sent order `gefactureerd`; a concept stays a concept.
      *
      * @param  array<string, mixed>  $input
      */

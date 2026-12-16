@@ -66,7 +66,7 @@ final class ShipmentData
             'notes' => $order->notes,
             'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
             'mail_sent_to' => $order->mail_sent_to,
-        ])->all();
+        ])->values()->all();
     }
 
     /**
