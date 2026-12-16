@@ -22,6 +22,7 @@ const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, ca
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
+const { shopQuotesPage, shopQuotePage } = require('./storefront-shop-quote-pages');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
@@ -81,7 +82,7 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
 /** Paden waar een formulier naartoe mag posten (inloggen, registreren, uitloggen, planner, wachtwoord vergeten en herstellen, e-mail bevestigen). */
 /** Het contactformulier (ADR 0124): altijd toegestaan, zonder verzender antwoordt de route zelf met 503. */
 const CONTACT_POST = /^\/contact\/?$/;
-const ACCOUNT_POSTS = /^\/(account\/projectlijsten\/[0-9a-f-]{36}\/(?:winkelwagen|verwijderen)|inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
+const ACCOUNT_POSTS = /^\/(account\/projectlijsten\/[0-9a-f-]{36}\/(?:winkelwagen|verwijderen)|account\/offertes\/[0-9a-f-]{36}\/akkoord|inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
 const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen|projectlijst))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
 /** Hoeveel producten de suggesties onder het zoekveld tonen. */
@@ -560,7 +561,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       const viewer = accounts.viewer(req);
       if (!viewer) return res.redirect(302, '../inloggen/');
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
+      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', shopQuotes: Boolean(projectLists && projectLists.quotes) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
         verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } }));
     });
     router.post('/account/bevestigen', async (req, res, next) => {
@@ -1071,6 +1072,54 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           await listsRoot(req, res, async () => {
             const out = await projectLists.remove(req, req.params.id);
             res.redirect(303, `../../?melding=${out.ok ? 'verwijderd' : 'fout'}`);
+          }, '../../../../');
+        } catch (error) { next(error); }
+      });
+      // Mijn account > Offertes (TAK-0044): overzicht, één offerte en "Akkoord, bestellen". Dezelfde voorwaarden als de projectlijsten.
+      const shopQuotes = projectLists ? projectLists.quotes : null;
+      /**
+       * Gemeenschappelijke voorwaarden van de offertepagina's: bestellen aan, ingelogd en offertes beschikbaar.
+       * @param {object} req Het verzoek.
+       * @param {object} res Het antwoord.
+       * @param {Function} render Bouwt het antwoord als alles klopt.
+       * @param {string} depth Relatief pad van deze pagina naar de shop-startpagina.
+       * @returns {Promise<any>} Uitkomst van render of een doorverwijzing.
+       */
+      const quotesRoot = async (req, res, render, depth) => {
+        if (!orderingOn()) return orderingOff(req, res);
+        if (!accounts.viewer(req)) return res.redirect(303, `${depth}inloggen/`);
+        if (!shopQuotes) return res.redirect(303, `${depth}account/`);
+        res.setHeader('Cache-Control', 'no-store');
+        return render();
+      };
+      router.get('/account/offertes', async (req, res, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await quotesRoot(req, res, async () => {
+            const result = await shopQuotes.overview(req);
+            sendWithGroups(req, res, 200, (groups) => shopQuotesPage(result, groups, String(req.query.melding || '')));
+          }, '../../');
+        } catch (error) { next(error); }
+      });
+      router.get('/account/offertes/:id', async (req, res, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await quotesRoot(req, res, async () => {
+            const result = await shopQuotes.show(req, req.params.id);
+            if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!result.quote) return res.redirect(303, '../?melding=fout');
+            sendWithGroups(req, res, 200, (groups) => shopQuotePage(result.quote, groups, String(req.query.melding || '')));
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
+      router.post('/account/offertes/:id/akkoord', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await quotesRoot(req, res, async () => {
+            const body = req.body || {};
+            const out = await shopQuotes.accept(req, req.params.id, { version: String(body.version || '').slice(0, 64), terms: String(body.terms || '') === 'ja', deliveryAddress: String(body.delivery_address || '').trim().slice(0, 400), projectNote: String(body.project_note || '').trim().slice(0, 300) });
+            if (out.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../../', groups));
+            res.redirect(303, `../?melding=${out.ok ? 'akkoord' : (out.error || 'fout')}`);
           }, '../../../../');
         } catch (error) { next(error); }
       });

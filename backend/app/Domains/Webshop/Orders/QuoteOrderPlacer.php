@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type QuoteOrderAddress array{name: string, company: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int}
- * @phpstan-type QuoteOrderSpec array{quote_id: string, quote_number: string, customer_id: string|null, business: bool, name: string, email: string, phone: string|null, address: QuoteOrderAddress, billing_address: QuoteOrderAddress|null, vat_shifted: bool, vat_number: string|null, excl_cents: int, vat_cents: int, total_incl_cents: int, lines: list<QuoteOrderLine>}
+ * @phpstan-type QuoteOrderSpec array{quote_id: string, quote_number: string, customer_id: string|null, business: bool, name: string, email: string, phone: string|null, address: QuoteOrderAddress, billing_address: QuoteOrderAddress|null, vat_shifted: bool, vat_number: string|null, note?: string|null, excl_cents: int, vat_cents: int, total_incl_cents: int, lines: list<QuoteOrderLine>}
  */
 final class QuoteOrderPlacer
 {
@@ -61,7 +61,7 @@ final class QuoteOrderPlacer
             'excl_cents' => $spec['excl_cents'],
             'vat_cents' => $spec['vat_cents'],
             'total_incl_cents' => $spec['total_incl_cents'],
-            'note' => mb_substr('Uit offerte '.$spec['quote_number'], 0, 1000),
+            'note' => mb_substr('Uit offerte '.$spec['quote_number'].(($spec['note'] ?? null) !== null ? "\nProject: ".$spec['note'] : ''), 0, 1000),
             'vat_shifted' => $spec['vat_shifted'],
             'vat_number' => $spec['vat_shifted'] ? $spec['vat_number'] : null,
             'quote_id' => $spec['quote_id'],
