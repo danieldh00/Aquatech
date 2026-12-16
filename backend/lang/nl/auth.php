@@ -4,7 +4,7 @@ return [
     'failed' => 'Deze combinatie van e-mailadres en wachtwoord is onbekend.',
     'password' => 'Het wachtwoord is onjuist.',
     'too_many_attempts' => 'Te veel pogingen. Probeer het over :seconds seconden opnieuw.',
-    'password_change_required' => 'Kies eerst een nieuw wachtwoord.',
+    'password_change_required' => 'Kies eerst een nieuw wachtwoord via Beveiliging in het menu.',
     'login_delayed' => 'Te veel mislukte inlogpogingen. Probeer het over :seconds seconden opnieuw.',
     'two_factor_required' => 'Tweestapsverificatie is verplicht. Stel die eerst in.',
     'profile_password_needed' => 'Vul je huidige wachtwoord in om je e-mailadres te wijzigen.',

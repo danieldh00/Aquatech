@@ -43,12 +43,6 @@ describe('authGuard', () => {
     expect(await authGuard(route('login', '/inloggen', true))).toEqual({ name: 'home' })
   })
 
-  it('forces a user who must change the password to the security page', async () => {
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, must_change_password: true }] }))
-    expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })
-    expect(await authGuard(route('security', '/beveiliging'))).toBe(true)
-  })
-
   it('forces a user without 2FA to the security page', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
     expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })

@@ -91,13 +91,6 @@ export function markTwoFactorMissing(): void {
   }
 }
 
-/** The user chose a new password: the forced change is done. */
-export function markPasswordChanged(): void {
-  if (user.value !== null) {
-    user.value = { ...user.value, must_change_password: false }
-  }
-}
-
 /** Whether the signed-in user's role has this right. Only for showing and hiding: the API enforces rights itself. */
 export function can(right: string): boolean {
   return session.user?.rights.includes(right) === true
