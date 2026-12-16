@@ -25,7 +25,9 @@ const props = defineProps<{ transportOrderId: string }>()
 const state = ref<GoState | null>(null)
 const form = ref<GoRegistration | null>(null)
 const loadError = ref<string | null>(null)
-const oversize = ref<string | null>(null)
+/** A warning the user must confirm before registering again: units above the limits, or an unconfirmed earlier attempt. */
+const confirmation = ref<{ code: 'go_oversize' | 'go_pending'; message: string } | null>(null)
+const confirmed = ref({ oversize: false, pending: false })
 const register = useSubmit()
 const cancelling = useSubmit()
 const labelling = useSubmit()
@@ -64,16 +66,19 @@ const addressFields: { key: keyof GoAddress; label: string; type?: string }[] = 
   { key: 'email', label: 'E-mailadres', type: 'email' },
 ]
 
-async function submit(confirmOversize: boolean): Promise<void> {
+async function submit(confirm: boolean): Promise<void> {
   const current = form.value
   if (current === null) return
-  oversize.value = null
+  if (confirm && confirmation.value !== null) {
+    confirmed.value[confirmation.value.code === 'go_oversize' ? 'oversize' : 'pending'] = true
+  }
+  confirmation.value = null
   await register.run(async () => {
     try {
-      fill(await registerAtGo(props.transportOrderId, current, confirmOversize))
+      fill(await registerAtGo(props.transportOrderId, current, confirmed.value.oversize, confirmed.value.pending))
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'go_oversize') {
-        oversize.value = error.userMessage
+      if (error instanceof ApiError && (error.code === 'go_oversize' || error.code === 'go_pending')) {
+        confirmation.value = { code: error.code, message: error.userMessage }
         return
       }
       throw error
@@ -252,19 +257,19 @@ async function label(): Promise<void> {
         </UiField>
       </UiFormGrid>
       <UiAlert
-        v-if="oversize"
+        v-if="confirmation"
         tone="warning"
       >
-        {{ oversize }}
+        {{ confirmation.message }}
       </UiAlert>
       <div class="actions">
         <UiButton
-          v-if="oversize"
+          v-if="confirmation"
           variant="primary"
           :busy="register.busy.value"
           @click="submit(true)"
         >
-          Toch aanmelden
+          {{ confirmation.code === 'go_pending' ? 'Toch opnieuw aanmelden' : 'Toch aanmelden' }}
         </UiButton>
         <UiButton
           v-else

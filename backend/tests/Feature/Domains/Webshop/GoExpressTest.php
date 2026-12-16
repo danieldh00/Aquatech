@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Purchasing\Shipments\Transport\Go\AddressText;
 use App\Domains\Purchasing\Shipments\Transport\Go\GoClient;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
@@ -15,6 +16,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
@@ -205,6 +207,53 @@ final class GoExpressTest extends TestCase
         // Never twice.
         $this->postJson("{$url}/register", $this->registration())->assertConflict();
         Http::assertSentCount(2);
+    }
+
+    public function test_a_booking_that_could_not_be_stored_is_finished_without_booking_twice(): void
+    {
+        Storage::fake('local');
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        $url = "/api/purchasing/transport-orders/{$id}/go";
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '777000111', 'hwbOrPackageLabel' => base64_encode(self::PDF)])]);
+
+        // The database refuses every save of the waybill: GO! has booked, nothing is stored here.
+        $database = new class
+        {
+            public bool $down = true;
+        };
+        TransportOrder::saving(function (TransportOrder $order) use ($database): void {
+            if ($database->down && $order->carrier_reference !== '') {
+                throw new \RuntimeException('database down');
+            }
+        });
+        $this->postJson("{$url}/register", $this->registration())->assertStatus(500)->assertJsonPath('code', 'go_not_stored');
+        $this->assertSame('', DB::table('shipment_transport_orders')->where('id', $id)->value('carrier_reference'));
+        $this->assertSame('aanmelden', DB::table('shipment_transport_orders')->where('id', $id)->value('carrier_status'));
+
+        // The next attempt finishes from the parked copy, label included, and never calls GO! again.
+        $database->down = false;
+        $this->postJson("{$url}/register", $this->registration())->assertOk()
+            ->assertJsonPath('reference', '777000111')->assertJsonPath('has_label', true);
+        $this->assertSame(self::PDF, $this->get("{$url}/label")->assertOk()->getContent());
+        Http::assertSentCount(1);
+        $this->assertSame([], Storage::disk('local')->allFiles('go-registrations'));
+    }
+
+    public function test_an_unconfirmed_attempt_needs_a_confirmation_before_go_is_called_again(): void
+    {
+        Storage::fake('local');
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        $url = "/api/purchasing/transport-orders/{$id}/go";
+        DB::table('shipment_transport_orders')->where('id', $id)->update(['carrier_status' => 'aanmelden']);
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '888'])]);
+
+        $this->postJson("{$url}/register", $this->registration())->assertConflict()->assertJsonPath('code', 'go_pending');
+        Http::assertNothingSent();
+        $this->postJson("{$url}/register", $this->registration(['confirm_pending' => true]))->assertOk()->assertJsonPath('reference', '888');
     }
 
     public function test_a_collo_above_the_limits_needs_a_confirmation(): void

@@ -25,6 +25,7 @@ final class GoRegisterRequest extends FormRequest
             'pickup_to' => ['required', 'string', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/', 'after:pickup_from'],
             'instructions' => ['nullable', 'string', 'max:100'],
             'confirm_oversize' => ['sometimes', 'boolean'],
+            'confirm_pending' => ['sometimes', 'boolean'],
         ];
         foreach (['consignor', 'consignee'] as $party) {
             $rules[$party] = ['required', 'array:name,street,house_number,postcode,city,country,phone,email'];

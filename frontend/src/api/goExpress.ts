@@ -118,9 +118,12 @@ export function fetchGoState(transportOrderId: string, client: ApiClient = api):
   return client.request(base(transportOrderId), { schema: stateSchema })
 }
 
-/** `confirmOversize` registers units above the limits of the service anyway (the API answers 409 without it). */
-export function registerAtGo(transportOrderId: string, input: GoRegistration, confirmOversize: boolean, client: ApiClient = api): Promise<GoState> {
-  return client.request(`${base(transportOrderId)}/register`, { method: 'POST', body: { ...input, confirm_oversize: confirmOversize }, schema: stateSchema })
+/**
+ * `confirmOversize` registers units above the limits of the service anyway; `confirmPending` calls GO! again after an
+ * earlier attempt that was never confirmed (the API answers 409 without them).
+ */
+export function registerAtGo(transportOrderId: string, input: GoRegistration, confirmOversize: boolean, confirmPending = false, client: ApiClient = api): Promise<GoState> {
+  return client.request(`${base(transportOrderId)}/register`, { method: 'POST', body: { ...input, confirm_oversize: confirmOversize, confirm_pending: confirmPending }, schema: stateSchema })
 }
 
 export function cancelAtGo(transportOrderId: string, client: ApiClient = api): Promise<GoState> {
