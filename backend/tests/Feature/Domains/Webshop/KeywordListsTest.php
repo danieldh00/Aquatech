@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Settings\Settings;
 use App\Domains\Webshop\KeywordLists;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +16,12 @@ use Tests\TestCase;
 final class KeywordListsTest extends TestCase
 {
     use RefreshDatabase, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(Settings::class)->set('modules', ['webshop' => true]);
+    }
 
     public function test_it_needs_the_right_voorraad(): void
     {
@@ -78,8 +85,8 @@ final class KeywordListsTest extends TestCase
     public function test_applying_skips_an_article_when_words_would_be_lost(): void
     {
         $existing = [];
-        for ($i = 0; $i < 70; $i++) {
-            $existing[] = 'bestaand'.$i;
+        for ($i = 0; $i < 44; $i++) {
+            $existing[] = 'bestand'.$i;
         }
         $full = $this->shopArticle('FULL-1', 1000, [], ['seo_description' => 'nieuwwoord, tweedewoord', 'keywords' => implode(', ', $existing)]);
         $this->actingAs(User::factory()->withRole('installateur')->create());
