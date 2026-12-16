@@ -71,7 +71,9 @@ final class AttentionTest extends TestCase
         DB::table('shipments')->where('id', $shipment)->update(['status' => 'aangekomen', 'arrival_on' => '2026-12-05', 'free_time_days' => 7, 'container_number' => 'MSKU1234567']);
 
         $answer = $this->getJson('/api/purchasing/attention')->assertOk();
-        $kinds = array_column($answer->json('attention'), 'kind');
+        $attention = $answer->json('attention');
+        $this->assertIsArray($attention);
+        $kinds = array_column($attention, 'kind');
         $this->assertSame(['free_time', 'late', 'not_confirmed'], $kinds);
         $this->assertSame('Free time verloopt over 2 dagen', $answer->json('attention.0.title'));
         $this->assertStringContainsString('MSKU1234567', (string) $answer->json('attention.0.meta'));

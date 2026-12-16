@@ -61,7 +61,7 @@ final class PurchasingAttention
         /** @var array<string, string> $names */
         $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->all();
 
-        return $events->map(fn (PurchaseOrderEvent $event): array => [
+        return array_values($events->map(fn (PurchaseOrderEvent $event): array => [
             'id' => $event->id,
             'kind' => $event->kind,
             'topic' => $event->topic,
@@ -72,7 +72,7 @@ final class PurchasingAttention
             'supplier' => $suppliers[$event->supplier_id] ?? '',
             'order_id' => $event->purchase_order_id,
             'order_number' => $event->purchase_order_id === null ? '' : ($orders[$event->purchase_order_id] ?? ''),
-        ])->values()->all();
+        ])->all());
     }
 
     /**
@@ -121,7 +121,7 @@ final class PurchasingAttention
             ->get(['id', 'number', 'supplier_id', 'expected_on', 'ready_on', 'shipped_on']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
 
-        return $orders->map(function (PurchaseOrder $order) use ($day, $suppliers): array {
+        return array_values($orders->map(function (PurchaseOrder $order) use ($day, $suppliers): array {
             $arrivalLate = $order->expected_on !== null && $order->expected_on->toDateString() < $day;
             $when = $arrivalLate ? 'verwacht '.self::day($order->expected_on?->toDateString()) : 'gereed '.self::day($order->ready_on?->toDateString()).', nog niet verzonden';
 
@@ -133,7 +133,7 @@ final class PurchasingAttention
                 'shipment_id' => null,
                 'sort' => '1'.($arrivalLate ? $order->expected_on?->toDateString() : $order->ready_on?->toDateString()),
             ];
-        })->values()->all();
+        })->all());
     }
 
     /**
@@ -149,7 +149,7 @@ final class PurchasingAttention
             ->get(['id', 'number', 'supplier_id', 'ordered_at']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
 
-        return $orders->map(function (PurchaseOrder $order) use ($today, $suppliers): array {
+        return array_values($orders->map(function (PurchaseOrder $order) use ($today, $suppliers): array {
             $ordered = $order->ordered_at?->setTimezone('Europe/Amsterdam')->startOfDay();
             $days = $ordered === null ? 0 : (int) $ordered->diffInDays($today);
 
@@ -161,7 +161,7 @@ final class PurchasingAttention
                 'shipment_id' => null,
                 'sort' => '2'.($ordered?->toDateString() ?? ''),
             ];
-        })->values()->all();
+        })->all());
     }
 
     /**
