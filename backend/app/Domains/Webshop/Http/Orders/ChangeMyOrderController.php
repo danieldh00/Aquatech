@@ -11,14 +11,14 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\OrderNoticeMail;
 use App\Domains\Webshop\Orders\WebOrder;
-use App\Domains\Webshop\Orders\WebOrderLine;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
  * A customer changes an open order of the own account from Mijn account (TAK-0041, part 3): add, change quantity or
- * remove while the order is open and staff allowed it. On a paid order only adding is possible; a higher quantity
- * becomes an added line with the difference, so the extra goes on an additional invoice. The company address gets a
+ * remove while the order is open and staff allowed it. On a paid order only adding and raising is possible; the editor turns
+ * a raise into an added line with the difference (priced today), so the extra goes on an additional invoice. The company address gets a
  * notice and the order log shows "klant" as the actor.
  */
 final class ChangeMyOrderController
@@ -36,10 +36,15 @@ final class ChangeMyOrderController
             unset($op['unit_excl_cents']);
             $ops[] = $op;
         }
-        if ($found->pay_status === WebOrder::PAY_PAID) {
-            $ops = $this->increasesAsAdds($found->id, $ops);
-        }
+        $logged = DB::table('web_order_changes')->where('web_order_id', $found->id)->count();
         $changed = $editor->change($found->id, $ops, ['kind' => OrderEditor::CUSTOMER, 'id' => $user->id, 'name' => $user->name]);
+        // A repeated request changes nothing: no second mail.
+        if (DB::table('web_order_changes')->where('web_order_id', $found->id)->count() === $logged) {
+            $same = OrderData::find($changed->id);
+            abort_if($same === null, 404);
+
+            return new JsonResponse(['order' => [...OrderData::full($same, $same->lines), 'fulfilment' => app(OrderBackorders::class)->forOrder($same)]]);
+        }
         if (trim($changed->email) !== '') {
             $confirmations->send($changed->id, $changed->pay_status === WebOrder::PAY_PAID);
         }
@@ -54,30 +59,5 @@ final class ChangeMyOrderController
         abort_if($fresh === null, 404);
 
         return new JsonResponse(['order' => [...OrderData::full($fresh, $fresh->lines), 'fulfilment' => app(OrderBackorders::class)->forOrder($fresh)]]);
-    }
-
-    /**
-     * On a paid order a quantity going up is the same as adding the difference; going down stays a `qty` operation, which
-     * the editor refuses for a paid order.
-     *
-     * @param  list<array{op: string, line_id?: string, code?: string, qty?: int, unit_excl_cents?: int|null}>  $ops
-     * @return list<array{op: string, line_id?: string, code?: string, qty?: int, unit_excl_cents?: int|null}>
-     */
-    private function increasesAsAdds(string $orderId, array $ops): array
-    {
-        $lines = WebOrderLine::query()->select(['id', 'code', 'qty'])->where('web_order_id', $orderId)->get()->keyBy('id');
-        $result = [];
-        foreach ($ops as $op) {
-            $line = $op['op'] === 'qty' ? $lines->get($op['line_id'] ?? '') : null;
-            $wanted = $op['qty'] ?? 0;
-            if ($line !== null && $wanted > $line->qty) {
-                $result[] = ['op' => 'add', 'code' => $line->code, 'qty' => $wanted - $line->qty];
-
-                continue;
-            }
-            $result[] = $op;
-        }
-
-        return $result;
     }
 }

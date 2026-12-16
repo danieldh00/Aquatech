@@ -174,7 +174,10 @@ test('shop-API: de klant wijzigt een open bestelling in Mijn account en ziet vas
   assert.strictEqual(saved.status, 303);
   assert.match(saved.location, /wijziging=ok/);
   assert.strictEqual(order.lines[0].qty, 3);
-  assert.match((await shopper.get(page + '?wijziging=ok')).text, /Je bestelling is gewijzigd/);
+  // De redirect lost vanaf het POST-adres (…/wijzigen/) op naar de bestelpagina zelf.
+  const landing = new URL(saved.location, `${base}${page}wijzigen/`);
+  assert.strictEqual(landing.pathname, page);
+  assert.match((await shopper.get(landing.pathname + landing.search)).text, /Je bestelling is gewijzigd/);
 
   // Betaalde bestelling: aantal kan niet omlaag in het formulier (min = huidig aantal).
   order.edit = { allowed: true, paid: true, full: false };

@@ -973,19 +973,19 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             const wanted = body[`qty:${line.lineId}`];
             if (!line.lineId || wanted === undefined || wanted === '') continue;
             const qty = Math.floor(Number(wanted));
-            if (!Number.isFinite(qty) || qty < 0 || qty > 99999) return res.redirect(303, './?wijziging=invalid_quantity#wijzigen');
+            if (!Number.isFinite(qty) || qty < 0 || qty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
             if (qty === 0) changes.push({ op: 'remove', line_id: line.lineId });
             else if (qty !== line.qty) changes.push({ op: 'qty', line_id: line.lineId, qty });
           }
           const addCode = String(body.addCode || '').trim().slice(0, 60);
           if (addCode) {
             const addQty = Math.floor(Number(body.addQty));
-            if (!Number.isFinite(addQty) || addQty < 1 || addQty > 99999) return res.redirect(303, './?wijziging=invalid_quantity#wijzigen');
+            if (!Number.isFinite(addQty) || addQty < 1 || addQty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
             changes.push({ op: 'add', code: addCode, qty: addQty });
           }
-          if (!changes.length) return res.redirect(303, './#wijzigen');
+          if (!changes.length) return res.redirect(303, '../#wijzigen');
           const out = await orders.change(tenantId, req, req.params.id, changes);
-          res.redirect(303, `./?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
+          res.redirect(303, `../?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
         } catch (error) { next(error); }
       });
       router.get('/winkelwagen', async (req, res) => {

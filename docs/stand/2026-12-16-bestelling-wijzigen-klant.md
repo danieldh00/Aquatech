@@ -12,7 +12,7 @@
 - Bestelscherm met alle facturen en openstaand bedrag.
 
 ## Keuzes van de bouwer
-- Een hoger aantal op een betaalde bestelling wordt als nieuwe regel tegen de prijs van vandaag berekend (niet de prijs van de oorspronkelijke regel).
+- Een hoger aantal op een betaalde bestelling wordt als nieuwe regel tegen de prijs van vandaag berekend (niet de prijs van de oorspronkelijke regel). Het gewenste totaal per artikelcode telt de oorspronkelijke en al toegevoegde regels mee, binnen de lock in `OrderEditor`; hetzelfde verzoek twee keer voegt dus niets toe en stuurt geen tweede mail.
 - `api-web-orders.js` (adapter van de shop-storefront) is aangepast zoals eerder in TAK-0063/0087; valt onder de uitzondering voor de storefront.
 - Gasten wijzigen niet (account vereist).
 

@@ -362,6 +362,10 @@ final class ShopAccountsTest extends TestCase
         $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 5]]], $this->sessionHeaders($session))->assertOk();
         $this->assertSame(2, DB::table('web_order_lines')->where('id', $line)->value('qty'));
         $this->assertSame(3, DB::table('web_order_lines')->where('web_order_id', $id)->where('id', '!=', $line)->value('qty'));
+        // The same request again (double click, retry) adds nothing: the target is 5 in total.
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 5]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(2, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+        $this->assertSame(1, DB::table('web_order_changes')->where('web_order_id', $id)->count());
 
         $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 1]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
         $this->postJson($url, ['changes' => [['op' => 'remove', 'line_id' => $line]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
