@@ -1,6 +1,8 @@
 // HTML van Mijn account > Projectlijsten in de eigen webshop (TAK-0044): overzicht, één lijst en de melding na een actie.
 // Server-side opgebouwd, zonder scripts; adressen zijn relatief aan de pagina.
 
+// @ts-check
+
 const { layout, escapeHtml, formatPrice } = require('./storefront-pages');
 
 /** Relatief pad van /account/projectlijsten/ naar de shop-startpagina. */
