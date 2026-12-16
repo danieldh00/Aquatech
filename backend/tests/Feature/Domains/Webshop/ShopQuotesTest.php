@@ -126,10 +126,14 @@ final class ShopQuotesTest extends TestCase
         DB::table('quotes')->where('id', $id)->update(['status' => 'verzonden']);
 
         $response = $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $headers)->assertOk();
-        $file = base64_decode((string) $response->json('pdf_base64'), true);
+        $encoded = $response->json('pdf_base64');
+        $this->assertIsString($encoded);
+        $file = base64_decode($encoded, true);
         $this->assertIsString($file);
         $this->assertStringStartsWith('%PDF-', $file);
-        $this->assertStringEndsWith('.pdf', (string) $response->json('file_name'));
+        $name = $response->json('file_name');
+        $this->assertIsString($name);
+        $this->assertStringEndsWith('.pdf', $name);
 
         $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $this->account('piet@example.nl', 'zakelijk'))->assertNotFound();
         $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $this->account('kees@example.nl', 'particulier'))->assertForbidden();
