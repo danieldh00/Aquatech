@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { h } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import ArtikelRouteView from '../ArtikelRouteView.vue'
 
-vi.mock('../ArtikelNieuwView.vue', () => ({ default: { template: '<p>nieuw-scherm</p>' } }))
-vi.mock('../ArtikelView.vue', () => ({ default: { template: '<p>artikel-scherm</p>' } }))
+vi.mock('../ArtikelNieuwView.vue', () => ({ __esModule: true, default: { render: () => h('p', 'nieuw-scherm') } }))
+vi.mock('../ArtikelView.vue', () => ({ __esModule: true, default: { render: () => h('p', 'artikel-scherm') } }))
 
 describe('ArtikelRouteView', () => {
   it('shows the new-article page for id "nieuw" and the article screen otherwise', async () => {
