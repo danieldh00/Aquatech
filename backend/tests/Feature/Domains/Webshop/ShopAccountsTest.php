@@ -307,7 +307,7 @@ final class ShopAccountsTest extends TestCase
         $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
         $this->assertIsString($session);
         $order = [
-            'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
@@ -347,7 +347,7 @@ final class ShopAccountsTest extends TestCase
         $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
         $this->assertIsString($session);
         $order = [
-            'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
