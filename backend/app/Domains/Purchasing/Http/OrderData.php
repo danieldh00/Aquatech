@@ -129,6 +129,8 @@ final class OrderData
                     'name' => $line->name,
                     'unit' => $line->unit,
                     'supplier_sku' => $line->supplier_sku,
+                    'supplier_product_name' => $line->supplier_product_name,
+                    'supplier_note' => $line->supplier_note,
                     'pack' => $line->pack_name === '' || $line->pack_qty === null ? null : [
                         'name' => $line->pack_name,
                         'qty' => $line->pack_qty,

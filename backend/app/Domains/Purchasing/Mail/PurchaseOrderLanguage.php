@@ -19,7 +19,7 @@ final class PurchaseOrderLanguage
         'nl' => [
             'purchase_order' => 'Inkooporder', 'to' => 'Aan', 'attn' => 't.a.v.', 'order_number' => 'Ordernummer', 'date' => 'Datum',
             'requested_delivery' => 'Gewenste levering', 'your_reference' => 'Uw referentie', 'our_customer_no' => 'Ons klantnummer',
-            'delivery_address' => 'Afleveradres', 'your_item_no' => 'Uw art.nr.', 'description' => 'Omschrijving', 'qty' => 'Aantal',
+            'delivery_address' => 'Afleveradres', 'your_item_no' => 'Uw art.nr.', 'description' => 'Omschrijving', 'qty' => 'Aantal', 'product_name' => 'Productnaam', 'note' => 'Opmerking',
             'price' => 'Prijs', 'amount' => 'Bedrag', 'total' => 'Totaal excl. btw',
             'unpriced' => 'Regels zonder prijs: graag uw actuele prijs vermelden op de orderbevestiging.',
             'page' => 'Pagina :page van :pages',
@@ -30,7 +30,7 @@ final class PurchaseOrderLanguage
         'en' => [
             'purchase_order' => 'Purchase order', 'to' => 'To', 'attn' => 'Attn:', 'order_number' => 'Order number', 'date' => 'Date',
             'requested_delivery' => 'Requested delivery', 'your_reference' => 'Your reference', 'our_customer_no' => 'Our customer no.',
-            'delivery_address' => 'Delivery address', 'your_item_no' => 'Your item no.', 'description' => 'Description', 'qty' => 'Qty',
+            'delivery_address' => 'Delivery address', 'your_item_no' => 'Your item no.', 'description' => 'Description', 'qty' => 'Qty', 'product_name' => 'Product name', 'note' => 'Note',
             'price' => 'Price', 'amount' => 'Amount', 'total' => 'Total excl. VAT',
             'unpriced' => 'Lines without a price: please state your current price on the order confirmation.',
             'page' => 'Page :page of :pages',
@@ -41,7 +41,7 @@ final class PurchaseOrderLanguage
         'de' => [
             'purchase_order' => 'Bestellung', 'to' => 'An', 'attn' => 'z. Hd.', 'order_number' => 'Bestellnummer', 'date' => 'Datum',
             'requested_delivery' => 'Gewünschte Lieferung', 'your_reference' => 'Ihre Referenz', 'our_customer_no' => 'Unsere Kundennummer',
-            'delivery_address' => 'Lieferadresse', 'your_item_no' => 'Ihre Art.-Nr.', 'description' => 'Beschreibung', 'qty' => 'Menge',
+            'delivery_address' => 'Lieferadresse', 'your_item_no' => 'Ihre Art.-Nr.', 'description' => 'Beschreibung', 'qty' => 'Menge', 'product_name' => 'Produktname', 'note' => 'Hinweis',
             'price' => 'Preis', 'amount' => 'Betrag', 'total' => 'Gesamt ohne MwSt.',
             'unpriced' => 'Positionen ohne Preis: bitte nennen Sie Ihren aktuellen Preis in der Auftragsbestätigung.',
             'page' => 'Seite :page von :pages',
