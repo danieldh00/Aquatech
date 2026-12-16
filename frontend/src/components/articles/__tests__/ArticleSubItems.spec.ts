@@ -154,4 +154,28 @@ describe('ArticleSubItems', () => {
     expect(document.body.textContent).toContain('Kies het hoofdproduct')
     expect(requests).toEqual([])
   })
+
+  it('opens the copy dialog from a row and posts the copy to the copy route', async () => {
+    const requests = recordFetch(200, article({ id: ids.packaging, code: 'UD.KBI.25', name: 'Koppeling 25 mm' }))
+    const wrapper = await mountIt()
+    const copyButton = wrapper.findAll('button').find((button) => button.text() === 'Kopiëren')
+    expect(copyButton).toBeDefined()
+    await copyButton?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Kopie van UD.KBI.20.12')
+    expect(requests[0]).toMatchObject({ method: 'GET', path: `/api/articles/${ids.article}` })
+    const save = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Opslaan en nog een kopie')
+    const code = Array.from(document.body.querySelectorAll('label')).find((label) => label.textContent.startsWith('Code'))
+    const codeInput = document.body.querySelector<HTMLInputElement>(`[id="${code?.getAttribute('for') ?? ''}"]`)
+    expect(save).toBeDefined()
+    expect(codeInput).not.toBeNull()
+    if (codeInput === null || save === undefined) return
+    codeInput.value = 'UD.KBI.20.34'
+    codeInput.dispatchEvent(new Event('input'))
+    save.click()
+    await flushPromises()
+    const post = requests.find((request) => request.method === 'POST')
+    expect(post?.path).toBe(`/api/articles/${ids.article}/copy`)
+    expect(post?.body).toMatchObject({ code: 'UD.KBI.20.34', values: { Diameter: '20', Draad: '½"' } })
+  })
 })

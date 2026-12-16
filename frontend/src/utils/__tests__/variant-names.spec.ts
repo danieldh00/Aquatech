@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { proposeGroupCode, proposeVariantNames } from '../variant-names'
+import { nameForValue, proposeGroupCode, proposeVariantNames } from '../variant-names'
 
 describe('proposeVariantNames', () => {
   it('keeps the part that differs', () => {
@@ -28,5 +28,17 @@ describe('proposeGroupCode', () => {
   it('gives nothing when there is no useful common start', () => {
     expect(proposeGroupCode(['A-1', 'B-2'])).toBe('')
     expect(proposeGroupCode([])).toBe('')
+  })
+})
+
+describe('nameForValue', () => {
+  it('replaces the old value in the name, with x and × as the same sign', () => {
+    expect(nameForValue('Unidelta PE verloop t-stuk 63 x 32 x 63 mm tyleen koppeling', '63 × 32 × 63 mm', '75 × 50 × 75 mm')).toBe('Unidelta PE verloop t-stuk 75 x 50 x 75 mm tyleen koppeling')
+    expect(nameForValue('Koppeling 20 mm', '20', '25')).toBe('Koppeling 25 mm')
+  })
+
+  it('leaves a name without the old value alone', () => {
+    expect(nameForValue('Koppeling groot', '63 mm', '75 mm')).toBe('Koppeling groot')
+    expect(nameForValue('Koppeling', '', '75')).toBe('Koppeling')
   })
 })

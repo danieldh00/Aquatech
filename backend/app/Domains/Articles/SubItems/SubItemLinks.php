@@ -78,6 +78,22 @@ final class SubItemLinks
     }
 
     /**
+     * Puts a new sub-article directly below another one in the display order of the group (TAK-0137); the others keep
+     * their order and everything is numbered 1, 2, 3 … again.
+     */
+    public function placeAfter(Article $group, Article $new, Article $original): void
+    {
+        $siblings = Article::query()->where('group_id', $group->id)->whereKeyNot($new->id)->get(['id', 'code', 'sub_sort'])->all();
+        $position = 0;
+        foreach (self::ordered($siblings) as $sibling) {
+            Article::query()->whereKey($sibling->id)->update(['sub_sort' => ++$position]);
+            if ($sibling->id === $original->id) {
+                Article::query()->whereKey($new->id)->update(['sub_sort' => ++$position]);
+            }
+        }
+    }
+
+    /**
      * Sub-articles in display order: the saved order first, then small to large by code.
      *
      * @param  list<Article>  $subs

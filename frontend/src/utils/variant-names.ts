@@ -38,3 +38,23 @@ export function proposeGroupCode(codes: readonly string[]): string {
   const start = first.slice(0, length).replace(/[\s\-._/+]*\d*$/, '')
   return start.length >= 2 ? start.toUpperCase() : ''
 }
+
+/**
+ * The name of a copied sub-article with its old option value replaced by the new one ("… 63 x 32 x 63 mm …" becomes
+ * "… 75 x 50 x 75 mm …"). "x" and "×" count as the same sign, and the new value is written the way the name wrote the old
+ * one. A name that does not contain the old value is returned unchanged, so the user types the name.
+ */
+export function nameForValue(name: string, oldValue: string, newValue: string): string {
+  const old = oldValue.trim()
+  const next = newValue.trim()
+  if (old === '' || next === '') return name
+  const pattern = old
+    .split(/(?<=\d)\s*[×xX]\s*(?=\d)|\s+/)
+    .filter((part) => part !== '')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('\\s*[×xX]?\\s*')
+  const found = new RegExp(pattern, 'i').exec(name)
+  if (found === null) return name
+  const writtenWithX = /x/i.test(found[0]) && !found[0].includes('×')
+  return name.slice(0, found.index) + (writtenWithX ? next.replace(/×/g, 'x') : next) + name.slice(found.index + found[0].length)
+}

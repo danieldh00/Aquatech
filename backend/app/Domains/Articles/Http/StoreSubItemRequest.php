@@ -15,12 +15,12 @@ use Illuminate\Validation\Validator;
  * A new sub-article of an article group: a value for every option of the group. With a kind the code is built from it
  * (diameter and thread); without one a typed code is used, otherwise `<group code>-<value>`.
  */
-final class StoreSubItemRequest extends FormRequest
+class StoreSubItemRequest extends FormRequest
 {
-    private string $finalCode = '';
+    protected string $finalCode = '';
 
     /** @var array<string, string> */
-    private array $values = [];
+    protected array $values = [];
 
     /**
      * @return array<string, list<mixed>>
@@ -154,7 +154,7 @@ final class StoreSubItemRequest extends FormRequest
                 $code = $this->proposedCode($group);
             }
             if ($code === '' || preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
-                $validator->errors()->add('code', ArticleText::get('code_invalid'));
+                $validator->errors()->add('code', ArticleText::get($code === '' ? 'code_or_kind' : 'code_invalid'));
 
                 return;
             }
@@ -168,7 +168,7 @@ final class StoreSubItemRequest extends FormRequest
     }
 
     /** A group without kind proposes `<group code>-<value>` (several options: values joined with a dash); an issued code is never touched. */
-    private function proposedCode(Article $group): string
+    protected function proposedCode(Article $group): string
     {
         $parts = [];
         foreach ($this->values as $value) {
