@@ -41,6 +41,8 @@ function createShopApiFake({ online = true } = {}) {
   const slips = new Map();
   /** Offerteaanvragen vanuit de winkelwagen (ADR 0094). */
   const quoteRequests = [];
+  /** Tellers van de shop (TAK-0130): zoektermen zonder resultaat, funnelstappen en voorraadmeldingen. */
+  const insights = { searchMisses: [], events: [], stockAlerts: [] };
   let orderCounter = 0;
 
   /**
@@ -49,7 +51,7 @@ function createShopApiFake({ online = true } = {}) {
    */
   const article = () => ({
     id: ARTICLE_ID, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', group_id: null, sub_values: {}, vat_rate: 21, category_id: null, aliases: [],
-    stock: { managed: true, available: 50 }, image: IMAGE_HASH, description: 'Een sproeier.', specifications: [], ean: '',
+    stock: { managed: true, available: state.soldOut ? 0 : 50 }, image: IMAGE_HASH, description: 'Een sproeier.', specifications: [], ean: '',
     price: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), regular_incl_cents: null },
     business: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), list_excl_cents: state.priceCents, category_discount_bp: 0 },
     wholesale: { pack_size: 5, minimum: 5, tiers: [{ min_qty: 20, discount_bp: 1500 }] },
@@ -210,6 +212,9 @@ function createShopApiFake({ online = true } = {}) {
       quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines, project: body.project || null });
       return json(201, { quote, duplicate: false });
     }
+    if (method === 'POST' && path === 'shop/search-misses') { insights.searchMisses.push(body.term); return new Response(null, { status: 204 }); }
+    if (method === 'POST' && path === 'shop/events') { insights.events.push(body.step); return new Response(null, { status: 204 }); }
+    if (method === 'POST' && path === 'shop/stock-alerts') { insights.stockAlerts.push({ code: body.code, email: body.email }); return new Response(null, { status: 204 }); }
     if (method === 'POST' && path === 'shop/account/logout') { sessions.delete(headers.get('x-shop-session') || ''); return json(200, {}); }
     if (method === 'POST' && path === 'shop/account/email/verify') {
       verifications.push(body);
@@ -331,7 +336,7 @@ function createShopApiFake({ online = true } = {}) {
     return json(404, { code: 'not_found' });
   }
 
-  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests };
+  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests, insights };
 }
 
 module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID, CONTENT_IMAGE_ID };
