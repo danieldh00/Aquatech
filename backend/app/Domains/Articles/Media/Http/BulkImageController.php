@@ -8,6 +8,7 @@ use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,13 +30,16 @@ final class BulkImageController
         $done = 0;
         $found = Article::query()->select(['id', 'code'])->whereIn('id', $request->ids())->get();
         $unknown = count($request->ids()) - $found->count();
-        foreach ($found as $article) {
-            $problem = $media->setImage($article, $picture['bytes'], $picture['name'], $thumb);
-            if ($problem !== null) {
-                throw ValidationException::withMessages(['image' => [ArticleText::get($problem)]]);
+        // All or nothing: a refused picture leaves no article half done.
+        DB::transaction(function () use ($found, $media, $picture, $thumb, &$done): void {
+            foreach ($found as $article) {
+                $problem = $media->setImage($article, $picture['bytes'], $picture['name'], $thumb);
+                if ($problem !== null) {
+                    throw ValidationException::withMessages(['image' => [ArticleText::get($problem)]]);
+                }
+                $done++;
             }
-            $done++;
-        }
+        });
         $audit->record('articles.image_bulk', $actor->id, ['done' => $done]);
 
         return new JsonResponse(['done' => $done, 'unknown' => $unknown]);

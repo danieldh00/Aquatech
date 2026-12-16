@@ -70,6 +70,17 @@ final class CodeChange
                 ->update(['code' => $new]);
         }
 
+        // A packaging line has the cart code OLD@PACKAGING; the part before the @ is the article code.
+        $packaged = DB::table('web_order_lines')
+            ->where('tenant_id', $tenant)
+            ->where('article_id', $articleId)
+            ->where('code', 'like', str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $old).'@%')
+            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->get(['id', 'code']);
+        foreach ($packaged as $line) {
+            DB::table('web_order_lines')->where('tenant_id', $tenant)->where('id', $line->id)->update(['code' => $new.substr((string) $line->code, strlen($old))]);
+            $count++;
+        }
         // The base code of an order line is the article code without the packaging part.
         DB::table('web_order_lines')
             ->where('tenant_id', $tenant)
