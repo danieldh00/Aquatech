@@ -9,6 +9,7 @@ use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\PaymentProviderError;
+use App\Domains\Webshop\PaymentOptions;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -40,12 +41,16 @@ final class InvoicePayments
         private readonly InvoiceBook $book,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
+        private readonly PaymentOptions $paymentOptions,
     ) {}
 
-    /** Online paying works: the part is on, Mollie has a key and the app has a public address for the webhook. */
+    /**
+     * Online paying works: the part is on, "Online betalen" is on (Webshop > Betalen, as the old app asked), Mollie has a
+     * key and the app has a public address for the webhook.
+     */
     public function enabled(): bool
     {
-        return $this->modules->isOn(self::MODULE) && $this->gateway->available() && $this->origin() !== null;
+        return $this->modules->isOn(self::MODULE) && $this->paymentOptions->onlineOn() && $this->gateway->available() && $this->origin() !== null;
     }
 
     /** A final, open invoice (no credit note, an amount above zero, not credited in full). */
