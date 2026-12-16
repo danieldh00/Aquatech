@@ -49,18 +49,18 @@ final class BusinessDecisionMail extends Mailable implements ShouldBeEncrypted, 
      *
      * @return array{subject: string, body: string}
      */
-    private function text(): array
+    private function ownText(): array
     {
         return MailTexts::resolve($this->approved ? 'business_approved' : 'business_rejected', self::builtIn($this->approved));
     }
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: MailTemplate::subject($this->text()['subject'], ['name' => $this->customerName]));
+        return new Envelope(subject: MailTemplate::subject($this->ownText()['subject'], ['name' => $this->customerName]));
     }
 
     public function content(): Content
     {
-        return new Content(htmlString: MailTemplate::html(MailTemplate::paragraphs($this->text()['body'], ['name' => $this->customerName])));
+        return new Content(htmlString: MailTemplate::html(MailTemplate::paragraphs($this->ownText()['body'], ['name' => $this->customerName])));
     }
 }
