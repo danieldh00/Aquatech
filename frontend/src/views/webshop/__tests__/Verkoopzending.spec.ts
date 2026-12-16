@@ -29,7 +29,7 @@ function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/verkoopzendingen/:id', name: 'sales-shipment', component: VerkoopzendingView },
+      { path: '/zendingen/:id', name: 'shipment', component: VerkoopzendingView },
       { path: '/bestellingen/:id', name: 'order', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
     ],
@@ -53,7 +53,7 @@ describe('Verkoopzending', () => {
       'GET /api/suppliers?status=actief&per_page=200': [200, carriers],
     })
     const router = makeRouter()
-    await router.push(`/verkoopzendingen/${shipmentId}`)
+    await router.push(`/zendingen/${shipmentId}?soort=verkoop`)
     const wrapper = mount(VerkoopzendingView, { global: { plugins: [router] } })
     await flushPromises()
 
@@ -69,7 +69,7 @@ describe('Verkoopzending', () => {
   it('refuses to start without an order or quote', async () => {
     stubFetch({})
     const router = makeRouter()
-    await router.push('/verkoopzendingen/nieuw')
+    await router.push('/zendingen/nieuw?soort=verkoop')
     const wrapper = mount(VerkoopzendingView, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Maak een zending vanuit een bestelling.')

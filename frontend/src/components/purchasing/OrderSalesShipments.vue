@@ -33,7 +33,7 @@ onMounted(async () => {
 <template>
   <UiCard title="Zendingen (transporteur of eigen transport)">
     <template #actions>
-      <UiButton @click="router.push({ name: 'sales-shipment', params: { id: 'nieuw' }, query: { order: orderId } })">
+      <UiButton @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
         Zending maken
       </UiButton>
     </template>
@@ -55,7 +55,7 @@ onMounted(async () => {
           v-for="shipment in shipments"
           :key="shipment.id"
         >
-          <RouterLink :to="{ name: 'sales-shipment', params: { id: shipment.id } }">
+          <RouterLink :to="{ name: 'shipment', params: { id: shipment.id }, query: { soort: 'verkoop' } }">
             {{ shipment.number }}
           </RouterLink>
           <UiPill :tone="salesShipmentTone(shipment.status)">

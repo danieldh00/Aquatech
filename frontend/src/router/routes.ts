@@ -92,7 +92,6 @@ const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof 
   ['/inkooporders/:id', 'purchase-order'],
   ['/zendingen', 'shipments'],
   ['/zendingen/:id', 'shipment'],
-  ['/verkoopzendingen/:id', 'sales-shipment'],
   ['/bestelvoorstel', 'purchase-proposal'],
 ]
 const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path: entry[0], name: entry[1], component: screens[entry.length === 3 ? entry[2] : entry[1]].load, meta: voorraadMeta }))

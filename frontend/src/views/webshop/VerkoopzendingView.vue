@@ -37,7 +37,7 @@ import SalesTransportCard from './SalesTransportCard.vue'
 /**
  * Verkoop > Bestellingen > order > Zending (Melding: TAK-0034). A sales order that does not go by courier: an external
  * carrier or own transport, the delivery details, the status the customer is mailed about, and (staff only) the freight
- * and what is left of the revenue. `/verkoopzendingen/nieuw?order=<id>` (or `?quote=<id>` for a potential order) starts one.
+ * and what is left of the revenue. `/zendingen/nieuw?soort=verkoop&order=<id>` (or `&quote=<id>` for a potential order) starts one.
  */
 
 const route = useRoute()
@@ -156,7 +156,7 @@ async function save(extra: SalesShipmentInput = {}): Promise<void> {
     }
   })
   if (!ok || result.saved === null) return
-  if (isNew.value) await router.replace({ name: 'sales-shipment', params: { id: result.saved.id } })
+  if (isNew.value) await router.replace({ name: 'shipment', params: { id: result.saved.id }, query: { soort: 'verkoop' } })
   fill(result.saved)
   notice.value = 'De zending is opgeslagen.'
 }
