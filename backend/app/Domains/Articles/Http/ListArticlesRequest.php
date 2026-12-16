@@ -45,6 +45,7 @@ final class ListArticlesRequest extends FormRequest
             'concept' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'supplier_delivers' => ['nullable', 'string', Rule::in([self::DELIVERS_ON, self::DELIVERS_OFF])],
+            'grouped' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -94,6 +95,15 @@ final class ListArticlesRequest extends FormRequest
     public function supplierDelivers(): string
     {
         return $this->string('supplier_delivers')->toString();
+    }
+
+    /**
+     * The article list itself (TAK-0081, TAK-0143): a search shows the group of a matching sub-article instead of the
+     * sub-article as a loose row. Pickers leave it off, they choose sub-articles.
+     */
+    public function grouped(): bool
+    {
+        return $this->boolean('grouped');
     }
 
     public function pageNumber(): int

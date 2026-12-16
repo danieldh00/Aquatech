@@ -29,8 +29,15 @@ final class ArticleListFilter
         } elseif ($search !== '') {
             $pattern = '%'.addcslashes($search, '%_\\').'%';
             $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
-            $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
-                ->orWhere('ean', $search)->orWhereIn('id', $aliases));
+            $matches = static fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
+                ->orWhere('ean', $search)->orWhereIn('id', $aliases);
+            if ($request->grouped() && $request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
+                // A sub-article never shows as a loose row: its group comes instead, and opens under it.
+                $query->whereNull('group_id')->where(fn (Builder $match) => $match->where($matches)
+                    ->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->where($matches)));
+            } else {
+                $query->where($matches);
+            }
         } elseif ($request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
             $query->whereNull('group_id');
         }

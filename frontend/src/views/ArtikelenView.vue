@@ -141,6 +141,19 @@ async function toggleGroup(group: ArticleSummary): Promise<void> {
   }
 }
 
+/**
+ * After a search, opens the groups that are in the result through a sub-article (their own code and name do not hold
+ * the search), so the matching sub-article shows under its group (TAK-0081, TAK-0143). At most five, to keep it light.
+ */
+function openMatchedGroups(found: ArticleSummary[]): void {
+  const text = search.value.trim().toLowerCase()
+  if (text === '') return
+  found
+    .filter((row) => row.is_group && !row.code.toLowerCase().includes(text) && !row.name.toLowerCase().includes(text))
+    .slice(0, 5)
+    .forEach((group) => void toggleGroup(group))
+}
+
 /** Class of a body row: indented for a sub-article. */
 function rowClass(row: ArticleSummary): string | undefined {
   return row.group_id === null ? undefined : 'sub-item'
@@ -167,7 +180,7 @@ function toggleAll(on: boolean): void {
 
 /** The filters of the list as a query, without the page. */
 function currentQuery(): ArticleQuery {
-  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value }
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value, grouped: true }
 }
 
 /** Selects every article within the current filter, not only this page (the server caps it at 500). */
@@ -216,7 +229,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ ...currentQuery(), page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -225,6 +238,7 @@ async function load(): Promise<void> {
     openGroups.value = []
     subArticles.value = {}
     loadError.value = null
+    openMatchedGroups(result.data)
   } catch (error) {
     if (current !== requestNumber) return
     loadError.value = errorText(error)

@@ -234,6 +234,24 @@ describe('ArtikelenView', () => {
     expect(calls).toContain('GET /api/articles?supplier_delivers=aan&page=1&per_page=25')
   })
 
+  it('shows a found sub-article under its opened group, never as a loose row (TAK-0081, TAK-0143)', async () => {
+    vi.useFakeTimers()
+    const group = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a7', code: 'UD.KBI', name: 'Koppeling', is_group: true, sub_items_count: 2 })
+    const sub = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a8', code: 'UD.KBI.20.12', name: 'Koppeling 20', group_id: group.id })
+    const { wrapper, calls } = await mountWith({
+      'GET /api/articles?q=20.12&grouped=1&page=1&per_page=25': [200, page([group])],
+      [`GET /api/articles?group=${group.id}&page=1&per_page=200`]: [200, page([sub])],
+    })
+    await wrapper.find('input[type="search"]').setValue('20.12')
+    await vi.runAllTimersAsync()
+    await flushPromises()
+    vi.useRealTimers()
+    expect(calls).toContain('GET /api/articles?q=20.12&grouped=1&page=1&per_page=25')
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows.map((row) => row.classes().includes('sub-item'))).toEqual([false, true])
+    expect(rows[1]?.text()).toContain('UD.KBI.20.12')
+  })
+
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=25': [200, page([summary({ archived: true })])] })
     await wrapper.findAll('.art-filters label.chk input')[4]?.setValue(true)
