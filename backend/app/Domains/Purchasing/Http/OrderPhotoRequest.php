@@ -21,7 +21,7 @@ final class OrderPhotoRequest extends FormRequest
     {
         return [
             'photo' => ['required', 'file', 'max:3000'],
-            'thumb' => ['required', 'file', 'max:300'],
+            'thumb' => ['required', 'file', 'max:'.intdiv(PurchaseOrderPhotos::MAX_THUMB_BYTES, 1024)],
             'kind' => ['required', 'string', Rule::in(array_keys(PurchaseOrderPhotos::KINDS))],
             'caption' => ['nullable', 'string', 'max:300'],
         ];

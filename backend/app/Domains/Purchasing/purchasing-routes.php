@@ -83,7 +83,6 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     // Photos of the order (packing slip, CMR, damage): seen in the logbook, added from the mobile app.
     Route::get('/orders/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('purchasing.orders.photos.index');
     Route::get('/orders/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('purchasing.orders.photos.show');
-    Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.photos.store');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
@@ -136,5 +135,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:o
     // Photos of the packing slip, the CMR and damage at the receipt (Melding: TAK-0036), in the logbook of the order.
     Route::get('/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('orderpick.receipts.photos.index');
     Route::get('/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('orderpick.receipts.photos.show');
+});
+
+// Adding a photo of a purchase order (Melding: TAK-0036): up to 3 MB each, so its own limit of 20 per minute per user.
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:voorraad', 'right:pwa.inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('purchasing.orders.photos.store');
+});
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::post('/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('orderpick.receipts.photos.store');
 });

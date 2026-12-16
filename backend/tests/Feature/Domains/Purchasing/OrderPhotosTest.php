@@ -128,4 +128,19 @@ final class OrderPhotosTest extends TestCase
         $this->get("/api/orderpick/receipts/{$id}/photos/{$photoId}")->assertNotFound();
         $this->post("/api/orderpick/receipts/{$id}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertNotFound();
     }
+
+    public function test_the_receipt_has_no_photos_of_a_concept_and_an_unknown_photo_is_not_found(): void
+    {
+        $this->fakeStock();
+        $this->stockUser();
+        $concept = $this->text($this->order($this->supplier('Bosta'), [['article_id' => $this->article('B-1'), 'quantity' => '2']]), 'id');
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson("/api/orderpick/receipts/{$concept}/photos")->assertConflict()->assertJsonPath('code', 'not_receivable');
+        $this->post("/api/orderpick/receipts/{$concept}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertConflict();
+
+        $id = $this->placedOrder();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->get("/api/orderpick/receipts/{$id}/photos/".Str::uuid7())->assertNotFound();
+        $this->post("/api/orderpick/receipts/{$id}/photos", ['photo' => $this->png(), 'kind' => 'pakbon'], ['Accept' => 'application/json'])->assertUnprocessable();
+    }
 }
