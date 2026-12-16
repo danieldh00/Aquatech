@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Returns;
 
 use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 
 /**
  * The texts of the return mails, word for word as the old shop sent them (hub/backend/src/webshop/web-returns-mail.js,
@@ -19,7 +20,7 @@ final class ReturnText
     public const array REASONS = ['niet_nodig' => 'Niet meer nodig', 'verkeerd' => 'Verkeerd besteld', 'defect' => 'Defect of beschadigd', 'anders' => 'Anders'];
 
     /** @var array<string, array{subject: string, body: string}> */
-    private const array TYPES = [
+    public const array TYPES = [
         'aangevraagd' => ['subject' => 'We hebben je retour {nummer} ontvangen', 'body' => "Beste {klant},\n\nWe hebben je retouraanvraag ontvangen. We beoordelen hem zo snel mogelijk en laten je weten hoe je de artikelen kunt terugsturen.\n\n{specificatie}"],
         'goedgekeurd' => ['subject' => 'Je retour {nummer} is goedgekeurd', 'body' => "Beste {klant},\n\nJe retour is goedgekeurd. {instructie}\n\n{specificatie}\n\nZodra we de artikelen hebben ontvangen, ontvang je de creditnota."],
         'afgewezen' => ['subject' => 'Je retour {nummer} is afgewezen', 'body' => "Beste {klant},\n\nHelaas kunnen we je retour niet accepteren.\n\nReden: {reden}\n\n{specificatie}\n\nHeb je vragen? Antwoord dan op deze mail."],
@@ -34,7 +35,8 @@ final class ReturnText
      */
     public static function customer(array $return): array
     {
-        $type = self::TYPES[$return['status']] ?? self::TYPES['aangevraagd'];
+        $status = isset(self::TYPES[$return['status']]) ? $return['status'] : 'aangevraagd';
+        $type = MailTexts::resolve('return_'.$status, self::TYPES[$status]);
         $decision = (string) $return['decision_note'];
         $number = $return['number'];
         $instruction = ($return['return_address'] !== ''

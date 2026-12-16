@@ -20,7 +20,7 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
-import { fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import { downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -35,6 +35,7 @@ import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 
+import OrderEditBlock from './OrderEditBlock.vue'
 import OrderShipLines from './OrderShipLines.vue'
 import './web-orders.css'
 
@@ -54,6 +55,9 @@ const refunds = ref<OrderRefunds | null>(null)
 const pick = ref<PickOrder | null>(null)
 const trackingDraft = ref<Record<string, string>>({})
 const trackingSaving = useSubmit()
+/** The packing slip of this order as a PDF (the same slip as the bulk print in Te picken); a link, because phones block a new tab after a wait. */
+const slipBusy = useSubmit()
+const slipLink = ref<{ url: string; filename: string } | null>(null)
 
 const order = computed(() => detail.value?.order ?? null)
 useRecordLabel(() => order.value?.number)
@@ -212,6 +216,17 @@ async function loadPick(id: string): Promise<void> {
   } catch {
     pick.value = null
   }
+}
+
+async function makeSlip(): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  let file: { blob: Blob; filename: string } | null = null
+  const ok = await slipBusy.run(async () => {
+    file = await downloadPrePickSlips([current.id])
+  })
+  const made = file as { blob: Blob; filename: string } | null
+  if (ok && made !== null) slipLink.value = { url: URL.createObjectURL(made.blob), filename: made.filename }
 }
 
 async function saveTracking(shipmentId: string): Promise<void> {
@@ -488,6 +503,28 @@ async function confirmRefund(): Promise<void> {
       >
         {{ trackingSaving.error.value }}
       </p>
+      <div v-if="pick.pickable">
+        <UiButton
+          :busy="slipBusy.busy.value"
+          @click="makeSlip"
+        >
+          Pakbon maken
+        </UiButton>
+        <a
+          v-if="slipLink"
+          class="btn-link"
+          :href="slipLink.url"
+          :download="slipLink.filename"
+          target="_blank"
+          rel="noopener"
+        >Pakbon openen</a>
+      </div>
+      <p
+        v-if="slipBusy.error.value"
+        class="wo-muted"
+      >
+        {{ slipBusy.error.value }}
+      </p>
       <OrderShipLines
         v-if="pick.pickable && pick.lines.some((line) => line.remaining > 0)"
         :order="pick"
@@ -533,6 +570,12 @@ async function confirmRefund(): Promise<void> {
         Opmerking van de klant: {{ order.note }}
       </p>
     </UiCard>
+
+    <OrderEditBlock
+      v-if="detail && order"
+      :detail="detail"
+      @changed="load(order.id)"
+    />
 
     <SupplierOrdersBlock
       v-if="order && can('voorraad')"

@@ -299,6 +299,16 @@ final class UserManagementTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'team.user_invited')->where('context->target', $user->id)->exists());
     }
 
+    public function test_invite_of_an_active_user_forces_a_password_change(): void
+    {
+        $user = User::factory()->withRole('picker')->create();
+        $this->assertFalse($user->must_change_password);
+
+        $this->actingAs(User::factory()->admin()->create())->postJson("/api/team/users/{$user->id}/invite")->assertOk();
+
+        $this->assertTrue(User::query()->findOrFail($user->id)->must_change_password);
+    }
+
     public function test_invite_of_a_disabled_account_gives_422(): void
     {
         $user = User::factory()->withRole('picker')->disabled()->create();

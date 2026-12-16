@@ -75,7 +75,8 @@ final class InvoiceSender
                 'nummer' => $invoice->number ?? '(volgt)',
                 'vervaldatum' => $dueDate,
             ]);
-            if ($invoice->status === Invoice::FINAL) {
+            // An additional invoice of a changed paid order is paid by transfer, without a payment link (TAK-0041).
+            if ($invoice->status === Invoice::FINAL && $invoice->web_order_change_id === null) {
                 $link = (string) $this->payments->linkFor($invoice);
             }
             if ($link !== '') {

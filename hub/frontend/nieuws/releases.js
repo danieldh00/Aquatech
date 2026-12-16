@@ -13,6 +13,28 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.81.2',
+      date: '2026-12-16',
+      title: 'Vrachtfacturen boeken veiliger bij gelijktijdig gebruik',
+      items: [],
+    },
+    {
+      version: '1.81.1',
+      date: '2026-12-16',
+      title: 'Pakbon maken vanuit de bestelling',
+      items: [
+        { text: 'In het detail van een bestelling staat een knop Pakbon maken. Meerdere bestellingen tegelijk in één PDF blijft in Te picken.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.81.0',
+      date: '2026-12-16',
+      title: 'Wachtwoord opnieuw laten instellen is nu verplicht',
+      items: [
+        { text: 'Stuurt een beheerder iemand de mail om een wachtwoord in te stellen, dan moet die persoon het wachtwoord ook echt wijzigen voordat de app weer werkt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.80.9',
       date: '2026-12-16',
       title: 'Inloggen beter beveiligd tegen raden en verplicht nieuw wachtwoord',

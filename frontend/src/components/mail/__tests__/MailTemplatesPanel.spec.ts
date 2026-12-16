@@ -1,0 +1,69 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubFetch, type Routes } from '@/__tests__/fake-api'
+
+import MailTemplatesPanel from '../MailTemplatesPanel.vue'
+
+const row = {
+  key: 'account_reset',
+  group: 'Webshop: account',
+  name: 'Nieuw wachtwoord kiezen',
+  subject: 'Nieuw wachtwoord kiezen',
+  body: 'Beste {klant},\n\n{link}',
+  defaultSubject: 'Nieuw wachtwoord kiezen',
+  defaultBody: 'Beste {klant},\n\n{link}',
+  custom: false,
+  required: ['link'],
+  fields: [{ name: 'klant', explanation: 'De naam van de klant' }, { name: 'link', explanation: 'De link' }],
+}
+
+async function mountWith(routes: Routes) {
+  stubFetch(routes)
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  const wrapper = mount(MailTemplatesPanel, { attachTo: document.body })
+  await flushPromises()
+  return { wrapper, fetchSpy }
+}
+
+describe('MailTemplatesPanel', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('lists every template collapsed', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/mail-templates': [200, { data: [row] }] })
+    expect(wrapper.text()).toContain('Webshop: account')
+    const details = wrapper.get('details')
+    expect(details.attributes('open')).toBeUndefined()
+    expect(details.text()).toContain('Nieuw wachtwoord kiezen')
+  })
+
+  it('saves a changed text and marks it as custom', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [row] }],
+      'PUT /api/admin/mail-templates/account_reset': [200, { data: [{ ...row, subject: 'Kies een wachtwoord', custom: true }] }],
+    })
+    await wrapper.get('input').setValue('Kies een wachtwoord')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(call?.[1]?.body as string)).toEqual({ subject: 'Kies een wachtwoord', body: row.body })
+    expect(wrapper.text()).toContain('Aangepast')
+    expect(wrapper.text()).toContain('De tekst is opgeslagen.')
+  })
+
+  it('shows a preview in a sandboxed frame', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [row] }],
+      'POST /api/admin/mail-templates/account_reset/preview': [200, { subject: 'Nieuw wachtwoord kiezen', url: '/api/admin/mail-layout/preview/abc' }],
+    })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('iframe').attributes('sandbox')).toBe('')
+    expect(wrapper.get('iframe').attributes('src')).toBe('/api/admin/mail-layout/preview/abc')
+  })
+})

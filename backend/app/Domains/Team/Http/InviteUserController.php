@@ -12,7 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Sends the "wachtwoord instellen" mail again: for an invitation that expired, or for a user who lost the password.
- * The current password keeps working until the link is used.
+ * The account is flagged `must_change_password` (TAK-0066): the current password still signs in, but only the
+ * password change works until the user sets a new one.
  */
 final class InviteUserController
 {
@@ -26,6 +27,7 @@ final class InviteUserController
             throw ValidationException::withMessages(['user' => [TeamText::get('invite_disabled')]]);
         }
 
+        $user->forceFill(['must_change_password' => true])->save();
         $invitation->send($user);
         $audit->record('team.user_invited', $actor->id, ['target' => $user->id]);
 

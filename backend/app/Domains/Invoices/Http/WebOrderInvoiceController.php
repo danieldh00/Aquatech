@@ -66,7 +66,7 @@ final class WebOrderInvoiceController
      */
     private static function summary(string $orderId): ?array
     {
-        $invoice = Invoice::query()->select(Invoice::LIST_COLUMNS)->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->orderBy('id')->first();
+        $invoice = Invoice::query()->select(Invoice::LIST_COLUMNS)->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->orderBy('created_at')->orderBy('id')->first();
 
         return $invoice === null ? null : InvoiceData::summary($invoice);
     }

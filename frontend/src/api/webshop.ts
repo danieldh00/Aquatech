@@ -57,6 +57,7 @@ const addressSchema = z.object({
 export type OrderAddress = z.infer<typeof addressSchema>
 
 const orderLineSchema = z.object({
+  id: z.optional(z.guid()),
   position: z.int(),
   article_id: z.nullable(z.guid()),
   code: z.string(),
@@ -113,6 +114,21 @@ const orderDetailSchema = z.object({
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
+  /** Changing the order afterwards (TAK-0041): can lines still be changed (`full`) or only added, may the customer change it, and the log. */
+  edit: z.optional(z.object({
+    open: z.boolean(),
+    full: z.boolean(),
+    paid: z.optional(z.boolean()),
+    customer_allowed: z.boolean(),
+    changes: z.array(z.object({
+      by: z.string(),
+      name: z.string(),
+      summary: z.array(z.object({ op: z.string(), code: z.string(), name: z.string(), qty: z.int(), from: z.optional(z.int()) })),
+      total_before_cents: z.int(),
+      total_after_cents: z.int(),
+      at: z.string(),
+    })),
+  })),
   /** What staff entered by hand on a sales order (TAK-0040); only the staff screen gets this. */
   entry: z.optional(z.object({
     customer_reference: z.nullable(z.string()),
@@ -200,6 +216,30 @@ export async function makeOrderInvoice(id: string, client: ApiClient = api): Pro
 export async function recheckOrderVat(id: string, client: ApiClient = api): Promise<Order> {
   const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/vat-check`, { method: 'POST', body: {}, schema: z.object({ order: orderSchema }) })
   return result.order
+}
+
+export type OrderChange =
+  | { op: 'add'; code: string; qty: number; unit_excl_cents?: number }
+  | { op: 'qty'; line_id: string; qty: number }
+  | { op: 'remove'; line_id: string }
+
+/** Changes an open order (TAK-0041): lines added, changed or removed in one call; the confirmation mail is optional. */
+export async function changeOrder(id: string, changes: OrderChange[], sendConfirmation: boolean, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/changes`, {
+    method: 'POST',
+    body: { changes, send_confirmation: sendConfirmation },
+    schema: z.object({ order: orderSchema }),
+  })
+  return result.order
+}
+
+/** Lets staff lock an open order for changes by the customer, or allow them again. */
+export async function setCustomerEdit(id: string, allow: boolean, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/customer-edit`, {
+    method: 'PUT',
+    body: { allow },
+    schema: z.object({ allow: z.boolean() }),
+  })
 }
 
 export async function setAllowPartial(id: string, allow: boolean, client: ApiClient = api): Promise<Order> {
