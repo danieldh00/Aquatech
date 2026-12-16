@@ -81,10 +81,11 @@ final class ArticleTransferTest extends TestCase
     {
         $this->article('OUD.1', 'Oude naam');
         $this->article('GELIJK.1', 'Gelijk');
+        $this->category();
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
         $response = $this->postJson('/api/articles/import', ['file' => $this->file([
-            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50'],
+            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50', 'Categorie' => 'Beregening > Sproeiers'],
             ['Code' => 'oud.1', 'Naam' => 'Nieuwe naam'],
             ['Code' => 'GELIJK.1', 'Naam' => 'Gelijk'],
             ['Code' => 'FOUT.1', 'Naam' => 'Zonder eenheid'],

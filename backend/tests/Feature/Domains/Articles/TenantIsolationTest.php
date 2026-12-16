@@ -154,7 +154,7 @@ final class TenantIsolationTest extends TestCase
         $second = $this->foreign(new Category, ['name' => 'Vreemd 2', 'level' => 2, 'parent_id' => $root->id]);
         $supplier = $this->foreign(new Supplier, ['name' => 'Vreemde leverancier']);
 
-        $this->postJson('/api/articles', $this->body() + ['category_id' => $second->id])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->postJson('/api/articles', [...$this->body(), 'category_id' => $second->id])->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $this->putJson("/api/articles/{$own->id}/suppliers", ['suppliers' => [['supplier_id' => $supplier->id, 'supplier_sku' => 'x', 'order_qty' => 1, 'preferred' => true]]])->assertUnprocessable();
     }
 
