@@ -87,17 +87,72 @@ final class QuoteOrderConverter
     }
 
     /**
+     * The order that follows the customer's online acceptance: the material and other non-labour lines at the quote
+     * prices (the labour goes to the work order). The work order and the deposit invoice are made next to it, so those
+     * two are no reason to refuse. A quote with a discount is left to the manual conversion: the discount also covers
+     * the labour, so it cannot be split over the order lines without guessing.
+     *
+     * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}|null null when there is nothing to make
+     *
+     * @throws QuoteRefused
+     */
+    public function convertAutomatically(string $quoteId): ?array
+    {
+        $result = DB::transaction(function () use ($quoteId): ?array {
+            $locked = $this->book->lock($quoteId);
+            if ($this->orders->orderOf($locked->id) !== null) {
+                throw self::refused('already_converted');
+            }
+            if ($locked->status !== Quote::ACCEPTED) {
+                throw self::refused('not_accepted');
+            }
+            $spec = $this->specOf($this->book->fresh($locked->id), withoutLabour: true);
+            if ($spec['lines'] === []) {
+                return null;
+            }
+
+            return $this->orders->create($spec);
+        });
+        if ($result !== null) {
+            $this->audit->record('offerte_automatisch_omgezet', null, ['quote' => $quoteId, 'order' => $result['order']->number]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Whether an online acceptance of this quote makes an order by itself (see convertAutomatically): there is a
+     * line to deliver and no discount. Pure: the mail listener asks it too, so the customer gets one mail either way.
+     */
+    public function appliesAutomatically(string $quoteId): bool
+    {
+        $quote = $this->book->fresh($quoteId);
+
+        return $this->automaticLines($quote) !== [] && $quote->discount_cents === 0 && $quote->discount_bp === 0;
+    }
+
+    /**
+     * The counting lines that go to an automatic order: everything but labour.
+     *
+     * @return list<QuoteLine>
+     */
+    private function automaticLines(Quote $quote): array
+    {
+        return array_values(array_filter($quote->lines->all(), static fn (QuoteLine $line): bool => $line->counts() && $line->section !== 'arbeid'));
+    }
+
+    /**
      * The order as the quote has it. Amounts come from the quote, never priced again.
      *
      * @return QuoteOrderSpec
      */
-    private function specOf(Quote $quote): array
+    private function specOf(Quote $quote, bool $withoutLabour = false): array
     {
         $reverse = $quote->vat_reverse_charge;
         $english = $quote->language === 'en';
         $lines = [];
         foreach ($quote->lines as $line) {
-            if (! $line->counts()) {
+            if (! $line->counts() || ($withoutLabour && $line->section === 'arbeid')) {
                 continue;
             }
             $rate = $reverse ? 0 : $line->vat_rate;
@@ -128,7 +183,7 @@ final class QuoteOrderConverter
         $rows = $quote->vat_breakdown['vat'] ?? [];
         $word = $english ? 'Discount' : 'Korting';
         $caption = $quote->discount_note !== null && trim($quote->discount_note) !== '' ? $word.': '.trim($quote->discount_note) : $word;
-        foreach ($rows as $row) {
+        foreach ($withoutLabour ? [] : $rows as $row) {
             $gross = 0;
             foreach ($lines as $line) {
                 if ($line['vat_rate'] === $row['rate']) {
@@ -167,9 +222,9 @@ final class QuoteOrderConverter
             'billing_address' => $separate ? $billing : null,
             'vat_shifted' => $reverse,
             'vat_number' => ($customer['vat_number'] ?? null) !== null ? mb_substr(trim((string) $customer['vat_number']), 0, 40) : null,
-            'excl_cents' => $quote->excl_cents,
-            'vat_cents' => $quote->vat_cents,
-            'total_incl_cents' => $quote->total_cents,
+            'excl_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_excl_cents')) : $quote->excl_cents,
+            'vat_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_incl_cents')) - array_sum(array_column($lines, 'line_excl_cents')) : $quote->vat_cents,
+            'total_incl_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_incl_cents')) : $quote->total_cents,
             'lines' => $lines,
         ];
     }

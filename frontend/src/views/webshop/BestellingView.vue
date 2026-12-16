@@ -606,6 +606,15 @@ async function confirmRefund(): Promise<void> {
     </UiCard>
 
     <UiCard
+      v-if="detail?.quote"
+      title="Uit offerte"
+    >
+      <RouterLink :to="{ name: 'quote', params: { id: detail.quote.id } }">
+        Offerte {{ detail.quote.number }}
+      </RouterLink>
+    </UiCard>
+
+    <UiCard
       v-if="detail?.entry"
       title="Ingevoerd door medewerker"
     >

@@ -4,6 +4,7 @@ namespace App\Domains\WorkOrders\Listeners;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Quotes\QuoteAccepted;
+use App\Domains\Quotes\QuoteOrderConverter;
 use App\Domains\Settings\Modules;
 use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrderBook;
@@ -28,6 +29,7 @@ final class WorkOrderOnAcceptance implements ShouldQueue
         private readonly WorkOrderBook $book,
         private readonly Modules $modules,
         private readonly AuditLog $audit,
+        private readonly QuoteOrderConverter $orders,
     ) {}
 
     public function handle(QuoteAccepted $event): void
@@ -38,6 +40,14 @@ final class WorkOrderOnAcceptance implements ShouldQueue
         $quote = $this->quotes->forWorkOrder($event->quoteId);
         if ($quote === null) {
             return;
+        }
+        // When the acceptance also makes a sales order (OrderOnQuoteAccepted), that order carries the material and its
+        // stock reservation; the work order then holds the labour only, and a quote without labour gets none.
+        if ($event->actorId === null && $this->modules->isOn('verkooporder-automatisch') && $this->orders->appliesAutomatically($event->quoteId)) {
+            $quote['lines'] = array_values(array_filter($quote['lines'], static fn (array $line): bool => $line['section'] === 'arbeid'));
+            if ($quote['lines'] === []) {
+                return;
+            }
         }
         $actor = $event->actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id'])->whereKey($event->actorId)->first();
         try {
