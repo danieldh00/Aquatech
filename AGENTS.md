@@ -69,6 +69,7 @@ node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # 
 ## Workflow and PRs
 - General workflow: `docs/WERKWIJZE.md` (project-independent); AquaTech context: `docs/AQUATECH-CONTEXT.md`. **Whoever changes the workflow updates `docs/WERKWIJZE.md` in the same PR** (the copy in the project files, `werkwijze/WERKWIJZE.md`, is kept in sync by the coordinator).
 - Never work directly on `master`. Branch fresh from `origin/master` (`feature/<name>` or `claude/<name>`), small PRs, one topic per PR.
+- `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.
 - Order: change → `npm test` → `changes/<name>.md` (if `hub/` changes) → update `README.md` for features/setup → push → PR → CI green + mandatory **Claude code review** and **Claude security review** → fix findings before auto-merge.
 - **Never touch the version, `CHANGELOG.md` or `frontend/nieuws/releases.js` yourself**; `release.yml` does that after the merge. Docs/CI with no effect only: PR label `geen-releasenotes`. Only exception: adding a forgotten audience (`for: [...]`) to an existing item in `releases.js` is allowed in a PR (`audienceOnlyChange`); existing audiences, text, versions and new items stay refused.
 - No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat.
