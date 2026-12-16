@@ -1633,7 +1633,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         if (!viewer) return res.redirect(302, '../inloggen/');
         const page = Math.max(1, Math.floor(Number(req.query.pagina)) || 1);
         const history = await orders.listForUser(tenantId, viewer.id, { limit: HISTORY_PAGE, offset: (page - 1) * HISTORY_PAGE });
-        sendWithGroups(req, res, 200, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE }));
+        const backorders = orders.backordersForUser ? await orders.backordersForUser(tenantId, viewer.id) : [];
+        sendWithGroups(req, res, 200, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE, backorders }));
       });
     }
   }

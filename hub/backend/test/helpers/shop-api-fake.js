@@ -319,6 +319,8 @@ function createShopApiFake({ online = true } = {}) {
         return slip ? new Response(slip.bytes, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="Pakbon ${order.number}.pdf"` } }) : json(404, { code: 'slip_not_found' });
       }
     }
+    const backorderMatch = /^shop\/customers\/([0-9a-f-]{36})\/backorders$/.exec(path);
+    if (method === 'GET' && backorderMatch) return json(200, { data: state.backorders || [] });
     const listMatch = /^shop\/customers\/([0-9a-f-]{36})\/orders$/.exec(path);
     if (method === 'GET' && listMatch) {
       const all = [...orders.values()].filter((order) => order.customer_id === listMatch[1]).reverse();
