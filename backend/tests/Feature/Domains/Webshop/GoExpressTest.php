@@ -256,6 +256,27 @@ final class GoExpressTest extends TestCase
         $this->postJson("{$url}/register", $this->registration(['confirm_pending' => true]))->assertOk()->assertJsonPath('reference', '888');
     }
 
+    public function test_an_unclear_answer_of_go_keeps_the_mark(): void
+    {
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        $url = "/api/purchasing/transport-orders/{$id}/go";
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::sequence()
+            ->push(['message' => 'Service unavailable'], 503)
+            ->push(['hwbNumber' => ''])]);
+
+        // GO! may have booked on a 5xx: the next attempt asks first and sends nothing.
+        $this->postJson("{$url}/register", $this->registration())->assertUnprocessable();
+        $this->postJson("{$url}/register", $this->registration())->assertConflict()->assertJsonPath('code', 'go_pending');
+        Http::assertSentCount(1);
+
+        // Also an answer without waybill keeps the mark.
+        $this->postJson("{$url}/register", $this->registration(['confirm_pending' => true]))->assertUnprocessable();
+        $this->postJson("{$url}/register", $this->registration())->assertConflict()->assertJsonPath('code', 'go_pending');
+        Http::assertSentCount(2);
+    }
+
     public function test_a_collo_above_the_limits_needs_a_confirmation(): void
     {
         $this->at('2026-12-18 09:00:00');

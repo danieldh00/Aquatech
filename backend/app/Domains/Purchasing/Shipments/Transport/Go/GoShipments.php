@@ -138,8 +138,12 @@ final class GoShipments
                     'instructions' => $input['instructions'],
                 ]);
             } catch (GoError $error) {
-                // GO! refused, so nothing was booked: clear the mark so the user can correct and try again.
-                $order->forceFill(['carrier_status' => '', 'carrier_status_at' => null])->save();
+                // Only a definite refusal of GO! (a 4xx answer) means nothing was booked: then the mark is cleared so
+                // the user can correct and try again. A timeout, a 5xx or an answer without waybill may have booked the
+                // shipment, so the mark stays and a retry needs the explicit confirmation.
+                if ($error->status >= 400 && $error->status < 500 && ! in_array($error->status, [408, 409], true)) {
+                    $order->forceFill(['carrier_status' => '', 'carrier_status_at' => null])->save();
+                }
                 throw $error;
             }
 

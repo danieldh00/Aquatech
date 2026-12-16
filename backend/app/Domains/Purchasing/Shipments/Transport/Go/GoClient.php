@@ -52,7 +52,7 @@ final class GoClient
         $body = $this->send('post', self::CREATE_PATH, self::orderPayload($this->settings->config(), $order));
         $reference = self::text($body, ['hwbNumber', 'hwb', 'waybillNumber']);
         if ($reference === '') {
-            throw new GoError('GO! gaf geen vrachtbriefnummer terug.');
+            throw new GoError('GO! gaf geen vrachtbriefnummer terug.', 502);
         }
         $label = self::text($body, ['hwbOrPackageLabel', 'label', 'labelPdf']);
         $pdf = $label === '' ? null : base64_decode($label, true);
