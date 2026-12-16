@@ -180,7 +180,7 @@ function toggleAll(on: boolean): void {
 
 /** The filters of the list as a query, without the page. */
 function currentQuery(): ArticleQuery {
-  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value, grouped: true }
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value }
 }
 
 /** Selects every article within the current filter, not only this page (the server caps it at 500). */
@@ -229,7 +229,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ ...currentQuery(), page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
