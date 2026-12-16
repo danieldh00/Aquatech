@@ -68,3 +68,36 @@ export function fetchPriceChanges(supplierId: string, client: ApiClient = api): 
 export function cancelPriceChange(id: string, client: ApiClient = api): Promise<void> {
   return client.request(`/api/purchasing/price-changes/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
+
+const historyRowSchema = z.object({
+  id: z.guid(),
+  supplier_name: z.string(),
+  source: z.string(),
+  file_name: z.string(),
+  effective_on: z.string(),
+  gross_price_cents: z.nullable(z.int()),
+  discount_pct: z.nullable(z.string()),
+  cost_price_cents: z.int(),
+})
+export type PriceHistoryRow = z.infer<typeof historyRowSchema>
+
+export const priceHistorySchema = z.object({ history: z.array(historyRowSchema), pending: z.array(historyRowSchema) })
+export type PriceHistory = z.infer<typeof priceHistorySchema>
+
+/** The purchase prices of one article over time: what took effect and what waits for its date. */
+export function fetchPriceHistory(articleId: string, client: ApiClient = api): Promise<PriceHistory> {
+  return client.request(`/api/purchasing/articles/${encodeURIComponent(articleId)}/price-history`, { schema: priceHistorySchema })
+}
+
+/** Adds a purchase price with an effective date at one supplier of the article (today = at once, later = waits). */
+export function addArticlePrice(
+  articleId: string,
+  input: { supplier_id: string; cost_price_cents: number; effective_on: string | null },
+  client: ApiClient = api,
+): Promise<{ result: string; effective_on: string }> {
+  return client.request(`/api/purchasing/articles/${encodeURIComponent(articleId)}/prices`, {
+    method: 'POST',
+    body: input,
+    schema: z.object({ result: z.string(), effective_on: z.string() }),
+  })
+}
