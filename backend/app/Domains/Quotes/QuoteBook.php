@@ -224,7 +224,9 @@ final class QuoteBook
         $lines = [];
         foreach ($quote->lines as $line) {
             $lines[] = [$line->line_key, $line->section, $line->code, $line->description, $line->quantity_hundredths, $line->unit,
-                $line->unit_price_cents, $line->discount_type, $line->discount_bp, $line->discount_cents, $line->vat_rate, $line->optional, $line->selected];
+                $line->unit_price_cents, $line->vat_rate, $line->optional, $line->selected,
+                // Only a real discount enters the hash, so a quote without one keeps its version.
+                ...(LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents) ? [$line->discount_type, $line->discount_bp, $line->discount_cents] : [])];
         }
 
         return hash('sha256', (string) json_encode([

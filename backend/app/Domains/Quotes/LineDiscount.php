@@ -9,12 +9,14 @@ use App\Support\Money;
  * The discount of one quote line (TAK-0079): a percentage of, or a fixed amount off, the unit price excl. VAT. The unit
  * price stays the gross price; the net price per unit (rounded to a cent) times the quantity is the line amount. The
  * discount of the whole quote is applied afterwards, over the sum of the net line amounts.
- *
- * @phpstan-type DiscountFields array{discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null}
  */
 final class LineDiscount
 {
-    /** A fixed amount is cut to the unit price, a percentage to 0-100%; anything else is no discount. */
+    /**
+     * A fixed amount is cut to a sane maximum, a percentage to 0-100%; anything else is no discount.
+     *
+     * @return array{discount_type: string, discount_bp: int, discount_cents: int}
+     */
     public static function normalize(?string $type, ?int $bp, ?int $cents): array
     {
         if ($type === 'amount') {

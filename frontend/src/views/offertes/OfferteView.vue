@@ -36,6 +36,7 @@ import {
   type ArticleHit,
   type CustomerHit,
   type Draft,
+  type DraftLine,
   type Quote,
   type QuoteMargin,
   type QuotePreview,
@@ -216,6 +217,15 @@ function fill(source: Quote): void {
     note: line.note ?? '',
     note_checked: line.note_checked ?? false,
   }))
+}
+
+/** A line for a template: templates carry no line discount (the server refuses the fields). */
+function templateLineOf(line: DraftLine): DraftLine {
+  const copy = { ...line }
+  delete copy.discount_type
+  delete copy.discount_bp
+  delete copy.discount_cents
+  return copy
 }
 
 /** The discount of a line as typed: "10%" for a percentage, "2,50" for an amount, empty for none. */
@@ -419,7 +429,7 @@ function applyTemplate(): void {
 async function saveAsTemplate(): Promise<void> {
   const current = draft()
   const ok = await templating.run(async () => {
-    templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines })
+    templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines.map(templateLineOf) })
   })
   if (ok) {
     templateSaveOpen.value = false
