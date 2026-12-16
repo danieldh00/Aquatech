@@ -34,8 +34,6 @@ final class TransportOrderPdf
     public function render(TransportOrder $order): string
     {
         $sales = $order->sales_shipment_id !== null ? SalesShipment::query()->findOrFail($order->sales_shipment_id) : null;
-        $purchase = $sales === null ? Shipment::query()->findOrFail($order->shipment_id) : null;
-        $parentNumber = $sales !== null ? $sales->number : ($purchase !== null ? $purchase->number : '');
         $carrier = $this->suppliers->contact($order->supplier_id);
         // A price request (TAK-0034) is marked as such everywhere: it is not an order.
         $title = $order->kind === TransportOrder::KIND_QUOTE ? 'Prijsaanvraag (geen opdracht)' : 'Transportopdracht';
@@ -46,6 +44,14 @@ final class TransportOrderPdf
         $right = $document->rightEdge();
         $top = $document->newPage();
         $day = static fn (?string $iso): string => $iso === null ? '' : PurchaseOrderLanguage::day($iso, 'nl');
+        if ($sales !== null) {
+            $parentNumber = $sales->number;
+            $blocks = $this->salesBlocks($order, $sales, $day);
+        } else {
+            $purchase = Shipment::query()->findOrFail($order->shipment_id);
+            $parentNumber = $purchase->number;
+            $blocks = $this->purchaseBlocks($order, $purchase, $day);
+        }
 
         $pdf->text('Aan', $left, $top, 8, false, $palette['muted']);
         $pdf->text($carrier['name'] ?? '', $left, $top + 12, 10.5, true);
@@ -62,7 +68,6 @@ final class TransportOrderPdf
         $pdf->text($title.' '.$order->number, $left, $top, 18, true, $palette['navy']);
         $top += 30;
 
-        $blocks = $sales !== null ? $this->salesBlocks($order, $sales, $day) : $this->purchaseBlocks($order, $purchase ?? throw new \LogicException('A transport order has a shipment.'), $day);
         foreach ($blocks as $heading => $lines) {
             if ($lines === []) {
                 continue;

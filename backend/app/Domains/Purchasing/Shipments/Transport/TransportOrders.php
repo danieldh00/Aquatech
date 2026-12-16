@@ -50,8 +50,8 @@ final class TransportOrders
             throw ValidationException::withMessages(['supplier_id' => 'Bij eigen transport is geen transportopdracht of prijsaanvraag nodig.']);
         }
         $quote = ($input['kind'] ?? TransportOrder::KIND_ORDER) === TransportOrder::KIND_QUOTE;
-        $amount = $input['amount_cents'] ?? 0;
-        $answered = is_int($amount) && $amount > 0;
+        $rawAmount = $input['amount_cents'] ?? 0;
+        $answered = is_numeric($rawAmount) && (int) $rawAmount > 0;
         $defaults = [
             'pickup_location' => $shipment->pickup_address,
             'delivery_to' => $shipment->delivery_address,

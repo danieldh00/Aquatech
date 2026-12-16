@@ -119,7 +119,7 @@ final class SalesShipmentsTest extends TestCase
         $detail->assertJsonPath('status', 'ingepland')->assertJsonPath('customer_name', 'Jan Tuin')->assertJsonPath('contact_name', 'Jan Tuin');
         $this->assertMatchesRegularExpression('/^ZV\d{4}-0001$/', $this->text($detail, 'number'));
         $this->assertStringContainsString('Dorpsstraat 1', $this->text($detail, 'delivery_address'));
-        $this->assertCount(4, $detail->json('customer_mails') ?? []);
+        $this->assertCount(4, (array) $detail->json('customer_mails'));
     }
 
     public function test_the_customer_is_mailed_at_each_moment_and_never_twice_for_the_same_date(): void
