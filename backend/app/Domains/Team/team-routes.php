@@ -5,6 +5,7 @@ use App\Domains\Team\Http\DeleteUserController;
 use App\Domains\Team\Http\DisableUserController;
 use App\Domains\Team\Http\EnableUserController;
 use App\Domains\Team\Http\EndUserSessionsController;
+use App\Domains\Team\Http\InviteToAppController;
 use App\Domains\Team\Http\InviteUserController;
 use App\Domains\Team\Http\ListRightsController;
 use App\Domains\Team\Http\ListRolesController;
@@ -41,6 +42,8 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('te
 // Sending the set-password mail again: a tight limit of its own, so an account cannot be flooded with mail.
 Route::middleware(['auth:sanctum', 'throttle:5,1,team-invite', 'right:beheer'])->prefix('team')->group(function (): void {
     Route::post('/users/{user}/invite', InviteUserController::class)->whereUuid('user')->name('team.users.invite');
+    // The address of the mobile app with the steps to install it (Melding: TAK-0036).
+    Route::post('/users/{user}/app-invite', InviteToAppController::class)->whereUuid('user')->middleware('module:pwa')->name('team.users.app-invite');
 });
 
 // Deleting an account for good: the password again, and a tight limit of its own against guessing it.
