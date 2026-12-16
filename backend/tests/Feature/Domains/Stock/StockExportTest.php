@@ -5,7 +5,9 @@ namespace Tests\Feature\Domains\Stock;
 use App\Domains\Stock\Http\ExportStockController;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -41,5 +43,17 @@ final class StockExportTest extends TestCase
         $this->assertSame('A.1', $only['rows'][0]['cells'][0]);
         $this->assertEquals(5, $only['rows'][0]['cells'][4]);
         $this->assertEquals(5, $only['rows'][0]['cells'][6]);
+    }
+
+    public function test_articles_of_another_organisation_are_not_exported(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $own = $this->article('EIGEN.1');
+        $foreign = $this->article('VREEMD.1');
+        $this->receive($foreign, '9');
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $table = (new XlsxReader)->read((string) $this->get('/api/stock/export')->assertOk()->getContent());
+        $this->assertSame([$own->code], array_map(fn (array $row): mixed => $row['cells'][0], $table['rows']));
     }
 }
