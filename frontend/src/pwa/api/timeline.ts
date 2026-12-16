@@ -38,6 +38,7 @@ export type DateChange = z.infer<typeof changeSchema>
 const eventSchema = z.object({
   id: z.guid(),
   kind: z.string(),
+  topic: z.string(),
   channel: z.string(),
   body: z.string(),
   changes: z.array(changeSchema),

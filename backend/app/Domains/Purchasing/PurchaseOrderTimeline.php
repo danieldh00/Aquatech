@@ -83,6 +83,57 @@ final class PurchaseOrderTimeline
     }
 
     /**
+     * Records a conversation with a supplier (shared from WhatsApp, pasted or typed) in the logbook. With an order the
+     * line is on that order and the ticked dates change on it (the old date stays in the line); without an order the
+     * line is only on the supplier and changes no dates. The order must be of that supplier and still open.
+     *
+     * @param  array<string, string|null>  $dates  field => Y-m-d or null
+     */
+    public function recordConversation(string $supplierId, ?PurchaseOrder $order, string $topic, string $channel, string $body, CarbonImmutable $occurredAt, array $dates, ?string $actorId): PurchaseOrderEvent
+    {
+        if ($order === null) {
+            if ($dates !== []) {
+                throw new PurchasingConflict('order', PurchasingText::get('timeline.dates_need_order'));
+            }
+
+            return $this->write($supplierId, null, $topic, $channel, $body, [], $occurredAt, $actorId);
+        }
+
+        return DB::transaction(function () use ($supplierId, $order, $topic, $channel, $body, $occurredAt, $dates, $actorId): PurchaseOrderEvent {
+            $order = $this->lockedActive($order);
+            if ($order->supplier_id !== $supplierId) {
+                throw new PurchasingConflict('supplier', PurchasingText::get('timeline.other_supplier'));
+            }
+            $changes = $this->apply($order, $dates);
+            if ($changes !== []) {
+                $order->save();
+            }
+
+            return $this->write($supplierId, $order->id, $topic, $channel, $body, $changes, $occurredAt, $actorId);
+        });
+    }
+
+    /**
+     * Writes a conversation line on a supplier and, when given, one of its orders.
+     *
+     * @param  list<array{field: string, from: string|null, to: string|null}>  $changes
+     */
+    private function write(string $supplierId, ?string $orderId, string $topic, string $channel, string $body, array $changes, CarbonImmutable $occurredAt, ?string $actorId): PurchaseOrderEvent
+    {
+        return PurchaseOrderEvent::query()->create([
+            'supplier_id' => $supplierId,
+            'purchase_order_id' => $orderId,
+            'kind' => PurchaseOrderEvent::CONVERSATION,
+            'topic' => $topic,
+            'channel' => $channel,
+            'body' => $body,
+            'changes' => $changes,
+            'occurred_at' => $occurredAt,
+            'created_by' => $actorId,
+        ]);
+    }
+
+    /**
      * The dates of an order as Y-m-d (or null), keyed by field.
      *
      * @return array<string, string|null>

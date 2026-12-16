@@ -15,6 +15,8 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
 
+import { TOPIC_LABELS } from '../conversation-text'
+
 import {
   DATE_FIELDS,
   DATE_LABELS,
@@ -107,6 +109,15 @@ async function saveDate(): Promise<void> {
     actionError.value = errorText(error)
   }
   busy.value = ''
+}
+
+const CHANNEL_LABELS: Record<string, string> = { whatsapp: 'WhatsApp', plakken: 'geplakt', handmatig: 'getypt' }
+
+/** The heading of a conversation line: "Gesprek · Nieuwe datum · WhatsApp"; empty for other lines. */
+function conversationTitle(event: Timeline['events'][number]): string {
+  if (event.kind !== 'gesprek') return ''
+  const topic = (TOPIC_LABELS as Record<string, string>)[event.topic] ?? ''
+  return ['Gesprek', topic, CHANNEL_LABELS[event.channel] ?? ''].filter((part) => part !== '').join(' · ')
 }
 
 /** "Aankomst: 18 dec 2026 (was 12 dec 2026)". */
@@ -255,6 +266,14 @@ onMounted(() => {
         </form>
       </UiCard>
 
+      <RouterLink
+        v-if="active"
+        class="pwa-conversation"
+        :to="{ name: 'pwa-conversation', query: { order: order.id } }"
+      >
+        + Gesprek vastleggen
+      </RouterLink>
+
       <UiCard
         title="Logboek"
         start-open
@@ -274,6 +293,7 @@ onMounted(() => {
             :key="event.id"
           >
             <span class="pwa-muted">{{ timeFormat.format(new Date(event.occurred_at)) }}<template v-if="event.by"> · {{ event.by }}</template></span>
+            <strong v-if="conversationTitle(event)">{{ conversationTitle(event) }}</strong>
             <span v-if="event.body">{{ event.body }}</span>
             <span
               v-for="change in event.changes"
@@ -393,6 +413,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -400,6 +421,18 @@ onMounted(() => {
 .pwa-log li:last-child {
   padding-bottom: 0;
   border-bottom: 0;
+}
+
+.pwa-conversation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: none;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 8px;
 }
 
 .pwa-muted {

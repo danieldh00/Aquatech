@@ -89,5 +89,9 @@ return [
         'status_bevestigd' => 'Status Bevestigd',
         'status_gereed' => 'Status Gereed',
         'status_verzonden' => 'Status Verzonden',
+        'dates_need_order' => 'Kies een inkooporder om datums te wijzigen.',
+        'other_supplier' => 'Deze inkooporder is van een andere leverancier.',
+        'unknown_supplier' => 'Kies een leverancier.',
+        'unknown_order' => 'Deze inkooporder bestaat niet.',
     ],
 ];

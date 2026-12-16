@@ -28,6 +28,7 @@ use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
 use App\Domains\Purchasing\Http\ReceiveReceiptController;
+use App\Domains\Purchasing\Http\RecognizeConversationController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\SendOrderController;
@@ -37,6 +38,7 @@ use App\Domains\Purchasing\Http\ShowOrderMailController;
 use App\Domains\Purchasing\Http\ShowOrderTimelineController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\ShowReceiptController;
+use App\Domains\Purchasing\Http\StoreConversationController;
 use App\Domains\Purchasing\Http\StoreOrderController;
 use App\Domains\Purchasing\Http\StoreOrderDocumentController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
@@ -75,6 +77,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.timeline');
     Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.milestone');
     Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
+    Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.recognize');
+    Route::post('/conversations', StoreConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.store');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
