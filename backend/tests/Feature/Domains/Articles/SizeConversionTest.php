@@ -57,7 +57,8 @@ final class SizeConversionTest extends TestCase
             ...$this->articleInput(['code' => 'TYL', 'name' => 'PE t stuk binnendraad 16 mm * 1/2 " tyleen koppeling']),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2', '20 mm 3/4']]],
         ]));
-        $sub = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'TYL-16']));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'TYL-16'])->assertSuccessful();
+        $sub = (string) Article::query()->where('code', 'TYL-16')->value('id');
         $other = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-1', 'name' => 'Buis 63 × 32 × 63 mm'])));
         $unconfirmed = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-2', 'name' => 'Nippel 20 mm 3/4'])));
 
@@ -93,7 +94,8 @@ final class SizeConversionTest extends TestCase
             ...$this->articleInput(['code' => 'GRP', 'name' => 'Groep']),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2']]],
         ]));
-        $sub = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'GRP-16', 'name' => 'Eigen']));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm 1/2'], 'code' => 'GRP-16', 'name' => 'Eigen'])->assertSuccessful();
+        $sub = (string) Article::query()->where('code', 'GRP-16')->value('id');
 
         $this->postJson('/api/articles/size-conversion', ['ids' => [$group]])->assertOk()->assertJsonPath('converted', 2);
         $this->assertSame(['Maat' => '16 x 1/2'], Article::query()->findOrFail($sub)->sub_values);
