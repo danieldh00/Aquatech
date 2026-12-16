@@ -26,6 +26,7 @@ export const articleTermsSchema = z.object({
   brand: z.optional(z.string()),
   seo_title: z.optional(z.string()),
   seo_description: z.optional(z.string()),
+  keywords: z.optional(z.string()),
   promo: z.nullable(promoSchema),
   pack_size: z.int(),
   min_qty: z.int(),
@@ -38,6 +39,7 @@ export interface ArticleTermsInput {
   brand: string
   seo_title: string
   seo_description: string
+  keywords: string
   promo: { kind: 'pct' | 'amount'; value: number; from: string | null; until: string | null } | null
   pack_size: number
   min_qty: number

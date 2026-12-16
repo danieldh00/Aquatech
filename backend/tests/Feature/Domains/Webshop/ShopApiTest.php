@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
 use App\Domains\Webshop\StockAvailability;
 use App\Support\Tenancy\Tenant;
@@ -63,6 +64,16 @@ final class ShopApiTest extends TestCase
             ->assertJsonPath('articles.1.price.regular_incl_cents', null)
             ->assertJsonPath('articles.1.stock.available', null);
         $this->assertCount(2, (array) $response->json('categories'));
+    }
+
+    public function test_search_keywords_travel_as_search_names_only(): void
+    {
+        $article = $this->shopArticle('PF-1', 1000);
+        ShopArticleTerms::query()->where('article_id', $article->id)->update(['keywords' => ' Pressflow, drukschakelaar,, presflo ']);
+
+        $response = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $response->assertJsonPath('articles.0.aliases', ['Pressflow', 'drukschakelaar', 'presflo']);
+        $this->assertStringNotContainsString('keywords', (string) $response->getContent());
     }
 
     public function test_the_catalogue_carries_how_the_stock_is_shown_and_a_sub_article_follows_its_group(): void

@@ -34,6 +34,7 @@ final class ArticleTermsData
             'brand' => $terms->brand ?? '',
             'seo_title' => $terms->seo_title ?? '',
             'seo_description' => $terms->seo_description ?? '',
+            'keywords' => $terms->keywords ?? '',
         ];
     }
 

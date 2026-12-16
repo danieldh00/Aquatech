@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $brand brand for the product data of the shop page (migration 0548)
  * @property string|null $seo_title title in search results; empty = built from the name
  * @property string|null $seo_description description in search results; empty = the start of the description
+ * @property string|null $keywords comma separated search keywords for the shop search; never shown (migration 0607)
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -35,7 +36,7 @@ final class ShopArticleTerms extends Model
     protected $table = 'shop_article_terms';
 
     /** The columns every reader needs; never SELECT *. */
-    public const array COLUMNS = ['id', 'article_id', 'published', 'promo_kind', 'promo_value', 'promo_from', 'promo_until', 'pack_size', 'min_qty', 'price_tiers', 'legacy_category_names', 'brand', 'seo_title', 'seo_description'];
+    public const array COLUMNS = ['id', 'article_id', 'published', 'promo_kind', 'promo_value', 'promo_from', 'promo_until', 'pack_size', 'min_qty', 'price_tiers', 'legacy_category_names', 'brand', 'seo_title', 'seo_description', 'keywords'];
 
     /**
      * @var array<string, mixed>
