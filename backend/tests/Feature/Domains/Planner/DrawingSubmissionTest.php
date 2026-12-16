@@ -8,8 +8,10 @@ use App\Domains\Planner\Drawing\DrawingSubmittedMail;
 use App\Domains\Planner\Http\Drawing\SubmitDrawingController;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanHistory;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -141,5 +143,44 @@ final class DrawingSubmissionTest extends TestCase
         $entry = PlanHistory::query()->where('plan_id', $plan->id)->sole();
         $this->assertNull($entry->snapshot);
         $this->assertSame('Gewist plan', $entry->title);
+    }
+
+    public function test_cleanup_keeps_plans_touched_after_the_request_or_with_a_quote_past_concept(): void
+    {
+        // Melding: TAK-0126. Old rule (plan-store.js): review request older than 60 days, untouched since, no quote past concept.
+        $this->switchOn();
+        $ids = [];
+        foreach (['plain', 'touched', 'quoted', 'owner', 'concept'] as $case) {
+            $this->postJson('/api/public/drawing', $this->body(['name' => "Indiener {$case}"]))->assertCreated();
+            $ids[$case] = Plan::query()->where('customer_name', "Indiener {$case}")->sole()->id;
+        }
+        $this->travel(1)->days();
+        Plan::query()->whereKey($ids['touched'])->update(['updated_at' => now()]);
+        $owner = User::factory()->create();
+        Plan::query()->whereKey($ids['owner'])->update(['owner_id' => $owner->id, 'updated_at' => Plan::query()->whereKey($ids['owner'])->value('review_requested_at')]);
+        $this->quote(['plan_id' => $ids['quoted'], 'status' => 'verzonden']);
+        $this->quote(['owner_id' => $owner->id, 'status' => 'akkoord']);
+        $this->quote(['plan_id' => $ids['concept'], 'status' => 'concept']);
+
+        $this->travel(DrawingSubmissions::RETENTION_DAYS + 1)->days();
+        $this->assertSame(2, app(DrawingSubmissions::class)->pruneStale());
+
+        $left = Plan::query()->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$ids['touched'], $ids['quoted'], $ids['owner']], $left);
+    }
+
+    /** @param  array<string, mixed>  $fields */
+    private function quote(array $fields): void
+    {
+        $number = Quote::query()->count() + 1;
+        $quote = new Quote;
+        $quote->forceFill([
+            'number' => 'T2026-'.str_pad((string) $number, 4, '0', STR_PAD_LEFT),
+            'customer' => ['name' => 'Klant'],
+            'quote_date' => now()->toDateString(),
+            'valid_until' => now()->addDays(30)->toDateString(),
+            'vat_breakdown' => [],
+            ...$fields,
+        ])->save();
     }
 }

@@ -6,6 +6,7 @@ use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanStore;
 use App\Domains\Settings\CompanyProfile;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -63,6 +64,8 @@ final class DrawingSubmissions
         $name = is_string($meta['name'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]/u', ' ', $meta['name'])) : '';
 
         $plan = DB::transaction(function () use ($contact, $drawing, $background, $name): Plan {
+            // One moment for request and last change: the cleanup keeps a plan touched after its review request.
+            $requestedAt = now()->toImmutable();
             $plan = new Plan;
             $plan->forceFill([
                 'owner_id' => null,
@@ -73,7 +76,8 @@ final class DrawingSubmissions
                 'background' => is_string($background) && $background !== '' ? $background : null,
                 'review_status' => Plan::IN_REVIEW,
                 'review_question' => $contact['question'],
-                'review_requested_at' => now()->toImmutable(),
+                'review_requested_at' => $requestedAt,
+                'updated_at' => $requestedAt,
                 'submitted_via' => self::VIA,
             ])->save();
             $row = new DrawingContact;
@@ -92,11 +96,22 @@ final class DrawingSubmissions
         return ['id' => $plan->id, 'title' => $plan->title, 'reference' => $reference];
     }
 
-    /** Removes submitted drawings that still wait for a check after 60 days (plan, contact and recognitions go together). */
+    /**
+     * Removes submitted drawings that still wait for a check 60 days after the review request (plan, contact and
+     * recognitions go together). Same keep rules as plan-store.js of the old application: a plan touched after the
+     * request, or one whose owner (or the plan itself) already has a quote past concept, is kept.
+     */
     public function pruneStale(): int
     {
         $ids = Plan::query()->where('submitted_via', self::VIA)->where('review_status', Plan::IN_REVIEW)
-            ->where('created_at', '<', now()->subDays(self::RETENTION_DAYS))->pluck('id');
+            ->where('review_requested_at', '<', now()->subDays(self::RETENTION_DAYS))
+            ->whereColumn('updated_at', '<=', 'review_requested_at')
+            ->whereNotExists(fn (Builder $quotes) => $quotes->selectRaw('1')->from('quotes')
+                ->whereColumn('quotes.tenant_id', 'plans.tenant_id')
+                ->where('quotes.status', '<>', 'concept')
+                ->where(fn (Builder $link) => $link->whereColumn('quotes.owner_id', 'plans.owner_id')
+                    ->orWhereColumn('quotes.plan_id', 'plans.id')))
+            ->pluck('id');
         foreach ($ids as $id) {
             // Same as purging by hand: the timeline keeps no name or drawing (AVG).
             if (is_string($id)) {
