@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.90.0
+
+Melding: TAK-0036. `frontend/src/pwa/PwaTabBar.vue` vervangt `PwaMenu.vue`; `PwaApp.vue`: terugpijl, gecentreerd logo, accountpopup met uitloggen, balkhoogte via `--pwa-bar-h`; router `scrollBehavior` naar boven; `OrderpickModes.vue` verbergt de schakelaar in de app; `orderpick.css` kop wrapt; icons en favicon uit `hub/frontend/shared/icons`.
+
 ## 1.89.9
 
 Melding: TAK-0042. Poort `Orderpick\GoLabels` (implementatie `Webshop\SalesShipments\GoOrderLabels`), routes `/api/orderpick/orders/{order}/go[/prepare|/label]`, `UnitProposal::for` met aantallen per orderregel, kaart `OrderpickGoLabel` in het pickscherm.

@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.90.0',
+      date: '2026-12-16',
+      title: 'Mobiele app: tabbalk, terugpijl en netter ontwerp',
+      items: [
+        { text: 'De mobiele app heeft onderin een zwevende, doorschijnende tabbalk (Start, Inkoop, Picken, Ontvangen, Tellen) in plaats van het zijmenu.' },
+        { text: 'Elk scherm opent bovenaan en begint onder de balk; in de balk staat een terugpijl en tik je op je naam om uit te loggen.' },
+        { text: 'Picken, Ontvangen en Tellen zijn aparte schermen zonder schakelaar bovenin; de titel van Goederen ontvangen loopt niet meer over de knoppen.' },
+        { text: 'Het app-icoon is het AquaTech-schildlogo van de webshop.' },
+      ],
+    },
+    {
       version: '1.89.9',
       date: '2026-12-16',
       title: 'Verzendlabel GO! maken bij het picken',
