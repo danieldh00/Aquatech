@@ -371,7 +371,7 @@ describe('ArtikelView', () => {
     })
 
     it('with ?groep= Opslaan before the draft makes a sub-article, not a loose article, and asks for every option value first', async () => {
-      const created = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const created = article({ id: newId, code: 'GRP-25', name: 'Koppelingen 25', group_id: groupId })
       const { wrapper, calls } = await mountWith({
         [`GET /api/articles/${groupId}`]: [200, groupArticle],
         [`POST /api/articles/${groupId}/sub-items`]: [201, created],
@@ -383,8 +383,15 @@ describe('ArtikelView', () => {
       expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
       const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
       await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      const bodies: string[] = []
+      const inner = globalThis.fetch
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') bodies.push(init.body as string)
+        return inner(input, init)
+      })
       await wrapper.findAll('form')[0]?.trigger('submit')
       await flushPromises()
+      expect(JSON.parse(bodies[0] ?? '{}')).toMatchObject({ name: 'Koppelingen 25' })
       expect(calls).toContain(`POST /api/articles/${groupId}/sub-items`)
       expect(calls).toContain(`PUT /api/articles/${newId}`)
       expect(calls).not.toContain('POST /api/articles')

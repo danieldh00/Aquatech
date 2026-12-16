@@ -409,6 +409,12 @@ async function createNew(input: ArticleInput): Promise<Article> {
   return created
 }
 
+/** A sub-article whose name is still the prefilled group name keeps the name the server built (group plus values). */
+function withServerName(input: ArticleInput, serverName: string): ArticleInput {
+  const group = parentGroup.value
+  return group !== null && input.name === group.name ? { ...input, name: serverName } : input
+}
+
 /** Opslaan on a new article: the draft (if any) is updated and restored, otherwise the article is created; then the real screen opens. */
 async function saveNew(input: ArticleInput): Promise<void> {
   const current = article.value
@@ -423,11 +429,11 @@ async function saveNew(input: ArticleInput): Promise<void> {
     if (current.id === '') {
       const created = await createNew(input)
       // The sub-items route takes only a few fields: the rest of the form goes in a second step.
-      if (parentGroup.value !== null) await updateArticle(created.id, input)
+      if (parentGroup.value !== null) await updateArticle(created.id, withServerName(input, created.name))
       result.id = created.id
       return
     }
-    await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : input)
+    await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : withServerName(input, current.name))
     await restoreArticle(current.id)
     result.id = current.id
   })
