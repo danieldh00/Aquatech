@@ -12,9 +12,9 @@ const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000000d1'
 const summary = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contact_name: 'Piet', email: 'inkoop@example.com', phone: null, city: 'Zwolle', archived: false }
 const detail = {
   ...summary,
-  order_email: null, website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
+  order_email: 'bestel@example.com', currency: 'EUR', website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
   payment_days: 30, min_order_amount_cents: 15000, franco_amount_cents: null, default_discount_pct: '5.00', notes: '', price_factor: null, vat_status: null, vat_checked_at: null, vat_name: null,
-  contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null }],
+  contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null, mobile: null }],
 }
 const page = (data: unknown[]) => ({ data, total: data.length, page: 1, per_page: 25 })
 const firstPage = 'GET /api/suppliers?page=1&per_page=25'
@@ -89,6 +89,18 @@ describe('LeveranciersView', () => {
     expect(calls).toContain(`POST /api/suppliers/${supplierId}/vat-check`)
     expect(wrapper.text()).toContain('geldig, op naam van GROOTHANDEL NOORD BV')
     expect(wrapper.text()).toContain('Eigen naam: Groothandel Noord')
+  })
+
+  it('requires country, currency and order e-mail before asking the server', async () => {
+    const { wrapper, calls } = await mountWith()
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const form = wrapper.get('#supplier-form')
+    await form.findAll('input')[0]?.setValue('Nieuw BV')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls).not.toContain('POST /api/suppliers')
+    expect(form.text()).toContain('Dit veld is verplicht.')
+    expect(form.find('select').exists()).toBe(true)
   })
 
   it('refuses an amount it cannot read without asking the server', async () => {
