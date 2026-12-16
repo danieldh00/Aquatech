@@ -58,7 +58,8 @@ final class ExportLocationsController
                 }
                 $emails = User::query()->whereIn('id', array_values($links))->pluck('email', 'id');
                 foreach ($links as $name => $userId) {
-                    $accounts[$name] = (string) ($emails[$userId] ?? '');
+                    $email = $emails[$userId] ?? '';
+                    $accounts[$name] = is_string($email) ? $email : '';
                 }
             }
         }
