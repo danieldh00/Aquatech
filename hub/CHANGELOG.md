@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.91.1
+
+Melding: TAK-0134. De catalogus-feed heeft per artikel `fitted_by` (artikelen die dit artikel in hun Past bij-lijst hebben, op naam, `RelatedForShop::fittedBy`). De shop toont ze in het blok Past bij van de productpagina (max. 8, alleen leverbaar); `relatedFor` leest de feed in plaats van de oude opslag.
+
+## 1.91.0
+
+Melding: TAK-0137 (deel A). `POST /api/articles/{id}/copy` (`CopySubItemController`, `CopySubItemRequest` op basis van `StoreSubItemRequest`), `SubItemLinks::placeAfter`, dialoog `ArticleSubItemCopy.vue`, `nameForValue` voor de naam.
+
+## 1.90.9
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
+## 1.90.8
+
+Melding: TAK-0135. Nieuwe controle `webshop-verpakkingen` in `MonitoringChecks` (elk uur): niet-gearchiveerde artikelen met verpakkingen zonder één actieve verpakking voor iedereen. De bewaking telt nu 13 controles.
+
+## 1.90.7
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
+## 1.90.6
+
+Pagina's in `shop_content` (`page:<slug>`) krijgen de velden `type` (informatie|artikel|landing), `rubriek`, `intro`, `cover`, `publishedOn`, `codes`, `categories` en `column` (voetkolom; zonder kolom beslist de oude voetvlag). `ContentSanitizer::page` en `SaveShopPageRequest` kennen ze, de limiet van 30 pagina's is 300. Beheer: soort/rubriek/omslag/koppelingen/voetkolom in de paginaeditor, lijst met zoeken en filters, drie knoppen voor nieuwe pagina's. Shop (alleen storefront*): `storefront-knowledge-core.js` (zichtbaarheid, adressen, voetkolommen), `storefront-knowledge.js` (overzicht, artikel, advies, landing), routes /kennisbank/, /kennisbank/<rubriek>/, /kennisbank/<rubriek>/<naam>/, /advies/, /advies/<naam>/, voet met kolom Kennisbank en copyright, "Handig om te lezen" op de productpagina en sitemap. Concept en toekomstige publicatiedatum geven 404; /pagina/ toont alleen informatiepagina's. `normalizePage` in shop-content.js bewaart de nieuwe velden (zelfde regels als de PHP-sanitizer). Melding: TAK-0048.
+
 ## 1.90.5
 
 - Artikelen: `POST /api/articles/bulk` (actie `set`) neemt `shipping_class_id` en `shipping_class_clear`; `GET /api/articles/catalogue` geeft `shipping_classes` voor de keuzelijst. Excel-export/import heeft kolom Verzendklasse (`ArticleImport::fields`, klassennaam of "volgt", onbekende naam geeft een fout in de controle). Melding: TAK-0080 (deel 4).

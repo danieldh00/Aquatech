@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { trackInput, UPDATE_CHECK_MS, watchForUpdate } from '../app-update'
+import { NEW_BUILD_MESSAGE, trackInput, UPDATE_CHECK_MS, watchForUpdate, watchServiceWorker } from '../app-update'
 
 /** A page whose visibility the test sets, with fake timers from Vitest. */
 function fakePage() {
@@ -74,5 +74,26 @@ describe('trackInput', () => {
     tracker.reset()
     text.dispatchEvent(new Event('input', { bubbles: true }))
     expect(tracker.dirty()).toBe(false)
+  })
+})
+
+describe('watchServiceWorker', () => {
+  it('loads the new release once when the service worker says the app opened from an older copy', () => {
+    const worker = new EventTarget()
+    const onUpdate = vi.fn()
+    const stop = watchServiceWorker(worker, onUpdate)
+
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'iets anders' } }))
+    expect(onUpdate).not.toHaveBeenCalled()
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: NEW_BUILD_MESSAGE } }))
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: NEW_BUILD_MESSAGE } }))
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith('resume')
+    stop()
+  })
+
+  it('does nothing in a browser without service workers', () => {
+    const stop = watchServiceWorker(undefined, vi.fn())
+    expect(() => { stop() }).not.toThrow()
   })
 })

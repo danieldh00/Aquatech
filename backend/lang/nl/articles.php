@@ -24,6 +24,7 @@ return [
     'options_invalid' => 'Elke optie heeft een naam en minstens één waarde; namen en waarden komen niet twee keer voor.',
     'group_only' => 'Dit kan alleen bij een artikelgroep.',
     'not_for_group' => 'Een artikelgroep heeft dit niet; het hoort bij de subartikelen.',
+    'copy_sub_only' => 'Alleen een subartikel kan worden gekopieerd; een los artikel hoort bij Nieuw artikel.',
     'sub_value_required' => ':option: vul een waarde in.',
     'sub_values_taken' => 'Er is al een subartikel met deze waarde.',
     'has_sub_items' => 'Deze artikelgroep heeft nog subartikelen. Archiveer hem in plaats van te verwijderen.',
