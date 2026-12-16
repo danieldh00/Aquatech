@@ -8,7 +8,7 @@ import { can, moduleOn, primeSession, session } from '@/session'
 /**
  * Navigation guard (ADR 0013):
  * - routes are private unless `meta.public`; guests go to the sign-in page with a return path;
- * - a signed-in user without confirmed 2FA can only reach the security page (2FA is mandatory);
+ * - a signed-in user without confirmed 2FA, or who must choose a new password, can only reach the security page;
  * - a signed-in user who opens the sign-in page goes home;
  * - `meta.anyone` is reachable with and without a session (the set-password link from a mail);
  * - `meta.right` needs that right; without it the user goes home before anything of the screen renders;
@@ -34,7 +34,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   if (to.meta.public === true) {
     return { name: 'home' }
   }
-  if (!user.two_factor_enabled && to.name !== 'security') {
+  if ((!user.two_factor_enabled || user.must_change_password === true) && to.name !== 'security') {
     return { name: 'security' }
   }
   if (to.meta.right !== undefined && !can(to.meta.right)) {
@@ -58,10 +58,14 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
 export function onAuthFailure(
   reason: AuthFailure,
   current: Pick<RouteLocationNormalizedLoaded, 'name' | 'fullPath'>,
-  session: { forget: () => void; markTwoFactorMissing: () => void },
+  session: { forget: () => void; markTwoFactorMissing: () => void; markPasswordChangeRequired: () => void },
 ): RouteLocationRaw | null {
   if (reason === 'two-factor-required') {
     session.markTwoFactorMissing()
+    return current.name === 'security' ? null : { name: 'security' }
+  }
+  if (reason === 'password-change-required') {
+    session.markPasswordChangeRequired()
     return current.name === 'security' ? null : { name: 'security' }
   }
   session.forget()

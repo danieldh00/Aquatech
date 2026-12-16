@@ -12,6 +12,8 @@ export const meSchema = z.object({
   /** Start page of Mijn profiel (first segment of a path, e.g. `facturen`); empty for the overview. */
   start_page: z.optional(z.string()),
   two_factor_enabled: z.boolean(),
+  /** True while the user has to choose a new password first (account created or reset by an administrator). */
+  must_change_password: z.optional(z.boolean()),
   /** The role of the user (ADR 0020); null for an account without a role. */
   role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),
   /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */

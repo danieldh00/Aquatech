@@ -43,6 +43,12 @@ describe('authGuard', () => {
     expect(await authGuard(route('login', '/inloggen', true))).toEqual({ name: 'home' })
   })
 
+  it('forces a user who must change the password to the security page', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, must_change_password: true }] }))
+    expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })
+    expect(await authGuard(route('security', '/beveiliging'))).toBe(true)
+  })
+
   it('forces a user without 2FA to the security page', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
     expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })
@@ -96,7 +102,7 @@ describe('authGuard', () => {
 
 describe('onAuthFailure', () => {
   const current = (name: string, fullPath: string) => ({ name, fullPath }) as unknown as Parameters<typeof onAuthFailure>[1]
-  const fakeSession = () => ({ forget: vi.fn(), markTwoFactorMissing: vi.fn() })
+  const fakeSession = () => ({ forget: vi.fn(), markTwoFactorMissing: vi.fn(), markPasswordChangeRequired: vi.fn() })
 
   it('forgets the user and returns to the current page after signing in again', () => {
     const session = fakeSession()
@@ -106,6 +112,14 @@ describe('onAuthFailure', () => {
 
   it('keeps the first return path when more requests fail on the login page', () => {
     expect(onAuthFailure('unauthenticated', current('login', '/inloggen?terug=/'), fakeSession())).toBeNull()
+  })
+
+  it('goes to the security page when a new password is required', () => {
+    const session = fakeSession()
+    expect(onAuthFailure('password-change-required', current('home', '/'), session)).toEqual({ name: 'security' })
+    expect(session.markPasswordChangeRequired).toHaveBeenCalledOnce()
+    expect(session.forget).not.toHaveBeenCalled()
+    expect(onAuthFailure('password-change-required', current('security', '/beveiliging'), session)).toBeNull()
   })
 
   it('marks 2FA as missing and goes to the security page without signing out', () => {

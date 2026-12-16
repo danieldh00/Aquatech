@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 
 import { api } from '@/api/http'
-import { forgetUser, markTwoFactorMissing, primeSession } from '@/session'
+import { forgetUser, markPasswordChangeRequired, markTwoFactorMissing, primeSession } from '@/session'
 
 import { reloadOnStaleChunk } from './chunk-reload'
 import { authGuard, onAuthFailure } from './guard'
@@ -35,7 +35,7 @@ router.onError((error, to) => {
   reloadOnStaleChunk(error, router.resolve(to).href)
 })
 api.setAuthFailureHandler((reason) => {
-  const target = onAuthFailure(reason, heading ?? router.currentRoute.value, { forget: forgetUser, markTwoFactorMissing })
+  const target = onAuthFailure(reason, heading ?? router.currentRoute.value, { forget: forgetUser, markTwoFactorMissing, markPasswordChangeRequired })
   if (target !== null) void router.replace(target)
 })
 

@@ -91,6 +91,20 @@ export function markTwoFactorMissing(): void {
   }
 }
 
+/** The API says a new password is required although the local session thinks otherwise: align it. */
+export function markPasswordChangeRequired(): void {
+  if (user.value !== null) {
+    user.value = { ...user.value, must_change_password: true }
+  }
+}
+
+/** The user chose a new password: the forced change is done. */
+export function markPasswordChanged(): void {
+  if (user.value !== null) {
+    user.value = { ...user.value, must_change_password: false }
+  }
+}
+
 /** Whether the signed-in user's role has this right. Only for showing and hiding: the API enforces rights itself. */
 export function can(right: string): boolean {
   return session.user?.rights.includes(right) === true

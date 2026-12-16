@@ -50,6 +50,14 @@ describe('auth failure handler', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('reports a required password change on a 403 with code password_change_required', async () => {
+    const { client, handler } = clientWith({
+      'GET /api/projects': [403, { message: 'Kies eerst een nieuw wachtwoord.', code: 'password_change_required' }],
+    })
+    await expect(client.request('/api/projects')).rejects.toThrow()
+    expect(handler).toHaveBeenCalledWith('password-change-required')
+  })
+
   it('works without a handler', async () => {
     const client = createApiClient({ readCookies: () => '', fetcher: routeFetcher({ 'GET /api/x': [401, {}] }) })
     await expect(client.request('/api/x')).rejects.toThrow()

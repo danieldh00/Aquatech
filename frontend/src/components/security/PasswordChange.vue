@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 
 import { updatePassword } from '@/api/auth'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import { markPasswordChanged, session } from '@/session'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -22,11 +24,18 @@ async function submit(): Promise<void> {
   next.value = ''
   repeat.value = ''
   saved.value = ok
+  if (ok) markPasswordChanged()
 }
 </script>
 
 <template>
   <UiCard title="Wachtwoord">
+    <UiAlert
+      v-if="session.user?.must_change_password"
+      tone="warning"
+    >
+      Kies eerst een nieuw wachtwoord. Tot die tijd kun je niets anders in de app doen.
+    </UiAlert>
     <form
       class="pw-form"
       novalidate

@@ -55,9 +55,10 @@ export interface NoContentRequestOptions extends BaseRequestOptions {
 /**
  * Why the API refused a request for session reasons:
  * - `unauthenticated`: 401 outside `/api/me`, login, the 2FA challenge and logout (session expired);
- * - `two-factor-required`: 403 with code `two_factor_required` (2FA not set up yet, ADR 0013).
+ * - `two-factor-required`: 403 with code `two_factor_required` (2FA not set up yet, ADR 0013);
+ * - `password-change-required`: 403 with code `password_change_required` (the user must choose a new password first).
  */
-export type AuthFailure = 'unauthenticated' | 'two-factor-required'
+export type AuthFailure = 'unauthenticated' | 'two-factor-required' | 'password-change-required'
 
 export interface ApiClientDeps {
   fetcher?: typeof fetch
@@ -135,6 +136,9 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     }
     if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload && payload.code === 'two_factor_required') {
       return 'two-factor-required'
+    }
+    if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload && payload.code === 'password_change_required') {
+      return 'password-change-required'
     }
     return null
   }
