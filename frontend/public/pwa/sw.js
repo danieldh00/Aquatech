@@ -60,7 +60,7 @@ async function page(request, event) {
   const timeout = new Promise((resolve) => { setTimeout(resolve, NAVIGATE_TIMEOUT_MS, null) })
   try {
     const first = await Promise.race([network, timeout])
-    if (first) return first
+    if (first?.ok) return first
   } catch {
     // No network: fall back to the copy below.
   }
