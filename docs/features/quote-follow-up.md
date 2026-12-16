@@ -1,0 +1,4 @@
+# Offerte-opvolging
+Quotes without a reaction get an automatic reminder mail after a set number of days.
+Where: frontend/src/views/OfferteOpvolgingView.vue, backend/app/Domains/Quotes/FollowUp/
+ADR: 0133
