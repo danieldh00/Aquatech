@@ -49,6 +49,20 @@ const checkSchema = z.object({
 })
 export type BackupCheck = z.infer<typeof checkSchema>
 
+const restoreTestSchema = z.object({
+  /** `bezig` while the server task runs; then `geslaagd`, `waarschuwing` or `mislukt`. */
+  state: z.string(),
+  started_at: z.string(),
+  finished_at: z.string(),
+  backup_name: z.string(),
+  backup_at: z.string(),
+  message: z.string(),
+  checks: z.array(z.object({ name: z.string(), ok: z.boolean() })),
+  tables: z.object({ backup: z.int(), production: z.int() }),
+  migrations: z.object({ backup: z.int(), production: z.int() }),
+})
+export type RestoreTestRun = z.infer<typeof restoreTestSchema>
+
 const overviewSchema = z.object({
   server: z.object({
     configured: z.boolean(),
@@ -70,6 +84,8 @@ const overviewSchema = z.object({
     failing: z.boolean(),
   }),
   check: checkSchema,
+  /** The weekly restore test of the newest dump (servertaak 0007); null while it never ran. */
+  restore_test: z.nullable(restoreTestSchema),
 })
 export type BackupsOverview = z.infer<typeof overviewSchema>
 

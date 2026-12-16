@@ -39,6 +39,7 @@ function overview(changes: Partial<BackupsOverview['server']> = {}): BackupsOver
         message: 'De kopie op Drive is gelijk aan de server.',
       }],
     },
+    restore_test: null,
   }
 }
 
@@ -77,6 +78,30 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('aquatech-20261211-030000.dump.enc')
     expect(wrapper.text()).toContain('3 uur geleden')
     expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
+  })
+
+  it('shows the restore test written by the server task, or that it has not run yet', async () => {
+    const { wrapper: never } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(never.text()).toContain('Nog niet gedraaid')
+    never.unmount()
+
+    const answer = { ...overview(), restore_test: {
+      state: 'waarschuwing',
+      started_at: '2026-12-13T03:30:00Z',
+      finished_at: '2026-12-13T03:41:00Z',
+      backup_name: 'hub-20261213-031500.dump.enc',
+      backup_at: '2026-12-13T02:15:00Z',
+      message: 'Teruggezet, maar: 1 tabel(len) met een afwijkend aantal rijen.',
+      checks: [{ name: 'Gebruikers aanwezig', ok: true }, { name: 'Rijtellingen binnen de marge van productie', ok: false }],
+      tables: { backup: 80, production: 80 },
+      migrations: { backup: 300, production: 300 },
+    } }
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, answer] })
+    expect(wrapper.text()).toContain('Hersteltest van de back-up')
+    expect(wrapper.text()).toContain('Waarschuwing')
+    expect(wrapper.text()).toContain('hub-20261213-031500.dump.enc')
+    expect(wrapper.text()).toContain('✓ Gebruikers aanwezig')
+    expect(wrapper.text()).toContain('✗ Rijtellingen binnen de marge van productie')
   })
 
   it('warns when the last back-up is too old', async () => {

@@ -63,6 +63,7 @@ const runLabel = (state: string): string =>
   ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig' })[state] ?? state
 
 const server = computed(() => overview.value?.server ?? null)
+const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
 const checking = computed(() => runs.value[0]?.state === 'bezig')
 
@@ -248,6 +249,42 @@ function fileNotes(run: CheckRun): string[] {
             </RouterLink>
           </p>
         </UiCard>
+
+        <UiCard title="Hersteltest van de back-up">
+          <template v-if="restoreTest !== null">
+            <p>
+              <UiPill :tone="restoreTest.state === 'geslaagd' ? 'success' : restoreTest.state === 'waarschuwing' || restoreTest.state === 'bezig' ? 'warning' : 'danger'">
+                {{ restoreTest.state === 'bezig' ? 'Loopt' : restoreTest.state === 'geslaagd' ? 'Geslaagd' : restoreTest.state === 'waarschuwing' ? 'Waarschuwing' : 'Mislukt' }}
+              </UiPill>
+            </p>
+            <p
+              v-if="restoreTest.finished_at !== ''"
+              class="muted"
+            >
+              Laatste test: {{ moment(restoreTest.finished_at) }}<template v-if="restoreTest.backup_name !== ''"> ({{ restoreTest.backup_name }})</template>.
+            </p>
+            <p v-if="restoreTest.message !== ''">
+              {{ restoreTest.message }}
+            </p>
+            <ul
+              v-if="restoreTest.checks.length > 0"
+              class="restore-checks"
+            >
+              <li
+                v-for="item in restoreTest.checks"
+                :key="item.name"
+              >
+                {{ item.ok ? '✓' : '✗' }} {{ item.name }}
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog niet gedraaid. Een beheerder van de server zet de wekelijkse test aan met servertaak 0007.
+          </p>
+        </UiCard>
       </div>
 
       <UiCard title="Back-ups op de server">
@@ -422,6 +459,13 @@ function fileNotes(run: CheckRun): string[] {
   align-items: center;
   min-height: var(--target-min);
   cursor: pointer;
+}
+
+/* One short line per restore-test check. */
+.restore-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */
