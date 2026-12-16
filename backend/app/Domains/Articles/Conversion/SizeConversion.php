@@ -53,7 +53,7 @@ final class SizeConversion
         $skipped = [];
         DB::transaction(function () use ($ids, &$converted, &$skipped): void {
             // A converted group takes its sub-articles along, so the option values of group and sub-articles never differ.
-            $subIds = Article::query()->whereIn('group_id', $ids)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+            $subIds = Article::query()->whereIn('group_id', $ids)->get(['id'])->map(static fn (Article $sub): string => $sub->id)->all();
             $all = array_values(array_unique([...$ids, ...$subIds]));
             foreach (Article::query()->whereIn('id', $all)->whereNull('archived_at')->orderBy('code')->get() as $article) {
                 if ($this->changesOf($article) === []) {
