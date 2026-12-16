@@ -35,7 +35,7 @@ final class LegacyInvoiceImportTest extends TestCase
             CREATE TABLE legacy_hub.invoices (id uuid, tenant_id uuid, number text, status text, kind text, credit_of uuid, customer_id uuid, customer_name text,
                 work_order_id uuid, quote_id uuid, invoice_date date, due_date date, subtotal double precision, vat_total double precision, total double precision,
                 data jsonb, stock_booked int, finalized_at timestamptz, paid_at timestamptz, credited_at timestamptz, exported_at timestamptz, debtor_id uuid,
-                shop_order_id text, sent_at timestamptz, sent_to text, send_error text, created_at timestamptz, updated_at timestamptz);
+                shop_order_id text, sent_at timestamptz, sent_to text, send_error text, archived_at timestamptz, created_at timestamptz, updated_at timestamptz);
             SQL);
         $ids = ['{t}' => self::TENANT, '{f}' => self::FINAL, '{c}' => self::CREDIT, '{d}' => self::DRAFT];
         // @phpstan-ignore argument.type (the statement is built from fixed test constants)
@@ -52,6 +52,7 @@ final class LegacyInvoiceImportTest extends TestCase
                 ('{d}', '{t}', NULL, 'concept', 'factuur', NULL, 'Piet', '2025-12-01', '2025-12-15', 0, 0, 0,
                     '{"customer":{"name":"Piet"},"lines":[{"description":"Aanleg","qty":1.5,"price":45,"vat":21,"group":"arbeid"}]}',
                     0, NULL, NULL, NULL, now(), now());
+            UPDATE legacy_hub.invoices SET archived_at = '2025-12-20 10:00:00+00' WHERE id = '{f}';
             SQL, $ids));
     }
 
@@ -66,6 +67,9 @@ final class LegacyInvoiceImportTest extends TestCase
         $this->assertSame('F2025-0007', $final->number);
         $this->assertSame(7, $final->number_sequence);
         $this->assertSame(Invoice::PAID, $final->status);
+        // An archived invoice of the old app stays archived.
+        $this->assertNotNull($final->archived_at);
+        $this->assertNull(Invoice::query()->findOrFail(self::DRAFT)->archived_at);
         $this->assertSame(12100, $final->total_cents);
         $this->assertSame(200, $final->lines->firstOrFail()->quantity_hundredths);
         $this->assertSame('0193a1c2-0000-7000-8000-0000000000aa', $final->web_order_id);
