@@ -413,6 +413,11 @@ test('de voorraadweergave uit de nieuwe app (met_aantal) toont het aantal in de 
     { code: 'C', name: 'Kabel', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'nalevering', stock_display_days: 10 },
     { code: 'D', name: 'Auto', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]' },
   ]);
+  /**
+   * Returns the stock display the shop shows for one product code.
+   * @param {string} code Article code in the test catalogue.
+   * @returns {object|null} The display text object, or null for the automatic rule.
+   */
   const shown = (code) => {
     const product = catalog.products.find((item) => item.code === code);
     return StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty);
