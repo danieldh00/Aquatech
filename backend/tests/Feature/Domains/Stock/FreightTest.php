@@ -11,6 +11,7 @@ use App\Domains\Stock\StockCostEntry;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -120,6 +121,55 @@ final class FreightTest extends TestCase
 
         $this->putJson("/api/stock/articles/{$group->id}/freight", ['mode' => ''])->assertOk()->assertJsonPath('rule.mode', '');
         $this->assertSame(1, FreightRule::query()->count());
+    }
+
+    public function test_a_duplicate_number_that_slips_past_the_check_gives_409_and_books_nothing(): void
+    {
+        $this->stockUser();
+        $article = $this->article('KBI.20.12', 100);
+        $this->receive($article, '10', 100);
+        $layer = $this->layerOf($article);
+        // Another request commits the same number between our check and our insert.
+        FreightInvoice::creating(static function (): void {
+            DB::table('freight_invoices')->insert([
+                'id' => (string) Str::uuid7(), 'tenant_id' => app(Tenancy::class)->id(), 'invoice_number' => 'RACE-1', 'carrier' => 'Vervoer BV',
+                'invoice_date' => '2026-12-01', 'amount_cents' => 100, 'note' => '', 'created_by_name' => 'Andere', 'created_at' => now(),
+            ]);
+        });
+
+        $this->postJson('/api/stock/freight/invoices', ['amount_cents' => 500, 'carrier' => 'Vervoer BV', 'invoice_number' => 'RACE-1', 'layer_ids' => [$layer]])
+            ->assertStatus(409)->assertJsonPath('code', 'duplicate_invoice');
+
+        FreightInvoice::clearBootedModels();
+        $this->assertSame(0, DB::table('freight_invoice_layers')->count());
+        $this->assertNotSame('factuur', StockLayer::query()->findOrFail($layer)->freight_source);
+    }
+
+    public function test_booking_locks_the_layers_before_it_sums_their_invoices(): void
+    {
+        $this->stockUser();
+        $article = $this->article('KBI.20.12', 100);
+        $this->receive($article, '10', 100);
+        $layer = $this->layerOf($article);
+
+        DB::enableQueryLog();
+        $this->postJson('/api/stock/freight/invoices', ['amount_cents' => 500, 'carrier' => 'Vervoer BV', 'invoice_number' => 'LOCK-1', 'layer_ids' => [$layer]])->assertCreated();
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        $lock = null;
+        $sum = null;
+        foreach ($queries as $index => $query) {
+            if ($lock === null && str_contains($query, 'from "stock_layers"') && str_contains($query, 'for update')) {
+                $lock = $index;
+            }
+            if ($sum === null && str_contains($query, 'sum(amount_cents)')) {
+                $sum = $index;
+            }
+        }
+        $this->assertNotNull($lock);
+        $this->assertNotNull($sum);
+        $this->assertLessThan($sum, $lock);
     }
 
     public function test_invoice_is_spread_booked_once_and_raises_the_cost_of_what_is_left(): void
