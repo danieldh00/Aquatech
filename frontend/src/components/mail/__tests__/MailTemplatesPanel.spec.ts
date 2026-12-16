@@ -110,4 +110,21 @@ describe('MailTemplatesPanel', () => {
     expect(wrapper.text()).toContain('Je bent niet meer ingelogd.')
     expect(wrapper.text()).not.toContain('Unauthenticated')
   })
+
+  it('closes the preview with the cross and collapses the text again', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [row] }],
+      'POST /api/admin/mail-templates/account_reset/preview': [200, { subject: 'Nieuw wachtwoord kiezen', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [200, {}],
+    })
+    const details = wrapper.get('details')
+    ;(details.element as HTMLDetailsElement).open = true
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+    await wrapper.get('button[aria-label="Voorbeeld sluiten"]').trigger('click')
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Inklappen')?.trigger('click')
+    expect((details.element as HTMLDetailsElement).open).toBe(false)
+  })
 })

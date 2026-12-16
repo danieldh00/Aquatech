@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import { previewMailTemplate, previewPageProblem, resetMailTemplate, saveMailTemplate, type MailTemplateRow } from '@/api/mail-templates'
+import MailPreviewFrame from '@/components/mail/MailPreviewFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -24,6 +25,7 @@ const notice = ref<string | null>(null)
 const previewUrl = ref<string | null>(null)
 const previewSubject = ref<string | null>(null)
 const previewProblem = ref<string | null>(null)
+const details = ref<HTMLDetailsElement | null>(null)
 const saving = useSubmit()
 const previewing = useSubmit()
 const resetting = useSubmit()
@@ -45,6 +47,12 @@ async function save(): Promise<void> {
     emit('changed', await saveMailTemplate(props.template.key, { subject: subject.value, body: body.value }))
   })
   if (ok) notice.value = 'De tekst is opgeslagen.'
+}
+
+/** Closes the open mail text again (the summary also toggles it). */
+function collapse(): void {
+  if (details.value) details.value.open = false
+  previewUrl.value = null
 }
 
 async function showPreview(): Promise<void> {
@@ -76,8 +84,15 @@ async function reset(): Promise<void> {
 </script>
 
 <template>
-  <details class="template">
+  <details
+    ref="details"
+    class="template"
+  >
     <summary>
+      <span
+        class="chevron"
+        aria-hidden="true"
+      >▸</span>
       <span class="name">{{ template.name }}</span>
       <span
         v-if="template.custom"
@@ -154,6 +169,12 @@ async function reset(): Promise<void> {
       </UiAlert>
       <div class="actions">
         <UiButton
+          variant="ghost"
+          @click="collapse"
+        >
+          Inklappen
+        </UiButton>
+        <UiButton
           v-if="template.custom"
           variant="ghost"
           :busy="resetting.busy.value"
@@ -187,12 +208,10 @@ async function reset(): Promise<void> {
         <p class="muted">
           Onderwerp: <strong>{{ previewSubject }}</strong> (met voorbeeldgegevens)
         </p>
-        <iframe
-          class="preview"
+        <MailPreviewFrame
+          :url="previewUrl"
           title="Voorbeeld van de mail"
-          sandbox=""
-          referrerpolicy="same-origin"
-          :src="previewUrl"
+          @close="previewUrl = null"
         />
       </template>
     </form>
@@ -214,6 +233,15 @@ summary {
   padding: 0 12px;
   cursor: pointer;
   font-weight: 600;
+}
+
+.chevron {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+details[open] > summary .chevron {
+  transform: rotate(90deg);
 }
 
 .badge {
@@ -288,11 +316,4 @@ summary {
   justify-content: flex-end;
 }
 
-.preview {
-  width: 100%;
-  height: 560px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-column);
-}
 </style>
