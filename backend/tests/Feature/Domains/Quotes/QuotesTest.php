@@ -303,6 +303,19 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
     }
 
+    public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => '', 'services.microsoft_graph.client_id' => '', 'services.microsoft_graph.client_secret' => '']);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])
+            ->assertStatus(409)->assertJsonPath('code', 'mail_not_configured');
+        Mail::assertNothingQueued();
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('status', 'concept')->assertJsonPath('sent_to', null);
+    }
+
     public function test_pdf_and_mail_with_link(): void
     {
         Mail::fake();

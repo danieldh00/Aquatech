@@ -277,6 +277,20 @@ final class InvoicesTest extends TestCase
         $this->assertSame(10 * Quantity::SCALE, $this->onHand($article->id));
     }
 
+    public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => '', 'services.microsoft_graph.client_id' => '', 'services.microsoft_graph.client_secret' => '']);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$id.'/finalize')->assertOk();
+
+        $this->postJson('/api/invoices/'.$id.'/send', ['to' => 'klant@example.com'])
+            ->assertStatus(409)->assertJsonPath('code', 'mail_not_configured');
+        Mail::assertNothingQueued();
+        $this->getJson('/api/invoices/'.$id)->assertOk()->assertJsonPath('sent_to', null);
+    }
+
     public function test_pdf_mail_and_send(): void
     {
         Mail::fake();

@@ -193,7 +193,7 @@ final class QuoteInvoicer
         $invoice = $this->invoices->fresh($invoiceId);
         $final = $this->lifecycle->finalize($invoice, $actor);
         $to = (string) ($final->customer['email'] ?? '');
-        if ($to !== '') {
+        if ($to !== '' && $this->sender->canSend()) {
             $this->sender->send($final, $to, null, null, $actor);
         }
     }
