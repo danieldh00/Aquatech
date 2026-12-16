@@ -43,7 +43,7 @@ const busy = ref(false)
 let attemptKey = crypto.randomUUID()
 
 const options = computed(() => [{ value: '', label: 'Kies een leverancier…' }, ...suppliers.value.map((supplier) => ({ value: supplier.id, label: supplier.name }))])
-const canBook = computed(() => supplierId.value !== '' && rows.value.length > 0 && rows.value.every((row) => /^\d+([.,]\d+)?$/.test(row.quantity) && Number(row.quantity.replace(',', '.')) > 0))
+const canBook = computed(() => supplierId.value !== '' && rows.value.length > 0 && rows.value.every((row) => /^\d{1,9}([.,]\d{1,4})?$/.test(row.quantity) && Number(row.quantity.replace(',', '.')) > 0))
 
 function errorText(failure: unknown): string {
   return failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'

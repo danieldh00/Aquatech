@@ -64,23 +64,32 @@ final class DirectReceiptController
         ]);
         /** @var User $actor */
         $actor = $request->user();
+        $supplierId = is_string($input['supplier_id']) ? $input['supplier_id'] : '';
+        $reference = is_string($input['supplier_reference'] ?? null) ? trim($input['supplier_reference']) : '';
+        /** @var list<array{article_id: string, quantity: string}> $given */
+        $given = array_values(is_array($input['lines']) ? $input['lines'] : []);
         // A repeat of the same request (retry after a network error, double tap) must not book twice: the first answer is returned.
         $key = $request->header('Idempotency-Key');
         $cacheKey = is_string($key) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $key) === 1 ? "direct-receipt:{$actor->id}:{$key}" : null;
         if ($cacheKey === null) {
-            return $this->book($input, $actor, $orders, $audit);
+            return $this->book($supplierId, $reference, $given, $actor, $orders, $audit);
         }
         $lock = Cache::lock($cacheKey.':lock', 30);
         if (! $lock->get()) {
             return new JsonResponse(['message' => 'Deze ontvangst wordt al verwerkt.', 'code' => 'busy'], 409);
         }
         try {
+            $hash = hash('sha256', (string) json_encode([$supplierId, $reference, $given]));
             $earlier = Cache::get($cacheKey);
-            if (is_array($earlier)) {
-                return new JsonResponse($earlier, 200, ['Cache-Control' => 'no-store']);
+            if (is_array($earlier) && isset($earlier['hash'], $earlier['response'])) {
+                if ($earlier['hash'] !== $hash) {
+                    throw ValidationException::withMessages(['lines' => 'Deze sleutel hoort bij een andere ontvangst. Herlaad het scherm.']);
+                }
+
+                return new JsonResponse($earlier['response'], 200, ['Cache-Control' => 'no-store']);
             }
-            $response = $this->book($input, $actor, $orders, $audit);
-            Cache::put($cacheKey, $response->getData(true), 86400);
+            $response = $this->book($supplierId, $reference, $given, $actor, $orders, $audit);
+            Cache::put($cacheKey, ['hash' => $hash, 'response' => $response->getData(true)], 86400);
 
             return $response;
         } finally {
@@ -89,17 +98,14 @@ final class DirectReceiptController
     }
 
     /**
-     * @param  array<string, mixed>  $input
+     * @param  list<array{article_id: string, quantity: string}>  $given
      */
-    private function book(array $input, User $actor, PurchaseOrders $orders, AuditLog $audit): JsonResponse
+    private function book(string $supplierId, string $reference, array $given, User $actor, PurchaseOrders $orders, AuditLog $audit): JsonResponse
     {
-        $supplierId = is_string($input['supplier_id'] ?? null) ? $input['supplier_id'] : '';
         if (! Supplier::query()->whereKey($supplierId)->whereNull('archived_at')->exists()) {
             throw ValidationException::withMessages(['supplier_id' => 'Onbekende leverancier.']);
         }
         $lines = [];
-        /** @var list<array{article_id: string, quantity: string}> $given */
-        $given = $input['lines'];
         $ids = array_values(array_unique(array_column($given, 'article_id')));
         $valid = Article::query()->whereIn('id', $ids)->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')->count();
         if ($valid !== count($ids)) {
@@ -109,10 +115,10 @@ final class DirectReceiptController
             $lines[] = ['article_id' => $line['article_id'], 'quantity' => $line['quantity'], 'unit_cost_cents' => null, 'supplier_sku' => ''];
         }
         $order = $orders->createReceived([
-            'supplier_id' => $input['supplier_id'],
+            'supplier_id' => $supplierId,
             'expected_on' => null,
             'notes' => 'Ontvangen zonder inkooporder (orderpick-app)',
-            'supplier_reference' => is_string($input['supplier_reference'] ?? null) ? trim($input['supplier_reference']) : '',
+            'supplier_reference' => $reference,
             'lines' => $lines,
         ], $actor->id);
         $pieces = 0;
