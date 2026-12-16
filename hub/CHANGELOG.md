@@ -1,5 +1,70 @@
 # Changelog
 
+## 1.82.9
+
+TAK-0088: `ShipTracking` (uurlijks commando `inkoop:schepen-volgen`), `WebSocketAisFeed`, migratie 0616 (AIS-kolommen op etappes en zendingen), `ais_eta_on` in `ShipmentSchedule`, instellingen `aisStream`, host `stream.aisstream.io` in de uitgang.
+
+## 1.82.8
+
+TAK-0095: `POST /api/shop/orders` accepteert `vat_number`; `VatShift::typed` controleert het bij VIES (ongeldig formaat = ongeldig zonder VIES-vraag, storing = onbereikbaar) en `OrderPlacer` bewaart nummer + `vat_check` op de bestelling. Gasten blijven particulier: hun `vat_number` wordt genegeerd. De Node-shop (`storefront-vat-evidence.js`) stuurt het ingevulde nummer van een ingelogde particuliere klant mee.
+
+## 1.82.7
+
+Prijsafspraken deel 2 (Melding: TAK-0043, ADR 0150): migratie 0550 maakt de standaardgroepen; API `GET /api/price-agreements`, `PUT /api/price-agreements/rules`, `POST|PATCH|DELETE /api/price-agreements/groups` (recht `beheer`, verwijderen met `move_to` als de groep klanten heeft); scherm `PrijsafsprakenView` met matrix, overerving grijs, korting en opslag in een eigen kleur.
+
+## 1.82.6
+
+TAK-0096: `GET /api/stock/count-sheet` kent `supplier`, `brand` en `only_with_stock`; `CountSheet` leest ook de kop "Inkoopprijs per eenheid (excl. btw)"; de preview van `POST /api/stock/count-import` geeft `value_difference_cents` per regel en `totals`; `errors_file=1` geeft de foutregels als xlsx. De bestaande tellijst-indeling blijft (de 24-koloms voorraadexport is niet uitgebreid).
+
+## 1.82.5
+
+TAK-0099: `InvoicePdf` zet Debiteurnummer en Werkorder (NL en EN) in het gegevensblok; `CompanyProfile` valt terug op de website `aquatechservice.nl` als er geen bedrijfsprofiel is opgeslagen (geldt ook voor inkooporder-, telstaat- en telformulier-PDF).
+
+## 1.82.4
+
+Prijsafspraken deel 1 (Melding: TAK-0043, ADR 0150): tabellen `price_groups`, `price_group_rules`, `customer_price_agreements`, kolommen `customers.price_group_id` en `articles.no_customer_discount` (migratie 0549), en de prijsregel `PriceAgreements\CustomerPriceRules` (klant+artikel > klant+categorie > zakelijke prijs > prijsgroep+categorie > normaal; opslag zonder actie of staffel). Nog nergens in gebruik.
+
+## 1.82.3
+
+TAK-0093: `DirectReceiptController` (leveranciers, artikel op scan, boeken via `PurchaseOrders::createReceived`), scherm `OrderpickReceiveDirectView`, `FreightInvoices::linesForSource` en `freight_cents`/`cost_incl_freight_cents` per regel in `OrderData::detail`.
+
+## 1.82.2
+
+TAK-0041 deel 3: formulier "Bestelling wijzigen" op de bestelpagina (`storefront-order-pages.js`, `POST /bestelling/:id/wijzigen`) naar de webshop-API `POST /api/shop/account/orders/:id/changes`. Vaste foutmeldingen, geen prijs van de klant.
+
+## 1.82.1
+
+TAK-0092: `article_cost_changes` (migratie 0615) + uurlijkse ronde, `cost_effective_on` op de bulk-prijzen, `GET /api/articles/ids` met gedeelde `ArticleListFilter`.
+
+## 1.82.0
+
+- Mail-logo via publiek adres `/api/mail-logo/{hash}.png` in plaats van base64 in de HTML.
+- Uitnodigingsmail (SetPasswordMail) met uitnodiger, bedrijfsnaam, uitleg en link als tekst.
+
+## 1.81.9
+
+TAK-0071: `GET /api/webshop/returns/export` (status filter, max 5000 retouren) en `GET /api/admin/backups/restore-test/export` (404 zolang de test nooit draaide), beide rechts `beheer`. De export van het prijsfactor-overzicht bestond al (`GET /api/articles/price-overview/export`). De hersteltest bewaart één run (geen historie), dus de export bevat alleen de laatste run.
+
+## 1.81.8
+
+TAK-0094: `BackorderSupplierOrders` in `WebshopBackordersView`, gebruikt `GET /api/purchasing/customer-orders`.
+
+## 1.81.7
+
+TAK-0073: `GET /api/suppliers/vat-lookup?vat_number=` (recht `voorraad`, eigen limiet leveranciers-vies) zoekt een btw-nummer op zonder iets op te slaan; `VatCheckResult` en de klanten-lookup geven nu ook het VIES-adres. Op een opgeslagen, ongewijzigd nummer blijft de knop het resultaat bewaren. De herhaalde VIES-controle op een webbestelling bestond al; de bulkprijswijziging valt onder TAK-0051.
+
+## 1.81.6
+
+`BusinessDecisionMail` gebruikt `MailTexts::resolve` (sjablonen `business_approved|rejected`), `MailTemplateCatalog` uitgebreid, link-sectie in `MailTemplatesPanel`.
+
+## 1.81.5
+
+- Servertaak 0002 (`resolve`): een mislukte `cosign verify` op de kanaal-tag wordt tot 3 keer geprobeerd (wachttijd `HUB_SIGN_RETRY_DELAY`, standaard 20 s) voordat de run stopt met "handtekening … niet bevestigd". Vangt tijdelijke fouten van Rekor/TUF/registry en het korte venster waarin `images.yml` de tag `master` al had gepusht maar nog niet ondertekend. Test in `ops/servertaken/tests/0002.test.sh`.
+
+## 1.81.4
+
+TAK-0056: `POST /api/orderpick/orders/{order}/pick` accepteert optioneel `tracking_code`, die op de zending wordt gezet. De verzendmail toont een volgcode voor elke vervoerder (zonder link buiten DPD). Het bestaande verzenden per regel, de volgcode achteraf en de annulering blijven; geen vrije statuswijziging (voorraad en reserveringen blijven zo kloppen).
+
 ## 1.81.3
 
 Instelling `mailTemplates` (alleen gewijzigde sjablonen), `MailTexts::resolve` in de tekstklassen, `MailTemplateCatalog`, routes `/api/admin/mail-templates`.

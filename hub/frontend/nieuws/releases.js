@@ -13,6 +13,136 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.82.9',
+      date: '2026-12-16',
+      title: 'Schepen van zendingen automatisch volgen',
+      items: [
+        { text: 'Zendingen volgen hun schip nu automatisch via het gratis aisstream.io: de verwachte aankomst en leverdatum schuiven mee. Een zelf ingevulde aankomst gaat altijd voor. De sleutel zet je in Beheer > Koppelingen > Scheepsvolging.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.8',
+      date: '2026-12-16',
+      title: 'Btw-nummer bij afrekenen vastleggen op de bestelling',
+      items: [
+        { text: 'Een btw-nummer dat een ingelogde particuliere klant bij het afrekenen invult, wordt door de API bij VIES gecontroleerd en met de uitslag op de bestelling bewaard. De btw blijft 21%.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.82.7',
+      date: '2026-12-16',
+      title: 'Prijsafspraken: prijsgroepen per categorie',
+      items: [
+        { text: 'Nieuw scherm Beheer > Prijsafspraken: prijsgroepen (Basis, Installateur S, M, L, Groothandel) toevoegen, hernoemen en verwijderen, en per groep en productcategorie een korting (15) of opslag (+10) in % op de brutoprijs. Een subcategorie erft de waarde van haar hoofdcategorie. De prijzen gelden nog niet in de webshop en offertes; dat volgt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.82.6',
+      date: '2026-12-16',
+      title: 'Tellijst met meer filters, waardeverschil en foutenbestand',
+      items: [
+        { text: 'De tellijst kun je nu beperken op leverancier, merk en alleen artikelen met voorraad. Bij het controleren van de telling zie je het waardeverschil, en de regels met een fout kun je als Excel-bestand downloaden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.5',
+      date: '2026-12-16',
+      title: 'Debiteurnummer, werkorder en website op de factuur-PDF',
+      items: [
+        { text: 'De PDF van een factuur toont weer het debiteurnummer en, bij een factuur uit een werkorder, het werkordernummer. Zonder opgeslagen bedrijfsgegevens staat het adres aquatechservice.nl op de documenten, zoals in de oude app.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.82.4',
+      date: '2026-12-16',
+      title: 'Prijsafspraken voorbereid',
+      items: [],
+    },
+    {
+      version: '1.82.3',
+      date: '2026-12-16',
+      title: 'Goederen ontvangen zonder inkooporder en vracht per regel',
+      items: [
+        { text: 'In de orderpick-app kun je goederen ontvangen zonder inkooporder: kies de leverancier, scan de artikelen, vul de aantallen in en boek. Prijzen zie je daar niet.', for: ['orderpick'] },
+        { text: 'Op een ontvangen inkooporder of pakbon staan nu per regel de vracht en de kostprijs per eenheid inclusief vracht.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.2',
+      date: '2026-12-16',
+      title: 'Klant wijzigt een open bestelling zelf',
+      items: [
+        { text: 'In Mijn account kun je een open bestelling zelf wijzigen: aantallen aanpassen, regels verwijderen en een artikel toevoegen. Is de bestelling al betaald of zijn we begonnen met picken, dan kun je alleen nog toevoegen of een aantal verhogen. Het personeel kan wijzigen door de klant per bestelling uitzetten.' },
+      ],
+    },
+    {
+      version: '1.82.1',
+      date: '2026-12-16',
+      title: 'Bulk prijzen met ingangsdatum en alles binnen het filter kiezen',
+      items: [
+        { text: 'Bij Prijzen wijzigen kun je een ingangsdatum voor de inkoopprijs kiezen; de nieuwe prijs wordt dan ingepland en gaat op die dag in.', for: ['voorraad'] },
+        { text: 'In de artikellijst kies je met één klik alle artikelen binnen het filter (maximaal 500 per keer), niet alleen de pagina.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.0',
+      date: '2026-12-16',
+      title: 'Mails van AquaTech Hub komen minder in de spam',
+      items: [
+        { text: 'Het logo in de mails staat niet meer als ingebed plaatje in elke mail, maar wordt opgehaald van de app zelf. Dat scheelt spamfilters.', for: ['beheer'] },
+        { text: 'De uitnodigingsmail voor een nieuw account noemt nu wie je heeft uitgenodigd, wat AquaTech Hub is, toont de link ook als gewone tekst en zegt hoe lang de link geldig is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.9',
+      date: '2026-12-16',
+      title: 'Excel-export van retouren en hersteltest',
+      items: [
+        { text: 'Op de pagina Retouren staat een knop Excel-export: één rij per teruggestuurde regel, met het gekozen statusfilter.', for: ['beheer'] },
+        { text: 'In Beheer > Back-ups kun je de laatste hersteltest als Excel downloaden.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.8',
+      date: '2026-12-16',
+      title: 'Leveranciersbestellingen in het tabblad Backorders',
+      items: [
+        { text: 'In Webshopbestellingen > Backorders staan nu ook de bestellingen bij leveranciers voor klantorders, met status (Concept, Verstuurd, Track & trace, Ontvangen) en filters op leverancier en status.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.81.7',
+      date: '2026-12-16',
+      title: 'Btw-nummer opzoeken bij een nieuwe leverancier',
+      items: [
+        { text: 'Bij een nieuwe leverancier (of een gewijzigd btw-nummer) kun je het btw-nummer opzoeken in VIES. Een lege naam en een leeg adres worden aangevuld met wat VIES kent.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.81.6',
+      date: '2026-12-16',
+      title: 'Mailtekst zakelijk account bewerkbaar',
+      items: [
+        { text: 'Beheer > Mail-opmaak: ook de mails over een goed- of afgekeurde zakelijke aanvraag zijn nu te bewerken, en onderaan staan links naar de schermen waar de offerte-, factuur- en seizoensmails hun eigen tekst hebben.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.5',
+      date: '2026-12-16',
+      title: 'Updatecontrole meldt minder vaak een onbevestigde handtekening',
+      items: [
+        { text: '*Nu controleren op updates* geeft niet meer af en toe "handtekening niet bevestigd" bij een kortstondige storing: de server probeert de controle eerst nog twee keer.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.4',
+      date: '2026-12-16',
+      title: 'Volgcode meegeven bij handmatig verzenden',
+      items: [
+        { text: 'Bij het verzenden van een bestelling in Beheer kun je een volgcode invullen voor een pakket dat niet via een DPD-label gaat. De klant krijgt de code in de verzendmail.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.81.3',
       date: '2026-12-16',
       title: 'Mailteksten bewerken met voorbeeld',
