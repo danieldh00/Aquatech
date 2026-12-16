@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.2',
+      date: '2026-12-16',
+      title: 'Mobiele app start zonder zwart scherm',
+      items: [
+        { text: 'De mobiele app opent sneller en toont op de iPhone bij het starten het logo op wit in plaats van een zwart scherm. Zet de app één keer opnieuw op het beginscherm om het startbeeld te krijgen.', for: ['voorraad', 'orderpick'] },
+      ],
+    },
+    {
       version: '1.91.1',
       date: '2026-12-16',
       title: 'Past bij staat nu op de productpagina\'s in de webshop',
