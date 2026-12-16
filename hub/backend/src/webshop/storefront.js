@@ -936,6 +936,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const viewer = accounts.viewer(req);
         return { group: groupOf(req), wholesale: wholesaleOf(viewer), ...(apiMode && viewer ? { customerId: viewer.id } : {}) };
       };
+      /**
+       * De prijsopties bij het afrekenen: die van de bezoeker plus het land en de postcode van de aflevering, zodat de
+       * verzendklassen (Melding: TAK-0080) de toeslag Waddeneilanden meerekenen. De oude bestelopslag negeert ze.
+       * @param {object} req Het verzoek.
+       * @param {object} body Het afrekenformulier (country, postcode, of deliveryPostcode bij een afwijkend afleveradres).
+       * @returns {{ group: string, wholesale: ?{ discountPct: number }, customerId?: string, country: string, postcode?: string }} De opties voor priceCart.
+       */
+      const checkoutPriceOptionsOf = (req, body) => {
+        const input = body || {};
+        const postcode = String((deliverySameOf(input) ? input.postcode : input.deliveryPostcode) || '').trim().slice(0, 10);
+        return { ...priceOptionsOf(req), country: String(input.country || 'NL').toUpperCase(), ...(postcode ? { postcode } : {}) };
+      };
 
       /**
        * Of bij deze winkelwagen de knop Offerte aanvragen getoond wordt: een ingelogde zakelijke klant met een winkelwagen vanaf het drempelbedrag.
@@ -1477,21 +1489,21 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         // Land wijzigen: alleen de pagina opnieuw tonen met de kosten voor dat land, zonder te bestellen.
         if (body.action === 'update') {
           res.setHeader('Cache-Control', 'no-store');
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (!cart.lines.length || !cart.ok) return res.redirect(303, '../winkelwagen/');
           return sendWithGroups(req, res, 200, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), values: body, ...checkoutChoice(cart, body, viewer) }, groups));
         }
         // Onzichtbare captcha (alleen als hij aan staat), vóór het doorrekenen van de bestelling (B-39): bij een weigering de afrekenpagina opnieuw met alles wat is ingevuld.
         const human = await humanCheck(req, 'checkout');
         if (!human.ok) {
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (!cart.lines.length || !cart.ok) return res.redirect(303, '../winkelwagen/');
           res.setHeader('Cache-Control', 'no-store');
           return sendWithGroups(req, res, human.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: human.message, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
         }
         // Hoort het getoonde totaal niet bij de actuele invoer (btw-nummer, land, methode) of ontbreekt het? Dan eerst opnieuw tonen, zonder te bestellen.
         {
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (cart.lines.length && cart.ok) {
             const choice = checkoutChoice(cart, body, viewer);
             const shown = String(body.expectedTotal === undefined ? '' : body.expectedTotal).trim();
@@ -1532,7 +1544,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
                 if (part.delivery) deliveryUnverified = true; else addressUnverified = true;
               } else if (!resolved.ok) {
                 res.setHeader('Cache-Control', 'no-store');
-                const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+                const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
                 const which = part.delivery ? 'het afleveradres' : 'je adres';
                 return sendWithGroups(req, res, resolved.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: `${resolved.message} Wordt ${which} niet gevonden (bijvoorbeeld nieuwbouw)? Vink dan onder het adres aan dat je het zelf invult.`, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
               } else placed = { ...placed, [key('street')]: resolved.street, [key('postcode')]: resolved.postcode, [key('city')]: resolved.city };
@@ -1544,7 +1556,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const approvedVatNumber = viewer.profile ? viewer.profile.vatNumber : '';
           let viesResult = null;
           {
-            const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+            const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
             const choice = cart.lines.length ? checkoutChoice(cart, body, viewer) : null;
             // Met de webshop-API controleert de API zelf bij VIES (ADR 0092) en weigert met een melding; dan niet nog eens hier.
             if (choice && choice.summary && choice.summary.shifted && vies && !orders.checksVies) {
@@ -1563,7 +1575,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const out = await withVatNumber(vatCheck, () => orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment'))));
           if (out.cart) return res.redirect(303, '../winkelwagen/');
           if (out.error) {
-            const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+            const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
             return sendWithGroups(req, res, out.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: out.error, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
           }
           writeCart(req, res, []);
