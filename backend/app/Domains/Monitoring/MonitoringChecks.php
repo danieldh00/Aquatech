@@ -69,6 +69,7 @@ final class MonitoringChecks
             ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
+            ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
         ];
     }
 
@@ -402,6 +403,33 @@ final class MonitoringChecks
         }
 
         return self::ok();
+    }
+
+    /**
+     * Articles with packagings of which none can be chosen by a visitor in the shop (all inactive, or none for everyone):
+     * the Verpakking list is then missing on the product card and page (TAK-0135).
+     *
+     * @return Result
+     */
+    private function shopPackagings(): array
+    {
+        $rows = DB::table('article_packagings as p')
+            ->join('articles as a', 'a.id', '=', 'p.article_id')
+            ->where('p.tenant_id', $this->tenancy->id())
+            ->whereNull('a.archived_at')
+            ->groupBy('a.id', 'a.code')
+            ->havingRaw("count(*) filter (where p.active and p.audience = 'iedereen') = 0")
+            ->orderBy('a.code')
+            ->limit(11)
+            ->pluck('a.code')
+            ->all();
+        if ($rows === []) {
+            return self::ok();
+        }
+        $shown = array_map(static fn (mixed $code): string => is_scalar($code) ? (string) $code : '', array_slice($rows, 0, 10));
+        $more = count($rows) > 10 ? ' en meer' : '';
+
+        return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');
     }
 
     /**
