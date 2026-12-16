@@ -16,6 +16,8 @@ final class ListStockRequest extends FormRequest
 
     public const string BELOW_MINIMUM = 'onder-minimum';
 
+    public const string NO_SUPPLIER = 'zonder-leverancier';
+
     public const string SHORTAGE = 'tekort';
 
     public const string ALL = 'alle';
@@ -27,7 +29,7 @@ final class ListStockRequest extends FormRequest
     {
         return [
             'q' => ['nullable', 'string', 'max:100'],
-            'show' => ['nullable', 'string', Rule::in([self::ACTIVE, self::IN_STOCK, self::BELOW_MINIMUM, self::SHORTAGE, self::ALL])],
+            'show' => ['nullable', 'string', Rule::in([self::ACTIVE, self::IN_STOCK, self::BELOW_MINIMUM, self::NO_SUPPLIER, self::SHORTAGE, self::ALL])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
