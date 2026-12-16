@@ -83,7 +83,7 @@ final class SubItemLinks
      */
     public function placeAfter(Article $group, Article $new, Article $original): void
     {
-        $siblings = Article::query()->where('group_id', $group->id)->whereKeyNot($new->id)->get(['id', 'code', 'sub_sort'])->all();
+        $siblings = Article::query()->where('group_id', $group->id)->whereKeyNot($new->id)->get(['id', 'code', 'sub_sort'])->values()->all();
         $position = 0;
         foreach (self::ordered($siblings) as $sibling) {
             Article::query()->whereKey($sibling->id)->update(['sub_sort' => ++$position]);
@@ -129,7 +129,7 @@ final class SubItemLinks
      */
     private function lastSort(Article $group): int
     {
-        $subs = Article::query()->where('group_id', $group->id)->get(['id', 'code', 'sub_sort'])->all();
+        $subs = Article::query()->where('group_id', $group->id)->get(['id', 'code', 'sub_sort'])->values()->all();
         $position = 0;
         foreach ($subs as $sub) {
             $position = max($position, $sub->sub_sort);
