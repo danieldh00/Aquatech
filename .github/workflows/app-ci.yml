@@ -28,7 +28,7 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.delen.outputs.backend }}
@@ -72,7 +72,7 @@ jobs:
   backend:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 20
     defaults:
       run:
@@ -109,7 +109,7 @@ jobs:
   frontend:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -141,7 +141,7 @@ jobs:
     name: ci
     if: always()
     needs: [wijzigingen, backend, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

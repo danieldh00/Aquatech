@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Server task 0008 - CI runner VM on the Proxmox host (ADR 0150).
+# Doel:      once the repository is private, GitHub-hosted runners count against a small free quota. This task makes a
+#            separate VM that runs the GitHub Actions jobs (self-hosted runner, label "aquatech"). It is a VM of its own,
+#            never apps01: CI runs arbitrary code with access to the Docker socket and must not share a machine with
+#            production. Ubuntu 24.04 cloud image, cloud-init installs Docker, QEMU (arm64 builds) and the runner.
+# Gebruik:   sudo RUNNER_TOKEN=<registration token> bash 0008-runner-vm.sh [--aanmaken|--opruimen|--status]
+#              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
+#              --opruimen  after the first boot: remove the cloud-init snippet (it holds the one-hour token)
+#              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
+#            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
+#            only needed for --aanmaken). Settings come from /etc/aquatech/runner-vm.env (or the environment):
+#              RUNNER_VMID (required, free id)      RUNNER_STORAGE (required, e.g. local-lvm)   RUNNER_BRIDGE (default vmbr0)
+#              RUNNER_NAME (default aquatech-runner) RUNNER_CORES (4)  RUNNER_MEMORY_MB (6144)  RUNNER_DISK_GB (80)
+#              RUNNER_VLAN (optional tag)  RUNNER_SSH_KEY_FILE (optional public key for the `ci` user)
+#              RUNNER_SNIPPET_STORAGE (default local; must have content type "snippets")  RUNNER_LABELS (default aquatech)
+#              REPO (default danieldh00/Aquatech)
+#            Run it from your own checkout of a fixed commit, on the Proxmox host (this one task is the exception to
+#            "never run on the hypervisor": there is no other way to create a VM). Nothing else on the host is changed.
+# Vereist:   root on a Proxmox host (qm, pvesm), internet access for the host, a free VM id.
+# Duur:      ~3 min for the host, ~5 min until the runner shows as Idle in GitHub.
+# Idempotent: refuses when the VM id already exists (it never touches an existing VM).
+# Terugdraaien: `qm stop <id> && qm destroy <id> --purge`, then remove the runner in GitHub (Settings > Actions > Runners)
+#            and unset the repository variable RUNS_ON (the workflows then use GitHub-hosted runners again).
+# Network:   give the VM no route to the LAN or to apps01 (Proxmox firewall: allow internet, drop 10/8, 172.16/12,
+#            192.168/16). It has a passwordless sudo user and runs code of this repository.
+set -euo pipefail
+
+ENV_FILE="${RUNNER_ENV_FILE:-/etc/aquatech/runner-vm.env}"
+# shellcheck disable=SC1090
+[ -f "$ENV_FILE" ] && . "$ENV_FILE"
+
+log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+die() { log "FOUT: $*" >&2; exit 1; }
+
+MODE="${1:---aanmaken}"
+[[ "$MODE" =~ ^(--aanmaken|--opruimen|--status)$ ]] || die "gebruik --aanmaken, --opruimen of --status"
+[ "$(id -u)" = 0 ] || die "draai als root"
+command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
+
+VMID="${RUNNER_VMID:-}"
+[[ "$VMID" =~ ^[0-9]{3,9}$ ]] || die "RUNNER_VMID ontbreekt of is ongeldig"
+STORAGE="${RUNNER_STORAGE:-}"
+[[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "RUNNER_STORAGE ontbreekt of is ongeldig"
+BRIDGE="${RUNNER_BRIDGE:-vmbr0}"
+NAME="${RUNNER_NAME:-aquatech-runner}"
+CORES="${RUNNER_CORES:-4}"
+MEMORY_MB="${RUNNER_MEMORY_MB:-6144}"
+DISK_GB="${RUNNER_DISK_GB:-80}"
+SNIPPET_STORAGE="${RUNNER_SNIPPET_STORAGE:-local}"
+LABELS="${RUNNER_LABELS:-aquatech}"
+REPO="${REPO:-danieldh00/Aquatech}"
+IMAGE_BASE="${RUNNER_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
+IMAGE_FILE="noble-server-cloudimg-amd64.img"
+SNIPPET_NAME="aquatech-runner-$VMID.yaml"
+SNIPPET_DIR="${RUNNER_SNIPPET_DIR:-/var/lib/vz/snippets}"
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "RUNNER_NAME ongeldig"
+[[ "$LABELS" =~ ^[A-Za-z0-9,_.-]+$ ]] || die "RUNNER_LABELS ongeldig"
+[[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO ongeldig"
+for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || die "CORES, MEMORY_MB en DISK_GB moeten getallen zijn"; done
+
+vm_exists() { qm status "$VMID" >/dev/null 2>&1; }
+
+case "$MODE" in
+  --status)
+    vm_exists || die "VM $VMID bestaat niet"
+    qm status "$VMID"
+    qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+    exit 0 ;;
+  --opruimen)
+    vm_exists || die "VM $VMID bestaat niet"
+    qm set "$VMID" --delete cicustom >/dev/null
+    rm -f "$SNIPPET_DIR/$SNIPPET_NAME"
+    log "cloud-init snippet met het registratietoken verwijderd"
+    exit 0 ;;
+esac
+
+# --aanmaken
+vm_exists && die "VM $VMID bestaat al; er wordt niets aangepast"
+RUNNER_TOKEN="${RUNNER_TOKEN:-}"
+[[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9]{20,100}$ ]] || die "RUNNER_TOKEN ontbreekt of is ongeldig (registratietoken uit GitHub, één uur geldig)"
+command -v pvesm >/dev/null 2>&1 || die "'pvesm' ontbreekt"
+pvesm status --storage "$STORAGE" >/dev/null 2>&1 || die "opslag $STORAGE bestaat niet"
+[ -d "$SNIPPET_DIR" ] || die "$SNIPPET_DIR bestaat niet: zet op opslag $SNIPPET_STORAGE het inhoudstype 'Snippets' aan (Datacenter > Storage)"
+SSH_KEY=""
+if [ -n "${RUNNER_SSH_KEY_FILE:-}" ]; then
+  [ -f "$RUNNER_SSH_KEY_FILE" ] || die "RUNNER_SSH_KEY_FILE bestaat niet"
+  SSH_KEY="$(head -n1 "$RUNNER_SSH_KEY_FILE")"
+  [[ "$SSH_KEY" =~ ^ssh-[a-z0-9-]+\ [A-Za-z0-9+/=]+(\ [^\"]*)?$ ]] || die "dat is geen openbare SSH-sleutel"
+fi
+
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+log "image ophalen en controleren"
+curl -fsSL -m 600 "$IMAGE_BASE/$IMAGE_FILE" -o "$WORK/$IMAGE_FILE" || die "image ophalen mislukt"
+curl -fsSL -m 60 "$IMAGE_BASE/SHA256SUMS" -o "$WORK/SHA256SUMS" || die "SHA256SUMS ophalen mislukt"
+( cd "$WORK" && grep " \*$IMAGE_FILE\$" SHA256SUMS | sha256sum -c - >/dev/null ) || die "controlesom van het image klopt niet"
+
+log "cloud-init schrijven"
+( umask 077
+  cat >"$SNIPPET_DIR/$SNIPPET_NAME" <<YAML
+#cloud-config
+hostname: $NAME
+users:
+  - name: ci
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+$( [ -n "$SSH_KEY" ] && printf '    ssh_authorized_keys:\n      - %s\n' "$SSH_KEY" )
+package_update: true
+packages: [ca-certificates, curl, git, jq, unzip, qemu-user-static, binfmt-support, qemu-guest-agent, cron]
+write_files:
+  - path: /usr/local/sbin/aquatech-runner-setup
+    permissions: '0700'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+      echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" >/etc/apt/sources.list.d/docker.list
+      apt-get update -y
+      apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      usermod -aG docker ci
+      systemctl enable --now qemu-guest-agent docker
+      version="\$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r .tag_name | sed 's/^v//')"
+      [[ "\$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\$ ]]
+      install -d -o ci -g ci /home/ci/runner
+      cd /home/ci/runner
+      sudo -u ci curl -fsSL "https://github.com/actions/runner/releases/download/v\$version/actions-runner-linux-x64-\$version.tar.gz" -o runner.tgz
+      sudo -u ci tar xzf runner.tgz && rm runner.tgz
+      ./bin/installdependencies.sh
+      sudo -u ci ./config.sh --unattended --replace --url "https://github.com/$REPO" --token "$RUNNER_TOKEN" --name "$NAME" --labels "$LABELS" --work _work
+      ./svc.sh install ci
+      ./svc.sh start
+      # Weekly clean-up of images and build cache so the disk never fills up.
+      echo '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1' >/etc/cron.d/aquatech-docker-prune
+runcmd:
+  - [ bash, -c, "/usr/local/sbin/aquatech-runner-setup >>/var/log/aquatech-runner-setup.log 2>&1" ]
+YAML
+)
+
+log "VM $VMID aanmaken"
+qm create "$VMID" --name "$NAME" --cores "$CORES" --memory "$MEMORY_MB" --ostype l26 --agent enabled=1 \
+  --net0 "virtio,bridge=$BRIDGE,firewall=1${RUNNER_VLAN:+,tag=$RUNNER_VLAN}" --scsihw virtio-scsi-pci --serial0 socket --vga serial0
+qm importdisk "$VMID" "$WORK/$IMAGE_FILE" "$STORAGE" >/dev/null
+qm set "$VMID" --scsi0 "$STORAGE:vm-$VMID-disk-0" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" \
+  --ipconfig0 ip=dhcp --cicustom "user=$SNIPPET_STORAGE:snippets/$SNIPPET_NAME" --onboot 1 >/dev/null
+qm resize "$VMID" scsi0 "${DISK_GB}G" >/dev/null
+qm start "$VMID"
+log "VM $VMID gestart. Over ~5 minuten staat de runner op Idle in GitHub (Settings > Actions > Runners)."
+log "Daarna: sudo bash $0 --opruimen   (haalt het registratietoken weg)"

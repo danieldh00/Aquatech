@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Tests server task 0008 (runner VM) with fake `qm`, `pvesm`, `curl` and `id` on PATH.
+# Run: bash ops/servertaken/tests/0008.test.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TASK="$HERE/../0008-runner-vm.sh"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/bin" "$WORK/state" "$WORK/snippets"
+export FAKE_STATE="$WORK/state" RUNNER_ENV_FILE="$WORK/none.env" RUNNER_SNIPPET_DIR="$WORK/snippets"
+export RUNNER_VMID=9100 RUNNER_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
+printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
+cat >"$WORK/bin/qm" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_STATE/qm"
+[ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
+exit 0
+SH
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/pvesm"
+cat >"$WORK/bin/curl" <<'SH'
+#!/usr/bin/env bash
+out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
+case "$out" in
+  *SHA256SUMS) echo "$(sha256sum "$(dirname "$out")/noble-server-cloudimg-amd64.img" | cut -d' ' -f1) *noble-server-cloudimg-amd64.img" >"$out"
+               [ ! -e "$FAKE_STATE/badsum" ] || echo "0000 *noble-server-cloudimg-amd64.img" >"$out" ;;
+  *) echo image >"$out" ;;
+esac
+SH
+chmod +x "$WORK/bin/"*
+export PATH="$WORK/bin:$PATH"
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+bash "$TASK" >/dev/null
+grep -q '^create 9100 --name aquatech-runner' "$FAKE_STATE/qm" || fail "qm create"
+grep -q 'cicustom user=local:snippets/aquatech-runner-9100.yaml' "$FAKE_STATE/qm" || fail "cicustom"
+grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "token in snippet"
+[ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"
+grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
+
+# cleanup removes snippet
+touch "$FAKE_STATE/exists"
+bash "$TASK" --opruimen >/dev/null
+[ ! -e "$WORK/snippets/aquatech-runner-9100.yaml" ] || fail "snippet kept"
+# refuses an existing VM
+bash "$TASK" >/dev/null 2>&1 && fail "existing VM must be refused"
+rm "$FAKE_STATE/exists"
+# refuses a bad token and a bad checksum
+RUNNER_TOKEN=kort bash "$TASK" >/dev/null 2>&1 && fail "bad token"
+touch "$FAKE_STATE/badsum"
+bash "$TASK" >/dev/null 2>&1 && fail "bad checksum"
+echo "0008: ok"

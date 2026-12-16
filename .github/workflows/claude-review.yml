@@ -36,7 +36,7 @@ jobs:
     name: Claude code review
     # Draait ook voor forks: een overgeslagen verplichte check telt als geslaagd, dus een fork-PR faalt hier expres.
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -198,7 +198,7 @@ jobs:
   security-review:
     name: Claude security review
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:
       contents: read

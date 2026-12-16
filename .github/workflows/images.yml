@@ -31,7 +31,7 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       stack: ${{ steps.delen.outputs.stack }}
@@ -73,7 +73,7 @@ jobs:
   bouwen:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.stack == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -121,7 +121,7 @@ jobs:
   publiceren:
     needs: bouwen
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -181,7 +181,7 @@ jobs:
     name: images
     if: always()
     needs: [wijzigingen, bouwen, publiceren]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

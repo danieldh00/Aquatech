@@ -35,7 +35,7 @@ jobs:
   # terug op GITHUB_TOKEN, en de push wordt dan door de ruleset geweigerd.
   prepare:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -82,7 +82,7 @@ jobs:
   # De tests tegen PostgreSQL (de enige database).
   test:
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
     services:
       postgres:
@@ -114,7 +114,7 @@ jobs:
 
   publish:
     needs: [prepare, test]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 20
     permissions:
       contents: read
