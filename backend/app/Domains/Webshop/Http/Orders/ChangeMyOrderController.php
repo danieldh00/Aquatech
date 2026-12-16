@@ -31,7 +31,11 @@ final class ChangeMyOrderController
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'order_not_found'], 404);
         }
         // A customer never sets a price.
-        $ops = array_map(static fn (array $op): array => array_diff_key($op, ['unit_excl_cents' => true]), $request->ops());
+        $ops = [];
+        foreach ($request->ops() as $op) {
+            unset($op['unit_excl_cents']);
+            $ops[] = $op;
+        }
         if ($found->pay_status === WebOrder::PAY_PAID) {
             $ops = $this->increasesAsAdds($found->id, $ops);
         }
@@ -65,8 +69,9 @@ final class ChangeMyOrderController
         $result = [];
         foreach ($ops as $op) {
             $line = $op['op'] === 'qty' ? $lines->get($op['line_id'] ?? '') : null;
-            if ($line !== null && ($op['qty'] ?? 0) > $line->qty) {
-                $result[] = ['op' => 'add', 'code' => $line->code, 'qty' => $op['qty'] - $line->qty];
+            $wanted = $op['qty'] ?? 0;
+            if ($line !== null && $wanted > $line->qty) {
+                $result[] = ['op' => 'add', 'code' => $line->code, 'qty' => $wanted - $line->qty];
 
                 continue;
             }
