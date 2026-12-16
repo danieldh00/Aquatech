@@ -4,6 +4,7 @@
 
 const crypto = require('crypto');
 const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat } = require('./storefront-pages');
+const { formStamp } = require('./form-fill');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
 const Shipping = require('./shipping');
@@ -374,6 +375,8 @@ ${addressBlock({ delivery: true, value })}
 ${guest || !business ? '' : dropshipChoice(value)}
 ${paymentChoice(paymentOptions, value.paymentMethod)}
 <label class="terms-check"><input type="checkbox" name="terms" value="ja" required${value.terms === 'ja' ? ' checked' : ''}><span>Ik ga akkoord met de <a href="${ROOT}pagina/algemene-voorwaarden/" target="_blank" rel="noopener">algemene voorwaarden</a> en heb de <a href="${ROOT}pagina/privacyverklaring/" target="_blank" rel="noopener">privacyverklaring</a> gelezen. Als consument heb je <a href="${ROOT}pagina/herroepingsrecht/" target="_blank" rel="noopener">herroepingsrecht</a>.</span></label>
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('checkout')}
 <button class="button" type="submit" name="action" value="place">${paymentOptions.length === 1 && paymentOptions[0] === 'online' ? 'Bestellen en betalen' : 'Bestelling plaatsen'}</button>
 </form>
@@ -477,7 +480,7 @@ function orderPage(order, groups = [], { thanks = false, invoice = null, returns
 <tbody>${rows}</tbody><tfoot>${shippingRow(order.shipping, business)}${totalRows(order.totals, business, Boolean(order.vat && order.vat.shifted))}</tfoot></table></div>
 ${vatNote}${deliveryBlock(order)}
 ${dropshipBlock(order, thanks)}${payBlock}<p>Status: <strong>${escapeHtml(order.statusLabel)}</strong></p>
-${invoiceBlock}${history}
+${invoiceBlock}${deliveryStatusBlock(order.fulfilment)}${history}
 ${returnsHtml}
 ${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. Bevestig je e-mailadres via de mail die we je stuurden; daarna kun je inloggen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
 <div class="cart-actions"><a class="button" href="${DETAIL_ROOT}">Verder winkelen</a>${guest ? '' : ` <a class="button secondary" href="${DETAIL_ROOT}bestellingen/">Al mijn bestellingen</a>`}${order.lines.length ? `<form class="inline" method="post" action="opnieuw/"><button class="button secondary" type="submit">Opnieuw bestellen</button></form>` : ''}</div></section>`;
@@ -580,18 +583,59 @@ function guestLinkInvalidPage(groups = []) {
 }
 
 /**
+ * De verwachte leverdatum van een backorderregel als tekst: de datum, of "Levertijd volgt" zolang er geen inkooporder met datum is.
+ * @param {?string} expectedOn De verwachte datum (ISO), of niets.
+ * @returns {string} De tekst.
+ */
+const expectedText = (expectedOn) => (expectedOn ? `Verwacht ${formatDate(expectedOn)}` : 'Levertijd volgt');
+
+/**
+ * Het blok Openstaande backorders in Mijn bestellingen (TAK-0087): per regel de bestelling, het artikel, het aantal in backorder en de verwachte datum.
+ * @param {{ orderId: string, orderNumber: string, name: string, code: string, unit: string, backorder: number, expectedOn: ?string }[]} backorders De openstaande regels.
+ * @returns {string} HTML van het blok, of leeg zonder backorders.
+ */
+function backordersBlock(backorders) {
+  if (!backorders || !backorders.length) return '';
+  const rows = backorders.map((row) => `<tr><td><a href="../bestelling/${escapeHtml(row.orderId)}/">${escapeHtml(row.orderNumber)}</a></td><td>${escapeHtml(row.name)}<br><small>Artikelnr.: ${escapeHtml(row.code)}</small></td><td class="num">${row.backorder}${row.unit ? ` ${escapeHtml(row.unit)}` : ''}</td><td>${escapeHtml(expectedText(row.expectedOn))}</td></tr>`).join('');
+  return `<h2 id="backorders">Openstaande backorders</h2>
+<p class="note">Deze artikelen zijn nog niet geleverd. De verwachte datum is indicatief.</p>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Artikel</th><th class="num">In backorder</th><th>Verwacht</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/**
+ * Het blok Levering op de pagina van een bestelling (TAK-0087): per regel geleverd en in backorder met de verwachte datum, en de zendingen met volgcode.
+ * Alleen bij een bestelling met een zending of een backorder; zonder leverstatus (oude opslag) of voor een gewone bestelling blijft het leeg.
+ * @param {?{ hasBackorder: boolean, lines: object[], shipments: object[] }} fulfilment De leverstatus uit de API.
+ * @returns {string} HTML van het blok, of leeg.
+ */
+function deliveryStatusBlock(fulfilment) {
+  if (!fulfilment || (!fulfilment.hasBackorder && !fulfilment.shipments.length)) return '';
+  /**
+   * De statustekst van één regel.
+   * @param {{ status: string, backorder: number, delivered: number }} line De regel.
+   * @returns {string} De tekst.
+   */
+  const label = (line) => (line.status === 'geleverd' ? 'Geleverd' : line.backorder > 0 && line.delivered > 0 ? 'Deels in backorder' : line.backorder > 0 ? 'In backorder' : 'In behandeling');
+  const rows = fulfilment.lines.map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num">${line.ordered}</td><td class="num">${line.delivered}</td><td class="num">${line.backorder}</td><td>${escapeHtml(label(line))}${line.backorder > 0 ? `<br><small>${escapeHtml(expectedText(line.expectedOn))}</small>` : ''}</td></tr>`).join('');
+  const shipments = fulfilment.shipments.length ? `<p class="note">Zendingen: ${fulfilment.shipments.map((shipment) => `${escapeHtml(shipment.number)}${shipment.shippedAt ? ` (${escapeHtml(formatDate(shipment.shippedAt))})` : ''}${shipment.trackingCode ? `, volgcode ${escapeHtml(shipment.trackingCode)}` : ''}`).join(' · ')}</p>` : '';
+  return `<h2>Levering</h2>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">In backorder</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>${shipments}`;
+}
+
+/**
  * De bestelhistorie van de ingelogde klant: een tabel met elke bestelling en een link naar het detail, met bladeren bij meer dan één pagina.
  * @param {{ items: { id: string, number: string, statusLabel: string, total: number, createdAt: string }[], total: number }} list De bestellingen van deze pagina (nieuwste eerst) en het totaal aantal.
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ page?: number, pageSize?: number }} [paging] Het paginanummer (vanaf 1) en het aantal per pagina.
+ * @param {{ page?: number, pageSize?: number, backorders?: object[] }} [paging] Het paginanummer (vanaf 1), het aantal per pagina en de openstaande backorderregels (blok Openstaande backorders).
  * @returns {string} De HTML-pagina.
  */
-function ordersPage(list, groups = [], { page = 1, pageSize = 25 } = {}) {
+function ordersPage(list, groups = [], { page = 1, pageSize = 25, backorders = [] } = {}) {
   const rows = list.items.map((order) => `<tr><td><a href="../bestelling/${escapeHtml(order.id)}/">${escapeHtml(order.number)}</a></td><td>${escapeHtml(formatDate(order.createdAt))}</td><td>${escapeHtml(order.statusLabel)}</td><td class="num">${escapeHtml(formatPrice(order.total))}</td></tr>`).join('');
   const pages = Math.max(1, Math.ceil(list.total / pageSize));
   const paging = pages > 1 ? `<p class="note">Pagina ${page} van ${pages}${page > 1 ? ` · <a href="?pagina=${page - 1}">Vorige</a>` : ''}${page < pages ? ` · <a href="?pagina=${page + 1}">Volgende</a>` : ''}</p>` : '';
   const emptyNote = list.total > 0 ? '<p>Deze pagina bevat geen bestellingen. <a href="?pagina=1">Naar de eerste pagina</a></p>' : '<p>Je hebt nog geen bestellingen geplaatst.</p>';
   const body = `<section class="cart"><h1>Mijn bestellingen</h1>
+${page === 1 ? backordersBlock(backorders) : ''}
 ${list.items.length ? `<div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th>Status</th><th class="num">Totaal</th></tr></thead><tbody>${rows}</tbody></table></div>${paging}` : emptyNote}
 <p><a class="button" href="${ROOT}">Verder winkelen</a> <a class="button secondary" href="../account/">Mijn account</a></p></section>`;
   return layout({ root: ROOT, title: 'Mijn bestellingen – Aquatechshop.nl', description: 'Je bestellingen bij Aquatechshop.nl.', body, groups });

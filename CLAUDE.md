@@ -2,6 +2,8 @@
 
 > Short entry point for agents: see `AGENTS.md` (map, commands, core rules). This file is the full working memory; on conflict this file wins. Fixed workflow to save usage (targeted tasks, draft PR until the work is done, run touched tests locally first, small PRs, stop after the merge): section *Zuinig werken* in `AGENTS.md`.
 
+> **Feature docs:** `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.
+
 > **Decisions and runbooks:** short decision dossiers in `docs/adr/`; key policy, incident runbook, scale limit, PostgreSQL version switch and dependencies in `docs/`. A new decision gets an ADR.
 
 > **Workflow and context:** the general workflow (project-independent, portable to other projects) is in `docs/WERKWIJZE.md`; the AquaTech-specific context (product, price rules, environment) in `docs/AQUATECH-CONTEXT.md`. On conflict this file wins.

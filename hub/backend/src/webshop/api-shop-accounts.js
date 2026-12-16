@@ -6,6 +6,7 @@
 // @ts-check
 const crypto = require('node:crypto');
 const { parseCookies } = require('../beveiliging/auth');
+const { fillMsOf } = require('./form-fill');
 
 /** Naam van de sessiecookie van de shop op de API (over https met voorvoegsel `__Host-`). */
 const SESSION_COOKIE = 'aquatech_shopsessie';
@@ -264,6 +265,8 @@ function createApiShopAccounts({ api }) {
         name: String(fields.displayName ?? fields.name ?? '').trim().slice(0, 160), email: String(fields.email ?? '').trim().slice(0, 254), password, password_confirmation: password,
         phone: String(fields.phone ?? '').trim() || null,
         ...(business ? { company_name: String(fields.companyName ?? '').trim() || null, kvk_number: String(fields.kvkNumber ?? '').trim() || null, vat_number: String(fields.vatNumber ?? '').trim() || null } : {}),
+        // Spamcontrole van de API (SpamGuard): leeg lokveld en invultijd; de captcha controleert de shop zelf.
+        website: '', form_ms: fillMsOf(req.body),
       };
       const { status, data } = await api.request('POST', 'shop/account/register', { req, body });
       if (status !== 201) return refusal(status, data, 'Registreren is niet gelukt.');
@@ -319,7 +322,7 @@ function createApiShopAccounts({ api }) {
      * @returns {Promise<{ ok?: boolean, error?: string, status?: number }>} De uitkomst.
      */
     async forgotPassword(req, res, email) {
-      const { status, data } = await api.request('POST', 'shop/account/password/forgot', { req, body: { email: String(email || '').trim().slice(0, 254) } });
+      const { status, data } = await api.request('POST', 'shop/account/password/forgot', { req, body: { email: String(email || '').trim().slice(0, 254), website: '', form_ms: fillMsOf(req.body) } });
       return status === 200 ? { ok: true } : refusal(status, data, 'Wachtwoord herstellen is nu niet mogelijk.');
     },
     /**

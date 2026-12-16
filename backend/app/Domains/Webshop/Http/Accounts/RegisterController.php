@@ -28,7 +28,7 @@ final class RegisterController
             return AccountLimit::refused();
         }
         $input = $request->account();
-        $refusal = $spam->check($request, 'register', ThrottleShopVisitors::visitorOf($request), $input['email'], false);
+        $refusal = $spam->check($request, 'register', ThrottleShopVisitors::visitorOf($request), $input['email'], true, false);
         if ($refusal !== null) {
             return SpamGuard::response($refusal);
         }

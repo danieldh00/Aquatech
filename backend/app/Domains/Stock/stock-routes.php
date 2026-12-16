@@ -17,6 +17,7 @@ use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
 use App\Domains\Stock\Http\ShowStockArticleController;
 use App\Domains\Stock\Http\StoreMovementController;
+use App\Domains\Stock\Http\UpdateLayerCostController;
 use App\Domains\Stock\Http\UpdateStockSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +33,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
+    Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->name('stock.articles.layers.cost');
     Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->name('stock.articles.movements.store');
 });
 

@@ -24,13 +24,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $received_quantity
  * @property string $pack_name
  * @property int|null $pack_qty
+ * @property string $supplier_product_name
+ * @property string $supplier_note
  */
 final class PurchaseOrderLine extends Model
 {
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['order_id', 'article_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'quantity', 'unit_cost_cents', 'received_quantity', 'pack_name', 'pack_qty'];
+    protected $fillable = ['order_id', 'article_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'quantity', 'unit_cost_cents', 'received_quantity', 'pack_name', 'pack_qty', 'supplier_product_name', 'supplier_note'];
 
     /**
      * @return array<string, string>

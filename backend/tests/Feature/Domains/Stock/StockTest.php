@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Stock;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\StockCostEntry;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
@@ -29,6 +30,7 @@ final class StockTest extends TestCase
         $this->getJson('/api/stock/reservations')->assertUnauthorized();
         $this->getJson("/api/stock/articles/{$id}")->assertUnauthorized();
         $this->putJson("/api/stock/articles/{$id}/settings", ['min_qty' => '1'])->assertUnauthorized();
+        $this->putJson("/api/stock/articles/{$id}/layers/{$id}", ['unit_cost_cents' => 1])->assertUnauthorized();
         $this->postJson("/api/stock/articles/{$id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertUnauthorized();
         $this->postJson('/api/stock/count-import', ['rows' => []])->assertUnauthorized();
     }
@@ -43,6 +45,7 @@ final class StockTest extends TestCase
         $this->getJson('/api/stock/reservations')->assertForbidden();
         $this->getJson("/api/stock/articles/{$id}")->assertForbidden();
         $this->putJson("/api/stock/articles/{$id}/settings", ['min_qty' => '1'])->assertForbidden();
+        $this->putJson("/api/stock/articles/{$id}/layers/{$id}", ['unit_cost_cents' => 1])->assertForbidden();
         $this->postJson("/api/stock/articles/{$id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertForbidden();
         $this->postJson('/api/stock/count-import', ['rows' => []])->assertForbidden();
     }
@@ -204,5 +207,54 @@ final class StockTest extends TestCase
             ->assertOk()->assertJsonPath('min_qty', '2.5')->assertJsonPath('reorder_qty', '10');
         $this->assertSame('A-01', StockLevel::query()->where('article_id', $article->id)->value('location'));
         $this->assertTrue(AuditEntry::query()->where('event', 'stock.settings_updated')->where('user_id', $user->id)->exists());
+    }
+
+    public function test_an_unknown_price_of_a_layer_can_be_filled_in_and_follows_the_cost_of_what_was_issued(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('LAAG.1', 100);
+        $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'ontvangst', 'quantity' => '10'])->assertCreated();
+        $layer = StockLayer::query()->where('article_id', $article->id)->sole();
+        $layer->forceFill(['unit_cost_cents' => null])->save();
+        $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'correctie', 'quantity' => '-4', 'note' => 'test'])->assertCreated();
+        $issue = StockCostEntry::query()->where('article_id', $article->id)->where('quantity', '<', 0)->sole();
+        $this->assertNull($issue->unit_cost_cents);
+
+        $this->putJson("/api/stock/articles/{$article->id}/layers/{$layer->id}", ['unit_cost_cents' => 275])->assertOk()->assertJsonPath('unit_cost_cents', 275);
+
+        $this->assertSame(275, StockLayer::query()->findOrFail($layer->id)->unit_cost_cents);
+        $this->assertSame(275, StockCostEntry::query()->findOrFail($issue->id)->unit_cost_cents);
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('value_cents', 6 * 275);
+        $this->assertTrue(AuditEntry::query()->where('event', 'stock.layer_cost_set')->exists());
+        // A price that is there is fixed now: a receipt layer is refused.
+        $this->putJson("/api/stock/articles/{$article->id}/layers/{$layer->id}", ['unit_cost_cents' => 300])->assertStatus(409)->assertJsonPath('code', 'layer_price_fixed');
+        $this->assertSame(275, StockLayer::query()->findOrFail($layer->id)->unit_cost_cents);
+    }
+
+    public function test_the_price_of_the_opening_stock_can_be_corrected_but_a_receipt_price_cannot(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('LAAG.2', 100);
+        $this->receive($article, '5', 100);
+        $layer = StockLayer::query()->where('article_id', $article->id)->sole();
+        $this->putJson("/api/stock/articles/{$article->id}/layers/{$layer->id}", ['unit_cost_cents' => 150])->assertStatus(409);
+        $layer->forceFill(['source' => 'beginstand'])->save();
+        $this->putJson("/api/stock/articles/{$article->id}/layers/{$layer->id}", ['unit_cost_cents' => 150])->assertOk();
+        $this->assertSame(150, StockLayer::query()->findOrFail($layer->id)->unit_cost_cents);
+    }
+
+    public function test_layer_price_input_is_checked_and_a_layer_of_another_article_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('LAAG.3', 100);
+        $other = $this->article('LAAG.4', 100);
+        $this->receive($other, '5', 100);
+        $layer = StockLayer::query()->where('article_id', $other->id)->sole();
+        $layer->forceFill(['unit_cost_cents' => null])->save();
+
+        $this->putJson("/api/stock/articles/{$article->id}/layers/{$layer->id}", ['unit_cost_cents' => 1])->assertNotFound();
+        $this->putJson("/api/stock/articles/{$other->id}/layers/{$layer->id}", ['unit_cost_cents' => -1])->assertUnprocessable()->assertJsonValidationErrors(['unit_cost_cents']);
+        $this->putJson("/api/stock/articles/{$other->id}/layers/{$layer->id}", [])->assertUnprocessable();
+        $this->putJson("/api/stock/articles/{$other->id}/layers/".Str::uuid7()->toString(), ['unit_cost_cents' => 1])->assertNotFound();
     }
 }

@@ -36,7 +36,7 @@ final class PlaceOrderController
             // Ordering as a guest is switched off (Beheer > Modules): only a signed-in customer can order.
             return new JsonResponse(['message' => SettingsText::get('module_off'), 'code' => 'module_off'], 409);
         } elseif ($request->idempotencyKey() === null || ! $placer->isReplay($request->idempotencyKey())) {
-            $refusal = $spam->check($request, 'checkout', ThrottleShopVisitors::visitorOf($request), null, false);
+            $refusal = $spam->check($request, 'checkout', ThrottleShopVisitors::visitorOf($request), null, true, false);
             if ($refusal !== null) {
                 return SpamGuard::response($refusal);
             }

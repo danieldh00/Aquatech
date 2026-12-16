@@ -46,7 +46,7 @@ final class CustomerBackordersTest extends TestCase
         $id = $this->postJson('/api/shop/orders', [
             'customer_id' => $customerId, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'KK-32', 'qty' => 10]],
         ], $this->headers)->assertCreated()->json('order.id');
         $this->assertIsString($id);

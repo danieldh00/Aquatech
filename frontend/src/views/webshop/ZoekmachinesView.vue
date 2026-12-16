@@ -9,6 +9,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import MeasurementCard from './MeasurementCard.vue'
+
 /**
  * Beheer > Webshop > Zoekmachines (ADR 0123): the switch that opens the shop for search engines. As long as it is off,
  * every page has noindex, robots.txt blocks everything and there is no sitemap or product feed. Off until go-live.
@@ -110,6 +112,7 @@ async function submit(): Promise<void> {
         </UiButton>
       </div>
     </form>
+    <MeasurementCard />
   </div>
 </template>
 

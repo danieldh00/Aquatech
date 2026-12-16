@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const { parseCookies } = require('../beveiliging/auth');
 const { ShopApiError } = require('./shop-api');
+const { fillMsOf } = require('./form-fill');
 const { readGrants } = require('./guest-orders');
 const Shipping = require('./shipping');
 const { sanitizeCheckout, deliverySameOf, dropshippingOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
@@ -113,6 +114,33 @@ function etaFromApi(eta) {
 }
 
 /**
+ * De leverstatus van een bestelling uit de API (`fulfilment`: regels met backorder en verwachte datum, en de zendingen).
+ * @param {?object} fulfilment Het blok uit de API, of niets.
+ * @returns {?{ hasBackorder: boolean, lines: object[], shipments: object[] }} De leverstatus, of null zonder blok.
+ */
+function fulfilmentFromApi(fulfilment) {
+  if (!fulfilment || typeof fulfilment !== 'object') return null;
+  return {
+    hasBackorder: Boolean(fulfilment.has_backorder),
+    lines: (fulfilment.lines || []).map((line) => ({
+      code: String(line.code || ''), name: String(line.name || ''), unit: String(line.unit || ''), ordered: Number(line.ordered) || 0,
+      delivered: Number(line.delivered) || 0, backorder: Number(line.backorder) || 0, status: String(line.status || ''), expectedOn: line.expected_on || null,
+    })),
+    shipments: (fulfilment.shipments || []).map((shipment) => ({ number: shipment.number, carrier: String(shipment.carrier || ''), trackingCode: String(shipment.tracking_code || ''), shippedAt: shipment.shipped_at || null })),
+  };
+}
+
+/**
+ * Een open backorderregel uit de API (`ListMyBackordersController`) voor het overzicht in Mijn bestellingen.
+ * @param {object} row De regel.
+ * @returns {{ orderId: string, orderNumber: string, orderedAt: ?string, code: string, name: string, unit: string, backorder: number, status: string, expectedOn: ?string }} De regel.
+ */
+const backorderFromApi = (row) => ({
+  orderId: row.order_id, orderNumber: row.order_number, orderedAt: row.ordered_at || null, code: String(row.code || ''), name: String(row.name || ''),
+  unit: String(row.unit || ''), backorder: Number(row.backorder) || 0, status: String(row.status || ''), expectedOn: row.expected_on || null,
+});
+
+/**
  * Zet een bestelling uit de API om naar de vorm van de bestelpagina's (storefront-order-pages.js).
  * @param {object} order De bestelling (`OrderData::full`).
  * @param {{ shippingLabel?: string }} [extra] Het label van de verzendmethode.
@@ -143,7 +171,7 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
     // Btw verlegd (ADR 0092): het goedgekeurde nummer en de vlag, zoals de bestelpagina en de mail ze kennen.
     customerGroup: order.customer_group || '', vat: business ? { number: String(order.vat_number || ''), shifted } : null, payment: online ? 'online' : 'op rekening',
     pay: online ? { status: order.pay_status || 'open', paidAt: order.paid_at || null, id: order.pay_status === 'open' ? 'api' : null } : null,
-    guest: Boolean(order.guest), ...dropshippingFromApi(order.dropshipping),
+    guest: Boolean(order.guest), ...dropshippingFromApi(order.dropshipping), fulfilment: fulfilmentFromApi(order.fulfilment),
   };
 }
 
@@ -342,6 +370,8 @@ function createApiOrders({ api, local }) {
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
       // Btw verleggen (ADR 0092): de shop vraagt het alleen als zijn eigen berekening het zegt; de API controleert alles opnieuw.
       ...(calculated.shifted ? { vat_shift: true } : {}),
+      // Spamcontrole van de API voor gastbestellingen (SpamGuard): leeg lokveld en invultijd; de captcha controleert de shop zelf.
+      website: '', form_ms: fillMsOf(input),
       // De indicatieve levertijd die de klant zag (oud data.shipping.eta): de API bewaart hem voor de mail en de bestelpagina.
       eta: { text: String(option.leadText || '').slice(0, 40), min: option.lead ? option.lead.min : null, max: option.lead ? option.lead.max : null, day_type: option.lead ? option.lead.dayType : null },
     };
@@ -468,6 +498,21 @@ function createApiOrders({ api, local }) {
       if (status !== 200) throw new Error(`Bestellingen ophalen bij de webshop-API mislukt (status ${status}).`);
       const items = (data.data || []).map(summaryFromApi);
       return { items, total: Number(data.meta && data.meta.total) || items.length };
+    },
+    /**
+     * De openstaande backorderregels van een klant over al zijn bestellingen (TAK-0046, TAK-0087), oudste bestelling eerst.
+     * @param {string} tenantId Id van de omgeving.
+     * @param {string} customerId Id van de klant.
+     * @returns {Promise<object[]>} De regels; leeg bij een fout of zonder backorders, zodat de bestelhistorie altijd laadt.
+     */
+    async backordersForUser(tenantId, customerId) {
+      if (!UUID.test(String(customerId))) return [];
+      try {
+        const { status, data } = await api.request('GET', `shop/customers/${customerId}/backorders`);
+        return status === 200 ? (data.data || []).map(backorderFromApi) : [];
+      } catch {
+        return [];
+      }
     },
     /**
      * Controleert een gastlink (`?k=`) bij de API.

@@ -120,6 +120,38 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
 });
 
+test('shop-API: Mijn bestellingen toont openstaande backorders en de bestelling de leverstatus per regel (TAK-0087)', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 300));
+  const [order] = [...api.orders.values()];
+  order.fulfilment = {
+    has_backorder: true,
+    lines: [{ position: 1, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', ordered: 5, delivered: 2, backorder: 3, status: 'deels_geleverd', expected_on: null }],
+    shipments: [{ number: 'Z-1', carrier: 'dpd', tracking_code: 'TRACK123', shipped_at: '2026-12-10T10:00:00Z' }],
+  };
+  api.state.backorders = [{ order_id: order.id, order_number: order.number, ordered_at: '2026-12-09T10:00:00Z', code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', ordered: 5, delivered: 2, backorder: 3, status: 'deels_geleverd', expected_on: null }];
+
+  const history = (await shopper.get('/bestellingen/')).text;
+  assert.match(history, /Openstaande backorders/);
+  assert.match(history, /Levertijd volgt/);
+  assert.match(history, /Sproeier Pro/);
+
+  api.state.backorders[0].expected_on = '2026-12-24';
+  assert.match((await shopper.get('/bestellingen/')).text, /Verwacht/);
+
+  const detail = (await shopper.get(`/bestelling/${order.id}/`)).text;
+  assert.match(detail, /<h2>Levering<\/h2>/);
+  assert.match(detail, /Deels in backorder/);
+  assert.match(detail, /TRACK123/);
+
+  api.state.backorders = [];
+  assert.doesNotMatch((await shopper.get('/bestellingen/')).text, /Openstaande backorders/);
+});
+
 test('shop-API: levermethoderegels en levertijd komen uit de API (ADR 0093), niet uit de eigen database', async () => {
   const { base, api, admin } = await setup();
   // Een artikel met dezelfde code in de oude database mag niets meer uitmaken: daar mag alles, in de API alleen pallet.
@@ -193,6 +225,8 @@ test('shop-API: dropshipping gaat mee naar de API, de pakbon wordt herbouwd en i
   const [order] = [...api.orders.values()];
   const post = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/orders');
   assert.strictEqual(post.body.dropshipping, true);
+  assert.strictEqual(post.body.website, '');
+  assert.strictEqual(typeof post.body.form_ms, 'number', 'de invultijd gaat mee naar de API');
   assert.strictEqual(post.body.dropship_proof_email, 'bewijs@reseller.example');
   const page = await shopper.get(`/bestelling/${order.id}/`);
   assert.match(page.text, /Upload je pakbon/);
@@ -620,4 +654,43 @@ test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de s
   assert.doesNotMatch(shopCookie, adminLink);
   const last = api.calls.filter((call) => call.path === 'shop/staff').pop();
   assert.ok(!/aquatech_/.test(last.headers.get('cookie')), 'de cookies van de shop zelf gaan niet mee');
+});
+
+test('shop-API: registreren, wachtwoord vergeten en gastafrekenen sturen lokveld en invultijd naar de API (TAK-0063)', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  /**
+   * Het moment uit het verborgen veld `opened` van een pagina.
+   * @param {string} html De pagina.
+   * @returns {string} Het moment in milliseconden.
+   */
+  const stampOf = (html) => {
+    const found = html.match(/name="opened" value="(\d+)"/);
+    assert.ok(found, 'het formulier heeft een verborgen veld met het moment van maken');
+    return found[1];
+  };
+  /**
+   * Een moment van vijf seconden geleden: het formulier is dan rustig ingevuld.
+   * @returns {string} Het moment in milliseconden.
+   */
+  const fiveSecondsAgo = () => String(Date.now() - 5000);
+
+  stampOf((await shopper.get('/registreren/')).text);
+  stampOf((await shopper.get('/wachtwoord-vergeten/')).text);
+
+  const registered = await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '', opened: fiveSecondsAgo() });
+  assert.strictEqual(registered.status, 303, registered.text.slice(0, 300));
+  const register = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/account/register');
+  assert.strictEqual(register.body.website, '');
+  assert.ok(register.body.form_ms >= 5000 && register.body.form_ms < 60000, `invultijd ${register.body.form_ms}`);
+
+  await postForm(base, createClient(base), '/wachtwoord-vergeten/', { email: 'els@bakker.example', opened: fiveSecondsAgo() });
+  const forgot = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/account/password/forgot');
+  assert.strictEqual(forgot.body.website, '');
+  assert.ok(forgot.body.form_ms >= 5000 && forgot.body.form_ms < 60000);
+
+  // Zonder veld (bijvoorbeeld een bot die de pagina niet opende) gaat invultijd 0 naar de API, die het formulier weigert.
+  await postForm(base, createClient(base), '/wachtwoord-vergeten/', { email: 'els@bakker.example' });
+  const without = api.calls.filter((call) => call.path === 'shop/account/password/forgot').pop();
+  assert.strictEqual(without.body.form_ms, 0);
 });

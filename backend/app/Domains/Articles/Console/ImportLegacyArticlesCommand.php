@@ -76,6 +76,7 @@ final class ImportLegacyArticlesCommand extends Command
     {
         $settings = new Settings;
         if ($settings->isStored('articlesImport')) {
+            $this->retryDroppedPackagings($importer, $settings);
             $this->takeOverPriceFactors($priceFactors, $settings);
 
             return self::SUCCESS;
@@ -99,6 +100,32 @@ final class ImportLegacyArticlesCommand extends Command
         $this->takeOverPriceFactors($priceFactors, $settings);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Once: an import that dropped packagings (before codes longer than 10 characters were kept) takes only the
+     * packagings again, so the packaging choice in the shop gets its data (TAK-0089). A failure never stops the start.
+     */
+    private function retryDroppedPackagings(LegacyArticleImporter $importer, Settings $settings): void
+    {
+        $stored = $settings->array('articlesImport');
+        $dropped = $stored['packagings_dropped'] ?? 0;
+        $before = $stored['packagings'] ?? 0;
+        if (! is_int($dropped) || $dropped < 1 || isset($stored['packagings_retried_at'])) {
+            return;
+        }
+        try {
+            if (! LegacySchema::fromConfig()->has('item_packagings')) {
+                return;
+            }
+            $counts = $importer->runPackagings(DB::connection(), config()->string('database.legacy_schema'));
+        } catch (Throwable $exception) {
+            $this->warn('Verpakkingen opnieuw overnemen mislukt: '.Takeover::failed('artikelen', $exception, false));
+
+            return;
+        }
+        $settings->set('articlesImport', [...$stored, 'packagings' => (is_int($before) ? $before : 0) + $counts['packagings'], 'packagings_dropped' => $counts['packagings_dropped'], 'packagings_retried_at' => now()->toIso8601String()]);
+        $this->info('Verpakkingen opnieuw overgenomen: '.json_encode($counts));
     }
 
     /**

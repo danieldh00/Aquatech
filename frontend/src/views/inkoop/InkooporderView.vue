@@ -754,6 +754,18 @@ onBeforeUnmount(() => {
               <span class="code">{{ row.code }}</span> {{ row.name }}
               <span class="muted">({{ row.unit }})</span>
               <div
+                v-if="row.line?.supplier_product_name"
+                class="muted"
+              >
+                Productnaam: {{ row.line.supplier_product_name }}
+              </div>
+              <div
+                v-if="row.line?.supplier_note"
+                class="muted"
+              >
+                Opmerking: {{ row.line.supplier_note }}
+              </div>
+              <div
                 v-if="row.line === null && row.packChoices.length > 0"
                 class="pack-choice"
               >

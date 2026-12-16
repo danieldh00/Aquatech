@@ -1,0 +1,4 @@
+# Import, export en prijzen in bulk
+Articles, prices and counts are imported from and exported to Excel, and many prices are changed by percentage or amount after a preview.
+Where: frontend/src/views/ImportExportView.vue, frontend/src/components/articles/ArticleBulkPrices.vue, frontend/src/components/articles/NewArticleImportCard.vue, backend/app/Domains/Articles/Bulk/BulkPrices.php, backend/app/Domains/Articles/Http/
+ADR: 0042

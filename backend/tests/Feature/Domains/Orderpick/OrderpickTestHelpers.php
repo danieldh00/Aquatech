@@ -47,7 +47,7 @@ trait OrderpickTestHelpers
             'email' => 'jan@example.nl',
             'phone' => '0612345678',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 0,
             'payment_method' => 'rekening',
             'lines' => $lines,

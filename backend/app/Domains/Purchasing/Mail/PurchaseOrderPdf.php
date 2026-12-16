@@ -103,6 +103,12 @@ final class PurchaseOrderPdf
             $packCount = $line->packCountUnits();
             $packNote = $packCount === null ? '' : ', '.($line->pack_qty ?? 0).($line->unit !== '' ? ' '.PurchaseOrderLanguage::unit($line->unit, $language) : '').' / '.PurchaseOrderLanguage::unit($line->pack_name, $language);
             $description = $pdf->wrap($line->name.' ('.$line->code.')'.$packNote, $nameWidth, 9);
+            // The product name at the manufacturer and the note for the manufacturer (Melding: TAK-0086), labelled in the language of the order.
+            foreach (['product_name' => $line->supplier_product_name, 'note' => $line->supplier_note] as $key => $text) {
+                if ($text !== '') {
+                    $description = [...$description, ...$pdf->wrap($word($key).': '.$text, $nameWidth, 8.5)];
+                }
+            }
             $rowHeight = count($description) * 11.5 + 5;
             if ($top + $rowHeight > $document->bottom()) {
                 $top = $document->newPage();

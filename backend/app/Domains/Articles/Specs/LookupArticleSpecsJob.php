@@ -36,7 +36,7 @@ final class LookupArticleSpecsJob implements ShouldQueue
             return;
         }
         try {
-            $result = $research->lookup($article);
+            $result = $research->lookup($article, bulk: true);
         } catch (OrderDocumentFailed $error) {
             if (in_array($error->errorCode, ['disabled', 'not_configured', 'daily_limit', 'auth', 'no_credit'], true)) {
                 $run->stop($error->errorCode);

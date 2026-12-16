@@ -46,7 +46,7 @@ final class QuoteRequestTest extends TestCase
     private function account(string $group): array
     {
         $session = $this->postJson('/api/shop/account/register', [
-            'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
+            'form_ms' => 5000, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
         ], $this->shopHeaders())->assertCreated()->json('session');
         $this->assertIsString($session);
         $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();

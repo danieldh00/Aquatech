@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.5',
+      date: '2026-12-16',
+      title: 'Spamcontrole op registreren, wachtwoord vergeten en afrekenen',
+      items: [
+        { text: 'De formulieren Registreren, Wachtwoord vergeten en Afrekenen (als gast) sturen nu een verborgen lokveld en de invultijd mee naar de webshop-API. Zonder die velden weigert de API het formulier.' },
+      ],
+    },
+    {
+      version: '1.80.4',
+      date: '2026-12-16',
+      title: 'Backorders in Mijn bestellingen',
+      items: [
+        { text: 'In de webshop zie je onder Mijn bestellingen welke artikelen nog in backorder staan, met de verwachte leverdatum of "Levertijd volgt". Op de pagina van een bestelling staat per regel wat al geleverd is, wat nog komt en de zendingen met volgcode.' },
+      ],
+    },
+    {
       version: '1.80.3',
       date: '2026-12-16',
       title: 'Bron en offertenummer bij bestellingen',

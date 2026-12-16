@@ -108,6 +108,7 @@ bash ops/servertaken/tests/0002.test.sh
 bash ops/servertaken/tests/0003.test.sh
 bash ops/servertaken/tests/0004.test.sh
 bash ops/servertaken/tests/0005.test.sh
+bash ops/servertaken/tests/0007.test.sh
 ```
 
 ## Servertaken
@@ -124,6 +125,7 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
 | `0005-back-ups-zichtbaar.sh hub-prod [--installeren]` | serverback-ups zichtbaar in de nieuwe app (ADR 0114): spiegelt de versleutelde dumps van `pg-backup.sh` naar `/opt/aquatech-hub/hub-prod/backups` (root:82, 0750/0640), die app, queue en scheduler alleen-lezen als `/backups` mounten (`compose.naast-oud.yaml`, `BACKUP_HOST_DIR`). `--installeren` zet de units (na elke geslaagde back-up + elk uur). Controle: Beheer > Systeem > Back-ups toont de dumps. |
 | `0006-updaten-vanuit-de-app.sh <hub-proef\|hub-prod> [--installeren\|--aanvraag\|--timer]` | updaten vanuit de app (ADR 0147): `update/status/` (host schrijft `status.json`, `run.json`) en `update/request/` (app schrijft `request.json`, `policy.json`). `--installeren` zet de mappen, een pad-unit (knoppen Nu controleren / Nu updaten) en de kwartiertimer die het schakelaartje en het uitrolvenster respecteert (vervangt de timer van 0003) en draait meteen één keer. `0002 --controleren` kijkt alleen en schrijft de status. Controle: Beheer > Systeem > Updates. |
+| `0007-hersteltest-back-up.sh hub-prod [--installeren]` | wekelijkse hersteltest van de back-up (TAK-0059, ADR 0114): zet de nieuwste `hub-*.dump.enc` terug in een wegwerp-postgres zonder netwerk, vergelijkt tabellen, migraties en rijtellingen met productie, start een wegwerp-app (`php artisan migrate:status`) en schrijft `/opt/aquatech-hub/hub-prod/backups/hersteltest.json` (alleen-lezen in de app). `--installeren` zet de zondagtimer (03:30) en draait één keer. Controle: Beheer > Systeem > Back-ups toont de uitslag; Bewaking waarschuwt bij mislukt, waarschuwing of ouder dan 9 dagen. |
 
 `<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 
