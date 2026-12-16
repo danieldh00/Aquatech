@@ -17,8 +17,10 @@ on:
         type: boolean
         default: true
 
+# Release runs that did not succeed only produce a skipped run here; keep them in their own group so they cannot
+# cancel a real run (manual dispatch or a successful release).
 concurrency:
-  group: rooktests
+  group: rooktests-${{ github.event_name }}-${{ github.event.workflow_run.conclusion || 'manual' }}
   cancel-in-progress: true
 
 permissions:
