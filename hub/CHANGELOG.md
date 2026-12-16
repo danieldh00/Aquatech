@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.91.1
+
+Melding: TAK-0134. De catalogus-feed heeft per artikel `fitted_by` (artikelen die dit artikel in hun Past bij-lijst hebben, op naam, `RelatedForShop::fittedBy`). De shop toont ze in het blok Past bij van de productpagina (max. 8, alleen leverbaar); `relatedFor` leest de feed in plaats van de oude opslag.
+
+## 1.91.0
+
+Melding: TAK-0137 (deel A). `POST /api/articles/{id}/copy` (`CopySubItemController`, `CopySubItemRequest` op basis van `StoreSubItemRequest`), `SubItemLinks::placeAfter`, dialoog `ArticleSubItemCopy.vue`, `nameForValue` voor de naam.
+
+## 1.90.9
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
 ## 1.90.8
 
 Melding: TAK-0135. Nieuwe controle `webshop-verpakkingen` in `MonitoringChecks` (elk uur): niet-gearchiveerde artikelen met verpakkingen zonder één actieve verpakking voor iedereen. De bewaking telt nu 13 controles.
