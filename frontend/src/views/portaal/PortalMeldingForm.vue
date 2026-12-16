@@ -35,6 +35,8 @@ const suffix = ref('')
 const addressNote = ref<string | null>(null)
 const files = ref<File[]>([])
 const problem = ref<string | null>(null)
+/** The melding once the server made it, with the number of photos already sent (TAK-0122). */
+const sent = ref<{ id: string; number: string; photos: number } | null>(null)
 const { busy, error, run, fieldError } = useSubmit()
 
 const previews = computed(() => files.value.map((file) => URL.createObjectURL(file)))
@@ -86,16 +88,17 @@ async function submit(): Promise<void> {
     problem.value = 'Beschrijf wat er aan de hand is.'
     return
   }
-  let number = ''
   const done = await run(async () => {
-    const created = await createPortalMelding({ ...form, installation_id: form.installation_id || null })
-    number = created.number
-    for (const file of files.value) {
+    // A retry after an error goes on with the melding already made and the photos not sent yet: never a second melding.
+    sent.value ??= { ...(await createPortalMelding({ ...form, installation_id: form.installation_id || null })), photos: 0 }
+    const melding = sent.value
+    for (const file of files.value.slice(melding.photos)) {
       const [image, thumb] = await Promise.all([resizedImage(file, 2048), resizedImage(file, 400)])
-      await addPortalMeldingPhoto(created.id, { image, thumb })
+      await addPortalMeldingPhoto(melding.id, { image, thumb })
+      melding.photos++
     }
   })
-  if (done) emit('created', number)
+  if (done && sent.value !== null) emit('created', sent.value.number)
 }
 </script>
 
