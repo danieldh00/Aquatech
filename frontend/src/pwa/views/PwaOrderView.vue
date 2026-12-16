@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { ORDER_PHOTO_KINDS, orderPhotoUrl } from '@/api/order-photos'
@@ -16,6 +15,8 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
 import OrderPhotosCard from '@/views/orderpick/OrderPhotosCard.vue'
+
+import { usePwaActions } from '../in-pwa'
 
 import { TOPIC_LABELS } from '../conversation-text'
 
@@ -96,6 +97,14 @@ function startEdit(): void {
   note.value = ''
 }
 
+// Main actions in the bar above the tab bar, within thumb reach.
+usePwaActions(() => order.value !== null && active.value && !editing.value
+  ? [
+      { label: 'Gesprek', to: { name: 'pwa-conversation', query: { order: order.value.id } } },
+      { label: 'Nieuwe datum', primary: true, run: startEdit },
+    ]
+  : [])
+
 function onFieldChange(value: string): void {
   field.value = value
   day.value = timeline.value?.dates[value as DateField] ?? ''
@@ -146,12 +155,6 @@ onMounted(() => {
 
 <template>
   <div class="pwa-page">
-    <RouterLink
-      class="pwa-back"
-      :to="{ name: 'pwa-orders' }"
-    >
-      ← Inkooporders
-    </RouterLink>
     <UiAlert
       v-if="!allowed"
       tone="warning"
@@ -217,13 +220,6 @@ onMounted(() => {
             <dd>{{ formatDate(timeline.dates[dateField]) }}</dd>
           </template>
         </dl>
-        <UiButton
-          v-if="active && !editing"
-          variant="primary"
-          @click="startEdit"
-        >
-          Nieuwe datum van leverancier
-        </UiButton>
         <form
           v-if="editing"
           class="pwa-form"
@@ -278,13 +274,6 @@ onMounted(() => {
         </form>
       </UiCard>
 
-      <RouterLink
-        v-if="active"
-        class="pwa-conversation"
-        :to="{ name: 'pwa-conversation', query: { order: order.id } }"
-      >
-        + Gesprek vastleggen
-      </RouterLink>
 
       <OrderPhotosCard
         :order-id="order.id"
@@ -342,12 +331,6 @@ onMounted(() => {
   gap: 12px;
 }
 
-.pwa-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-}
 
 .pwa-head h1 {
   margin: 0;
@@ -457,17 +440,6 @@ onMounted(() => {
   border-radius: 6px;
 }
 
-.pwa-conversation {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  font-weight: 600;
-  color: var(--color-accent);
-  text-decoration: none;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 8px;
-}
 
 .pwa-muted {
   margin: 0;

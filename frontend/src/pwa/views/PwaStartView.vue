@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { search, type SearchGroup } from '@/api/search'
+import NavIcon from '@/components/NavIcon.vue'
 import { can, moduleOn } from '@/session'
 
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
@@ -101,139 +102,153 @@ onBeforeUnmount(() => {
     <h1 class="hidden-label">
       Start
     </h1>
-    <div
-      class="pwa-search"
-      role="search"
-    >
-      <input
-        v-model="text"
-        type="search"
-        class="pwa-search-input"
-        placeholder="Zoek artikel of inkooporder…"
-        aria-label="Zoek artikel of inkooporder"
-        autocomplete="off"
-        spellcheck="false"
-        maxlength="80"
-        enterkeyhint="search"
-        @input="onInput"
-        @keydown.enter.prevent="run"
+    <!-- Reading at the top; the buttons and the search in the lower half, within thumb reach (option B). -->
+    <div class="pwa-start-read">
+      <section
+        v-if="overview !== null && overview.attention.length > 0"
+        class="pwa-list"
+        aria-labelledby="pwa-attention"
       >
-    </div>
-    <section
-      v-if="searched || failed"
-      class="pwa-results"
-      aria-live="polite"
-    >
-      <p
-        v-if="failed"
-        class="pwa-empty"
-      >
-        Zoeken lukt nu niet.
-      </p>
-      <p
-        v-else-if="groups.length === 0"
-        class="pwa-empty"
-      >
-        Niets gevonden.
-      </p>
-      <div
-        v-for="group in groups"
-        :key="group.key"
-        class="pwa-result-group"
-      >
-        <h2>{{ group.title }}</h2>
+        <h2 id="pwa-attention">
+          Aandacht nodig
+        </h2>
         <template
-          v-for="entry in group.items"
-          :key="entry.id"
+          v-for="item in overview.attention"
+          :key="`${item.kind}-${item.order_id ?? item.shipment_id ?? ''}`"
         >
           <RouterLink
-            class="pwa-result"
-            :to="pwaPath(entry.href)"
+            v-if="item.order_id !== null"
+            class="pwa-card"
+            :class="`pwa-card--${item.kind}`"
+            :to="`/inkooporders/${item.order_id}`"
           >
-            <span class="pwa-result-title">{{ entry.title }}</span>
-            <span
-              v-if="entry.subtitle"
-              class="pwa-result-sub"
-            >{{ entry.subtitle }}</span>
+            <strong>{{ item.title }}</strong>
+            <span>{{ item.meta }}</span>
           </RouterLink>
+          <div
+            v-else
+            class="pwa-card"
+            :class="`pwa-card--${item.kind}`"
+          >
+            <strong>{{ item.title }}</strong>
+            <span>{{ item.meta }}</span>
+          </div>
         </template>
+      </section>
+      <section
+        v-if="overview !== null && overview.recent.length > 0"
+        class="pwa-list"
+        aria-labelledby="pwa-recent"
+      >
+        <h2 id="pwa-recent">
+          Recent vastgelegd
+        </h2>
+        <template
+          v-for="item in overview.recent"
+          :key="item.id"
+        >
+          <RouterLink
+            v-if="item.order_id !== null"
+            class="pwa-card"
+            :to="`/inkooporders/${item.order_id}`"
+          >
+            <strong>{{ recentTitle(item) }}</strong>
+            <span>{{ recentMeta(item) }}</span>
+          </RouterLink>
+          <div
+            v-else
+            class="pwa-card"
+          >
+            <strong>{{ recentTitle(item) }}</strong>
+            <span>{{ recentMeta(item) }}</span>
+          </div>
+        </template>
+      </section>
+      <p
+        v-if="overview !== null && overview.attention.length === 0 && overview.recent.length === 0"
+        class="pwa-start-empty"
+      >
+        Niets dat aandacht nodig heeft.
+      </p>
+    </div>
+    <div class="pwa-start-reach">
+      <section
+        v-if="searched || failed"
+        class="pwa-results"
+        aria-live="polite"
+      >
+        <p
+          v-if="failed"
+          class="pwa-empty"
+        >
+          Zoeken lukt nu niet.
+        </p>
+        <p
+          v-else-if="groups.length === 0"
+          class="pwa-empty"
+        >
+          Niets gevonden.
+        </p>
+        <div
+          v-for="group in groups"
+          :key="group.key"
+          class="pwa-result-group"
+        >
+          <h2>{{ group.title }}</h2>
+          <template
+            v-for="entry in group.items"
+            :key="entry.id"
+          >
+            <RouterLink
+              class="pwa-result"
+              :to="pwaPath(entry.href)"
+            >
+              <span class="pwa-result-title">{{ entry.title }}</span>
+              <span
+                v-if="entry.subtitle"
+                class="pwa-result-sub"
+              >{{ entry.subtitle }}</span>
+            </RouterLink>
+          </template>
+        </div>
+      </section>
+      <nav
+        v-if="links.length > 0"
+        class="pwa-tiles"
+        aria-label="Snelknoppen"
+      >
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          class="pwa-tile"
+          :to="link.to"
+        >
+          <NavIcon :name="link.icon" />
+          <span class="pwa-tile-text">
+            <strong>{{ link.label }}</strong>
+            <span>{{ link.hint }}</span>
+          </span>
+        </RouterLink>
+      </nav>
+      <div
+        class="pwa-search"
+        role="search"
+      >
+        <input
+          v-model="text"
+          type="search"
+          class="pwa-search-input"
+          placeholder="Zoek artikel of inkooporder…"
+          aria-label="Zoek artikel of inkooporder"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="80"
+          enterkeyhint="search"
+          @input="onInput"
+          @keydown.enter.prevent="run"
+        >
       </div>
-    </section>
-    <nav
-      v-if="links.length > 0"
-      class="pwa-tiles"
-      aria-label="Snelknoppen"
-    >
-      <RouterLink
-        v-for="link in links"
-        :key="link.to"
-        class="pwa-tile"
-        :to="link.to"
-      >
-        <strong>{{ link.label }}</strong>
-        <span>{{ link.hint }}</span>
-      </RouterLink>
-    </nav>
-    <section
-      v-if="overview !== null && overview.attention.length > 0"
-      class="pwa-list"
-      aria-labelledby="pwa-attention"
-    >
-      <h2 id="pwa-attention">
-        Aandacht nodig
-      </h2>
-      <template
-        v-for="item in overview.attention"
-        :key="`${item.kind}-${item.order_id ?? item.shipment_id ?? ''}`"
-      >
-        <RouterLink
-          v-if="item.order_id !== null"
-          class="pwa-card"
-          :class="`pwa-card--${item.kind}`"
-          :to="`/inkooporders/${item.order_id}`"
-        >
-          <strong>{{ item.title }}</strong>
-          <span>{{ item.meta }}</span>
-        </RouterLink>
-        <div
-          v-else
-          class="pwa-card"
-          :class="`pwa-card--${item.kind}`"
-        >
-          <strong>{{ item.title }}</strong>
-          <span>{{ item.meta }}</span>
-        </div>
-      </template>
-    </section>
-    <section
-      v-if="overview !== null && overview.recent.length > 0"
-      class="pwa-list"
-      aria-labelledby="pwa-recent"
-    >
-      <h2 id="pwa-recent">
-        Recent vastgelegd
-      </h2>
-      <template
-        v-for="item in overview.recent"
-        :key="item.id"
-      >
-        <RouterLink
-          v-if="item.order_id !== null"
-          class="pwa-card"
-          :to="`/inkooporders/${item.order_id}`"
-        >
-          <strong>{{ recentTitle(item) }}</strong>
-          <span>{{ recentMeta(item) }}</span>
-        </RouterLink>
-        <div
-          v-else
-          class="pwa-card"
-        >
-          <strong>{{ recentTitle(item) }}</strong>
-          <span>{{ recentMeta(item) }}</span>
-        </div>
-      </template>
-    </section>
+    </div>
   </div>
 </template>
 
@@ -284,6 +299,35 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+
+  /* Fill the screen between the top bar and the tab bar, so the reach block sits at the bottom. */
+  min-height: calc(100dvh - var(--pwa-bar-h, 60px) - 124px - env(safe-area-inset-bottom));
+}
+
+.pwa-start-read {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pwa-start-empty {
+  margin: 0;
+  padding: 24px 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* Buttons and search at the bottom: after the reading part, and kept in view above the tab bar while it scrolls. */
+.pwa-start-reach {
+  position: sticky;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+  background: var(--color-bg);
 }
 
 .pwa-search-input {
@@ -299,6 +343,8 @@ onBeforeUnmount(() => {
 }
 
 .pwa-results {
+  max-height: 40dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -354,25 +400,39 @@ onBeforeUnmount(() => {
 
 .pwa-tile {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-height: 72px;
-  padding: 12px;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 12px;
   color: var(--color-text);
-  text-align: center;
+  text-align: left;
   text-decoration: none;
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   border-radius: 10px;
 }
 
-.pwa-tile strong {
-  font-size: 16px;
+.pwa-tile :deep(svg) {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--at-navy);
 }
 
-.pwa-tile span {
-  font-size: 13px;
+.pwa-tile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pwa-tile strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.pwa-tile-text span {
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 
