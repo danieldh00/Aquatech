@@ -237,7 +237,11 @@ final class QuoteOrderConverter
         $name = $contact !== '' ? $contact : $company;
         $companyName = $contact !== '' && $company !== '' ? $company : null;
         $billing = self::address((string) ($customer['address'] ?? ''), $name, $companyName);
-        $separate = ! $quote->delivery_same && trim((string) $quote->delivery_address) !== '';
+        // The customer who accepted in the shop may have given another delivery address and a note for this order (TAK-0044).
+        $chosen = is_array($quote->acceptance) && is_string($quote->acceptance['order_address'] ?? null) && trim($quote->acceptance['order_address']) !== '' ? trim($quote->acceptance['order_address']) : null;
+        $orderNote = is_array($quote->acceptance) && is_string($quote->acceptance['order_note'] ?? null) && trim($quote->acceptance['order_note']) !== '' ? trim($quote->acceptance['order_note']) : null;
+        $separate = $chosen !== null || (! $quote->delivery_same && trim((string) $quote->delivery_address) !== '');
+        $deliveryText = $chosen ?? (string) $quote->delivery_address;
         $profile = $quote->customer_id !== null ? $this->customers->pricingProfile($quote->customer_id) : null;
 
         return [
@@ -248,13 +252,14 @@ final class QuoteOrderConverter
             'name' => $name !== '' ? $name : $quote->number,
             'email' => trim((string) ($customer['email'] ?? '')),
             'phone' => ($customer['phone'] ?? null) !== null && trim((string) $customer['phone']) !== '' ? trim((string) $customer['phone']) : null,
-            'address' => $separate ? self::address((string) $quote->delivery_address, $name, $companyName) : $billing,
+            'address' => $separate ? self::address($deliveryText, $name, $companyName) : $billing,
             'billing_address' => $separate ? $billing : null,
             'vat_shifted' => $reverse,
             'vat_number' => ($customer['vat_number'] ?? null) !== null ? mb_substr(trim((string) $customer['vat_number']), 0, 40) : null,
             'excl_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_excl_cents')) : $quote->excl_cents,
             'vat_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_incl_cents')) - array_sum(array_column($lines, 'line_excl_cents')) : $quote->vat_cents,
             'total_incl_cents' => $withoutLabour ? array_sum(array_column($lines, 'line_incl_cents')) : $quote->total_cents,
+            'note' => $orderNote,
             'lines' => $lines,
         ];
     }

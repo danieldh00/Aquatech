@@ -5,6 +5,7 @@
 // @ts-check
 
 const { sessionOf } = require('./api-shop-accounts');
+const { createShopQuotes } = require('./storefront-shop-quotes');
 
 /** Een lijst-id (uuid). */
 const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,7 +13,7 @@ const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * Maakt de koppeling met de projectlijst-API.
  * @param {{ api: { request: Function } }} options De webshop-API-client.
- * @returns {{ overview: Function, show: Function, save: Function, remove: Function, requestQuote: Function }} Functies om lijsten te lezen, op te slaan en te verwijderen en een offerte aan te vragen met projectgegevens.
+ * @returns {{ overview: Function, show: Function, save: Function, remove: Function, requestQuote: Function, quotes: { overview: Function, show: Function, accept: Function } }} Functies om lijsten te lezen, op te slaan en te verwijderen, een offerte aan te vragen met projectgegevens en (`quotes`) de offertes van Mijn account te lezen en te accepteren.
  */
 function createProjectLists({ api }) {
   /**
@@ -29,6 +30,8 @@ function createProjectLists({ api }) {
     return api.request(method, path, { req, session, body });
   }
   return {
+    // De offertes van Mijn account delen deze verbinding, zodat server.js niets extra hoeft door te geven.
+    quotes: createShopQuotes({ api }),
     /**
      * Leest de lijsten van de klant.
      * @param {object} req Het verzoek met de shopsessie.

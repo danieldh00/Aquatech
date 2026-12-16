@@ -8,6 +8,7 @@ use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\Http\Accounts\LogoutController;
 use App\Domains\Webshop\Http\Accounts\ProjectListController;
+use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
 use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
@@ -143,6 +144,9 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::put('/project-lists/{list}', [ProjectListController::class, 'update'])->whereUuid('list')->name('shop.account.project-lists.update');
     Route::post('/project-lists/{list}/copy', [ProjectListController::class, 'copy'])->whereUuid('list')->name('shop.account.project-lists.copy');
     Route::delete('/project-lists/{list}', [ProjectListController::class, 'destroy'])->whereUuid('list')->name('shop.account.project-lists.destroy');
+    Route::get('/quotes', [ShopQuoteController::class, 'index'])->name('shop.account.quotes.index');
+    Route::get('/quotes/{quote}', [ShopQuoteController::class, 'show'])->whereUuid('quote')->name('shop.account.quotes.show');
+    Route::post('/quotes/{quote}/accept', [ShopQuoteController::class, 'accept'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-accept,10,500')->name('shop.account.quotes.accept');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 

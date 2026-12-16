@@ -51,6 +51,27 @@
     },
     {
       "methode": "GET",
+      "pad": "/account/offertes",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/account/offertes/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/offertes/:id/akkoord",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
       "pad": "/account/projectlijsten",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
