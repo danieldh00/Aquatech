@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.3',
+      date: '2026-12-16',
+      title: 'Bron en offertenummer bij bestellingen',
+      items: [
+        { text: 'In Verkoop > Bestellingen staat een kolom Bron (Webshop, WhatsApp, Telefoon, E-mail, Balie, Offerte) met een filter erboven. Zoeken op een offertenummer vindt de bestelling die uit die offerte is gemaakt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.80.2',
       date: '2026-12-16',
       title: 'Knop Beheer in de webshop voor wie in de app is ingelogd',
