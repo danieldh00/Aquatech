@@ -91,7 +91,7 @@ describe('PwaOrderView', () => {
       [`GET ${timelinePath}`]: [200, timeline()],
       [`PUT ${datesPath}`]: [200, timeline({
         dates: { confirmed_on: null, ready_on: null, shipped_on: null, expected_on: '2026-12-18' },
-        events: [{ id: eventId, kind: 'datums', channel: '', body: 'Belde net', changes: [{ field: 'expected_on', from: '2026-12-12', to: '2026-12-18' }], occurred_at: '2026-12-16T10:00:00Z', by: 'Eigenaar' }],
+        events: [{ id: eventId, kind: 'datums', topic: '', channel: '', body: 'Belde net', changes: [{ field: 'expected_on', from: '2026-12-12', to: '2026-12-18' }], occurred_at: '2026-12-16T10:00:00Z', by: 'Eigenaar' }],
       })],
     })
     await button(wrapper, 'Nieuwe datum van leverancier').trigger('click')

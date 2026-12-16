@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.88.7
+
+- Nieuw: `articles.shipping_specs` (jsonb, migratie 0627) met per eenheid vorm en maten in mm; het gewicht van de basiseenheid blijft `articles.weight_grams`. Routes `GET|PUT /api/articles/{id}/shipping` (recht `voorraad`), service `Articles\ShippingSpecs` (validatie, terugval artikelgroep en verpakking, buitenmaat). Kaart `ArticleShipping.vue` op het artikelscherm. Melding: TAK-0035 (deel 1).
+
+## 1.88.6
+
+- Migration `0624_add_milestones_and_events_to_purchase_orders` renamed to `0626_…`: it shared number 0624 with `0624_create_sales_shipments_tables` (two PRs merged at the same time), which fails `MigrationNumberingTest`. Every step now checks whether the columns and table already exist, so an installation that ran it under the old name skips it. Melding: TAK-0036.
+
 ## 1.88.5
 
 Melding: TAK-0034. Migratie 0624: `sales_shipments`, `sales_shipment_mails`; `shipment_transport_orders` krijgt `sales_shipment_id`, `kind` en de statussen prijsaanvraag/offerte_ontvangen/niet_gekozen (`shipment_id` nullable, precies één van de twee). API onder `/api/webshop/sales-shipments`; mailtekst in `SalesShipmentText`.
