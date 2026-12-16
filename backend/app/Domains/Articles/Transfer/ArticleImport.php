@@ -291,15 +291,14 @@ final class ArticleImport
      * The change line of the Verzendklasse column, or null when the article already has that class.
      *
      * @param  array{id: string|null}|null  $wanted
-     * @param  array<string, string>  $classIds
      * @return array{field: string, label: string, from: string, to: string}|null
      */
-    private function shippingClassChange(Article $article, ?array $wanted, array $classIds): ?array
+    private function shippingClassChange(Article $article, ?array $wanted): ?array
     {
         if ($wanted === null || $wanted['id'] === $article->shipping_class_id) {
             return null;
         }
-        $names = array_flip($classIds);
+        $names = ShippingClass::query()->pluck('name', 'id')->all();
 
         return ['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => $names[$article->shipping_class_id ?? ''] ?? 'volgt', 'to' => $names[$wanted['id'] ?? ''] ?? 'volgt'];
     }
@@ -416,7 +415,7 @@ final class ArticleImport
         if ($article !== null && $problems === [] && $keywords !== null && $keywords !== $before) {
             $row['changes'][] = ['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => $before, 'to' => $keywords];
         }
-        $classChange = $article !== null && $problems === [] ? $this->shippingClassChange($article, $row['shipping_class'], $classIds) : null;
+        $classChange = $article !== null && $problems === [] ? $this->shippingClassChange($article, $row['shipping_class']) : null;
         if ($classChange !== null) {
             $row['changes'][] = $classChange;
         }

@@ -183,6 +183,7 @@ describe('ArticleBulkEdit', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain(unknown)
+    expect(wrapper.text()).toContain('Volgt groep of categorie')
     const without = mount(ArticleBulkEdit, { props: { ids, catalogue: null, open: true }, attachTo: document.body })
     expect(selectOf(without, 'Verzendklasse (webshop)').findAll('option')).toHaveLength(2)
   })

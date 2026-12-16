@@ -245,8 +245,8 @@ function money(cents: number | null): string {
 
 /** A value of the check step as text. */
 function show(field: string, value: unknown): string {
-  if (value === null || value === undefined || value === '') return '–'
   if (field === 'shipping_class_id') return typeof value === 'string' ? (props.catalogue?.shipping_classes?.find((item) => item.id === value)?.name ?? value) : 'Volgt groep of categorie'
+  if (value === null || value === undefined || value === '') return '–'
   if (field === 'category_id') return typeof value === 'string' ? (labels.value.get(value) ?? value) : '–'
   if (field === 'stock_display') return typeof value === 'string' ? (STOCK_DISPLAY_LABELS.get(value) ?? value) : '–'
   if (typeof value === 'boolean') return value ? 'Aan' : 'Uit'
