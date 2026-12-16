@@ -407,6 +407,7 @@ final class OrderpickTest extends TestCase
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $spr, 'qty' => 1]], 'shipment_count' => 0])
             ->assertCreated()->assertJsonPath('complete', false)->assertJsonCount(1, 'shipment.lines');
         $this->assertSame(0, (int) DB::table('web_order_backorder_log')->where('web_order_line_id', $line->id)->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line->id, 'qty' => 1]], 'shipment_count' => 1])->assertUnprocessable()->assertJsonPath('code', 'unknown_line');
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $spr, 'qty' => 2]], 'shipment_count' => 1])
             ->assertCreated()->assertJsonPath('complete', true)->assertJsonCount(2, 'shipment.lines');
         $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));

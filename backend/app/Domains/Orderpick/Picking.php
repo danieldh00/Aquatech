@@ -309,6 +309,10 @@ final class Picking
                 if (isset($wanted[$line->id])) {
                     throw new ShipmentRefused(422, 'line_twice');
                 }
+                if ($line->articleId === null && self::hasStockLine($order)) {
+                    // Labour, discount and free-text lines only ship with the last stock line, never on their own.
+                    throw new ShipmentRefused(422, 'unknown_line');
+                }
                 $remaining = $line->qty - ($shipped[$line->id] ?? 0);
                 if ($entry['qty'] > $remaining) {
                     throw new ShipmentRefused(422, 'too_many', ['line_id' => $line->id], ['code' => $line->code, 'remaining' => $remaining]);
