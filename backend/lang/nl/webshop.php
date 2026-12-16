@@ -23,6 +23,7 @@ return [
     'not_open_for_partial' => 'Alleen bij een nieuwe bestelling kun je deellevering aan- of uitzetten.',
     'no_changes' => 'Er is niets gewijzigd.',
     'order_not_open' => 'Alleen een openstaande bestelling kun je nog wijzigen.',
+    'payment_open' => 'Er staat nog een betaling open bij deze bestelling. Wacht tot die is afgerond of verlopen, of annuleer de bestelling.',
     'order_paid' => 'Een betaalde bestelling wijzig je pas met een bijfactuur (volgt).',
     'customer_edit_locked' => 'Deze bestelling kan niet meer door de klant worden gewijzigd. Neem contact op.',
     'lines_locked' => 'Het picken is begonnen: je kunt alleen nog artikelen toevoegen.',

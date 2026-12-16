@@ -69,6 +69,10 @@ final class OrderEditor
             if ($order->pay_status === WebOrder::PAY_PAID) {
                 throw new OrderRefused(409, 'order_paid');
             }
+            // An open checkout link still carries the old amount: a payment of it would never match the changed order.
+            if (WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', OrderPayments::RUNNING)->exists()) {
+                throw new OrderRefused(409, 'payment_open');
+            }
             if ($actor['kind'] === self::CUSTOMER && ! $order->customer_edit_allowed) {
                 throw new OrderRefused(403, 'customer_edit_locked');
             }
@@ -88,7 +92,7 @@ final class OrderEditor
                     $position++;
                     $line = $this->addedLine($order, $op, $buyer, $position);
                     $added[] = $line;
-                    $summary[] = ['op' => 'add', 'code' => $line['code'], 'name' => $line['name'], 'qty' => $line['qty']];
+                    $summary[] = ['op' => 'add', 'code' => $line['code'], 'name' => $line['name'], 'qty' => $line['qty'], 'unit_excl_cents' => $line['unit_excl_cents']];
 
                     continue;
                 }

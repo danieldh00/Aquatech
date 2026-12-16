@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -110,14 +111,13 @@ final class OrderEditTest extends TestCase
         $removed = $this->postJson('/api/webshop/orders/'.$id.'/changes', ['send_confirmation' => false, 'changes' => [['op' => 'remove', 'line_id' => $lineId]]])->assertOk();
         $this->assertSame(1210, $removed->json('order.total_incl_cents'));
         $this->assertSame(0, $this->reservedFor($id, 'KOP-25'));
-        $this->assertCount(1, $removed->json('order.lines'));
+        $remaining = $removed->json('order.lines');
+        $this->assertIsArray($remaining);
+        $this->assertCount(1, $remaining);
 
-        $log = $this->getJson('/api/webshop/orders/'.$id)->assertOk()->json('edit.changes');
-        $this->assertIsArray($log);
-        $this->assertCount(2, $log);
-        $this->assertSame('remove', $log[0]['summary'][0]['op']);
-        $this->assertSame(3630, $log[0]['total_before_cents']);
-        $this->assertSame('staff', $log[1]['by']);
+        $this->getJson('/api/webshop/orders/'.$id)->assertOk()->assertJsonCount(2, 'edit.changes')
+            ->assertJsonPath('edit.changes.0.summary.0.op', 'remove')->assertJsonPath('edit.changes.0.total_before_cents', 3630)
+            ->assertJsonPath('edit.changes.1.by', 'staff')->assertJsonPath('edit.changes.1.summary.1.unit_excl_cents', 1000);
         $this->assertSame(1, DB::table('web_order_lines')->where('id', $pijp)->whereNotNull('added_by_change_id')->count());
         $this->assertSame(2, DB::table('audit_log')->where('event', 'bestelling_gewijzigd')->count());
     }
@@ -150,6 +150,23 @@ final class OrderEditTest extends TestCase
         $this->postJson('/api/webshop/orders/'.$id.'/changes', $add)->assertStatus(409)->assertJsonPath('code', 'order_not_open');
         $this->assertSame(0, DB::table('web_order_changes')->count());
         $this->assertSame(1, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+    }
+
+    public function test_an_open_payment_blocks_the_change_and_another_tenant_has_no_access(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        $add = ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]];
+        $tenant = DB::table('web_orders')->where('id', $id)->value('tenant_id');
+        $this->assertIsString($tenant);
+        DB::table('web_order_payments')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant, 'web_order_id' => $id, 'provider_id' => 'tr_open1', 'status' => 'open', 'amount_cents' => 968, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', $add)->assertStatus(409)->assertJsonPath('code', 'payment_open');
+        $this->assertSame(0, DB::table('web_order_changes')->count());
+        DB::table('web_order_payments')->where('provider_id', 'tr_open1')->update(['status' => 'expired']);
+        DB::table('web_orders')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', $add)->assertNotFound();
+        $this->putJson('/api/webshop/orders/'.$id.'/customer-edit', ['allow' => false])->assertNotFound();
     }
 
     public function test_staff_can_lock_the_order_for_the_customer(): void
