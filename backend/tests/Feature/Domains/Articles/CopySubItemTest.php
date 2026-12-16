@@ -75,7 +75,9 @@ final class CopySubItemTest extends TestCase
         $this->assertContains('63 x 63', Article::query()->findOrFail($group)->options[0]['values']);
 
         // Directly below the original: V-20, V-63, V-25, V-32.
-        $this->assertSame(['V-20', 'V-63', 'V-25', 'V-32'], collect($this->getJson("/api/articles/{$group}")->json('sub_items'))->pluck('code')->all());
+        $subItems = $this->getJson("/api/articles/{$group}")->json('sub_items');
+        $this->assertIsArray($subItems);
+        $this->assertSame(['V-20', 'V-63', 'V-25', 'V-32'], array_column($subItems, 'code'));
     }
 
     public function test_a_copy_needs_its_own_unique_code_and_value_and_only_works_on_a_sub_article(): void
