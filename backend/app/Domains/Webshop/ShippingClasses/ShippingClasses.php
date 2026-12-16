@@ -110,15 +110,21 @@ final class ShippingClasses
                 ])->save();
                 $kept[] = $class->id;
             }
-            $gone = $existing->except($kept);
-            if ($gone->isNotEmpty()) {
-                $goneIds = array_values(array_map('strval', $gone->keys()->all()));
+            $goneIds = [];
+            $goneNames = [];
+            foreach ($existing as $row) {
+                if (! in_array($row->id, $kept, true)) {
+                    $goneIds[] = $row->id;
+                    $goneNames[] = $row->name;
+                }
+            }
+            if ($goneIds !== []) {
                 $this->forgetClasses($goneIds);
                 ShippingClass::query()->whereKey($goneIds)->delete();
             }
             $this->settings->set(self::SEEDED_KEY, true);
 
-            return ['classes' => $this->rows(), 'deleted' => array_values($gone->map(static fn (ShippingClass $class): string => $class->name)->all())];
+            return ['classes' => $this->rows(), 'deleted' => $goneNames];
         });
     }
 
