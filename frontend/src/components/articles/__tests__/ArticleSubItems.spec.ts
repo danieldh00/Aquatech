@@ -1,4 +1,4 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -36,11 +36,6 @@ async function mountIt(value: Article = group()) {
   return mount(ArticleSubItems, { props: { group: value }, attachTo: document.body, global: { plugins: [router] } })
 }
 
-function field(wrapper: VueWrapper, label: string) {
-  const forId = wrapper.findAll('label').find((candidate) => candidate.text().startsWith(label))?.attributes('for') ?? ''
-  return wrapper.get(`[id="${forId}"]`)
-}
-
 describe('ArticleSubItems', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -53,65 +48,14 @@ describe('ArticleSubItems', () => {
     expect(text).toContain('Diameter 20 · Draad ½"')
     expect(text).toContain('Actief')
     expect(text).toContain('Gearchiveerd')
-    expect(wrapper.get('a').attributes('href')).toBe(`/artikelen/artikel/${ids.article}`)
+    expect(wrapper.findAll('a').some((anchor) => anchor.attributes('href') === `/artikelen/artikel/${ids.article}`)).toBe(true)
   })
 
-  it('sends values keyed by option name and resets the form after saving', async () => {
-    const saved = group()
-    const requests = recordFetch(200, saved)
+  it('opens the new-article screen with the group as Hoofdproduct and has no inline form', async () => {
     const wrapper = await mountIt()
-    await wrapper.get('input[autocomplete="off"]').setValue(' 25 ')
-    const inputs = wrapper.findAll('input')
-    await field(wrapper, 'Draad').setValue('1"')
-    await field(wrapper, 'Code').setValue('UD.KBI.25.1')
-    await field(wrapper, 'Inkoopprijs').setValue('1,50')
-    await field(wrapper, 'Verkoopprijs').setValue('3,00')
-    expect(inputs.length).toBeGreaterThan(5)
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(requests).toEqual([{
-      method: 'POST',
-      path: `/api/articles/${ids.group}/sub-items`,
-      body: { values: { Diameter: '25', Draad: '1"' }, name: null, code: 'UD.KBI.25.1', diameter: null, thread: null, cost_price_cents: 150, sale_price_cents: 300 },
-    }])
-    expect(wrapper.emitted('saved')).toHaveLength(1)
-    expect((wrapper.get('input[autocomplete="off"]').element as HTMLInputElement).value).toBe('')
-  })
-
-  it('leaves out the code field and sends null when the group has a kind', async () => {
-    const requests = recordFetch(200, group())
-    const wrapper = await mountIt(group({ sub_group_id: '0193a1c2-7d4e-7f00-8a00-0000000000b1' }))
-    expect(wrapper.findAll('label').some((label) => label.text().startsWith('Code'))).toBe(false)
-    await field(wrapper, 'Diameter').setValue('20')
-    await field(wrapper, 'Draadmaat').setValue('12')
-    await field(wrapper, 'Naam').setValue('Eigen naam')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(requests[0]?.body).toMatchObject({ code: null, thread: '12', name: 'Eigen naam', cost_price_cents: null })
-  })
-
-  it('rejects an invalid amount before sending', async () => {
-    const requests = recordFetch(200, group())
-    const wrapper = await mountIt()
-    await field(wrapper, 'Verkoopprijs').setValue('abc')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Geen geldig bedrag')
-    expect(requests).toEqual([])
-  })
-
-  it('shows the 422 error under the field and keeps the form', async () => {
-    recordFetch(422, { message: 'Ongeldig', errors: { 'values.Diameter': ['Waarde ontbreekt.'] } })
-    const wrapper = await mountIt()
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Waarde ontbreekt.')
-    expect(wrapper.emitted('saved')).toBeUndefined()
-  })
-
-  it('works for a group without options', async () => {
-    const wrapper = await mountIt(group({ options: null, sub_items: [] }))
-    expect(wrapper.text()).toContain('Nog geen subartikelen.')
+    expect(wrapper.find('form').exists()).toBe(false)
+    const link = wrapper.findAll('a').find((anchor) => anchor.text().includes('Nieuw subartikel'))
+    expect(link?.attributes('href')).toBe(`/artikelen/artikel/nieuw?groep=${ids.group}`)
   })
 
   it('saves a new order straight away when a row moves', async () => {
@@ -141,6 +85,16 @@ describe('ArticleSubItems', () => {
     expect(wrapper.emitted('saved')).toHaveLength(2)
   })
 
+  it('shows the error when detaching fails and does not read the group again', async () => {
+    const requests = recordFetch(500, { message: 'Kapot' })
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Losmaken')?.trigger('click')
+    await flushPromises()
+    expect(requests).toHaveLength(1)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(wrapper.findAll('[role="alert"], .ui-alert').length).toBeGreaterThan(0)
+  })
+
   it('refuses a move without a chosen main product and keeps the dialog', async () => {
     HTMLDialogElement.prototype.showModal = vi.fn()
     HTMLDialogElement.prototype.close = vi.fn()
@@ -153,6 +107,32 @@ describe('ArticleSubItems', () => {
     await flushPromises()
     expect(document.body.textContent).toContain('Kies het hoofdproduct')
     expect(requests).toEqual([])
+  })
+
+  it('moves a sub-article to the chosen main product and reads the group again', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
+    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
+    await flushPromises()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Verplaatsen' && button.closest('dialog'))
+    confirm?.click()
+    await flushPromises()
+    expect(requests.some((request) => request.method === 'POST' && request.path === `/api/articles/${ids.article}/regroup`)).toBe(true)
+    expect(wrapper.emitted('saved')).toBeDefined()
+  })
+
+  it('shows the error when the chosen main product cannot be read', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    recordFetch(500, { message: 'Kapot' })
+    const wrapper = await mountIt()
+    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
+    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
+    await flushPromises()
+    expect(document.body.querySelector('dialog [role="alert"], dialog .ui-alert')).not.toBeNull()
   })
 
   it('opens the copy dialog from a row and posts the copy to the copy route', async () => {

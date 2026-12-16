@@ -8,6 +8,7 @@ import {
   archiveArticle,
   cataloguePreload,
   createArticle,
+  createSubItem,
   proposeCode,
   categoryLabels,
   deleteArticle,
@@ -16,6 +17,7 @@ import {
   FACTOR_SOURCES,
   restoreArticle,
   updateArticle,
+  updateArticleSuppliers,
   type Article,
   type ArticleInput,
   type Catalogue,
@@ -136,7 +138,9 @@ const isNew = computed(() => String(route.params.id) === 'nieuw')
 /** True once the article exists on the server; the blocks that need an id (suppliers, packagings, images) wait for it. */
 const hasId = computed(() => article.value !== null && article.value.id !== '')
 /** What only a new article chooses: group or not, kind and the parts of the code. Fixed once the draft exists. */
-const newMeta = ref({ isGroup: false, kind: '', diameter: '', thread: '', code: '' })
+const newMeta = ref<{ isGroup: boolean; kind: string; diameter: string; thread: string; code: string; values: Record<string, string> }>({ isGroup: false, kind: '', diameter: '', thread: '', code: '', values: {} })
+/** Set by `?groep=<id>` ("+ Nieuw subartikel", TAK-0137): the new article becomes a sub-article of this group, with its category, kind and suppliers. */
+const parentGroup = ref<Article | null>(null)
 const proposal = ref<CodeProposal | null>(null)
 const isGroup = computed(() => (isNew.value && !hasId.value ? newMeta.value.isGroup : article.value?.is_group === true))
 
@@ -245,7 +249,17 @@ async function load(id: string, first: boolean): Promise<void> {
   if (id === 'nieuw') {
     try {
       catalogue.value = first ? await cataloguePreload.take() : (catalogue.value ?? await fetchCatalogue())
-      const blank = blankArticle(catalogue.value.units[0]?.name ?? 'st')
+      const groupId = typeof route.query.groep === 'string' ? route.query.groep : ''
+      parentGroup.value = groupId === '' ? null : await fetchArticle(groupId)
+      const group = parentGroup.value
+      newMeta.value = { isGroup: false, kind: group?.sub_group_id ?? '', diameter: '', thread: '', code: '', values: Object.fromEntries((group?.options ?? []).map((option) => [option.name, ''])) }
+      const blank = blankArticle(group?.unit ?? catalogue.value.units[0]?.name ?? 'st')
+      if (group !== null) {
+        blank.category_id = group.category_id
+        blank.vat_rate = group.vat_rate
+        blank.revenue_group = group.revenue_group
+        blank.name = group.name
+      }
       article.value = blank
       fillForm(blank)
     } catch (error) {
@@ -359,17 +373,67 @@ function newPayload(input: ArticleInput): NewArticleInput {
   }
 }
 
+/**
+ * Creates the new article: a loose one, or (with `?groep=`) a sub-article through the sub-items route, which builds the
+ * code and name. The suppliers of the group are copied as a starting point (best effort: they can be changed after saving).
+ */
+async function createNew(input: ArticleInput): Promise<Article> {
+  const group = parentGroup.value
+  if (group === null) return createArticle(newPayload(input))
+  const meta = newMeta.value
+  const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
+  const created = await createSubItem(group.id, {
+    values: Object.fromEntries(Object.entries(meta.values).map(([name, value]) => [name, value.trim()])),
+    // Unchanged prefill: the server builds the name from the group and the values.
+    name: input.name === group.name ? null : input.name,
+    code: group.sub_group_id === null ? optional(meta.code) : null,
+    diameter: optional(meta.diameter),
+    thread: optional(meta.thread),
+    cost_price_cents: input.cost_price_cents ?? null,
+    sale_price_cents: input.sale_price_cents ?? null,
+  })
+  if (group.suppliers.length > 0) {
+    await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({
+      supplier_id: link.supplier_id,
+      supplier_sku: link.supplier_sku,
+      cost_price_cents: link.cost_price_cents,
+      order_qty: link.order_qty,
+      lead_days: link.lead_days,
+      lead_days_min: link.lead_days_min,
+      preferred: link.preferred,
+      supplier_product_name: link.supplier_product_name,
+      supplier_note: link.supplier_note,
+      packs: link.packs.map((pack) => ({ name: pack.name, qty: pack.qty, supplier_sku: pack.supplier_sku, cost_price_cents: pack.cost_price_cents })),
+    }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
+  }
+  return created
+}
+
+/** A sub-article whose name is still the prefilled group name keeps the name the server built (group plus values). */
+function withServerName(input: ArticleInput, serverName: string): ArticleInput {
+  const group = parentGroup.value
+  return group !== null && input.name === group.name ? { ...input, name: serverName } : input
+}
+
 /** Opslaan on a new article: the draft (if any) is updated and restored, otherwise the article is created; then the real screen opens. */
 async function saveNew(input: ArticleInput): Promise<void> {
   const current = article.value
   if (current === null) return
+  if (parentGroup.value !== null && Object.values(newMeta.value.values).some((value) => value.trim() === '')) {
+    notice.value = 'Vul elke waarde van het hoofdproduct in.'
+    return
+  }
+  notice.value = null
   const result: { id: string | null } = { id: null }
   const ok = await saving.run(async () => {
     if (current.id === '') {
-      result.id = (await createArticle(newPayload(input))).id
+      const created = await createNew(input)
+      // The sub-items route takes only a few fields: the rest of the form goes in a second step.
+      if (parentGroup.value !== null) await updateArticle(created.id, withServerName(input, created.name))
+      result.id = created.id
       return
     }
-    await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : input)
+    await updateArticle(current.id, isGroup.value ? { ...input, stock_managed: false } : withServerName(input, current.name))
     await restoreArticle(current.id)
     result.id = current.id
   })
@@ -397,6 +461,9 @@ async function startDraft(): Promise<void> {
   const displayDays = inputToInt(values.stockDisplayDays)
   // A half-typed price waits: Opslaan shows the message.
   if ([cost, transport, sale, business, weight, displayDays].includes(undefined)) return
+  const group = parentGroup.value
+  // A sub-article needs a value for every option of its group before it can exist.
+  if (group !== null && Object.values(newMeta.value.values).some((value) => value.trim() === '')) return
   const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
   const input: ArticleInput = {
     name: values.name.trim(), unit: values.unit, ean: optional(values.ean), description: optional(values.description), notes: optional(values.notes),
@@ -408,7 +475,7 @@ async function startDraft(): Promise<void> {
   }
   const result: { article: Article | null } = { article: null }
   await saving.run(async () => {
-    const created = await createArticle(newPayload(input))
+    const created = await createNew(input)
     // Known at once, so a failed archive never leads to a second article.
     article.value = { ...created }
     result.article = await archiveArticle(created.id)
@@ -487,7 +554,7 @@ async function cancelNew(): Promise<void> {
     if (!removed) return
   }
   formBlock.markClean()
-  await router.push({ name: 'articles' })
+  await router.push(parentGroup.value === null ? { name: 'articles' } : { name: 'article', params: { id: parentGroup.value.id } })
 }
 
 /** A category made on this screen: reload the list and pick it for the article. */
@@ -646,7 +713,34 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             >
               <UiFormGrid>
                 <template v-if="isNew">
-                  <label class="full checkbox">
+                  <template v-if="parentGroup !== null">
+                    <p class="full">
+                      Hoofdproduct:
+                      <RouterLink :to="{ name: 'article', params: { id: parentGroup.id } }">
+                        {{ parentGroup.code }} {{ parentGroup.name }}
+                      </RouterLink>
+                    </p>
+                    <UiField
+                      v-for="option in parentGroup.options ?? []"
+                      :key="option.name"
+                      v-slot="{ id, describedBy }"
+                      :label="option.name"
+                      :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
+                      :error="saving.fieldError(`values.${option.name}`)"
+                    >
+                      <UiInput
+                        :id="id"
+                        v-model="newMeta.values[option.name]"
+                        :disabled="rebuilding"
+                        :described-by="describedBy"
+                        autocomplete="off"
+                      />
+                    </UiField>
+                  </template>
+                  <label
+                    v-else
+                    class="full checkbox"
+                  >
                     <input
                       v-model="newMeta.isGroup"
                       type="checkbox"
@@ -655,6 +749,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     Artikelgroep (met subartikelen, zonder eigen voorraad)
                   </label>
                   <UiField
+                    v-if="parentGroup === null"
                     v-slot="{ id, describedBy, invalid }"
                     class="full"
                     label="Soort"

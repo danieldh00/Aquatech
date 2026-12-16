@@ -13,6 +13,42 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.6',
+      date: '2026-12-17',
+      title: 'Mobiele app: knoppen binnen handbereik',
+      items: [
+        { text: 'In de mobiele app staan de terugknop en de belangrijkste knoppen nu onderin, net boven het menu, binnen bereik van je duim.', for: ['voorraad', 'orderpick'] },
+        { text: 'Op het startscherm staan de knoppen en het zoekveld onderin. Bovenin zie je wat aandacht nodig heeft.', for: ['voorraad', 'orderpick'] },
+        { text: 'Je naam bovenin is een rondje met je initialen. Tik erop voor je naam en Uitloggen.', for: ['voorraad', 'orderpick'] },
+        { text: 'Picken, Ontvangen en Tellen verversen vanzelf. De knop Vernieuwen is weg en Ontvangen zonder inkooporder is een gewone knop onderin.', for: ['voorraad', 'orderpick'] },
+      ],
+    },
+    {
+      version: '1.91.5',
+      date: '2026-12-17',
+      title: 'Mobiele app met planning, werkbon, klanten, offerte, notities en facturen',
+      items: [
+        { text: 'In de mobiele app staat nu de planning (dag en week). Met het recht Planning verzet je een werkorder of plan je er een in.', for: ['werkorders', 'planning'] },
+        { text: 'Werkbon afmelden in de mobiele app: stappen afvinken, uren, materiaal, foto\'s en handtekening van de klant.', for: ['werkorders'] },
+        { text: 'Klant opzoeken in de mobiele app, met bellen, mailen, route en direct een offerte.', for: ['klanten'] },
+        { text: 'Voorraad checken in de mobiele app: zoeken of de barcode scannen.', for: ['voorraad'] },
+        { text: 'Snelle offerte in de mobiele app: klant, artikelen en uren, opgeslagen als concept.', for: ['offertes'] },
+        { text: 'Eigen taken en notities in de mobiele app, ingesproken of met een foto.', for: ['werkorders'] },
+        { text: 'Openstaande facturen in de mobiele app, de oudste vervaldatum bovenaan.', for: ['facturen'] },
+        { text: 'Hoeveel dagen vooruit de mobiele app waarschuwt bij Aandacht nodig stel je in bij Beheer > Instellingen > Mobiele app.', for: ['voorraad'] },
+        { text: 'Elk onderdeel van de mobiele app zet je apart uit in Beheer > Modules. Een onderdeel verdwijnt ook als de module zelf uit staat.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.91.4',
+      date: '2026-12-17',
+      title: 'Logboek van inkooporders en leveranciers op de pc',
+      items: [
+        { text: 'Een inkooporder toont nu ook op de pc de datums, status, foto\'s en het logboek dat in de mobiele app is vastgelegd.', for: ['voorraad'] },
+        { text: 'Bij een leverancier staat het logboek: gesprekken en wijzigingen van al zijn inkooporders, met een link naar de order.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.91.3',
       date: '2026-12-16',
       title: 'Lange variantnamen, maatnotatie en voorraadweergave in de webshop',
