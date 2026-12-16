@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.7',
+      date: '2026-12-16',
+      title: 'Artikelen-filters passen op de telefoon',
+      items: [
+        { text: 'Op de telefoon schuift de artikellijst niet meer opzij door een lange categorie- of leveranciersnaam.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.80.6',
       date: '2026-12-16',
       title: 'Zakelijk account aanvragen met spamcontrole en antwoordmail',

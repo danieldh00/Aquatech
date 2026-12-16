@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.7
+
+Filterselects in `.art-filters` krijgen `max-width: 100%` en mogen krimpen; e2e-test `art-filters.spec.ts`.
+
 ## 1.80.6
 
 Melding: TAK-0064. Storefront (Node): het formulier *Zakelijk account aanvragen* op Mijn account heeft een verborgen veld `opened` (`formStamp`) en `api-shop-accounts.js` `requestBusiness` stuurt `website` (leeg) en `form_ms` mee. API: `BusinessRequestController` roept `SpamGuard` aan (actie `business_request`, invultijd verplicht, captcha niet verplicht); `UpdateCustomerController` mailt de klant via `BusinessDecisionNotice`/`BusinessDecisionMail` als een beheerder een openstaande aanvraag goedkeurt of afwijst (alleen bij een open aanvraag en met mailinstellingen). De mail naar het bedrijf bij een aanvraag bestond al (`BusinessRequestNotice`).
