@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status
  * @property string $origin
  * @property CarbonImmutable|null $expected_on
+ * @property CarbonImmutable|null $confirmed_on
+ * @property CarbonImmutable|null $ready_on
+ * @property CarbonImmutable|null $shipped_on
+ * @property string|null $milestone
  * @property string $supplier_reference
  * @property string $notes
  * @property string|null $created_by
@@ -102,6 +106,9 @@ final class PurchaseOrder extends Model
     {
         return [
             'expected_on' => 'immutable_date',
+            'confirmed_on' => 'immutable_date',
+            'ready_on' => 'immutable_date',
+            'shipped_on' => 'immutable_date',
             'ordered_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',

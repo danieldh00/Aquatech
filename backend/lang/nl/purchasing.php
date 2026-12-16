@@ -83,4 +83,11 @@ return [
         'backup' => 'Backup-leverancier: de inkoopprijs van het artikel verandert niet.',
         'manual' => 'De inkoopprijs van het artikel is sinds de vorige prijslijst met de hand aangepast. Kies of je hem overschrijft.',
     ],
+    'timeline' => [
+        'unknown_milestone' => 'Kies Bevestigd, Gereed of Verzonden.',
+        'not_active' => 'Alleen een geplaatste inkooporder die nog niet helemaal binnen is, krijgt een status of nieuwe datums.',
+        'status_bevestigd' => 'Status Bevestigd',
+        'status_gereed' => 'Status Gereed',
+        'status_verzonden' => 'Status Verzonden',
+    ],
 ];

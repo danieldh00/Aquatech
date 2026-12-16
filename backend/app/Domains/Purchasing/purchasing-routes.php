@@ -22,6 +22,7 @@ use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
+use App\Domains\Purchasing\Http\ReachOrderMilestoneController;
 use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
@@ -33,6 +34,7 @@ use App\Domains\Purchasing\Http\SendOrderController;
 use App\Domains\Purchasing\Http\ShowOrderController;
 use App\Domains\Purchasing\Http\ShowOrderDocumentController;
 use App\Domains\Purchasing\Http\ShowOrderMailController;
+use App\Domains\Purchasing\Http\ShowOrderTimelineController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\ShowReceiptController;
 use App\Domains\Purchasing\Http\StoreOrderController;
@@ -40,6 +42,7 @@ use App\Domains\Purchasing\Http\StoreOrderDocumentController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
 use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
+use App\Domains\Purchasing\Http\UpdateOrderDatesController;
 use App\Domains\Purchasing\Http\UpdateOrderDeliveryController;
 use App\Domains\Purchasing\Http\UpdateOrderTrackingController;
 use Illuminate\Support\Facades\Route;
@@ -68,6 +71,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+    // Status buttons, dates and logbook of the mobile app (Melding: TAK-0036): also the right Mobiele app: inkoop.
+    Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.timeline');
+    Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.milestone');
+    Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).

@@ -58,7 +58,7 @@ describe('PwaApp', () => {
   it('shows the pc menu, the shortcuts and the search hits as links into the app', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const wrapper = await mountApp({
-      'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa', 'voorraad'], modules: {} }],
+      'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa', 'voorraad', 'pwa.inkoop'], modules: {} }],
       'GET /api/search?q=dru': [200, { groups: [{ key: 'artikelen', title: 'Artikelen', items: [{ id: 'a1', title: 'Druppelslang', subtitle: '073018', href: '/artikelen/artikel/a1' }] }] }],
     })
     await vi.waitFor(() => {

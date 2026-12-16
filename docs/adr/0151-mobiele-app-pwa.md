@@ -25,8 +25,8 @@ is at its 50 KB budget.
 - **Switch and rights**: module `pwa` (Mobiele app, category Dashboard en app, default on) and right `pwa` (Mobiele app);
   migration 0623 gives it to the fixed role beheerder. Parts of the app get their own right (`pwa.<part>`, needing `pwa`
   and the right of the endpoints they use) in the slice that builds them, so a role can be linked per part in
-  Beheer > Rollen. Endpoints added for the app carry `module:pwa` and the part's right; existing endpoints keep their own
-  checks.
+  Beheer > Rollen. Endpoints that exist only for the app carry `module:pwa` and the part's right; endpoints in a domain that
+  only the app uses so far (the purchase order timeline of part 2) keep the domain's checks and add the part's right.
 - **Sign-in**: without a session the app opens `/app/inloggen?terug=/pwa/…`; the login screen returns to `/pwa/…` with a
   full page load.
 
