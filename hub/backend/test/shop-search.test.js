@@ -192,3 +192,11 @@ test('een oud nummer (alias) vindt het artikel, ook via een subartikel', () => {
   assert.deepStrictEqual(searchProducts(catalog, 'kb20').products.map((product) => product.code), []);
   assert.deepStrictEqual(searchProducts(catalog, 'KB-20').products.map((product) => product.code), ['UD.KBI']);
 });
+
+test('naamtreffer staat boven een treffer op zoekwoorden (TAK-0039)', () => {
+  const catalog = [
+    { code: 'VB1', name: 'Verbinding', aliases: 'slang 16', categoryName: 'Overig', inStock: true },
+    { code: 'DS1', name: 'Druppelslang', aliases: '16', categoryName: 'Overig', inStock: true },
+  ];
+  assert.deepStrictEqual(searchProducts(catalog, 'slang 16').products.map((product) => product.code), ['DS1', 'VB1']);
+});

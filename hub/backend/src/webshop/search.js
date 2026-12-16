@@ -23,6 +23,9 @@ const SYNONYM_GROUPS = [
 /** Hoeveel resultaten het zoeken hoogstens teruggeeft (de pagina toont er minder). */
 const MAX_RESULTS = 400;
 
+/** Extra score per zoekwoord dat in de productnaam staat, zodat een naamtreffer boven een treffer op zoekwoorden of oude nummers komt. */
+const NAME_WORD_BONUS = 30;
+
 /** Voor elk woord de andere woorden uit zijn groep (alleen genormaliseerd en op de gevonden woorden). */
 const SYNONYMS = (() => {
   const map = new Map();
@@ -199,6 +202,8 @@ function searchTier(index, words, phrase, onlyInStock, wide, formsByWord) {
       if (!allMatch) continue;
       if (candidate.code === phrase || candidate.compactCode === compact) total += 1000;
       else if (candidate.compactCode.startsWith(compact)) total += 400;
+      // Zoekwoorden en oude nummers zitten in dezelfde tekst als de naam: een woord dat in de naam zelf staat telt zwaarder (TAK-0039).
+      for (const word of words) if (productName.includes(word)) total += NAME_WORD_BONUS;
       if (productName.startsWith(phrase)) total += 100;
       if (words.every((word) => productName.includes(word))) total += 50;
       if (candidate.inStock) total += 5;
