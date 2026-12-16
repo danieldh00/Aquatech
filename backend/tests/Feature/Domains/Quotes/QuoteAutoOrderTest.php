@@ -89,6 +89,27 @@ class QuoteAutoOrderTest extends TestCase
         $this->assertSame(0, DB::table('web_orders')->where('quote_id', $other)->count());
     }
 
+    public function test_an_unexpected_conversion_error_falls_back_to_work_order_and_normal_mail(): void
+    {
+        Mail::fake();
+        [$token, $version, $id] = $this->sharedQuote(true);
+        // A database failure during the conversion (not a QuoteRefused).
+        DB::unprepared('CREATE FUNCTION fail_order_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION \'boom\'; END $$ LANGUAGE plpgsql');
+        DB::unprepared('CREATE TRIGGER fail_order_insert BEFORE INSERT ON web_orders FOR EACH ROW EXECUTE FUNCTION fail_order_insert()');
+
+        $this->accept($token, $version);
+
+        $this->assertSame(0, DB::table('web_orders')->where('quote_id', $id)->count());
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'offerte_automatisch_omzetten_mislukt')->count());
+        $workOrder = DB::table('work_orders')->where('quote_id', $id)->first(['data']);
+        $this->assertNotNull($workOrder);
+        $data = json_decode(is_string($workOrder->data) ? $workOrder->data : '', true);
+        $this->assertIsArray($data);
+        $this->assertNotSame([], $data['materials'] ?? []);
+        Mail::assertQueued(QuoteDecisionMail::class, 2);
+        Mail::assertNotQueued(OrderConfirmationMail::class);
+    }
+
     public function test_module_off_keeps_the_normal_flow(): void
     {
         Mail::fake();
