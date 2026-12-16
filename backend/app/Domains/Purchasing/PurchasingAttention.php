@@ -122,8 +122,11 @@ final class PurchasingAttention
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
 
         return array_values($orders->map(function (PurchaseOrder $order) use ($day, $suppliers): array {
-            $arrivalLate = $order->expected_on !== null && $order->expected_on->toDateString() < $day;
-            $when = $arrivalLate ? 'verwacht '.self::day($order->expected_on->toDateString()) : 'gereed '.self::day($order->ready_on->toDateString()).', nog niet verzonden';
+            $expected = $order->expected_on?->toDateString();
+            $arrivalLate = $expected !== null && $expected < $day;
+            // The query only returns orders where one of the two dates was missed, so the fallback never shows.
+            $missed = $arrivalLate ? $expected : ($order->ready_on?->toDateString() ?? $day);
+            $when = $arrivalLate ? 'verwacht '.self::day($missed) : 'gereed '.self::day($missed).', nog niet verzonden';
 
             return [
                 'kind' => 'late',
@@ -131,7 +134,7 @@ final class PurchasingAttention
                 'meta' => $order->number.' · '.($suppliers[$order->supplier_id] ?? '').' · '.$when,
                 'order_id' => $order->id,
                 'shipment_id' => null,
-                'sort' => '1'.($arrivalLate ? $order->expected_on->toDateString() : $order->ready_on->toDateString()),
+                'sort' => '1'.$missed,
             ];
         })->all());
     }
