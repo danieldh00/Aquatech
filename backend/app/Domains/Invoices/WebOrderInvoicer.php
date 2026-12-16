@@ -116,9 +116,26 @@ final class WebOrderInvoicer
                 Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
             }
         }
+        $this->checkSum($order, $shipments->count());
         $first = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->orderBy('created_at')->orderBy('id')->value('id');
 
         return is_string($first) ? $this->book->fresh($first) : null;
+    }
+
+    /**
+     * Once the order is fully shipped and every shipment is invoiced, the invoices together must equal the order total
+     * (TAK-0045); a difference is logged for a person to look at, never corrected by itself.
+     */
+    private function checkSum(WebOrder $order, int $shipmentCount): void
+    {
+        if ($order->status !== WebOrder::SHIPPED) {
+            return;
+        }
+        $invoices = Invoice::query()->select(['total_cents'])->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_shipment_id')->get();
+        if ($invoices->count() < $shipmentCount || $invoices->sum('total_cents') === $order->total_incl_cents) {
+            return;
+        }
+        Log::warning('Facturen per levering wijken af van het besteltotaal', ['order' => $order->number, 'invoices' => $invoices->sum('total_cents'), 'order_total' => $order->total_incl_cents]);
     }
 
     /**
