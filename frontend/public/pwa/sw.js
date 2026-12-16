@@ -3,11 +3,14 @@
 // - the app page (/pwa/…): network first; when the network is slow (over NAVIGATE_TIMEOUT_MS) or gone, the last copy;
 // - files with a hash in the name (/app/spa-assets/…) and fonts: from the cache, fetched once;
 // - the style sheets and the colour theme: from the cache at once and refreshed in the background for the next start.
-// The app checks the release itself (app-update.ts), so a copy that was older reloads to the new release.
+// The cache has a version in its name (CACHE); a new name removes the old cache. When the app opened from the copy and
+// the network then brings another page (a new release), the app is told at once and loads it (app-update.ts).
 
 const CACHE = 'aquatech-pwa-v2'
 const NAVIGATE_TIMEOUT_MS = 2500
 const SHELL = '/pwa/'
+/** Message to the app: a newer release than the copy it opened with is live (app-update.ts reloads). */
+const NEW_BUILD = 'aquatech-pwa-new-build'
 const IMMUTABLE = /^\/app\/(spa-assets|fonts)\//
 const REFRESHED = /^\/(app\/(huisstijl|app-shell)\.css|api\/theme\.css|app\/logo-white\.png)$/
 
@@ -38,8 +41,21 @@ async function keep(key, response) {
   return response
 }
 
+/**
+ * When the app opened from the last copy, checks the page the network brings later: another page means another
+ * release (the page names its build files, which change with every release), so the app is told to load it.
+ */
+async function announceNewBuild(copy, network) {
+  const fresh = await network
+  if (!fresh.ok) return
+  const [oldPage, newPage] = await Promise.all([copy.text(), fresh.clone().text()])
+  if (oldPage === newPage) return
+  const clients = await self.clients.matchAll({ type: 'window' })
+  for (const client of clients) client.postMessage({ type: NEW_BUILD })
+}
+
 /** The app page: the network, or the last copy when the network is slow or gone. */
-async function page(request) {
+async function page(request, event) {
   const network = fetch(request).then((response) => keep(SHELL, response))
   const timeout = new Promise((resolve) => { setTimeout(resolve, NAVIGATE_TIMEOUT_MS, null) })
   try {
@@ -49,7 +65,10 @@ async function page(request) {
     // No network: fall back to the copy below.
   }
   const copy = await caches.match(SHELL)
-  if (copy) return copy
+  if (copy) {
+    event.waitUntil(announceNewBuild(copy.clone(), network).catch(() => undefined))
+    return copy
+  }
   try {
     return await network
   } catch {
@@ -80,7 +99,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate' && url.pathname.startsWith('/pwa/')) {
-    event.respondWith(page(request))
+    event.respondWith(page(request, event))
   } else if (IMMUTABLE.test(url.pathname)) {
     event.respondWith(immutable(request))
   } else if (REFRESHED.test(url.pathname)) {
