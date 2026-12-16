@@ -3,13 +3,14 @@ import { computed, ref } from 'vue'
 
 import NavIcon from '@/components/NavIcon.vue'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
-import { can, session } from '@/session'
+import { can, moduleOn, session } from '@/session'
 
 import { hrefOf } from './menu-links'
 
 /*
  * The ☰ menu of the mobile app (Melding: TAK-0036): exactly the menu of the pc (same groups, names and order, from
- * navigation.ts) with the same classes of /app-shell.css. Every entry opens the screen of the app itself.
+ * navigation.ts) with the same classes of /app-shell.css, plus the screens meant for the phone that the pc menu leaves
+ * out (Magazijn, Melding: TAK-0132). Every entry opens the screen of the app itself.
  */
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -17,7 +18,7 @@ const emit = defineEmits<{ close: [] }>()
 const LOGO = '/app/logo-white.png'
 
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
-const groups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+const groups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can, moduleOn, 'phone')))
 const topGroups = computed(() => groups.value.filter((group) => group.place === 'top'))
 const singleGroups = computed(() => groups.value.filter((group) => group.place === 'single'))
 const footerGroups = computed(() => groups.value.filter((group) => group.place === 'footer'))
