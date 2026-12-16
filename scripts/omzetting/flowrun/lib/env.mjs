@@ -11,7 +11,10 @@ export const SPA_ORIGIN = process.env.FLOWRUN_SPA || 'http://localhost:5173';
 export const DATABASE_URL = process.env.FLOWRUN_DATABASE_URL || 'postgres://postgres:pw@localhost:5432/parity';
 export const OLD_SCHEMA = 'aquatech';
 export const NEW_SCHEMA = process.env.FLOWRUN_NEW_SCHEMA || 'hub';
-fs.mkdirSync(WORK, { recursive: true });
+// The work folder holds sessions, TOTP secrets and keys: private to this user (0700), and refuse one owned by someone else.
+fs.mkdirSync(WORK, { recursive: true, mode: 0o700 });
+if (typeof process.getuid === 'function' && fs.statSync(WORK).uid !== process.getuid()) throw new Error(`FLOWRUN_WORK ${WORK} belongs to another user`);
+fs.chmodSync(WORK, 0o700);
 
 /**
  * The seed written by seed-old.mjs: test environment id (envId), shared test password, accounts.
