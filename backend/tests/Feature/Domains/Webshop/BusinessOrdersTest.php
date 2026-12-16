@@ -221,6 +221,43 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/webshop/orders/00000000-0000-4000-8000-000000000000/vat-check')->assertNotFound();
     }
 
+    public function test_a_vat_number_typed_at_checkout_is_checked_and_kept_on_the_order_without_changing_the_vat(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $private = $this->customer('particulier', ['email' => 'prive@example.nl']);
+
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'be 0123.456.789', 'address' => $this->addressIn('NL')]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_shifted', false)
+            ->assertJsonPath('order.vat_number', 'BE0123456789')
+            ->assertJsonPath('order.vat_check.status', 'geldig')
+            ->assertJsonPath('order.vat_check.name', 'Jardin SA');
+
+        // VIES down: the order still goes through and is marked to check again.
+        $this->vies = 'down';
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'BE0123456789', 'lines' => [['code' => 'SPR-1', 'qty' => 3]]]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_check.status', 'onbereikbaar');
+
+        // A malformed number is invalid without asking VIES.
+        $calls = count($this->viesCalls);
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'XX123', 'lines' => [['code' => 'SPR-1', 'qty' => 4]]]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_check.status', 'ongeldig');
+        $this->assertCount($calls, $this->viesCalls);
+    }
+
+    public function test_a_guest_vat_number_is_ignored(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $this->postJson('/api/shop/orders', $this->order(['vat_number' => 'BE0123456789', 'address' => $this->addressIn('NL'), 'payment_method' => 'online']), $this->shopHeaders())
+            ->assertCreated()
+            ->assertJsonPath('order.vat_number', null)
+            ->assertJsonPath('order.vat_check', null);
+        $this->assertSame([], $this->viesCalls);
+    }
+
     public function test_an_order_without_a_vat_number_or_with_the_vat_shifted_cannot_be_checked_again(): void
     {
         $this->shopArticle('SPR-1', 1000);

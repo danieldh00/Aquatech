@@ -91,6 +91,18 @@ test('shop-API: foto en PDF via de shop; een oude hash geeft 404', async () => {
   assert.match(pdf.headers.get('content-disposition') || '', /Handleiding\.pdf/);
 });
 
+test('shop-API: een btw-nummer bij het afrekenen gaat als vat_number mee naar de API (TAK-0095), niet bij andere verzoeken', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', vatNumber: 'DE123456789' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const post = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/orders');
+  assert.strictEqual(post.body.vat_number, 'DE123456789');
+  assert.ok(api.calls.filter((call) => call.path !== 'shop/orders').every((call) => !call.body || call.body.vat_number === undefined), 'alleen het plaatsen krijgt het nummer');
+});
+
 test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op rekening en bestelhistorie', async () => {
   const { base, api } = await setup();
   const shopper = createClient(base);

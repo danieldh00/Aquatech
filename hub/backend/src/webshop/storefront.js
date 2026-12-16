@@ -17,6 +17,7 @@ const { clientKey } = require('../beveiliging/auth');
 const ContactForm = require('./contact');
 const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
+const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
@@ -1350,7 +1351,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const vatCheck = await vatCheckOf(account, body.vatNumber);
           // Een gast krijgt een toegangstoken voor zijn bestelling; de browser onthoudt het (cookie) en de mails bevatten de link.
           const access = guestMode ? guestOrders.newAccess(tenantId) : null;
-          const out = await orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment')));
+          const out = await withVatNumber(vatCheck, () => orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment'))));
           if (out.cart) return res.redirect(303, '../winkelwagen/');
           if (out.error) {
             const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));

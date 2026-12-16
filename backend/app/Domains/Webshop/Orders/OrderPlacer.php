@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, eta?: Eta|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null}
  */
 final class OrderPlacer
 {
@@ -122,7 +122,10 @@ final class OrderPlacer
         }
 
         // A customer with a VAT number but no shift asked for: kept as evidence only, the order keeps its VAT.
-        $evidence = $shift === null ? $this->vatShift->recordOnly($input['customer_id']) : $shift;
+        // A logged-in private customer who typed a number at checkout gets it checked here (guests are consumers: the
+        // shop shows them no field and a number they send anyway is ignored).
+        $typed = $shift === null && $input['customer_id'] !== null && ! $buyer->isBusiness() ? $this->vatShift->typed($input['vat_number'] ?? null) : null;
+        $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
         $shippingExcl = $input['shipping_excl_cents'];
         $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;

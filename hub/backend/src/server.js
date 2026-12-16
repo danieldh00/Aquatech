@@ -76,6 +76,7 @@ const { createWebPayments } = require('./webshop/web-payments');
 const { shopApiConfig, createShopApi } = require('./webshop/shop-api');
 const { createApiStorefrontData } = require('./webshop/api-storefront-data');
 const { createOrderEdit } = require('./webshop/storefront-order-edit');
+const { withVatNumberOnOrders } = require('./webshop/storefront-vat-evidence');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
 const { createApiOrderSlips } = require('./webshop/api-order-slips');
 const { createApiQuoteRequests } = require('./webshop/api-quote-requests');
@@ -3355,7 +3356,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * @returns {Promise<void>}
    */
   app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? Promise.all([shopApiContent.warm(), shopApiData.warm(tenant.id)]).then(() => undefined) : Promise.resolve());
-  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
+  const shopApiOrders = shopApi ? createApiOrders({ api: withVatNumberOnOrders(shopApi), local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
