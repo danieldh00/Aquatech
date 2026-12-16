@@ -60,6 +60,22 @@ final class ArticleDirectory
     }
 
     /**
+     * Active articles without group and without sale price (they are not orderable, but they are in stock lists).
+     *
+     * @return list<array{id: string, code: string, name: string, unit: string, vat_rate: int, stock_managed: bool}>
+     */
+    public function unpriced(): array
+    {
+        $rows = [];
+        foreach (Article::query()->select(['id', 'code', 'name', 'unit', 'vat_rate', 'stock_managed'])->where('is_group', false)->whereNull('archived_at')
+            ->whereNull('sale_price_cents')->orderBy('name')->orderBy('code')->get() as $article) {
+            $rows[] = ['id' => $article->id, 'code' => $article->code, 'name' => $article->name, 'unit' => $article->unit, 'vat_rate' => $article->vat_rate, 'stock_managed' => (bool) $article->stock_managed];
+        }
+
+        return $rows;
+    }
+
+    /**
      * Active articles that can be sold: no group, not archived, with a sale price. Optionally only these ids or codes,
      * or only the sub-items of these article groups.
      *
