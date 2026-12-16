@@ -175,6 +175,7 @@ async function save(): Promise<void> {
             v-if="group.sub_group_id === null"
             v-slot="{ id, describedBy, invalid }"
             label="Code"
+            hint="Leeg laten: code wordt groepscode-waarde."
             :error="submit.fieldError('code')"
           >
             <UiInput

@@ -165,6 +165,16 @@ final class ArticlesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('options');
     }
 
+    public function test_a_group_without_kind_proposes_the_code_from_group_code_and_value(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Diameter', 'values' => ['16', '20 mm']]]]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '16']])->assertCreated();
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '20 mm']])->assertCreated();
+        $this->assertSame(['GRP-16', 'GRP-20-mm'], Article::query()->where('group_id', $group)->orderBy('code')->pluck('code')->all());
+    }
+
     public function test_update_keeps_the_code_and_group_fields_flow_to_sub_items(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

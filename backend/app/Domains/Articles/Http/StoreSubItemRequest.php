@@ -13,7 +13,7 @@ use Illuminate\Validation\Validator;
 
 /**
  * A new sub-article of an article group: a value for every option of the group. With a kind the code is built from it
- * (diameter and thread); without one the code is typed in.
+ * (diameter and thread); without one a typed code is used, otherwise `<group code>-<value>`.
  */
 final class StoreSubItemRequest extends FormRequest
 {
@@ -123,6 +123,9 @@ final class StoreSubItemRequest extends FormRequest
             $code = $result['code'] ?? '';
         } else {
             $code = $this->string('code')->trim()->toString();
+            if ($code === '') {
+                $code = $this->proposedCode($group);
+            }
             if ($code === '' || preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
                 $validator->errors()->add('code', ArticleText::get('code_invalid'));
 
@@ -135,6 +138,20 @@ final class StoreSubItemRequest extends FormRequest
             return;
         }
         $this->finalCode = $code;
+    }
+
+    /** A group without kind proposes `<group code>-<value>` (several options: values joined with a dash); an issued code is never touched. */
+    private function proposedCode(Article $group): string
+    {
+        $parts = [];
+        foreach ($this->values as $value) {
+            $part = trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', $value), '-');
+            if ($part !== '') {
+                $parts[] = $part;
+            }
+        }
+
+        return $parts === [] ? '' : $group->code.'-'.implode('-', $parts);
     }
 
     public function group(): Article
