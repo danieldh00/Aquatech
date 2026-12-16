@@ -47,15 +47,19 @@ final class ArticleShippingClassController
     {
         $row = DB::table('articles')->where('tenant_id', $article->tenant_id)->where('id', $article->id)
             ->first(['shipping_class_id', 'shipping_switch_qty', 'shipping_switch_class_id', 'shipping_packaging_classes', 'group_id']);
+        /** @var object{shipping_class_id: string|null, shipping_switch_qty: int|string|null, shipping_switch_class_id: string|null, shipping_packaging_classes: string|null, group_id: string|null}|null $row */
         $map = ClassResolver::packagingMap(json_decode(is_string($row?->shipping_packaging_classes) ? $row->shipping_packaging_classes : '{}', true));
         $packagings = DB::table('article_packagings')->where('tenant_id', $article->tenant_id)->where('article_id', $article->id)
             ->orderBy('sort')->get(['code', 'name', 'factor'])
-            ->map(static fn (object $packaging): array => [
-                'code' => (string) $packaging->code,
-                'name' => (string) $packaging->name,
-                'factor' => (int) $packaging->factor,
-                'shipping_class_id' => $map[(string) $packaging->code] ?? null,
-            ])->all();
+            ->map(static function (object $packaging) use ($map): array {
+                /** @var object{code: string, name: string, factor: int|string} $packaging */
+                return [
+                    'code' => $packaging->code,
+                    'name' => $packaging->name,
+                    'factor' => (int) $packaging->factor,
+                    'shipping_class_id' => $map[$packaging->code] ?? null,
+                ];
+            })->all();
 
         return [
             'article_id' => $article->id,

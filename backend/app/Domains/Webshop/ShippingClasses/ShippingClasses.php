@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\ShippingClasses;
 
 use App\Domains\Settings\Settings;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -133,13 +134,16 @@ final class ShippingClasses
             ->whereNull('archived_at')
             ->orderBy('level')->orderBy('sort')->orderBy('name')
             ->get(['id', 'parent_id', 'level', 'name', 'shipping_class_id'])
-            ->map(static fn (object $row): array => [
-                'id' => (string) $row->id,
-                'parent_id' => $row->parent_id === null ? null : (string) $row->parent_id,
-                'level' => (int) $row->level,
-                'name' => (string) $row->name,
-                'shipping_class_id' => $row->shipping_class_id === null ? null : (string) $row->shipping_class_id,
-            ])->all());
+            ->map(static function (object $row): array {
+                /** @var object{id: string, parent_id: string|null, level: int|string, name: string, shipping_class_id: string|null} $row */
+                return [
+                    'id' => $row->id,
+                    'parent_id' => $row->parent_id,
+                    'level' => (int) $row->level,
+                    'name' => $row->name,
+                    'shipping_class_id' => $row->shipping_class_id,
+                ];
+            })->all());
     }
 
     /**
@@ -162,7 +166,7 @@ final class ShippingClasses
                 ->where('tenant_id', $this->tenancy->id())
                 ->whereNull('archived_at')
                 ->whereIn('id', $categoryIds)
-                ->where(static fn ($query) => $target === null ? $query->whereNotNull('shipping_class_id') : $query->whereNull('shipping_class_id')->orWhere('shipping_class_id', '<>', $target))
+                ->where(static fn (Builder $query): Builder => $target === null ? $query->whereNotNull('shipping_class_id') : $query->whereNull('shipping_class_id')->orWhere('shipping_class_id', '<>', $target))
                 ->update(['shipping_class_id' => $target]);
         }
 

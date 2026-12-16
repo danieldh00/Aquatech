@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
@@ -52,6 +54,21 @@ final class ShippingClassesTest extends TestCase
         return array_column(app(ShippingClasses::class)->rows(), null, 'name');
     }
 
+    /**
+     * The classes of a screen answer.
+     *
+     * @param  TestResponse<Response>  $response
+     * @return list<array<string, mixed>&array{id: string, name: string}>
+     */
+    private function classesOf(TestResponse $response): array
+    {
+        $classes = $response->json('data.classes');
+        $this->assertIsArray($classes);
+
+        /** @var list<array<string, mixed>&array{id: string, name: string}> $classes */
+        return $classes;
+    }
+
     public function test_the_screen_needs_beheer_creates_the_start_set_once_and_checks_the_input(): void
     {
         $this->getJson('/api/webshop/shipping-classes')->assertUnauthorized();
@@ -66,11 +83,11 @@ final class ShippingClassesTest extends TestCase
             ->assertJsonPath('data.classes.2.free_private_cents', null)
             ->assertJsonPath('data.classes.5.pickup_only', true)
             ->assertJsonPath('data.islands.0.name', 'Texel');
-        $this->assertCount(6, $response->json('data.classes'));
+        $this->assertCount(6, $this->classesOf($response));
         $this->getJson('/api/webshop/shipping-classes')->assertOk();
         $this->assertSame(6, ShippingClass::query()->count());
 
-        $classes = $response->json('data.classes');
+        $classes = $this->classesOf($response);
         $bad = $classes;
         $bad[1]['name'] = 'doos/rol (dpd)';
         $this->putJson('/api/webshop/shipping-classes', ['classes' => $bad, 'islands' => []])->assertUnprocessable()->assertJsonValidationErrors('classes.1.name');
@@ -87,7 +104,7 @@ final class ShippingClassesTest extends TestCase
     public function test_the_list_is_replaced_in_order_and_a_deleted_class_is_forgotten_everywhere(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $classes = $this->getJson('/api/webshop/shipping-classes')->json('data.classes');
+        $classes = $this->classesOf($this->getJson('/api/webshop/shipping-classes'));
         $pallet = $classes[2]['id'];
         $category = $this->category('Pompen');
         $article = $this->article('P-1', ['shipping_class_id' => $pallet, 'shipping_switch_qty' => 20, 'shipping_switch_class_id' => $pallet, 'shipping_packaging_classes' => json_encode(['PAL' => $pallet, 'DOOS' => $classes[0]['id']])]);
@@ -112,7 +129,7 @@ final class ShippingClassesTest extends TestCase
         $this->assertNotNull($row);
         $this->assertNull($row->shipping_class_id);
         $this->assertNull($row->shipping_switch_class_id);
-        $this->assertSame(['DOOS' => $classes[0]['id']], json_decode((string) $row->shipping_packaging_classes, true));
+        $this->assertSame(['DOOS' => $classes[0]['id']], json_decode(is_string($row->shipping_packaging_classes) ? $row->shipping_packaging_classes : '', true));
         $this->assertSame(1, DB::table('audit_log')->where('event', 'webshop.shipping_classes_updated')->count());
 
         // An emptied list stays empty: the start set comes only once.
@@ -123,7 +140,7 @@ final class ShippingClassesTest extends TestCase
     public function test_the_article_class_follows_group_and_category_and_is_checked(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $classes = array_column($this->getJson('/api/webshop/shipping-classes')->json('data.classes'), 'id', 'name');
+        $classes = array_column($this->classesOf($this->getJson('/api/webshop/shipping-classes')), 'id', 'name');
         $main = $this->category('Beregening');
         $sub = $this->category('Pompen', $main);
         DB::table('item_categories')->where('id', $main->id)->update(['shipping_class_id' => $classes['Losse bulk']]);
@@ -168,7 +185,7 @@ final class ShippingClassesTest extends TestCase
         $loose = $this->article('LOS');
         $resolver = app(ClassResolver::class);
 
-        $names = static fn (array $result): array => array_map(static fn (?array $class): ?string => $class['name'] ?? null, $result);
+        $names = static fn (array $result): array => array_map(static fn (mixed $class): ?string => is_array($class) && is_string($class['name'] ?? null) ? $class['name'] : null, $result);
         $this->assertSame(['Doos/rol (DPD)', null], $names($resolver->forLines([
             ['article_id' => $pump->id, 'base_qty' => 19, 'packaging_code' => null],
             ['article_id' => $loose->id, 'base_qty' => 1, 'packaging_code' => null],
@@ -194,7 +211,7 @@ final class ShippingClassesTest extends TestCase
     {
         $other = Tenant::query()->create(['name' => 'Ander bedrijf']);
         $this->actingAs(User::factory()->admin()->create());
-        $classes = $this->getJson('/api/webshop/shipping-classes')->json('data.classes');
+        $classes = $this->classesOf($this->getJson('/api/webshop/shipping-classes'));
         DB::table('shipping_classes')->where('id', $classes[0]['id'])->update(['tenant_id' => $other->id]);
         $article = $this->article('X-1');
 

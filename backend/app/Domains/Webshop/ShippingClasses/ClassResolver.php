@@ -172,15 +172,16 @@ final class ClassResolver
             ->whereIn('id', $ids)
             ->get(['id', 'name', 'group_id', 'category_id', 'shipping_class_id', 'shipping_switch_qty', 'shipping_switch_class_id', 'shipping_packaging_classes']);
         foreach ($found as $row) {
+            /** @var object{id: string, name: string, group_id: string|null, category_id: string|null, shipping_class_id: string|null, shipping_switch_qty: int|string|null, shipping_switch_class_id: string|null, shipping_packaging_classes: string|null} $row */
             $map = json_decode(is_string($row->shipping_packaging_classes) ? $row->shipping_packaging_classes : '{}', true);
-            $rows[(string) $row->id] = [
-                'id' => (string) $row->id,
-                'name' => (string) $row->name,
-                'group_id' => $row->group_id === null ? null : (string) $row->group_id,
-                'category_id' => $row->category_id === null ? null : (string) $row->category_id,
-                'shipping_class_id' => $row->shipping_class_id === null ? null : (string) $row->shipping_class_id,
+            $rows[$row->id] = [
+                'id' => $row->id,
+                'name' => $row->name,
+                'group_id' => $row->group_id,
+                'category_id' => $row->category_id,
+                'shipping_class_id' => $row->shipping_class_id,
                 'shipping_switch_qty' => $row->shipping_switch_qty === null ? null : (int) $row->shipping_switch_qty,
-                'shipping_switch_class_id' => $row->shipping_switch_class_id === null ? null : (string) $row->shipping_switch_class_id,
+                'shipping_switch_class_id' => $row->shipping_switch_class_id,
                 'packaging_classes' => self::packagingMap($map),
             ];
         }
@@ -215,10 +216,11 @@ final class ClassResolver
         if ($this->categories === null) {
             $this->categories = [];
             foreach (DB::table('item_categories')->where('tenant_id', $this->tenancy->id())->get(['id', 'parent_id', 'shipping_class_id', 'name']) as $row) {
-                $this->categories[(string) $row->id] = [
-                    'parent_id' => $row->parent_id === null ? null : (string) $row->parent_id,
-                    'shipping_class_id' => $row->shipping_class_id === null ? null : (string) $row->shipping_class_id,
-                    'name' => (string) $row->name,
+                /** @var object{id: string, parent_id: string|null, shipping_class_id: string|null, name: string} $row */
+                $this->categories[$row->id] = [
+                    'parent_id' => $row->parent_id,
+                    'shipping_class_id' => $row->shipping_class_id,
+                    'name' => $row->name,
                 ];
             }
         }
