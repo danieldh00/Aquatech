@@ -22,10 +22,9 @@ describe('visibleNavigation', () => {
     expect(result.map((group) => group.title)).toEqual([null, 'Beheer'])
   })
 
-  it('leaves the screens meant for the phone (Magazijn) out of the pc menu and shows them in the mobile app', () => {
-    const titles = (place: 'pc' | 'phone') => visibleNavigation(navigation, () => true, () => true, place).map((group) => group.title)
-    expect(titles('pc')).not.toContain('Magazijn')
-    expect(titles('phone')).toContain('Magazijn')
+  it('leaves the screens meant for the phone (Magazijn) out of the pc menu', () => {
+    const titles = visibleNavigation(navigation, () => true, () => true).map((group) => group.title)
+    expect(titles).not.toContain('Magazijn')
     expect(navigation.find((group) => group.title === 'Magazijn')?.items.every((item) => item.device === 'phone')).toBe(true)
   })
 

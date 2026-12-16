@@ -331,11 +331,6 @@ onMounted(() => {
           </li>
         </ol>
       </UiCard>
-
-      <a
-        class="pwa-back"
-        :href="`/app/inkooporders/${encodeURIComponent(order.id)}`"
-      >Openen in het volledige scherm</a>
     </template>
   </div>
 </template>

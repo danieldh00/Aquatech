@@ -70,8 +70,8 @@ describe('PwaArticleView', () => {
     expect(text).toContain('Irriplast CY')
     expect(text).toContain('A-03-2')
     expect(text).toContain('14,20')
-    expect(wrapper.find('a[href="/zoeken?q=073018"]').exists()).toBe(true)
-    expect(wrapper.find(`a[href="/app/artikelen/artikel/${articleId}"]`).exists()).toBe(true)
+    // Only screens of the mobile app: nothing opens the pc or the webshop.
+    expect(wrapper.findAll('a').some((link) => (link.attributes('href') ?? '').startsWith('/app') || (link.attributes('href') ?? '').startsWith('/zoeken'))).toBe(false)
   })
 })
 

@@ -10,11 +10,11 @@ import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
 import { fetchIncoming, type ArticleIncoming } from '../api/attention'
+import { screenAllowed } from '../pwa-screens'
 
 /*
  * One article in the mobile app (Melding: TAK-0036, screen proposal 5): stock and what is on the way, sale and purchase
- * price, preferred supplier and location, with buttons to count, order, add a photo and see it in the webshop. "Alle
- * blokken" opens the article screen of the app itself, with every block in the same order as on the pc.
+ * price, preferred supplier and location, with a button to count. Only screens of the mobile app: nothing opens the pc.
  */
 const props = defineProps<{ id: string }>()
 
@@ -25,9 +25,7 @@ const failure = ref('')
 
 const preferred = computed(() => article.value?.suppliers.find((supplier) => supplier.preferred) ?? article.value?.suppliers[0] ?? null)
 const firstIncoming = computed(() => incoming.value?.orders[0] ?? null)
-const fullScreen = computed(() => `/app/artikelen/artikel/${encodeURIComponent(props.id)}`)
-const canCount = computed(() => can('orderpick') && moduleOn('orderpick') && moduleOn('voorraadtelling'))
-const inShop = computed(() => moduleOn('webshop') && article.value?.shop_published === true)
+const canCount = computed(() => screenAllowed('/tellen', can, moduleOn))
 
 /** A quantity of the API ("12.5") the Dutch way ("12,5"). */
 function quantity(value: string | undefined): string {
@@ -124,33 +122,17 @@ onMounted(() => {
       </ul>
 
       <nav
+        v-if="canCount"
         class="pwa-buttons"
         aria-label="Snelknoppen"
       >
-        <a
-          v-if="canCount"
+        <RouterLink
           class="pwa-button"
-          href="/app/orderpick/tellen"
-        >Voorraad tellen</a>
-        <a
-          class="pwa-button"
-          href="/app/bestelvoorstel"
-        >Bestellen</a>
-        <a
-          class="pwa-button"
-          :href="fullScreen"
-        >Foto toevoegen</a>
-        <a
-          v-if="inShop"
-          class="pwa-button"
-          :href="`/zoeken?q=${encodeURIComponent(article.code)}`"
-        >Bekijk in webshop</a>
+          :to="{ path: '/tellen' }"
+        >
+          Voorraad tellen
+        </RouterLink>
       </nav>
-
-      <a
-        class="pwa-all"
-        :href="fullScreen"
-      >Alle blokken (zelfde volgorde als op de pc)</a>
     </template>
   </div>
 </template>
@@ -244,10 +226,4 @@ onMounted(() => {
   border-radius: 8px;
 }
 
-.pwa-all {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-}
 </style>

@@ -5,19 +5,19 @@ import { RouterLink } from 'vue-router'
 import { search, type SearchGroup } from '@/api/search'
 import { can, moduleOn } from '@/session'
 
-import { fetchAttention, type AttentionItem, type AttentionOverview, type RecentItem } from '../api/attention'
+import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
 import { TOPIC_LABELS } from '../conversation-text'
-import { quickLinksFor } from '../quick-links'
+import { screensFor } from '../pwa-screens'
 
 /*
- * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles, orders,
- * customers and suppliers, big buttons to the screens used most on the road, "Aandacht nodig" (free time, late, not
- * confirmed) and "Recent vastgelegd". The ☰ menu holds everything else.
+ * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles and purchase
+ * orders, big buttons to the screens of the app, "Aandacht nodig" (free time, late, not confirmed) and "Recent
+ * vastgelegd". Only what the app itself can open is shown: no links to the pc screens of /app/.
  */
 const MIN_LENGTH = 2
 const PAUSE_MS = 250
 
-const links = computed(() => quickLinksFor(can, moduleOn))
+const links = computed(() => screensFor(can, moduleOn).filter((screen) => screen.quick))
 const text = ref('')
 const groups = ref<SearchGroup[]>([])
 const searched = ref(false)
@@ -36,7 +36,9 @@ async function run(): Promise<void> {
   }
   controller = new AbortController()
   try {
-    groups.value = await search(query, controller.signal)
+    groups.value = (await search(query, controller.signal))
+      .map((group) => ({ ...group, items: group.items.filter((entry) => pwaPath(entry.href) !== '') }))
+      .filter((group) => group.items.length > 0)
     failed.value = false
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
@@ -52,29 +54,19 @@ function onInput(): void {
   timer = setTimeout(() => void run(), PAUSE_MS)
 }
 
-/** A hit names a screen of the app (`/klanten/…`); the mobile app opens it under /app/. */
-function appHref(href: string): string {
-  return `/app${href}`
-}
-
 const PHOTO_LABELS: Record<string, string> = { pakbon: 'Pakbon', cmr: 'CMR', schade: 'Schade' }
 const timeFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 const purchasing = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
 const overview = ref<AttentionOverview | null>(null)
 
-/** A search hit of an article or purchase order opens in the mobile app when the role has that part; else empty. */
+/** A search hit of an article or purchase order opens in the mobile app when the role has that part; else empty (the hit is left out). */
 function pwaPath(href: string): string {
   const article = /^\/artikelen\/artikel\/([0-9a-f-]{36})$/i.exec(href)
   if (article !== null && can('pwa.artikel') && moduleOn('voorraad')) return `/artikelen/${article[1] ?? ''}`
   const order = /^\/inkooporders\/([0-9a-f-]{36})$/i.exec(href)
   if (order !== null && purchasing.value) return `/inkooporders/${order[1] ?? ''}`
   return ''
-}
-
-/** Where an attention line about a shipment leads: the shipment on the screen of the app. */
-function attentionHref(item: AttentionItem): string {
-  return item.shipment_id === null ? '/app/zendingen' : `/app/zendingen/${item.shipment_id}`
 }
 
 /** "Irriplast – "goods ready 18/12"" or "Irriplast – foto schade". */
@@ -98,11 +90,6 @@ onMounted(async () => {
   }
 })
 
-/** A button to a screen of the mobile app itself opens without reloading: its path inside /pwa, else empty. */
-function inApp(href: string): string {
-  return href.startsWith('/pwa/') ? href.slice('/pwa'.length) : ''
-}
-
 onBeforeUnmount(() => {
   clearTimeout(timer)
   controller?.abort()
@@ -122,8 +109,8 @@ onBeforeUnmount(() => {
         v-model="text"
         type="search"
         class="pwa-search-input"
-        placeholder="Zoek artikel, order, klant, leverancier…"
-        aria-label="Zoek artikel, order, klant of leverancier"
+        placeholder="Zoek artikel of inkooporder…"
+        aria-label="Zoek artikel of inkooporder"
         autocomplete="off"
         spellcheck="false"
         maxlength="80"
@@ -160,7 +147,6 @@ onBeforeUnmount(() => {
           :key="entry.id"
         >
           <RouterLink
-            v-if="pwaPath(entry.href)"
             class="pwa-result"
             :to="pwaPath(entry.href)"
           >
@@ -170,17 +156,6 @@ onBeforeUnmount(() => {
               class="pwa-result-sub"
             >{{ entry.subtitle }}</span>
           </RouterLink>
-          <a
-            v-else
-            class="pwa-result"
-            :href="appHref(entry.href)"
-          >
-            <span class="pwa-result-title">{{ entry.title }}</span>
-            <span
-              v-if="entry.subtitle"
-              class="pwa-result-sub"
-            >{{ entry.subtitle }}</span>
-          </a>
         </template>
       </div>
     </section>
@@ -189,27 +164,15 @@ onBeforeUnmount(() => {
       class="pwa-tiles"
       aria-label="Snelknoppen"
     >
-      <template
+      <RouterLink
         v-for="link in links"
-        :key="link.href"
+        :key="link.to"
+        class="pwa-tile"
+        :to="link.to"
       >
-        <RouterLink
-          v-if="inApp(link.href)"
-          class="pwa-tile"
-          :to="inApp(link.href)"
-        >
-          <strong>{{ link.label }}</strong>
-          <span>{{ link.hint }}</span>
-        </RouterLink>
-        <a
-          v-else
-          class="pwa-tile"
-          :href="link.href"
-        >
-          <strong>{{ link.label }}</strong>
-          <span>{{ link.hint }}</span>
-        </a>
-      </template>
+        <strong>{{ link.label }}</strong>
+        <span>{{ link.hint }}</span>
+      </RouterLink>
     </nav>
     <section
       v-if="overview !== null && overview.attention.length > 0"
@@ -232,15 +195,14 @@ onBeforeUnmount(() => {
           <strong>{{ item.title }}</strong>
           <span>{{ item.meta }}</span>
         </RouterLink>
-        <a
+        <div
           v-else
           class="pwa-card"
           :class="`pwa-card--${item.kind}`"
-          :href="attentionHref(item)"
         >
           <strong>{{ item.title }}</strong>
           <span>{{ item.meta }}</span>
-        </a>
+        </div>
       </template>
     </section>
     <section
