@@ -368,7 +368,7 @@ final class OrderpickTest extends TestCase
         Event::fake([OrderShipped::class]);
         $article = $this->stocked('SPR-1', '10');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
-        $position = 1;
+        $position = 2;
         foreach ([['Arbeid', 'ARBEID', 3], ['Korting 5%', 'KORTING', 1], ['Verdeler', 'VAL-MANIFOLD', 1]] as [$name, $code, $qty]) {
             $line = new WebOrderLine;
             $line->forceFill([
@@ -398,7 +398,7 @@ final class OrderpickTest extends TestCase
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
         $line = new WebOrderLine;
         $line->forceFill([
-            'web_order_id' => $order, 'position' => 1, 'article_id' => null, 'code' => 'ARBEID', 'base_code' => 'ARBEID', 'name' => 'Arbeid', 'unit' => 'st',
+            'web_order_id' => $order, 'position' => 2, 'article_id' => null, 'code' => 'ARBEID', 'base_code' => 'ARBEID', 'name' => 'Arbeid', 'unit' => 'st',
             'qty' => 2, 'vat_rate' => 21, 'unit_excl_cents' => 1000, 'unit_incl_cents' => 1210, 'line_excl_cents' => 2000, 'line_incl_cents' => 2420,
         ])->save();
         $this->actingAs(User::factory()->withRole('picker')->create());
