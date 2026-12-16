@@ -43,6 +43,8 @@ const fields = ref<Record<'cost' | 'sale' | 'factor', FieldState>>({
   sale: { mode: '', unit: 'pct', value: '' },
   factor: { mode: '', unit: 'pct', value: '' },
 })
+/** Y-m-d the new purchase price takes effect on; empty = at once. */
+const costDate = ref('')
 const preview = ref<BulkPricePreview | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -88,7 +90,7 @@ async function check(): Promise<void> {
   if (problem !== null) return
   busy.value = true
   try {
-    preview.value = await previewBulkPrices(props.ids, changes)
+    preview.value = await previewBulkPrices(props.ids, changes, costDate.value)
   } catch (caught) {
     error.value = failure(caught)
   } finally {
@@ -101,9 +103,9 @@ async function commit(): Promise<void> {
   busy.value = true
   error.value = null
   try {
-    const applied = await applyBulkPrices(props.ids, changes)
+    const applied = await applyBulkPrices(props.ids, changes, costDate.value)
     open.value = false
-    emit('done', `${String(applied.done)} ${applied.done === 1 ? 'artikel' : 'artikelen'} aangepast${applied.skipped > 0 ? `, ${String(applied.skipped)} overgeslagen` : ''}.`)
+    emit('done', `${String(applied.done)} ${applied.done === 1 ? 'artikel' : 'artikelen'} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}${applied.skipped > 0 ? `, ${String(applied.skipped)} overgeslagen` : ''}.`)
   } catch (caught) {
     error.value = failure(caught)
   } finally {
@@ -114,6 +116,7 @@ async function commit(): Promise<void> {
 /** Starts again from step one with empty fields. */
 function reset(): void {
   fields.value = { cost: { mode: '', unit: 'pct', value: '' }, sale: { mode: '', unit: 'pct', value: '' }, factor: { mode: '', unit: 'pct', value: '' } }
+  costDate.value = ''
   preview.value = null
   error.value = null
 }
@@ -186,6 +189,19 @@ function step(row: { before: number | string | null; after: number | string | nu
             </UiField>
           </template>
         </div>
+        <UiField
+          v-if="fields.cost.mode !== ''"
+          v-slot="{ id, describedBy }"
+          label="Inkoopprijs gaat in op"
+          hint="Leeg = direct. Een latere datum plant de nieuwe inkoopprijs in; de verkoopprijs op factor volgt dan."
+        >
+          <UiInput
+            :id="id"
+            v-model="costDate"
+            type="date"
+            :described-by="describedBy"
+          />
+        </UiField>
         <UiAlert
           v-if="error"
           tone="error"
@@ -197,6 +213,7 @@ function step(row: { before: number | string | null; after: number | string | nu
     <template v-else>
       <UiAlert tone="info">
         {{ preview.changing }} {{ preview.changing === 1 ? 'artikel verandert' : 'artikelen veranderen' }}<template v-if="preview.skipped > 0">, {{ preview.skipped }} blijven staan</template>.
+        <template v-if="preview.scheduled && preview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ preview.cost_effective_on }}; "Inkoop straks" en de verkoopprijs op factor gelden vanaf dan.</template>
       </UiAlert>
       <UiAlert
         v-if="preview.deviating.items.length > 0"

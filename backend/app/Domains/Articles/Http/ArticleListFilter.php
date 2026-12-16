@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleAlias;
+use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Articles\Category;
+use App\Domains\Stock\StockDirectory;
+use App\Domains\Webshop\ShopArticleTerms;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * The filters of the article list (search, category, supplier, kind, stock, status), shared by the list itself and by
+ * "select everything within the filter" for bulk actions (TAK-0092), so both always see the same articles.
+ */
+final class ArticleListFilter
+{
+    /**
+     * Narrows the query to the articles that match the request.
+     *
+     * @param  Builder<Article>  $query
+     */
+    public static function apply(Builder $query, ListArticlesRequest $request, StockDirectory $stock): void
+    {
+        $search = $request->search();
+        if ($request->group() !== '') {
+            $query->where('group_id', $request->group());
+        } elseif ($search !== '') {
+            $pattern = '%'.addcslashes($search, '%_\\').'%';
+            $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
+            $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
+                ->orWhere('ean', $search)->orWhereIn('id', $aliases));
+        } else {
+            $query->whereNull('group_id');
+        }
+        if ($request->category() !== '') {
+            // The chosen category and the ones below it (three levels at most).
+            $children = Category::query()->select('id')->where('parent_id', $request->category());
+            $grandChildren = Category::query()->select('id')->whereIn('parent_id', Category::query()->select('id')->where('parent_id', $request->category()));
+            $query->where(fn (Builder $inCategory) => $inCategory->where('category_id', $request->category())
+                ->orWhereIn('category_id', $children)->orWhereIn('category_id', $grandChildren));
+        }
+        if ($request->boolean('without_category')) {
+            $query->whereNull('category_id')->whereNull('group_id');
+        }
+        if ($request->boolean('concept')) {
+            // A concept is not in the webshop: no published terms (an article without terms was never put there).
+            $query->whereNotIn('id', ShopArticleTerms::query()->select('article_id')->where('published', true));
+        }
+        if ($request->supplier() !== '') {
+            $query->whereIn('id', ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier()));
+        }
+        if ($request->kind() !== '') {
+            $query->where('sub_group_id', $request->kind());
+        }
+        if ($request->stock() !== '') {
+            // Stock lives on sub-articles: an article group shows when one of its sub-articles matches.
+            $ids = $request->stock() === ListArticlesRequest::WITH_STOCK ? $stock->withStock() : $stock->belowMinimum();
+            $query->where(fn (Builder $withStock) => $withStock->whereIn('id', $ids)
+                ->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->whereIn('id', $ids)));
+        }
+        if ($request->status() === ListArticlesRequest::ARCHIVED) {
+            $query->whereNotNull('archived_at');
+        } elseif ($request->status() === ListArticlesRequest::ACTIVE) {
+            $query->whereNull('archived_at');
+        }
+    }
+}

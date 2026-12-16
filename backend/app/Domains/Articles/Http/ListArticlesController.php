@@ -3,9 +3,6 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
-use App\Domains\Articles\ArticleAlias;
-use App\Domains\Articles\ArticleSupplier;
-use App\Domains\Articles\Category;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockDirectory;
@@ -14,7 +11,6 @@ use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\ArticlePromos;
 use App\Domains\Webshop\ShopArticleTerms;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 
@@ -30,48 +26,7 @@ final class ListArticlesController
             ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'archived_at'])
             ->withCount('subItems');
 
-        $search = $request->search();
-        if ($request->group() !== '') {
-            $query->where('group_id', $request->group());
-        } elseif ($search !== '') {
-            $pattern = '%'.addcslashes($search, '%_\\').'%';
-            $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
-            $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
-                ->orWhere('ean', $search)->orWhereIn('id', $aliases));
-        } else {
-            $query->whereNull('group_id');
-        }
-        if ($request->category() !== '') {
-            // The chosen category and the ones below it (three levels at most).
-            $children = Category::query()->select('id')->where('parent_id', $request->category());
-            $grandChildren = Category::query()->select('id')->whereIn('parent_id', Category::query()->select('id')->where('parent_id', $request->category()));
-            $query->where(fn (Builder $inCategory) => $inCategory->where('category_id', $request->category())
-                ->orWhereIn('category_id', $children)->orWhereIn('category_id', $grandChildren));
-        }
-        if ($request->boolean('without_category')) {
-            $query->whereNull('category_id')->whereNull('group_id');
-        }
-        if ($request->boolean('concept')) {
-            // A concept is not in the webshop: no published terms (an article without terms was never put there).
-            $query->whereNotIn('id', ShopArticleTerms::query()->select('article_id')->where('published', true));
-        }
-        if ($request->supplier() !== '') {
-            $query->whereIn('id', ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier()));
-        }
-        if ($request->kind() !== '') {
-            $query->where('sub_group_id', $request->kind());
-        }
-        if ($request->stock() !== '') {
-            // Stock lives on sub-articles: an article group shows when one of its sub-articles matches.
-            $ids = $request->stock() === ListArticlesRequest::WITH_STOCK ? $stock->withStock() : $stock->belowMinimum();
-            $query->where(fn (Builder $withStock) => $withStock->whereIn('id', $ids)
-                ->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->whereIn('id', $ids)));
-        }
-        if ($request->status() === ListArticlesRequest::ARCHIVED) {
-            $query->whereNotNull('archived_at');
-        } elseif ($request->status() === ListArticlesRequest::ACTIVE) {
-            $query->whereNull('archived_at');
-        }
+        ArticleListFilter::apply($query, $request, $stock);
 
         $page = $query->orderBy('code')->orderBy('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 

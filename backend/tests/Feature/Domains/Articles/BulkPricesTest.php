@@ -3,7 +3,10 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Bulk\ArticleCostChange;
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -91,5 +94,54 @@ final class BulkPricesTest extends TestCase
         }
         $this->postJson('/api/articles/bulk-prices/preview', ['ids' => $ids, 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '5']])
             ->assertOk()->assertJsonPath('deviating.common', '2.0000')->assertJsonCount(1, 'deviating.items')->assertJsonPath('deviating.items.0.code', 'A-3');
+    }
+
+    public function test_cost_with_a_future_date_is_planned_and_applied_when_due(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
+        $date = CarbonImmutable::now('Europe/Amsterdam')->addDays(10)->toDateString();
+        $input = ['ids' => [$id], 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '50'], 'cost_effective_on' => $date];
+
+        $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->assertJsonPath('scheduled', true)->assertJsonPath('cost_effective_on', $date);
+        $this->postJson('/api/articles/bulk-prices', $input)->assertOk()->assertJsonPath('done', 1)->assertJsonPath('scheduled', true);
+        $this->assertSame(1000, Article::query()->findOrFail($id)->cost_price_cents);
+        $this->assertSame(1, ArticleCostChange::query()->count());
+
+        $this->assertSame(0, app(ArticleCostChanges::class)->applyDue());
+        $this->assertSame(1, app(ArticleCostChanges::class)->applyDue($date));
+        $article = Article::query()->findOrFail($id);
+        $this->assertSame(1500, $article->cost_price_cents);
+        $this->assertSame(3000, $article->sale_price_cents);
+        $this->assertSame(0, ArticleCostChange::query()->count());
+    }
+
+    public function test_a_date_of_today_applies_at_once_and_a_past_date_is_refused(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
+        $today = CarbonImmutable::now('Europe/Amsterdam')->toDateString();
+
+        $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1200'], 'cost_effective_on' => $today])->assertOk()->assertJsonPath('scheduled', false);
+        $this->assertSame(1200, Article::query()->findOrFail($id)->cost_price_cents);
+        $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1300'], 'cost_effective_on' => '2020-01-01'])->assertUnprocessable()->assertJsonValidationErrors('cost_effective_on');
+    }
+
+    public function test_ids_endpoint_returns_the_articles_of_the_filter(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-1', 'name' => 'Zeef alpha']))->assertCreated();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-2', 'name' => 'Zeef beta']))->assertCreated();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'YY-1', 'name' => 'Anders']))->assertCreated();
+
+        $this->getJson('/api/articles/ids?q=Zeef')->assertOk()->assertJsonPath('total', 2)->assertJsonCount(2, 'data')->assertJsonPath('max', 500);
+        $this->getJson('/api/articles/ids')->assertOk()->assertJsonPath('total', 3);
+    }
+
+    public function test_ids_endpoint_needs_the_right(): void
+    {
+        $this->getJson('/api/articles/ids')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/ids')->assertForbidden();
     }
 }
