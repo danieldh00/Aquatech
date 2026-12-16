@@ -46,6 +46,7 @@ final class SeoSuggestionTest extends TestCase
         $settings = app(Settings::class);
         $settings->set('anthropicApiKey', 'sk-ant-test-0000000000000000');
         $settings->set('aiEnabled', true);
+        $settings->set('modules', ['webshop' => true]);
     }
 
     private function article(): Article
