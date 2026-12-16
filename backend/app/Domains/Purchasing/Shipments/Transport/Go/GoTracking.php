@@ -7,6 +7,7 @@ use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\SalesShipments\SalesShipments;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The hourly status round of GO! Express (Melding: TAK-0035): every registered, not finished transport order asks GO!
@@ -29,14 +30,17 @@ final class GoTracking
      * Words in GO!'s status code or text per status, checked in this order. GO!'s exact codes are not documented
      * publicly, so the mapping reads Dutch, English and German words; an unknown status keeps its text as is. A word
      * matches only at the start of a word ("undelivered" is not "delivered"); a word of three letters or less only as a
-     * whole word.
+     * whole word; a word after a negation ("not yet picked up") does not count, unless the negated phrase is listed.
      */
     private const array WORDS = [
-        'probleem' => ['problem', 'exception', 'damage', 'beschadig', 'refused', 'geweigerd', 'undelivered', 'not delivered', 'not yet', 'niet afgeleverd', 'niet bezorgd', 'nog niet', 'onbestelbaar', 'nicht zugestellt', 'noch nicht', 'fehl', 'failed', 'mislukt'],
+        'probleem' => ['problem', 'exception', 'damage', 'beschadig', 'refused', 'geweigerd', 'undelivered', 'not delivered', 'not yet delivered', 'not picked up', 'niet afgeleverd', 'niet bezorgd', 'niet opgehaald', 'nog niet bezorgd', 'nog niet afgeleverd', 'onbestelbaar', 'nicht zugestellt', 'nicht abgeholt', 'noch nicht zugestellt', 'fehl', 'failed', 'mislukt'],
         'afgeleverd' => ['delivered', 'afgeleverd', 'bezorgd', 'zugestellt', 'pod'],
         'onderweg' => ['transit', 'onderweg', 'unterwegs', 'out for delivery', 'in bezorging', 'arrived', 'departed', 'hub'],
         'opgehaald' => ['picked up', 'pickup done', 'opgehaald', 'abgeholt', 'collected'],
     ];
+
+    /** A negation right before a word: then that word does not set the status. */
+    private const string NEGATION = '/(?<!\\p{L})(?:not|niet|nicht|nog|noch|nog niet|noch nicht)(?:\\s+(?:yet|nog|noch))?\\s+$/u';
 
     public function __construct(private readonly GoSettings $settings, private readonly GoClient $client, private readonly SalesShipments $shipments) {}
 
@@ -69,7 +73,13 @@ final class GoTracking
 
                 continue;
             }
-            $changed += $this->apply($order, $status, $now) ? 1 : 0;
+            try {
+                $changed += $this->apply($order, $status, $now) ? 1 : 0;
+            } catch (Throwable $error) {
+                // One failing order (a save or a queued mail) must not stop the round or block the orders behind it.
+                report($error);
+                TransportOrder::query()->whereKey($order->id)->update(['carrier_checked_at' => $now]);
+            }
         }
 
         return $changed;
@@ -111,8 +121,13 @@ final class GoTracking
         foreach (self::WORDS as $status => $words) {
             foreach ($words as $word) {
                 $end = mb_strlen($word) <= 3 ? '(?!\p{L})' : '';
-                if (preg_match('/(?<!\p{L})'.preg_quote($word, '/').$end.'/u', $lower) === 1) {
-                    return $status;
+                if (preg_match_all('/(?<!\p{L})'.preg_quote($word, '/').$end.'/u', $lower, $hits, PREG_OFFSET_CAPTURE) < 1) {
+                    continue;
+                }
+                foreach ($hits[0] as [, $offset]) {
+                    if (preg_match(self::NEGATION, substr($lower, 0, $offset)) !== 1) {
+                        return $status;
+                    }
                 }
             }
         }

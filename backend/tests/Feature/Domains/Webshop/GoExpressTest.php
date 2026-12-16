@@ -413,6 +413,10 @@ final class GoExpressTest extends TestCase
         $this->assertSame('afgeleverd', GoTracking::map('POD received'));
         $this->assertNull(GoTracking::map('Podium order'));
         $this->assertSame('probleem', GoTracking::map('Fehlzustellung'));
+        $this->assertSame('probleem', GoTracking::map('Not picked up: closed'));
+        $this->assertNull(GoTracking::map('Not yet picked up'));
+        $this->assertNull(GoTracking::map('Nog niet opgehaald'));
+        $this->assertSame('opgehaald', GoTracking::map('Picked up'));
     }
 
     public function test_a_written_address_is_split_for_go(): void
