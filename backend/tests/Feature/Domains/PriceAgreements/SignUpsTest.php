@@ -19,8 +19,8 @@ use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\TestCase;
 
 /**
- * Klanten > Nieuwe aanmeldingen (ADR 0150, Melding: TAK-0043): a business sign-up with a VAT number that VIES calls
- * valid lands in group Basis by itself; staff places every sign-up with one choice.
+ * Klanten > Nieuwe aanmeldingen (ADR 0150, Melding: TAK-0043): a business sign-up gets its VIES check in the
+ * background, but even a valid number keeps the normal price; staff places every sign-up with one choice.
  */
 final class SignUpsTest extends TestCase
 {
@@ -64,19 +64,21 @@ final class SignUpsTest extends TestCase
         $invalid = $this->signUp('NL009999999B01', 'jansen@example.nl');
         BusinessRequested::dispatch($invalid->id);
 
-        $basis = PriceGroup::query()->where('name', 'Basis')->firstOrFail();
+        $this->assertTrue(PriceGroup::query()->where('name', 'Basis')->exists());
         $valid->refresh();
-        $this->assertSame('zakelijk', $valid->customer_group);
-        $this->assertSame($basis->id, $valid->price_group_id);
+        // A valid (but public) VAT number alone never grants business prices.
+        $this->assertSame('particulier', $valid->customer_group);
+        $this->assertNull($valid->price_group_id);
+        $this->assertSame('geldig', $valid->vat_status);
         $this->assertNotNull($valid->business_requested_at);
         $this->assertSame('particulier', $invalid->refresh()->customer_group);
         $this->assertSame('ongeldig', $invalid->vat_status);
-        $this->assertTrue(AuditEntry::query()->where('event', 'prijsafspraken.aanmelding_automatisch')->exists());
+        $this->assertTrue(AuditEntry::query()->where('event', 'prijsafspraken.aanmelding_gecontroleerd')->exists());
 
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/price-agreements/sign-ups')->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.id', $valid->id)->assertJsonPath('data.0.price_group_id', $basis->id)->assertJsonPath('data.0.vat_status', 'geldig')
+            ->assertJsonPath('data.0.id', $valid->id)->assertJsonPath('data.0.price_group_id', null)->assertJsonPath('data.0.vat_status', 'geldig')
             ->assertJsonPath('data.1.customer_group', 'particulier')
             ->assertJsonPath('groups.0.name', 'Basis');
 

@@ -41,7 +41,7 @@ installer, wholesaler), no surcharges, and no agreements per customer on a categ
 3. Customer card block: price group, custom agreements, check table (gross, customer price, source, margin).
 4. Switch-over: `ShopPricer`, quotes, orders and `prijs_voor_klant` use the resolver; data conversion (below);
    the old Zakelijke kortingen screen goes away.
-5. Klanten > Nieuwe aanmeldingen; valid VIES VAT number = group Basis automatically.
+5. Klanten > Nieuwe aanmeldingen; VIES result is shown, staff places every sign-up (Basis proposed). A valid VAT number alone never grants business prices (security review of part 5: VAT numbers are public).
 
 ## Data conversion (slice 4)
 - Every organization gets the default groups Basis, Installateur S, Installateur M, Installateur L, Groothandel.

@@ -12,8 +12,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
 /**
- * Klanten > Nieuwe aanmeldingen (Prijsafspraken, ADR 0150): business sign-ups from the webshop. A valid VAT number
- * already put the customer in group Basis; one choice and "Indelen" makes it business in the chosen group.
+ * Klanten > Nieuwe aanmeldingen (Prijsafspraken, ADR 0150): business sign-ups from the webshop with their VIES check.
+ * Basis is proposed; one choice and "Indelen" makes it business in the chosen group.
  */
 
 /** A date as dd-mm, as the screen proposal shows it. */
@@ -89,7 +89,7 @@ onMounted(load)
 <template>
   <UiPageHeader
     title="Nieuwe aanmeldingen"
-    subtitle="Zakelijke aanmeldingen uit de webshop. Het btw-nummer is gecontroleerd in VIES: geldig komt vanzelf in prijsgroep Basis, ongeldig of een storing betaalt de normale prijs tot je indeelt. Na Indelen krijgt de klant een mail dat het zakelijke account is goedgekeurd."
+    subtitle="Zakelijke aanmeldingen uit de webshop. Het btw-nummer is gecontroleerd in VIES. Tot je indeelt betaalt de klant de normale prijs. Na Indelen krijgt de klant een mail dat het zakelijke account is goedgekeurd."
   />
 
   <UiAlert

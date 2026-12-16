@@ -7,9 +7,9 @@ use App\Domains\PriceAgreements\SignUps;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
- * A new business sign-up with a VAT number that VIES calls valid becomes a business customer in group Basis by
- * itself (ADR 0150, Melding: TAK-0043). It stays in Klanten > Nieuwe aanmeldingen until staff confirms the group.
- * Invalid or VIES unreachable: the customer keeps the normal (private) price until staff assigns it.
+ * A new business sign-up with a VAT number gets its VIES check in the background (ADR 0150, Melding: TAK-0043), so
+ * staff sees the result in Klanten > Nieuwe aanmeldingen. The customer keeps the normal (private) price until staff
+ * places it: a valid number alone never grants business prices.
  */
 final class PlaceSignUpByVat implements ShouldQueue
 {
