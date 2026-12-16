@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.91.6
+
+- PWA (Melding: TAK-0036): `PwaActionBar.vue` (terugpijl + `#pwa-action-slot` boven de tabbalk, niet op Start); schermen teleporteren hun hoofdacties (`ACTION_SLOT`, `inPwa()` in `src/pwa/in-pwa.ts`). Bovenste terugpijl en de links "← …" in de schermen vervallen.
+- Startscherm: lezen bovenin, tegels (met icoon) en zoeken onderin, sticky boven de tabbalk.
+- Avatar met initialen in de bovenbalk; popup met naam en Uitloggen.
+- Orderpick-schermen in de app: geen Vernieuwen, verversen elke minuut en bij terugkeer naar de voorgrond; op de pc ongewijzigd.
+- Tabbalk max. 5 plekken; meer schermen = "Meer" met een lijst boven de balk.
+
+## 1.91.5
+
+- PWA deel 8 (Melding: TAK-0036): schermen Planning, Werkbon, Klanten, Voorraad, Snelle offerte, Notities en Facturen onder /pwa; hergebruiken bestaande API's.
+- Moduleonderdelen `pwa-planning`, `pwa-werkbon`, `pwa-klanten`, `pwa-voorraad`, `pwa-offerte`, `pwa-notities`, `pwa-facturen`, `pwa-inkoop`, `pwa-magazijn` met eigen schakelaar.
+- Rechten `pwa.planning`, `pwa.werkbon`, `pwa.klanten`, `pwa.offerte`, `pwa.notities`, `pwa.facturen`; de beheerdersrol krijgt ze via een migratie.
+- Nieuwe tabel `notes` (eigen taken en notities met versleutelde foto) en routes `/api/notes`.
+- Instelling `pwaAttentionDays` (standaard 3) voor Aandacht nodig; /pwa-schermen in de e2e-lay-out- en axe-controle; vinkjes in de app 24 px.
+
+## 1.91.4
+
+- Nieuw: `GET /api/purchasing/suppliers/{supplier}/logbook` (recht voorraad): logboekregels van alle orders van de leverancier en gesprekken op de leverancier zelf, nieuwste eerst, max. 200, met `order_id` en `order_number` (Melding: TAK-0036).
+- `GET /api/purchasing/orders/{order}/timeline` vraagt nu alleen recht voorraad (lezen); statusknoppen en datums blijven `pwa.inkoop`.
+- Frontend: `OrderTimelineCard.vue` op het inkooporderscherm, `SupplierLogbook.vue` in het leveranciersvenster, gedeelde `PurchaseLogbookList.vue`; `src/pwa/api/timeline.ts` verhuisd naar `src/api/order-timeline.ts`.
+
 ## 1.91.3
 
 TAK-0142: variantwaarden tot 200 tekens (`ArticleFields::VALUE_MAX`), melding met artikelcode, voorstel in stijl van bestaande subartikelen, bredere dialoog. TAK-0139: voorraadweergave `op_voorraad`/`met_aantal` van de nieuwe app wordt in `storefront-data.js` vertaald naar de namen van de winkelpagina's. TAK-0141: `SizeFormat`, maatnotatie in de winkel en kaart "Maten omzetten" met voorbeeldlijst.
