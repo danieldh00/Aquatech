@@ -49,7 +49,7 @@ final class ExportLocationsController
         $names = array_map('strval', array_keys($customers));
         foreach (array_chunk($names, 500) as $chunk) {
             foreach (Customer::query()->select(['id', 'name', 'user_id'])->whereNotNull('user_id')->whereIn('name', $chunk)->with('account')->get() as $customer) {
-                $accounts[mb_strtolower($customer->name)] = $customer->account?->email ?? '';
+                $accounts[mb_strtolower($customer->name)] = $customer->account->email;
             }
         }
         $customerRows = [];
