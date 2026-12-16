@@ -195,6 +195,20 @@ final class ArticleTransferTest extends TestCase
         $this->assertSame([], $preview->json('unknown'));
     }
 
+    public function test_an_exported_article_group_and_its_sub_articles_import_without_errors(): void
+    {
+        $group = new Article;
+        $group->forceFill(['code' => 'GRP.1', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['1', '2']]]])->save();
+        $sub = new Article;
+        $sub->forceFill(['code' => 'GRP.1.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id, 'sub_values' => ['1'], 'sale_price_cents' => 1500])->save();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
+        $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
+
+        $preview->assertJsonPath('counts.fout', 0);
+    }
+
     public function test_export_has_the_shop_search_keywords_column(): void
     {
         $this->category();
