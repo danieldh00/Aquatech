@@ -6,6 +6,8 @@ import { createRouter, createWebHistory } from 'vue-router'
  */
 export const pwaRoutes = [
   { path: '/', name: 'pwa-start', component: () => import('./views/PwaStartView.vue') },
+  { path: '/inkooporders', name: 'pwa-orders', component: () => import('./views/PwaOrdersView.vue') },
+  { path: '/inkooporders/:id', name: 'pwa-order', component: () => import('./views/PwaOrderView.vue'), props: true },
   { path: '/:rest(.*)*', redirect: { name: 'pwa-start' } },
 ]
 

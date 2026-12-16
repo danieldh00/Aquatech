@@ -67,7 +67,12 @@ describe('hrefOf', () => {
 describe('quickLinksFor', () => {
   it('shows only the buttons the role and the modules allow', () => {
     const labels = quickLinksFor((right) => right === 'voorraad', () => true).map((link) => link.label)
-    expect(labels).toEqual(['Inkooporders', 'Artikelen'])
+    expect(labels).toEqual(['Artikelen'])
+  })
+
+  it('opens purchase orders inside the app with the right Mobiele app: inkoop', () => {
+    const link = quickLinksFor((right) => right === 'pwa.inkoop', () => true).find((entry) => entry.label === 'Inkooporders')
+    expect(link?.href).toBe('/pwa/inkooporders')
   })
 
   it('hides a button whose module is off', () => {

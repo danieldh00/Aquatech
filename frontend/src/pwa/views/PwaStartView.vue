@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { search, type SearchGroup } from '@/api/search'
 import { can, moduleOn } from '@/session'
@@ -51,6 +52,11 @@ function onInput(): void {
 /** A hit names a screen of the app (`/klanten/…`); the mobile app opens it under /app/. */
 function appHref(href: string): string {
   return `/app${href}`
+}
+
+/** A button to a screen of the mobile app itself opens without reloading: its path inside /pwa, else empty. */
+function inApp(href: string): string {
+  return href.startsWith('/pwa/') ? href.slice('/pwa'.length) : ''
 }
 
 onBeforeUnmount(() => {
@@ -124,15 +130,27 @@ onBeforeUnmount(() => {
       class="pwa-tiles"
       aria-label="Snelknoppen"
     >
-      <a
+      <template
         v-for="link in links"
         :key="link.href"
-        class="pwa-tile"
-        :href="link.href"
       >
-        <strong>{{ link.label }}</strong>
-        <span>{{ link.hint }}</span>
-      </a>
+        <RouterLink
+          v-if="inApp(link.href)"
+          class="pwa-tile"
+          :to="inApp(link.href)"
+        >
+          <strong>{{ link.label }}</strong>
+          <span>{{ link.hint }}</span>
+        </RouterLink>
+        <a
+          v-else
+          class="pwa-tile"
+          :href="link.href"
+        >
+          <strong>{{ link.label }}</strong>
+          <span>{{ link.hint }}</span>
+        </a>
+      </template>
     </nav>
   </div>
 </template>

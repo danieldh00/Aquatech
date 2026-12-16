@@ -11,7 +11,7 @@ export interface QuickLink {
 }
 
 export const QUICK_LINKS: readonly QuickLink[] = [
-  { label: 'Inkooporders', hint: 'Bestellen en datums', href: '/app/inkooporders', right: 'voorraad', modules: ['voorraad'] },
+  { label: 'Inkooporders', hint: 'Status en datums', href: '/pwa/inkooporders', right: 'pwa.inkoop', modules: ['voorraad'] },
   { label: 'Scannen', hint: 'Ontvangst', href: '/app/orderpick/ontvangen', right: 'orderpick', modules: ['orderpick', 'ontvangst'] },
   { label: 'Bestellingen', hint: 'Te verwerken', href: '/app/bestellingen', right: 'beheer', modules: ['webshop'] },
   { label: 'Artikelen', hint: 'Voorraad en prijzen', href: '/app/artikelen/overzicht', right: 'voorraad', modules: ['voorraad'] },

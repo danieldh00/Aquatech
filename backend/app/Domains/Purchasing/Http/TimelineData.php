@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Domains\Purchasing\Http;
+
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderEvent;
+use App\Domains\Purchasing\PurchaseOrderTimeline;
+use App\Models\User;
+
+/**
+ * The dates, milestone and logbook of a purchase order as the API gives them (Melding: TAK-0036). Newest line first;
+ * the logbook shows at most the last 200 lines.
+ */
+final class TimelineData
+{
+    private const int LIMIT = 200;
+
+    /**
+     * @return array{order_id: string, status: string, milestone: string|null, dates: array<string, string|null>, events: list<array<string, mixed>>}
+     */
+    public function of(PurchaseOrder $order): array
+    {
+        $events = PurchaseOrderEvent::query()
+            ->select(['id', 'kind', 'channel', 'body', 'changes', 'occurred_at', 'created_by'])
+            ->where('purchase_order_id', $order->id)
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit(self::LIMIT)
+            ->get();
+        $userIds = $events->pluck('created_by')->filter(fn (mixed $id): bool => is_string($id))->unique()->values()->all();
+        /** @var array<string, string> $names */
+        $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->all();
+
+        return [
+            'order_id' => $order->id,
+            'status' => $order->status,
+            'milestone' => $order->milestone,
+            'dates' => PurchaseOrderTimeline::datesOf($order),
+            'events' => $events->map(fn (PurchaseOrderEvent $event): array => [
+                'id' => $event->id,
+                'kind' => $event->kind,
+                'channel' => $event->channel,
+                'body' => $event->body,
+                'changes' => $event->changes,
+                'occurred_at' => $event->occurred_at->toIso8601String(),
+                'by' => $event->created_by === null ? '' : ($names[$event->created_by] ?? ''),
+            ])->values()->all(),
+        ];
+    }
+}
