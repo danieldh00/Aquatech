@@ -72,6 +72,8 @@ describe('MailTemplatesPanel', () => {
     await button?.trigger('click')
     await flushPromises()
     expect(wrapper.get('iframe').attributes('sandbox')).toBe('')
+    // The API only treats the frame request as the signed-in SPA when it carries a same-origin Referer.
+    expect(wrapper.get('iframe').attributes('referrerpolicy')).toBe('same-origin')
     expect(wrapper.get('iframe').attributes('src')).toBe('/api/admin/mail-layout/preview/abc')
   })
 
@@ -93,5 +95,19 @@ describe('MailTemplatesPanel', () => {
     await flushPromises()
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.text()).toContain('Het voorbeeld kon niet worden getoond.')
+  })
+
+  it('says the user is signed out when the preview page answers 401', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [row] }],
+      'POST /api/admin/mail-templates/account_reset/preview': [200, { subject: 'Nieuw wachtwoord kiezen', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [401, { message: 'Unauthenticated.' }],
+    })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Je bent niet meer ingelogd.')
+    expect(wrapper.text()).not.toContain('Unauthenticated')
   })
 })

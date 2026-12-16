@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { previewMailTemplate, resetMailTemplate, saveMailTemplate, type MailTemplateRow } from '@/api/mail-templates'
+import { previewMailTemplate, previewPageProblem, resetMailTemplate, saveMailTemplate, type MailTemplateRow } from '@/api/mail-templates'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -47,16 +47,6 @@ async function save(): Promise<void> {
   if (ok) notice.value = 'De tekst is opgeslagen.'
 }
 
-/** Whether the preview page answers with a page (not an error). */
-async function pageOpens(url: string): Promise<boolean> {
-  try {
-    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
-    return response.ok
-  } catch {
-    return false
-  }
-}
-
 async function showPreview(): Promise<void> {
   notice.value = null
   await previewing.run(async () => {
@@ -65,8 +55,8 @@ async function showPreview(): Promise<void> {
     const answer = await previewMailTemplate(props.template.key, { subject: subject.value, body: body.value })
     previewSubject.value = answer.subject
     // The page is fetched first: a server error would otherwise show as raw JSON inside the frame.
-    if (await pageOpens(answer.url)) previewUrl.value = answer.url
-    else previewProblem.value = 'Het voorbeeld kon niet worden getoond. Probeer het opnieuw; blijft het fout, meld het dan met de tekst van deze mail.'
+    previewProblem.value = await previewPageProblem(answer.url)
+    if (previewProblem.value === null) previewUrl.value = answer.url
   })
 }
 
@@ -201,7 +191,7 @@ async function reset(): Promise<void> {
           class="preview"
           title="Voorbeeld van de mail"
           sandbox=""
-          referrerpolicy="no-referrer"
+          referrerpolicy="same-origin"
           :src="previewUrl"
         />
       </template>
