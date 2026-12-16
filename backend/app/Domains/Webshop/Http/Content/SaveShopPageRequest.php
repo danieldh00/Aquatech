@@ -25,6 +25,14 @@ final class SaveShopPageRequest extends FormRequest
             'menu' => ['sometimes', 'boolean'],
             'footer' => ['sometimes', 'boolean'],
             'order' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999'],
+            'type' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'rubriek' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'intro' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'cover' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'publishedOn' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'codes' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'categories' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'column' => ['sometimes', 'nullable', 'string', 'max:20'],
         ];
     }
 }

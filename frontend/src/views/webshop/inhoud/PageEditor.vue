@@ -4,10 +4,9 @@ import { computed, ref, watch } from 'vue'
 import { contentImageUrl, savePage, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
 
-import CheckField from './CheckField.vue'
 import {
-  BLOCK_LABELS, SLUG_PATTERN, categoryChoices, newBlock, pageForServer, pagePath, startFields,
-  type BlockType, type PageBlock, type PageFields,
+  BLOCK_LABELS, COLUMN_LABELS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, SLUG_PATTERN, categoryChoices, newBlock, pageForServer, pagePath, startFields,
+  type BlockType, type PageBlock, type PageFields, type PageType,
 } from './content-model'
 import ImagePicker from './ImagePicker.vue'
 import PartActions from './PartActions.vue'
@@ -20,7 +19,7 @@ import { usePartActions } from './use-part-actions'
  * One page of the shop in the block editor of the old screen: title, address, search engine texts, menu/footer and the
  * blocks (text with a simple layout bar, picture, articles, frequently asked questions, button with text).
  */
-const props = defineProps<{ view: ContentView, slug: string, isNew: boolean }>()
+const props = defineProps<{ view: ContentView, slug: string, isNew: boolean, kind?: PageType }>()
 
 const emit = defineEmits<{
   adopt: [view: ContentView]
@@ -37,13 +36,13 @@ const wrap = (block: PageBlock): EditorBlock => ({ uid: nextUid++, block })
 
 const slugText = ref(props.slug)
 const stored = computed(() => props.view.pages.find((page) => page.slug === props.slug))
-const fields = ref<Omit<PageFields, 'blocks'>>({ title: '', description: '', seoTitle: '', menu: false, footer: true, order: 100 })
+const fields = ref<Omit<PageFields, 'blocks'>>({ title: '', description: '', seoTitle: '', menu: false, footer: true, order: 100, type: 'informatie', rubriek: 'tips', intro: '', cover: '', publishedOn: '', codes: '', categories: '', column: 'over-ons' })
 const blocks = ref<EditorBlock[]>([])
 
 function load(): void {
   const start = startFields(props.view, props.slug)
   const { blocks: startBlocks, ...rest } = start
-  fields.value = rest
+  fields.value = props.isNew && props.kind !== undefined && stored.value === undefined ? { ...rest, type: props.kind } : rest
   blocks.value = startBlocks.map(wrap)
 }
 load()
@@ -61,7 +60,7 @@ const actions = usePartActions({
     emit('saved', slug)
     return view
   },
-  previewPath: () => pagePath(currentSlug()),
+  previewPath: () => pagePath(currentSlug(), fields.value.type, fields.value.rubriek),
   adopt: (view) => { emit('adopt', view) },
   notify: (message) => { emit('notify', message) },
 })
@@ -202,9 +201,72 @@ function removeFaq(block: PageBlock, index: number): void {
           placeholder="bijv. klantenservice"
           autocomplete="off"
         >
-        <span class="sc-hint">Kleine letters, cijfers en streepjes: /pagina/<b>{{ slugText || 'naam' }}</b>/</span>
+        <span class="sc-hint">Kleine letters, cijfers en streepjes: /{{ pagePath(slugText || 'naam', fields.type, fields.rubriek) }}</span>
       </label>
     </div>
+    <div class="sc-pair">
+      <label class="sc-field">
+        Soort pagina
+        <select v-model="fields.type">
+          <option
+            v-for="(label, key) in PAGE_TYPE_LABELS"
+            :key="key"
+            :value="key"
+          >{{ label }}</option>
+        </select>
+      </label>
+      <label
+        v-if="fields.type === 'artikel'"
+        class="sc-field"
+      >
+        Rubriek
+        <select v-model="fields.rubriek">
+          <option
+            v-for="(label, key) in RUBRIEK_LABELS"
+            :key="key"
+            :value="key"
+          >{{ label }}</option>
+        </select>
+      </label>
+      <label
+        v-if="fields.type !== 'informatie'"
+        class="sc-field"
+      >
+        Publicatiedatum
+        <input
+          v-model="fields.publishedOn"
+          type="date"
+        >
+      </label>
+    </div>
+    <template v-if="fields.type !== 'informatie'">
+      <TextField
+        v-model="fields.intro"
+        label="Inleiding (ook op het overzicht)"
+        :max="400"
+      />
+      <div class="sc-field">
+        Omslagafbeelding
+        <ImagePicker
+          v-model="fields.cover"
+          :images="view.images"
+          :assets="view.assets"
+          optional
+          @images="emit('images', $event)"
+          @error="emit('notify', $event, true)"
+        />
+      </div>
+      <TextField
+        v-model="fields.codes"
+        label="Gekoppelde artikelcodes (komma's)"
+        :max="600"
+      />
+      <TextField
+        v-model="fields.categories"
+        label="Gekoppelde categorieën (namen uit het adres, komma's)"
+        :max="600"
+      />
+    </template>
     <TextField
       v-model="fields.seoTitle"
       label="Titel voor zoekmachines (leeg = de titel hierboven)"
@@ -220,10 +282,16 @@ function removeFaq(block: PageBlock, index: number): void {
         v-model="fields.menu"
         label="In het menu"
       />
-      <CheckField
-        v-model="fields.footer"
-        label="In de voet"
-      />
+      <label class="sc-field">
+        Tonen in voet
+        <select v-model="fields.column">
+          <option
+            v-for="(label, key) in COLUMN_LABELS"
+            :key="key"
+            :value="key"
+          >{{ label }}</option>
+        </select>
+      </label>
       <label class="sc-field">
         Volgorde
         <input

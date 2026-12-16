@@ -122,6 +122,32 @@ final class ContentSanitizerTest extends TestCase
         }
     }
 
+    public function test_page_keeps_article_fields_and_falls_back_for_old_pages(): void
+    {
+        $old = ContentSanitizer::page('verzenden', ['title' => 'Verzenden', 'footer' => false]);
+        $this->assertSame('informatie', $old['type']);
+        $this->assertSame('niet', $old['column']);
+        $this->assertFalse($old['footer']);
+        $this->assertSame('over-ons', ContentSanitizer::page('over-ons', ['title' => 'T'])['column']);
+
+        $article = ContentSanitizer::page('druppelslang', [
+            'title' => 'Druppelslang', 'type' => 'artikel', 'rubriek' => 'onzin', 'intro' => 'Kort', 'cover' => 'media:nope',
+            'publishedOn' => '2026-02-30', 'codes' => ['ab.1', 'AB.1', '??'], 'categories' => 'Slangen, druppel-slang,druppel-slang', 'column' => 'kennisbank',
+        ]);
+        $this->assertSame('artikel', $article['type']);
+        $this->assertSame('tips', $article['rubriek']);
+        $this->assertSame('', $article['cover']);
+        $this->assertSame('', $article['publishedOn']);
+        $this->assertSame(['AB.1'], $article['codes']);
+        $this->assertSame(['druppel-slang'], $article['categories']);
+        $this->assertSame('kennisbank', $article['column']);
+        $this->assertTrue($article['footer']);
+
+        $landing = ContentSanitizer::page('hoveniers', ['title' => 'H', 'type' => 'landing', 'rubriek' => 'blog', 'publishedOn' => '2026-12-14']);
+        $this->assertSame('', $landing['rubriek']);
+        $this->assertSame('2026-12-14', $landing['publishedOn']);
+    }
+
     public function test_html_gives_the_same_as_the_old_app(): void
     {
         $node = (new Process(['node', '--version']))->setTimeout(10);
