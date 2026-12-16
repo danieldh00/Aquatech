@@ -13,6 +13,62 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.89.7',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 5): artikel en aandacht nodig',
+      items: [
+        { text: 'In de mobiele app (/pwa) opent een artikel uit de zoekbalk nu een eigen artikelscherm: op voorraad, onderweg (met de inkooporders erbij), verkoop- en inkoopprijs, voorkeursleverancier, locatie en gereserveerd. Knoppen voor Voorraad tellen, Bestellen, Foto toevoegen en Bekijk in webshop; "Alle blokken" opent het volledige artikel. Nodig: recht *Mobiele app: artikel*.', for: ['voorraad'] },
+        { text: 'Het startscherm van de app toont *Aandacht nodig*: zendingen waarvan de vrije dagen bijna op zijn, inkooporders die te laat zijn en orders die na 3 dagen nog niet bevestigd zijn. Daaronder *Recent vastgelegd*: de laatste gesprekken en foto\'s.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.6',
+      date: '2026-12-16',
+      title: 'Mobiele app: alleen de eigen schermen, installatie-uitleg en uitnodiging',
+      items: [
+        { text: 'De mobiele app (/pwa) toont alleen nog de eigen schermen: het ☰-menu heeft Start, Inkoop (Gesprek vastleggen, Inkooporders) en Magazijn (Picken, Ontvangen, Tellen). Zoeken vindt artikelen en inkooporders. Niets in de app opent meer de pc-schermen. Tik op het logo om terug te gaan naar het beginscherm.', for: ['beheer'] },
+        { text: 'Bij de eerste keer openen legt de app uit hoe je hem op het beginscherm van je iPhone of Android-telefoon zet.', for: ['beheer'] },
+        { text: 'Beheer > Gebruikers > *Uitnodiging mobiele app*: mail een collega het adres van de app met dezelfde uitleg. De rol van die collega moet het recht *Mobiele app* hebben.', for: ['beheer'] },
+        { text: 'Op de iPhone schuift de pagina niet meer opzij door een datumveld.', for: ['beheer'] },
+        { text: 'De mobiele app werkt zichzelf bij: staat er een nieuwe versie klaar, dan laadt de app die zodra je hem weer opent of naar een ander scherm gaat. Alleen als je iets aan het invullen bent, vraagt een balk om te tikken, zodat er niets verloren gaat. Het icoon op het beginscherm is er nu ook (verwijder de app één keer van het beginscherm en zet hem er opnieuw op).', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.89.5',
+      date: '2026-12-16',
+      title: 'Magazijn alleen in de mobiele app',
+      items: [
+        { text: 'Het menu Magazijn (Orderpick: picken, ontvangen, tellen) staat niet meer in het menu op de pc: die schermen zijn voor de telefoon. In de mobiele app (/pwa) staat Magazijn gewoon in het ☰-menu. Een link of bladwijzer naar /app/orderpick blijft werken.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.89.4',
+      date: '2026-12-16',
+      title: 'GO! Express-status volgt de zending',
+      items: [
+        { text: 'Een transportopdracht die bij GO! Express is aangemeld, vraagt elk uur de laatste status op bij GO! (aangemeld, opgehaald, onderweg, afgeleverd of probleem). Bij een verkoopzending komt de volglink van GO! erbij, en de zending gaat vanzelf naar onderweg en afgeleverd: de klant krijgt dan de mail van dat moment, als die aanstaat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.3',
+      date: '2026-12-16',
+      title: 'Korting per offerteregel',
+      items: [
+        { text: 'Elke offerteregel heeft nu een veld Korting: typ 10% of een bedrag per stuk (2,50). De bruto prijs blijft staan, het totaal van de regel en van de offerte rekent mee. De korting op de hele offerte komt daar nog overheen.', for: ['offertes'] },
+        { text: 'Op de PDF en in de offerte die de klant ziet staan Prijs, Korting, Netto en Totaal, zodra minstens één regel korting heeft.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.89.2',
+      date: '2026-12-16',
+      title: 'Staffelkorting, nieuwe leverancier en waarschuwing bij het artikel',
+      items: [
+        { text: 'Op het artikel kun je nu de staffelkorting voor groothandel zelf invullen: vanaf welk aantal welke korting.', for: ['voorraad'] },
+        { text: 'Staat een leverancier er nog niet bij? Kies "+ Nieuwe leverancier" in het blok Leveranciers en maak hem aan zonder het artikel te verlaten.', for: ['voorraad'] },
+        { text: 'Verlaat je een artikel met niet-opgeslagen wijzigingen, dan waarschuwt de app welke blokken het zijn. Een blok opslaan wist de rest niet meer.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.89.1',
       date: '2026-12-16',
       title: 'GO! Express-koppeling voor transportopdrachten',

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.89.7
+
+Melding: TAK-0036. `GET /api/purchasing/attention` (aandacht + recent, recht `pwa.inkoop`) en `GET /api/purchasing/articles/{article}/incoming` (open aantal per geplaatste magazijnorder, rechten `voorraad` en `pwa.artikel`). Recht `pwa.artikel` (vereist `pwa` en `voorraad`), migratie 0633 zet het bij de beheerdersrol; migratie 0634: index voor Recent vastgelegd. Scherm `/pwa/artikelen/:id`; zoektreffers naar artikelen en inkooporders openen in de app.
+
+## 1.89.6
+
+Melding: TAK-0036. Menu en snelknoppen uit `frontend/src/pwa/pwa-screens.ts` (vervangt `menu-links.ts` en `quick-links.ts`); Picken, Ontvangen en Tellen tonen de orderpick-schermen in de app (`PwaWarehouseView`). Zoektreffers die de app niet opent vallen weg. Installatie-uitleg `PwaInstallTip` (onthouden in localStorage, niet getoond als de app van het beginscherm draait). `POST /api/team/users/{user}/app-invite` (recht `beheer`, module `pwa`, eigen limiet 5 per minuut, 422 als de rol het recht `pwa` niet heeft), mail `AppInviteMail` met `app.url` + `/pwa/`, audit `team.user_app_invited`. Datumvelden in de app met `appearance: none`, en `overflow-x: clip` op de pagina. Nieuwe versie: `frontend/src/pwa/app-update.ts` vergelijkt `GET /api/status` bij terugkeer naar de voorgrond en elke 10 minuten, `PwaUpdateBanner` laadt opnieuw (bij invoer eerst een tikbalk). Manifest en icoon in `pwa/index.html` wijzen weer naar `/pwa/` (Vite zette er `/app/` voor; plugin `pwa-public-urls` in vite.config.ts, smoke-test controleert het).
+
+## 1.89.5
+
+Melding: TAK-0132. `NavItem.device: 'phone'`: `visibleNavigation` laat zulke items weg in het pc-menu. De mobiele app heeft een eigen menu met Picken, Ontvangen en Tellen. Groep Magazijn gemarkeerd. Routes en rechten ongewijzigd.
+
+## 1.89.4
+
+- Nieuw: `Transport\Go\GoTracking` (uurtaak `transport-go-status`): leest de status per vrachtbrief (max. 200 per ronde, 30 dagen), vertaalt die naar een vaste status en laat de verkoopzending volgen via `SalesShipments::update` (volglink, onderweg, afgeleverd met klantmail). Een geweigerde inlog stopt de ronde. Melding: TAK-0035 (deel 4).
+
+## 1.89.3
+
+TAK-0079: `quote_lines.discount_type|discount_bp|discount_cents` (migratie 0322), `Quotes/LineDiscount`, netto prijs per stuk in totalen, marge, PDF, openbare offerte en in de factuur/bestelling/werkorder uit de offerte.
+
+## 1.89.2
+
+TAK-0075: staffels bewerken in `ArticleShopTerms`. TAK-0077: `SupplierQuickAdd` dialoog in `ArticleSuppliers`. TAK-0053: `useUnsavedChanges` (router-guard, beforeunload, per-blok vergelijking met de laatste opgeslagen stand) op het artikelscherm en nieuw artikel; alleen frontend.
+
 ## 1.89.1
 
 - Nieuw: GO! Express (`Transport\Go\*`): instelling `goExpress` (intern, wachtwoord versleuteld), routes `GET|PUT /api/admin/go-express` + `POST …/test` (recht `beheer`), `GET /api/purchasing/transport-orders/{id}/go[/label]` en `POST …/go/register|cancel` (recht `voorraad`, eigen limiet). Kolommen `carrier_*` op `shipment_transport_orders` (migratie 0632); label versleuteld opgeslagen. `CarrierLimits` haalt de grenzen uit de koppeling. Uitgaand verkeer naar ws.api.general-overnight.com en ws-tst.api.general-overnight.com toegestaan. Scherm `GoExpressView.vue`, paneel `GoPanel.vue`. Melding: TAK-0035 (deel 3).
