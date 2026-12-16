@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.83.7
+
+`QuoteSender::send` vervangt de tijdelijke tekst `QuoteSender::LINK_PLACEHOLDER` uit het concept door de echte link (Melding: TAK-0110).
+
+## 1.83.6
+
+`GET /api/stock/export` (`ExportStockController`) en blad `Afstelling koppen` in `ExportWorkOrderController` (Melding: TAK-0112, deel 1). Nog open: Bestelvoorstel/Inkooporders/Webshop-orders/Klanten/Klantdossiers/Bestaande omzetten.
+
+## 1.83.5
+
+Kolom Pakbon in het blok Zendingen van `BestellingView` via `downloadPackingSlip` (Melding: TAK-0113). De pakbon van de hele bestelling bestond al (Pakbon maken).
+
+## 1.83.4
+
+`MollieGateway` en `MollieInvoiceGateway` lezen naast `metadata.order_id` / `invoice_id` ook `orderId` / `invoiceId` van de oude app (Melding: TAK-0111). Idempotency-Key, locale en refund-metadata niet aangepast.
+
+## 1.83.3
+
+Prijsafspraken deel 5 (Melding: TAK-0043, ADR 0150): `GET /api/price-agreements/sign-ups`, `POST /api/price-agreements/sign-ups/{customer}` (recht `beheer`); event `BusinessRequested` bij registratie of aanvraag met btw-nummer, listener `PlaceSignUpByVat` (slaat alleen de VIES-uitslag op); scherm `NieuweAanmeldingenView`.
+
+## 1.83.2
+
+TAK-0098 (deel 1): `tellingen:import-oud --auto` (stap `tellingen` in de overname, setting `stockCountImport`) neemt `stock_counts`, `stock_count_lines` en `stock_count_entries` over met dezelfde id's; herhaalbaar, een tweede lopende telling of een tweede jaartelling van hetzelfde jaar wordt overgeslagen. De inkoopimport neemt voortaan ook de fabrikantsnaam en de notitie van een orderregel mee (alleen bij een nieuwe inkoopimport; bestaande regels worden niet aangepast). Nog open in TAK-0098: inkooporder-documenten, planhistorie, AI-gebruik, eigen eenheden, auditlog, een laag, zakelijke kortingen en prijsfactor per categorie.
+
 ## 1.83.1
 
 Prijsafspraken deel 4 (Melding: TAK-0043, ADR 0150): `ShopPricer` rekent zakelijke klanten met klantkaart via `CustomerPriceRules`; `GET /api/quotes/articles?customer_id=` geeft de klantprijs (`CustomerPrices`); artikelveld `no_customer_discount`; migratie 0551 zet categoriekortingen en vaste groothandelskortingen om naar prijsgroepen.

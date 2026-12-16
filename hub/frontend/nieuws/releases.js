@@ -13,6 +13,55 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.83.7',
+      date: '2026-12-16',
+      title: 'Offertemail bevat altijd de echte link',
+      items: [
+        { text: 'De offertemail aan de klant bevat nu altijd de echte link om de offerte te bekijken en te accorderen, ook bij een offerte die nog nooit gedeeld was.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.83.6',
+      date: '2026-12-16',
+      title: 'Voorraadlijst naar Excel en afstelling koppen in de werkorder-Excel',
+      items: [
+        { text: 'Artikelen > Voorraad heeft weer een Excel-export met op voorraad, gereserveerd, beschikbaar, minimum, bestellen tot, locatie, waarde en een kolom Geteld aantal, met dezelfde filters als het scherm.', for: ['voorraad'] },
+        { text: 'De Excel van een werkorder bevat weer het blad Afstelling koppen voor de monteur.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.83.5',
+      date: '2026-12-16',
+      title: 'Pakbon per zending in het besteldetail',
+      items: [
+        { text: 'Op het detail van een bestelling staat bij elke zending een knop Pakbon (bij een nalevering de nalevering-pakbon).', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.83.4',
+      date: '2026-12-16',
+      title: 'Betalingen uit de oude app worden herkend',
+      items: [
+        { text: 'Een Mollie-betaling die in de oude app was gestart en bij de overstap nog openstond, wordt alsnog aan de juiste bestelling of factuur gekoppeld.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.83.3',
+      date: '2026-12-16',
+      title: 'Nieuwe zakelijke aanmeldingen indelen',
+      items: [
+        { text: 'Nieuw scherm Klanten > Nieuwe aanmeldingen: zakelijke aanmeldingen uit de webshop met de VIES-controle van het btw-nummer. Tot je indeelt betaalt de klant de normale prijs; met één keuze (Basis staat voorgesteld) en Indelen zet je de klant in de juiste prijsgroep en krijgt hij de mail dat zijn zakelijke account is goedgekeurd.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.83.2',
+      date: '2026-12-16',
+      title: 'Voorraadtellingen en inkoopregeldetails uit de oude app overnemen',
+      items: [
+        { text: 'Voorraadtellingen uit de oude app (ook een lopende telling) komen nu mee naar de nieuwe app, met hun regels en invoer.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.83.1',
       date: '2026-12-16',
       title: 'Prijsafspraken gelden in winkelwagen, bestellingen en offertes',
