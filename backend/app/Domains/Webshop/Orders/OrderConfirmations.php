@@ -37,7 +37,21 @@ final class OrderConfirmations
         }
     }
 
-    private function queue(string $orderId, bool $paid): void
+    /**
+     * The one mail after an online acceptance of a quote (TAK-0040): the thanks for the acceptance followed by the
+     * order confirmation of the order made from it, plus the notice to the company. Replaces the separate
+     * acceptance mail and the separate order confirmation.
+     */
+    public function sendForQuote(string $orderId, string $quoteNumber): void
+    {
+        try {
+            $this->queue($orderId, false, $quoteNumber);
+        } catch (Throwable $exception) {
+            Log::error('Quote order confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
+        }
+    }
+
+    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null): void
     {
         if ($this->mail->source() === 'none') {
             Log::warning('Webshop confirmation not sent: mail is not set up', ['order' => $orderId]);
@@ -54,6 +68,10 @@ final class OrderConfirmations
         $companyAddress = $this->company->get()['email'];
         $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
         $customer = OrderConfirmationText::customer($confirmed);
+        if ($quoteNumber !== null) {
+            $customer['subject'] = 'Bedankt voor uw akkoord op offerte '.$quoteNumber.' - orderbevestiging '.$order->number;
+            array_splice($customer['paragraphs'], 1, 0, ['Bedankt voor uw akkoord op offerte '.$quoteNumber.'. Hieronder vindt u de orderbevestiging van verkooporder '.$order->number.'.']);
+        }
         Mail::to($order->email)->queue(new OrderConfirmationMail(
             number: $order->number,
             paid: $paid,
@@ -65,6 +83,10 @@ final class OrderConfirmations
         ));
         if ($replyTo !== null) {
             $notice = OrderConfirmationText::company($confirmed);
+            if ($quoteNumber !== null) {
+                $notice['subject'] = 'Offerte '.$quoteNumber.' geaccepteerd, verkooporder '.$order->number.' aangemaakt';
+                array_unshift($notice['paragraphs'], 'Offerte '.$quoteNumber.' is online geaccepteerd en verkooporder '.$order->number.' is aangemaakt.');
+            }
             Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $notice['subject'], $notice['paragraphs']));
         }
     }

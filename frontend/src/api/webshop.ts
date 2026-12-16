@@ -111,6 +111,8 @@ const orderDetailSchema = z.object({
   payments: z.array(
     z.object({ provider_id: z.string(), status: z.string(), amount_cents: z.int(), created_at: z.nullable(z.string()) }),
   ),
+  /** The quote this order was made from (staff screen only), for the link back. */
+  quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
   /** What staff entered by hand on a sales order (TAK-0040); only the staff screen gets this. */
   entry: z.optional(z.object({
     customer_reference: z.nullable(z.string()),

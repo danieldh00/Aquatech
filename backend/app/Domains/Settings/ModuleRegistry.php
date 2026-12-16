@@ -40,6 +40,7 @@ final class ModuleRegistry
             new ModuleDefinition('betalingsherinneringen', 'Betalingsherinneringen en aanmaningen', partOf: 'facturen', default: false),
             new ModuleDefinition('factuur-online-betalen', 'Online betalen (klantportaal en betaallink)', partOf: 'facturen'),
             new ModuleDefinition('aanbetaling-automatisch', 'Aanbetalingsfactuur automatisch versturen bij akkoord', partOf: 'facturen'),
+            new ModuleDefinition('verkooporder-automatisch', 'Verkooporder automatisch aanmaken bij online akkoord op een offerte', partOf: 'offertes', needs: 'webshop'),
             new ModuleDefinition('nacalculatie', 'Nacalculatie', category: 'verkoop', needs: 'werkorders', summary: 'Opbrengst, kosten en marge per werkorder.'),
             // Planner en werk
             new ModuleDefinition('beregening', 'Beregeningsplanner', category: 'werk', summary: 'Tuin tekenen, sproeiers plaatsen en een stuklijst maken.'),

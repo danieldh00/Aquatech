@@ -4,6 +4,7 @@ namespace App\Domains\WorkOrders\Listeners;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Quotes\QuoteAccepted;
+use App\Domains\Quotes\QuoteOrderConverter;
 use App\Domains\Settings\Modules;
 use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrderBook;
@@ -28,18 +29,39 @@ final class WorkOrderOnAcceptance implements ShouldQueue
         private readonly WorkOrderBook $book,
         private readonly Modules $modules,
         private readonly AuditLog $audit,
+        private readonly QuoteOrderConverter $orders,
     ) {}
 
     public function handle(QuoteAccepted $event): void
     {
+        // An acceptance that makes a sales order by itself hands the work order to OrderOnQuoteAccepted, which makes it
+        // after the order step so the material is never reserved twice or dropped when the order fails.
+        if ($event->actorId === null && $this->orders->appliesAutomatically($event->quoteId) && $this->modules->isOn('verkooporder-automatisch')) {
+            return;
+        }
+        $this->create($event->quoteId, $event->actorId, false);
+    }
+
+    /**
+     * Makes the work order of an accepted quote. With $labourOnly the material is left out (it is on the sales order
+     * then) and a quote without labour gets no work order.
+     */
+    public function create(string $quoteId, ?string $actorId, bool $labourOnly): void
+    {
         if (! $this->modules->isOn('werkorder-automatisch')) {
             return;
         }
-        $quote = $this->quotes->forWorkOrder($event->quoteId);
+        $quote = $this->quotes->forWorkOrder($quoteId);
         if ($quote === null) {
             return;
         }
-        $actor = $event->actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id'])->whereKey($event->actorId)->first();
+        if ($labourOnly) {
+            $quote['lines'] = array_values(array_filter($quote['lines'], static fn (array $line): bool => $line['section'] === 'arbeid'));
+            if ($quote['lines'] === []) {
+                return;
+            }
+        }
+        $actor = $actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id'])->whereKey($actorId)->first();
         try {
             $workOrder = $this->book->fromQuote($quote, [], $actor, $quote['owner_id']);
         } catch (WorkOrderRefused $refused) {
