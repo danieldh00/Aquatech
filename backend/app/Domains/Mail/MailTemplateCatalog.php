@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Domains\Mail;
+
+use App\Domains\Webshop\Accounts\AccountMailText;
+use App\Domains\Webshop\Orders\OrderConfirmationText;
+use App\Domains\Webshop\Orders\OrderPaymentReminderText;
+use App\Domains\Webshop\Orders\ShipmentText;
+use App\Domains\Webshop\Returns\ReturnText;
+use App\Domains\Webshop\StockAlerts\StockAlertText;
+
+/**
+ * Every mail text that Beheer > Mail-opmaak lets an administrator edit: key, name, group, the built-in text, the
+ * {fields} the text may use (with a sample value for the preview) and the fields that must stay in it. The built-in
+ * texts are read from the text classes themselves, so there is one truth. Mails whose text is built in code (late
+ * payment, notices to the company) or edited elsewhere (quotes and invoices) are not here.
+ *
+ * @phpstan-type Template array{key: string, group: string, name: string, subject: string, body: string, fields: list<string>, required: list<string>}
+ */
+final class MailTemplateCatalog
+{
+    /** Field => [explanation, sample value for the preview]. */
+    public const array FIELDS = [
+        'klant' => ['De naam van de klant', 'Jan Jansen'],
+        'bedrijf' => ['De bedrijfsnaam van de afzender', 'AquaTech Service'],
+        'nummer' => ['Het bestel- of retournummer', 'B-2026-0042'],
+        'bedrag' => ['Het totaalbedrag incl. btw', '€ 123,45'],
+        'link' => ['De link waarop de klant moet klikken', 'https://voorbeeld.nl/link'],
+        'bestelling' => ['De regels van de bestelling met prijzen of aantallen', "Bestelling B-2026-0042\n\n2 × Sproeikop (SPR.1): € 24,00"],
+        'levertijd' => ['De verwachte levertijd', 'Verwachte levertijd: 1 tot 2 dagen.'],
+        'statuslink' => ['De persoonlijke link naar de bestelling', 'Bekijk de status van je bestelling via: https://voorbeeld.nl/bestelling'],
+        'bestellink' => ['Link om de bestelling te bekijken', 'Je bestelling bekijken: https://voorbeeld.nl/bestelling'],
+        'reservering' => ['Tot wanneer de artikelen gereserveerd blijven', 'We houden de artikelen voor je gereserveerd tot 17 december 2026 om 10:00. '],
+        'volgcode' => ['De track & trace-code', '01234567890123'],
+        'volglink' => ['De link om het pakket te volgen', 'https://tracking.voorbeeld.nl/01234567890123'],
+        'ophaaladres' => ['Het adres waar de bestelling klaarstaat', "AquaTech Service\nVoorbeeldstraat 1\n8071 AB Nunspeet"],
+        'backorder' => ['Wat nog niet geleverd is', "Nog niet geleverd (backorder):\n1 × Magneetventiel (MV.1)"],
+        'artikel' => ['De naam van het artikel', 'Sproeikop'],
+        'code' => ['Het artikelnummer', 'SPR.1'],
+        'artikellink' => ['Link naar het artikel', "\n\nBekijk het artikel: https://voorbeeld.nl/artikel"],
+        'specificatie' => ['De regels van de retour', "Retour R-2026-0007 bij bestelling B-2026-0042\n1 × Sproeikop (SPR.1)"],
+        'instructie' => ['Hoe de klant de artikelen terugstuurt', 'Stuur de artikelen terug naar het retouradres en vermeld het retournummer in het pakket.'],
+        'reden' => ['De reden van afwijzing', 'De artikelen zijn gebruikt.'],
+        'afhandeling' => ['Wat er met de retour is gebeurd', 'We hebben de artikelen van je retour ontvangen.'],
+    ];
+
+    private const array NAMES = [
+        'account_verify' => ['Webshop: account', 'E-mailadres bevestigen'],
+        'account_reset' => ['Webshop: account', 'Nieuw wachtwoord kiezen'],
+        'account_invite' => ['Webshop: account', 'Klantaccount uitnodiging'],
+        'confirmation_paid' => ['Webshop: bestelling', 'Orderbevestiging (online betaald)'],
+        'confirmation_account' => ['Webshop: bestelling', 'Orderbevestiging (op rekening)'],
+        'reminder_open' => ['Webshop: bestelling', 'Betalingsherinnering (nog niet betaald)'],
+        'reminder_failed' => ['Webshop: bestelling', 'Betalingsherinnering (betaling mislukt)'],
+        'shipment_verzonden_volgcode' => ['Webshop: verzending', 'Verzonden met volgcode'],
+        'shipment_verzonden' => ['Webshop: verzending', 'Verzonden zonder volgcode'],
+        'shipment_klaar_ophalen' => ['Webshop: verzending', 'Klaar om op te halen'],
+        'shipment_deel_verzonden_volgcode' => ['Webshop: verzending', 'Deellevering met volgcode'],
+        'shipment_deel_verzonden' => ['Webshop: verzending', 'Deellevering zonder volgcode'],
+        'shipment_deel_klaar_ophalen' => ['Webshop: verzending', 'Deellevering klaar om op te halen'],
+        'return_aangevraagd' => ['Webshop: retour', 'Retour ontvangen'],
+        'return_goedgekeurd' => ['Webshop: retour', 'Retour goedgekeurd'],
+        'return_afgewezen' => ['Webshop: retour', 'Retour afgewezen'],
+        'return_afgerond' => ['Webshop: retour', 'Retour afgehandeld'],
+        'stock_alert' => ['Webshop: overig', 'Artikel weer op voorraad'],
+    ];
+
+    /** The fields that must stay in the text, or the mail is useless. */
+    private const array REQUIRED = [
+        'account_verify' => ['link'], 'account_reset' => ['link'], 'account_invite' => ['link'],
+        'reminder_open' => ['link'], 'reminder_failed' => ['link'],
+    ];
+
+    /**
+     * Every template with its built-in text.
+     *
+     * @return list<Template>
+     */
+    public static function all(): array
+    {
+        $defaults = [];
+        foreach (AccountMailText::TEMPLATES as $kind => $text) {
+            $defaults['account_'.$kind] = $text;
+        }
+        $defaults['confirmation_paid'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_PAID];
+        $defaults['confirmation_account'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_ON_ACCOUNT];
+        $defaults['reminder_open'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_OPEN];
+        $defaults['reminder_failed'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_FAILED];
+        foreach (ShipmentText::TYPES as $type => $text) {
+            $defaults['shipment_'.$type] = $text;
+        }
+        foreach (ReturnText::TYPES as $type => $text) {
+            $defaults['return_'.$type] = $text;
+        }
+        $defaults['stock_alert'] = ['subject' => StockAlertText::SUBJECT, 'body' => StockAlertText::BODY];
+
+        $templates = [];
+        foreach (self::NAMES as $key => [$group, $name]) {
+            $text = $defaults[$key];
+            preg_match_all('/\{([a-z_]+)\}/', $text['subject']."\n".$text['body'], $found);
+            $templates[] = ['key' => $key, 'group' => $group, 'name' => $name, 'subject' => $text['subject'], 'body' => $text['body'], 'fields' => array_values(array_unique($found[1])), 'required' => self::REQUIRED[$key] ?? []];
+        }
+
+        return $templates;
+    }
+
+    /**
+     * One template, or null for an unknown key.
+     *
+     * @return Template|null
+     */
+    public static function find(string $key): ?array
+    {
+        foreach (self::all() as $template) {
+            if ($template['key'] === $key) {
+                return $template;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The sample values for the preview.
+     *
+     * @return array<string, string>
+     */
+    public static function samples(): array
+    {
+        return array_map(static fn (array $field): string => $field[1], self::FIELDS);
+    }
+}

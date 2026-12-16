@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Accounts;
 
 use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 
 /**
  * The texts of the account mails, word for word as the old app sent them (hub/backend/src/webshop/shop-accounts.js
@@ -42,7 +43,7 @@ final class AccountMailText
      */
     public static function mail(string $kind, string $name, string $company, string $link): array
     {
-        $template = self::TEMPLATES[$kind];
+        $template = MailTexts::resolve('account_'.$kind, self::TEMPLATES[$kind]);
         $values = ['klant' => $name, 'bedrijf' => $company !== '' ? $company : 'ons bedrijf', 'link' => $link];
 
         return ['subject' => MailTemplate::subject($template['subject'], $values), 'paragraphs' => MailTemplate::paragraphs($template['body'], $values)];

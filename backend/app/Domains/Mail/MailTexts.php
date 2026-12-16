@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Domains\Mail;
+
+use App\Domains\Settings\Settings;
+
+/**
+ * The subject and text of the editable mail templates (setting `mailTemplates`, Beheer > Mail-opmaak). A text class asks
+ * `resolve()` with its built-in text and gets the own text of the organisation when there is one, so the mail keeps its
+ * old wording until someone changes it. Only changed templates are stored.
+ */
+final class MailTexts
+{
+    public const int SUBJECT_MAX = 200;
+
+    public const int BODY_MAX = 5000;
+
+    public function __construct(private readonly Settings $settings) {}
+
+    /**
+     * The text a mail uses: the own one when stored, else the built-in one.
+     *
+     * @param  array{subject: string, body: string}  $default
+     * @return array{subject: string, body: string}
+     */
+    public static function resolve(string $key, array $default): array
+    {
+        return app(self::class)->get($key) ?? $default;
+    }
+
+    /**
+     * The own text of one template, or null when it was never changed.
+     *
+     * @return array{subject: string, body: string}|null
+     */
+    public function get(string $key): ?array
+    {
+        $own = $this->settings->array('mailTemplates')[$key] ?? null;
+        if (! is_array($own) || ! is_string($own['subject'] ?? null) || ! is_string($own['body'] ?? null) || trim($own['subject']) === '' || trim($own['body']) === '') {
+            return null;
+        }
+
+        return ['subject' => $own['subject'], 'body' => $own['body']];
+    }
+
+    /** Stores the own text of one template. */
+    public function save(string $key, string $subject, string $body): void
+    {
+        $all = $this->settings->array('mailTemplates');
+        $all[$key] = ['subject' => trim($subject), 'body' => str_replace("\r", '', trim($body))];
+        $this->settings->set('mailTemplates', $all);
+    }
+
+    /** Removes the own text: the built-in text applies again. */
+    public function reset(string $key): void
+    {
+        $all = $this->settings->array('mailTemplates');
+        unset($all[$key]);
+        $all === [] ? $this->settings->forget('mailTemplates') : $this->settings->set('mailTemplates', $all);
+    }
+}
