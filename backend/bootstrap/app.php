@@ -9,6 +9,7 @@ use App\Domains\Settings\Http\EnforceModuleRoutes;
 use App\Domains\Settings\Http\EnsureModuleOn;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA authentication: session cookies for requests from the stateful (same-origin) frontend.
         $middleware->statefulApi();
+        // No login page in this API: the guest redirect gives no address, so an unauthenticated request ends in the JSON 401 below.
+        $middleware->redirectGuestsTo(fn (): ?string => null);
         // A disabled account is refused on every API route; a user who must change the password can only do that; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
@@ -49,6 +52,11 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
+        // There is no login page in this API: an unauthenticated request is always a JSON 401, never a redirect to a
+        // route named `login` (which does not exist and gave RouteNotFoundException in the Logboek).
+        $exceptions->render(fn (AuthenticationException $error, Request $request) => response()->json(['message' => $error->getMessage()], 401));
+        // A refusal the app answers on purpose (409, 422, ...) is not an error: no Logboek line, no error code.
+        $exceptions->dontReportWhen(fn (Throwable $error): bool => AppLog::isExpectedRefusal($error));
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
         $exceptions->report(AppLog::reportError(...))->stop();
     })->create();
