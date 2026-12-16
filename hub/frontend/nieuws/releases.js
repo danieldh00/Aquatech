@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.90.3',
+      date: '2026-12-16',
+      title: 'Verzendklassen in de webshop',
+      items: [
+        { text: 'In de webshop rekent de bezorging in Nederland nu met de verzendklassen: de zwaarste klasse in de winkelwagen telt één keer, met de drempel voor gratis bezorgen per klanttype ("Nog € X tot gratis bezorging") en de toeslag voor de Waddeneilanden op basis van de postcode van het afleveradres. Staat er een artikel in de winkelwagen dat alleen afgehaald kan worden, of niet naar de Waddeneilanden mag, dan kan de klant alleen afhalen. Zonder verzendklassen en buiten Nederland blijven de verzendkosten zoals ze waren.' },
+      ],
+    },
+    {
+      version: '1.90.2',
+      date: '2026-12-16',
+      title: 'Verzendklassen voor de webshop',
+      items: [
+        { text: 'Nieuw in Beheer > Webshop > Verzenden: Verzendklassen. Per klasse een tarief en per klanttype (particulier, zakelijk, groothandel) een bedrag vanaf wanneer verzenden gratis is (leeg = nooit gratis), Alleen afhalen en de regel voor de Waddeneilanden (normaal, toeslag of niet mogelijk). Slepen bepaalt de volgorde, van licht (bovenaan) naar zwaar (onderaan): de klasse die in een winkelwagen het laagst in de lijst staat, telt. Eronder staan de postcodes van de Waddeneilanden en de standaard verzendklasse per categorie. Je begint met een startset (Doos/rol, Losse bulk, Europallet, Blokpallet, Lengtetransport, Alleen afhalen) met voorbeeldbedragen; pas die aan.', for: ['beheer'] },
+        { text: 'Op een artikel staat het blok Verzending (webshop): kies de verzendklasse (standaard volgt het de categorie, met erbij welke klasse nu geldt), optioneel een andere klasse vanaf een aantal, en per verpakking een eigen klasse. De webshop, offertes en bestellingen gaan de klassen gebruiken in een volgende versie.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.1',
+      date: '2026-12-16',
+      title: 'Verzendkosten uit de verzendklassen op offertes en handmatige bestellingen',
+      items: [
+        { text: 'Een offerte krijgt vanzelf de regel Verzendkosten (onder Overig), berekend uit de verzendklassen van de artikelen, de klant en de postcode van het afleveradres. Pas je het bedrag zelf aan, dan blijft dat staan en zie je "aangepast"; met Opnieuw berekenen zet je het berekende bedrag terug. Kan iets alleen afgehaald worden, of gaat het naar het buitenland, dan komt er geen verzendregel. Wordt de offerte een bestelling, dan gaat de regel mee.', for: ['offertes'] },
+        { text: 'Bij een nieuwe bestelling vult Verzendkosten excl. btw zich vanzelf uit de verzendklassen, met dezelfde "aangepast" en Opnieuw berekenen. Kies je afhalen, dan vervallen de verzendkosten.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.90.0',
       date: '2026-12-16',
       title: 'Mobiele app: tabbalk, terugpijl en netter ontwerp',

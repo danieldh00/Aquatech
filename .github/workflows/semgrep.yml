@@ -74,7 +74,7 @@ jobs:
       contents: read
       security-events: write
     container:
-      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      image: mirror.gcr.io/semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
     env:
       SEMGREP_SEND_METRICS: 'off'
       RULES_REF: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
