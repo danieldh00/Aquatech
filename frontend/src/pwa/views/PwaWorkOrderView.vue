@@ -58,6 +58,7 @@ async function load(): Promise<void> {
     report.value.signedBy = found.data.report.signed_by
     failure.value = ''
   } catch (error) {
+    if (id !== props.id) return
     failure.value = error instanceof ApiError ? error.userMessage : 'De werkbon kon niet worden geladen.'
   }
 }
@@ -241,6 +242,8 @@ onMounted(() => {
 // The router reuses this view when only the id changes: start fresh for the other work order.
 watch(() => props.id, () => {
   order.value = null
+  photos.value = []
+  failure.value = ''
   notice.value = ''
   signed.value = false
   signatureSent.value = false

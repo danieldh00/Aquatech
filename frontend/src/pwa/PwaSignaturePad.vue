@@ -10,6 +10,8 @@ const emit = defineEmits<{ change: [empty: boolean] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 let drawing = false
 let drawn = false
+/** The current stroke drew at least one line (a tap without moving does not). */
+let moved = false
 
 /** The canvas in device pixels, so the line is sharp on a phone. */
 function setup(): void {
@@ -52,6 +54,7 @@ function move(event: PointerEvent): void {
   const point = pointOf(event)
   context.lineTo(point.x, point.y)
   context.stroke()
+  moved = true
   if (!drawn) {
     drawn = true
     emit('change', false)
@@ -59,9 +62,11 @@ function move(event: PointerEvent): void {
 }
 
 function end(): void {
-  // Every finished stroke counts as a change, so the screen knows the drawing differs from what it sent before.
-  if (drawing && drawn) emit('change', false)
+  // Every finished stroke that drew something counts as a change, so the screen knows the drawing differs from what it
+  // sent before; a tap without moving changes nothing.
+  if (drawing && moved) emit('change', false)
   drawing = false
+  moved = false
 }
 
 /** Wipes the signature. */
