@@ -13,6 +13,41 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.84.1',
+      date: '2026-12-16',
+      title: 'Excel-exports weer met de oude kolommen en bladen',
+      items: [
+        { text: 'Bestelvoorstel-Excel heeft weer locatie, gereserveerd, bestellen tot en backorder, plus het blad Per leverancier.', for: ['voorraad'] },
+        { text: 'Inkooporders-Excel heeft weer Besteld op en het blad Per leverancier.', for: ['voorraad'] },
+        { text: 'Webshop-bestellingen-Excel heeft weer Levertijd bij bestellen en Volgcode.', for: ['beheer'] },
+        { text: 'Klanten-Excel heeft weer Inlog en Groothandelskorting %.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.84.0',
+      date: '2026-12-16',
+      title: 'Dashboardtaak voor artikelen onder het minimum zonder voorkeursleverancier',
+      items: [
+        { text: 'Het dashboard toont weer de taak "Artikelen onder het minimum zonder voorkeursleverancier" met het aantal. Een klik opent Voorraad met precies die artikelen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.9',
+      date: '2026-12-16',
+      title: 'Privacy-export van een klant met inlogaccount werkt weer',
+      items: [
+        { text: 'De privacy-export van een klant met een inlogaccount geeft geen foutmelding meer en bevat het telefoonnummer, de tweestapsverificatie en de aanmaakdatum van het account.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.83.8',
+      date: '2026-12-16',
+      title: 'Levermethode en levertijd per artikel bewerken',
+      items: [
+        { text: 'Op het artikelscherm staat weer het blok Levermethode en levertijd: regels per methode (DPD, pallet, eigen transport) met een aantalbereik en een eigen levertijd in dagen. Een subartikel zonder eigen regels volgt zijn artikelgroep.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.83.7',
       date: '2026-12-16',
       title: 'Offertemail bevat altijd de echte link',

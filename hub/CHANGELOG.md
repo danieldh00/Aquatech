@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.84.1
+
+Kolommen en bladen van `ExportProposalController`, `ExportOrdersController` (inkoop en webshop) en `ExportCustomersController`, header-test per export (Melding: TAK-0112, deel 2). Nog open: Klantdossiers/Locaties (Klantaccount, Laatste activiteit, tweede blad) en Bestaande omzetten.
+
+## 1.84.0
+
+Taak `zonder-leverancier` in `OpenTasks`, filter `show=zonder-leverancier` op `GET /api/stock` en de export, Voorraad leest `?show=` (Melding: TAK-0100).
+
+## 1.83.9
+
+`Customer::account` laadt `phone`, `two_factor_confirmed_at` en `created_at`; test met strikte modellen (Melding: TAK-0102).
+
+## 1.83.8
+
+Kaart `ArticleDelivery` op het artikelscherm met `GET|PUT /api/articles/{id}/delivery` (Melding: TAK-0101).
+
 ## 1.83.7
 
 `QuoteSender::send` vervangt de tijdelijke tekst `QuoteSender::LINK_PLACEHOLDER` uit het concept door de echte link (Melding: TAK-0110).
