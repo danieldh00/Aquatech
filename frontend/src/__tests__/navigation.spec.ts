@@ -22,6 +22,12 @@ describe('visibleNavigation', () => {
     expect(result.map((group) => group.title)).toEqual([null, 'Beheer'])
   })
 
+  it('leaves the screens meant for the phone (Magazijn) out of the pc menu', () => {
+    const titles = visibleNavigation(navigation, () => true, () => true).map((group) => group.title)
+    expect(titles).not.toContain('Magazijn')
+    expect(navigation.find((group) => group.title === 'Magazijn')?.items.every((item) => item.device === 'phone')).toBe(true)
+  })
+
   it('needs both the right and the module', () => {
     expect(labels(visibleNavigation(groups, () => false, () => true))).toEqual(['Overzicht', 'Nieuws', 'Visma'])
   })

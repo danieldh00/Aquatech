@@ -16,6 +16,7 @@ final class MailTemplateCoverageTest extends TestCase
 
     /** Mails that are not editable here, with the reason. Move one to EDITABLE when it gets a template. */
     private const array EXCEPTIONS = [
+        'AppInviteMail' => 'fixed install steps for the mobile app (iPhone/Android), Melding: TAK-0036',
         'AppointmentAnsweredMail' => 'notice to the company, text built in code',
         'AppointmentMail' => 'customer text built in code (planning)',
         'BusinessRequestMail' => 'notice to the company, text built in code',

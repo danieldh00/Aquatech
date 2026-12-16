@@ -12,7 +12,16 @@ export default defineConfig({
   // The SPA lives under /app/ next to the old app (ADR 0012). Hashed files go to /app/spa-assets/,
   // which the web server serves as immutable (ADR 0014).
   base: '/app/',
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      // The mobile app's manifest and icons are served at /pwa/ (nginx), but Vite puts the base in front of every
+      // public file in the HTML: /app/pwa/… goes to the old app, so the phone found no icon (Melding: TAK-0036).
+      name: 'pwa-public-urls',
+      enforce: 'post',
+      transformIndexHtml: (html: string): string => html.replaceAll('"/app/pwa/', '"/pwa/'),
+    },
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
