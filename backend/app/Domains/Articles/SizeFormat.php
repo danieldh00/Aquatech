@@ -4,8 +4,9 @@ namespace App\Domains\Articles;
 
 /**
  * The notation of a size made of a diameter and a thread size (Melding: TAK-0141): "16 x 1/2", never "16 mm 1/2" or
- * `16 mm * 1/2 "`. Only a diameter followed by a thread size (with "mm", an x or * between them, or an inch sign) (a fraction such as 1/2 or 1 1/4, or a whole number with an
- * inch sign) is rewritten; a size of three diameters ("63 × 32 × 63 mm") and everything else stays as it is.
+ * `16 mm * 1/2 "`. A diameter followed by a thread size is rewritten when it has "mm" or an x or * between them, or
+ * when the thread is a whole number with an inch sign (25 1"). A thread is a fraction such as 1/2 or 1 1/4. A size of
+ * three diameters ("63 × 32 × 63 mm"), a mixed number ("Pijp 1 1/2\"") and everything else stay as they are.
  */
 final class SizeFormat
 {
@@ -17,8 +18,9 @@ final class SizeFormat
     public static function normalize(string $text): string
     {
         return preg_replace_callback(self::PATTERN, static function (array $match): string {
-            // Without "mm", a separator or an inch sign it is a mixed number ("Motor 1 1/2 pk"), not a size.
-            if (preg_match('/mm|[*xX×"”″]/u', $match[0]) !== 1) {
+            // Evidence of a size: "mm", a separator, or a whole-number thread with an inch sign (25 1"). Anything else,
+            // such as "Motor 1 1/2 pk" or `Pijp 1 1/2"`, is a mixed number.
+            if (preg_match('/mm|[*xX×]/u', $match[0]) !== 1 && preg_match('/^\d+$/', $match[2]) !== 1) {
                 return $match[0];
             }
 

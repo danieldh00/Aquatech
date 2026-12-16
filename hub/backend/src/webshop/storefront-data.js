@@ -273,7 +273,7 @@ function shopStockDisplay(value) {
  * @returns {string} The text with the sizes in the fixed notation.
  */
 function sizeFormat(text) {
-  return String(text == null ? '' : text).replace(/(?<![\d/.,])(\d{1,3})(?:\s*mm)?\s*(?:[*xX×]\s*)?((?:\d+\s+)?\d+\/\d+|\d+(?=\s*["”″]))(?:\s*["”″])?(?![\d/]|\s*(?:cm|mtr|m|l|kg|kw|bar|mm)\b)/gu, (match, diameter, thread) => (/mm|[*xX×"”″]/u.test(match) ? `${diameter} x ${thread.replace(/\s+/g, ' ').trim()}` : match));
+  return String(text == null ? '' : text).replace(/(?<![\d/.,])(\d{1,3})(?:\s*mm)?\s*(?:[*xX×]\s*)?((?:\d+\s+)?\d+\/\d+|\d+(?=\s*["”″]))(?:\s*["”″])?(?![\d/]|\s*(?:cm|mtr|m|l|kg|kw|bar|mm)\b)/gu, (match, diameter, thread) => (/mm|[*xX×]/u.test(match) || /^\d+$/.test(thread) ? `${diameter} x ${thread.replace(/\s+/g, ' ').trim()}` : match));
 }
 
 /**

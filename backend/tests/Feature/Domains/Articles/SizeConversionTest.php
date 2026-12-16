@@ -37,6 +37,8 @@ final class SizeConversionTest extends TestCase
         $this->assertSame('Motor 1 1/2 pk', SizeFormat::normalize('Motor 1 1/2 pk'));
         $this->assertSame('Pijp 3 1/2 inch', SizeFormat::normalize('Pijp 3 1/2 inch'));
         $this->assertSame('Kraan 1 1/4 BSP', SizeFormat::normalize('Kraan 1 1/4 BSP'));
+        $this->assertSame('Pijp 1 1/2"', SizeFormat::normalize('Pijp 1 1/2"'));
+        $this->assertSame('Nippel 1 1/2" BSP', SizeFormat::normalize('Nippel 1 1/2" BSP'));
     }
 
     public function test_routes_need_sign_in_and_the_right(): void

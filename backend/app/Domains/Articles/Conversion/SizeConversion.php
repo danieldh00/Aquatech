@@ -59,7 +59,7 @@ final class SizeConversion
                     continue;
                 }
                 if ($article->group_id !== null && $this->valueTaken($article)) {
-                    $skipped[] = ['id' => $article->id, 'code' => $article->code, 'reason' => 'Een ander subartikel van dit hoofdproduct heeft al dezelfde waarde; pas het met de hand aan.'];
+                    $skipped[] = ['id' => $article->id, 'code' => $article->code, 'reason' => 'Een ander subartikel van dit hoofdproduct heeft al dezelfde waarde; pas het met de hand aan. Tot dan wijkt de waarde van dit subartikel af van die van het hoofdproduct.'];
 
                     continue;
                 }
