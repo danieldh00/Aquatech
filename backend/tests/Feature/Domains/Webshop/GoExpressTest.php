@@ -155,11 +155,20 @@ final class GoExpressTest extends TestCase
         $this->assertIsString($stored);
         $this->assertStringNotContainsString('Geheim-GO-2026', $stored);
 
+        // Without a username the test says what is missing instead of reporting success.
+        $this->putJson('/api/admin/go-express', $this->settings($carrier->id, ['username' => '', 'password' => null]))->assertOk();
+        $this->postJson('/api/admin/go-express/test')->assertUnprocessable()->assertJsonPath('message', 'Vul eerst de GO!-gegevens in bij Beheer > Koppelingen > GO! Express.');
+
         // Saving without a password keeps the stored one.
         $this->putJson('/api/admin/go-express', $this->settings($carrier->id, ['password' => null]))->assertOk()->assertJsonPath('go.password_set', true);
-        $this->assertSame(2, DB::table('audit_log')->where('event', 'go_express.updated')->count());
+        $this->assertSame(3, DB::table('audit_log')->where('event', 'go_express.updated')->count());
 
-        Http::fake([GoClient::TEST.'/*' => Http::response(['message' => 'Unauthorized'], 401)]);
+        Http::fake([GoClient::TEST.'/*' => Http::sequence()
+            ->push(['message' => 'Not found'], 404)
+            ->push(['message' => 'Internal error'], 500)
+            ->push(['message' => 'Unauthorized'], 401)]);
+        $this->postJson('/api/admin/go-express/test')->assertOk()->assertJsonPath('ok', true);
+        $this->postJson('/api/admin/go-express/test')->assertUnprocessable()->assertJsonPath('message', 'GO!: Internal error');
         $this->postJson('/api/admin/go-express/test')->assertUnprocessable()->assertJsonPath('message', 'GO! weigert de inlog: controleer gebruikersnaam en wachtwoord.');
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Basic '.base64_encode('aquatech:Geheim-GO-2026')));
     }

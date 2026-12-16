@@ -51,7 +51,7 @@ final class GoController
         try {
             $go->register($transportOrder, $request->registration(), $request->boolean('confirm_oversize'));
         } catch (GoError $error) {
-            return new JsonResponse(['message' => $error->getMessage(), 'code' => $error->reason], $error->status === 409 ? 409 : 422);
+            return new JsonResponse(['message' => $error->getMessage(), 'code' => $error->reason], in_array($error->status, [409, 500], true) ? $error->status : 422);
         }
         $audit->record('go_express.registered', $this->actor($request)->id, ['number' => $transportOrder->number, 'reference' => $transportOrder->carrier_reference]);
 
@@ -63,7 +63,7 @@ final class GoController
         try {
             $go->cancel($transportOrder);
         } catch (GoError $error) {
-            return new JsonResponse(['message' => $error->getMessage(), 'code' => $error->reason], $error->status === 409 ? 409 : 422);
+            return new JsonResponse(['message' => $error->getMessage(), 'code' => $error->reason], in_array($error->status, [409, 500], true) ? $error->status : 422);
         }
         $audit->record('go_express.cancelled', $this->actor($request)->id, ['number' => $transportOrder->number, 'reference' => $transportOrder->carrier_reference]);
 

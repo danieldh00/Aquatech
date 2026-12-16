@@ -9,7 +9,8 @@ use App\Domains\Webshop\SalesShipments\SalesShipment;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Transport orders with GO! Express (Melding: TAK-0035): what the form starts with, registering (units, addresses and
@@ -118,21 +119,28 @@ final class GoShipments
                 'instructions' => $input['instructions'],
             ]);
 
-            DB::transaction(function () use ($order, $input, $service, $result): void {
-                $order->forceFill([
-                    'carrier_reference' => mb_substr($result['reference'], 0, 40),
-                    'carrier_service' => $service['key'],
-                    'carrier_pickup_on' => $input['pickup_on'],
-                    'carrier_pickup_from' => $input['pickup_from'],
-                    'carrier_pickup_to' => $input['pickup_to'],
-                    'carrier_registered_at' => now(),
-                    'carrier_status' => 'aangemeld',
-                    'carrier_status_text' => 'Aangemeld bij GO!',
-                    'carrier_status_at' => now(),
-                    'carrier_label' => $result['label_pdf'] === null ? null : Crypt::encryptString(base64_encode($result['label_pdf'])),
-                    'status' => $order->status === TransportOrder::CONCEPT ? TransportOrder::SENT : $order->status,
-                ])->save();
-            });
+            // GO! has booked the shipment now. Losing the waybill here would let a retry book it twice, so the save is
+            // tried twice and the waybill goes to the log first.
+            Log::info('GO! registered a transport order', ['number' => $order->number, 'reference' => $result['reference']]);
+            $values = [
+                'carrier_reference' => mb_substr($result['reference'], 0, 40),
+                'carrier_service' => $service['key'],
+                'carrier_pickup_on' => $input['pickup_on'],
+                'carrier_pickup_from' => $input['pickup_from'],
+                'carrier_pickup_to' => $input['pickup_to'],
+                'carrier_registered_at' => now(),
+                'carrier_status' => 'aangemeld',
+                'carrier_status_text' => 'Aangemeld bij GO!',
+                'carrier_status_at' => now(),
+                'carrier_label' => $result['label_pdf'] === null ? null : Crypt::encryptString(base64_encode($result['label_pdf'])),
+                'status' => $order->status === TransportOrder::CONCEPT ? TransportOrder::SENT : $order->status,
+            ];
+            try {
+                retry(2, static fn () => $order->forceFill($values)->save(), 200);
+            } catch (Throwable $error) {
+                Log::error('GO! registration could not be stored', ['number' => $order->number, 'reference' => $result['reference'], 'error' => $error->getMessage()]);
+                throw new GoError('GO! heeft de zending aangemeld (vrachtbrief '.$result['reference'].'), maar opslaan is mislukt. Meld niet opnieuw aan; neem contact op met de beheerder.', 500, 'go_not_stored');
+            }
         });
 
         return $order;
