@@ -794,6 +794,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleStockHistory
         v-if="stockLine"
         :stock="stockLine"
+        @saved="loadStock(article)"
       />
       <ArticleAliases
         :article="article"
