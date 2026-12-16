@@ -604,6 +604,11 @@ test('shop-API: lijst- en productpagina tonen de keuzelijst Verpakking uit de fe
 test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de shop, zonder shopaccount', async () => {
   const { base, api } = await setup();
   const adminLink = /<a class="shop-action shop-admin" href="app\/" title="Naar het beheer">/;
+  /**
+   * De startpagina van de shop met de opgegeven cookies.
+   * @param {string} cookie De cookiekop, of leeg.
+   * @returns {Promise<string>} De html.
+   */
   const visit = (cookie) => fetch(`${base}/`, { headers: cookie ? { cookie } : {} }).then((response) => response.text());
   assert.doesNotMatch(await visit(''), adminLink, 'bezoeker zonder cookies: geen knop');
   assert.ok(!api.calls.some((call) => call.path === 'shop/staff'), 'zonder cookie van de app wordt de API niet gevraagd');

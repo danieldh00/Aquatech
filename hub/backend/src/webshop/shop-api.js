@@ -106,7 +106,7 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
      * Een JSON-aanroep. Een foutstatus (4xx, 5xx) komt gewoon terug; alleen een verbindingsfout gooit een ShopApiError.
      * @param {string} method GET of POST.
      * @param {string} path Het pad na /api/, bijvoorbeeld 'shop/catalogue'.
-     * @param {{ req?: object, body?: unknown, session?: string, guestToken?: string, idempotencyKey?: string }} [options] De bezoeker (voor X-Shop-Visitor), de body, de shopsessie, het gasttoken en de Idempotency-Key.
+     * @param {{ req?: object, body?: unknown, session?: string, guestToken?: string, idempotencyKey?: string, cookie?: string }} [options] De bezoeker (voor X-Shop-Visitor), de body, de shopsessie, het gasttoken, de Idempotency-Key en (alleen voor de controle op medewerkers) de cookies.
      * @returns {Promise<{ status: number, data: any }>} Status en het gelezen antwoord (leeg object als er geen JSON kwam).
      */
     async request(method, path, { req, body, session, guestToken, idempotencyKey, cookie } = {}) {
