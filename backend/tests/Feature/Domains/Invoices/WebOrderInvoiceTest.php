@@ -135,6 +135,28 @@ final class WebOrderInvoiceTest extends TestCase
         $this->assertSame(1, Invoice::query()->where('web_order_id', $order->id)->count());
     }
 
+    public function test_a_second_shipment_on_a_reopened_order_makes_no_second_whole_order_invoice(): void
+    {
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null, 'status' => WebOrder::SHIPPED])->save();
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
+        // Shipped and invoiced as a whole (no shipments), then reopened by staff for a later delivery.
+        $whole = app(WebOrderInvoicer::class)->invoice($order->id);
+        $this->assertNotNull($whole);
+        $order->forceFill(['status' => WebOrder::NEW])->save();
+
+        $this->shipment($order, 1, [[$lines[0]->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+        $this->shipment($order, 2, [[$lines[1]->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+        OrderShipped::dispatch($order->id);
+
+        $invoices = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->get();
+        $this->assertCount(1, $invoices);
+        $this->assertSame($whole->id, $invoices->firstOrFail()->id);
+    }
+
     /**
      * @param  list<array{0: string, 1: int}>  $pieces
      */

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.87.4
+
+Melding: TAK-0041. `OrderEditor::change`: staff `add` on a `verzonden` order reopens it (`nieuw`, picking columns and pre-pick slip reset) and dispatches `WebOrderSupplemented`; `WebOrderInvoicer::supplement` only counts a whole-order invoice (`web_order_shipment_id` null) as original, so shipment-invoiced orders invoice the added line with the next shipment. Order screen: `edit.open` also for `verzonden`. No migration.
+
+## 1.87.3
+
+Melding: TAK-0039. Export: kolom `Zoekwoorden` (info-kolom, niet ingelezen; `ArticleExport`, `ArticleImport::INFO_HEADINGS`).
+
 ## 1.87.2
 
 Melding: TAK-0129. `OpenTasks` telt definitieve facturen met `deposit` zonder `sent_at`, `paid_at` en `credited_at` (recht en module `facturen`), zoals `unsentDeposits` in de oude app. Test in `OpenTasksTest`.
