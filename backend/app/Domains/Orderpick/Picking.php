@@ -377,6 +377,10 @@ final class Picking
      */
     private function withNonStockLines(PickOrder $order, array $shipped, array $wanted): array
     {
+        if (! self::hasStockLine($order)) {
+            // Only labour, discount or free text: the picker confirms those lines himself.
+            return $wanted;
+        }
         $extra = [];
         foreach ($order->lines as $line) {
             $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
