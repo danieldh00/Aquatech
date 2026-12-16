@@ -66,7 +66,7 @@ final class LegacyStockCountImport
         $users = $this->userIds($tenantId);
         $imported = [];
         $query = $legacy->table('stock_counts')->where('tenant_id', $legacyTenantId)->orderBy('created_at');
-        foreach ($query->get() as $old) {
+        foreach ($query->get(['id', 'number', 'reference_year', 'reference_date', 'frozen_at', 'kind', 'status', 'threshold', 'created_at', 'created_by', 'closed_by', 'scope', 'note', 'summary', 'created_by_name', 'closed_at', 'closed_by_name']) as $old) {
             $id = LegacyValue::id($old->id);
             $number = LegacyValue::text($old->number, 20);
             $year = LegacyValue::int($old->reference_year);
@@ -129,7 +129,7 @@ final class LegacyStockCountImport
         $lines = [];
         $batch = [];
         $query = $legacy->table('stock_count_lines')->where('tenant_id', $legacyTenantId)->orderBy('id');
-        foreach ($query->get() as $old) {
+        foreach ($query->get(['id', 'count_id', 'item_id', 'counted_by', 'movement_id', 'cost_source', 'code', 'name', 'unit', 'ean', 'location', 'expected_qty', 'unit_cost', 'counted_qty', 'counted_at', 'counted_by_name', 'status', 'resolution', 'expected_at_count', 'moved_since', 'difference']) as $old) {
             $countId = LegacyValue::id($old->count_id);
             if (! isset($imported[$countId])) {
                 continue;
@@ -190,7 +190,7 @@ final class LegacyStockCountImport
         }
         $batch = [];
         $query = $legacy->table('stock_count_entries')->where('tenant_id', $legacyTenantId)->orderBy('counted_at');
-        foreach ($query->get() as $old) {
+        foreach ($query->get(['id', 'line_id', 'client_id', 'counted_at', 'qty', 'user_id', 'user_name']) as $old) {
             $lineId = LegacyValue::id($old->line_id);
             $clientId = LegacyValue::text($old->client_id, 64);
             $countedAt = LegacyValue::moment($old->counted_at);
