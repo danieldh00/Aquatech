@@ -7,6 +7,7 @@ use App\Domains\Klanten\BusinessRequested;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\PriceAgreements\PriceGroup;
+use App\Domains\PriceAgreements\SignUps;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Models\User;
@@ -94,6 +95,12 @@ final class SignUpsTest extends TestCase
 
         // A placed sign-up is closed.
         $this->postJson("/api/price-agreements/sign-ups/{$invalid->id}", ['price_group_id' => null])->assertConflict()->assertJsonPath('code', 'sign_up_closed');
+        // A stale model (second click of a double click) closes nothing twice: no second mail or audit row.
+        $stale = $invalid->replicate()->forceFill(['id' => $invalid->id, 'business_requested_at' => now()]);
+        $this->assertFalse(app(SignUps::class)->assign($stale, null, (string) User::query()->value('id')));
+        Mail::assertQueuedCount(1);
+        $this->assertSame(1, AuditEntry::query()->where('event', 'prijsafspraken.aanmelding_ingedeeld')->count());
+        $this->assertSame($installer->id, $invalid->refresh()->price_group_id);
     }
 
     public function test_vies_down_keeps_the_normal_price(): void

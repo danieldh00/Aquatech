@@ -7,7 +7,6 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Webshop\Accounts\BusinessDecisionNotice;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Klanten > Nieuwe aanmeldingen (ADR 0150, Melding: TAK-0043): business sign-ups from the webshop that wait for a
@@ -90,17 +89,22 @@ final class SignUps
 
     /**
      * Staff places a sign-up: business, in this group (null = no group, normal price), request closed. The customer
-     * hears that the business account is approved.
+     * hears that the business account is approved. The request closes with one conditional update, so a second
+     * concurrent call (double click) changes nothing and sends no second mail.
+     *
+     * @return bool false when the request was already closed
      */
-    public function assign(Customer $customer, ?string $priceGroupId, string $actorId): void
+    public function assign(Customer $customer, ?string $priceGroupId, string $actorId): bool
     {
-        $wasRequested = $customer->business_requested_at !== null;
-        DB::transaction(function () use ($customer, $priceGroupId): void {
-            $customer->forceFill(['customer_group' => Customer::BUSINESS, 'price_group_id' => $priceGroupId, 'business_requested_at' => null])->save();
-        });
-        if ($wasRequested) {
-            $this->notice->send($customer->email, $customer->name, true);
+        $closed = Customer::query()->whereKey($customer->id)->whereNotNull('business_requested_at')
+            ->whereNull('archived_at')->whereNull('anonymized_at')
+            ->update(['customer_group' => Customer::BUSINESS, 'price_group_id' => $priceGroupId, 'business_requested_at' => null, 'updated_at' => now()]);
+        if ($closed !== 1) {
+            return false;
         }
+        $this->notice->send($customer->email, $customer->name, true);
         $this->audit->record('prijsafspraken.aanmelding_ingedeeld', $actorId, ['target' => $customer->id, 'group' => $priceGroupId]);
+
+        return true;
     }
 }
