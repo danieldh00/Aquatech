@@ -57,10 +57,10 @@ final class LegacyStockCountImport
         $years = [];
         foreach ($existing as $row) {
             $ids[LegacyValue::id($row->id)] = true;
-            $numbers[(string) $row->number] = true;
+            $numbers[LegacyValue::text($row->number, 20)] = true;
             $running = $running || $row->status === StockCount::COUNTING;
             if ($row->status === StockCount::CLOSED && $row->kind === StockCount::YEAR) {
-                $years[(int) $row->reference_year] = true;
+                $years[LegacyValue::int($row->reference_year)] = true;
             }
         }
         $users = $this->userIds($tenantId);
@@ -69,7 +69,7 @@ final class LegacyStockCountImport
         foreach ($query->get() as $old) {
             $id = LegacyValue::id($old->id);
             $number = LegacyValue::text($old->number, 20);
-            $year = (int) $old->reference_year;
+            $year = LegacyValue::int($old->reference_year);
             $referenceDate = LegacyValue::day($old->reference_date);
             $frozenAt = LegacyValue::moment($old->frozen_at);
             $kind = in_array($old->kind, [StockCount::YEAR, StockCount::INTERIM], true) ? (string) $old->kind : null;
@@ -184,7 +184,10 @@ final class LegacyStockCountImport
             return;
         }
         $users = $this->userIds($tenantId);
-        $taken = DB::table('stock_count_entries')->where('tenant_id', $tenantId)->pluck('client_id')->mapWithKeys(static fn (mixed $key): array => [(string) $key => true])->all();
+        $taken = [];
+        foreach (DB::table('stock_count_entries')->where('tenant_id', $tenantId)->pluck('client_id') as $clientId) {
+            $taken[LegacyValue::id($clientId)] = true;
+        }
         $batch = [];
         $query = $legacy->table('stock_count_entries')->where('tenant_id', $legacyTenantId)->orderBy('counted_at');
         foreach ($query->get() as $old) {
@@ -221,7 +224,12 @@ final class LegacyStockCountImport
      */
     private function userIds(string $tenantId): array
     {
-        return DB::table('users')->where('tenant_id', $tenantId)->pluck('id')->mapWithKeys(static fn (mixed $id): array => [LegacyValue::id($id) => true])->all();
+        $ids = [];
+        foreach (DB::table('users')->where('tenant_id', $tenantId)->pluck('id') as $id) {
+            $ids[LegacyValue::id($id)] = true;
+        }
+
+        return $ids;
     }
 
     /**
@@ -233,7 +241,12 @@ final class LegacyStockCountImport
     {
         $decoded = is_string($value) ? json_decode($value, true) : $value;
 
-        return is_array($decoded) ? $decoded : [];
+        $result = [];
+        foreach (is_array($decoded) ? $decoded : [] as $key => $item) {
+            $result[(string) $key] = $item;
+        }
+
+        return $result;
     }
 
     /**
