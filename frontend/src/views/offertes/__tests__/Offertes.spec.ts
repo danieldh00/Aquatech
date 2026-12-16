@@ -159,6 +159,10 @@ describe('Offertes', () => {
     expect(bodies[0]?.lines[0]).toMatchObject({ discount_type: 'amount', discount_bp: 0, discount_cents: 250 })
     await field.setValue('abc')
     expect(wrapper.text()).toContain('Typ een percentage (10%) of een bedrag per stuk (2,50).')
+    const sent = bodies.length
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(bodies).toHaveLength(sent)
   })
 
   it('does not take over a late autosave answer after the route moved to another quote', async () => {

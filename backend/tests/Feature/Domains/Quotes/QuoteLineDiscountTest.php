@@ -4,6 +4,8 @@ namespace Tests\Feature\Domains\Quotes;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -89,7 +91,7 @@ final class QuoteLineDiscountTest extends TestCase
     }
 
     /**
-     * @param  \Illuminate\Testing\TestResponse<\Symfony\Component\HttpFoundation\Response>  $response
+     * @param  TestResponse<Response>  $response
      */
     private function id($response): string
     {

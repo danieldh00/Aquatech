@@ -493,9 +493,16 @@ function scheduleAutosave(): void {
   autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
 }
 
+/** True when a Korting field cannot be read; saving then would drop the discount and keep the full price. */
+function hasDiscountError(): boolean {
+  return lines.value.some((line) => discountError(line) !== undefined)
+}
+
 async function autosave(): Promise<void> {
   const current = quote.value
   if (current === null || !hasUnsavedChanges()) return
+  // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
+  if (hasDiscountError()) return
   if (saving.busy.value) {
     scheduleAutosave()
     return
@@ -523,7 +530,7 @@ onBeforeUnmount(() => {
   clearTimeout(autosaveTimer)
   const current = quote.value
   // Changes still waiting for the autosave are sent before the screen goes away.
-  if (current !== null && hasUnsavedChanges()) void updateQuote(current.id, draft()).catch(() => undefined)
+  if (current !== null && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(current.id, draft()).catch(() => undefined)
   clearTimeout(previewTimer)
   clearTimeout(customerTimer)
   clearTimeout(articleTimer)
