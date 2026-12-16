@@ -119,9 +119,9 @@ final class WebOrderInvoiceTest extends TestCase
         $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
         // Only part of the order is on the shipment, so the sum cannot match.
         $this->shipment($order, 1, [[$lines[0]->id, 1]]);
-        Log::spy();
+        $log = Log::spy();
         ShipmentCreated::dispatch($order->id);
-        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'wijken af van het besteltotaal'))->once();
+        $log->shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'wijken af van het besteltotaal'))->once();
     }
 
     public function test_a_paid_order_is_not_invoiced_again_per_shipment(): void
