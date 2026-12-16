@@ -47,7 +47,12 @@ final class Picking
             if ($open === []) {
                 continue;
             }
-            $ready = array_sum(array_column($open, 'ready'));
+            $ready = 0;
+            $stockOrder = self::hasStockLine($order, $shipped);
+            foreach ($open as $index => $progress) {
+                // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
+                $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
+            }
             $data[] = [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -180,12 +185,17 @@ final class Picking
             $packagingEans[$packaging['article_id'].'@'.mb_strtoupper($packaging['code'])] = $packaging['ean'] ?? '';
         }
 
+        $hasStockLine = self::hasStockLine($order, $shipped);
         $lines = [];
         foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
             if ($progress['remaining'] <= 0) {
                 continue;
             }
             $line = $order->lines[$index];
+            if ($line->articleId === null && $hasStockLine) {
+                // Labour, discount or a free code: nothing to scan or pick, it ships with the last stock line (TAK-0097).
+                continue;
+            }
             $article = $line->articleId === null ? null : ($articles[$line->articleId] ?? null);
             $packaging = $line->packagingCode();
             $codes = $packaging === null
@@ -254,13 +264,22 @@ final class Picking
                 // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
                 /** @var list<array{line_id: string, qty: int}> $earlierLines */
                 $earlierLines = $earlier['lines'];
+                // Lines without a stock article were added by the server (TAK-0097); the device never sends them.
+                $nonStock = [];
+                foreach ($order->lines as $orderLine) {
+                    if ($orderLine->articleId === null && self::hasStockLine($order)) {
+                        $nonStock[$orderLine->id] = true;
+                    }
+                }
                 $first = [];
                 foreach ($earlierLines as $line) {
-                    $first[$line['line_id']] = $line['qty'];
+                    if (! isset($nonStock[$line['line_id']])) {
+                        $first[$line['line_id']] = $line['qty'];
+                    }
                 }
                 $again = [];
                 foreach ($picked as $entry) {
-                    if ($entry['qty'] > 0) {
+                    if ($entry['qty'] > 0 && ! isset($nonStock[$entry['line_id']])) {
                         $again[$entry['line_id']] = $entry['qty'];
                     }
                 }
@@ -290,6 +309,10 @@ final class Picking
                 if (isset($wanted[$line->id])) {
                     throw new ShipmentRefused(422, 'line_twice');
                 }
+                if ($line->articleId === null && self::hasStockLine($order, $shipped)) {
+                    // Labour, discount and free-text lines only ship with the last stock line, never on their own.
+                    throw new ShipmentRefused(422, 'unknown_line');
+                }
                 $remaining = $line->qty - ($shipped[$line->id] ?? 0);
                 if ($entry['qty'] > $remaining) {
                     throw new ShipmentRefused(422, 'too_many', ['line_id' => $line->id], ['code' => $line->code, 'remaining' => $remaining]);
@@ -298,6 +321,7 @@ final class Picking
                     $wanted[$line->id] = $entry['qty'];
                 }
             }
+            $wanted = $this->withNonStockLines($order, $shipped, $wanted);
             if ($wanted === []) {
                 throw new ShipmentRefused(422, 'nothing_picked');
             }
@@ -344,6 +368,38 @@ final class Picking
     }
 
     /**
+     * Adds the lines without a stock article (labour, discount, free code) to a pick as soon as no stock line stays
+     * behind: they ship with the last shipment and never book stock (TAK-0097).
+     *
+     * @param  array<string, int>  $shipped
+     * @param  array<string, int>  $wanted  line id => pieces
+     * @return array<string, int>
+     */
+    private function withNonStockLines(PickOrder $order, array $shipped, array $wanted): array
+    {
+        if (! self::hasStockLine($order, $shipped)) {
+            // Only labour, discount or free text: the picker confirms those lines himself.
+            return $wanted;
+        }
+        $extra = [];
+        foreach ($order->lines as $line) {
+            $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
+            if ($line->articleId !== null) {
+                if ($left > 0) {
+                    return $wanted;
+                }
+
+                continue;
+            }
+            if ($left > 0) {
+                $extra[$line->id] = $left;
+            }
+        }
+
+        return $wanted + $extra;
+    }
+
+    /**
      * The backorder history of an order (newest first): what stayed behind, why, who and when.
      *
      * @return list<array{line_code: string, line_name: string, qty: int, reason: string, actor_name: string, at: string, stock_before: int|null, stock_after: int|null}>
@@ -383,7 +439,7 @@ final class Picking
         $corrected = [];
         foreach ($order->lines as $line) {
             $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
-            if ($left <= 0) {
+            if ($left <= 0 || $line->articleId === null) {
                 continue;
             }
             $reason = $reasons[$line->id]['reason'] ?? BackorderEntry::REASON_SHORT;
@@ -393,7 +449,7 @@ final class Picking
             }
             $before = null;
             $after = null;
-            if ($reason === BackorderEntry::REASON_WRONG && $line->articleId !== null && ! isset($corrected[$line->articleId])) {
+            if ($reason === BackorderEntry::REASON_WRONG && ! isset($corrected[$line->articleId])) {
                 // Correcting the stock is a stock action: the picker role alone may not do it.
                 if (! $actor->hasRight('voorraad')) {
                     throw new ShipmentRefused(403, 'stock_right');
@@ -409,7 +465,7 @@ final class Picking
                 }
                 $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
             }
-            if ($line->articleId !== null && isset($corrected[$line->articleId])) {
+            if (isset($corrected[$line->articleId])) {
                 $before = $corrected[$line->articleId]['before'];
                 $after = $corrected[$line->articleId]['after'];
             }
@@ -434,7 +490,8 @@ final class Picking
         foreach ($order->lines as $line) {
             $done = $shipped[$line->id] ?? 0;
             $remaining = max(0, $line->qty - $done);
-            $ready = 0;
+            // A line without a stock article (labour, discount, free code) books no stock and is always deliverable.
+            $ready = $line->articleId === null ? $remaining : 0;
             if ($line->articleId !== null && $remaining > 0) {
                 $ready = min($remaining, intdiv($free[$line->articleId] ?? 0, $line->stockPer));
                 $free[$line->articleId] = ($free[$line->articleId] ?? 0) - $ready * $line->stockPer;
@@ -443,6 +500,23 @@ final class Picking
         }
 
         return $progress;
+    }
+
+    /**
+     * Whether the order has a line with a stock article. With `$shipped` only stock lines that still have
+     * pieces to ship count, so an order whose stock is all shipped lets the picker finish the labour lines.
+     *
+     * @param  array<string, int>|null  $shipped  line id => pieces already shipped
+     */
+    private static function hasStockLine(PickOrder $order, ?array $shipped = null): bool
+    {
+        foreach ($order->lines as $line) {
+            if ($line->articleId !== null && ($shipped === null || $line->qty - ($shipped[$line->id] ?? 0) > 0)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
