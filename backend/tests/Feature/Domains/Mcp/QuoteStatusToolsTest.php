@@ -8,6 +8,7 @@ use App\Domains\Quotes\Quote;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\AiConnector\ConnectorTestHelpers;
 use Tests\TestCase;
 
@@ -63,6 +64,7 @@ final class QuoteStatusToolsTest extends TestCase
 
     /**
      * @param  array<string, mixed>  $arguments
+     * @return TestResponse<Response>
      */
     private function callTool(string $token, string $name, array $arguments = []): TestResponse
     {
