@@ -36,7 +36,6 @@ final class WarehouseLocationsTest extends TestCase
         $this->postJson('/api/stock/locations', ['code' => ' '])->assertUnprocessable()->assertJsonValidationErrors('code');
         $list = $this->postJson('/api/stock/locations', ['code' => '20C-1'])->assertCreated()->assertJsonPath('data.1.code', '20C-1')->json('data');
         /** @var list<array{id: string}> $list */
-
         $this->putJson('/api/stock/locations/order', ['ids' => [$list[1]['id'], $list[0]['id']]])->assertOk()
             ->assertJsonPath('data.0.code', '20C-1')->assertJsonPath('data.1.code', '40C-1');
     }
