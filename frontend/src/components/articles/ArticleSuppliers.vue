@@ -8,6 +8,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, inputToCents } from '@/utils/money'
 
@@ -235,16 +236,22 @@ async function save(): Promise<void> {
         <div class="suppliers__extra-grid">
           <label>
             Productnaam bij de fabrikant
-            <UiInput
+            <UiTextarea
               v-model="row.productName"
               :aria-label="`Productnaam bij de fabrikant ${row.name}`"
+              :rows="2"
+              :maxlength="200"
+              grow
             />
           </label>
           <label>
             Notitie voor de fabrikant
-            <UiInput
+            <UiTextarea
               v-model="row.note"
               :aria-label="`Notitie voor de fabrikant ${row.name}`"
+              :rows="2"
+              :maxlength="1000"
+              grow
             />
           </label>
         </div>

@@ -3,6 +3,7 @@
 namespace App\Domains\Suppliers\Http;
 
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Suppliers\SupplierCodes;
 use App\Domains\Suppliers\SupplierContact;
 use App\Domains\Suppliers\SupplierText;
 use Illuminate\Foundation\Http\FormRequest;
@@ -89,6 +90,11 @@ final class SupplierRequest extends FormRequest
                 $taken = $query->exists();
                 if ($taken) {
                     $validator->errors()->add('name', SupplierText::get('name_taken', ['name' => $this->name()]));
+                }
+                // A code is unique; an empty one is filled in with the next free number when the supplier is saved.
+                $code = $this->string('code')->trim()->toString();
+                if ($code !== '' && SupplierCodes::taken($code, $current instanceof Supplier ? $current->id : null)) {
+                    $validator->errors()->add('code', SupplierText::get('code_taken'));
                 }
             },
         ];

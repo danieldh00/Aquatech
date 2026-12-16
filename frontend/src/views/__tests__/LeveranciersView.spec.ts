@@ -75,6 +75,42 @@ describe('LeveranciersView', () => {
     expect(wrapper.text()).toContain('De gegevens van Groothandel Noord zijn opgeslagen.')
   })
 
+  it('leaves the code to the server on a new supplier and warns an admin once before another code is saved (Melding: TAK-0054)', async () => {
+    const { wrapper, calls } = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const codeOf = (form: ReturnType<typeof wrapper.get>) => {
+      const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Code'))
+      return form.get(`#${label?.attributes('for') ?? ''}`)
+    }
+    expect(codeOf(wrapper.get('#supplier-form')).attributes('placeholder')).toBe('Wordt automatisch ingevuld')
+    document.body.innerHTML = ''
+
+    const edit = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(edit.wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const form = edit.wrapper.get('#supplier-form')
+    await codeOf(form).setValue('NIEUW')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(edit.calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(edit.wrapper.text()).toContain('Een andere leverancierscode kan verwijzingen breken')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(edit.calls).toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+  })
+
+  it('does not let a user without the right to manage change the code (Melding: TAK-0054)', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['voorraad'] }] }))
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const form = wrapper.get('#supplier-form')
+    const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Code'))
+    expect(form.get(`#${label?.attributes('for') ?? ''}`).attributes('disabled')).toBeDefined()
+  })
+
   it('checks the saved VAT number with VIES and shows the result with the date', async () => {
     const withVat = { ...detail, vat_no: 'NL123456789B01' }
     const checked = { ...withVat, vat_status: 'geldig', vat_checked_at: '2026-12-12T10:00:00Z', vat_name: 'GROOTHANDEL NOORD BV' }
