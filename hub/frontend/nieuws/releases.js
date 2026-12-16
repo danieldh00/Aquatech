@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.9',
+      date: '2026-12-16',
+      title: 'Inloggen beter beveiligd tegen raden en verplicht nieuw wachtwoord',
+      items: [
+        { text: 'Na herhaald mislukt inloggen moet je steeds langer wachten voor je het opnieuw kunt proberen. Bij IPv6 telt het hele netwerk van het adres (/64) als één bezoeker.' },
+        { text: 'Is je account uit de oude app overgenomen zonder bruikbaar wachtwoord, dan kun je eerst alleen een nieuw wachtwoord kiezen. Daarna werkt de app weer als gewoon.' },
+      ],
+    },
+    {
       version: '1.80.8',
       date: '2026-12-16',
       title: 'Inkoopprijs met ingangsdatum en prijsgeschiedenis per artikel',

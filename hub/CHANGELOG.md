@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.9
+
+Melding: TAK-0066. API: `LoginDelay` (stijgende wachttijd per account+bezoeker en per bezoeker na 5 resp. 20 mislukte pogingen, 60 s oplopend tot 15 min; IPv6 per /64), middleware `DelayFailedLogins` op de inlogroute (429 `login_delayed`, `Retry-After`), `RecordLoginDelay` telt `Failed` en wist het account bij een geslaagde login. De limiters `login`, `fortify` en `two-factor` gebruiken dezelfde bezoeker. `RequirePasswordChange` (api-groep, vóór de 2FA-poort): 403 `password_change_required` voor een gebruiker met `must_change_password`, behalve `account.me`, `status` en het thema; `UpdateUserPassword` wist de vlag. De SPA toont de melding van die 403; een aparte omleiding past niet in het hoofdbundelbudget.
+
 ## 1.80.8
 
 Melding: TAK-0065. Migratie 0611 `supplier_price_history` (alleen een nieuwe tabel). `PriceListImport::commit` schrijft elke doorgevoerde prijs naar de geschiedenis (bron `prijslijst` of `handmatig`); `enterPrice` voert een getypte prijs direct door of zet hem klaar in `supplier_price_changes` (zonder prijslijst). Routes `POST /api/purchasing/articles/{article}/prices` en `GET …/price-history` (recht `voorraad`). Frontend: kaart `ArticlePriceHistory` op het artikel. Prijzen van vóór deze wijziging staan niet in de geschiedenis.
