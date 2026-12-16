@@ -40,7 +40,7 @@ final class QuoteOrderPlacer
     public function ordersOf(string $quoteId): array
     {
         $orders = [];
-        foreach (WebOrder::query()->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])->where('quote_id', $quoteId)->orderBy('created_at')->orderBy('id')->limit(100)->get() as $order) {
+        foreach (WebOrder::query()->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])->where('quote_id', $quoteId)->orderBy('created_at')->orderBy('id')->get() as $order) {
             $orders[] = ['id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'total_incl_cents' => $order->total_incl_cents];
         }
 

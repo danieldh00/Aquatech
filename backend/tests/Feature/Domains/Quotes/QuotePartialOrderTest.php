@@ -117,16 +117,19 @@ final class QuotePartialOrderTest extends TestCase
         $this->assertSame(5000, $deposit->total_cents);
         [, $sprinkler] = $this->lineIds($id);
 
-        // First order (36,30) is smaller than the deposit: invoiced at zero, the rest of the deposit stays open.
-        $first = $this->postJson('/api/quotes/'.$id.'/order', ['lines' => [['line_id' => $sprinkler, 'quantity_hundredths' => 1200]], 'mail' => false])->assertCreated()->json('order.id');
+        // First order (36,30) is smaller than the deposit: invoiced at zero, the rest of the deposit stays open. Its
+        // confirmation carries the deposit invoice; a later order of the quote does not send it again.
+        $first = $this->postJson('/api/quotes/'.$id.'/order', ['lines' => [['line_id' => $sprinkler, 'quantity_hundredths' => 1200]]])->assertCreated()->json('order.id');
         $this->assertIsString($first);
         $firstInvoice = $this->ship($first);
         $this->assertSame(0, $firstInvoice->total_cents);
         $this->assertSame(1, $firstInvoice->lines()->where('is_deposit', true)->count());
 
         // Second order: the rest of the deposit (the order invoices are in prices incl. VAT, 12 x 3,03 = 36,36 went first).
-        $second = $this->postJson('/api/quotes/'.$id.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $second = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->json('order.id');
         $this->assertIsString($second);
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->pdfOrderId === $first && $mail->depositInvoiceIds === [$deposit->id]);
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->pdfOrderId === $second && $mail->depositInvoiceIds === []);
         $secondInvoice = $this->ship($second);
         $this->assertSame(1, $secondInvoice->lines()->where('is_deposit', true)->count());
         $this->assertSame((int) $secondInvoice->lines()->where('is_deposit', false)->sum('amount_cents') - 1364, $secondInvoice->total_cents);

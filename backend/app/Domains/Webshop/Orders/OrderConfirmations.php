@@ -84,7 +84,10 @@ final class OrderConfirmations
             array_splice($customer['paragraphs'], $quoteNumber !== null ? 2 : 1, 0, ['Uw offerte: '.$orderQuoteNumber]);
         }
         $deposits = [];
-        foreach (! $fromShop && $order->quote_id !== null ? $this->quoteInvoices->forQuote($order->quote_id) : [] as $invoice) {
+        // Only with the first order of the quote: a later partial order would send the same deposit invoices again.
+        $firstOfQuote = $order->quote_id !== null && WebOrder::query()->where('quote_id', $order->quote_id)->where('status', '!=', WebOrder::CANCELLED)
+            ->orderBy('created_at')->orderBy('id')->value('id') === $order->id;
+        foreach (! $fromShop && $firstOfQuote ? $this->quoteInvoices->forQuote((string) $order->quote_id) : [] as $invoice) {
             if ($invoice['deposit'] && ! $invoice['credited'] && $invoice['status'] !== 'concept') {
                 $deposits[] = $invoice['id'];
             }
