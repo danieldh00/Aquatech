@@ -70,7 +70,7 @@ jobs:
           if echo "$files" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/(workflows/(ci|release)\.yml|scripts/))'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             # Everything that is not an allowed storefront/shop/host-tasks file forces the full suite.
-            allowed='^hub/(backend/src/webshop/|backend/src/platform/host-tasks\.js$|backend/test/(shop|storefront|api-storefront|web-|webshop-|host-tasks)|backend/package(-lock)?\.json$)|^changes/'
+            allowed='^hub/(backend/src/webshop/storefront|backend/src/platform/host-tasks\.js$|backend/test/(shop|storefront|api-storefront|host-tasks))|^changes/'
             if echo "$files" | grep -Ev "$allowed" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/)'; then
               echo "full=true" >> "$GITHUB_OUTPUT"
             else
