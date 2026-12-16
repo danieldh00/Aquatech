@@ -181,5 +181,10 @@ final class TransportOrdersTest extends TestCase
         $this->putJson("/api/purchasing/transport-orders/{$sea}", ['invoiced_cents' => 2600])->assertOk()
             ->assertJsonPath('freight.total_cents', 3050)->assertJsonPath('freight.invoiced_cents', 2600)->assertJsonPath('freight.expected_cents', 450);
         $this->postJson("/api/purchasing/shipments/{$shipment}/apply-freight")->assertOk()->assertJsonPath('freight.booked_cents', 3050);
+
+        // A real freight invoice on the order is never overwritten by the estimate of the shipment.
+        $this->postJson("/api/purchasing/orders/{$received}/freight-invoices", ['amount_cents' => 2000, 'invoice_number' => 'F-1'])->assertCreated();
+        $this->postJson("/api/purchasing/shipments/{$shipment}/apply-freight")->assertStatus(409)->assertJsonPath('code', 'already_invoiced');
+        $this->assertSame(2000, (int) StockLayer::query()->where('source', 'ontvangst')->sum('freight_cents'));
     }
 }

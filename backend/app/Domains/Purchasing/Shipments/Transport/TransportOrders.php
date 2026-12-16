@@ -5,8 +5,10 @@ namespace App\Domains\Purchasing\Shipments\Transport;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\Shipments\Shipment;
 use App\Domains\Purchasing\Shipments\ShipmentOrder;
+use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Freight\FreightConflict;
 use App\Domains\Stock\Freight\FreightInvoices;
+use App\Domains\Stock\StockLayer;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -94,7 +96,8 @@ final class TransportOrders
 
     /**
      * Spreads the freight of the shipment over the goods received on its purchase orders, by the freight rules of
-     * TAK-0018 (source `handmatig`, so a later invoice replaces it). Refuses when nothing was received yet.
+     * TAK-0018 (source `handmatig`). Layers that already carry a carrier invoice are left alone and their amount is taken off
+     * the total. Refuses when nothing was received yet or everything is invoiced.
      *
      * @return array{layers: int, amount_cents: int}
      */
@@ -108,11 +111,26 @@ final class TransportOrders
         foreach ($this->sources($shipment) as $source) {
             array_push($layerIds, ...$this->freight->layerIdsForSource($source));
         }
+        // Layers whose freight came from a real carrier invoice are never overwritten by this estimate; they keep their
+        // amount and the rest is spread over the other layers.
+        $invoicedCents = 0;
+        $open = [];
+        foreach (StockLayer::query()->whereIn('id', $layerIds)->get(['id', 'freight_cents', 'freight_source']) as $layer) {
+            if ($layer->freight_source === CostLayers::INVOICE) {
+                $invoicedCents += $layer->freight_cents ?? 0;
+            } else {
+                $open[] = $layer->id;
+            }
+        }
+        if ($layerIds !== [] && $open === []) {
+            throw new FreightConflict('already_invoiced', 'De vracht van deze zending is al op factuur verwerkt; er blijft niets over om te verdelen.');
+        }
+        $remainder = max(0, $total - $invoicedCents);
 
-        return DB::transaction(function () use ($layerIds, $total): array {
-            $this->freight->applyManual($layerIds, $total);
+        return DB::transaction(function () use ($open, $remainder): array {
+            $this->freight->applyManual($open, $remainder);
 
-            return ['layers' => count($layerIds), 'amount_cents' => $total];
+            return ['layers' => count($open), 'amount_cents' => $remainder];
         });
     }
 
