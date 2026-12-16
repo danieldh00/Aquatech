@@ -44,7 +44,8 @@ final class ProjectListRequest extends FormRequest
     {
         $out = [];
         if ($this->has('name')) {
-            $out['name'] = trim((string) $this->validated('name'));
+            $name = $this->validated('name');
+            $out['name'] = is_string($name) ? trim($name) : '';
         }
         if ($this->has('note')) {
             $note = $this->validated('note');

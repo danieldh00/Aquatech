@@ -33,9 +33,16 @@ final class ProjectLists
             return [];
         }
         $lines = ProjectListLine::query()->whereIn('project_list_id', $lists->pluck('id')->all())->get(['project_list_id', 'code', 'qty']);
-        $codes = array_values(array_unique($lines->pluck('code')->all()));
+        $codes = [];
+        foreach ($lines as $line) {
+            $codes[$line->code] = true;
+        }
+        $wanted = [];
+        foreach (array_slice(array_keys($codes), 0, ShopPricer::MAX_LINES) as $code) {
+            $wanted[] = ['code' => (string) $code, 'qty' => 1];
+        }
         $unit = [];
-        foreach ($codes === [] ? [] : $this->pricer->price(array_map(static fn (string $code): array => ['code' => $code, 'qty' => 1], array_slice($codes, 0, ShopPricer::MAX_LINES)), $buyer)['lines'] as $priced) {
+        foreach ($wanted === [] ? [] : $this->pricer->price($wanted, $buyer)['lines'] as $priced) {
             $unit[$priced['code']] = $priced['unit_excl_cents'];
         }
         $count = [];
@@ -69,7 +76,10 @@ final class ProjectLists
     {
         $list = $this->find($customerId, $id);
         $stored = ProjectListLine::query()->where('project_list_id', $list->id)->orderBy('position')->get(['code', 'qty']);
-        $wanted = $stored->map(static fn (ProjectListLine $line): array => ['code' => $line->code, 'qty' => $line->qty])->all();
+        $wanted = [];
+        foreach ($stored as $line) {
+            $wanted[] = ['code' => $line->code, 'qty' => $line->qty];
+        }
         $priced = [];
         foreach ($wanted === [] ? [] : $this->pricer->price($wanted, $buyer)['lines'] as $line) {
             $priced[$line['code']] = $line;
@@ -151,8 +161,10 @@ final class ProjectLists
     public function copy(string $customerId, string $id): string
     {
         $list = $this->find($customerId, $id);
-        $lines = ProjectListLine::query()->where('project_list_id', $list->id)->orderBy('position')->get(['code', 'qty'])
-            ->map(static fn (ProjectListLine $line): array => ['code' => $line->code, 'qty' => $line->qty])->all();
+        $lines = [];
+        foreach (ProjectListLine::query()->where('project_list_id', $list->id)->orderBy('position')->get(['code', 'qty']) as $line) {
+            $lines[] = ['code' => $line->code, 'qty' => $line->qty];
+        }
 
         return $this->create($customerId, mb_substr($list->name, 0, 120 - 9).' (kopie)', $list->note, $lines);
     }

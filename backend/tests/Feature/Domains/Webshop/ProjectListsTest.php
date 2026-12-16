@@ -61,7 +61,8 @@ final class ProjectListsTest extends TestCase
             ->assertJsonPath('list.name', 'Villa Bovweg 12')->assertJsonPath('list.status', 'concept')
             ->assertJsonCount(2, 'list.lines')->assertJsonPath('list.lines.0.qty', 3)->assertJsonPath('list.lines.0.unit_excl_cents', 30000)
             ->assertJsonPath('list.total_excl_cents', 3 * 30000 + 10 * 1000);
-        $id = (string) $made->json('list.id');
+        $id = $made->json('list.id');
+        $this->assertIsString($id);
 
         // The price is the current one: change the article price and read again.
         DB::table('articles')->where('code', 'SPR-1')->update(['sale_price_cents' => 25000]);
@@ -82,7 +83,8 @@ final class ProjectListsTest extends TestCase
     public function test_an_article_that_is_gone_stays_on_the_list_as_not_available(): void
     {
         $headers = $this->account('zakelijk@example.nl', 'zakelijk');
-        $id = (string) $this->postJson('/api/shop/account/project-lists', ['name' => 'Oud', 'lines' => [['code' => 'SPR-1', 'qty' => 1], ['code' => 'BESTAAT-NIET', 'qty' => 2]]], $headers)->assertCreated()->json('list.id');
+        $id = $this->postJson('/api/shop/account/project-lists', ['name' => 'Oud', 'lines' => [['code' => 'SPR-1', 'qty' => 1], ['code' => 'BESTAAT-NIET', 'qty' => 2]]], $headers)->assertCreated()->json('list.id');
+        $this->assertIsString($id);
 
         $this->getJson('/api/shop/account/project-lists/'.$id, $headers)->assertOk()
             ->assertJsonPath('list.lines.1.code', 'BESTAAT-NIET')->assertJsonPath('list.lines.1.available', false)->assertJsonPath('list.lines.1.unit_excl_cents', null)
@@ -93,7 +95,8 @@ final class ProjectListsTest extends TestCase
     {
         $mine = $this->account('a@example.nl', 'zakelijk');
         $other = $this->account('b@example.nl', 'zakelijk');
-        $id = (string) $this->postJson('/api/shop/account/project-lists', ['name' => 'Mijn', 'lines' => [['code' => 'SPR-1', 'qty' => 1]]], $mine)->assertCreated()->json('list.id');
+        $id = $this->postJson('/api/shop/account/project-lists', ['name' => 'Mijn', 'lines' => [['code' => 'SPR-1', 'qty' => 1]]], $mine)->assertCreated()->json('list.id');
+        $this->assertIsString($id);
 
         $this->getJson('/api/shop/account/project-lists', $other)->assertJsonCount(0, 'data');
         $this->getJson('/api/shop/account/project-lists/'.$id, $other)->assertNotFound()->assertJsonPath('code', 'project_list_not_found');
