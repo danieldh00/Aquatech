@@ -3,6 +3,7 @@
 namespace App\Domains\Dashboard;
 
 use App\Domains\Settings\Modules;
+use App\Domains\Stock\StockDirectory;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, new webshop orders,
- * purchase proposals to approve and articles without a category. Every task needs the right and the module of its own
+ * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the right and the module of its own
  * screen; only tasks with at least one open point are returned, with at most five lines each.
  */
 final class OpenTasks
@@ -19,7 +20,7 @@ final class OpenTasks
 
     private const int NOT_INVOICED_DAYS = 30;
 
-    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly StockDirectory $stock) {}
 
     /**
      * @return list<array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}>
@@ -60,6 +61,8 @@ final class OpenTasks
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
+            $noSupplier = $this->base('articles')->whereIn('id', $this->stock->belowMinimumWithoutSupplier()->select('levels.article_id'));
+            $tasks[] = $this->task('zonder-leverancier', 'Artikelen onder het minimum zonder voorkeursleverancier', $noSupplier, '/artikelen/voorraad?show=zonder-leverancier', [], null);
             $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
         }
 

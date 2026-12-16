@@ -49,7 +49,9 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 const search = ref('')
-const show = ref<StockShow>('actief')
+/** The dashboard task links here with ?show=...: take over a known filter. */
+const requestedShow = ['met-voorraad', 'onder-minimum', 'zonder-leverancier', 'tekort', 'alle'].find((value) => value === new URLSearchParams(window.location.search).get('show'))
+const show = ref<StockShow>((requestedShow as StockShow | undefined) ?? 'actief')
 const page = ref(1)
 const pageSize = ref(STOCK_PER_PAGE)
 
@@ -68,6 +70,7 @@ const showOptions = [
   { value: 'actief', label: 'Alle actieve' },
   { value: 'met-voorraad', label: 'Met voorraad' },
   { value: 'onder-minimum', label: 'Onder minimum' },
+  { value: 'zonder-leverancier', label: 'Onder minimum, geen voorkeursleverancier' },
   { value: 'tekort', label: 'Tekort' },
   { value: 'alle', label: 'Inclusief gearchiveerd' },
 ]
@@ -140,6 +143,11 @@ watch([page, pageSize], () => {
 })
 
 onMounted(async () => {
+  if (show.value !== 'actief') {
+    // The preloaded first page is the unfiltered list.
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const first = await stockPreload.take()

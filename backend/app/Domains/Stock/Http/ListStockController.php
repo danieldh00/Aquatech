@@ -21,6 +21,7 @@ final class ListStockController
         $onlyIds = match ($request->show()) {
             ListStockRequest::IN_STOCK => $stock->withStock(),
             ListStockRequest::BELOW_MINIMUM => $stock->belowMinimum(),
+            ListStockRequest::NO_SUPPLIER => $stock->belowMinimumWithoutSupplier(),
             ListStockRequest::SHORTAGE => $stock->shortage(),
             default => null,
         };
