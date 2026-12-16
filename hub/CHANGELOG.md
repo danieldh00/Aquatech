@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.88.5
+
+Melding: TAK-0034. Migratie 0624: `sales_shipments`, `sales_shipment_mails`; `shipment_transport_orders` krijgt `sales_shipment_id`, `kind` en de statussen prijsaanvraag/offerte_ontvangen/niet_gekozen (`shipment_id` nullable, precies één van de twee). API onder `/api/webshop/sales-shipments`; mailtekst in `SalesShipmentText`.
+
+## 1.88.4
+
+Melding: TAK-0036. Inkooporders krijgen de datums bevestigd/gereed/verzonden en een mijlpaal, plus een logboek `purchase_order_events` (migratie 0624); routes `GET /api/purchasing/orders/{id}/timeline`, `POST …/milestone`, `PUT …/dates` (rechten `voorraad` en `pwa.inkoop`). Nieuw recht `pwa.inkoop` (heeft `pwa` en `voorraad` nodig; migratie 0625 voor de rol beheerder). Schermen `/pwa/inkooporders` en `/pwa/inkooporders/{id}`.
+
 ## 1.88.3
 
 Melding: TAK-0044. `GET /api/shop/account/quotes/{quote}/pdf` (eigen offerte, JSON met base64) en shoproute `/account/offertes/:id/offerte.pdf` met knop "Download als PDF" op de offertepagina. Tests: `ShopQuotesTest`, `storefront-shop-quotes.test.js`.

@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.5',
+      date: '2026-12-16',
+      title: 'Zending en transportopdracht vanuit een verkooporder',
+      items: [
+        { text: 'Voor een verkooporder die niet met de koerier gaat, kun je een zending maken met aflevergegevens, een transporteur of eigen transport en een geplande datum. De klant krijgt automatisch een mail bij ingepland, onderweg, datum gewijzigd en afgeleverd.', for: ['voorraad'] },
+        { text: 'Je kunt een transporteur eerst om een prijs vragen (ook voor een mogelijke order) en die met één klik omzetten in de opdracht met de afgesproken prijs. De vrachtkosten staan alleen intern bij de order, nooit bij de klant.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.4',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 2): inkooporders',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Inkooporders: tik op Bevestigd, Gereed of Verzonden en de datum van vandaag staat erbij. Met "Nieuwe datum van leverancier" leg je een nieuwe aankomst- of gereeddatum vast, met een opmerking. Het logboek toont wie wat wanneer veranderde, met de oude datum erbij ("was 12 dec"). Per rol aan te zetten met het recht Mobiele app: inkoop.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.88.3',
       date: '2026-12-16',
       title: 'Offerte als PDF downloaden in de webshop',
