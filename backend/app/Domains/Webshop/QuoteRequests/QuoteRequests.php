@@ -181,6 +181,7 @@ final class QuoteRequests
                 'vat_number' => $customer['vat_number'],
             ],
             'internal_note' => mb_substr($note, 0, 1900)."\n{$marker}",
+            'source' => Quote::SOURCE_WEBSHOP,
             'lines' => $lines,
         ];
     }

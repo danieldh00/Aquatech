@@ -28,6 +28,8 @@ const summarySchema = z.object({
   title: z.nullable(z.string()),
   customer_id: z.nullable(z.guid()),
   customer_name: z.string(),
+  /** `webshop` for a quote request from the webshop, empty for a quote an employee made. */
+  source: z.optional(z.nullable(z.string())),
   quote_date: z.string(),
   valid_until: z.nullable(z.string()),
   expired: z.boolean(),
@@ -252,6 +254,8 @@ export type ArchiveMode = 'verberg' | 'toon' | 'alleen'
 export interface QuoteQuery {
   search?: string
   status?: QuoteStatus | ''
+  /** Only the quote requests from the webshop. */
+  source?: 'webshop' | ''
   archived?: boolean
   /** Hide, also show or only show the archive (default hide). */
   archive?: ArchiveMode
@@ -270,6 +274,7 @@ export function quotesPath(query: QuoteQuery = {}): string {
   const search = query.search?.trim() ?? ''
   if (search !== '') params.set('search', search)
   if (query.status) params.set('status', query.status)
+  if (query.source) params.set('source', query.source)
   params.set('archived', query.archived === true ? '1' : '0')
   if (query.archive !== undefined) params.set('archive', query.archive)
   if (query.all !== undefined) params.set('all', query.all ? '1' : '0')
@@ -441,6 +446,12 @@ export function fetchQuoteMargin(draft: Draft, client: ApiClient = api): Promise
 }
 
 export const quotesPreload = preloaded(() => fetchQuotes({ all: false }))
+
+/** The source filter of the overview. */
+export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
+  { value: '', label: 'Alle bronnen' },
+  { value: 'webshop', label: 'Webshop-aanvraag' },
+]
 
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
   { value: '', label: 'Alle statussen' },
