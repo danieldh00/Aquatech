@@ -22,6 +22,7 @@ export const SUPPLIER_CONTACT_ROLES = [
   { value: 'inkoop', label: 'Inkoop' },
   { value: 'verkoop', label: 'Verkoop' },
   { value: 'administratie', label: 'Administratie' },
+  { value: 'logistiek', label: 'Logistiek' },
   { value: 'overig', label: 'Overig' },
 ] as const
 
@@ -31,6 +32,7 @@ const contactSchema = z.object({
   role: z.string(),
   email: z.nullable(z.string()),
   phone: z.nullable(z.string()),
+  mobile: z.optional(z.nullable(z.string())),
 })
 
 export const supplierSchema = z.object({
@@ -140,7 +142,7 @@ export interface SupplierInput {
   franco_amount_cents: number | null
   default_discount_pct: string | null
   notes: string | null
-  contacts: { name: string; role: string; email: string | null; phone: string | null }[]
+  contacts: { name: string; role: string; email: string | null; phone: string | null; mobile: string | null }[]
 }
 
 const path = (id: string): string => `/api/suppliers/${encodeURIComponent(id)}`

@@ -24,18 +24,22 @@ final class SupplierRequest extends FormRequest
     {
         $text = static fn (int $max): array => ['nullable', 'string', 'max:'.$max];
 
+        // Country, currency and order e-mail are required for a new supplier; a changed one may not blank them.
+        // Older suppliers without them stay valid until someone edits them with these fields.
+        $mustHave = $this->isMethod('POST') ? ['required'] : ['sometimes', 'filled'];
+
         return [
             'name' => ['required', 'string', 'max:120'],
             'code' => $text(20),
             'contact_name' => $text(120),
             'email' => ['nullable', 'string', 'email', 'max:160'],
-            'order_email' => ['nullable', 'string', 'email', 'max:160'],
+            'order_email' => [...$mustHave, 'string', 'email', 'max:160'],
             'phone' => $text(40),
             'website' => $text(200),
             'address' => $text(200),
             'postal_code' => $text(12),
             'city' => $text(80),
-            'country' => $text(60),
+            'country' => [...$mustHave, 'string', 'max:60'],
             'language' => ['nullable', 'string', Rule::in(Supplier::LANGUAGES)],
             'customer_no' => $text(40),
             'vat_no' => $text(20),
@@ -49,7 +53,7 @@ final class SupplierRequest extends FormRequest
             'bank' => $text(100),
             'bic' => $text(20),
             'creditor_no' => $text(40),
-            'currency' => ['nullable', 'string', 'regex:/^[A-Za-z]{3}$/'],
+            'currency' => [...$mustHave, 'string', 'regex:/^[A-Za-z]{3}$/'],
             'prepayment' => ['nullable', 'boolean'],
             'deposit_pct' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'production_days' => ['nullable', 'integer', 'min:0', 'max:365'],
@@ -58,11 +62,12 @@ final class SupplierRequest extends FormRequest
             'discount_note' => $text(500),
             'notes' => $text(2000),
             'contacts' => ['nullable', 'array', 'max:20'],
-            'contacts.*' => ['array:name,role,email,phone'],
+            'contacts.*' => ['array:name,role,email,phone,mobile'],
             'contacts.*.name' => ['required', 'string', 'max:120'],
             'contacts.*.role' => ['required', 'string', Rule::in(array_keys(SupplierContact::ROLES))],
             'contacts.*.email' => ['nullable', 'string', 'email', 'max:160'],
             'contacts.*.phone' => ['nullable', 'string', 'max:40'],
+            'contacts.*.mobile' => ['nullable', 'string', 'max:40'],
         ];
     }
 
@@ -130,7 +135,7 @@ final class SupplierRequest extends FormRequest
     /**
      * The contact persons in the order given.
      *
-     * @return list<array{name: string, role: string, email: string, phone: string, sort: int}>
+     * @return list<array{name: string, role: string, email: string, phone: string, mobile: string, sort: int}>
      */
     public function contacts(): array
     {
@@ -144,6 +149,7 @@ final class SupplierRequest extends FormRequest
                 'role' => self::text($contact['role'] ?? 'overig'),
                 'email' => trim(self::text($contact['email'] ?? '')),
                 'phone' => trim(self::text($contact['phone'] ?? '')),
+                'mobile' => trim(self::text($contact['mobile'] ?? '')),
                 'sort' => $index,
             ];
         }
