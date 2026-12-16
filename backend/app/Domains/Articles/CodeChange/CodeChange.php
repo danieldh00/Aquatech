@@ -4,6 +4,7 @@ namespace App\Domains\Articles\CodeChange;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
+use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Purchasing\PurchaseOrder;
@@ -11,6 +12,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Changes the code of an article (Melding: TAK-0083). Everything hangs on the article id, so only the text copies of the
@@ -36,6 +38,12 @@ final class CodeChange
     public function change(Article $article, string $newCode, ?string $actorId): array
     {
         return DB::transaction(function () use ($article, $newCode, $actorId): array {
+            // One code change at a time per organisation; the check is repeated under the lock, because the request
+            // checked before it and two admins could meanwhile claim the same free code.
+            DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['article-code:'.app(Tenancy::class)->id()]);
+            if (CodeRegistry::taken($newCode, $article->id)) {
+                throw ValidationException::withMessages(['code' => [ArticleText::get('code_taken', ['code' => $newCode])]]);
+            }
             $old = $article->code;
             $article->forceFill(['code' => $newCode])->save();
             // A code that was an old number of this very article is promoted: it stops being an old number.
