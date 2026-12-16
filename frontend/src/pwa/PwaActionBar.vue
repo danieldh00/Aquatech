@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+
+import { pwaActions } from './in-pwa'
 
 /*
  * Action bar of the mobile app (Melding: TAK-0036, thumb reach option A): right above the tab bar, so the back arrow
- * and the main actions of a screen are within reach of the thumb. A screen puts its actions here with
- * <Teleport defer to="#pwa-action-slot">; the start screen has no bar.
+ * and the main actions of a screen are within reach of the thumb. A screen puts its actions here with usePwaActions
+ * (in-pwa.ts); the start screen has no bar.
  */
 const router = useRouter()
 
@@ -36,10 +38,29 @@ function goBack(): void {
         <path d="M15 5l-7 7 7 7" />
       </svg>
     </button>
-    <div
-      id="pwa-action-slot"
-      class="pwa-actionbar-slot"
-    />
+    <div class="pwa-actionbar-slot">
+      <template
+        v-for="action in pwaActions"
+        :key="action.label"
+      >
+        <RouterLink
+          v-if="action.to !== undefined"
+          :class="['pwa-action', { 'pwa-action--primary': action.primary }]"
+          :to="action.to"
+        >
+          {{ action.label }}
+        </RouterLink>
+        <button
+          v-else
+          type="button"
+          :class="['pwa-action', { 'pwa-action--primary': action.primary }]"
+          :disabled="action.disabled"
+          @click="action.run?.()"
+        >
+          {{ action.label }}
+        </button>
+      </template>
+    </div>
   </div>
 </template>
 
@@ -93,7 +114,7 @@ function goBack(): void {
 }
 
 /* Every action in the bar: a full-height, rounded button that shares the width (one action fills it). */
-.pwa-actionbar-slot :deep(.pwa-action) {
+.pwa-actionbar-slot .pwa-action {
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
@@ -116,13 +137,13 @@ function goBack(): void {
   cursor: pointer;
 }
 
-.pwa-actionbar-slot :deep(.pwa-action--primary) {
+.pwa-actionbar-slot .pwa-action--primary {
   color: var(--color-inverse-text);
   background: var(--color-inverse-bg);
   border-color: var(--color-inverse-bg);
 }
 
-.pwa-actionbar-slot :deep(.pwa-action:disabled) {
+.pwa-actionbar-slot .pwa-action:disabled {
   cursor: default;
   opacity: 0.6;
 }

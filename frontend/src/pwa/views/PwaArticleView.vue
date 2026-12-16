@@ -10,7 +10,7 @@ import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
 import { fetchIncoming, type ArticleIncoming } from '../api/attention'
-import { ACTION_SLOT } from '../in-pwa'
+import { usePwaActions } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
 
 /*
@@ -27,6 +27,11 @@ const failure = ref('')
 const preferred = computed(() => article.value?.suppliers.find((supplier) => supplier.preferred) ?? article.value?.suppliers[0] ?? null)
 const firstIncoming = computed(() => incoming.value?.orders[0] ?? null)
 const canCount = computed(() => screenAllowed('/tellen', can, moduleOn))
+
+// Main action in the bar above the tab bar, within thumb reach.
+usePwaActions(() => canCount.value && article.value !== null
+  ? [{ label: 'Voorraad tellen', primary: true, to: { path: '/tellen' } }]
+  : [])
 
 /** A quantity of the API ("12.5") the Dutch way ("12,5"). */
 function quantity(value: string | undefined): string {
@@ -122,18 +127,6 @@ onMounted(() => {
         </li>
       </ul>
 
-      <Teleport
-        v-if="canCount"
-        defer
-        :to="ACTION_SLOT"
-      >
-        <RouterLink
-          class="pwa-action pwa-action--primary"
-          :to="{ path: '/tellen' }"
-        >
-          Voorraad tellen
-        </RouterLink>
-      </Teleport>
     </template>
   </div>
 </template>

@@ -3,10 +3,10 @@ titel: Mobiele app: knoppen binnen handbereik
 ---
 
 ## Nieuws
-- [pwa] In de mobiele app staan de terugknop en de belangrijkste knoppen nu onderin, net boven het menu, binnen bereik van je duim.
-- [pwa] Op het startscherm staan de knoppen en het zoekveld onderin. Bovenin zie je wat aandacht nodig heeft.
-- [pwa] Je naam bovenin is een rondje met je initialen. Tik erop voor je naam en Uitloggen.
-- [pwa] Picken, Ontvangen en Tellen verversen vanzelf. De knop Vernieuwen is weg en Ontvangen zonder inkooporder is een gewone knop onderin.
+- [voorraad, orderpick] In de mobiele app staan de terugknop en de belangrijkste knoppen nu onderin, net boven het menu, binnen bereik van je duim.
+- [voorraad, orderpick] Op het startscherm staan de knoppen en het zoekveld onderin. Bovenin zie je wat aandacht nodig heeft.
+- [voorraad, orderpick] Je naam bovenin is een rondje met je initialen. Tik erop voor je naam en Uitloggen.
+- [voorraad, orderpick] Picken, Ontvangen en Tellen verversen vanzelf. De knop Vernieuwen is weg en Ontvangen zonder inkooporder is een gewone knop onderin.
 
 ## Changelog
 - PWA (Melding: TAK-0036): `PwaActionBar.vue` (terugpijl + `#pwa-action-slot` boven de tabbalk, niet op Start); schermen teleporteren hun hoofdacties (`ACTION_SLOT`, `inPwa()` in `src/pwa/in-pwa.ts`). Bovenste terugpijl en de links "← …" in de schermen vervallen.

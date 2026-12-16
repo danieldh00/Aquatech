@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { ORDER_PHOTO_KINDS, orderPhotoUrl } from '@/api/order-photos'
@@ -17,7 +16,7 @@ import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
 import OrderPhotosCard from '@/views/orderpick/OrderPhotosCard.vue'
 
-import { ACTION_SLOT } from '../in-pwa'
+import { usePwaActions } from '../in-pwa'
 
 import { TOPIC_LABELS } from '../conversation-text'
 
@@ -97,6 +96,14 @@ function startEdit(): void {
   day.value = timeline.value?.dates[field.value as DateField] ?? ''
   note.value = ''
 }
+
+// Main actions in the bar above the tab bar, within thumb reach.
+usePwaActions(() => order.value !== null && active.value && !editing.value
+  ? [
+      { label: 'Gesprek', to: { name: 'pwa-conversation', query: { order: order.value.id } } },
+      { label: 'Nieuwe datum', primary: true, run: startEdit },
+    ]
+  : [])
 
 function onFieldChange(value: string): void {
   field.value = value
@@ -267,26 +274,6 @@ onMounted(() => {
         </form>
       </UiCard>
 
-      <!-- Main actions in the bar above the tab bar, within thumb reach. -->
-      <Teleport
-        v-if="active && !editing"
-        defer
-        :to="ACTION_SLOT"
-      >
-        <RouterLink
-          class="pwa-action"
-          :to="{ name: 'pwa-conversation', query: { order: order.id } }"
-        >
-          Gesprek
-        </RouterLink>
-        <button
-          type="button"
-          class="pwa-action pwa-action--primary"
-          @click="startEdit"
-        >
-          Nieuwe datum
-        </button>
-      </Teleport>
 
       <OrderPhotosCard
         :order-id="order.id"
