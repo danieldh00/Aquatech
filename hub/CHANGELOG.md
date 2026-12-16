@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.89.9
+
+Melding: TAK-0042. Poort `Orderpick\GoLabels` (implementatie `Webshop\SalesShipments\GoOrderLabels`), routes `/api/orderpick/orders/{order}/go[/prepare|/label]`, `UnitProposal::for` met aantallen per orderregel, kaart `OrderpickGoLabel` in het pickscherm.
+
 ## 1.89.8
 
 Melding: TAK-0133. `frontend/index.html` en `frontend/pwa/index.html`: viewport met `minimum-scale=1.0`. `frontend/public/app-shell.css`: `overflow-x: clip` op html/body, en onder 900 px krijgen datum- en tijdvelden `min-width: 0; max-width: 100%; appearance: none` (iOS Safari maakte ze breder dan het scherm). Commentaar in app-shell.css naar het Engels vertaald.

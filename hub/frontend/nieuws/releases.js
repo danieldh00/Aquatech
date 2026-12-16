@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.89.9',
+      date: '2026-12-16',
+      title: 'Verzendlabel GO! maken bij het picken',
+      items: [
+        { text: 'Na "Picken afronden" kun je in de pickapp direct het GO!-label maken: de colli worden voorgesteld uit wat je hebt gepickt, je past ze zo nodig aan, en met één tik meld je de zending aan bij GO!. Daarna open je het label om te printen en rond je de order af.' },
+      ],
+    },
+    {
       version: '1.89.8',
       date: '2026-12-16',
       title: 'App op de telefoon zoomt niet meer uit',
