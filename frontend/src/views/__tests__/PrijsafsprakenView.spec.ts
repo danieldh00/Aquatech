@@ -45,6 +45,8 @@ describe('price agreement helpers', () => {
     expect(parseAdjustment('15')).toBe(-1500)
     expect(parseAdjustment('−15')).toBe(-1500)
     expect(parseAdjustment('+10')).toBe(1000)
+    expect(parseAdjustment('-')).toBeNull()
+    expect(parseAdjustment('+')).toBeNull()
     expect(parseAdjustment('+12,5%')).toBe(1250)
     expect(parseAdjustment('0')).toBe(0)
     expect(parseAdjustment('')).toBeUndefined()

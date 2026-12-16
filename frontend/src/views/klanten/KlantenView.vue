@@ -301,6 +301,14 @@ async function submitNew(): Promise<void> {
     >
       Importeren uit Excel
     </RouterLink>
+    <RouterLink
+      v-if="mayManage"
+      class="klanten-import"
+      :to="{ name: 'customer-sign-ups' }"
+      title="Zakelijke aanmeldingen uit de webshop in een prijsgroep indelen"
+    >
+      Nieuwe aanmeldingen
+    </RouterLink>
   </div>
 
   <div class="klanten-bulk">

@@ -6,6 +6,7 @@ return [
     'category_unknown' => 'Deze categorie bestaat niet.',
     'move_required' => 'Deze prijsgroep heeft nog :count klanten. Kies naar welke prijsgroep ze gaan.',
     'move_same' => 'Kies een andere prijsgroep dan de groep die je verwijdert.',
+    'sign_up_closed' => 'Deze aanmelding is al ingedeeld.',
     'not_business' => 'Prijsafspraken gelden alleen voor zakelijke klanten.',
     'article_unknown' => 'Onbekende artikelcode: :code.',
     'target_required' => 'Kies een categorie of vul een artikelcode in.',

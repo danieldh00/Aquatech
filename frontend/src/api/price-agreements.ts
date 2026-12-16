@@ -51,7 +51,10 @@ export function parseAdjustment(text: string): number | null | undefined {
   const clean = text.trim().replace(/−/g, '-').replace(/%/g, '').replace(/,/g, '.').trim()
   if (clean === '') return undefined
   const surcharge = clean.startsWith('+')
-  const value = Number(clean.replace(/^[+-]/, '').trim())
+  const digits = clean.replace(/^[+-]/, '').trim()
+  // A lone sign ("-" or "+") is unfinished input, not 0.
+  if (digits === '') return null
+  const value = Number(digits)
   if (!Number.isFinite(value) || value < 0) return null
   const bp = Math.round(value * 100) * (surcharge ? 1 : -1)
   if (bp === 0) return 0
@@ -165,4 +168,34 @@ export function parsePercent(text: string, max: number): number | null {
 /** Article codes typed with commas, spaces or new lines, without doubles, in capitals. */
 export function splitCodes(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map((code) => code.trim().toUpperCase()).filter((code) => code !== ''))]
+}
+
+const signUpSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  company_name: z.nullable(z.string()),
+  email: z.nullable(z.string()),
+  kvk_number: z.nullable(z.string()),
+  vat_number: z.nullable(z.string()),
+  vat_status: z.nullable(z.string()),
+  requested_at: z.nullable(z.string()),
+  customer_group: z.string(),
+  price_group_id: z.nullable(z.string()),
+})
+const signUpsSchema = z.object({ data: z.array(signUpSchema), groups: z.array(z.object({ id: z.string(), name: z.string() })) })
+const signUpsOnlySchema = z.object({ data: z.array(signUpSchema) })
+
+export type SignUp = z.infer<typeof signUpSchema>
+export type SignUps = z.infer<typeof signUpsSchema>
+
+/** Klanten > Nieuwe aanmeldingen: business sign-ups waiting for a price group, and the groups to choose from. */
+export function fetchSignUps(client: ApiClient = api): Promise<SignUps> {
+  return client.request('/api/price-agreements/sign-ups', { schema: signUpsSchema })
+}
+
+/** "Indelen": the sign-up becomes a business customer in this group (null = no group, normal price). */
+export function assignSignUp(customerId: string, priceGroupId: string | null, client: ApiClient = api): Promise<SignUp[]> {
+  return client
+    .request(`/api/price-agreements/sign-ups/${encodeURIComponent(customerId)}`, { method: 'POST', body: { price_group_id: priceGroupId }, schema: signUpsOnlySchema })
+    .then((result) => result.data)
 }

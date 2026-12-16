@@ -810,6 +810,17 @@ async function mockWebshopSettings(page: Page): Promise<void> {
       ],
     } }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/price-agreements/sign-ups'), (route) =>
+    route.fulfill({ json: {
+      groups: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M' }],
+      data: [
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0201', name: 'Piet Groen', company_name: 'Groen Installatie B.V.', email: 'info@groen.example', kvk_number: '12345678',
+          vat_number: 'NL001234567B01', vat_status: 'geldig', requested_at: '2026-12-13T09:00:00Z', customer_group: 'zakelijk', price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0101' },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0202', name: 'J. Jansen', company_name: null, email: 'jansen@example.nl', kvk_number: null,
+          vat_number: 'NL009999999B01', vat_status: 'onbereikbaar', requested_at: '2026-12-12T09:00:00Z', customer_group: 'particulier', price_group_id: null },
+      ],
+    } }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),

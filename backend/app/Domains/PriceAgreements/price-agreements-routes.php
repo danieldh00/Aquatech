@@ -1,7 +1,9 @@
 <?php
 
+use App\Domains\PriceAgreements\Http\AssignSignUpController;
 use App\Domains\PriceAgreements\Http\CheckCustomerPricesController;
 use App\Domains\PriceAgreements\Http\DeletePriceGroupController;
+use App\Domains\PriceAgreements\Http\ListSignUpsController;
 use App\Domains\PriceAgreements\Http\ShowCustomerPriceAgreementsController;
 use App\Domains\PriceAgreements\Http\ShowPriceAgreementsController;
 use App\Domains\PriceAgreements\Http\StorePriceGroupController;
@@ -19,6 +21,9 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,prijsafspraken', 'right:beheer
     Route::post('/groups', StorePriceGroupController::class)->name('price-agreements.groups.store');
     Route::patch('/groups/{group}', UpdatePriceGroupController::class)->whereUuid('group')->name('price-agreements.groups.update');
     Route::delete('/groups/{group}', DeletePriceGroupController::class)->whereUuid('group')->name('price-agreements.groups.destroy');
+    // Klanten > Nieuwe aanmeldingen: business sign-ups waiting for a price group.
+    Route::get('/sign-ups', ListSignUpsController::class)->name('price-agreements.sign-ups');
+    Route::post('/sign-ups/{customer}', AssignSignUpController::class)->whereUuid('customer')->name('price-agreements.sign-ups.assign');
 });
 
 // The Prijsafspraken block on the customer card (price group, custom agreements, check table), right `beheer`.

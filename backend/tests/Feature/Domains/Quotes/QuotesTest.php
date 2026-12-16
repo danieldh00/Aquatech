@@ -451,6 +451,10 @@ final class QuotesTest extends TestCase
         $agreement = new CustomerPriceAgreement;
         $agreement->forceFill(['customer_id' => $customer->id, 'article_id' => $article->id, 'kind' => 'netto', 'net_price_cents' => 199])->save();
         $this->getJson('/api/quotes/articles?q=KBI&customer_id='.$customer->id)->assertOk()->assertJsonPath('data.0.unit_price_cents', 199);
+        // An archived customer gets the sale price, as in the shop.
+        $customer->forceFill(['archived_at' => now()])->save();
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id='.$customer->id)->assertOk()->assertJsonPath('data.0.unit_price_cents', 250);
+        $customer->forceFill(['archived_at' => null])->save();
         $this->getJson('/api/quotes/articles?q=KBI&customer_id=nope')->assertUnprocessable();
         $this->getJson('/api/quotes/articles?q='.str_repeat('x', 101))->assertUnprocessable();
 
