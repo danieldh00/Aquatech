@@ -122,4 +122,15 @@ describe('ArtikelNieuwView', () => {
     await flushPromises()
     expect(calls).toContain('POST /api/articles')
   })
+
+  it('offers the same price, stock display and specification fields as the article screen (TAK-0084)', async () => {
+    const { wrapper } = await mountNew()
+    const form = wrapper.get('#new-article-form')
+    expect(form.text()).toContain('Prijsmethode')
+    expect(form.text()).toContain('Transportkosten inkoop')
+    expect(form.text()).toContain('Voorraadweergave in de webshop')
+    expect(form.findAll('input[placeholder="Naam"]')).toHaveLength(0)
+    await form.findAll('button').find((button) => button.text() === 'Specificatie toevoegen')?.trigger('click')
+    expect(form.findAll('input[placeholder="Naam"]')).toHaveLength(1)
+  })
 })

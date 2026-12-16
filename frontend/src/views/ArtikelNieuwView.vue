@@ -11,6 +11,7 @@ import {
   type CodeProposal,
 } from '@/api/articles'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
+import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -22,7 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { inputToCents } from '@/utils/money'
+import { inputToCents, inputToFactor } from '@/utils/money'
 
 /**
  * Artikelen > Artikel > Nieuw artikel (Melding: TAK-0082): a full page instead of a pop-up. Gegevens and Prijs are typed
@@ -55,10 +56,30 @@ interface NewForm {
   sale: string
   business: string
   weight: string
+  transport: string
+  priceMode: string
+  priceFactor: string
+  stockDisplay: string
+  stockDisplayDays: string
+  specifications: { name: string; value: string }[]
 }
 
+/** How the shop shows the stock (same choices as the article screen). */
+const STOCK_DISPLAYS = [
+  { value: 'auto', label: 'Automatisch (volgens voorraad)' },
+  { value: 'op_voorraad', label: 'Op voorraad' },
+  { value: 'met_aantal', label: 'Op voorraad met aantal' },
+  { value: 'nalevering', label: 'In nalevering' },
+  { value: 'niet_leverbaar', label: 'Niet leverbaar' },
+  { value: 'samengesteld', label: 'Wordt samengesteld' },
+]
+const PRICE_MODES = [
+  { value: 'vast', label: 'Vaste verkoopprijs' },
+  { value: 'factor', label: 'Volgt de factor' },
+]
+
 function emptyNewForm(unit: string): NewForm {
-  return { isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit, vatRate: '21', category: '', ean: '', description: '', notes: '', cost: '', sale: '', business: '', weight: '' }
+  return { isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit, vatRate: '21', category: '', ean: '', description: '', notes: '', cost: '', sale: '', business: '', weight: '', transport: '', priceMode: 'vast', priceFactor: '', stockDisplay: 'auto', stockDisplayDays: '', specifications: [] }
 }
 
 const newForm = ref<NewForm>(emptyNewForm('st'))
@@ -127,10 +148,15 @@ async function submitNew(): Promise<void> {
   const sale = form.isGroup ? null : inputToCents(form.sale)
   const business = form.isGroup ? null : inputToCents(form.business)
   const weight = form.isGroup ? null : inputToInt(form.weight)
+  const transport = form.isGroup ? null : inputToCents(form.transport)
+  const displayDays = form.stockDisplay === 'nalevering' ? inputToInt(form.stockDisplayDays) : null
   if (cost === undefined) newPriceErrors.value.cost = 'Geen geldig bedrag'
   if (sale === undefined) newPriceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) newPriceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) newPriceErrors.value.weight = 'Geen geldig aantal gram'
+  if (transport === undefined) newPriceErrors.value.transport = 'Geen geldig bedrag'
+  if (displayDays === undefined) newPriceErrors.value.displayDays = 'Geen geldig aantal dagen'
+  if (transport === undefined || displayDays === undefined) return
   if (cost === undefined || sale === undefined || business === undefined || weight === undefined) return
   const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
   const result: { id: string | null } = { id: null }
@@ -153,12 +179,15 @@ async function submitNew(): Promise<void> {
       cost_price_cents: form.isGroup ? null : cost,
       sale_price_cents: form.isGroup ? null : sale,
       business_price_cents: form.isGroup ? null : business,
-      price_mode: 'vast',
-      price_factor: null,
+      transport_cost_cents: transport,
+      price_mode: form.priceMode,
+      price_factor: inputToFactor(form.priceFactor),
+      stock_display: form.stockDisplay,
+      stock_display_days: displayDays,
       weight_grams: form.isGroup ? null : weight,
       unit_content: null,
       stock_managed: !form.isGroup,
-      specifications: null,
+      specifications: form.specifications.filter((row) => row.name.trim() !== '' && row.value.trim() !== '').map((row) => ({ name: row.name.trim(), value: row.value.trim() })),
     })
     result.id = article.id
   })
@@ -167,7 +196,7 @@ async function submitNew(): Promise<void> {
   await router.replace({ name: 'article', params: { id: result.id } })
 }
 
-const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams']
+const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams', 'transport_cost_cents', 'price_mode', 'price_factor', 'stock_display', 'stock_display_days', 'specifications']
 const newGeneralError = computed(() => (newFields.some((name) => creating.fieldError(name) !== undefined) ? null : creating.error.value))
 onMounted(async () => {
   try {
@@ -366,7 +395,7 @@ onBeforeUnmount(() => {
                 label="Omschrijving"
                 :error="creating.fieldError('description')"
               >
-                <ArticleTextarea
+                <DescriptionEditor
                   :id="id"
                   v-model="newForm.description"
                   :described-by="describedBy"
@@ -416,6 +445,20 @@ onBeforeUnmount(() => {
                 </UiField>
                 <UiField
                   v-slot="{ id, describedBy, invalid }"
+                  label="Transportkosten inkoop"
+                  hint="€ per eenheid, alleen intern."
+                  :error="newPriceErrors.transport ?? creating.fieldError('transport_cost_cents')"
+                >
+                  <UiInput
+                    :id="id"
+                    v-model="newForm.transport"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </UiField>
+                <UiField
+                  v-slot="{ id, describedBy, invalid }"
                   label="Verkoopprijs"
                   :error="newPriceErrors.sale ?? creating.fieldError('sale_price_cents')"
                 >
@@ -440,7 +483,86 @@ onBeforeUnmount(() => {
                     :invalid="invalid"
                   />
                 </UiField>
+                <UiField
+                  v-slot="{ id, describedBy, invalid }"
+                  label="Prijsmethode"
+                  :error="creating.fieldError('price_mode')"
+                >
+                  <UiSelect
+                    :id="id"
+                    v-model="newForm.priceMode"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                    :options="PRICE_MODES"
+                  />
+                </UiField>
+                <UiField
+                  v-slot="{ id, describedBy, invalid }"
+                  label="Eigen factor"
+                  hint="Leeg: de factor wordt geërfd."
+                  :error="creating.fieldError('price_factor')"
+                >
+                  <UiInput
+                    :id="id"
+                    v-model="newForm.priceFactor"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </UiField>
               </template>
+              <UiField
+                v-slot="{ id, describedBy, invalid }"
+                label="Voorraadweergave in de webshop"
+                :error="creating.fieldError('stock_display')"
+              >
+                <UiSelect
+                  :id="id"
+                  v-model="newForm.stockDisplay"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                  :options="STOCK_DISPLAYS"
+                />
+              </UiField>
+              <UiField
+                v-if="newForm.stockDisplay === 'nalevering'"
+                v-slot="{ id, describedBy, invalid }"
+                label="Levertijd bij nalevering (dagen)"
+                :error="newPriceErrors.displayDays ?? creating.fieldError('stock_display_days')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="newForm.stockDisplayDays"
+                  inputmode="numeric"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                />
+              </UiField>
+              <div class="full specs">
+                <p><strong>Specificaties</strong></p>
+                <div
+                  v-for="(row, index) in newForm.specifications"
+                  :key="index"
+                  class="spec-row"
+                >
+                  <UiInput
+                    v-model="row.name"
+                    aria-label="Naam specificatie"
+                    placeholder="Naam"
+                  />
+                  <UiInput
+                    v-model="row.value"
+                    aria-label="Waarde specificatie"
+                    placeholder="Waarde"
+                  />
+                  <UiButton @click="newForm.specifications.splice(index, 1)">
+                    Verwijderen
+                  </UiButton>
+                </div>
+                <UiButton @click="newForm.specifications.push({ name: '', value: '' })">
+                  Specificatie toevoegen
+                </UiButton>
+              </div>
               <UiField
                 v-slot="{ id, describedBy, invalid }"
                 class="full"
@@ -466,7 +588,7 @@ onBeforeUnmount(() => {
           </form>
     </UiCard>
     <p class="muted">
-      Leveranciers, verpakkingen, afbeelding en PDF's, subartikelen en de webshoptekst vul je in op het artikelscherm dat na het opslaan opent.
+      Leveranciers, verpakkingen, afbeelding en PDF's, subartikelen en voorraadinstellingen vul je in op het artikelscherm dat na het opslaan opent.
     </p>
   </template>
 </template>
@@ -479,5 +601,16 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   color: var(--color-text);
   text-decoration: none;
+}
+.spec-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+@media (max-width: 600px) {
+  .spec-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
