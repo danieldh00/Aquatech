@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.8',
+      date: '2026-12-16',
+      title: 'Inkoopprijs met ingangsdatum en prijsgeschiedenis per artikel',
+      items: [
+        { text: 'Op een artikel kun je nu bij een leverancier een inkoopprijs met ingangsdatum toevoegen: vandaag geldt direct, een latere datum wacht tot die dag. De verkoopprijs volgt de prijsfactor.', for: ['voorraad'] },
+        { text: 'Onder het artikel staat de geschiedenis van de inkoopprijzen (uit prijslijsten en met de hand ingevoerd), met de prijzen die nog moeten ingaan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.80.7',
       date: '2026-12-16',
       title: 'Artikelen-filters passen op de telefoon',

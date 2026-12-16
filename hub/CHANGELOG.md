@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.8
+
+Melding: TAK-0065. Migratie 0611 `supplier_price_history` (alleen een nieuwe tabel). `PriceListImport::commit` schrijft elke doorgevoerde prijs naar de geschiedenis (bron `prijslijst` of `handmatig`); `enterPrice` voert een getypte prijs direct door of zet hem klaar in `supplier_price_changes` (zonder prijslijst). Routes `POST /api/purchasing/articles/{article}/prices` en `GET …/price-history` (recht `voorraad`). Frontend: kaart `ArticlePriceHistory` op het artikel. Prijzen van vóór deze wijziging staan niet in de geschiedenis.
+
 ## 1.80.7
 
 Filterselects in `.art-filters` krijgen `max-width: 100%` en mogen krimpen; e2e-test `art-filters.spec.ts`.
