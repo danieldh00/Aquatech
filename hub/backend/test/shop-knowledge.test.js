@@ -145,6 +145,7 @@ test('adressen: een gepubliceerd artikel staat op /kennisbank/, een concept en e
   assert.strictEqual((await anonymous.get('/kennisbank/tips/concept/')).status, 404, 'concept is niet openbaar');
   assert.strictEqual((await anonymous.get('/kennisbank/tips/toekomst/')).status, 404, 'toekomstige datum is nog verborgen');
   assert.strictEqual((await anonymous.get('/kennisbank/onzin/')).status, 404);
+  assert.strictEqual((await anonymous.get('/kennisbank/constructor/')).status, 404, 'geen eigenschap van Object als rubriek');
   assert.strictEqual((await anonymous.get('/pagina/gids/')).status, 404, 'een artikel staat niet onder /pagina/');
   assert.match((await anonymous.get('/advies/hoveniers/')).text, /Voor hoveniers/);
   assert.match((await anonymous.get('/advies/')).text, /Voor hoveniers/);

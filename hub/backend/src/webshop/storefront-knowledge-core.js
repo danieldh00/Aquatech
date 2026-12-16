@@ -48,7 +48,7 @@ function isShown(page, today) {
  */
 function pagePathOf(page) {
   const type = typeOf(page);
-  if (type === 'artikel') return `kennisbank/${page.rubriek in RUBRIEK_TITLES ? page.rubriek : 'tips'}/${page.slug}/`;
+  if (type === 'artikel') return `kennisbank/${Object.hasOwn(RUBRIEK_TITLES, page.rubriek) ? page.rubriek : 'tips'}/${page.slug}/`;
   if (type === 'landing') return `advies/${page.slug}/`;
   return page.slug === 'over-ons' ? 'over-ons/' : `pagina/${page.slug}/`;
 }
@@ -111,7 +111,7 @@ function footerColumns(pages, today) {
   for (const [rubriek, label] of Object.entries(RUBRIEK_TITLES)) {
     if (articles.some((article) => article.rubriek === rubriek)) columns.kennisbank.push({ path: `kennisbank/${rubriek}/`, label });
   }
-  const listed = pages.filter((page) => page.column in columns && !FIXED_SLUGS.includes(page.slug) && isShown(page, today))
+  const listed = pages.filter((page) => Object.hasOwn(columns, page.column) && !FIXED_SLUGS.includes(page.slug) && isShown(page, today))
     .sort((left, right) => (left.order ?? 100) - (right.order ?? 100) || String(left.title).localeCompare(String(right.title), 'nl'));
   for (const page of listed) columns[page.column].push({ path: pagePathOf(page), label: page.title });
   return columns;

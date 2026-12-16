@@ -112,7 +112,7 @@ function articlePage({ page, groups, catalog }) {
   const root = '../../../';
   const cover = Pages.imageSrc(root, page.cover);
   const products = linkedProducts(page, catalog);
-  const rubriek = page.rubriek in RUBRIEK_TITLES ? page.rubriek : 'tips';
+  const rubriek = Object.hasOwn(RUBRIEK_TITLES, page.rubriek) ? page.rubriek : 'tips';
   const date = dutchDate(page.publishedOn);
   const { blocks, headings } = withHeadingIds(page.blocks || []);
   const toc = headings.length > 1 ? `<nav class="kb-toc" aria-label="In dit artikel"><h2>In dit artikel</h2><ol>${headings.map((heading) => `<li><a href="#${heading.id}">${escapeHtml(heading.text)}</a></li>`).join('')}</ol></nav>` : '';

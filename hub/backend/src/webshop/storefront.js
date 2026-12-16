@@ -1963,7 +1963,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, query, today }));
   });
   knowledgeRoute('/kennisbank/:rubriek', (req, res, today) => {
-    if (!(req.params.rubriek in Knowledge.RUBRIEK_TITLES)) return missing(req, res, 2);
+    if (!Object.hasOwn(Knowledge.RUBRIEK_TITLES, req.params.rubriek)) return missing(req, res, 2);
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     return sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, rubriek: req.params.rubriek, query, today }));
   });
