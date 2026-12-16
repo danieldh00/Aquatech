@@ -285,7 +285,7 @@ final class Picking
     }
 
     /**
-     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment.
+     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment. Only the picker who started it, or someone with the right Voorraad (409 `picking_not_yours`).
      *
      * @return array<string, mixed>
      *
@@ -298,6 +298,7 @@ final class Picking
             if ($order->pickingStartedAt === null) {
                 return;
             }
+            self::requireOwner($order, $actor);
             if ((Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
                 throw new ShipmentRefused(409, 'picking_cancel_refused');
             }
@@ -309,7 +310,7 @@ final class Picking
     }
 
     /**
-     * Finishes picking: status "Gepickt". Only after picking was started; repeating it changes nothing.
+     * Finishes picking: status "Gepickt". Only after picking was started, by the same picker or someone with the right Voorraad; repeating it changes nothing.
      *
      * @return array<string, mixed>
      *
@@ -322,6 +323,7 @@ final class Picking
             if ($order->pickingStartedAt === null) {
                 throw new ShipmentRefused(409, 'picking_not_started');
             }
+            self::requireOwner($order, $actor);
             if ($order->pickedAt !== null) {
                 return;
             }
@@ -344,6 +346,18 @@ final class Picking
         $order = $this->orders->find($id) ?? throw new ShipmentRefused(404, 'not_found');
 
         return self::statusOf($order);
+    }
+
+    /**
+     * Only the picker who started an order, or someone with the right Voorraad, may cancel or finish its picking.
+     *
+     * @throws ShipmentRefused
+     */
+    private static function requireOwner(PickOrder $order, User $actor): void
+    {
+        if ($order->pickingStartedBy !== null && $order->pickingStartedBy !== $actor->id && ! $actor->hasRight('voorraad')) {
+            throw new ShipmentRefused(409, 'picking_not_yours');
+        }
     }
 
     /**
