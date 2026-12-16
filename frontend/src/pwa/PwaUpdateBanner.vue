@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { type InputTracker, serverRelease, trackInput, type UpdateMoment, watchForUpdate } from './app-update'
+import { type InputTracker, serverRelease, trackInput, type UpdateMoment, watchForUpdate, watchServiceWorker } from './app-update'
 
 /*
  * Updates of the mobile app (Melding: TAK-0036). Like a native app it loads a new release by itself: when it comes
@@ -14,6 +14,7 @@ const pending = ref(false)
 const blocked = ref(false)
 let stop: (() => void) | null = null
 let stopRouter: (() => void) | null = null
+let stopWorker: (() => void) | null = null
 let input: InputTracker | null = null
 
 /** Whether the user changed something on this screen that a reload would lose. */
@@ -49,6 +50,8 @@ onMounted(() => {
     serverRelease,
     onUpdate,
   )
+  // The app opened from the service worker's copy while a newer release is live: load it like on a resume.
+  stopWorker = watchServiceWorker('serviceWorker' in navigator ? navigator.serviceWorker : undefined, onUpdate)
   // A screen change is a natural moment: the new release opens the screen the user goes to.
   stopRouter = router.afterEach((to, from) => {
     if (to.fullPath === from.fullPath) return
@@ -59,6 +62,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stop?.()
   stopRouter?.()
+  stopWorker?.()
   input?.stop()
 })
 </script>
