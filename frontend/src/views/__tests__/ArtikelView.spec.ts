@@ -74,7 +74,7 @@ const groupArticle = article({
   sub_items: [{ id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', sub_values: { Diameter: '20' }, sale_price_cents: 250, archived: false }],
 })
 
-async function mountWith(routes: Routes, id = articleId) {
+async function mountWith(routes: Routes, id = articleId, query: Record<string, string> = {}) {
   const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], ...routes })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -83,7 +83,7 @@ async function mountWith(routes: Routes, id = articleId) {
       { path: '/artikelen/artikel/:id', name: 'article', component: ArtikelView },
     ],
   })
-  await router.push({ name: 'article', params: { id } })
+  await router.push({ name: 'article', params: { id }, query })
   await router.isReady()
   const wrapper = mount(ArtikelView, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
@@ -291,6 +291,26 @@ describe('ArtikelView', () => {
       await flushPromises()
       expect(calls).toContain(`DELETE /api/articles/${newId}`)
       expect(calls.filter((call) => call === 'POST /api/articles')).toHaveLength(2)
+    })
+
+    it('opens as sub-article of a group (?groep=): Hoofdproduct, option values, no group or kind choice, makes the draft through the sub-item route', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, groupArticle],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+      }, 'nieuw', { groep: groupId })
+      expect(wrapper.text()).toContain('Hoofdproduct')
+      expect(wrapper.text()).not.toContain('Artikelgroep (met subartikelen')
+      expect(wrapper.text()).not.toContain('Soort')
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`POST /api/articles/${groupId}/sub-items`)
+      expect(calls).not.toContain('POST /api/articles')
     })
 
     it('creates the article in one go when Opslaan comes before the draft', async () => {

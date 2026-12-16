@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { createSubItem, fetchArticle, regroupSubItem, reorderSubItems, type Article, type ArticleSummary, type SubItemInput } from '@/api/articles'
+import { fetchArticle, regroupSubItem, reorderSubItems, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
-import { useSubmit } from '@/composables/useSubmit'
-import { fieldErrorText } from '@/utils/fieldErrors'
-import { formatCents, inputToCents } from '@/utils/money'
+import { formatCents } from '@/utils/money'
 
 import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
@@ -22,14 +19,12 @@ import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
- * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and the form to add a new one.
+ * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and and "+ Nieuw subartikel" (opens the new-article screen with this group as Hoofdproduct, TAK-0137).
  */
 
 const props = defineProps<{ group: Article }>()
 const emit = defineEmits<{ saved: [article: Article] }>()
 
-const form = ref<{ values: Record<string, string>; diameter: string; thread: string; name: string; code: string; cost: string; sale: string }>({ values: {}, diameter: '', thread: '', name: '', code: '', cost: '', sale: '' })
-const submit = useSubmit()
 
 type SubRow = Article['sub_items'][number]
 const rows = ref<SubRow[]>([...props.group.sub_items])
@@ -125,55 +120,9 @@ async function linked(): Promise<void> {
   emit('saved', await fetchArticle(props.group.id))
 }
 
-function reset(): void {
-  const values: Record<string, string> = {}
-  for (const option of props.group.options ?? []) values[option.name] = ''
-  form.value = { values, diameter: '', thread: '', name: '', code: '', cost: '', sale: '' }
-}
-
-watch(() => props.group.id, reset, { immediate: true })
-
 /** "Diameter 20 · Draad ½"" for the list. */
 function valuesText(values: Record<string, string>): string {
   return Object.entries(values).map(([name, value]) => `${name} ${value}`).join(' · ')
-}
-
-const priceError = ref<string | null>(null)
-
-/** Every refused field with its name and reason ("Maat: …"), so the message says what to fix. */
-const errorText = computed(() => {
-  if (priceError.value !== null) return priceError.value
-  const labels: Record<string, string> = { diameter: 'Diameter', thread: 'Draadmaat', name: 'Naam', code: 'Code', cost_price_cents: 'Inkoopprijs', sale_price_cents: 'Verkoopprijs' }
-  for (const option of props.group.options ?? []) labels[`values.${option.name}`] = option.name
-  return fieldErrorText(submit.fieldErrors.value, labels) ?? submit.error.value
-})
-
-async function save(): Promise<void> {
-  priceError.value = null
-  const current = form.value
-  const cost = inputToCents(current.cost)
-  const sale = inputToCents(current.sale)
-  if (cost === undefined || sale === undefined) {
-    priceError.value = 'Geen geldig bedrag'
-    return
-  }
-  const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
-  const input: SubItemInput = {
-    values: Object.fromEntries(Object.entries(current.values).map(([name, value]) => [name, value.trim()])),
-    name: optional(current.name),
-    code: props.group.sub_group_id === null ? optional(current.code) : null,
-    diameter: optional(current.diameter),
-    thread: optional(current.thread),
-    cost_price_cents: cost,
-    sale_price_cents: sale,
-  }
-  const result: { article: Article | null } = { article: null }
-  const ok = await submit.run(async () => {
-    result.article = await createSubItem(props.group.id, input)
-  })
-  if (!ok || result.article === null) return
-  reset()
-  emit('saved', result.article)
 }
 </script>
 
@@ -181,6 +130,12 @@ async function save(): Promise<void> {
   <UiCard title="Subartikelen">
     <div class="sub-items">
       <div class="sub-items__head">
+        <RouterLink
+          class="ui-button ui-button--primary"
+          :to="{ name: 'article', params: { id: 'nieuw' }, query: { groep: group.id } }"
+        >
+          + Nieuw subartikel
+        </RouterLink>
         <UiButton @click="addOpen = true">
           + Bestaand artikel toevoegen
         </UiButton>
@@ -290,131 +245,6 @@ async function save(): Promise<void> {
         :source="copying"
         @saved="emit('saved', $event)"
       />
-
-      <form
-        novalidate
-        class="sub-items__form"
-        aria-label="Subartikel toevoegen"
-        @submit.prevent="save"
-      >
-        <h3>Subartikel toevoegen</h3>
-        <UiAlert
-          v-if="errorText"
-          tone="error"
-        >
-          {{ errorText }}
-        </UiAlert>
-        <UiFormGrid :columns="3">
-          <UiField
-            v-for="option in group.options ?? []"
-            :key="option.name"
-            v-slot="{ id, describedBy, invalid }"
-            :label="option.name"
-            :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
-            :error="submit.fieldError(`values.${option.name}`)"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.values[option.name]"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-if="group.sub_group_id !== null"
-            v-slot="{ id, describedBy, invalid }"
-            label="Diameter"
-            :error="submit.fieldError('diameter')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.diameter"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-if="group.sub_group_id !== null"
-            v-slot="{ id, describedBy, invalid }"
-            label="Draadmaat"
-            :error="submit.fieldError('thread')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.thread"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Naam"
-            hint="Leeg: de naam volgt uit de artikelgroep."
-            :error="submit.fieldError('name')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.name"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-if="group.sub_group_id === null"
-            v-slot="{ id, describedBy, invalid }"
-            label="Code"
-            hint="Leeg laten: code wordt groepscode-waarde."
-            :error="submit.fieldError('code')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.code"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Inkoopprijs"
-            :error="submit.fieldError('cost_price_cents')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.cost"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Verkoopprijs"
-            :error="submit.fieldError('sale_price_cents')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.sale"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-        </UiFormGrid>
-        <div>
-          <UiButton
-            type="submit"
-            variant="primary"
-            :busy="submit.busy.value"
-          >
-            Subartikel toevoegen
-          </UiButton>
-        </div>
-      </form>
     </div>
     <ArticleToGroupDialog
       v-model:open="addOpen"
@@ -476,16 +306,10 @@ async function save(): Promise<void> {
   gap: 20px;
 }
 
-.sub-items__form {
-  display: grid;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-}
-
 .sub-items__head {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 .table-scroll {
@@ -524,10 +348,5 @@ async function save(): Promise<void> {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 0.8125rem;
-}
-
-.sub-items__form h3 {
-  margin: 0;
-  font-size: 1rem;
 }
 </style>
