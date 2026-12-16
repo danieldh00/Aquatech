@@ -83,6 +83,21 @@ final class PickingStatusTest extends TestCase
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/cancel')->assertOk()->assertJsonPath('picking.status', 'none');
     }
 
+    public function test_another_picker_cannot_cancel_or_finish_but_someone_with_stock_right_can(): void
+    {
+        $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk();
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/cancel')->assertStatus(409)->assertJsonPath('code', 'picking_not_yours');
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertStatus(409)->assertJsonPath('code', 'picking_not_yours');
+        $this->assertNotNull(DB::table('web_orders')->where('id', $id)->value('picking_started_at'));
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/cancel')->assertOk()->assertJsonPath('picking.status', 'none');
+    }
+
     public function test_cancel_is_refused_after_a_shipment(): void
     {
         $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['allow_partial' => true]);
