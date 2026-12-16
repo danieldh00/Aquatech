@@ -421,7 +421,7 @@ final class LegacyArticleImporter
                     continue;
                 }
                 $articleId = $this->str($row->item_id);
-                $code = mb_substr($this->text($row->code, 10) ?? '', 0, 10);
+                $code = $this->text($row->code, 40) ?? '';
                 if (isset($present[$id])) {
                     continue;
                 }

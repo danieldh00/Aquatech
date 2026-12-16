@@ -12,6 +12,7 @@ use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
 use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
 use App\Domains\Webshop\Http\Accounts\ShowAccountController;
+use App\Domains\Webshop\Http\Accounts\ShowAppStaffController;
 use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
@@ -65,6 +66,8 @@ use App\Domains\Webshop\Http\UpdateSeoController;
 use App\Domains\Webshop\Http\UpdateShippingController;
 use App\Domains\Webshop\Report\ExportReportController;
 use App\Domains\Webshop\Report\ShowReportController;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -124,6 +127,10 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
+
+// Is the visitor staff signed in to the app? The shop forwards the cookies of the visitor (the app session) so staff sees
+// the button "Naar het beheer" in the shop without a shop account. Only the shop itself may ask (client key).
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':staff,120,12000', EncryptCookies::class, StartSession::class])->get('shop/staff', ShowAppStaffController::class)->name('shop.staff');
 
 // A quote request from the cart (ADR 0094): a concept in Quotes; at most 5 a minute per visitor, and the same cart within 10
 // minutes gives the earlier quote back.

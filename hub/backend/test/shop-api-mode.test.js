@@ -587,3 +587,37 @@ test('shop-API: een pagina uit de API wordt opnieuw gesaneerd', async () => {
   assert.match(page.text, /Welkom/);
   assert.doesNotMatch(page.text, /alert\(1\)|onerror/);
 });
+
+test('shop-API: lijst- en productpagina tonen de keuzelijst Verpakking uit de feed van de API (TAK-0010)', async () => {
+  const { base, api } = await setup();
+  api.state.packagings = [{
+    code: 'DOOS', name: 'Doos', factor: 10, audience: 'iedereen', ean: null, sale_price_cents: null, business_price_cents: null,
+    price: { excl_cents: 9000, incl_cents: 10890 }, business: { excl_cents: 9000, incl_cents: 10890 },
+  }];
+  const visitor = createClient(base);
+  const list = await visitor.get('/zoeken/?q=Sproeier');
+  assert.match(list.text, /<label>Verpakking<select name="p" data-pack-select>/, 'kaart in de lijst heeft de keuzelijst');
+  const product = await visitor.get(await productPath(visitor));
+  assert.match(product.text, /<label>Verpakking<select/, 'productpagina heeft de keuzelijst');
+});
+
+test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de shop, zonder shopaccount', async () => {
+  const { base, api } = await setup();
+  const adminLink = /<a class="shop-action shop-admin" href="app\/" title="Naar het beheer">/;
+  /**
+   * De startpagina van de shop met de opgegeven cookies.
+   * @param {string} cookie De cookiekop, of leeg.
+   * @returns {Promise<string>} De html.
+   */
+  const visit = (cookie) => fetch(`${base}/`, { headers: cookie ? { cookie } : {} }).then((response) => response.text());
+  assert.doesNotMatch(await visit(''), adminLink, 'bezoeker zonder cookies: geen knop');
+  assert.ok(!api.calls.some((call) => call.path === 'shop/staff'), 'zonder cookie van de app wordt de API niet gevraagd');
+  assert.match(await visit('XSRF-TOKEN=abc; app-sessie=medewerker'), adminLink, 'ingelogd in de app als medewerker: knop');
+  const asked = api.calls.filter((call) => call.path === 'shop/staff').pop();
+  assert.ok(asked.headers.get('cookie').includes('app-sessie=medewerker'), 'de cookies van de app gaan mee');
+  assert.doesNotMatch(await visit('XSRF-TOKEN=abc; app-sessie=klant'), adminLink, 'ingelogd als klant: geen knop');
+  const shopCookie = await visit('XSRF-TOKEN=abc; aquatech_shopsessie=sps_abcdefghijklmnopqrstuvwxyz; app-sessie=geen');
+  assert.doesNotMatch(shopCookie, adminLink);
+  const last = api.calls.filter((call) => call.path === 'shop/staff').pop();
+  assert.ok(!/aquatech_/.test(last.headers.get('cookie')), 'de cookies van de shop zelf gaan niet mee');
+});

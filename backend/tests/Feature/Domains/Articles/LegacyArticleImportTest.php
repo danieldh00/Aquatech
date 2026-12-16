@@ -97,6 +97,7 @@ final class LegacyArticleImportTest extends TestCase
                 (gen_random_uuid(), '{t}', '{s}', '{b}', 'B-DUBBEL', 8.1, 5, 3, 1, 2, now());
             INSERT INTO legacy_hub.item_packagings VALUES
                 (gen_random_uuid(), '{t}', '{s}', 'DOOS', 'Doos van 10', 10, 120.0, NULL, NULL, 'iedereen', 1, NULL, NULL, now()),
+                (gen_random_uuid(), '{t}', '{s}', 'ATN.PF230V13A-D12', 'Doos van 12', 12, 130.0, NULL, NULL, 'iedereen', 1, NULL, NULL, now()),
                 (gen_random_uuid(), '{t}', '{s}', 'KLEIN', 'Te klein', 1, NULL, NULL, NULL, 'iedereen', 1, NULL, NULL, now());
             INSERT INTO legacy_hub.item_images VALUES (gen_random_uuid(), '{t}');
             INSERT INTO legacy_hub.item_documents VALUES (gen_random_uuid(), '{t}'), (gen_random_uuid(), '{t}');
@@ -158,8 +159,10 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertTrue((bool) ArticleSupplier::query()->value('preferred'));
         $this->assertSame(1, $counts['supplier_links_dropped']);
         // A packaging needs a factor of 2 or more.
-        $this->assertSame(1, ArticlePackaging::query()->count());
+        $this->assertSame(2, ArticlePackaging::query()->count());
         $this->assertSame(1, $counts['packagings_dropped']);
+        // A code longer than 10 characters (migration 0168) is kept whole, not cut off.
+        $this->assertTrue(ArticlePackaging::query()->where('code', 'ATN.PF230V13A-D12')->exists());
         // Pictures and PDFs are only counted.
         $this->assertSame(1, $counts['images_skipped']);
         $this->assertSame(2, $counts['documents_skipped']);

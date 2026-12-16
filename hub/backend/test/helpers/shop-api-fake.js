@@ -36,7 +36,7 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', packagings: [], deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
   /** Geüploade pakbonnen per bestelling (ADR 0093). */
   const slips = new Map();
   /** Offerteaanvragen vanuit de winkelwagen (ADR 0094). */
@@ -53,7 +53,7 @@ function createShopApiFake({ online = true } = {}) {
     price: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), regular_incl_cents: null },
     business: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), list_excl_cents: state.priceCents, category_discount_bp: 0 },
     wholesale: { pack_size: 5, minimum: 5, tiers: [{ min_qty: 20, discount_bp: 1500 }] },
-    packagings: [], documents: [{ id: DOCUMENT_ID, name: 'Handleiding.pdf', size_bytes: 9 }],
+    packagings: state.packagings, documents: [{ id: DOCUMENT_ID, name: 'Handleiding.pdf', size_bytes: 9 }],
     delivery: { rules: state.deliveryRules, lead_days: state.leadDays, supplier_lead_days: state.supplierLeadDays, expected_on: state.expectedOn },
   });
 
@@ -166,6 +166,8 @@ function createShopApiFake({ online = true } = {}) {
     if (headers.get('authorization') !== `Bearer ${SHOP_KEY}`) return json(401, { code: 'shop_key_invalid' });
 
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online }, ...(state.shipping ? { shipping: state.shipping } : {}), ...(state.seo ? { seo: state.seo } : {}) });
+    // Medewerker ingelogd in de app: de cookie 'app-sessie=medewerker' (de shop stuurt de cookies van de app mee).
+    if (method === 'GET' && path === 'shop/staff') return json(200, { staff: /(?:^|; )app-sessie=medewerker(?:;|$)/.test(headers.get('cookie') || '') });
     if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || [], body.customer_id));
     if (method === 'GET' && path === 'shop/content') return json(200, state.content || { site: null, menu: null, pages: [] });
     if (method === 'GET' && path === `shop/content/images/${CONTENT_IMAGE_ID}`) return new Response(Buffer.from('webp-bytes'), { status: 200, headers: { 'content-type': 'image/webp' } });
