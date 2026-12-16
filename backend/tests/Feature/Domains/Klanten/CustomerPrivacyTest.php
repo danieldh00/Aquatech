@@ -61,6 +61,30 @@ final class CustomerPrivacyTest extends TestCase
         $this->assertStringStartsWith('PK', (string) $response->getContent());
     }
 
+    /** Strict models are on in tests: before the fix the export of a customer with a login account was a 500 (TAK-0102). */
+    public function test_export_of_a_customer_with_a_login_account_shows_the_account_phone(): void
+    {
+        $account = User::factory()->withRole('klant')->create(['name' => 'Jan Jansen', 'email' => 'jan@example.com', 'phone' => '0699887766']);
+        $customer = $this->customer();
+        $customer->forceFill(['user_id' => $account->id])->save();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $response = $this->get("/api/customers/{$customer->id}/privacy-export")->assertOk();
+
+        $file = tempnam(sys_get_temp_dir(), 'privacy');
+        $this->assertIsString($file);
+        file_put_contents($file, (string) $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file) === true);
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        // The sheet order is Klant, Inlogaccount, ...: the account sheet is the second one.
+        $this->assertMatchesRegularExpression('/<sheet name="Inlogaccount" sheetId="2"/', $workbook);
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet2.xml');
+        $zip->close();
+        unlink($file);
+        $this->assertStringContainsString('0699887766', $sheet);
+    }
+
     public function test_erase_needs_the_exact_name_and_the_password(): void
     {
         $customer = $this->customer();

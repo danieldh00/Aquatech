@@ -64,7 +64,7 @@ final class Customer extends Model
     ];
 
     /** Columns of the linked account that the customer card and the invitation mail need. */
-    private const array ACCOUNT_COLUMNS = ['users.id', 'users.name', 'users.email', 'users.disabled_at', 'users.must_change_password'];
+    private const array ACCOUNT_COLUMNS = ['users.id', 'users.name', 'users.email', 'users.phone', 'users.disabled_at', 'users.must_change_password', 'users.two_factor_confirmed_at', 'users.created_at'];
 
     /**
      * Defaults so a freshly created model has these columns loaded (strict mode forbids missing attributes).
