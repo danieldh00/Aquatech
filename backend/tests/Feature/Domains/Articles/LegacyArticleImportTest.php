@@ -225,6 +225,30 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(0, ArticlePackaging::query()->count(), 'only once');
     }
 
+    public function test_own_units_come_along_also_when_no_article_uses_them(): void
+    {
+        DB::unprepared(<<<'SQL'
+            CREATE TABLE legacy_hub.stock_units (id uuid, tenant_id uuid, name text, created_at timestamptz);
+            INSERT INTO legacy_hub.stock_units VALUES (gen_random_uuid(), '0193a1c2-0000-7000-8000-000000000001', 'big bag', now()),
+                (gen_random_uuid(), '0193a1c2-0000-7000-8000-000000000001', 'M', now());
+            SQL);
+        config(['database.legacy_schema' => 'legacy_hub']);
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertTrue(Unit::query()->where('name', 'big bag')->exists());
+        // A unit that exists here with another case is not added twice.
+        $this->assertSame(1, Unit::query()->whereRaw('lower(name) = ?', ['m'])->count());
+
+        // As the first import on live left it: the own unit is missing, the retry adds it once.
+        Unit::query()->where('name', 'big bag')->delete();
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertTrue(Unit::query()->where('name', 'big bag')->exists());
+        $this->assertArrayHasKey('units_retried_at', (new Settings)->array('articlesImport'));
+
+        Unit::query()->where('name', 'big bag')->delete();
+        Artisan::call('artikelen:import-oud', ['--auto' => true]);
+        $this->assertFalse(Unit::query()->where('name', 'big bag')->exists(), 'only once');
+    }
+
     public function test_a_bad_schema_name_is_refused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
