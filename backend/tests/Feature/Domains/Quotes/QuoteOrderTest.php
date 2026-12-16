@@ -117,6 +117,31 @@ class QuoteOrderTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$orderId)->assertOk()->assertJsonPath('order.quote_id', $id);
     }
 
+    public function test_a_line_with_only_a_code_reserves_the_article_of_that_code(): void
+    {
+        // Melding: TAK-0128. A line typed with a code but no article (API, AI connector) reserved nothing.
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '5');
+        $this->article('ARCH.1', 100, ['archived_at' => now()]);
+
+        $draft = $this->draft(null, [
+            ['code' => 'arch.1', 'description' => 'Oud artikel', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 500, 'vat_rate' => 21, 'section' => 'materiaal'],
+        ], 'kbi.20.12');
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->assertJsonPath('shortages', [])->json('order.id');
+        $this->assertIsString($orderId);
+
+        $lines = DB::table('web_order_lines')->where('web_order_id', $orderId)->orderBy('position')->pluck('article_id')->all();
+        $this->assertSame($article->id, $lines[0]);
+        // An archived article stays unlinked, as an article group would.
+        $this->assertNull($lines[2]);
+        $this->assertSame(2.0, (float) DB::table('stock_reservations')->where('web_order_id', $orderId)->where('article_id', $article->id)->sum('quantity'));
+    }
+
     public function test_never_next_to_a_work_order_or_an_invoice(): void
     {
         Mail::fake();
@@ -159,13 +184,13 @@ class QuoteOrderTest extends TestCase
      * @param  list<array<string, mixed>>  $extraLines
      * @return array<string, mixed>
      */
-    private function draft(?string $articleId = null, array $extraLines = []): array
+    private function draft(?string $articleId = null, array $extraLines = [], ?string $code = null): array
     {
         return [
             'title' => 'Beregening achtertuin',
             'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"],
             'lines' => [
-                ['article_id' => $articleId, 'code' => $articleId === null ? null : 'KBI.20.12', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
+                ['article_id' => $articleId, 'code' => $code ?? ($articleId === null ? null : 'KBI.20.12'), 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
                 ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
                 ['description' => 'Regensensor', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 2000, 'vat_rate' => 21, 'section' => 'materiaal', 'optional' => true, 'selected' => false],
                 ...$extraLines,
