@@ -67,4 +67,25 @@ final class KeywordListsTest extends TestCase
         $this->assertStringStartsWith('woord0, woord1', $merged);
         $this->assertStringEndsNotWith(',', $merged);
     }
+
+    public function test_a_single_sentence_with_a_comma_is_no_list(): void
+    {
+        $this->assertTrue(KeywordLists::isKeywordList('Pressflow, drukschakelaar, afslag,'));
+        $this->assertFalse(KeywordLists::isKeywordList('Stevige tuinpomp, geschikt voor kleine tuinen.'));
+        $this->assertFalse(KeywordLists::isKeywordList('Stevige pomp, goed! Snel'));
+    }
+
+    public function test_applying_skips_an_article_when_words_would_be_lost(): void
+    {
+        $existing = [];
+        for ($i = 0; $i < 70; $i++) {
+            $existing[] = 'bestaand'.$i;
+        }
+        $full = $this->shopArticle('FULL-1', 1000, [], ['seo_description' => 'nieuwwoord, tweedewoord', 'keywords' => implode(', ', $existing)]);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $this->postJson('/api/webshop/keyword-lists', ['ids' => [$full->id]])->assertOk()->assertJsonPath('changed', 0);
+
+        $this->assertSame('nieuwwoord, tweedewoord', DB::table('shop_article_terms')->where('article_id', $full->id)->value('seo_description'));
+    }
 }

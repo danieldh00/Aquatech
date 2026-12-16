@@ -26,7 +26,7 @@ final class KeywordLists
      */
     public static function isKeywordList(string $text): bool
     {
-        return str_contains($text, ',') && ! str_contains($text, '. ');
+        return str_contains($text, ',') && preg_match('/[.!?](\s|$)/u', $text) === 0;
     }
 
     /**
@@ -35,13 +35,7 @@ final class KeywordLists
      */
     public static function merge(?string $existing, string $list): string
     {
-        $words = [];
-        foreach (explode(',', ($existing ?? '').','.$list) as $word) {
-            $word = trim($word);
-            if ($word !== '' && ! isset($words[mb_strtolower($word)])) {
-                $words[mb_strtolower($word)] = $word;
-            }
-        }
+        $words = self::words($existing, $list);
         $out = '';
         foreach ($words as $word) {
             $next = $out === '' ? $word : $out.', '.$word;
@@ -52,6 +46,34 @@ final class KeywordLists
         }
 
         return $out;
+    }
+
+    /**
+     * Whether merging would cut words off at MAX_LENGTH.
+     */
+    public static function loses(?string $existing, string $list): bool
+    {
+        $merged = self::merge($existing, $list);
+
+        return count(self::words($existing, $list)) !== ($merged === '' ? 0 : count(explode(', ', $merged)));
+    }
+
+    /**
+     * The distinct words of the existing Zoekwoorden followed by the list, keyed by lowercase word.
+     *
+     * @return array<string, string>
+     */
+    private static function words(?string $existing, string $list): array
+    {
+        $words = [];
+        foreach (explode(',', ($existing ?? '').','.$list) as $word) {
+            $word = trim($word);
+            if ($word !== '' && ! isset($words[mb_strtolower($word)])) {
+                $words[mb_strtolower($word)] = $word;
+            }
+        }
+
+        return $words;
     }
 
     /**
@@ -82,7 +104,7 @@ final class KeywordLists
     }
 
     /**
-     * Moves the list of each chosen article. An article that is no candidate (anymore) is skipped.
+     * Moves the list of each chosen article. An article that is no candidate (anymore), or whose words would not all fit in Zoekwoorden, is skipped.
      *
      * @param  list<string>  $articleIds
      * @return int how many articles were changed
@@ -94,6 +116,9 @@ final class KeywordLists
         return DB::transaction(function () use ($articleIds, $actorId): int {
             $changed = 0;
             foreach ($this->candidates($articleIds, true) as $terms) {
+                if (self::loses($terms->keywords, (string) $terms->seo_description)) {
+                    continue;
+                }
                 $terms->forceFill([
                     'keywords' => self::merge($terms->keywords, (string) $terms->seo_description),
                     'seo_description' => null,
