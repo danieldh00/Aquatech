@@ -45,7 +45,7 @@ describe('PwaApp', () => {
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('Geen toegang tot de mobiele app')
     })
-    expect(wrapper.find('#app-sidebar').exists()).toBe(false)
+    expect(wrapper.find('.pwa-tabs').exists()).toBe(false)
   })
 
   it('says so when the module is off', async () => {
@@ -67,10 +67,10 @@ describe('PwaApp', () => {
       ] }],
     })
     await vi.waitFor(() => {
-      expect(wrapper.find('#app-sidebar').exists()).toBe(true)
+      expect(wrapper.find('.pwa-tabs').exists()).toBe(true)
     })
-    const menu = wrapper.get('#app-sidebar')
-    expect(menu.findAll('a.at-nav-item').map((link) => link.text())).toEqual(['Start', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Tellen'])
+    const menu = wrapper.get('.pwa-tabs')
+    expect(menu.findAll('a.pwa-tab').map((link) => link.text())).toEqual(['Start', 'Inkoop', 'Picken', 'Tellen'])
     expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
     expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Inkooporders', 'Picken', 'Tellen'])
     expect(wrapper.get('a.brand').attributes('href')).toBe('/')
@@ -94,14 +94,13 @@ describe('PwaApp', () => {
     expect(window.localStorage.getItem('aquatech_pwa_install_tip_seen')).not.toBeNull()
   })
 
-  it('opens and closes the menu with the ☰ button', async () => {
+  it('opens the account popup with Uitloggen from the user name', async () => {
     const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa'], modules: {} }] })
     await vi.waitFor(() => {
-      expect(wrapper.find('.at-nav-toggle').exists()).toBe(true)
+      expect(wrapper.find('.pwa-user').exists()).toBe(true)
     })
-    await wrapper.get('.at-nav-toggle').trigger('click')
-    expect(document.body.classList.contains('nav-open')).toBe(true)
-    await wrapper.get('.at-nav-close').trigger('click')
-    expect(document.body.classList.contains('nav-open')).toBe(false)
+    expect(wrapper.find('.pwa-account').exists()).toBe(false)
+    await wrapper.get('.pwa-user').trigger('click')
+    expect(wrapper.get('.pwa-account').text()).toContain('Uitloggen')
   })
 })

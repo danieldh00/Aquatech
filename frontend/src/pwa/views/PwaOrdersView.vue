@@ -5,6 +5,8 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchOrders, formatDate, STATUS_LABELS, type OrderSummary } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
@@ -53,12 +55,9 @@ onMounted(() => {
     >
       {{ failure }}
     </UiAlert>
-    <p
-      v-else-if="loaded && placed.length === 0"
-      class="pwa-muted"
-    >
-      Geen openstaande inkooporders.
-    </p>
+    <UiCard v-else-if="loaded && placed.length === 0">
+      <UiEmpty>Geen openstaande inkooporders.</UiEmpty>
+    </UiCard>
     <ul
       v-else
       class="pwa-list"
@@ -89,12 +88,7 @@ onMounted(() => {
 .pwa-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.pwa-title {
-  margin: 0;
-  font-size: 20px;
+  gap: 16px;
 }
 
 .pwa-list {
@@ -141,11 +135,5 @@ onMounted(() => {
   align-items: flex-end;
   flex-shrink: 0;
   text-align: right;
-}
-
-.pwa-muted {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
 }
 </style>
