@@ -7,6 +7,7 @@ use App\Domains\Webshop\Http\Accounts\ListMyBackordersController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\Http\Accounts\LogoutController;
+use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
@@ -135,6 +136,12 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
     Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
     Route::post('/orders/{order}/changes', ChangeMyOrderController::class)->whereUuid('order')->middleware(ThrottleShopVisitors::class.':order-changes,20,3000')->name('shop.account.order-changes');
+    Route::get('/project-lists', [ProjectListController::class, 'index'])->name('shop.account.project-lists.index');
+    Route::post('/project-lists', [ProjectListController::class, 'store'])->name('shop.account.project-lists.store');
+    Route::get('/project-lists/{list}', [ProjectListController::class, 'show'])->whereUuid('list')->name('shop.account.project-lists.show');
+    Route::put('/project-lists/{list}', [ProjectListController::class, 'update'])->whereUuid('list')->name('shop.account.project-lists.update');
+    Route::post('/project-lists/{list}/copy', [ProjectListController::class, 'copy'])->whereUuid('list')->name('shop.account.project-lists.copy');
+    Route::delete('/project-lists/{list}', [ProjectListController::class, 'destroy'])->whereUuid('list')->name('shop.account.project-lists.destroy');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 

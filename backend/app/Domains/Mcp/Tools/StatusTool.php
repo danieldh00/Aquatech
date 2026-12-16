@@ -8,8 +8,7 @@ use App\Domains\Mcp\McpLookups;
 use App\Domains\Webshop\Orders\WebOrder;
 
 /**
- * status_opvragen: the status of an invoice or webshop order on number, or a list of webshop orders with one status.
- * Quotes and work orders come with their domain (golf 4); until then the tool says so.
+ * status_opvragen: the status of a quote, work order, invoice or webshop order on number, or a list of webshop orders with one status.
  */
 final class StatusTool implements McpTool
 {
@@ -19,7 +18,7 @@ final class StatusTool implements McpTool
     private const array RIGHTS = ['offerte' => 'offertes', 'werkorder' => 'werkorders', 'factuur' => 'facturen', 'bestelling' => 'beheer'];
 
     /** Where the document opens in the app. */
-    private const array PATHS = ['werkorder' => '/app/werkorders/', 'factuur' => '/app/facturen/', 'bestelling' => '/app/bestellingen/'];
+    private const array PATHS = ['offerte' => '/app/offertes/', 'werkorder' => '/app/werkorders/', 'factuur' => '/app/facturen/', 'bestelling' => '/app/bestellingen/'];
 
     private const array PLURALS = ['offerte' => 'offertes', 'werkorder' => 'werkorders', 'factuur' => 'facturen', 'bestelling' => 'webshopbestellingen'];
 
@@ -78,9 +77,6 @@ final class StatusTool implements McpTool
         if (! $call->can(self::RIGHTS[$kind])) {
             return ToolResult::error('Je mag in AquaTech geen '.self::PLURALS[$kind].' bekijken.');
         }
-        if ($kind === 'offerte') {
-            return ToolResult::error(ucfirst(self::PLURALS[$kind]).' zijn tijdelijk niet op te vragen via de AI-koppeling: AquaTech is overgezet en dit onderdeel volgt later.');
-        }
         $number = ToolInput::text($arguments['nummer'] ?? null, 40);
         if ($kind === 'bestelling' && $number === '') {
             $status = $arguments['status'] ?? null;
@@ -94,6 +90,7 @@ final class StatusTool implements McpTool
         $found = match ($kind) {
             'factuur' => $this->lookups->invoiceStatus($number),
             'werkorder' => $this->lookups->workOrderStatus($number),
+            'offerte' => $this->lookups->quoteStatus($number, $call->user),
             default => $this->lookups->orderStatus($number),
         };
         if ($found === null) {

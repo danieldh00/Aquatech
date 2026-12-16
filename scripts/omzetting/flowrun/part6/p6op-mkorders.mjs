@@ -1,0 +1,21 @@
+// Part 6: one comparable web order on each app (old: row clone with itemIds + reservations; new: manual order API).
+import { as, call, brief, db } from './p6op-lib.mjs';
+import crypto from 'crypto';
+import fs from 'fs';
+const LINES = [['FILTER', 2], ['VAL-24V', 3], ['BACKFLOW', 12], ['FIT-ADAPT', 2], ['TAPE', 1]];
+const tpl = (await db.all("select tenant_id,data from aquatech.web_orders where number='WEB-2026-0001'"))[0];
+const items = await db.all("select id,code,name,unit,sale_price from aquatech.stock_items where code = any($1)", [LINES.map(([c]) => c)]).catch(async () => db.all("select id,code,name,unit from aquatech.stock_items where code = any($1)", [LINES.map(([c]) => c)]));
+const by = Object.fromEntries(items.map((i) => [i.code, i]));
+const number = 'WEB-2026-P6' + String(Date.now()).slice(-4);
+const id = crypto.randomUUID();
+const data = { ...tpl.data, shipments: [], history: [{ at: new Date().toISOString(), by: 'p6op', status: 'nieuw' }], shipMail: undefined, lines: LINES.map(([code, qty]) => ({ qty, code, name: by[code].name, unit: by[code].unit || 'st', itemId: by[code].id, vatRate: 21, lineExcl: qty * 10, unitExcl: 10, unitIncl: 12.1, lineTotal: qty * 12.1 })) };
+delete data.backorderSince;
+await db.all("insert into aquatech.web_orders (id,tenant_id,number,user_id,status,customer_name,email,total,data,created_at,updated_at) select $1,tenant_id,$2,user_id,'nieuw',customer_name,email,100,$3::jsonb,now(),now() from aquatech.web_orders where number='WEB-2026-0001'", [id, number, JSON.stringify(data)]);
+for (const [code, qty] of LINES) await db.all("insert into aquatech.stock_reservations (tenant_id,item_id,qty,updated_at,web_order_id) values ($1,$2,$3,now(),$4)", [tpl.tenant_id, by[code].id, qty, id]);
+console.log('old order', id, number);
+const p = await as('beheerder');
+const cust = (await db.all("select id from hub.customers order by name limit 1"))[0].id;
+const r = await call(p.n, 'POST', '/api/webshop/manual-orders', { customer_id: cust, source: 'balie', shipping_method: 'dpd', send_confirmation: false, lines: LINES.map(([code, qty]) => ({ code, qty, unit_excl_cents: 1000 })) });
+console.log('new', brief(r));
+fs.writeFileSync('/tmp/flowrun/p6op-orders.json', JSON.stringify({ old: { id, number }, new: { id: r.json?.id || r.json?.data?.id, json: r.json } }));
+process.exit(0);
