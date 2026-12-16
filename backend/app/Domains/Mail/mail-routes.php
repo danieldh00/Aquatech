@@ -4,6 +4,7 @@ use App\Domains\Mail\Http\GraphSetupController;
 use App\Domains\Mail\Http\MailLayoutController;
 use App\Domains\Mail\Http\MailTemplateController;
 use App\Domains\Mail\Http\SendTestMailController;
+use App\Domains\Mail\Http\ShowMailLogoController;
 use App\Domains\Mail\Http\ShowMailStatusController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,3 +41,6 @@ Route::middleware(['auth:sanctum', 'throttle:30,1,mail-graph-setup-poll', 'right
     Route::post('/mail/graph-setup/{id}/poll', [GraphSetupController::class, 'poll'])->where('id', '[a-z0-9]{32}')->name('mail.graph-setup.poll');
     Route::delete('/mail/graph-setup/{id}', [GraphSetupController::class, 'cancel'])->where('id', '[a-z0-9]{32}')->name('mail.graph-setup.cancel');
 });
+
+// Public on purpose: mail clients fetch the logo without a session. Only the current logo, by the hash of its bytes.
+Route::middleware('throttle:120,1,mail-logo')->get('/mail-logo/{hash}.png', ShowMailLogoController::class)->where('hash', '[a-f0-9]{40}')->name('mail.logo');

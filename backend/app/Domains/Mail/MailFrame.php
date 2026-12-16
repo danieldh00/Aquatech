@@ -29,7 +29,7 @@ final class MailFrame
      */
     public function wrap(string $bodyHtml): string
     {
-        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml);
+        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml, null, null, true);
     }
 
     /**
@@ -38,8 +38,10 @@ final class MailFrame
      * @param  string  $bodyHtml  HTML of the paragraphs (already safe)
      * @param  array{label: string, href: string}|null  $button
      * @param  Style|null  $style  a style that is not saved yet (for the preview)
+     * @param  bool  $hostedLogo  point the logo at the public address of the app instead of embedding it: a mail with
+     *                            an inline base64 image is scored as junk (the preview cannot, its logo is not saved)
      */
-    public function render(string $bodyHtml, ?array $button = null, ?array $style = null): string
+    public function render(string $bodyHtml, ?array $button = null, ?array $style = null, bool $hostedLogo = false): string
     {
         $look = $style ?? $this->layout->style();
         $company = $this->company->get();
@@ -48,8 +50,9 @@ final class MailFrame
         $ink = $band ? '#ffffff' : $look['headerColor'];
         $name = self::e($company['name']);
         $logo = $look['logo'];
+        $source = $logo === null ? '' : ($hostedLogo ? MailLogo::url($logo['hash']) : $logo['data_url']);
         $brand = $logo !== null
-            ? '<img src="'.self::e($logo['data_url']).'" width="'.$logo['width'].'" height="'.$logo['height'].'" alt="'.$name.'" style="display:block;border:0;height:'.$logo['height'].'px;width:'.$logo['width'].'px;max-width:100%'.($align === 'center' ? ';margin:0 auto' : '').'">'
+            ? '<img src="'.self::e($source).'" width="'.$logo['width'].'" height="'.$logo['height'].'" alt="'.$name.'" style="display:block;border:0;height:'.$logo['height'].'px;width:'.$logo['width'].'px;max-width:100%'.($align === 'center' ? ';margin:0 auto' : '').'">'
             : '<span style="font-size:18px;font-weight:700;color:'.$ink.'">'.$name.'</span>';
         $headerBackground = $band ? $look['headerColor'] : '#ffffff';
         $headerBorder = $band ? '' : 'border-bottom:3px solid '.$look['accentColor'].';';

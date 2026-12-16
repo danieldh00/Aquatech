@@ -2,6 +2,7 @@
 
 namespace App\Domains\Team;
 
+use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Accounts\AccountMail;
 use App\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
@@ -21,9 +22,11 @@ final class Invitation
     /** Path of the set-password screen in the SPA. */
     private const string PATH = '/app/wachtwoord-instellen';
 
-    public function send(User $user): void
+    /** @param  User|null  $inviter  who sets the account up; named in the mail so the recipient knows the sender */
+    public function send(User $user, ?User $inviter = null): void
     {
-        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays()));
+        $company = app(CompanyProfile::class)->get()['name'];
+        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays(), $company, $inviter === null ? '' : $inviter->name));
     }
 
     /**
