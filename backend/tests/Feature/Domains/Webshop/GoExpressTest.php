@@ -9,6 +9,7 @@ use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -384,6 +385,37 @@ final class GoExpressTest extends TestCase
         // Delivered is final: GO! is no longer asked.
         $this->assertSame(0, app(GoTracking::class)->poll());
         Http::assertSentCount(4);
+    }
+
+    public function test_a_status_is_not_stored_when_the_sales_shipment_cannot_follow(): void
+    {
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        Http::fake([
+            GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '779']),
+            GoClient::TEST.sprintf(GoClient::TRACKING_PATH, '779') => Http::response(['statuses' => [['statusCode' => 'DL', 'statusDescription' => 'Delivered']]]),
+        ]);
+        $this->postJson("/api/purchasing/transport-orders/{$id}/go/register", $this->registration())->assertOk();
+        $shipmentId = DB::table('shipment_transport_orders')->where('id', $id)->value('sales_shipment_id');
+        $failing = new class
+        {
+            public bool $on = true;
+        };
+        SalesShipment::saving(static function () use ($failing): void {
+            if ($failing->on) {
+                throw new \RuntimeException('shipment could not be saved');
+            }
+        });
+
+        // The failure is reported, the round goes on and "afgeleverd" is not stored, so the next round tries again.
+        $this->assertSame(0, app(GoTracking::class)->poll());
+        $this->getJson("/api/purchasing/transport-orders/{$id}/go")->assertJsonPath('status', 'aangemeld');
+
+        $failing->on = false;
+        $this->assertSame(1, app(GoTracking::class)->poll());
+        $this->getJson("/api/purchasing/transport-orders/{$id}/go")->assertJsonPath('status', 'afgeleverd');
+        $this->assertSame('afgeleverd', DB::table('sales_shipments')->where('id', $shipmentId)->value('status'));
     }
 
     public function test_a_refused_login_stops_the_round_and_an_unready_link_does_nothing(): void

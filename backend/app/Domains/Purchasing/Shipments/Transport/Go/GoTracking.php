@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\SalesShipments\SalesShipments;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -108,8 +109,12 @@ final class GoTracking
                 $order->carrier_status_at = $at ?? $now;
             }
         }
-        $order->save();
-        $this->follow($order);
+        // One transaction: when the sales shipment cannot follow, the status is not stored either, so the next round
+        // tries again instead of skipping a final status whose shipment never moved.
+        DB::transaction(function () use ($order): void {
+            $order->save();
+            $this->follow($order);
+        });
 
         return $changed;
     }
