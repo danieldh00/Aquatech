@@ -198,7 +198,11 @@ final class MonitoringChecks
         if ($restore['state'] === 'waarschuwing') {
             return self::problem('waarschuwing', 'De hersteltest van de back-up gaf een waarschuwing: '.$restore['message']);
         }
-        if ($restore['at'] !== '' && CarbonImmutable::parse($restore['at'])->diffInDays(CarbonImmutable::now(), true) > RestoreTest::MAX_AGE_DAYS) {
+        if ($restore['state'] === 'bezig' && $restore['started_at'] !== '' && CarbonImmutable::parse($restore['started_at'])->diffInHours(CarbonImmutable::now(), true) > RestoreTest::MAX_RUNNING_HOURS) {
+            return self::problem('waarschuwing', 'De hersteltest staat al meer dan '.RestoreTest::MAX_RUNNING_HOURS.' uur op "bezig": de server is vermoedelijk gestopt tijdens de test (servertaak 0007).');
+        }
+        $last = $restore['at'] !== '' ? $restore['at'] : $restore['started_at'];
+        if ($last !== '' && CarbonImmutable::parse($last)->diffInDays(CarbonImmutable::now(), true) > RestoreTest::MAX_AGE_DAYS) {
             return self::problem('waarschuwing', 'De back-up is al meer dan '.RestoreTest::MAX_AGE_DAYS.' dagen niet op herstelbaarheid getest (servertaak 0007).');
         }
 

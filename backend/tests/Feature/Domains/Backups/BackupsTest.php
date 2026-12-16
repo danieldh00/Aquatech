@@ -171,6 +171,13 @@ final class BackupsTest extends TestCase
         $this->assertSame('waarschuwing', data_get($run(), 'severity'));
         $write('geslaagd', '2026-11-30T03:41:00Z');
         $this->assertSame('waarschuwing', data_get($run(), 'severity'));
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-12-12T09:30:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertTrue(data_get($run(), 'ok'), 'a run that just started is fine');
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-12-12T05:00:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'), 'killed mid-run');
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-11-20T05:00:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'), 'stuck for weeks');
     }
 
     public function test_drive_settings_are_stored_without_giving_the_secret_back(): void

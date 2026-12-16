@@ -18,6 +18,9 @@ final class RestoreTest
     /** The test runs weekly; a result older than this is overdue. */
     public const int MAX_AGE_DAYS = 9;
 
+    /** A run still `bezig` after this many hours was killed (the test takes minutes). */
+    public const int MAX_RUNNING_HOURS = 3;
+
     /** The only states the script writes; anything else counts as `mislukt`. */
     private const array STATES = ['bezig', 'geslaagd', 'waarschuwing', 'mislukt'];
 
