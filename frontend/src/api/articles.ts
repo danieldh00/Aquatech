@@ -157,6 +157,8 @@ export const catalogueSchema = z.object({
   units: z.array(z.object({ id: z.guid(), name: z.string() })),
   suppliers: z.array(z.object({ id: z.guid(), name: z.string(), archived: z.boolean() })),
   vat_rates: z.array(z.int()),
+  /** The shipping classes for the bulk edit; absent on an older server. */
+  shipping_classes: z.optional(z.array(z.object({ id: z.guid(), name: z.string() }))),
   kpis: z.object({
     articles: z.int(),
     article_groups: z.int(),
@@ -559,6 +561,9 @@ export interface BulkArticleChanges {
   brand_clear?: boolean
   promo?: { percent: number; from?: string; until?: string }
   promo_clear?: boolean
+  shipping_class_id?: string
+  /** The class follows the article group or category again. */
+  shipping_class_clear?: boolean
 }
 
 /** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */

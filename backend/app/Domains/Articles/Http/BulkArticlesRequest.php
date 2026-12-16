@@ -7,14 +7,15 @@ use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Unit;
 use App\Domains\Webshop\Promo;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * A bulk action on a selection of articles from the list (Melding: TAK-0009, TAK-0014): archive, bring back or set
- * category, unit and whether stock is kept. No prices: those need their own preview and are not part of this action.
+ * A bulk action on a selection of articles from the list (Melding: TAK-0009, TAK-0014, TAK-0080): archive, bring back or set
+ * category, unit, whether stock is kept and the shipping class (`shipping_class_clear` = follows group or category). No prices: those need their own preview and are not part of this action.
  */
 final class BulkArticlesRequest extends FormRequest
 {
@@ -48,6 +49,8 @@ final class BulkArticlesRequest extends FormRequest
             'promo.from' => ['nullable', 'date_format:Y-m-d'],
             'promo.until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:promo.from'],
             'promo_clear' => ['nullable', 'boolean'],
+            'shipping_class_id' => ['nullable', 'uuid'],
+            'shipping_class_clear' => ['nullable', 'boolean'],
             'preview' => ['nullable', 'boolean'],
         ];
     }
@@ -69,6 +72,9 @@ final class BulkArticlesRequest extends FormRequest
                 }
                 if ($this->string('stock_display')->toString() === 'nalevering' && ! $this->filled('stock_display_days')) {
                     $validator->errors()->add('stock_display_days', ArticleText::get('stock_display_days'));
+                }
+                if ($this->filled('shipping_class_id') && ! ShippingClass::query()->whereKey($this->string('shipping_class_id')->toString())->exists()) {
+                    $validator->errors()->add('shipping_class_id', ArticleText::get('bulk_shipping_class_unknown'));
                 }
                 if ($this->filled('unit') && ! Unit::query()->whereRaw('lower(name) = ?', [Str::lower($this->string('unit')->trim()->toString())])->exists()) {
                     $validator->errors()->add('unit', ArticleText::get('unit_unknown'));
@@ -161,6 +167,12 @@ final class BulkArticlesRequest extends FormRequest
         }
         if ($this->has('supplier_delivers') && $this->input('supplier_delivers') !== null) {
             $changes['supplier_delivers'] = $this->boolean('supplier_delivers');
+        }
+
+        if ($this->boolean('shipping_class_clear')) {
+            $changes['shipping_class_id'] = null;
+        } elseif ($this->filled('shipping_class_id')) {
+            $changes['shipping_class_id'] = $this->string('shipping_class_id')->toString();
         }
 
         return $changes;

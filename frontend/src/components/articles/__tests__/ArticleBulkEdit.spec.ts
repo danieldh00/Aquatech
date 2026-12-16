@@ -15,6 +15,7 @@ const catalogue: Catalogue = {
   units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', name: 'meter' }],
   suppliers: [],
   vat_rates: [21],
+  shipping_classes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000c1', name: 'Europallet' }],
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
   price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'nearest' },
 }
@@ -143,6 +144,33 @@ describe('ArticleBulkEdit', () => {
     expect(bodies[1]).toMatchObject({ action: 'set', brand: 'Hunter', supplier_delivers: true })
     expect(bodies[1]).not.toHaveProperty('preview')
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('velden: 1 aangepast')
+  })
+
+  it('sets the shipping class, or lets it follow the group or category again', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string) as Record<string, unknown>
+      bodies.push(body)
+      const answer = body.preview === true ? { action: 'set', changing: 1, blocked: [], rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', fields: [{ field: 'shipping_class_id', before: null, after: '0193a1c2-7d4e-7f00-8a00-0000000000c1' }] }] } : { action: 'set', done: 1, blocked: [] }
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }))
+    })
+    document.cookie = 'XSRF-TOKEN=test'
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Verzendklasse (webshop)').setValue('0193a1c2-7d4e-7f00-8a00-0000000000c1')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[0]).toMatchObject({ action: 'set', preview: true, shipping_class_id: '0193a1c2-7d4e-7f00-8a00-0000000000c1' })
+    expect(wrapper.text()).toContain('Europallet')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
+    await flushPromises()
+    expect(bodies[1]).toMatchObject({ action: 'set', shipping_class_id: '0193a1c2-7d4e-7f00-8a00-0000000000c1' })
+
+    const again = mountDialog()
+    await selectOf(again, 'Verzendklasse (webshop)').setValue('__follows__')
+    await again.find('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[2]).toMatchObject({ action: 'set', preview: true, shipping_class_clear: true })
+    expect(bodies[2]).not.toHaveProperty('shipping_class_id')
   })
 
   it('asks for the days when the stock status is nalevering and a valid offer percentage', async () => {

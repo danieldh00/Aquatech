@@ -17,7 +17,7 @@ import { resizedImage, thumbnailImage } from '@/utils/resize-image'
 
 /**
  * Dialog "Bulk bewerken" for the chosen articles (TAK-0014, TAK-0051): prices, offer, brand, category, unit, stock
- * status, picture, archive and "laten leveren door leverancier" in one flow. Everything starts on "Geen verandering".
+ * status, shipping class, picture, archive and "laten leveren door leverancier" in one flow. Everything starts on "Geen verandering".
  * Two steps: first a check with the number of articles and old → new per article (and a warning for deviating
  * factors), then the change. A field left alone changes nothing.
  */
@@ -48,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   supplier_delivers: 'Laten leveren door leverancier',
   brand: 'Merk',
   promo: 'Aanbieding',
+  shipping_class_id: 'Verzendklasse',
 }
 
 const { fields, costDate, chosen: pricesChosen, build: buildPrices, reset: resetPrices } = useBulkPriceFields()
@@ -57,6 +58,8 @@ const stockManaged = ref(KEEP)
 const stockDisplay = ref(KEEP)
 const stockDisplayDays = ref('')
 const supplierDelivers = ref(KEEP)
+const FOLLOWS = '__follows__'
+const shippingClass = ref(KEEP)
 const brand = ref('')
 const brandClear = ref(false)
 const promoMode = ref('')
@@ -80,6 +83,11 @@ const categoryOptions = computed(() => [
   ...(props.catalogue?.categories ?? [])
     .filter((item) => item.level >= 2 && !item.archived)
     .map((item) => ({ value: item.id, label: labels.value.get(item.id) ?? item.name })),
+])
+const shippingClassOptions = computed(() => [
+  { value: KEEP, label: 'Geen verandering' },
+  { value: FOLLOWS, label: 'Volgt artikelgroep of categorie' },
+  ...(props.catalogue?.shipping_classes ?? []).map((item) => ({ value: item.id, label: item.name })),
 ])
 const unitOptions = computed(() => [{ value: KEEP, label: 'Geen verandering' }, ...(props.catalogue?.units ?? []).map((item) => ({ value: item.name, label: item.name }))])
 const keepOptions = (yes: string, no: string): { value: string; label: string }[] => [
@@ -113,6 +121,8 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   if (unit.value !== KEEP) changes.unit = unit.value
   if (stockManaged.value !== KEEP) changes.stock_managed = stockManaged.value === 'yes'
   if (supplierDelivers.value !== KEEP) changes.supplier_delivers = supplierDelivers.value === 'yes'
+  if (shippingClass.value === FOLLOWS) changes.shipping_class_clear = true
+  else if (shippingClass.value !== KEEP) changes.shipping_class_id = shippingClass.value
   if (stockDisplay.value !== KEEP) {
     changes.stock_display = stockDisplay.value
     if (stockDisplay.value === 'nalevering') {
@@ -141,6 +151,7 @@ function reset(): void {
   stockDisplay.value = KEEP
   stockDisplayDays.value = ''
   supplierDelivers.value = KEEP
+  shippingClass.value = KEEP
   brand.value = ''
   brandClear.value = false
   promoMode.value = ''
@@ -235,6 +246,7 @@ function money(cents: number | null): string {
 /** A value of the check step as text. */
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '–'
+  if (field === 'shipping_class_id') return typeof value === 'string' ? (props.catalogue?.shipping_classes?.find((item) => item.id === value)?.name ?? value) : 'Volgt groep of categorie'
   if (field === 'category_id') return typeof value === 'string' ? (labels.value.get(value) ?? value) : '–'
   if (field === 'stock_display') return typeof value === 'string' ? (STOCK_DISPLAY_LABELS.get(value) ?? value) : '–'
   if (typeof value === 'boolean') return value ? 'Aan' : 'Uit'
@@ -460,6 +472,17 @@ function step(row: { before: number | string | null; after: number | string | nu
               v-model="supplierDelivers"
               :described-by="describedBy"
               :options="keepOptions('Aan', 'Uit')"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Verzendklasse (webshop)"
+          >
+            <UiSelect
+              :id="id"
+              v-model="shippingClass"
+              :described-by="describedBy"
+              :options="shippingClassOptions"
             />
           </UiField>
           <UiField
