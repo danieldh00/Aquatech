@@ -70,6 +70,7 @@ const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
 /** Voorraad screens as [path, route name, screen key], or [path, name] when the screen key equals the name. */
 const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof typeof screens])[] = [
   ['/artikelen/overzicht', 'articles'],
+  ['/artikelen/artikel/nieuw', 'article-new', 'articleNew'],
   ['/artikelen/artikel/:id', 'article'],
   ['/artikelen/indeling', 'classification'],
   ['/artikelen/import-export', 'import-export', 'importExport'],

@@ -11,7 +11,6 @@ import ArtikelenView from '../ArtikelenView.vue'
 const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
 const subCategoryId = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
 const kindId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
-const newId = '0193a1c2-7d4e-7f00-8a00-0000000000a9'
 
 const catalogue = {
   categories: [
@@ -57,6 +56,7 @@ async function mountWith(routes: Routes = {}) {
     routes: [
       { path: '/artikelen/overzicht', name: 'articles', component: ArtikelenView },
       { path: '/artikelen/import-export', name: 'import-export', component: { template: '<div />' } },
+      { path: '/artikelen/artikel/nieuw', name: 'article-new', component: { template: '<p>nieuw</p>' } },
       { path: '/artikelen/artikel/:id', name: 'article', component: { template: '<p>artikel</p>' } },
     ],
   })
@@ -218,55 +218,9 @@ describe('ArtikelenView', () => {
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')
   })
 
-  it('creates an article with a kind and opens it', async () => {
-    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], stock_split: [], stock_loose: null, sub_items: [] }
-    const { wrapper, calls, router } = await mountWith({
-      'POST /api/articles': [201, created],
-      [`GET /api/articles/code-proposal?sub_group_id=${kindId}&diameter=20&thread=12&is_group=0`]: [200, { code: 'UD.KBI.20.12', taken: false, error: null }],
-    })
-    await button(wrapper, '+ Artikel').trigger('click')
-    const form = wrapper.get('#new-article-form')
-    await form.findAll('select')[0]?.setValue(kindId)
-    const inputs = form.findAll('input:not([type="checkbox"])')
-    await inputs[0]?.setValue('20')
-    await inputs[1]?.setValue('12')
-    await inputs[2]?.setValue('Koppeling 20 mm')
-    await form.trigger('submit')
-    await flushPromises()
-    expect(calls).toContain('POST /api/articles')
-    expect(router.currentRoute.value.name).toBe('article')
-    expect(router.currentRoute.value.params.id).toBe(newId)
-  })
-
-  it('shows a refused code at the field', async () => {
-    const { wrapper } = await mountWith({ 'POST /api/articles': [422, { message: 'Ongeldig', errors: { code: ['Deze code is al in gebruik.'] } }] })
-    await button(wrapper, '+ Artikel').trigger('click')
-    const form = wrapper.get('#new-article-form')
-    const inputs = form.findAll('input:not([type="checkbox"])')
-    await inputs[0]?.setValue('ABC')
-    await inputs[1]?.setValue('Iets')
-    await form.trigger('submit')
-    await flushPromises()
-    expect(form.text()).toContain('Deze code is al in gebruik.')
-  })
-
-  it('blocks a new article with an invalid price and sends valid extra fields', async () => {
-    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], stock_split: [], stock_loose: null, sub_items: [] }
-    const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] })
-    await button(wrapper, '+ Artikel').trigger('click')
-    const form = wrapper.get('#new-article-form')
-    const inputs = form.findAll('input:not([type="checkbox"])')
-    const cost = form.find('input[inputmode="decimal"]')
-    await inputs[0]?.setValue('ABC')
-    await inputs[1]?.setValue('Iets')
-    await cost.setValue('abc')
-    await form.trigger('submit')
-    await flushPromises()
-    expect(calls).not.toContain('POST /api/articles')
-    expect(form.text()).toContain('Geen geldig bedrag')
-    await form.find('input[type="checkbox"]').setValue(true)
-    await form.trigger('submit')
-    await flushPromises()
-    expect(calls).toContain('POST /api/articles')
+  it('opens the full new-article page from "+ Artikel"', async () => {
+    const { wrapper } = await mountWith()
+    expect(wrapper.findAll('a').find((link) => link.text() === '+ Artikel')?.attributes('href')).toBe('/artikelen/artikel/nieuw')
+    expect(wrapper.find('#new-article-form').exists()).toBe(false)
   })
 })

@@ -71,6 +71,7 @@ export const screens = {
     warm: warmWith(() => import('@/api/ai-connector'), (module) => module.connectionsPreload),
   },
   articles: { load: () => import('../views/ArtikelenView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.articlesPreload) },
+  articleNew: { load: () => import('../views/ArtikelNieuwView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.cataloguePreload) },
   article: { load: () => import('../views/ArtikelView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.cataloguePreload) },
   classification: { load: () => import('../views/IndelingView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.cataloguePreload) },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.priceSettingsPreload) },
