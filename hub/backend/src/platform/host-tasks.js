@@ -203,6 +203,12 @@ const HOST_TASKS = [
     description: 'De knop Nu controleren in de nieuwe app doet niets: de aanvraag blijft staan. Deze taak zet de pad-unit en de kwartiertimer van updaten vanuit de app opnieuw voor de proefomgeving en de nieuwe productiestack (de overstap zette alleen een timer zonder pad-unit), werkt de nieuwe app meteen bij en toont wat er draait (units, log, rechten, mounts). De live app en haar database blijven ongemoeid.',
     addedAt: '2026-12-14',
   },
+  {
+    id: '030-schijfruimte-terugwinnen',
+    title: 'Schijfruimte terugwinnen en vrij houden',
+    description: 'De schijf van de server raakte vol (minder dan 20% vrij stopt updates). Oorzaken: elke release liet een oud image van de nieuwe app achter (op digest opgehaald, dus niet dangling) en de back-upspiegel voor de app was een tweede kopie van alle dumps. Deze taak zet de servertaken van de nieuwe productiestack op de nieuwste versie, laat de spiegel voortaan als hard links werken (zelfde bewaartermijn, geen tweede kopie: ongeveer 10 GB terug), zet een dagelijkse schijfmeting aan (Beheer > Systeem > Back-ups toont de schijfruimte) en ruimt meteen de ongebruikte images van de nieuwe app op. Daarna ruimt elke update zelf op. Back-ups, WAL, databases en de oude app blijven ongemoeid.',
+    addedAt: '2026-12-16',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

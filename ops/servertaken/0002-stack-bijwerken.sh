@@ -202,6 +202,8 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   done
   docker image prune -f >/dev/null 2>&1 || log "image prune mislukt"
   docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
+  # Images pulled by digest are not dangling: remove the old releases that no stack or container uses any more.
+  remove_unused_hub_images "$APP_IMAGE_REPO" "$WEB_IMAGE_REPO"
   exit 0
 fi
 
