@@ -41,8 +41,10 @@ final class StoreSubItemController
         ]);
         // The sub-article and its factor price are saved together.
         DB::transaction(function () use ($sub, $prices, $actor, $request, $article): void {
-            $article->options = $request->grownOptions();
-            $article->save();
+            // Re-read the group under a lock, so two sub-articles added at once keep each other's new values.
+            $locked = Article::query()->lockForUpdate()->findOrFail($article->id);
+            $locked->options = $request->grownOptions($locked);
+            $locked->save();
             $sub->save();
             $prices->reprice($actor->id, 'artikel', [$sub->id]);
         });

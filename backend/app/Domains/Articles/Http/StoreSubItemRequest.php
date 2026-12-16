@@ -112,10 +112,10 @@ final class StoreSubItemRequest extends FormRequest
      *
      * @return list<array{name: string, values: list<string>}>
      */
-    public function grownOptions(): array
+    public function grownOptions(?Article $locked = null): array
     {
         $options = [];
-        foreach ($this->group()->options as $option) {
+        foreach (($locked ?? $this->group())->options as $option) {
             $value = $this->values[$option['name']] ?? null;
             if ($value !== null && ! in_array($value, $option['values'], true)) {
                 $option['values'][] = $value;
