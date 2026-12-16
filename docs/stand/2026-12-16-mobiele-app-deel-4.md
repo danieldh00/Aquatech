@@ -1,0 +1,6 @@
+# Mobiele app, deel 4: ontvangst met scanner en foto's (Melding: TAK-0036)
+
+1. **Wat er staat:** `/pwa/ontvangst` en `/pwa/ontvangst/:id` tonen de bestaande ontvangstschermen van de orderpick-app (scannen met camera of getypt, aantal per regel, afwijking, boeken, ook zonder inkooporder) achter het recht `pwa.ontvangst`; de snelknop Scannen gaat daarheen. Nieuw blok Foto's (`OrderPhotosCard`): Pakbon / CMR en Schade + foto openen de camera, de browser verkleint, de server controleert de inhoud, haalt metadata weg en bewaart versleuteld (`purchase_order_photos`, migratie 0629). Elke foto is een regel `foto` in het logboek van de order. Het blok staat op de ontvangst (ook op de pc in de orderpick-app) en op de inkooporder in de app.
+2. **Wat nog niet:** PDF bij de inkooporder vanuit de app, foto per regel (schade staat nu als opmerking), artikelscherm, Aandacht nodig, pushmeldingen.
+3. **Keuzes van de bouwer:** geen tweede ontvangstscherm: de PWA laadt de orderpick-schermen (zelfde logica, één plek om te onderhouden); Picken en Tellen gaan vanuit die schermen naar de app zelf. Foto's mogen op elke inkooporder van de eigen organisatie, ook na ontvangst (schade blijkt soms later).
+4. **Handwerk voor de eigenaar:** geen. Andere rollen krijgen het recht via Beheer > Rollen.
