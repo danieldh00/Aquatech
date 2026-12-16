@@ -149,7 +149,7 @@ const backorderFromApi = (row) => ({
 function orderFromApi(order, { shippingLabel = '' } = {}) {
   const business = order.customer_group === 'zakelijk';
   const lines = (order.lines || []).map((line) => ({
-    lineId: line.id, itemId: line.article_id, code: line.code, name: line.name, unit: line.unit, qty: Number(line.qty), vatRate: Number(line.vat_rate),
+    itemId: line.article_id, code: line.code, name: line.name, unit: line.unit, qty: Number(line.qty), vatRate: Number(line.vat_rate),
     unitExcl: euros(line.unit_excl_cents), unitIncl: euros(line.unit_incl_cents), lineTotal: euros(line.line_incl_cents),
     ...(business ? { lineExcl: euros(line.line_excl_cents) } : {}),
   }));
@@ -172,8 +172,6 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
     customerGroup: order.customer_group || '', vat: business ? { number: String(order.vat_number || ''), shifted } : null, payment: online ? 'online' : 'op rekening',
     pay: online ? { status: order.pay_status || 'open', paidAt: order.paid_at || null, id: order.pay_status === 'open' ? 'api' : null } : null,
     guest: Boolean(order.guest), ...dropshippingFromApi(order.dropshipping), fulfilment: fulfilmentFromApi(order.fulfilment),
-    // Wat de klant nog zelf mag wijzigen in Mijn account (TAK-0041): `allowed` = open en door het personeel toegestaan, `full` = ook aantallen en verwijderen, `paid` = alleen erbij.
-    edit: order.edit ? { allowed: Boolean(order.edit.allowed), paid: Boolean(order.edit.paid), full: Boolean(order.edit.full) } : null,
   };
 }
 
@@ -500,22 +498,6 @@ function createApiOrders({ api, local }) {
       if (status !== 200) throw new Error(`Bestellingen ophalen bij de webshop-API mislukt (status ${status}).`);
       const items = (data.data || []).map(summaryFromApi);
       return { items, total: Number(data.meta && data.meta.total) || items.length };
-    },
-    /**
-     * De klant wijzigt een open bestelling van zijn account (TAK-0041): artikelen erbij, aantallen of regels weg. De API beslist wat
-     * mag (open, door het personeel toegestaan, picken nog niet begonnen; bij een betaalde bestelling alleen erbij) en berekent de prijs.
-     * @param {string} tenantId Id van de omgeving (niet gebruikt).
-     * @param {object} req Het verzoek (met de shopsessie).
-     * @param {string} orderId Id van de bestelling.
-     * @param {{ op: string, line_id?: string, code?: string, qty?: number }[]} changes De wijzigingen.
-     * @returns {Promise<{ order?: object, error?: string, status?: number }>} De bijgewerkte bestelling, of de foutcode van de API.
-     */
-    async change(tenantId, req, orderId, changes) {
-      const session = req && req.shopSession;
-      if (!session || !ORDER_ID_PATTERN.test(String(orderId))) return { error: 'order_not_found', status: 404 };
-      const { status, data } = await api.request('POST', `shop/account/orders/${orderId}/changes`, { req, session, body: { changes } });
-      if (status === 200 && data.order) return { order: orderFromApi(data.order) };
-      return { error: String((data && data.code) || 'change_failed'), status };
     },
     /**
      * De openstaande backorderregels van een klant over al zijn bestellingen (TAK-0046, TAK-0087), oudste bestelling eerst.

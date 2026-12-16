@@ -251,21 +251,6 @@ function createShopApiFake({ online = true } = {}) {
       if (state.timeoutAfterPlace) { state.timeoutAfterPlace = false; throw new Error('time-out na plaatsen'); }
       return json(201, { order, ...(guestToken ? { guest_token: guestToken } : {}) });
     }
-    const changeMatch = /^shop\/account\/orders\/([0-9a-f-]{36})\/changes$/.exec(path);
-    if (method === 'POST' && changeMatch) {
-      const account = accountOf(headers);
-      const order = orders.get(changeMatch[1]);
-      if (!account) return json(401, { code: 'shop_session_required' });
-      if (!order || order.customer_id !== account.customerId) return json(404, { code: 'order_not_found' });
-      if (!order.edit || !order.edit.allowed) return json(403, { code: 'customer_edit_locked' });
-      for (const change of body.changes || []) {
-        const line = order.lines.find((candidate) => candidate.id === change.line_id);
-        if (change.op === 'qty' && line) line.qty = change.qty;
-        if (change.op === 'remove' && line) order.lines.splice(order.lines.indexOf(line), 1);
-        if (change.op === 'add') order.lines.push({ ...priceLines([{ code: change.code, qty: change.qty }], account.customerId).lines[0], id: crypto.randomUUID() });
-      }
-      return json(200, { order });
-    }
     const orderMatch = /^shop\/orders\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
     if (orderMatch) {
       const order = orders.get(orderMatch[1]);
