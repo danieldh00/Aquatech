@@ -3,6 +3,7 @@
 namespace App\Domains\Backups\Http;
 
 use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\DiskUsage;
 use App\Domains\Backups\DriveSettings;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
@@ -13,8 +14,8 @@ use Illuminate\Http\JsonResponse;
  */
 final class ShowBackupsController
 {
-    public function __invoke(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest): JsonResponse
+    public function __invoke(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest, DiskUsage $disk): JsonResponse
     {
-        return new JsonResponse(BackupsView::overview($backups, $drive, $status, $restoreTest));
+        return new JsonResponse(BackupsView::overview($backups, $drive, $status, $restoreTest, $disk));
     }
 }

@@ -4,3 +4,5 @@ Where: frontend/src/views/BackupsView.vue, frontend/src/views/koppelingen/Google
 ADR: 0114, 0115
 
 Excel export of the last restore test: GET /api/admin/backups/restore-test/export (outcome and checks sheets, button in the Hersteltest card).
+
+Disk usage: servertaak 0008 writes backups/schijf.json (free %, main users); the card "Schijfruimte van de server" shows it (backend/app/Domains/Backups/DiskUsage.php).

@@ -104,6 +104,23 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('✗ Rijtellingen binnen de marge van productie')
   })
 
+  it('shows the disk usage of the server and warns when little is free', async () => {
+    const { wrapper: never } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(never.text()).toContain('Nog geen meting')
+    never.unmount()
+
+    const answer = { ...overview(), disk: {
+      checked_at: '2026-12-16T05:15:00Z', free_pct: 21, total_mb: 40_960, used_mb: 32_358, images: 14,
+      parts: [{ name: 'Docker (images, containers, volumes)', mb: 12_288 }, { name: 'Logs (/var/log)', mb: 300 }],
+    } }
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, answer] })
+    expect(wrapper.text()).toContain('Schijfruimte van de server')
+    expect(wrapper.text()).toContain('21% vrij')
+    expect(wrapper.text()).toContain('Updates stoppen onder 20% vrij')
+    expect(wrapper.text()).toContain('Docker (images, containers, volumes): 12,0 GB')
+    expect(wrapper.text()).toContain('Logs (/var/log): 300 MB')
+  })
+
   it('downloads the restore test as Excel', async () => {
     const answer = { ...overview(), restore_test: {
       state: 'geslaagd', started_at: '2026-12-13T03:30:00Z', finished_at: '2026-12-13T03:41:00Z', backup_name: 'hub.dump.enc',

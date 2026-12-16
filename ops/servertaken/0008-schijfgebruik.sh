@@ -4,8 +4,10 @@
 #            met --opruimen alleen weghalen wat nooit data of terugvalmateriaal is: Docker-images van de hub-repo's die nergens meer in gebruik zijn en niet de huidige/vorige versie zijn
 #            (ook de untagged, op digest opgehaalde), en de systemd-journal boven JOURNAL_MAX. Geen host-brede prune: back-ups, WAL, databases en de oude app (images, build-cache) blijven onaangeroerd:
 #            het rapport laat zien of daar iets te snoeien valt, dat beslis je dan apart.
-# Gebruik:   sudo ops/servertaken/0008-schijfgebruik.sh hub-prod [--opruimen]
-#              zonder optie: alleen rapporteren (schrijft niets, verwijdert niets).
+# Gebruik:   sudo ops/servertaken/0008-schijfgebruik.sh hub-prod [--opruimen|--installeren]
+#              zonder optie: rapporteren en `backups/schijf.json` schrijven (root:82 0640; de app toont het in Beheer >
+#                             Systeem > Back-ups); verwijdert niets.
+#              --installeren  zet de systemd-units hub-schijfgebruik.service en .timer (dagelijks 06:15) aan en draait één keer.
 # Vereist:   root; docker, du, df.
 # Idempotent: ja.
 # Terugdraaien: niet van toepassing; verwijderde images worden bij de volgende update opnieuw opgehaald.
@@ -14,7 +16,7 @@ source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
 MODE="${2:-}"
-[[ -z "$MODE" || "$MODE" == --opruimen ]] || die "onbekende optie: $MODE (alleen --opruimen)"
+[[ -z "$MODE" || "$MODE" == --opruimen || "$MODE" == --installeren ]] || die "onbekende optie: $MODE (alleen --opruimen of --installeren)"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker du df
 
@@ -71,7 +73,59 @@ unused_hub_images() {
   done | sort -u
 }
 
+# Kilobytes used by a path (0 when it does not exist).
+size_kb() { [ -e "$1" ] || { echo 0; return; }; du -xsk "$1" 2>/dev/null | awk '{ print $1 + 0 }'; }
+
+# Writes backups/schijf.json for the app in one go (temp file + mv): free percentage, disk size and the main users.
+publish() {
+  local target="$STACK_DIR/backups" tmp="$STACK_DIR/backups/.schijf.nieuw" total used free_pct parts="" name kb
+  [ -d "$target" ] && [ ! -L "$target" ] || { log "geen $target; schijf.json overgeslagen"; return 0; }
+  read -r total used < <(df -Pk "$DOCKER_ROOT" 2>/dev/null | awk 'NR==2 { print $2, $3 }')
+  free_pct="$(disk_free_pct "$DOCKER_ROOT")"; [[ "$free_pct" =~ ^[0-9]+$ ]] || free_pct=null
+  while IFS='|' read -r name kb; do
+    parts+="${parts:+,}{\"name\":\"$name\",\"mb\":$(( kb / 1024 ))}"
+  done <<EOL
+Docker (images, containers, volumes)|$(size_kb "$DOCKER_ROOT")
+Nieuwe stack (back-upspiegel, status)|$(size_kb "$HUB_ROOT")
+Oude app: back-ups|$(size_kb "$OLD_APP_DIR/backups")
+Oude app: WAL-archief|$(size_kb "$OLD_APP_DIR/wal-archive")
+Oude app: database (pgdata)|$(size_kb "$OLD_APP_DIR/pgdata")
+Logs (/var/log)|$(size_kb /var/log)
+EOL
+  printf '{"checked_at":"%s","free_pct":%s,"total_mb":%d,"used_mb":%d,"images":%d,"parts":[%s]}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$free_pct" "$(( ${total:-0} / 1024 ))" "$(( ${used:-0} / 1024 ))" \
+    "$(docker image ls -q 2>/dev/null | wc -l)" "$parts" >"$tmp"
+  chown "root:${APP_GID:-82}" "$tmp"; chmod 0640 "$tmp"; mv -f "$tmp" "$target/schijf.json"
+  log "schijf.json geschreven"
+}
+
+if [ "$MODE" = --installeren ]; then
+  units="${SYSTEMD_DIR:-/etc/systemd/system}"
+  task="$REPO_DIR/ops/servertaken/0008-schijfgebruik.sh"
+  cat >"$units/hub-schijfgebruik.service" <<UNIT
+[Unit]
+Description=AquaTech schijfgebruik (servertaak 0008)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash $task $STACK
+UNIT
+  cat >"$units/hub-schijfgebruik.timer" <<UNIT
+[Unit]
+Description=Dagelijks schijfgebruik rapporteren
+[Timer]
+OnCalendar=*-*-* 06:15:00
+Persistent=true
+Unit=hub-schijfgebruik.service
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now hub-schijfgebruik.timer
+  log "unit hub-schijfgebruik.timer staat aan (dagelijks 06:15)"
+fi
+
 report
+publish
 [ "$MODE" = --opruimen ] || { log "alleen rapport; draai met --opruimen om veilig op te ruimen"; exit 0; }
 
 before="$(disk_free_pct "$DOCKER_ROOT")"
@@ -80,5 +134,5 @@ for id in $(unused_hub_images); do
   docker rmi "$id" >/dev/null 2>&1 && log "ongebruikt image $id verwijderd" || true
 done
 command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size="$JOURNAL_MAX" >/dev/null 2>&1 || true
-command -v apt-get >/dev/null 2>&1 && apt-get clean >/dev/null 2>&1 || true
 log "schijf: $(disk_free_pct "$DOCKER_ROOT")% vrij (was ${before:-?}%)"
+publish
