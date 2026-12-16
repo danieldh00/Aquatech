@@ -85,6 +85,7 @@ final class ShipTrackingTest extends TestCase
         $shipment->refresh();
         $this->assertSame('2026-12-16', $shipment->ais_eta_on?->toDateString());
         $this->assertNull($shipment->eta_on);
+        $this->actingAs(User::factory()->admin()->create());
         $this->assertSame('2026-12-16', $this->getJson("/api/purchasing/shipments/{$shipment->id}")->json('schedule.arrival_on'));
     }
 
