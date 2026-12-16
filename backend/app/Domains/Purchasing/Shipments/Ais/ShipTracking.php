@@ -151,7 +151,12 @@ final class ShipTracking
     {
         $open = Shipment::query()->select('id')->whereIn('status', Shipment::OPEN_STATUSES)->whereNull('arrival_on');
 
-        return ShipmentLeg::query()->where('vessel_imo', '!=', '')->whereIn('shipment_id', $open)->orderBy('shipment_id')->orderBy('position')->get()->values()->all();
+        $legs = [];
+        foreach (ShipmentLeg::query()->where('vessel_imo', '!=', '')->whereIn('shipment_id', $open)->orderBy('shipment_id')->orderBy('position')->get() as $leg) {
+            $legs[] = $leg;
+        }
+
+        return $legs;
     }
 
     /**

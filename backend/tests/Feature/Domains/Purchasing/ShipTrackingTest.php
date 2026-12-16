@@ -27,6 +27,7 @@ final class ShipTrackingTest extends TestCase
         return new FakeAisFeed($messages, $error);
     }
 
+    /** @return array<string, mixed> */
     private function staticData(int $imo, int $mmsi, int $month, int $day, string $destination = 'NLRTM'): array
     {
         return ['MessageType' => 'ShipStaticData', 'MetaData' => ['MMSI' => $mmsi], 'Message' => ['ShipStaticData' => [
