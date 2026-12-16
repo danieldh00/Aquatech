@@ -29,13 +29,23 @@ async function logIn(page) {
   await page.goto('app/login');
   await page.locator('#email').fill(username);
   await page.locator('#password').fill(password);
+  // Remember the answers of the sign-in API calls so a failed run shows the cause (status + short error text only).
+  const apiAnswers = [];
+  page.on('response', async (response) => {
+    if (!response.url().includes('/api/') || response.request().method() === 'GET') return;
+    // Public CI log: only status plus a short error message/code, never the raw body (it may hold tokens or session data).
+    const json = await response.json().catch(() => ({}));
+    const pick = (value) => (typeof value === 'string' ? value.replace(/[^\p{L}\p{N} .,:_-]/gu, '').slice(0, 120) : '');
+    const detail = [json.code, json.error, json.message].map(pick).filter(Boolean).join(' / ');
+    apiAnswers.push(`${response.request().method()} ${new URL(response.url()).pathname} -> ${response.status()}${detail ? ` ${detail}` : ''}`);
+  });
   await page.getByRole('button', { name: 'Inloggen' }).click();
   // The login route is /app/inloggen (/app/login redirects to it), so both must count as "still on the login page".
   await page.waitForURL(/\/app\/(?!inloggen|login)/, { timeout: 20000 }).catch(async () => {
-    const alert = page.locator('[role="alert"]');
-    const message = (await alert.count()) ? await alert.first().innerText() : 'geen foutmelding';
+    const alert = page.locator('[role="alert"], .field-error, .form-error');
+    const message = (await alert.count()) ? (await alert.allInnerTexts()).join(' | ') : 'geen foutmelding';
     const codeStep = await page.locator('#code').isVisible().catch(() => false);
-    throw new Error(`Inloggen mislukt: ${message}${codeStep ? ' (account vraagt tweestapscode: testaccount moet zonder 2FA zijn)' : ''}`);
+    throw new Error(`Inloggen mislukt: ${message}. API: ${apiAnswers.join(' ; ') || 'geen aanroep'}${codeStep ? ' (account vraagt tweestapscode: testaccount moet zonder 2FA zijn)' : ''}`);
   });
 }
 
