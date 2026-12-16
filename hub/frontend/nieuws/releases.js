@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.87.4',
+      date: '2026-12-16',
+      title: 'Artikel toevoegen aan een al verzonden bestelling',
+      items: [
+        { text: 'Medewerkers kunnen een artikel toevoegen aan een bestelling die al is verzonden. De bestelling gaat dan weer open voor een nalevering (of om af te halen). Is de bestelling al betaald of op een hele factuur gezet, dan komt er een bijfactuur voor de extra regel; bij een bestelling die per levering wordt gefactureerd volgt de factuur bij de nalevering.' },
+      ],
+    },
+    {
+      version: '1.87.3',
+      date: '2026-12-16',
+      title: 'Zoekwoorden in de Excel-export van artikelen',
+      items: [
+        { text: 'De Excel-export van artikelen heeft een kolom Zoekwoorden met de zoekwoorden van de webshop (alleen ter info; bij het inlezen wordt de kolom genegeerd).' },
+      ],
+    },
+    {
       version: '1.87.2',
       date: '2026-12-16',
       title: 'Taak "Aanbetalingsfacturen versturen" terug op het dashboard',
