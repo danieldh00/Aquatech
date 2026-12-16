@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.89.8',
+      date: '2026-12-16',
+      title: 'App op de telefoon zoomt niet meer uit',
+      items: [
+        { text: 'De app in de browser van je telefoon past altijd op de schermbreedte: de pagina zoomt niet meer uit en schuift niet meer opzij, net als de mobiele app. Inzoomen met twee vingers kan nog. Brede tabellen scrollen in hun eigen vak.' },
+      ],
+    },
+    {
       version: '1.89.7',
       date: '2026-12-16',
       title: 'Mobiele app (deel 5): artikel en aandacht nodig',

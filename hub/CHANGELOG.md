@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.89.8
+
+Melding: TAK-0133. `frontend/index.html` en `frontend/pwa/index.html`: viewport met `minimum-scale=1.0`. `frontend/public/app-shell.css`: `overflow-x: clip` op html/body, en onder 900 px krijgen datum- en tijdvelden `min-width: 0; max-width: 100%; appearance: none` (iOS Safari maakte ze breder dan het scherm). Commentaar in app-shell.css naar het Engels vertaald.
+
 ## 1.89.7
 
 Melding: TAK-0036. `GET /api/purchasing/attention` (aandacht + recent, recht `pwa.inkoop`) en `GET /api/purchasing/articles/{article}/incoming` (open aantal per geplaatste magazijnorder, rechten `voorraad` en `pwa.artikel`). Recht `pwa.artikel` (vereist `pwa` en `voorraad`), migratie 0633 zet het bij de beheerdersrol; migratie 0634: index voor Recent vastgelegd. Scherm `/pwa/artikelen/:id`; zoektreffers naar artikelen en inkooporders openen in de app.
