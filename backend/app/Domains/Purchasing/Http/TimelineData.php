@@ -16,7 +16,7 @@ final class TimelineData
     private const int LIMIT = 200;
 
     /**
-     * @return array{order_id: string, status: string, milestone: string|null, dates: array<string, string|null>, events: list<array<string, mixed>>}
+     * @return array{order_id: string, status: string, milestone: string|null, dates: array<string, string|null>, events: array<int, array<string, mixed>>}
      */
     public function of(PurchaseOrder $order): array
     {
