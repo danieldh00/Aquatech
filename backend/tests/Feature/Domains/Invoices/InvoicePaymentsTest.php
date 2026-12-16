@@ -10,6 +10,7 @@ use App\Domains\Invoices\Payments\ProviderInvoicePayment;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\PaymentOptions;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
@@ -159,6 +160,19 @@ final class InvoicePaymentsTest extends TestCase
         $this->gateway->configured = true;
         app(Settings::class)->set('appPublicUrl', '');
         $this->assertStringNotContainsString('/pay/', $this->mailText($id));
+    }
+
+    public function test_online_payment_switched_off_in_the_shop_gives_no_pay_link(): void
+    {
+        // Melding: TAK-0127. The old app paid invoices online only while "Online betalen" (Webshop > Betalen) was on.
+        $id = $this->finalInvoice();
+        $link = $this->link($id);
+
+        app(PaymentOptions::class)->save([...app(PaymentOptions::class)->all(), 'online' => false]);
+        $this->assertStringNotContainsString('/pay/', $this->mailText($id));
+        $this->assertStringNotContainsString('direct online betalen', $this->mailText($id));
+        $this->get($link)->assertStatus(409);
+        $this->assertSame(0, InvoicePayment::query()->count());
     }
 
     public function test_portal_shows_own_invoices_and_starts_the_payment(): void
