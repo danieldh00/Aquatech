@@ -200,7 +200,7 @@ final class ArticleTransferTest extends TestCase
         $this->category();
         $with = $this->article('KW.1', 'Met zoekwoorden');
         $this->article('KW.2', 'Zonder');
-        ShopArticleTerms::query()->create(['article_id' => $with->id, 'keywords' => 'tuinslang, waterslang']);
+        (new ShopArticleTerms)->forceFill(['article_id' => $with->id, 'keywords' => 'tuinslang, waterslang'])->save();
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
         $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
