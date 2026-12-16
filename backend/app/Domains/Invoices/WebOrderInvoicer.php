@@ -82,7 +82,7 @@ final class WebOrderInvoicer
     /**
      * The additional invoice for the lines a change added to an already paid order (TAK-0041): final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
-     * off, when the order has no whole-order invoice yet (that invoice then still contains the added lines), or when the
+     * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
      */
     public function supplement(string $orderId, string $changeId): ?Invoice
@@ -96,7 +96,8 @@ final class WebOrderInvoicer
             return $this->book->fresh($existing);
         }
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
-        $hasOriginal = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->exists();
+        // Only a whole-order invoice counts: an order on account invoiced per shipment invoices the added lines with their own shipment.
+        $hasOriginal = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->whereNull('web_order_shipment_id')->exists();
         if ($order === null || ! $hasOriginal) {
             return null;
         }

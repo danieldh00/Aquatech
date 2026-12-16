@@ -58,7 +58,7 @@ final class ShowOrderController
 
         return new JsonResponse([
             'edit' => [
-                'open' => $editing !== null && $editing->status === WebOrder::NEW,
+                'open' => $editing !== null && in_array($editing->status, [WebOrder::NEW, WebOrder::SHIPPED], true),
                 'paid' => $editing !== null && $editing->pay_status === WebOrder::PAY_PAID,
                 'full' => $editing !== null && OrderEditor::fullyEditable($editing, $hasShipments),
                 'customer_allowed' => $editing->customer_edit_allowed ?? true,

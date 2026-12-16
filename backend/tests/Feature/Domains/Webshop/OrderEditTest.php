@@ -242,6 +242,44 @@ final class OrderEditTest extends TestCase
         $this->putJson('/api/webshop/orders/'.$id.'/customer-edit', ['allow' => false])->assertNotFound();
     }
 
+    public function test_staff_can_add_to_a_shipped_order_which_opens_it_again_with_an_additional_invoice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'verzonden', 'picking_started_at' => now(), 'picked_at' => now(), 'packing_slip_printed_at' => now()]);
+        $original = app(WebOrderInvoicer::class)->invoice($id);
+        $this->assertNotNull($original);
+
+        // Changing or removing what was shipped stays impossible; adding opens the order again for a later delivery.
+        $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.open', true)->assertJsonPath('edit.full', false);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'remove', 'line_id' => DB::table('web_order_lines')->where('web_order_id', $id)->value('id')]]])
+            ->assertStatus(409)->assertJsonPath('code', 'lines_locked');
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+
+        $order = DB::table('web_orders')->where('id', $id)->first(['status', 'picking_started_at', 'picked_at', 'packing_slip_printed_at']);
+        $this->assertNotNull($order);
+        $this->assertSame('nieuw', $order->status);
+        $this->assertNull($order->picking_started_at);
+        $this->assertNull($order->picked_at);
+        $this->assertNull($order->packing_slip_printed_at);
+        $this->assertSame(1, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());
+        $this->assertSame(1, DB::table('web_order_changes')->where('web_order_id', $id)->count());
+    }
+
+    public function test_an_order_invoiced_per_shipment_gets_no_additional_invoice_for_added_lines(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'verzonden']);
+        $invoice = app(WebOrderInvoicer::class)->invoice($id);
+        $this->assertNotNull($invoice);
+        // The invoice belongs to a shipment: the added line is invoiced with its own shipment later.
+        DB::table('invoices')->where('id', $invoice->id)->update(['web_order_shipment_id' => (string) Str::uuid()]);
+
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+        $this->assertSame(0, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());
+    }
+
     public function test_a_closed_order_cannot_be_locked(): void
     {
         $this->actingAs(User::factory()->admin()->create());
