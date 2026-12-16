@@ -95,6 +95,33 @@ final class VatShift
     }
 
     /**
+     * Evidence for a VAT number typed at checkout by a logged-in private customer (TAK-0024, TAK-0095): the number is
+     * checked with VIES here, so the proof is made by the API and not taken from the shop. Never changes the VAT, and
+     * an invalid number or a VIES failure never stops the order (an unreachable VIES is marked "nog controleren").
+     * Null when nothing usable was typed.
+     *
+     * @return array{number: string, check: VatEvidence}|null
+     */
+    public function typed(?string $raw): ?array
+    {
+        $number = VatNumber::normalize($raw);
+        if ($number === '') {
+            return null;
+        }
+        if (! VatNumber::isValid($number)) {
+            return ['number' => $number, 'check' => ['status' => VatCheckResult::INVALID, 'checked_at' => now()->toIso8601String(), 'request_id' => null, 'name' => null]];
+        }
+        $result = $this->checker->check($number);
+
+        return ['number' => $number, 'check' => [
+            'status' => $result->status,
+            'checked_at' => $result->checkedAt->toIso8601String(),
+            'request_id' => null,
+            'name' => $result->name === '' ? null : $result->name,
+        ]];
+    }
+
+    /**
      * Whether a well-formed VAT number belongs to the delivery country, outside the Netherlands, and the order is
      * delivered (pickup is a supply in the Netherlands).
      */
