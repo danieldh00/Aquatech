@@ -5,8 +5,8 @@ use App\Domains\Purchasing\Shipments\ListShipmentsController;
 use App\Domains\Purchasing\Shipments\OrderShipmentsController;
 use App\Domains\Purchasing\Shipments\ShowShipmentController;
 use App\Domains\Purchasing\Shipments\StoreShipmentController;
-use App\Domains\Purchasing\Shipments\UpdateShipmentController;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderController;
+use App\Domains\Purchasing\Shipments\UpdateShipmentController;
 use Illuminate\Support\Facades\Route;
 
 /*

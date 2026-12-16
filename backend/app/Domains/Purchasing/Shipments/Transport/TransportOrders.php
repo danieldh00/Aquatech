@@ -53,6 +53,8 @@ final class TransportOrders
         $order->fill($input);
         if ($order->invoiced_cents !== null && $order->status === TransportOrder::SENT) {
             $order->status = TransportOrder::INVOICED;
+        } elseif ($order->invoiced_cents === null && $order->status === TransportOrder::INVOICED) {
+            $order->status = TransportOrder::SENT;
         }
         $order->save();
 
@@ -111,23 +113,23 @@ final class TransportOrders
         foreach ($this->sources($shipment) as $source) {
             array_push($layerIds, ...$this->freight->layerIdsForSource($source));
         }
-        // Layers whose freight came from a real carrier invoice are never overwritten by this estimate; they keep their
-        // amount and the rest is spread over the other layers.
-        $invoicedCents = 0;
-        $open = [];
-        foreach (StockLayer::query()->whereIn('id', $layerIds)->get(['id', 'freight_cents', 'freight_source']) as $layer) {
-            if ($layer->freight_source === CostLayers::INVOICE) {
-                $invoicedCents += $layer->freight_cents ?? 0;
-            } else {
-                $open[] = $layer->id;
-            }
-        }
-        if ($layerIds !== [] && $open === []) {
-            throw new FreightConflict('already_invoiced', 'De vracht van deze zending is al op factuur verwerkt; er blijft niets over om te verdelen.');
-        }
-        $remainder = max(0, $total - $invoicedCents);
 
-        return DB::transaction(function () use ($open, $remainder): array {
+        return DB::transaction(function () use ($layerIds, $total): array {
+            // Layers whose freight came from a real carrier invoice are never overwritten by this estimate; they keep
+            // their amount and the rest is spread over the other layers. Read under the row locks that the write takes.
+            $invoicedCents = 0;
+            $open = [];
+            foreach (StockLayer::query()->whereIn('id', $layerIds)->lockForUpdate()->get(['id', 'freight_cents', 'freight_source']) as $layer) {
+                if ($layer->freight_source === CostLayers::INVOICE) {
+                    $invoicedCents += $layer->freight_cents ?? 0;
+                } else {
+                    $open[] = $layer->id;
+                }
+            }
+            if ($layerIds !== [] && $open === []) {
+                throw new FreightConflict('already_invoiced', 'De vracht van deze zending is al op factuur verwerkt; er blijft niets over om te verdelen.');
+            }
+            $remainder = max(0, $total - $invoicedCents);
             $this->freight->applyManual($open, $remainder);
 
             return ['layers' => count($open), 'amount_cents' => $remainder];
