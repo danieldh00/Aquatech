@@ -65,14 +65,29 @@ final class SalesShipmentData
     }
 
     /**
-     * The fields of a list row, with what the shipment belongs to.
+     * The rows of a list in two queries for the orders and quotes they belong to.
+     *
+     * @param  iterable<SalesShipment>  $shipments
+     * @return list<array<string, mixed>>
+     */
+    public function summaries(iterable $shipments): array
+    {
+        $list = [...$shipments];
+        $orders = WebOrder::query()->select(['id', 'number', 'name'])->whereIn('id', array_filter(array_map(static fn (SalesShipment $row): ?string => $row->web_order_id, $list)))->get()->keyBy('id');
+        $quotes = Quote::query()->select(['id', 'number', 'customer_name'])->whereIn('id', array_filter(array_map(static fn (SalesShipment $row): ?string => $row->quote_id, $list)))->get()->keyBy('id');
+
+        return array_map(fn (SalesShipment $row): array => $this->summary($row, $row->web_order_id === null ? null : $orders->get($row->web_order_id), $row->quote_id === null ? null : $quotes->get($row->quote_id)), $list);
+    }
+
+    /**
+     * The fields of a list row, with what the shipment belongs to (looked up unless the caller preloaded them).
      *
      * @return array<string, mixed>
      */
-    public function summary(SalesShipment $shipment): array
+    public function summary(SalesShipment $shipment, ?WebOrder $order = null, ?Quote $quote = null): array
     {
-        $order = $shipment->web_order_id === null ? null : WebOrder::query()->select(['id', 'number', 'name'])->find($shipment->web_order_id);
-        $quote = $shipment->quote_id === null ? null : Quote::query()->select(['id', 'number', 'customer_name'])->find($shipment->quote_id);
+        $order ??= $shipment->web_order_id === null ? null : WebOrder::query()->select(['id', 'number', 'name'])->find($shipment->web_order_id);
+        $quote ??= $shipment->quote_id === null ? null : Quote::query()->select(['id', 'number', 'customer_name'])->find($shipment->quote_id);
 
         return [
             'id' => $shipment->id, 'number' => $shipment->number, 'status' => $shipment->status, 'transport_mode' => $shipment->transport_mode,

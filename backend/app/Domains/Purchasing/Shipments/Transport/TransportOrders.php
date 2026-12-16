@@ -60,7 +60,7 @@ final class TransportOrders
             $order = new TransportOrder([
                 ...$defaults, ...$input, 'sales_shipment_id' => $shipment->id, 'shipment_id' => null, 'number' => $this->nextNumber(),
                 'kind' => $quote ? TransportOrder::KIND_QUOTE : TransportOrder::KIND_ORDER,
-                'status' => $quote ? TransportOrder::QUOTE_ASKED : TransportOrder::CONCEPT, 'created_by' => $actorId,
+                'status' => $quote ? (((int) ($input['amount_cents'] ?? 0)) > 0 ? TransportOrder::QUOTE_RECEIVED : TransportOrder::QUOTE_ASKED) : TransportOrder::CONCEPT, 'created_by' => $actorId,
             ]);
             $order->save();
 
@@ -75,6 +75,10 @@ final class TransportOrders
     public function convert(TransportOrder $order): TransportOrder
     {
         return DB::transaction(function () use ($order): TransportOrder {
+            // Lock the shipment first so two conversions of one shipment run one after the other.
+            if ($order->sales_shipment_id !== null) {
+                SalesShipment::query()->lockForUpdate()->whereKey($order->sales_shipment_id)->first();
+            }
             $locked = TransportOrder::query()->lockForUpdate()->findOrFail($order->id);
             if ($locked->kind !== TransportOrder::KIND_QUOTE || $locked->status !== TransportOrder::QUOTE_RECEIVED || $locked->sales_shipment_id === null) {
                 throw ValidationException::withMessages(['status' => 'Alleen een prijsaanvraag waarvan de prijs is ingevuld kan een opdracht worden.']);

@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\SalesShipments;
 
 use App\Domains\Mail\MailAccount;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Orders\WebOrder;
 use Illuminate\Support\Facades\DB;
@@ -71,11 +72,16 @@ final class SalesShipments
         return $shipment;
     }
 
-    /** A shipment that went out is kept for the history; a planned one can be removed (its transport orders go with it). */
+    /** A shipment that went out is kept for the history; a planned one can be removed while no transport order was sent to a carrier. */
     public function delete(SalesShipment $shipment): void
     {
         if (! in_array($shipment->status, [SalesShipment::PLANNED, SalesShipment::CANCELLED], true)) {
             throw ValidationException::withMessages(['status' => 'Een zending die onderweg is of is afgeleverd kan niet worden verwijderd.']);
+        }
+        $booked = TransportOrder::query()->where('sales_shipment_id', $shipment->id)->where('kind', TransportOrder::KIND_ORDER)
+            ->where(fn ($query) => $query->whereNotNull('mail_sent_at')->orWhere('status', '!=', TransportOrder::CONCEPT))->exists();
+        if ($booked) {
+            throw ValidationException::withMessages(['status' => 'Er is al een transportopdracht naar de transporteur gestuurd. Annuleer die eerst.']);
         }
         $shipment->delete();
     }

@@ -26,7 +26,7 @@ final class SalesShipmentController
             $query->where('quote_id', $request->string('quote_id')->toString());
         }
 
-        return new JsonResponse(['shipments' => $query->limit(200)->get()->map(fn (SalesShipment $shipment): array => $data->summary($shipment))->all()]);
+        return new JsonResponse(['shipments' => $data->summaries($query->limit(200)->get())]);
     }
 
     public function store(SalesShipmentRequest $request, SalesShipments $shipments, SalesShipmentData $data, AuditLog $audit): JsonResponse

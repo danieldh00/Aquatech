@@ -192,6 +192,25 @@ final class SalesShipmentsTest extends TestCase
         $this->assertStringNotContainsString('freight', (string) $this->getJson("/api/webshop/orders/{$orderId}")->getContent());
     }
 
+    public function test_a_shipment_with_a_sent_transport_order_cannot_be_deleted(): void
+    {
+        Mail::fake();
+        $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order()])->assertCreated());
+        $created = $this->postJson("/api/webshop/sales-shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id])->assertCreated();
+        $orderId = $this->idOf($created, 'transport_orders.0.id');
+        $this->postJson("/api/purchasing/transport-orders/{$orderId}/send")->assertOk();
+
+        $this->deleteJson("/api/webshop/sales-shipments/{$shipment}")->assertUnprocessable();
+        $this->assertSame(1, DB::table('shipment_transport_orders')->where('id', $orderId)->count());
+    }
+
+    public function test_a_price_request_created_with_a_price_counts_as_answered(): void
+    {
+        $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order()])->assertCreated());
+        $this->postJson("/api/webshop/sales-shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id, 'kind' => 'prijsaanvraag', 'amount_cents' => 9000])
+            ->assertCreated()->assertJsonPath('transport_orders.0.status', 'offerte_ontvangen');
+    }
+
     public function test_own_transport_has_no_transport_order(): void
     {
         $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order(), 'transport_mode' => 'eigen'])->assertCreated());
