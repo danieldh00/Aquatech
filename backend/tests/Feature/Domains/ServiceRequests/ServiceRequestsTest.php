@@ -137,7 +137,10 @@ final class ServiceRequestsTest extends TestCase
         $id = $this->postJson('/api/portal/requests', [
             'kind' => 'storing', 'urgent' => true, 'subject' => 'Sproeiers doen het niet', 'description' => 'Zone 2 geeft geen water meer sinds gisteren.',
             'phone' => '0612345678', 'preferred' => 'liefst ochtend',
-        ])->assertCreated()->assertJsonPath('status', 'nieuw')->json('id');
+        ])->assertCreated()->assertJsonPath('status', 'nieuw')
+            // TAK-0122: the answer of a new melding has every field the portal checks (no null for an empty text).
+            ->assertJsonPath('reply', '')->assertJsonPath('handled_by_name', '')->assertJsonPath('photos', [])->assertJsonPath('open', true)
+            ->json('id');
         $this->assertIsString($id);
 
         return $id;

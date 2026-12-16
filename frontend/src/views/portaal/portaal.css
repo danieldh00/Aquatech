@@ -128,6 +128,8 @@
 /* Mijn portaal as in the old portal (hub/frontend/portaal/portaal.css): cards, windows, dossier. */
 .pt-page {
   display: grid;
+  /* One column that never grows past the screen: a wide table scrolls inside its own box (TAK-0122). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   max-width: 1010px;
   margin: 0 auto;
@@ -253,8 +255,9 @@
 }
 
 .pt-chk input {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
+  flex: none;
 }
 
 .pt-linkbtn {
@@ -281,6 +284,9 @@
 }
 
 .pt-h2link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   margin-left: 8px;
   color: var(--at-green);
   font-size: 13px;

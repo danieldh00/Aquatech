@@ -4,6 +4,8 @@ namespace App\Domains\Articles\Console;
 
 use App\Domains\Articles\LegacyArticleImporter;
 use App\Domains\Articles\LegacyPriceFactorImport;
+use App\Domains\Settings\Legacy\LegacyCategoryRules;
+use App\Domains\Settings\Legacy\LegacyMenuCategories;
 use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
@@ -79,6 +81,7 @@ final class ImportLegacyArticlesCommand extends Command
             $this->retryDroppedPackagings($importer, $settings);
             $this->retryOwnUnits($importer, $settings);
             $this->takeOverPriceFactors($priceFactors, $settings);
+            $this->takeOverCategoryRules($settings);
 
             return self::SUCCESS;
         }
@@ -99,6 +102,7 @@ final class ImportLegacyArticlesCommand extends Command
         $settings->set('articlesImport', ['at' => now()->toIso8601String(), ...$counts]);
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
         $this->takeOverPriceFactors($priceFactors, $settings);
+        $this->takeOverCategoryRules($settings);
 
         return self::SUCCESS;
     }
@@ -158,56 +162,71 @@ final class ImportLegacyArticlesCommand extends Command
      * The old price factors (setting `priceFactors`, from the archive of `instellingen:import-oud`) go into the price
      * settings once, after the suppliers and categories are here. Without the archive (that step has not run yet) it
      * waits for the next start; a failure never stops the start. The outcome is kept in `priceFactorsImport`.
+     * A run that could not place every category (before the default menu tree was used to match them, TAK-0098)
+     * tries the category factors once more; that only fills a category whose factor is still empty.
      */
     private function takeOverPriceFactors(LegacyPriceFactorImport $priceFactors, Settings $settings): void
     {
-        if ($settings->isStored('priceFactorsImport') || ! $settings->isStored(ParkedSettings::KEY)) {
+        $stored = $settings->array('priceFactorsImport');
+        $skipped = $stored['categories_skipped'] ?? 0;
+        $retry = $settings->isStored('priceFactorsImport') && is_int($skipped) && $skipped > 0 && ! isset($stored['categories_retried_at']);
+        if (($settings->isStored('priceFactorsImport') && ! $retry) || ! $settings->isStored(ParkedSettings::KEY)) {
             return;
         }
         try {
             $parked = new ParkedSettings($settings);
-            $counts = $parked->has('priceFactors') ? $priceFactors->run($parked->value('priceFactors'), $this->menuSlugNames()) : [];
+            $old = $parked->value('priceFactors');
+            if ($retry) {
+                $old = ['categories' => is_array($old) ? ($old['categories'] ?? []) : []];
+            }
+            $counts = $parked->has('priceFactors') ? $priceFactors->run($old, LegacyMenuCategories::load()) : [];
         } catch (Throwable $exception) {
             $this->warn('Prijsfactoren overnemen uit de oude app mislukt: '.Takeover::failed('artikelen', $exception));
 
             return;
         }
-        $settings->set('priceFactorsImport', ['at' => now()->toIso8601String(), ...$counts]);
+        if ($retry) {
+            $settings->set('priceFactorsImport', [...$stored, 'categories' => (is_int($stored['categories'] ?? null) ? $stored['categories'] : 0) + ($counts['categories'] ?? 0),
+                'categories_skipped' => $counts['categories_skipped'] ?? 0, 'categories_retried_at' => now()->toIso8601String()]);
+        } else {
+            $settings->set('priceFactorsImport', ['at' => now()->toIso8601String(), ...$counts]);
+        }
         if (($counts['categories_skipped'] ?? 0) > 0) {
-            // Not retried automatically: without a published old menu the default tree applied, so a retry gives the same.
             $this->warn('Prijsfactoren: '.$counts['categories_skipped'].' categorie(ën) niet gevonden; zet ze met het prijsfactorscherm.');
         }
         $this->info('Prijsfactoren overgenomen: '.json_encode($counts));
     }
 
     /**
-     * Slug => name of the nodes of the old webshop menu (published, else draft), to find the article category that an
-     * old price factor per category belongs to. Empty without the old menu.
-     *
-     * @return array<string, string>
+     * The old business discounts and delivery methods per webshop category (TAK-0098), once, after the categories are
+     * here: the settings step runs before the articles, so it found no category to hang them on. Only fills what is
+     * still empty here. The outcome is kept in `categoryRulesImport`; every old slug that has no category is reported.
      */
-    private function menuSlugNames(): array
+    private function takeOverCategoryRules(Settings $settings): void
     {
-        $legacy = LegacySchema::fromConfig();
-        if (! $legacy->has('shop_content')) {
-            return [];
+        if ($settings->isStored('categoryRulesImport') || ! $settings->isStored(ParkedSettings::KEY)) {
+            return;
         }
-        $row = $legacy->table('shop_content')->where('tenant_id', $legacy->mainTenantId())->where('key', 'menu')->first(['draft', 'published']);
-        $tree = json_decode(is_string($row?->published) ? $row->published : (is_string($row?->draft) ? $row->draft : '[]'), true);
-        $names = [];
-        $walk = static function (mixed $nodes) use (&$walk, &$names): void {
-            foreach (is_array($nodes) ? $nodes : [] as $node) {
-                if (! is_array($node)) {
-                    continue;
-                }
-                if (is_string($node['slug'] ?? null) && is_string($node['name'] ?? null)) {
-                    $names[$node['slug']] = $node['name'];
-                }
-                $walk($node['children'] ?? null);
-            }
-        };
-        $walk($tree);
+        try {
+            $parked = new ParkedSettings($settings);
+            $menu = LegacyMenuCategories::load();
+            $rules = new LegacyCategoryRules($settings);
+            $discounts = $rules->discounts($parked->value('categoryDiscounts'), $menu, false);
+            $delivery = $rules->delivery($parked->value('deliveryRules'), $menu, false);
+        } catch (Throwable $exception) {
+            $this->warn('Categorieregels overnemen uit de oude app mislukt: '.Takeover::failed('artikelen', $exception));
 
-        return $names;
+            return;
+        }
+        $settings->set('categoryRulesImport', [
+            'at' => now()->toIso8601String(),
+            'discounts' => $discounts['taken'], 'discounts_outcome' => $discounts['outcome'] ?? '', 'discounts_skipped' => $discounts['skipped'],
+            'delivery' => $delivery['taken'], 'delivery_outcome' => $delivery['outcome'] ?? '', 'delivery_skipped' => $delivery['skipped'],
+        ]);
+        foreach (['Zakelijke kortingen' => $discounts, 'Levermethodes' => $delivery] as $label => $result) {
+            if ($result['skipped'] !== []) {
+                $this->warn($label.': geen categorie gevonden voor '.implode(', ', $result['skipped']).'; zet ze in het beheer.');
+            }
+        }
     }
 }

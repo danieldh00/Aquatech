@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\RelatedForShop;
 use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Support\Money;
 
 /**
@@ -28,13 +29,16 @@ final class CatalogueFeed
         private readonly SeoSettings $seo,
         private readonly RelatedForShop $related,
         private readonly Modules $modules,
+        private readonly PaymentOptions $paymentOptions,
+        private readonly PaymentGateway $payments,
     ) {}
 
     /**
      * The shipping settings (ADR 0123) come along, so the shop computes the shipping costs with the values from Beheer, and
-     * whether search engines may index the shop.
+     * whether search engines may index the shop, and whether online payment works (switched on in Beheer, a Mollie key and
+     * a web address): without it the shop offers only "op rekening" and no ordering as a guest (TAK-0120).
      *
-     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}}
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}}
      */
     public function build(?string $today = null): array
     {
@@ -139,6 +143,7 @@ final class CatalogueFeed
             'articles' => $articles,
             'shipping' => $this->shipping->config(),
             'seo' => ['indexing' => $this->seo->indexing()],
+            'payments' => ['online' => $this->paymentOptions->onlineOn() && $this->payments->available()],
         ];
     }
 

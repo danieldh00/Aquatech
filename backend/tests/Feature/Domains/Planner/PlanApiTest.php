@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Planner;
 
 use App\Domains\Articles\Article;
+use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanHistory;
 use App\Domains\Planner\SprinklerEntry;
@@ -159,6 +160,35 @@ final class PlanApiTest extends TestCase
         $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk()->assertJsonPath('reviewStatus', 'ter_controle');
         $this->actingAs($installer);
         $this->postJson("/api/plans/{$id}/review", ['action' => 'reopen'])->assertOk()->assertJsonPath('review.status', 'concept');
+    }
+
+    public function test_a_customer_opens_saves_and_offers_a_plan_of_his_customer_card(): void
+    {
+        // TAK-0121: a plan taken over from the old app belongs to the customer card (customer_id), not to an owner.
+        $account = User::factory()->withRole('klant')->create();
+        $card = new Customer;
+        $card->forceFill(['name' => 'Jan Tuin', 'user_id' => $account->id])->save();
+        $otherAccount = User::factory()->withRole('klant')->create();
+        $otherCard = new Customer;
+        $otherCard->forceFill(['name' => 'Ander', 'user_id' => $otherAccount->id])->save();
+        $plan = new Plan;
+        $plan->forceFill(['owner_id' => null, 'customer_id' => $card->id, 'title' => 'Tuin Jan', 'data' => $this->drawing()])->save();
+
+        $this->actingAs($account);
+        $this->getJson('/api/plans')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $plan->id);
+        $this->getJson("/api/plans/{$plan->id}")->assertOk()->assertJsonPath('title', 'Tuin Jan');
+        $this->putJson("/api/plans/{$plan->id}", ['data' => $this->drawing(['name' => 'Tuin Jan 2'])])->assertOk()->assertJsonPath('title', 'Tuin Jan 2');
+        $this->postJson("/api/plans/{$plan->id}/review-request", ['question' => 'Klopt dit?'])->assertOk()->assertJsonPath('review.status', 'ter_controle');
+
+        $this->actingAs($otherAccount);
+        $this->getJson('/api/plans')->assertOk()->assertJsonCount(0, 'items');
+        $this->getJson("/api/plans/{$plan->id}")->assertNotFound();
+        $this->putJson("/api/plans/{$plan->id}", ['data' => $this->drawing()])->assertNotFound();
+        $this->postJson("/api/plans/{$plan->id}/review-request", ['question' => 'x'])->assertNotFound();
+        $this->deleteJson("/api/plans/{$plan->id}")->assertNotFound();
+
+        $this->actingAs($account);
+        $this->deleteJson("/api/plans/{$plan->id}")->assertOk();
     }
 
     public function test_beheer_sees_deleted_plans_the_timeline_a_copy_and_can_purge(): void
