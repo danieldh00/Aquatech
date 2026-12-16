@@ -23,6 +23,9 @@ final class CostLayers
 
     public const string INVOICE = 'factuur';
 
+    /** Source of a layer made from the opening stock; its price may still be filled in or corrected. */
+    public const string OPENING = 'beginstand';
+
     /** Value of what is left of a layer in cents: purchase price plus the same share of its freight. */
     private const string LAYER_VALUE = 'remaining * unit_cost_cents + coalesce(freight_cents, 0) * remaining / quantity';
 
@@ -196,7 +199,7 @@ final class CostLayers
                 'quantity' => Quantity::forDatabase($difference),
                 'remaining' => Quantity::forDatabase($difference),
                 'unit_cost_cents' => $currentCostCents,
-                'source' => 'beginstand',
+                'source' => self::OPENING,
                 'created_at' => $at,
             ]);
         } elseif ($difference < 0) {
@@ -285,6 +288,31 @@ final class CostLayers
 
         return ! StockLayer::query()->where('article_id', $layer->article_id)->where('source', StockMovement::RECEIPT)
             ->where('received_at', '>', $layer->received_at)->exists();
+    }
+
+    /**
+     * Fills in the purchase price of a layer whose price was unknown (or of the opening stock), and gives every cost
+     * line that took from this layer the same price, so margin reports and stock value follow (Melding: TAK-0058, as
+     * the old `setLayerCost`). A price that came with a receipt stays fixed: that one changes only through a supplier
+     * invoice (`reviseUnitCost`). Runs inside the caller's transaction.
+     *
+     * @return string|null the article of the layer; null when the layer does not exist for this article
+     *
+     * @throws LayerPriceFixed when the layer already has a price from a receipt
+     */
+    public function setUnknownCost(string $articleId, string $layerId, int $unitCostCents): ?string
+    {
+        $layer = StockLayer::query()->select(['id', 'article_id', 'unit_cost_cents', 'source'])->whereKey($layerId)->where('article_id', $articleId)->lockForUpdate()->first();
+        if ($layer === null) {
+            return null;
+        }
+        if ($layer->unit_cost_cents !== null && $layer->source !== self::OPENING) {
+            throw new LayerPriceFixed;
+        }
+        StockLayer::query()->whereKey($layer->id)->update(['unit_cost_cents' => $unitCostCents]);
+        StockCostEntry::query()->where('layer_id', $layer->id)->update(['unit_cost_cents' => $unitCostCents]);
+
+        return $layer->article_id;
     }
 
     /**
