@@ -45,6 +45,18 @@ describe('ArticleSuppliers', () => {
     expect(labels).toEqual(['Leverancier toevoegen…', 'Rain Bird', '+ Nieuwe leverancier'])
   })
 
+  it('replaces unsaved rows when another article is shown, but keeps them for the same article', async () => {
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
+    await wrapper.get('select').setValue(ids.supplierB)
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    const same = article({ suppliers: [link(ids.supplierA, 'Hunter')] }) as unknown as Article
+    await wrapper.setProps({ article: same })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    const other = { ...(article({ suppliers: [] }) as unknown as Article), id: ids.supplierC }
+    await wrapper.setProps({ article: other })
+    expect(wrapper.text()).toContain('Nog geen leveranciers gekoppeld.')
+  })
+
   it('adds a row via the select and removes a row', async () => {
     const wrapper = mountIt()
     expect(wrapper.text()).toContain('Nog geen leveranciers gekoppeld.')

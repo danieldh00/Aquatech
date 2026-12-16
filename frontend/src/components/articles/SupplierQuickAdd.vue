@@ -102,6 +102,9 @@ async function submit(): Promise<void> {
   saved.value = result.supplier
   emit('created', result.supplier)
 }
+
+/** Opens the full supplier screen in a new tab, so the article form is kept; follows the app's base path. */
+const suppliersHref = `${import.meta.env.BASE_URL}leveranciers`
 </script>
 
 <template>
@@ -115,7 +118,7 @@ async function submit(): Promise<void> {
       </UiAlert>
       <p>
         <a
-          href="/app/leveranciers"
+          :href="suppliersHref"
           target="_blank"
           rel="noopener"
         >Volledige leverancierskaart openen</a>

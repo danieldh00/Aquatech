@@ -65,8 +65,12 @@ const block = useDirtyBlock('Verpakkingen', () => rows.value)
 let savedHere = false
 let nextKey = 1
 
+/** Id of the article the rows belong to; a different article always replaces unsaved edits. */
+let lastId: string | null = null
+
 watch(() => props.article, (article) => {
-  if (block.dirty.value && !savedHere) return
+  if (article.id === lastId && block.dirty.value && !savedHere) return
+  lastId = article.id
   savedHere = false
   rows.value = article.packagings.map((packaging) => ({
     key: nextKey++,

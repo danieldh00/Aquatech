@@ -1,5 +1,5 @@
 import { computed, inject, onBeforeUnmount, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 /**
  * Warning before leaving an edit screen with unsaved changes (Melding: TAK-0053). The screen calls
@@ -68,9 +68,9 @@ export function provideUnsavedGuard(): UnsavedGuard {
     resolve?.(leave)
   }
 
-  onBeforeRouteLeave(() => confirmLeave())
-  // Another id of the same screen (group to sub-article) reuses the component and only updates the route.
-  onBeforeRouteUpdate(() => confirmLeave())
+  // One global guard covers leaving and another id of the same screen (group to sub-article); it is removed on unmount.
+  // (onBeforeRoute* would pull a second vue-router chunk into the main bundle, over the 50 KB budget.)
+  const removeGuard = useRouter().beforeEach(() => confirmLeave())
 
   /** The browser's own prompt on refresh and closing the tab; the text cannot be changed. */
   function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -81,6 +81,7 @@ export function provideUnsavedGuard(): UnsavedGuard {
   window.addEventListener('beforeunload', onBeforeUnload)
   onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', onBeforeUnload)
+    removeGuard()
     answer?.(false)
   })
 

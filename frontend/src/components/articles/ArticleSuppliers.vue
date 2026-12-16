@@ -60,8 +60,12 @@ const columns = [
   { key: 'actions', label: '', align: 'right' as const },
 ]
 
+/** Id of the article the rows belong to; a different article always replaces unsaved edits. */
+let lastId: string | null = null
+
 watch(() => props.article, (article) => {
-  if (block.dirty.value && !savedHere) return
+  if (article.id === lastId && block.dirty.value && !savedHere) return
+  lastId = article.id
   savedHere = false
   rows.value = article.suppliers.map((link) => ({
     supplierId: link.supplier_id,
