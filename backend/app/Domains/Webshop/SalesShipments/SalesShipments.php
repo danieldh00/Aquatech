@@ -56,7 +56,7 @@ final class SalesShipments
         }
         $shipment->fill($input);
         if ($shipment->status === SalesShipment::DELIVERED) {
-            $shipment->delivered_at = now();
+            $shipment->delivered_at = now()->toImmutable();
         }
         $shipment->save();
 

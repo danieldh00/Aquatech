@@ -76,7 +76,7 @@ final class SalesShipmentData
         $orders = WebOrder::query()->select(['id', 'number', 'name'])->whereIn('id', array_filter(array_map(static fn (SalesShipment $row): ?string => $row->web_order_id, $list)))->get()->keyBy('id');
         $quotes = Quote::query()->select(['id', 'number', 'customer_name'])->whereIn('id', array_filter(array_map(static fn (SalesShipment $row): ?string => $row->quote_id, $list)))->get()->keyBy('id');
 
-        return array_map(fn (SalesShipment $row): array => $this->summary($row, $row->web_order_id === null ? null : $orders->get($row->web_order_id), $row->quote_id === null ? null : $quotes->get($row->quote_id)), $list);
+        return array_values(array_map(fn (SalesShipment $row): array => $this->summary($row, $row->web_order_id === null ? null : $orders->get($row->web_order_id), $row->quote_id === null ? null : $quotes->get($row->quote_id)), $list));
     }
 
     /**
@@ -88,11 +88,14 @@ final class SalesShipmentData
     {
         $order ??= $shipment->web_order_id === null ? null : WebOrder::query()->select(['id', 'number', 'name'])->find($shipment->web_order_id);
         $quote ??= $shipment->quote_id === null ? null : Quote::query()->select(['id', 'number', 'customer_name'])->find($shipment->quote_id);
+        $orderNumber = $order instanceof WebOrder ? $order->number : null;
+        $quoteNumber = $quote instanceof Quote ? $quote->number : null;
+        $customerName = $order instanceof WebOrder ? $order->name : ($quote instanceof Quote ? $quote->customer_name : '');
 
         return [
             'id' => $shipment->id, 'number' => $shipment->number, 'status' => $shipment->status, 'transport_mode' => $shipment->transport_mode,
-            'web_order_id' => $shipment->web_order_id, 'order_number' => $order?->number, 'quote_id' => $shipment->quote_id, 'quote_number' => $quote?->number,
-            'customer_name' => $order?->name ?? $quote?->customer_name ?? '',
+            'web_order_id' => $shipment->web_order_id, 'order_number' => $orderNumber, 'quote_id' => $shipment->quote_id, 'quote_number' => $quoteNumber,
+            'customer_name' => $customerName,
             'pickup_address' => $shipment->pickup_address, 'delivery_address' => $shipment->delivery_address,
             'contact_name' => $shipment->contact_name, 'contact_phone' => $shipment->contact_phone, 'delivery_times' => $shipment->delivery_times,
             'unload_tail_lift' => $shipment->unload_tail_lift, 'unload_crane' => $shipment->unload_crane, 'unload_forklift' => $shipment->unload_forklift,
@@ -115,8 +118,14 @@ final class SalesShipmentData
         $own = $this->freight([$shipment->id]);
         $siblings = SalesShipment::query()->select(['id'])
             ->where(fn ($query) => $shipment->web_order_id !== null ? $query->where('web_order_id', $shipment->web_order_id) : $query->where('quote_id', $shipment->quote_id))
-            ->pluck('id')->all();
-        $all = $this->freight($siblings);
+            ->pluck('id');
+        $siblingIds = [];
+        foreach ($siblings as $siblingId) {
+            if (is_string($siblingId)) {
+                $siblingIds[] = $siblingId;
+            }
+        }
+        $all = $this->freight($siblingIds);
         $revenue = $shipment->web_order_id !== null
             ? WebOrder::query()->whereKey($shipment->web_order_id)->value('excl_cents')
             : Quote::query()->whereKey($shipment->quote_id)->value('excl_cents');

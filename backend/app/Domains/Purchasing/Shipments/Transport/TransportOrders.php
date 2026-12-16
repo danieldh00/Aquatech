@@ -50,17 +50,19 @@ final class TransportOrders
             throw ValidationException::withMessages(['supplier_id' => 'Bij eigen transport is geen transportopdracht of prijsaanvraag nodig.']);
         }
         $quote = ($input['kind'] ?? TransportOrder::KIND_ORDER) === TransportOrder::KIND_QUOTE;
+        $amount = $input['amount_cents'] ?? 0;
+        $answered = is_int($amount) && $amount > 0;
         $defaults = [
             'pickup_location' => $shipment->pickup_address,
             'delivery_to' => $shipment->delivery_address,
             'delivery_times' => $shipment->delivery_times,
         ];
 
-        return DB::transaction(function () use ($shipment, $input, $actorId, $quote, $defaults): TransportOrder {
+        return DB::transaction(function () use ($shipment, $input, $actorId, $quote, $answered, $defaults): TransportOrder {
             $order = new TransportOrder([
                 ...$defaults, ...$input, 'sales_shipment_id' => $shipment->id, 'shipment_id' => null, 'number' => $this->nextNumber(),
                 'kind' => $quote ? TransportOrder::KIND_QUOTE : TransportOrder::KIND_ORDER,
-                'status' => $quote ? (((int) ($input['amount_cents'] ?? 0)) > 0 ? TransportOrder::QUOTE_RECEIVED : TransportOrder::QUOTE_ASKED) : TransportOrder::CONCEPT, 'created_by' => $actorId,
+                'status' => $quote ? ($answered ? TransportOrder::QUOTE_RECEIVED : TransportOrder::QUOTE_ASKED) : TransportOrder::CONCEPT, 'created_by' => $actorId,
             ]);
             $order->save();
 

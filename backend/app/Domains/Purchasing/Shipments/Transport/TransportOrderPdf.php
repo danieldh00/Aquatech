@@ -34,7 +34,8 @@ final class TransportOrderPdf
     public function render(TransportOrder $order): string
     {
         $sales = $order->sales_shipment_id !== null ? SalesShipment::query()->findOrFail($order->sales_shipment_id) : null;
-        $shipment = $sales === null ? Shipment::query()->findOrFail($order->shipment_id) : null;
+        $purchase = $sales === null ? Shipment::query()->findOrFail($order->shipment_id) : null;
+        $parentNumber = $sales !== null ? $sales->number : ($purchase !== null ? $purchase->number : '');
         $carrier = $this->suppliers->contact($order->supplier_id);
         // A price request (TAK-0034) is marked as such everywhere: it is not an order.
         $title = $order->kind === TransportOrder::KIND_QUOTE ? 'Prijsaanvraag (geen opdracht)' : 'Transportopdracht';
@@ -52,7 +53,7 @@ final class TransportOrderPdf
             $pdf->text('t.a.v. '.$carrier['contact_name'], $left, $top + 25, 9.5);
         }
         $infoY = $top;
-        foreach ([['Opdrachtnummer', $order->number], ['Datum', $day(now('Europe/Amsterdam')->toDateString())], ['Zending', $sales?->number ?? $shipment?->number ?? '']] as [$label, $value]) {
+        foreach ([['Opdrachtnummer', $order->number], ['Datum', $day(now('Europe/Amsterdam')->toDateString())], ['Zending', $parentNumber]] as [$label, $value]) {
             $pdf->text($label, 330, $infoY, 9, false, $palette['muted']);
             $pdf->text($value, 422, $infoY, 9.5, true);
             $infoY += 13;
@@ -61,7 +62,7 @@ final class TransportOrderPdf
         $pdf->text($title.' '.$order->number, $left, $top, 18, true, $palette['navy']);
         $top += 30;
 
-        $blocks = $sales !== null ? $this->salesBlocks($order, $sales, $day) : $this->purchaseBlocks($order, $shipment ?? throw new \LogicException('A transport order has a shipment.'), $day);
+        $blocks = $sales !== null ? $this->salesBlocks($order, $sales, $day) : $this->purchaseBlocks($order, $purchase ?? throw new \LogicException('A transport order has a shipment.'), $day);
         foreach ($blocks as $heading => $lines) {
             if ($lines === []) {
                 continue;

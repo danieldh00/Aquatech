@@ -62,6 +62,17 @@ final class SalesShipmentsTest extends TestCase
         ])->assertCreated());
     }
 
+    /**
+     * @param  TestResponse<JsonResponse>  $response
+     */
+    private function text(TestResponse $response, string $path): string
+    {
+        $value = $response->json($path);
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
     private function carrier(): Supplier
     {
         $carrier = Supplier::query()->create(['name' => 'Transport Westland']);
@@ -106,9 +117,9 @@ final class SalesShipmentsTest extends TestCase
     {
         $detail = $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order(), 'transport_mode' => 'transporteur'])->assertCreated();
         $detail->assertJsonPath('status', 'ingepland')->assertJsonPath('customer_name', 'Jan Tuin')->assertJsonPath('contact_name', 'Jan Tuin');
-        $this->assertMatchesRegularExpression('/^ZV\d{4}-0001$/', (string) $detail->json('number'));
-        $this->assertStringContainsString('Dorpsstraat 1', (string) $detail->json('delivery_address'));
-        $this->assertCount(4, $detail->json('customer_mails'));
+        $this->assertMatchesRegularExpression('/^ZV\d{4}-0001$/', $this->text($detail, 'number'));
+        $this->assertStringContainsString('Dorpsstraat 1', $this->text($detail, 'delivery_address'));
+        $this->assertCount(4, $detail->json('customer_mails') ?? []);
     }
 
     public function test_the_customer_is_mailed_at_each_moment_and_never_twice_for_the_same_date(): void
@@ -128,7 +139,7 @@ final class SalesShipmentsTest extends TestCase
         $underway = $this->putJson("/api/webshop/sales-shipments/{$shipment}", ['status' => 'onderweg', 'tracking_url' => 'https://track.example.nl/abc'])->assertOk();
         Mail::assertQueued(SalesShipmentMail::class, 3);
         Mail::assertQueued(SalesShipmentMail::class, fn (SalesShipmentMail $mail): bool => str_contains(implode(' ', $mail->paragraphs), 'https://track.example.nl/abc'));
-        $this->assertNotNull(collect($underway->json('customer_mails'))->firstWhere('moment', 'onderweg')['sent_at']);
+        $underway->assertJsonPath('customer_mails.1.moment', 'onderweg')->assertJsonPath('customer_mails.1.sent_at', fn (mixed $sentAt): bool => is_string($sentAt));
 
         $this->putJson("/api/webshop/sales-shipments/{$shipment}", ['status' => 'afgeleverd'])->assertOk();
         Mail::assertQueued(SalesShipmentMail::class, 4);
@@ -188,7 +199,7 @@ final class SalesShipmentsTest extends TestCase
         $detail->assertJsonPath('transport_orders.0.kind', 'opdracht')->assertJsonPath('transport_orders.0.delivery_to', $detail->json('delivery_address'));
 
         // The order the customer sees has no freight or margin.
-        $orderId = $detail->json('web_order_id');
+        $orderId = $this->text($detail, 'web_order_id');
         $this->assertStringNotContainsString('freight', (string) $this->getJson("/api/webshop/orders/{$orderId}")->getContent());
     }
 

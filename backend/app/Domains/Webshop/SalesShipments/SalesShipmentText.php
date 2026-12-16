@@ -34,11 +34,11 @@ final class SalesShipmentText
             ],
             'onderweg' => [
                 'subject' => 'Uw bestelling '.$number.' is onderweg',
-                'paragraphs' => array_values(array_filter([
+                'paragraphs' => [
                     $greeting,
                     'Uw bestelling '.$number.' is onderweg.',
-                    $facts['tracking_url'] !== '' ? 'Volg uw levering: '.$facts['tracking_url'] : ($when !== '' ? 'Verwachte levering:'.$when.'.' : null),
-                ])),
+                    ...($facts['tracking_url'] !== '' ? ['Volg uw levering: '.$facts['tracking_url']] : ($when !== '' ? ['Verwachte levering:'.$when.'.'] : [])),
+                ],
             ],
             default => [
                 'subject' => 'Uw bestelling '.$number.' is afgeleverd',
