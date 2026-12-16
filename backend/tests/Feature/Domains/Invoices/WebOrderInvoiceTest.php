@@ -18,6 +18,7 @@ use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
@@ -109,6 +110,18 @@ final class WebOrderInvoiceTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonCount(2, 'invoices');
+    }
+
+    public function test_a_fully_shipped_order_warns_when_the_shipment_invoices_differ_from_the_order_total(): void
+    {
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null, 'status' => WebOrder::SHIPPED])->save();
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
+        // Only part of the order is on the shipment, so the sum cannot match.
+        $this->shipment($order, 1, [[$lines[0]->id, 1]]);
+        Log::spy();
+        ShipmentCreated::dispatch($order->id);
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'wijken af van het besteltotaal'))->once();
     }
 
     public function test_a_paid_order_is_not_invoiced_again_per_shipment(): void
