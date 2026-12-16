@@ -7,4 +7,4 @@ titel: Bulk prijzen met ingangsdatum en alles binnen het filter kiezen
 - [voorraad] In de artikellijst kies je met één klik alle artikelen binnen het filter (maximaal 500 per keer), niet alleen de pagina.
 
 ## Changelog
-TAK-0092: `article_cost_changes` (migratie 0614) + uurlijkse ronde, `cost_effective_on` op de bulk-prijzen, `GET /api/articles/ids` met gedeelde `ArticleListFilter`.
+TAK-0092: `article_cost_changes` (migratie 0615) + uurlijkse ronde, `cost_effective_on` op de bulk-prijzen, `GET /api/articles/ids` met gedeelde `ArticleListFilter`.
