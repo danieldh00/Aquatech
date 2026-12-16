@@ -367,6 +367,13 @@ final class ShopAccountsTest extends TestCase
         $this->assertSame(2, DB::table('web_order_lines')->where('web_order_id', $id)->count());
         $this->assertSame(1, DB::table('web_order_changes')->where('web_order_id', $id)->count());
 
+        // Two lines with the same code: raising the second one counts its own quantity only.
+        $this->postJson($url, ['changes' => [['op' => 'add', 'code' => 'SPR-1', 'qty' => 3]]], $this->sessionHeaders($session))->assertOk();
+        $second = DB::table('web_order_lines')->where('web_order_id', $id)->where('qty', 3)->orderByDesc('position')->value('id');
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $second, 'qty' => 4]]], $this->sessionHeaders($session))->assertOk();
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $second, 'qty' => 4]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(4, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+
         $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 1]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
         $this->postJson($url, ['changes' => [['op' => 'remove', 'line_id' => $line]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
     }

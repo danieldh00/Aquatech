@@ -105,11 +105,10 @@ final class OrderEditor
                     throw new OrderRefused(404, 'line_not_found');
                 }
                 if ($paid) {
-                    // Target-based: the wanted quantity counts the line and everything already added for the same code, so a
-                    // repeated request adds nothing (double click, retry).
+                    // Target-based per line: the wanted quantity of THIS line counts what was already added for it, so a repeated
+                    // request adds nothing (double click, retry). The origin of an added line is kept in the change summary.
                     $qty = (int) ($op['qty'] ?? 0);
-                    $have = array_sum(array_map(static fn (WebOrderLine $other): int => $other->code === $line->code ? $other->qty : 0, array_values($lines)))
-                        + array_sum(array_map(static fn (array $new): int => $new['code'] === $line->code ? $new['qty'] : 0, $added));
+                    $have = $line->qty + $this->raisedFrom($order->id, $line->id);
                     if ($qty < $have) {
                         throw new OrderRefused(409, 'order_paid');
                     }
@@ -117,7 +116,7 @@ final class OrderEditor
                         $position++;
                         $extra = $this->addedLine($order, ['op' => 'add', 'code' => $line->code, 'qty' => $qty - $have], $buyer, $position);
                         $added[] = $extra;
-                        $summary[] = ['op' => 'add', 'code' => $extra['code'], 'name' => $extra['name'], 'qty' => $extra['qty'], 'unit_excl_cents' => $extra['unit_excl_cents']];
+                        $summary[] = ['op' => 'add', 'code' => $extra['code'], 'name' => $extra['name'], 'qty' => $extra['qty'], 'unit_excl_cents' => $extra['unit_excl_cents'], 'from_line' => $line->id];
                     }
 
                     continue;
@@ -182,6 +181,24 @@ final class OrderEditor
 
             return $order;
         });
+    }
+
+    /**
+     * The quantity already added because a customer raised this line on a paid order (read from the change log).
+     */
+    private function raisedFrom(string $orderId, string $lineId): int
+    {
+        $total = 0;
+        foreach (DB::table('web_order_changes')->where('tenant_id', $this->tenancy->id())->where('web_order_id', $orderId)->pluck('summary') as $summary) {
+            $items = json_decode(is_string($summary) ? $summary : '[]', true);
+            foreach (is_array($items) ? $items : [] as $item) {
+                if (is_array($item) && ($item['from_line'] ?? null) === $lineId) {
+                    $total += is_numeric($item['qty'] ?? null) ? (int) $item['qty'] : 0;
+                }
+            }
+        }
+
+        return $total;
     }
 
     /**
