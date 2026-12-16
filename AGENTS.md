@@ -7,6 +7,8 @@ Short entry point for AI agents. Details: `CLAUDE.md` (full working memory per a
 
 **Hourly run builds dashboard items itself (Daniël 2026-12-14, hard rule).** Dashboard items (meldingen and tasks) are picked up one at a time, at most one per hour, by the hourly run; no separate threads for them (max 1 thread total). Big approved meldingen go in order TAK-0045, 0040, 0041, 0043, 0042, 0044 (TAK-0034/0035/0036 stay parked), one PR-sized slice per run; the next run continues the same melding until it is done.
 
+**Searching:** `hub/` is frozen reference. Do not Grep/Glob it by default (only for porting behaviour, the storefront `hub/backend/src/webshop/storefront*`, shop tests or `host-tasks.js`). Search `backend/`, `frontend/`, `docs/features/` first. Graphify omits `hub/` except the storefront; set `GRAPHIFY_HUB=1` for porting work.
+
 ## What this is
 AquaTech Hub: multitenant SaaS for irrigation experts, built from modules (dashboard → modules, e.g. Beregeningsplanner, offertes, werkorders, planning, facturen, artikelen/voorraad/inkoop, klanten, portaal, orderpick, webshop).
 Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs as a plain web server in Docker (port 3300); nothing depends on Home Assistant. **UI text stays in Dutch.** Code comments and docs: English from 2026-12-13 (see *Language policy* in `CLAUDE.md`).

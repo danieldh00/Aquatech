@@ -72,6 +72,32 @@ export function watchForUpdate(
   }
 }
 
+/** Message of the service worker (public/pwa/sw.js): the app opened from an older copy of a page than the one now live. */
+export const NEW_BUILD_MESSAGE = 'aquatech-pwa-new-build'
+
+/**
+ * Listens to the service worker: when the app opened from its last copy and a new release is live, it says so.
+ *
+ * @param container the page's service worker container (absent in a browser without service workers)
+ * @param onUpdate called once with 'resume': like a return to the foreground, the new release loads at once
+ * @returns a function that stops listening
+ */
+export function watchServiceWorker(
+  container: Pick<ServiceWorkerContainer, 'addEventListener' | 'removeEventListener'> | undefined,
+  onUpdate: (moment: UpdateMoment) => void,
+): () => void {
+  if (container === undefined) return () => undefined
+  let done = false
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    const data = event.data
+    if (done || typeof data !== 'object' || data === null || (data as { type?: unknown }).type !== NEW_BUILD_MESSAGE) return
+    done = true
+    onUpdate('resume')
+  }
+  container.addEventListener('message', onMessage)
+  return () => { container.removeEventListener('message', onMessage) }
+}
+
 /** The release the server runs now, or null when it cannot be read. */
 export async function serverRelease(): Promise<string | null> {
   try {

@@ -2,6 +2,7 @@
 
 use App\Domains\Articles\Http\ApplyBulkPricesController;
 use App\Domains\Articles\Http\ApplyCodeConversionController;
+use App\Domains\Articles\Http\ApplySizeConversionController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
 use App\Domains\Articles\Http\CatalogueController;
@@ -22,6 +23,7 @@ use App\Domains\Articles\Http\LinkSubItemsController;
 use App\Domains\Articles\Http\ListArticleIdsController;
 use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\ListCodeConversionController;
+use App\Domains\Articles\Http\ListSizeConversionController;
 use App\Domains\Articles\Http\LookupSpecsController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
@@ -95,6 +97,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
     Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
     Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
+    Route::get('/size-conversion', ListSizeConversionController::class)->name('articles.size-conversion');
+    Route::post('/size-conversion', ApplySizeConversionController::class)->middleware('throttle:10,1,articles-size-conversion')->name('articles.size-conversion.apply');
 
     Route::get('/spec-lookup-run', ShowSpecLookupRunController::class)->name('articles.spec-lookup-run.show');
     Route::post('/spec-lookup-run', StartSpecLookupRunController::class)->middleware('throttle:6,60,articles-spec-lookup-run')->name('articles.spec-lookup-run.start');

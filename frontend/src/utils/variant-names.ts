@@ -39,6 +39,37 @@ export function proposeGroupCode(codes: readonly string[]): string {
   return start.length >= 2 ? start.toUpperCase() : ''
 }
 
+/** An existing sub-article of the main product: its full name and its value of the option. */
+export interface VariantSibling {
+  name: string
+  value: string
+}
+
+/**
+ * Proposals in the style of the existing sub-articles (TAK-0142). The words a name shares with the first sibling's
+ * name (start and end) are cut off; what is left replaces the sibling's own differing part inside the sibling's value
+ * ("4 × 1,5 × 40 meter" with "40" → "10" gives "4 × 1,5 × 10 meter"). Without a usable sibling this is the same as
+ * `proposeVariantNames`.
+ */
+export function proposeVariantNamesLike(names: readonly string[], siblings: readonly VariantSibling[]): string[] {
+  const sibling = siblings.find((candidate) => candidate.name.trim() !== '' && candidate.value.trim() !== '')
+  if (sibling === undefined) return proposeVariantNames(names)
+  const siblingWords = sibling.name.trim().split(/\s+/)
+  return names.map((name) => {
+    const words = name.trim().split(/\s+/)
+    const shortest = Math.min(words.length, siblingWords.length)
+    let start = 0
+    while (start < shortest - 1 && words[start]?.toLowerCase() === siblingWords[start]?.toLowerCase()) start += 1
+    let end = 0
+    while (end < shortest - start - 1 && words[words.length - 1 - end]?.toLowerCase() === siblingWords[siblingWords.length - 1 - end]?.toLowerCase()) end += 1
+    const own = trimmed(words.slice(start, words.length - end).join(' '))
+    const theirs = trimmed(siblingWords.slice(start, siblingWords.length - end).join(' '))
+    if (own === '' || theirs === '') return name.trim()
+    const at = sibling.value.lastIndexOf(theirs)
+    return at < 0 ? own : `${sibling.value.slice(0, at)}${own}${sibling.value.slice(at + theirs.length)}`
+  })
+}
+
 /**
  * The name of a copied sub-article with its old option value replaced by the new one ("… 63 x 32 x 63 mm …" becomes
  * "… 75 x 50 x 75 mm …"). "x" and "×" count as the same sign, and the new value is written the way the name wrote the old

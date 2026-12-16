@@ -13,6 +13,42 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.2',
+      date: '2026-12-16',
+      title: 'Mobiele app start zonder zwart scherm',
+      items: [
+        { text: 'De mobiele app opent sneller en toont op de iPhone bij het starten het logo op wit in plaats van een zwart scherm. Zet de app één keer opnieuw op het beginscherm om het startbeeld te krijgen.', for: ['voorraad', 'orderpick'] },
+      ],
+    },
+    {
+      version: '1.91.1',
+      date: '2026-12-16',
+      title: 'Past bij staat nu op de productpagina\'s in de webshop',
+      items: [
+        { text: 'Een artikel dat je bij Past bij van een ander artikel zet, verschijnt in de webshop op de productpagina van dat andere artikel (bijvoorbeeld een drukschakelaar bij de pompen waar hij op past).', for: ['voorraad'] },
+        { text: 'Het blok Past bij toont alleen artikelen die leverbaar zijn, zoals altijd.' },
+      ],
+    },
+    {
+      version: '1.91.0',
+      date: '2026-12-16',
+      title: 'Subartikel kopiëren',
+      items: [
+        { text: 'Bij een subartikel staat nu de knop Kopiëren: kies de nieuwe waarde (bijvoorbeeld een andere maat), controleer naam, code en prijzen en sla op. Leverancier, categorie, verpakkingen, tekst en webshopinstellingen gaan mee; voorraad, EAN en historie niet.', for: ['voorraad'] },
+        { text: 'De kopie komt direct onder het origineel; met "Opslaan en nog een kopie" maak je meteen de volgende maat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.9',
+      date: '2026-12-16',
+      title: 'Subartikel toevoegen werkt weer en noemt het veld bij een fout',
+      items: [
+        { text: 'Een subartikel toevoegen werkt ook met een nieuwe waarde (bijvoorbeeld een nieuwe maat); de lijst met bestaande waarden is alleen een suggestie.', for: ['voorraad'] },
+        { text: 'Een fout bij Subartikel toevoegen noemt het veld en de reden, en het veld krijgt een rode rand.', for: ['voorraad'] },
+        { text: 'Diameter en Draadmaat staan alleen nog in het formulier bij artikelgroepen met een soort.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.90.8',
       date: '2026-12-16',
       title: 'Bewaking meldt artikelen waarvan de verpakking niet in de webshop komt',
