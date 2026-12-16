@@ -202,11 +202,6 @@ function deliveryInfoOf(delivery) {
 }
 
 /**
- * Maakt de gegevenslaag van de webshop op de API.
- * @param {{ api: { request: Function }, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
- * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
- */
-/**
  * Zet de gerelateerde artikelen uit de catalogus van de API om naar code → { fits, together } (artikelcodes):
  * fits = Past bij (eigen lijst plus de artikelen die dit artikel in hun lijst hebben), together = Vaak samen besteld.
  * @param {{ articles?: Array<object> }} feed De catalogus van de API (artikelen met id, related, fitted_by, bought_together).
@@ -232,6 +227,11 @@ function relatedFromFeed(feed) {
   return result;
 }
 
+/**
+ * Maakt de gegevenslaag van de webshop op de API.
+ * @param {{ api: { request: Function }, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
+ * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
+ */
 function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
   /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object> }>} */
   const cache = new Map();
