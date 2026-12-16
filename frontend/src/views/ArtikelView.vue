@@ -24,6 +24,7 @@ import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
+import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
@@ -850,6 +851,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :article-id="article.id"
         :inherits-from-group="article.group_id !== null"
       />
+      <ArticleShippingClass :article-id="article.id" />
       <ArticleShipping :article-id="article.id" />
       <ArticleSuppliers
         v-if="!isGroup"

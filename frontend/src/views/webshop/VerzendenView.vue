@@ -14,6 +14,7 @@ import {
   type ShippingCarrier,
   type ShippingSettings,
 } from '@/api/webshop-settings'
+import ShippingClassesCard from '@/components/webshop/ShippingClassesCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -466,6 +467,8 @@ async function submit(): Promise<void> {
         </UiButton>
       </div>
     </form>
+
+    <ShippingClassesCard />
   </div>
 </template>
 
