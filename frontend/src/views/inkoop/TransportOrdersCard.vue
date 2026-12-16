@@ -5,12 +5,14 @@ import {
   applyShipmentFreight,
   createTransportOrder,
   deleteTransportOrder,
+  fetchTransportMailDraft,
   sendTransportOrder,
   TRANSPORT_ORDER_STATUS_LABELS,
   transportOrderPdfUrl,
   updateTransportOrder,
   type ShipmentDetail,
   type TransportOrder,
+  type TransportMail,
   type TransportOrderInput,
 } from '@/api/shipments'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -21,6 +23,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
@@ -83,8 +86,28 @@ async function add(): Promise<void> {
   if (ok) Object.assign(form, { supplierId: '', service: '', amount: '', pickupLocation: '', deliveryTimes: '' })
 }
 
-function send(order: TransportOrder): Promise<boolean> {
-  return run(() => sendTransportOrder(order.id, order.mail_sent_at !== null), order.mail_sent_at !== null ? 'De bijgewerkte opdracht is opnieuw verstuurd.' : 'De transportopdracht is verstuurd.')
+/** Mail texts the user opened for editing, by transport order id; an order without an entry goes out with the standard text. */
+const mails = reactive<Record<string, TransportMail>>({})
+
+async function editMail(order: TransportOrder): Promise<void> {
+  problem.value = null
+  const draft: { value: TransportMail | null } = { value: null }
+  const ok = await submit.run(async () => {
+    const loaded = await fetchTransportMailDraft(order.id)
+    draft.value = { to: loaded.to, subject: loaded.subject, text: loaded.text }
+  })
+  if (ok && draft.value !== null) mails[order.id] = draft.value
+}
+
+function cancelMail(order: TransportOrder): void {
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+  delete mails[order.id]
+}
+
+async function send(order: TransportOrder): Promise<boolean> {
+  const sent = await run(() => sendTransportOrder(order.id, order.mail_sent_at !== null, mails[order.id]), order.mail_sent_at !== null ? 'De bijgewerkte opdracht is opnieuw verstuurd.' : 'De transportopdracht is verstuurd.')
+  if (sent) cancelMail(order)
+  return sent
 }
 
 async function saveInvoice(order: TransportOrder): Promise<void> {
@@ -157,6 +180,48 @@ function invoiceValue(order: TransportOrder): string {
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
           <div
+            v-if="mails[order.id]"
+            class="mail-edit"
+          >
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Aan"
+            >
+              <UiInput
+                :id="id"
+                v-model="mails[order.id]!.to"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Onderwerp"
+            >
+              <UiInput
+                :id="id"
+                v-model="mails[order.id]!.subject"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="mails[order.id]!.text"
+                :described-by="describedBy"
+                :rows="8"
+              />
+            </UiField>
+            <UiButton
+              variant="ghost"
+              @click="cancelMail(order)"
+            >
+              Standaardtekst gebruiken
+            </UiButton>
+          </div>
+          <div
             v-if="order.status !== 'geannuleerd'"
             class="form-actions"
           >
@@ -166,6 +231,14 @@ function invoiceValue(order: TransportOrder): string {
               @click="send(order)"
             >
               {{ order.mail_sent_at ? 'Opnieuw versturen' : 'Versturen' }}
+            </UiButton>
+            <UiButton
+              v-if="!mails[order.id]"
+              variant="ghost"
+              :busy="submit.busy.value"
+              @click="editMail(order)"
+            >
+              Mailtekst aanpassen
             </UiButton>
             <a
               :href="transportOrderPdfUrl(order.id)"
@@ -313,6 +386,16 @@ function invoiceValue(order: TransportOrder): string {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
+}
+
+.mail-edit {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.mail-edit > * {
+  width: 100%;
 }
 
 .transport-list {

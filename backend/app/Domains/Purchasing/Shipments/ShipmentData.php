@@ -12,7 +12,7 @@ use App\Domains\Suppliers\Supplier;
  */
 final class ShipmentData
 {
-    public function __construct(private readonly ShipmentSchedule $schedule, private readonly TransportOrders $transport) {}
+    public function __construct(private readonly ShipmentSchedule $schedule, private readonly TransportOrders $transport, private readonly ShipmentTiming $timing) {}
 
     /**
      * One shipment with its calculated dates and its orders.
@@ -24,6 +24,7 @@ final class ShipmentData
         $orderIds = ShipmentOrder::query()->where('shipment_id', $shipment->id)->pluck('order_id')->all();
         $orders = PurchaseOrder::query()->whereIn('id', $orderIds)->orderBy('number')->get();
         $suppliers = Supplier::query()->whereIn('id', $orders->pluck('supplier_id')->all())->pluck('name', 'id');
+        $deviation = $this->timing->deviationDays($shipment);
 
         return [
             ...$this->summary($shipment),
@@ -34,9 +35,20 @@ final class ShipmentData
                 'supplier_id' => $order->supplier_id,
                 'supplier_name' => $suppliers[$order->supplier_id] ?? '',
                 'expected_on' => $order->expected_on?->toDateString(),
+                'deviation_days' => $this->timing->orderDeviationDays($shipment, $order->expected_on),
             ])->all(),
             'transport_orders' => $this->transportOrders($shipment),
             'freight' => $this->transport->summary($shipment),
+            'deviation_days' => $deviation,
+            'deviation_flagged' => $this->timing->flagged($deviation),
+            'route_average' => $this->timing->routeAverage($shipment),
+            'documents' => ShipmentDocument::query()->select(ShipmentDocument::COLUMNS)->where('shipment_id', $shipment->id)->orderBy('created_at')->get()->map(static fn (ShipmentDocument $document): array => [
+                'id' => $document->id, 'name' => $document->name, 'size' => $document->size, 'with_transport_order' => $document->with_transport_order,
+            ])->all(),
+            'legs' => ShipmentLeg::query()->where('shipment_id', $shipment->id)->orderBy('position')->get()->map(static fn (ShipmentLeg $leg): array => [
+                'load_port' => $leg->load_port, 'discharge_port' => $leg->discharge_port, 'vessel' => $leg->vessel, 'vessel_imo' => $leg->vessel_imo,
+                'departure_on' => $leg->departure_on?->toDateString(), 'arrival_on' => $leg->arrival_on?->toDateString(),
+            ])->all(),
         ];
     }
 

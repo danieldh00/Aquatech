@@ -33,6 +33,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
 import TransportOrdersCard from './TransportOrdersCard.vue'
 
 /**
@@ -578,6 +579,12 @@ onMounted(async () => {
           </li>
         </ul>
       </UiCard>
+
+      <ShipmentExtrasCard
+        v-if="shipment && !isNew"
+        :shipment="shipment"
+        @changed="shipment = $event"
+      />
 
       <TransportOrdersCard
         v-if="shipment && !isNew"
