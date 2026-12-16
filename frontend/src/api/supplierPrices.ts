@@ -78,6 +78,8 @@ const historyRowSchema = z.object({
   gross_price_cents: z.nullable(z.int()),
   discount_pct: z.nullable(z.string()),
   cost_price_cents: z.int(),
+  /** Price before this change (article-level changes only). */
+  old_cost_price_cents: z.optional(z.nullable(z.int())),
 })
 export type PriceHistoryRow = z.infer<typeof historyRowSchema>
 

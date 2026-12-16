@@ -427,10 +427,12 @@ final class ArticleDirectory
      */
     public function setCostPrice(string $id, int $cents, ?string $actorId, string $source): void
     {
+        $old = Article::query()->whereKey($id)->value('cost_price_cents');
         $changed = Article::query()->whereKey($id)->where('is_group', false)
             ->where(fn (Builder $other) => $other->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $cents))
             ->update(['cost_price_cents' => $cents]);
         if ($changed > 0) {
+            ArticleCostHistory::note($id, is_int($old) ? $old : null, $cents, $source, $actorId);
             $this->prices->reprice($actorId, $source, [$id]);
         }
     }

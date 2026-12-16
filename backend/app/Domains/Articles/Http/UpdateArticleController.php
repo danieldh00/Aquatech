@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -25,7 +26,11 @@ final class UpdateArticleController
 
         // The new sale prices are written in the same transaction: an article is never saved with a price of the old factor.
         DB::transaction(function () use ($request, $article, $prices, $actor): void {
+            $oldCost = $article->cost_price_cents;
             $article->fill(ArticleFields::values($request, $article->is_group))->save();
+            if (! $article->is_group) {
+                ArticleCostHistory::note($article->id, $oldCost, $article->cost_price_cents, 'artikel', $actor->id);
+            }
             if ($article->is_group) {
                 $inherited = [];
                 foreach (self::INHERITED as $field) {
