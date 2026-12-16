@@ -100,7 +100,7 @@ If Daniël must do something on the server after a PR (rerun a server script, in
 - **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
 
 ## Deploy in brief
-After a merge with a fragment, `release.yml` builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
+Every 30 min (cron, batched) `release.yml` gives all pending fragments a version and builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
 
 ## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
 1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.
