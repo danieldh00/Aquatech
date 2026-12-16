@@ -103,7 +103,10 @@ final class OrderPhotosTest extends TestCase
         // The logbook of the order in the mobile app has one line per photo, naming the photo.
         $this->userWith('pwa', 'pwa.inkoop');
         $timeline = $this->getJson("/api/purchasing/orders/{$id}/timeline")->assertOk();
-        $events = collect($timeline->json('events'))->where('kind', 'foto')->values();
+        $all = $timeline->json('events');
+        $this->assertIsArray($all);
+        /** @var array<int, array<string, mixed>> $all */
+        $events = collect($all)->where('kind', 'foto')->values();
         $this->assertCount(2, $events);
         $damage = $events->firstWhere('topic', 'schade');
         $this->assertIsArray($damage);

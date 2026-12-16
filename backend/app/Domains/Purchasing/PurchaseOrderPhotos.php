@@ -39,7 +39,7 @@ final class PurchaseOrderPhotos
         /** @var array<string, string> $names */
         $names = $ids === [] ? [] : User::query()->whereIn('id', $ids)->pluck('name', 'id')->all();
 
-        return $rows->map(fn (PurchaseOrderPhoto $photo): array => self::describe($photo, $photo->uploaded_by === null ? '' : ($names[$photo->uploaded_by] ?? '')))->values()->all();
+        return array_values($rows->map(fn (PurchaseOrderPhoto $photo): array => self::describe($photo, $photo->uploaded_by === null ? '' : ($names[$photo->uploaded_by] ?? '')))->all());
     }
 
     /**
