@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
@@ -120,7 +121,7 @@ final class WebshopOrdersAdminTest extends TestCase
         $response = $this->get('/api/webshop/orders.xlsx?q=piet')->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
         $table = (new XlsxReader)->read((string) $response->getContent());
-        $this->assertSame('Nummer', $table['headers'][0]);
+        $this->assertSame(ExportOrdersController::ORDER_HEADER, $table['headers']);
         $this->assertCount(1, $table['rows']);
         $this->assertSame('Piet Gras', $table['rows'][0]['cells'][3]);
     }

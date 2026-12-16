@@ -13,6 +13,9 @@ final class ExportCustomersController
 {
     private const int MAX_ROWS = 5000;
 
+    /** @var list<string> */
+    public const array HEADER = ['Naam', 'Bedrijf', 'Adres', 'E-mail', 'Telefoon', 'Groep', 'Groothandel', 'Groothandelskorting %', 'Inlog', 'KvK-nummer', 'Btw-nummer', 'Betaaltermijn (dagen)', 'Documenttaal'];
+
     public function __invoke(ListCustomersRequest $request, XlsxWriter $writer): Response
     {
         $rows = [];
@@ -20,13 +23,13 @@ final class ExportCustomersController
             $card = CustomerData::from($customer);
             $rows[] = [
                 $card['name'], $card['company_name'] ?? '', $card['address'] ?? '', $card['email'] ?? '', $card['phone'] ?? '',
-                $card['customer_group'], $card['wholesale'] ? 'ja' : 'nee', $card['kvk_number'] ?? '', $card['vat_number'] ?? '',
+                $card['customer_group'], $card['wholesale'] ? 'ja' : 'nee', $card['wholesale_discount_bp'] / 100, $card['login'], $card['kvk_number'] ?? '', $card['vat_number'] ?? '',
                 $card['payment_days'] === null ? '' : (string) $card['payment_days'], $card['document_language'],
             ];
         }
         $bytes = $writer->build([[
             'name' => 'Klanten',
-            'header' => ['Naam', 'Bedrijf', 'Adres', 'E-mail', 'Telefoon', 'Groep', 'Groothandel', 'KvK-nummer', 'Btw-nummer', 'Betaaltermijn (dagen)', 'Documenttaal'],
+            'header' => self::HEADER,
             'rows' => $rows,
         ]]);
 
