@@ -246,7 +246,7 @@ final class PriceListImport
      *
      * @param  array{article_id: string|null, sku: string, price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, follows: bool}  $values
      */
-    private function schedule(string $supplierId, array $values, string $effectiveOn, string $listId, ?string $actorId): void
+    private function schedule(string $supplierId, array $values, string $effectiveOn, ?string $listId, ?string $actorId): void
     {
         SupplierPriceChange::query()->updateOrCreate(
             ['article_id' => (string) $values['article_id'], 'supplier_id' => $supplierId],

@@ -30,17 +30,33 @@ final class ShowArticlePriceHistoryController
         $names = $suppliers->names(Ids::list([...$history->pluck('supplier_id'), ...$pending->pluck('supplier_id')]));
         $files = SupplierPriceList::query()->whereIn('id', Ids::list($history->pluck('price_list_id')))->pluck('file_name', 'id');
 
-        $rows = static fn ($items, bool $applied): array => $items->map(static fn ($row): array => [
-            'id' => $row->id,
-            'supplier_name' => $names[$row->supplier_id] ?? '',
-            'source' => $applied ? $row->source : 'ingepland',
-            'file_name' => $applied && $row->price_list_id !== null ? ($files[$row->price_list_id] ?? '') : '',
-            'effective_on' => $row->effective_on->toDateString(),
-            'gross_price_cents' => $row->gross_price_cents,
-            'discount_pct' => $row->discount_pct,
-            'cost_price_cents' => $row->cost_price_cents,
-        ])->all();
+        $historyRows = [];
+        foreach ($history as $row) {
+            $historyRows[] = [
+                'id' => $row->id,
+                'supplier_name' => $names[$row->supplier_id] ?? '',
+                'source' => $row->source,
+                'file_name' => $row->price_list_id !== null ? ($files[$row->price_list_id] ?? '') : '',
+                'effective_on' => $row->effective_on->toDateString(),
+                'gross_price_cents' => $row->gross_price_cents,
+                'discount_pct' => $row->discount_pct,
+                'cost_price_cents' => $row->cost_price_cents,
+            ];
+        }
+        $pendingRows = [];
+        foreach ($pending as $row) {
+            $pendingRows[] = [
+                'id' => $row->id,
+                'supplier_name' => $names[$row->supplier_id] ?? '',
+                'source' => 'ingepland',
+                'file_name' => '',
+                'effective_on' => $row->effective_on->toDateString(),
+                'gross_price_cents' => $row->gross_price_cents,
+                'discount_pct' => $row->discount_pct,
+                'cost_price_cents' => $row->cost_price_cents,
+            ];
+        }
 
-        return new JsonResponse(['history' => $rows($history, true), 'pending' => $rows($pending, false)]);
+        return new JsonResponse(['history' => $historyRows, 'pending' => $pendingRows]);
     }
 }
