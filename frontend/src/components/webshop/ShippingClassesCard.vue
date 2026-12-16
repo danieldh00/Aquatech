@@ -217,8 +217,8 @@ async function save(): Promise<void> {
       </UiAlert>
       <p class="muted">
         Bedragen excl. btw. Leeg bij Gratis vanaf = nooit gratis voor dat klanttype. Groothandel = prijsgroep
-        Groothandel; die drempel geldt in plaats van Zakelijk. In een winkelwagen bepaalt de klasse die het hoogst in de
-        lijst staat het tarief en de drempel, één keer gerekend. Afhalen is altijd gratis. Volgorde: slepen of met de
+        Groothandel; die drempel geldt in plaats van Zakelijk. Zet de lichtste klasse bovenaan en de zwaarste onderaan: in
+        een winkelwagen bepaalt de klasse die het laagst in de lijst staat het tarief en de drempel, één keer gerekend. Afhalen is altijd gratis. Volgorde: slepen of met de
         pijlen. Geldt alleen voor bezorgen in Nederland; artikelen zonder klasse volgen de tarieven hieronder.
       </p>
       <div class="table-wrap">

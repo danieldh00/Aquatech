@@ -3,7 +3,7 @@ titel: Verzendklassen voor de webshop
 ---
 
 ## Nieuws
-- [beheer] Nieuw in Beheer > Webshop > Verzenden: Verzendklassen. Per klasse een tarief en per klanttype (particulier, zakelijk, groothandel) een bedrag vanaf wanneer verzenden gratis is (leeg = nooit gratis), Alleen afhalen en de regel voor de Waddeneilanden (normaal, toeslag of niet mogelijk). Slepen bepaalt de volgorde: de klasse die het hoogst staat, telt in een winkelwagen. Eronder staan de postcodes van de Waddeneilanden en de standaard verzendklasse per categorie. Je begint met een startset (Doos/rol, Losse bulk, Europallet, Blokpallet, Lengtetransport, Alleen afhalen) met voorbeeldbedragen; pas die aan.
+- [beheer] Nieuw in Beheer > Webshop > Verzenden: Verzendklassen. Per klasse een tarief en per klanttype (particulier, zakelijk, groothandel) een bedrag vanaf wanneer verzenden gratis is (leeg = nooit gratis), Alleen afhalen en de regel voor de Waddeneilanden (normaal, toeslag of niet mogelijk). Slepen bepaalt de volgorde, van licht (bovenaan) naar zwaar (onderaan): de klasse die in een winkelwagen het laagst in de lijst staat, telt. Eronder staan de postcodes van de Waddeneilanden en de standaard verzendklasse per categorie. Je begint met een startset (Doos/rol, Losse bulk, Europallet, Blokpallet, Lengtetransport, Alleen afhalen) met voorbeeldbedragen; pas die aan.
 - [voorraad] Op een artikel staat het blok Verzending (webshop): kies de verzendklasse (standaard volgt het de categorie, met erbij welke klasse nu geldt), optioneel een andere klasse vanaf een aantal, en per verpakking een eigen klasse. De webshop, offertes en bestellingen gaan de klassen gebruiken in een volgende versie.
 
 ## Changelog
