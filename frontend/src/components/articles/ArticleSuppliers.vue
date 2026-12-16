@@ -11,6 +11,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import SupplierQuickAdd from './SupplierQuickAdd.vue'
@@ -45,6 +46,9 @@ const rows = ref<Row[]>([])
 const adding = ref('')
 const localError = ref<string | null>(null)
 const submit = useSubmit()
+const block = useDirtyBlock('Leveranciers', () => rows.value)
+/** True right after our own save, so the answer may replace the rows; another block's save must not wipe unsaved rows. */
+let savedHere = false
 
 const columns = [
   { key: 'name', label: 'Leverancier' },
@@ -57,6 +61,8 @@ const columns = [
 ]
 
 watch(() => props.article, (article) => {
+  if (block.dirty.value && !savedHere) return
+  savedHere = false
   rows.value = article.suppliers.map((link) => ({
     supplierId: link.supplier_id,
     name: link.supplier_name,
@@ -69,6 +75,7 @@ watch(() => props.article, (article) => {
     note: link.supplier_note,
     packs: link.packs.map((pack) => ({ name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
   }))
+  block.markClean()
 }, { immediate: true })
 
 const NEW_SUPPLIER = '__new__'
@@ -164,7 +171,10 @@ async function save(): Promise<void> {
   const ok = await submit.run(async () => {
     result.article = await updateArticleSuppliers(props.article.id, links)
   })
-  if (ok && result.article !== null) emit('saved', result.article)
+  if (ok && result.article !== null) {
+    savedHere = true
+    emit('saved', result.article)
+  }
 }
 </script>
 

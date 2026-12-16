@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
+
 import {
   categoryLabels,
   archiveArticle,
@@ -94,6 +97,8 @@ function emptyNewForm(unit: string): NewForm {
 }
 
 const newForm = ref<NewForm>(emptyNewForm('st'))
+const guard = provideUnsavedGuard()
+const formBlock = useDirtyBlock('Nieuw artikel', () => newForm.value)
 const newPriceErrors = ref<Record<string, string>>({})
 const creating = useSubmit()
 const proposal = ref<CodeProposal | null>(null)
@@ -119,6 +124,7 @@ const articleCategoryOptions = computed(() => [
 function resetNew(): void {
   newForm.value = emptyNewForm(unitOptions.value[0]?.value ?? 'st')
   newPriceErrors.value = {}
+  formBlock.markClean()
   proposal.value = null
   creating.error.value = null
   creating.fieldErrors.value = {}
@@ -257,6 +263,7 @@ async function submitNew(): Promise<void> {
   })
   if (!ok || result.id === null) return
   catalogue.value = await fetchCatalogue().catch(() => catalogue.value)
+  formBlock.markClean()
   await router.replace({ name: 'article', params: { id: result.id } })
 }
 
@@ -268,6 +275,7 @@ async function cancelNew(): Promise<void> {
     // Something still refers to it: stay, so the message is read; the draft stays archived.
     if (!removed) return
   }
+  formBlock.markClean()
   await router.push({ name: 'articles' })
 }
 
@@ -720,6 +728,11 @@ onBeforeUnmount(() => {
       />
     </template>
   </template>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

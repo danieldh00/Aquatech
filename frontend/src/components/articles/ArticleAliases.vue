@@ -8,6 +8,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import { allMessages } from './submit-errors'
 
@@ -19,9 +20,16 @@ const emit = defineEmits<{ saved: [article: Article] }>()
 const aliases = ref<string[]>([])
 const draft = ref('')
 const submit = useSubmit()
+const block = useDirtyBlock('Oude nummers', () => [aliases.value, draft.value])
+/** True right after our own save; another block's save must not wipe what is typed here. */
+let savedHere = false
 
 watch(() => props.article, (article) => {
+  if (block.dirty.value && !savedHere) return
+  savedHere = false
   aliases.value = article.aliases.map((entry) => entry.alias)
+  draft.value = ''
+  block.markClean()
 }, { immediate: true })
 
 function add(): void {
@@ -40,7 +48,10 @@ async function save(): Promise<void> {
   const ok = await submit.run(async () => {
     result.article = await updateAliases(props.article.id, aliases.value)
   })
-  if (ok && result.article !== null) emit('saved', result.article)
+  if (ok && result.article !== null) {
+    savedHere = true
+    emit('saved', result.article)
+  }
 }
 </script>
 

@@ -12,6 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 /**
@@ -53,6 +54,7 @@ const MAX_TIERS = 5
 const MAX_TIER_PCT_BP = 9000
 const tiers = ref<{ qty: string; pct: string }[]>([])
 const tierError = ref<string | null>(null)
+const block = useDirtyBlock('Webshop', () => [published.value, brand.value, seoTitle.value, seoDescription.value, keywords.value, direction.value, kind.value, value.value, from.value, until.value, packSize.value, minQty.value, tiers.value])
 const saving = useSubmit()
 const suggesting = useSubmit()
 
@@ -73,6 +75,7 @@ function fill(terms: ArticleTerms): void {
   packSize.value = String(terms.pack_size)
   minQty.value = String(terms.min_qty)
   tiers.value = terms.price_tiers.map((tier) => ({ qty: String(tier.min_qty), pct: centsToInput(tier.discount_bp).replace(/,00$/, '') }))
+  block.markClean()
 }
 
 /** Adds an empty tier row (at most MAX_TIERS, like the server). */
