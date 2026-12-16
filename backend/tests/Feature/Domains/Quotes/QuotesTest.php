@@ -11,6 +11,7 @@ use App\Domains\PriceAgreements\CustomerPriceAgreement;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteAccepted;
 use App\Domains\Quotes\QuoteMail;
+use App\Domains\Quotes\QuoteSender;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -317,6 +318,22 @@ final class QuotesTest extends TestCase
         $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk()
             ->assertJsonPath('status', 'verzonden')->assertJsonPath('sent_to', 'klant@example.com')->assertJsonPath('share.active', true);
         Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && str_contains($mail->text, '/app/offerte#t='));
+    }
+
+    public function test_sending_the_unchanged_draft_of_an_unshared_quote_has_the_real_link_and_no_placeholder(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $draft = $this->getJson('/api/quotes/'.$id.'/mail')->assertOk();
+        $text = $draft->json('text');
+        $this->assertIsString($text);
+        $this->assertStringContainsString(QuoteSender::LINK_PLACEHOLDER, $text);
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com', 'subject' => $draft->json('subject'), 'text' => $text])->assertOk();
+        Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => ! str_contains($mail->text, '(de link wordt')
+            && substr_count($mail->text, '/app/offerte#t=') === 1);
     }
 
     public function test_mail_copy_preference_adds_a_bcc_to_the_sent_quote(): void
