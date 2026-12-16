@@ -22,7 +22,8 @@ final class ProjectLists
 
     /**
      * The lists of the customer, newest change first, with the number of lines and an indicative value excl. VAT: the
-     * current unit price of each article times the quantity (one pricing call for all codes).
+     * current unit price (quantity 1) of each article times the quantity, so a quantity tier can make it differ from the
+     * total of the opened list.
      *
      * @return list<array{id: string, name: string, note: string|null, status: string, line_count: int, value_excl_cents: int, updated_at: string}>
      */
@@ -38,12 +39,15 @@ final class ProjectLists
             $codes[$line->code] = true;
         }
         $wanted = [];
-        foreach (array_slice(array_keys($codes), 0, ShopPricer::MAX_LINES) as $code) {
+        foreach (array_keys($codes) as $code) {
             $wanted[] = ['code' => (string) $code, 'qty' => 1];
         }
         $unit = [];
-        foreach ($wanted === [] ? [] : $this->pricer->price($wanted, $buyer)['lines'] as $priced) {
-            $unit[$priced['code']] = $priced['unit_excl_cents'];
+        // The pricer takes at most MAX_LINES codes at a time.
+        foreach (array_chunk($wanted, ShopPricer::MAX_LINES) as $chunk) {
+            foreach ($this->pricer->price($chunk, $buyer)['lines'] as $priced) {
+                $unit[$priced['code']] = $priced['unit_excl_cents'];
+            }
         }
         $count = [];
         $value = [];
@@ -200,6 +204,7 @@ final class ProjectLists
         }
         $position = 0;
         foreach ($merged as $code => $qty) {
+            // Merged duplicates never go above the highest quantity per line.
             ProjectListLine::query()->create(['project_list_id' => $list->id, 'position' => $position++, 'code' => (string) $code, 'qty' => min($qty, ShopPricer::MAX_QTY)]);
         }
     }

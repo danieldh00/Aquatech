@@ -91,6 +91,15 @@ final class ProjectListsTest extends TestCase
             ->assertJsonPath('list.total_excl_cents', 30000);
     }
 
+    public function test_codes_are_trimmed_and_upper_cased_so_they_match_the_pricer(): void
+    {
+        $headers = $this->account('zakelijk@example.nl', 'zakelijk');
+        $id = $this->postJson('/api/shop/account/project-lists', ['name' => 'Klein', 'lines' => [['code' => ' spr-1 ', 'qty' => 1]]], $headers)->assertCreated()
+            ->assertJsonPath('list.lines.0.code', 'SPR-1')->assertJsonPath('list.lines.0.available', true)->json('list.id');
+        $this->assertIsString($id);
+        $this->getJson('/api/shop/account/project-lists', $headers)->assertJsonPath('data.0.value_excl_cents', 30000);
+    }
+
     public function test_another_customer_cannot_see_change_or_delete_a_list(): void
     {
         $mine = $this->account('a@example.nl', 'zakelijk');

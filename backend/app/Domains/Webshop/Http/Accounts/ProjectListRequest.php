@@ -55,7 +55,8 @@ final class ProjectListRequest extends FormRequest
             $lines = [];
             foreach ((array) $this->validated('lines', []) as $line) {
                 if (is_array($line) && is_string($line['code'] ?? null) && is_numeric($line['qty'] ?? null)) {
-                    $lines[] = ['code' => $line['code'], 'qty' => (int) $line['qty']];
+                    // Codes are kept the way the pricer reads them: trimmed and upper case.
+                    $lines[] = ['code' => mb_strtoupper(trim($line['code'])), 'qty' => (int) $line['qty']];
                 }
             }
             $out['lines'] = $lines;
