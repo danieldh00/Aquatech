@@ -87,6 +87,8 @@ final class SettingsRegistry
             // Label templates for article labels (Beheer > Etiketten, ADR 0111).
             'labelTemplates' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
+            // Supplier PDFs and line manufacturer name/note of purchase orders (inkoop:import-oud, TAK-0098).
+            'purchaseExtrasImport' => SettingDefinition::internal(),
             'invoicesImport' => SettingDefinition::internal(),
             // Payment reminders (ADR 0053): steps, days and texts; on/off is the module Betalingsherinneringen. Only via /api/invoices/reminders.
             'paymentReminders' => SettingDefinition::internal(),

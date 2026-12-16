@@ -79,6 +79,7 @@ final class ImportLegacyArticlesCommand extends Command
         $settings = new Settings;
         if ($settings->isStored('articlesImport')) {
             $this->retryDroppedPackagings($importer, $settings);
+            $this->retryOwnUnits($importer, $settings);
             $this->takeOverPriceFactors($priceFactors, $settings);
             $this->takeOverCategoryRules($settings);
 
@@ -104,6 +105,31 @@ final class ImportLegacyArticlesCommand extends Command
         $this->takeOverCategoryRules($settings);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Once: the first import took only the units that articles used, so own units of the old app that no article used
+     * yet were missing (TAK-0098). This takes only the units again. A failure never stops the start.
+     */
+    private function retryOwnUnits(LegacyArticleImporter $importer, Settings $settings): void
+    {
+        $stored = $settings->array('articlesImport');
+        if (isset($stored['units_retried_at'])) {
+            return;
+        }
+        try {
+            if (! LegacySchema::fromConfig()->has('stock_items')) {
+                return;
+            }
+            $counts = $importer->runUnits(DB::connection(), config()->string('database.legacy_schema'));
+        } catch (Throwable $exception) {
+            $this->warn('Eenheden opnieuw overnemen mislukt: '.Takeover::failed('artikelen', $exception, false));
+
+            return;
+        }
+        $before = $stored['units'] ?? 0;
+        $settings->set('articlesImport', [...$settings->array('articlesImport'), 'units' => (is_int($before) ? $before : 0) + $counts['units'], 'units_retried_at' => now()->toIso8601String()]);
+        $this->info('Eenheden opnieuw overgenomen: '.json_encode($counts));
     }
 
     /**

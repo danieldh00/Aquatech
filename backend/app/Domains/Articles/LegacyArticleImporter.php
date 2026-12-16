@@ -87,6 +87,26 @@ final class LegacyArticleImporter
         return $counts;
     }
 
+    /**
+     * Only the units, for a repeat after the first import took only the units that articles used (TAK-0098): the own
+     * units of the old app that no article used yet come along now. Never removes or renames a unit.
+     *
+     * @param  string  $schema  schema of the old hub (a plain identifier)
+     * @return array<string, int>
+     */
+    public function runUnits(ConnectionInterface $legacy, string $schema): array
+    {
+        if (preg_match('/^[a-z_][a-z0-9_]*$/', $schema) !== 1) {
+            throw new \InvalidArgumentException('The schema name is not a plain identifier.');
+        }
+        $counts = ['units' => 0];
+        DB::transaction(function () use ($legacy, $schema, &$counts): void {
+            $this->importUnits($legacy, $schema, $this->mainTenant($legacy, $schema), $counts);
+        });
+
+        return $counts;
+    }
+
     /** The main organisation of the old app: the oldest live organisation that has no parent. */
     private function mainTenant(ConnectionInterface $legacy, string $schema): string
     {
@@ -109,7 +129,13 @@ final class LegacyArticleImporter
         foreach (Unit::query()->pluck('name') as $name) {
             $known[Str::lower($this->str($name))] = true;
         }
-        foreach ($legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)->distinct()->pluck('unit') as $unit) {
+        $names = $legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)->distinct()->pluck('unit')->all();
+        // The own units of the old app (Artikelen > Eenheden), also those no article uses yet (TAK-0098).
+        $ownUnits = $legacy->table('information_schema.tables')->where('table_schema', $schema)->where('table_name', 'stock_units')->exists();
+        if ($ownUnits) {
+            $names = [...$names, ...$legacy->table($schema.'.stock_units')->where('tenant_id', $tenant)->orderBy('created_at')->pluck('name')->all()];
+        }
+        foreach ($names as $unit) {
             $name = $this->text($unit, 20);
             if ($name !== null && ! isset($known[Str::lower($name)])) {
                 Unit::query()->create(['name' => $name]);

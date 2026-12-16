@@ -219,7 +219,7 @@ function checkMailPage({ email = '' } = {}, groups = []) {
  * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object }} [options] ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection; viesName: de naam van VIES die ter goedkeuring wordt voorgesteld.
  * @returns {string} De HTML-pagina.
  */
-function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
+function accountPage(viewer, groups = [], { ordering = false, projectLists = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
   const orders = ordering ? `<a class="button" href="${ROOT}bestellingen/">Mijn bestellingen</a>` : '';
   const portal = viewer.isCustomer ? `<a class="button secondary" href="${APP_ROOT}portaal/">Mijn portaal</a>` : '';
   const body = `<section class="account-card"><h1>Mijn account</h1>
@@ -228,6 +228,7 @@ ${verificationSection(viewer, verification)}
 ${businessSection(viewer, profile, { error, values, requested, viesName })}
 <div class="account-actions">
 ${orders}
+${projectLists ? '<a class="button" href="projectlijsten/">Projectlijsten</a>' : ''}
 <a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>
 ${portal}
 <a class="button secondary" href="${APP_ROOT}profiel/">Mijn profiel</a>

@@ -21,6 +21,7 @@ const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
+const { projectListsPage, projectListPage } = require('./storefront-project-list-pages');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
@@ -80,9 +81,9 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
 /** Paden waar een formulier naartoe mag posten (inloggen, registreren, uitloggen, planner, wachtwoord vergeten en herstellen, e-mail bevestigen). */
 /** Het contactformulier (ADR 0124): altijd toegestaan, zonder verzender antwoordt de route zelf met 503. */
 const CONTACT_POST = /^\/contact\/?$/;
-const ACCOUNT_POSTS = /^\/(inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
+const ACCOUNT_POSTS = /^\/(account\/projectlijsten\/[0-9a-f-]{36}\/(?:winkelwagen|verwijderen)|inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
-const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
+const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen|projectlijst))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
 /** Hoeveel producten de suggesties onder het zoekveld tonen. */
 const SUGGESTION_COUNT = 6;
 /** Pad van het aanvraagformulier voor een zakelijk account op de startpagina. */
@@ -100,7 +101,7 @@ const FONT_FILE = /^montserrat-latin-(400|600|700|800)-normal\.woff2$/;
  * @param {{ data?: object, addressLookup?: object, addressGuard?: object, db: object, tenantId: string, settingsFor: Function, accounts?: object, content?: object, itemImages?: object, itemDocuments?: object, previewAllowed?: Function, orders?: object, orderMail?: object, orderInvoices?: object, returns?: object, payments?: object, vies?: object, onOrder?: Function, onReturn?: Function, featureOn?: Function, orderSlips?: object, guestOrders?: object, stockAlerts?: object, searchMisses?: object, funnel?: object, quoteRequests?: object, contact?: object, captcha?: object, captchaGate?: Function, onQuoteRequest?: Function, onSlip?: Function, onGuestAccount?: Function, onContact?: Function }} options featureOn(id) = of een onderdeel uit Modules aan staat; data = de gegevenslaag met de catalogus (storefront-data.js; zonder een eigen met de standaard categorieboom), addressLookup = de opzoekdienst voor adressen (platform/address-lookup.js; zonder vult het afrekenformulier niets automatisch in), addressGuard = de adrescontrole (zonder wordt een Nederlands adres niet gecontroleerd), db = database, tenantId = omgeving waarvan de artikelen getoond worden, settingsFor(tenantId) = instellingen van die omgeving (leest `storefront` en `shopOrdering`), accounts = de accountfuncties (shop-accounts.js; zonder geen inloggen), content = de opgeslagen inhoud uit Beheer (shop-content.js; zonder geldt de standaard), itemImages = de afbeeldingen bij artikelen (item-images.js; zonder alleen de adressen van de webshopproducten), itemDocuments = de PDF's bij artikelen (item-documents.js; zonder geen downloads op de productpagina), previewAllowed(req) = of dit verzoek een beheerder is die het concept mag bekijken (`?voorbeeld=1`), orders = de bestelopslag (web-orders.js; zonder geen bestellen), orderMail = de bevestigingsmail (web-orders-mail.js), orderInvoices = de facturen bij bestellingen (web-order-invoices.js; voor de factuur in de bestelhistorie), orderSlips = de pakbonnen van klanten bij dropshipping (order-slips.js; zonder geen uploaden), returns = de retouropslag (web-returns.js; zonder geen retourneren in het account), guestOrders = de toegang van gasten tot hun bestelling (guest-orders.js; zonder geen bestellen als gast), stockAlerts = de voorraadmeldingen (stock-alerts.js; zonder geen formulier "Mail mij als hij weer binnen is"), searchMisses = de teller van zoektermen zonder resultaat (search-misses.js; zonder wordt dat niet bijgehouden), funnel = de eigen koopfunneltelling (funnel.js; zonder wordt er niet geteld), quoteRequests = de offerteaanvragen vanuit de winkelwagen (quote-requests.js; zonder geen knop Offerte aanvragen), contact = het versturen van het contactformulier (contact.js of api-contact.js; zonder toont de contactpagina alleen bellen en mailen), payments = het online betalen (web-payments.js; zonder alleen op rekening), vies = de controle van btw-nummers bij VIES (vies.js; zonder wordt verlegd zonder die controle), captcha = de onzichtbare captcha (beveiliging/captcha.js; zonder geen controle) en captchaGate(req, tenantId, actie, token) = de controle van een formulier met auditlog (server.js), onOrder(req, order) = aanroep na een geplaatste bestelling (auditlog) en onQuoteRequest(req, offerte, klant, gemeld) = aanroep na een offerteaanvraag (auditlog) en onReturn(req, retour) = aanroep na een aangevraagde retour (auditlog) en onSlip(req, order, action) = aanroep na het uploaden of verwijderen van een pakbon (auditlog) en onContact(req, onderwerp) = aanroep na een verstuurd contactbericht (auditlog, zonder gegevens van de bezoeker) en onGuestAccount(req, order, user) = aanroep nadat een gast na zijn bestelling een account maakte en de bestelling eraan is gekoppeld (auditlog).
  * @returns {Function} Express-router, te monteren met app.use('/', router) (zie server.js).
  */
-function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderEdit = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
+function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderEdit = null, projectLists = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
   // Een async route die een fout gooit gaat naar de foutafhandeling in plaats van te blijven hangen.
   const router = catchAsync(express.Router());
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: 240, keyFn: clientKey });
@@ -559,7 +560,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       const viewer = accounts.viewer(req);
       if (!viewer) return res.redirect(302, '../inloggen/');
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
+      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
         verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } }));
     });
     router.post('/account/bevestigen', async (req, res, next) => {
@@ -945,6 +946,93 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           res.redirect(303, '../?offerte=ja');
         } catch (error) { next(error); }
       });
+      // Projectlijsten (TAK-0044): alleen voor een zakelijke klant, en alleen als de shop op de webshop-API draait. De API weigert de rest.
+      /**
+       * Of dit verzoek van een zakelijke klant komt en de shop projectlijsten heeft (de API weigert de rest).
+       * @param {object} req Het verzoek.
+       * @returns {boolean} true als projectlijsten getoond worden.
+       */
+      const projectListsOffered = (req) => {
+        const viewer = accounts.viewer(req);
+        return Boolean(projectLists && viewer && viewer.isCustomer && viewer.customerGroup === 'zakelijk');
+      };
+      const listForm = express.urlencoded({ extended: false, limit: '4kb' });
+      // De winkelwagen opslaan als projectlijst.
+      router.post('/winkelwagen/projectlijst', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          if (!orderingOn()) return orderingOff(req, res);
+          if (!accounts.viewer(req)) return res.redirect(303, '../../inloggen/');
+          if (!projectListsOffered(req)) return res.redirect(303, '../');
+          const lines = readCart(req);
+          const name = String((req.body || {}).name || '').trim().slice(0, 120);
+          if (!lines.length) return res.redirect(303, '../?projectlijst=leeg');
+          if (!name) return res.redirect(303, '../?projectlijst=ongeldig');
+          const saved = await projectLists.save(req, { name, note: '', lines });
+          const codes = { limit: 'limiet', invalid: 'ongeldig' };
+          res.redirect(303, `../?projectlijst=${saved.error ? (codes[saved.error] || 'fout') : 'opgeslagen'}`);
+        } catch (error) { next(error); }
+      });
+      /**
+       * Gemeenschappelijke voorwaarden van de projectlijstpagina's: bestellen aan, ingelogd en lijsten beschikbaar.
+       * @param {object} req Het verzoek.
+       * @param {object} res Het antwoord.
+       * @param {Function} render Bouwt het antwoord als alles klopt.
+       * @param {string} depth Relatief pad van deze pagina naar de shop-startpagina (bijvoorbeeld `../../`).
+       * @returns {Promise<any>} Uitkomst van render of een doorverwijzing.
+       */
+      const listsRoot = async (req, res, render, depth) => {
+        if (!orderingOn()) return orderingOff(req, res);
+        if (!accounts.viewer(req)) return res.redirect(303, `${depth}inloggen/`);
+        if (!projectLists) return res.redirect(303, `${depth}account/`);
+        res.setHeader('Cache-Control', 'no-store');
+        return render();
+      };
+      router.get('/account/projectlijsten', async (req, res, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.overview(req);
+            sendWithGroups(req, res, 200, (groups) => projectListsPage(result, groups, String(req.query.melding || '')));
+          }, '../../');
+        } catch (error) { next(error); }
+      });
+      router.get('/account/projectlijsten/:id', async (req, res, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.show(req, req.params.id);
+            if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!result.list) return res.redirect(303, '../?melding=fout');
+            sendWithGroups(req, res, 200, (groups) => projectListPage(result.list, groups, String(req.query.melding || '')));
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
+      // Een lijst in de winkelwagen zetten (erbij of de wagen vervangen): prijzen en voorraad worden daarna zoals altijd opnieuw berekend.
+      router.post('/account/projectlijsten/:id/winkelwagen', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.show(req, req.params.id);
+            if (!result.list) return res.redirect(303, '../../?melding=fout');
+            const wanted = result.list.lines.filter((line) => line.available && line.qty >= 1).map((line) => ({ code: String(line.code).toUpperCase(), qty: line.qty }));
+            const base = (req.body || {}).mode === 'replace' ? [] : readCart(req);
+            const merged = addCartLines(base, wanted);
+            writeCart(req, res, merged.lines);
+            const notOrderable = [...result.list.lines.filter((line) => !line.available).map((line) => line.code), ...merged.skipped];
+            res.redirect(303, `../../../../winkelwagen/?opnieuw=${wanted.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
+          }, '../../../../');
+        } catch (error) { next(error); }
+      });
+      router.post('/account/projectlijsten/:id/verwijderen', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await listsRoot(req, res, async () => {
+            const out = await projectLists.remove(req, req.params.id);
+            res.redirect(303, `../../?melding=${out.ok ? 'verwijderd' : 'fout'}`);
+          }, '../../../../');
+        } catch (error) { next(error); }
+      });
       // Een eerdere bestelling opnieuw bestellen: de artikelen die nog te koop zijn komen bij de winkelwagen; prijzen en voorraad worden opnieuw berekend.
       router.post('/bestelling/:id/opnieuw', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -1007,7 +1095,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
+        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
       });
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.
