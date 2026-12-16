@@ -6,8 +6,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0008-runner-vm.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/state" "$WORK/snippets"
-export FAKE_STATE="$WORK/state" RUNNER_ENV_FILE="$WORK/none.env" RUNNER_SNIPPET_DIR="$WORK/snippets"
-export RUNNER_VMID=9100 RUNNER_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
+export FAKE_STATE="$WORK/state" CIVM_ENV_FILE="$WORK/none.env" CIVM_SNIPPET_DIR="$WORK/snippets"
+export CIVM_VMID=9100 CIVM_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash

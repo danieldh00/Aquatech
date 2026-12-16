@@ -10,10 +10,10 @@
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
 #            only needed for --aanmaken). Settings come from /etc/aquatech/runner-vm.env (or the environment):
-#              RUNNER_VMID (required, free id)      RUNNER_STORAGE (required, e.g. local-lvm)   RUNNER_BRIDGE (default vmbr0)
-#              RUNNER_NAME (default aquatech-runner) RUNNER_CORES (4)  RUNNER_MEMORY_MB (6144)  RUNNER_DISK_GB (80)
-#              RUNNER_VLAN (optional tag)  RUNNER_SSH_KEY_FILE (optional public key for the `ci` user)
-#              RUNNER_SNIPPET_STORAGE (default local; must have content type "snippets")  RUNNER_LABELS (default aquatech)
+#              CIVM_VMID (required, free id)      CIVM_STORAGE (required, e.g. local-lvm)   CIVM_BRIDGE (default vmbr0)
+#              CIVM_NAME (default aquatech-runner) CIVM_CORES (4)  CIVM_MEMORY_MB (6144)  CIVM_DISK_GB (80)
+#              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user)
+#              CIVM_SNIPPET_STORAGE (default local; must have content type "snippets")  CIVM_LABELS (default aquatech)
 #              REPO (default danieldh00/Aquatech)
 #            Run it from your own checkout of a fixed commit, on the Proxmox host (this one task is the exception to
 #            "never run on the hypervisor": there is no other way to create a VM). Nothing else on the host is changed.
@@ -26,7 +26,7 @@
 #            192.168/16). It has a passwordless sudo user and runs code of this repository.
 set -euo pipefail
 
-ENV_FILE="${RUNNER_ENV_FILE:-/etc/aquatech/runner-vm.env}"
+ENV_FILE="${CIVM_ENV_FILE:-/etc/aquatech/runner-vm.env}"
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
 
@@ -38,24 +38,24 @@ MODE="${1:---aanmaken}"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
 
-VMID="${RUNNER_VMID:-}"
-[[ "$VMID" =~ ^[0-9]{3,9}$ ]] || die "RUNNER_VMID ontbreekt of is ongeldig"
-STORAGE="${RUNNER_STORAGE:-}"
-[[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "RUNNER_STORAGE ontbreekt of is ongeldig"
-BRIDGE="${RUNNER_BRIDGE:-vmbr0}"
-NAME="${RUNNER_NAME:-aquatech-runner}"
-CORES="${RUNNER_CORES:-4}"
-MEMORY_MB="${RUNNER_MEMORY_MB:-6144}"
-DISK_GB="${RUNNER_DISK_GB:-80}"
-SNIPPET_STORAGE="${RUNNER_SNIPPET_STORAGE:-local}"
-LABELS="${RUNNER_LABELS:-aquatech}"
+VMID="${CIVM_VMID:-}"
+[[ "$VMID" =~ ^[0-9]{3,9}$ ]] || die "CIVM_VMID ontbreekt of is ongeldig"
+STORAGE="${CIVM_STORAGE:-}"
+[[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "CIVM_STORAGE ontbreekt of is ongeldig"
+BRIDGE="${CIVM_BRIDGE:-vmbr0}"
+NAME="${CIVM_NAME:-aquatech-runner}"
+CORES="${CIVM_CORES:-4}"
+MEMORY_MB="${CIVM_MEMORY_MB:-6144}"
+DISK_GB="${CIVM_DISK_GB:-80}"
+SNIPPET_STORAGE="${CIVM_SNIPPET_STORAGE:-local}"
+LABELS="${CIVM_LABELS:-aquatech}"
 REPO="${REPO:-danieldh00/Aquatech}"
-IMAGE_BASE="${RUNNER_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
+IMAGE_BASE="${CIVM_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
 IMAGE_FILE="noble-server-cloudimg-amd64.img"
 SNIPPET_NAME="aquatech-runner-$VMID.yaml"
-SNIPPET_DIR="${RUNNER_SNIPPET_DIR:-/var/lib/vz/snippets}"
-[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "RUNNER_NAME ongeldig"
-[[ "$LABELS" =~ ^[A-Za-z0-9,_.-]+$ ]] || die "RUNNER_LABELS ongeldig"
+SNIPPET_DIR="${CIVM_SNIPPET_DIR:-/var/lib/vz/snippets}"
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "CIVM_NAME ongeldig"
+[[ "$LABELS" =~ ^[A-Za-z0-9,_.-]+$ ]] || die "CIVM_LABELS ongeldig"
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO ongeldig"
 for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || die "CORES, MEMORY_MB en DISK_GB moeten getallen zijn"; done
 
@@ -83,9 +83,9 @@ command -v pvesm >/dev/null 2>&1 || die "'pvesm' ontbreekt"
 pvesm status --storage "$STORAGE" >/dev/null 2>&1 || die "opslag $STORAGE bestaat niet"
 [ -d "$SNIPPET_DIR" ] || die "$SNIPPET_DIR bestaat niet: zet op opslag $SNIPPET_STORAGE het inhoudstype 'Snippets' aan (Datacenter > Storage)"
 SSH_KEY=""
-if [ -n "${RUNNER_SSH_KEY_FILE:-}" ]; then
-  [ -f "$RUNNER_SSH_KEY_FILE" ] || die "RUNNER_SSH_KEY_FILE bestaat niet"
-  SSH_KEY="$(head -n1 "$RUNNER_SSH_KEY_FILE")"
+if [ -n "${CIVM_SSH_KEY_FILE:-}" ]; then
+  [ -f "$CIVM_SSH_KEY_FILE" ] || die "CIVM_SSH_KEY_FILE bestaat niet"
+  SSH_KEY="$(head -n1 "$CIVM_SSH_KEY_FILE")"
   [[ "$SSH_KEY" =~ ^ssh-[a-z0-9-]+\ [A-Za-z0-9+/=]+(\ [^\"]*)?$ ]] || die "dat is geen openbare SSH-sleutel"
 fi
 
@@ -140,7 +140,7 @@ YAML
 
 log "VM $VMID aanmaken"
 qm create "$VMID" --name "$NAME" --cores "$CORES" --memory "$MEMORY_MB" --ostype l26 --agent enabled=1 \
-  --net0 "virtio,bridge=$BRIDGE,firewall=1${RUNNER_VLAN:+,tag=$RUNNER_VLAN}" --scsihw virtio-scsi-pci --serial0 socket --vga serial0
+  --net0 "virtio,bridge=$BRIDGE,firewall=1${CIVM_VLAN:+,tag=$CIVM_VLAN}" --scsihw virtio-scsi-pci --serial0 socket --vga serial0
 qm importdisk "$VMID" "$WORK/$IMAGE_FILE" "$STORAGE" >/dev/null
 qm set "$VMID" --scsi0 "$STORAGE:vm-$VMID-disk-0" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" \
   --ipconfig0 ip=dhcp --cicustom "user=$SNIPPET_STORAGE:snippets/$SNIPPET_NAME" --onboot 1 >/dev/null
