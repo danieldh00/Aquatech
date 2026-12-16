@@ -1068,7 +1068,7 @@ const productAvailable = (product) => ((product.subItems || []).length ? product
 
 /**
  * De blokken "Past bij" en "Vaak samen besteld" onder een productpagina, met bij vaak samen besteld een knop om het artikel met de partners in één keer in de
- * winkelwagen te zetten. Alleen artikelen die in de catalogus staan en leverbaar zijn; prijzen volgens de gewone regels voor deze bezoeker (shownPrice).
+ * winkelwagen te zetten. Alleen artikelen die in de catalogus staan (Vaak samen besteld ook leverbaar); prijzen volgens de gewone regels voor deze bezoeker (shownPrice).
  * @param {{ catalog: object, fits: string[], together: string[], mainCode: string }} related De catalogus en de codes uit item_related en item_together.
  * @param {string} root Relatief pad naar de shop-startpagina.
  * @param {object} shown Het getoonde artikel of de gekozen subartikel (voor de bundelknop).
@@ -1082,20 +1082,23 @@ function relatedSections(related, root, shown, product) {
    * Zoekt de leverbare producten bij een lijst codes, zonder dubbelen en zonder het artikel zelf.
    * @param {string[]} codes De codes.
    * @param {number} limit Maximum aantal.
+   * @param {boolean} [includeUnavailable] Ook producten die niet leverbaar zijn.
    * @returns {object[]} De producten.
    */
-  const pick = (codes, limit) => {
+  const pick = (codes, limit, includeUnavailable = false) => {
     const picked = [];
     for (const code of codes) {
       const candidate = byCode.get(code);
-      if (!candidate || seen.has(candidate.code) || !productAvailable(candidate)) continue;
+      if (!candidate || seen.has(candidate.code) || (!includeUnavailable && !productAvailable(candidate))) continue;
       seen.add(candidate.code);
       picked.push(candidate);
       if (picked.length >= limit) break;
     }
     return picked;
   };
-  const fits = pick(related.fits, 8);
+  // Past bij (TAK-0134): ook een artikel dat nu niet op voorraad is blijft zichtbaar (met zijn voorraadlabel), maar leverbaar komt eerst.
+  const fitsAll = pick(related.fits, 100, true);
+  const fits = [...fitsAll.filter(productAvailable), ...fitsAll.filter((entry) => !productAvailable(entry))].slice(0, 8);
   const together = pick(related.together, 4);
   /**
    * Het rooster met productkaarten: de eerste vier zichtbaar, de rest achter *Bekijk meer* (een details-blok, dus zonder script).

@@ -100,6 +100,26 @@ final class ShopRelatedArticlesTest extends TestCase
         $this->assertSame([], $catalogue['TAP']['related']);
     }
 
+    public function test_an_article_is_shown_on_the_pages_of_the_articles_it_fits(): void
+    {
+        $switch = $this->shopArticle('PRESSFLOW', 8000);
+        $other = $this->shopArticle('ACCESS', 500);
+        $hidden = $this->shopArticle('HIDDEN', 500, published: false);
+        $pumpA = $this->shopArticle('PUMP-A', 5000);
+        $pumpB = $this->shopArticle('PUMP-B', 6000);
+        $this->link($switch, $pumpA, 0);
+        $this->link($switch, $pumpB, 1);
+        $this->link($other, $pumpA, 0);
+        $this->link($hidden, $pumpA, 0);
+
+        $catalogue = $this->catalogue();
+
+        // Alphabetical by name, the unpublished article is left out, and the pump's own page does not list its own links.
+        $this->assertSame([$other->id, $switch->id], $catalogue['PUMP-A']['fitted_by']);
+        $this->assertSame([$switch->id], $catalogue['PUMP-B']['fitted_by']);
+        $this->assertSame([], $catalogue['PRESSFLOW']['fitted_by']);
+    }
+
     public function test_nothing_comes_along_when_the_module_is_off(): void
     {
         $pump = $this->shopArticle('PUMP', 5000);
@@ -113,6 +133,7 @@ final class ShopRelatedArticlesTest extends TestCase
         $catalogue = $this->catalogue();
 
         $this->assertSame([], $catalogue['PUMP']['related']);
+        $this->assertSame([], $catalogue['PUMP']['fitted_by']);
         $this->assertSame([], $catalogue['PUMP']['bought_together']);
     }
 }
