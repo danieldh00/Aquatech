@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.91.3
+
+TAK-0142: variantwaarden tot 200 tekens (`ArticleFields::VALUE_MAX`), melding met artikelcode, voorstel in stijl van bestaande subartikelen, bredere dialoog. TAK-0139: voorraadweergave `op_voorraad`/`met_aantal` van de nieuwe app wordt in `storefront-data.js` vertaald naar de namen van de winkelpagina's. TAK-0141: `SizeFormat`, maatnotatie in de winkel en kaart "Maten omzetten" met voorbeeldlijst.
+
 ## 1.91.2
 
 - PWA (Melding: TAK-0036): `apple-touch-startup-image` per iPhone-maat (`frontend/public/pwa/icon-splash-*.png`) en `apple-mobile-web-app-capable`.

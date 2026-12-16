@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.3',
+      date: '2026-12-16',
+      title: 'Lange variantnamen, maatnotatie en voorraadweergave in de webshop',
+      items: [
+        { text: 'Een variantnaam mag net zo lang zijn als een artikelnaam, en bij "Onder hoofdproduct zetten" volgt het voorstel de stijl van de bestaande subartikelen.', for: ['voorraad'] },
+        { text: 'Maten van een diameter en een draadmaat staan als "16 x 1/2". Onder Artikelen omzetten zet je bestaande maten in één keer om, na controle van de lijst.', for: ['voorraad'] },
+        { text: 'In de webshop toont "Op voorraad met aantal" weer het aantal.' },
+      ],
+    },
+    {
       version: '1.91.2',
       date: '2026-12-16',
       title: 'Mobiele app start zonder zwart scherm',

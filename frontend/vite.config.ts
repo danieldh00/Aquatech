@@ -20,6 +20,15 @@ export default defineConfig({
       name: 'pwa-public-urls',
       enforce: 'post',
       transformIndexHtml: (html: string): string => html.replaceAll('"/app/pwa/', '"/pwa/'),
+      // `vite preview` (the e2e server) serves the build only under /app/; like nginx, every /pwa/ screen gets the app's page.
+      configurePreviewServer: (server) => {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith('/pwa/') === true && !/\.[a-z0-9]+(\?|$)/i.test(req.url)) {
+            req.url = '/app/pwa/index.html'
+          }
+          next()
+        })
+      },
     },
   ],
   resolve: {

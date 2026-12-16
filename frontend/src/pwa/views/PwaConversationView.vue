@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchOrder, formatDate } from '@/api/purchasing'
@@ -15,7 +15,7 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { can, moduleOn } from '@/session'
 
 import { REASON_LABELS, recognize, saveConversation, type Channel, type SupplierCandidate } from '../api/conversations'
-import { DATE_FIELDS, DATE_LABELS, type DateField } from '../api/timeline'
+import { DATE_FIELDS, DATE_LABELS, type DateField } from '@/api/order-timeline'
 import { findDates, guessTopic, sentAt, TOPIC_LABELS, TOPICS, type FoundDate, type Topic } from '../conversation-text'
 
 /*
@@ -32,7 +32,7 @@ const SKIP = ''
 const route = useRoute()
 const router = useRouter()
 
-const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
+const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
 const text = ref('')
 const channel = ref<Channel>('handmatig')
 const candidates = ref<SupplierCandidate[]>([])
@@ -247,12 +247,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pwa-page">
-    <RouterLink
-      class="pwa-back"
-      :to="{ name: 'pwa-start' }"
-    >
-      ← Start
-    </RouterLink>
     <h1 class="pwa-title">
       Gesprek vastleggen
     </h1>
@@ -470,12 +464,6 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.pwa-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-}
 
 .pwa-title {
   margin: 0;

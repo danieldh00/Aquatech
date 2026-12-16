@@ -10,6 +10,7 @@ import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
 import { fetchIncoming, type ArticleIncoming } from '../api/attention'
+import { usePwaActions } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
 
 /*
@@ -18,7 +19,7 @@ import { screenAllowed } from '../pwa-screens'
  */
 const props = defineProps<{ id: string }>()
 
-const allowed = computed(() => can('pwa.artikel') && moduleOn('voorraad'))
+const allowed = computed(() => can('pwa.artikel') && moduleOn('voorraad') && moduleOn('pwa-voorraad'))
 const article = ref<Article | null>(null)
 const incoming = ref<ArticleIncoming | null>(null)
 const failure = ref('')
@@ -26,6 +27,11 @@ const failure = ref('')
 const preferred = computed(() => article.value?.suppliers.find((supplier) => supplier.preferred) ?? article.value?.suppliers[0] ?? null)
 const firstIncoming = computed(() => incoming.value?.orders[0] ?? null)
 const canCount = computed(() => screenAllowed('/tellen', can, moduleOn))
+
+// Main action in the bar above the tab bar, within thumb reach.
+usePwaActions(() => canCount.value && article.value !== null
+  ? [{ label: 'Voorraad tellen', primary: true, to: { path: '/tellen' } }]
+  : [])
 
 /** A quantity of the API ("12.5") the Dutch way ("12,5"). */
 function quantity(value: string | undefined): string {
@@ -121,18 +127,6 @@ onMounted(() => {
         </li>
       </ul>
 
-      <nav
-        v-if="canCount"
-        class="pwa-buttons"
-        aria-label="Snelknoppen"
-      >
-        <RouterLink
-          class="pwa-button"
-          :to="{ path: '/tellen' }"
-        >
-          Voorraad tellen
-        </RouterLink>
-      </nav>
     </template>
   </div>
 </template>
@@ -155,11 +149,6 @@ onMounted(() => {
 }
 
 .pwa-figures,
-.pwa-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
 
 .pwa-figure {
   display: flex;
@@ -211,19 +200,5 @@ onMounted(() => {
   font-size: 13px;
 }
 
-.pwa-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 8px;
-  font-weight: 600;
-  color: var(--color-text);
-  text-align: center;
-  text-decoration: none;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
-}
 
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
@@ -51,6 +51,9 @@ import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { backupText, statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
+
+// Loaded on demand so the logbook code stays out of the main bundle's preload list.
+const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purchasing/OrderTimelineCard.vue'))
 
 /**
  * One purchase order (/inkooporders/:id, or 'nieuw'). A concept is edited, ordered or thrown away; an ordered order is
@@ -1046,6 +1049,11 @@ onBeforeUnmount(() => {
 
       <OrderShipmentsBlock
         v-if="order && !isNew"
+        :order-id="order.id"
+      />
+
+      <OrderTimelineCard
+        v-if="order && !isNew && order.status !== 'concept'"
         :order-id="order.id"
       />
 
