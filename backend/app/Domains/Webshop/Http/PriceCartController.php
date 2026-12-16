@@ -15,7 +15,7 @@ use Illuminate\Http\JsonResponse;
  * would otherwise show private prices to a business customer. Every line carries the delivery rules that apply to its
  * article (ADR 0093), so the shop can offer only the delivery methods the cart allows. `quote_request` says whether a
  * business customer may ask a quote for this cart (ADR 0094). `shipping_class` is the shipping cost from the shipping
- * classes of the cart (TAK-0080): the shop shows it, the API charges it when the order is placed.
+ * classes of the cart (TAK-0080), for the shop to show; inactive = the shop keeps its own shipping cost.
  */
 final class PriceCartController
 {

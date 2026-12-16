@@ -6,7 +6,6 @@ use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\PaymentOptions;
-use App\Domains\Webshop\ShippingClasses\CartShipping;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
@@ -49,7 +48,6 @@ final class OrderPlacer
         private readonly DeliveryTerms $delivery,
         private readonly ShippingSettings $shipping,
         private readonly PaymentOptions $paymentOptions,
-        private readonly CartShipping $classShipping,
     ) {}
 
     /**
@@ -129,7 +127,7 @@ final class OrderPlacer
         $typed = $shift === null && $input['customer_id'] !== null && ! $buyer->isBusiness() ? $this->vatShift->typed($input['vat_number'] ?? null) : null;
         $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
-        $shippingExcl = $this->classShippingOr($input, $cart, $buyer);
+        $shippingExcl = $input['shipping_excl_cents'];
         $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
         $vatCents = $shift === null ? $totals['vat_cents'] + $shippingVat : 0;
@@ -337,32 +335,6 @@ final class OrderPlacer
         if (in_array($method, DeliveryTerms::blockedMethods($withRules), true)) {
             throw new OrderRefused(409, 'shipping_method_not_allowed');
         }
-    }
-
-    /**
-     * The shipping cost of a delivery (Melding: TAK-0080, ADR 0152): with shipping classes in the cart (delivery in the
-     * Netherlands) the API calculates it itself and the amount the shop sent is replaced; a cart whose classes rule out
-     * delivery (pickup only, or an island address with "niet") is refused. Without classes the shop's amount stays.
-     *
-     * @param  NewOrder  $input
-     * @param  array{lines: list<array{article_id: string, name: string, qty: int, packaging: array{code: string, name: string, factor: int}|null}>, totals: array{excl_cents: int}}  $cart
-     *
-     * @throws OrderRefused
-     */
-    private function classShippingOr(array $input, array $cart, Buyer $buyer): int
-    {
-        if ($input['shipping_method'] === 'ophalen') {
-            return $input['shipping_excl_cents'];
-        }
-        $quote = $this->classShipping->quote($cart['lines'], CartShipping::typeOf($buyer), $cart['totals']['excl_cents'], $input['address']['country'], $input['address']['postcode']);
-        if (! $quote['active']) {
-            return $input['shipping_excl_cents'];
-        }
-        if (! $quote['delivery_possible']) {
-            throw new OrderRefused(409, 'shipping_class_blocked', ['reason' => $quote['blocked_reason'], 'articles' => $quote['blocked_articles']]);
-        }
-
-        return $quote['total_excl_cents'];
     }
 
     /** Next number WEB-<year>-0001 of the tenant, for an order placed in the shop. */
