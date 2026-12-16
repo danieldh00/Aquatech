@@ -6,12 +6,13 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 /** The VAT number of the order being placed (only set inside withVatNumber). */
+/** @type {AsyncLocalStorage<?string>} */
 const current = new AsyncLocalStorage();
 
 /**
  * Runs the placing of an order with the typed VAT number in the context.
  * @param {?{ number: string }} vatCheck The VAT check result in the shop, or null without a number.
- * @param {Function} work The code that places the order.
+ * @param {() => *} work The code that places the order.
  * @returns {*} What work returns.
  */
 function withVatNumber(vatCheck, work) {
