@@ -19,7 +19,7 @@ import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
- * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and and "+ Nieuw subartikel" (opens the new-article screen with this group as Hoofdproduct, TAK-0137).
+ * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and "+ Nieuw subartikel" (opens the new-article screen with this group as Hoofdproduct, TAK-0137).
  */
 
 const props = defineProps<{ group: Article }>()

@@ -430,7 +430,8 @@ async function startDraft(): Promise<void> {
       ? await createArticle(newPayload(input))
       : await createSubItem(group.id, {
         values: Object.fromEntries(Object.entries(meta.values).map(([name, value]) => [name, value.trim()])),
-        name: input.name,
+        // Unchanged prefill: the server builds the name from the group and the values.
+        name: input.name === group.name ? null : input.name,
         code: group.sub_group_id === null ? optional(meta.code) : null,
         diameter: optional(meta.diameter),
         thread: optional(meta.thread),
@@ -442,7 +443,7 @@ async function startDraft(): Promise<void> {
     result.article = await archiveArticle(created.id)
     // The suppliers of the group are the starting point of a sub-article (best effort: they can be changed after saving).
     if (group !== null && group.suppliers.length > 0) {
-      await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({ ...link, packs: link.packs.map((pack) => ({ ...pack })) }))).catch(() => undefined)
+      await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({ ...link, packs: link.packs.map((pack) => ({ ...pack })) }))).catch(() => { notice.value = 'De leveranciers van het hoofdproduct konden niet worden gekopieerd; voeg ze toe bij Leveranciers.' })
     }
   })
   if (result.article !== null) {
