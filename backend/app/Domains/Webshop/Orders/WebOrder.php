@@ -46,6 +46,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $packing_slip_printed_at
  * @property string|null $quote_id
  * @property string $source
+ * @property string|null $customer_reference
+ * @property string|null $contact_person
+ * @property string|null $desired_on
+ * @property string|null $internal_note
+ * @property string|null $source_message
  * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $stock_hold_until
  * @property array{text: string, min: int|null, max: int|null, day_type: string|null}|null $eta

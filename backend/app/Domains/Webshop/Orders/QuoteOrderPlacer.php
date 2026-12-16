@@ -42,7 +42,7 @@ final class QuoteOrderPlacer
     {
         $order = new WebOrder;
         $order->forceFill([
-            'number' => $this->placer->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year),
+            'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
             'customer_id' => $spec['customer_id'],
             'customer_group' => $spec['business'] ? 'zakelijk' : 'particulier',
             'wholesale' => false,

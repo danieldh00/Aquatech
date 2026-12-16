@@ -71,6 +71,8 @@ class QuoteOrderTest extends TestCase
         $this->assertIsArray($quote);
         $made = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()
             ->assertJsonPath('order.status', 'nieuw')
+            // A sales order made from a quote has its own number series VO (TAK-0040); the shop keeps WEB.
+            ->assertJsonPath('order.number', 'VO-'.now('Europe/Amsterdam')->year.'-0001')
             ->assertJsonPath('order.total_incl_cents', $quote['total_cents'])
             // One sprinkler in stock, two wanted: one reserved, one waits.
             ->assertJsonPath('shortages.0.article_id', $article->id)

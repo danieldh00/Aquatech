@@ -33,8 +33,11 @@ use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerBackordersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
+use App\Domains\Webshop\Http\Orders\OrderDraftsController;
+use App\Domains\Webshop\Http\Orders\OrderEntryLookupController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
+use App\Domains\Webshop\Http\Orders\PriceManualOrderController;
 use App\Domains\Webshop\Http\Orders\RecheckOrderVatController;
 use App\Domains\Webshop\Http\Orders\ShopOrderInvoicePdfController;
 use App\Domains\Webshop\Http\Orders\ShowOrderController;
@@ -42,6 +45,7 @@ use App\Domains\Webshop\Http\Orders\ShowOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
 use App\Domains\Webshop\Http\Orders\StartPaymentController;
+use App\Domains\Webshop\Http\Orders\StoreManualOrderController;
 use App\Domains\Webshop\Http\Orders\StoreOrderSlipController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
 use App\Domains\Webshop\Http\Orders\UpdateOrderPartialController;
@@ -191,6 +195,20 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
+});
+
+// Verkoop > Bestellingen > Nieuwe bestelling (TAK-0040): an order entered by hand. The price preview and the searches are
+// called while typing, so this group has a roomier limit than the rest of the order screens.
+Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:beheer'])->prefix('webshop')->group(function (): void {
+    Route::get('/order-entry/customers', [OrderEntryLookupController::class, 'customers'])->name('webshop.order-entry.customers');
+    Route::get('/order-entry/articles', [OrderEntryLookupController::class, 'articles'])->name('webshop.order-entry.articles');
+    Route::post('/order-entry/price', PriceManualOrderController::class)->name('webshop.order-entry.price');
+    Route::post('/manual-orders', StoreManualOrderController::class)->name('webshop.manual-orders.store');
+    Route::get('/order-drafts', [OrderDraftsController::class, 'index'])->name('webshop.order-drafts.index');
+    Route::post('/order-drafts', [OrderDraftsController::class, 'store'])->name('webshop.order-drafts.store');
+    Route::get('/order-drafts/{draft}', [OrderDraftsController::class, 'show'])->whereUuid('draft')->name('webshop.order-drafts.show');
+    Route::put('/order-drafts/{draft}', [OrderDraftsController::class, 'update'])->whereUuid('draft')->name('webshop.order-drafts.update');
+    Route::delete('/order-drafts/{draft}', [OrderDraftsController::class, 'destroy'])->whereUuid('draft')->name('webshop.order-drafts.destroy');
 });
 
 // Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree, pages and pictures, with draft and publish. A slug is checked
