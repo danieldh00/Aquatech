@@ -201,6 +201,7 @@ final class OrderEditTest extends TestCase
         $this->assertSame("BCD\n002\n1\nSCT\nABNANL2A\nAquaTech Service\nNL91ABNA0417164300\nEUR12.10\n\n\n".$invoice->number, $payload);
         $this->assertNull(EpcQr::payload('X', 'geen iban', '', 1210, 'F1'));
         $this->assertNull(EpcQr::payload('X', 'NL91ABNA0417164300', '', 0, 'F1'));
+        $this->assertNull(EpcQr::payload('  ', 'NL91ABNA0417164300', '', 1210, 'F1'));
         $this->assertNotEmpty(EpcQr::matrix((string) $payload));
 
         $values = app(InvoiceSender::class)->values($invoice);
