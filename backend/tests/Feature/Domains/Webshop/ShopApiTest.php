@@ -115,7 +115,8 @@ final class ShopApiTest extends TestCase
             ->assertJsonPath('totals.incl_cents', 3630)
             ->assertJsonPath('totals.vat_cents', 630);
 
-        $business = $this->customer('zakelijk');
+        // A business customer gets the discount of its price group (Prijsafspraken, ADR 0150).
+        $business = $this->customer('zakelijk', ['price_group_id' => $this->priceGroup('Testgroep', [$category->id => -1000])]);
         $this->postJson('/api/shop/prices', ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 3]]], $this->shopHeaders())
             ->assertOk()
             ->assertJsonPath('customer_group', 'zakelijk')
@@ -132,11 +133,13 @@ final class ShopApiTest extends TestCase
         $category = $this->category('Sproeiers', $this->category('Beregening'));
         $this->shopArticle('W', 1000, ['category_id' => $category->id], ['pack_size' => 5, 'min_qty' => 10, 'price_tiers' => [['min_qty' => 20, 'discount_bp' => 1500]]]);
         $this->categoryDiscount($category, 1000);
-        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 1200]);
+        // As converted by migration 0551: the highest of the fixed wholesale discount and the category discount.
+        $group = $this->priceGroup('Groothandel 12%', [$category->id => -1200]);
+        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 1200, 'price_group_id' => $group]);
         $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], $this->shopHeaders());
 
         $prices(10)->assertOk()->assertJsonPath('wholesale', true)
-            ->assertJsonPath('lines.0.discount_bp', 1200)->assertJsonPath('lines.0.discount_source', 'klant')
+            ->assertJsonPath('lines.0.discount_bp', 1200)->assertJsonPath('lines.0.discount_source', 'categorie')
             ->assertJsonPath('lines.0.unit_excl_cents', 880)->assertJsonPath('ok', true);
         $prices(20)->assertJsonPath('lines.0.discount_bp', 1500)->assertJsonPath('lines.0.discount_source', 'staffel');
         $prices(7)->assertJsonPath('ok', false)->assertJsonPath('lines.0.wholesale.minimum', 10)

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * purchase price through this service (ADR 0030); a changed purchase price makes the sale price follow the factor.
  *
  * @phpstan-type ArticleBrief array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, stock_managed: bool, cost_price_cents: int|null}
- * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>}
+ * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>, no_customer_discount: bool}
  * @phpstan-type ArticleGroupRow array{id: string, code: string, name: string, unit: string, options: list<array{name: string, values: list<string>}>, category_id: string|null, description: string}
  * @phpstan-type CategoryRow array{id: string, parent_id: string|null, name: string, level: int, sort: int}
  * @phpstan-type PackagingRow array{article_id: string, code: string, name: string, factor: int, sale_price_cents: int|null, business_price_cents: int|null, ean: string|null, audience: string}
@@ -25,7 +25,7 @@ final class ArticleDirectory
     /** Columns of an orderable article. */
     private const array ARTICLE_COLUMNS = [
         'id', 'code', 'name', 'unit', 'ean', 'group_id', 'sub_values', 'vat_rate', 'sale_price_cents', 'business_price_cents',
-        'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications',
+        'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications', 'no_customer_discount',
     ];
 
     /** Whether this organisation has any article yet (the take-over of old orders waits for them). */
@@ -105,6 +105,7 @@ final class ArticleDirectory
                 'stock_managed' => $article->stock_managed,
                 'description' => $article->description,
                 'specifications' => $article->specifications,
+                'no_customer_discount' => (bool) $article->no_customer_discount,
             ];
         }
 

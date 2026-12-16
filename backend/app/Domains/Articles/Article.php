@@ -71,6 +71,7 @@ final class Article extends Model
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
         'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers',
+        'no_customer_discount',
     ];
 
     /** @var list<string> */

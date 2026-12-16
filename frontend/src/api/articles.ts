@@ -69,6 +69,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_managed: z.boolean(),
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
+  no_customer_discount: z.optional(z.boolean()),
   stock_display: z.string(),
   stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
@@ -259,6 +260,7 @@ export interface ArticleInput {
   stock_managed: boolean
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
+  no_customer_discount?: boolean
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null

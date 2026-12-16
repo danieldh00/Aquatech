@@ -4,11 +4,13 @@ namespace App\Domains\Quotes\Http;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerFinder;
+use App\Domains\PriceAgreements\CustomerPrices;
+use App\Domains\Webshop\Promo;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Search for the quote editor: customers (`customers`) and sellable articles with their sale price (`articles`),
- * at most 20 each.
+ * Search for the quote editor: customers (`customers`) and sellable articles (`articles`), at most 20 each. With
+ * `customer_id` an article carries the price of that customer (Prijsafspraken, ADR 0150), otherwise the sale price.
  */
 final class QuoteLookupController
 {
@@ -36,7 +38,7 @@ final class QuoteLookupController
         return new JsonResponse(['data' => $data]);
     }
 
-    public function articles(SearchRequest $request, ArticleDirectory $articles): JsonResponse
+    public function articles(SearchRequest $request, ArticleDirectory $articles, CustomerPrices $customerPrices): JsonResponse
     {
         $page = $articles->stockPage($request->search(), null, false, 1, self::LIMIT * 2);
         $ids = array_map(static fn (array $article): string => $article['id'], $page['data']);
@@ -44,13 +46,14 @@ final class QuoteLookupController
         foreach ($articles->orderable($ids) as $article) {
             $prices[$article['id']] = $article;
         }
+        $customerPrice = $customerPrices->forArticles($request->customerId(), array_values($prices), Promo::today());
         $data = [];
         foreach ($ids as $id) {
             if (isset($prices[$id]) && count($data) < self::LIMIT) {
                 $article = $prices[$id];
                 $data[] = [
                     'id' => $article['id'], 'code' => $article['code'], 'name' => $article['name'], 'unit' => $article['unit'],
-                    'unit_price_cents' => $article['sale_price_cents'], 'vat_rate' => $article['vat_rate'],
+                    'unit_price_cents' => $customerPrice[$id] ?? $article['sale_price_cents'], 'vat_rate' => $article['vat_rate'],
                 ];
             }
         }

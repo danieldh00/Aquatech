@@ -6,6 +6,8 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
+use App\Domains\PriceAgreements\PriceGroup;
+use App\Domains\PriceAgreements\PriceGroupRule;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
@@ -46,6 +48,23 @@ trait WebshopTestHelpers
     {
         $discount = new CategoryDiscount;
         $discount->forceFill(['category_id' => $category->id, 'discount_bp' => $discountBp])->save();
+    }
+
+    /**
+     * A price group of Prijsafspraken (ADR 0150) with signed adjustments in basis points per category; returns its id.
+     *
+     * @param  array<string, int>  $rules  adjustment by category id (-1000 = 10% discount)
+     */
+    private function priceGroup(string $name, array $rules): string
+    {
+        $group = new PriceGroup;
+        $group->forceFill(['name' => $name, 'sort' => 99])->save();
+        foreach ($rules as $categoryId => $adjustmentBp) {
+            $rule = new PriceGroupRule;
+            $rule->forceFill(['price_group_id' => $group->id, 'category_id' => $categoryId, 'adjustment_bp' => $adjustmentBp])->save();
+        }
+
+        return $group->id;
     }
 
     /**
