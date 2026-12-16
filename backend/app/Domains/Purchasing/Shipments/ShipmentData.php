@@ -3,6 +3,8 @@
 namespace App\Domains\Purchasing\Shipments;
 
 use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrders;
 use App\Domains\Suppliers\Supplier;
 
 /**
@@ -10,7 +12,7 @@ use App\Domains\Suppliers\Supplier;
  */
 final class ShipmentData
 {
-    public function __construct(private readonly ShipmentSchedule $schedule) {}
+    public function __construct(private readonly ShipmentSchedule $schedule, private readonly TransportOrders $transport) {}
 
     /**
      * One shipment with its calculated dates and its orders.
@@ -33,7 +35,43 @@ final class ShipmentData
                 'supplier_name' => $suppliers[$order->supplier_id] ?? '',
                 'expected_on' => $order->expected_on?->toDateString(),
             ])->all(),
+            'transport_orders' => $this->transportOrders($shipment),
+            'freight' => $this->transport->summary($shipment),
         ];
+    }
+
+    /**
+     * The transport orders of a shipment with the name of the carrier.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function transportOrders(Shipment $shipment): array
+    {
+        $orders = TransportOrder::query()->where('shipment_id', $shipment->id)->orderBy('number')->get();
+        $carriers = Supplier::query()->whereIn('id', $orders->pluck('supplier_id')->all())->pluck('name', 'id');
+
+        $rows = [];
+        foreach ($orders as $order) {
+            $rows[] = [
+                'id' => $order->id,
+                'number' => $order->number,
+                'status' => $order->status,
+                'supplier_id' => $order->supplier_id,
+                'supplier_name' => $carriers[$order->supplier_id] ?? '',
+                'service' => $order->service,
+                'amount_cents' => $order->amount_cents,
+                'invoiced_cents' => $order->invoiced_cents,
+                'pickup_location' => $order->pickup_location,
+                'pickup_times' => $order->pickup_times,
+                'delivery_to' => $order->delivery_to,
+                'delivery_times' => $order->delivery_times,
+                'notes' => $order->notes,
+                'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
+                'mail_sent_to' => $order->mail_sent_to,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
