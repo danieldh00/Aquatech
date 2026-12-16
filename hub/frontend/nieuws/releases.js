@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.5',
+      date: '2026-12-16',
+      title: 'Spamcontrole op registreren, wachtwoord vergeten en afrekenen',
+      items: [
+        { text: 'De formulieren Registreren, Wachtwoord vergeten en Afrekenen (als gast) sturen nu een verborgen lokveld en de invultijd mee naar de webshop-API. Zonder die velden weigert de API het formulier.' },
+      ],
+    },
+    {
       version: '1.80.4',
       date: '2026-12-16',
       title: 'Backorders in Mijn bestellingen',
