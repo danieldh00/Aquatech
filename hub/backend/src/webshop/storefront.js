@@ -978,12 +978,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * @param {object} req Het verzoek.
        * @param {object} res Het antwoord.
        * @param {Function} render Bouwt het antwoord als alles klopt.
+       * @param {string} depth Relatief pad van deze pagina naar de shop-startpagina (bijvoorbeeld `../../`).
        * @returns {Promise<any>} Uitkomst van render of een doorverwijzing.
        */
-      const listsRoot = async (req, res, render) => {
+      const listsRoot = async (req, res, render, depth) => {
         if (!orderingOn()) return orderingOff(req, res);
-        if (!accounts.viewer(req)) return res.redirect(302, '../../inloggen/');
-        if (!projectLists) return res.redirect(302, '../');
+        if (!accounts.viewer(req)) return res.redirect(303, `${depth}inloggen/`);
+        if (!projectLists) return res.redirect(303, `${depth}account/`);
         res.setHeader('Cache-Control', 'no-store');
         return render();
       };
@@ -993,7 +994,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           await listsRoot(req, res, async () => {
             const result = await projectLists.overview(req);
             sendWithGroups(req, res, 200, (groups) => projectListsPage(result, groups, String(req.query.melding || '')));
-          });
+          }, '../../');
         } catch (error) { next(error); }
       });
       router.get('/account/projectlijsten/:id', async (req, res, next) => {
@@ -1004,7 +1005,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
             if (!result.list) return res.redirect(303, '../?melding=fout');
             sendWithGroups(req, res, 200, (groups) => projectListPage(result.list, groups, String(req.query.melding || '')));
-          });
+          }, '../../../');
         } catch (error) { next(error); }
       });
       // Een lijst in de winkelwagen zetten (erbij of de wagen vervangen): prijzen en voorraad worden daarna zoals altijd opnieuw berekend.
@@ -1020,7 +1021,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             writeCart(req, res, merged.lines);
             const notOrderable = [...result.list.lines.filter((line) => !line.available).map((line) => line.code), ...merged.skipped];
             res.redirect(303, `../../../../winkelwagen/?opnieuw=${wanted.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
-          });
+          }, '../../../../');
         } catch (error) { next(error); }
       });
       router.post('/account/projectlijsten/:id/verwijderen', listForm, async (req, res, next) => {
@@ -1029,7 +1030,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           await listsRoot(req, res, async () => {
             const out = await projectLists.remove(req, req.params.id);
             res.redirect(303, `../../?melding=${out.ok ? 'verwijderd' : 'fout'}`);
-          });
+          }, '../../../../');
         } catch (error) { next(error); }
       });
       // Een eerdere bestelling opnieuw bestellen: de artikelen die nog te koop zijn komen bij de winkelwagen; prijzen en voorraad worden opnieuw berekend.
