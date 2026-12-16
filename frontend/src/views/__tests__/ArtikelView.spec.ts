@@ -270,6 +270,29 @@ describe('ArtikelView', () => {
       expect(calls).toContain(`POST /api/articles/${newId}/restore`)
     })
 
+    it('makes the draft again when the kind changes after it exists', async () => {
+      vi.useFakeTimers()
+      const kindId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+      const draft = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({
+        'GET /api/articles/catalogue': [200, { ...catalogue, kinds: [{ id: kindId, brand_id: null, code: 'KBI', name: 'Koppeling', sort: 1, archived: false, in_use: false }] }],
+        'POST /api/articles': [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+      }, 'nieuw')
+      const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
+      await name?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(1000)
+      await flushPromises()
+      expect(calls.filter((call) => call === 'POST /api/articles')).toHaveLength(1)
+      await wrapper.findAll('select')[0]?.setValue(kindId)
+      await vi.advanceTimersByTimeAsync(2000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`DELETE /api/articles/${newId}`)
+      expect(calls.filter((call) => call === 'POST /api/articles')).toHaveLength(2)
+    })
+
     it('creates the article in one go when Opslaan comes before the draft', async () => {
       const created = article({ id: newId, code: 'ABC', name: 'Iets' })
       const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')

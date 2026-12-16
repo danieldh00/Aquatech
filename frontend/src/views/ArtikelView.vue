@@ -426,6 +426,27 @@ watch(form, () => {
   if (isNew.value) draftTimer = setTimeout(() => void startDraft(), 800)
 }, { deep: true })
 
+/** True while the draft is removed to be made again with a changed kind or code. */
+const rebuilding = ref(false)
+// Kind, diameter, thread, code and group are fixed once an article exists, so changing one removes the draft and the next
+// idle moment makes a new one with the new choice. Without this the change would be dropped silently (code review).
+watch(newMeta, async () => {
+  clearTimeout(draftTimer)
+  const current = article.value
+  if (!isNew.value || current === null) return
+  if (current.id === '') {
+    draftTimer = setTimeout(() => void startDraft(), 800)
+    return
+  }
+  rebuilding.value = true
+  const removed = await acting.run(() => deleteArticle(current.id))
+  rebuilding.value = false
+  if (removed) {
+    article.value = blankArticle(form.value.unit)
+    draftTimer = setTimeout(() => void startDraft(), 800)
+  }
+}, { deep: true })
+
 let proposalTimer: ReturnType<typeof setTimeout> | undefined
 // Shows the code the server will build while kind, diameter and thread are typed.
 watch(() => [newMeta.value.kind, newMeta.value.diameter, newMeta.value.thread, newMeta.value.isGroup], () => {
@@ -629,7 +650,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     <input
                       v-model="newMeta.isGroup"
                       type="checkbox"
-                      :disabled="hasId"
+                      :disabled="rebuilding"
                     >
                     Artikelgroep (met subartikelen, zonder eigen voorraad)
                   </label>
@@ -643,7 +664,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     <UiSelect
                       :id="id"
                       v-model="newMeta.kind"
-                      :disabled="hasId"
+                      :disabled="rebuilding"
                       :described-by="describedBy"
                       :invalid="invalid"
                       :options="kindOptions"
@@ -658,7 +679,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                       <UiInput
                         :id="id"
                         v-model="newMeta.diameter"
-                        :disabled="hasId"
+                        :disabled="rebuilding"
                         inputmode="numeric"
                         :described-by="describedBy"
                         :invalid="invalid"
@@ -674,7 +695,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                       <UiInput
                         :id="id"
                         v-model="newMeta.thread"
-                        :disabled="hasId"
+                        :disabled="rebuilding"
                         :described-by="describedBy"
                         :invalid="invalid"
                         autocomplete="off"
@@ -704,7 +725,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     <UiInput
                       :id="id"
                       v-model="newMeta.code"
-                      :disabled="hasId"
+                      :disabled="rebuilding"
                       :described-by="describedBy"
                       :invalid="invalid"
                       autocomplete="off"
