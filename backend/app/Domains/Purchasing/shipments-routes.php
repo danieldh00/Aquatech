@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Purchasing\Shipments\Ais\AisStreamController;
 use App\Domains\Purchasing\Shipments\DeleteShipmentController;
 use App\Domains\Purchasing\Shipments\ListShipmentsController;
 use App\Domains\Purchasing\Shipments\OrderShipmentsController;
@@ -33,4 +34,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,shipments', 'right:voorraad']
     Route::put('/shipment-documents/{document}', [ShipmentDocumentController::class, 'update'])->whereUuid('document')->name('purchasing.shipment-documents.update');
     Route::delete('/shipment-documents/{document}', [ShipmentDocumentController::class, 'destroy'])->whereUuid('document')->name('purchasing.shipment-documents.destroy');
     Route::get('/orders/{order}/shipments', OrderShipmentsController::class)->whereUuid('order')->name('purchasing.orders.shipments');
+});
+
+// Ship tracking by AIS (TAK-0088): the connection is set in Beheer > Koppelingen, so it needs the right `beheer`.
+Route::middleware(['auth:sanctum', 'throttle:30,1,ais-stream', 'right:beheer'])->prefix('admin/ais-stream')->group(function (): void {
+    Route::get('/', [AisStreamController::class, 'show'])->name('admin.ais-stream.show');
+    Route::put('/', [AisStreamController::class, 'update'])->name('admin.ais-stream.update');
+    Route::post('/test', [AisStreamController::class, 'test'])->middleware('throttle:5,1,ais-stream-test')->name('admin.ais-stream.test');
 });

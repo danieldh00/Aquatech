@@ -113,6 +113,8 @@ final class SettingsRegistry
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+            // Ship tracking by AIS (TAK-0088): on/off and the encrypted aisstream.io key, only via /api/admin/ais-stream.
+            'aisStream' => SettingDefinition::internal(),
             // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
             'captcha' => SettingDefinition::internal(),
 

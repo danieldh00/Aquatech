@@ -48,6 +48,7 @@ final class ShipmentData
             'legs' => ShipmentLeg::query()->where('shipment_id', $shipment->id)->orderBy('position')->get()->map(static fn (ShipmentLeg $leg): array => [
                 'load_port' => $leg->load_port, 'discharge_port' => $leg->discharge_port, 'vessel' => $leg->vessel, 'vessel_imo' => $leg->vessel_imo,
                 'departure_on' => $leg->departure_on?->toDateString(), 'arrival_on' => $leg->arrival_on?->toDateString(),
+                'ais_eta_at' => $leg->ais_eta_at?->toIso8601String(), 'ais_destination' => $leg->ais_destination, 'ais_seen_at' => $leg->ais_seen_at?->toIso8601String(),
             ])->all(),
         ];
     }
@@ -114,6 +115,8 @@ final class ShipmentData
             'departure_on_manual' => $shipment->departure_on?->toDateString(),
             'transit_days' => $shipment->transit_days,
             'eta_on_manual' => $shipment->eta_on?->toDateString(),
+            'ais_eta_on' => $shipment->ais_eta_on?->toDateString(),
+            'ais_seen_at' => $shipment->ais_seen_at?->toIso8601String(),
             'arrival_on_actual' => $shipment->arrival_on?->toDateString(),
             'handling_days' => $shipment->handling_days,
             'free_time_days' => $shipment->free_time_days,

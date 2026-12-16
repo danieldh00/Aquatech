@@ -35,6 +35,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $handling_days
  * @property int|null $free_time_days
  * @property string $notes
+ * @property CarbonImmutable|null $ais_eta_on
+ * @property CarbonImmutable|null $ais_seen_at
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -67,7 +69,7 @@ final class Shipment extends Model
         'number', 'status', 'transport_type', 'container_number', 'bill_of_lading', 'shipping_line', 'vessel', 'vessel_imo',
         'load_port', 'discharge_port', 'tracking_url', 'product_type', 'expected_weight_kg', 'production_start_on',
         'production_days', 'ready_on', 'departure_on', 'transit_days', 'eta_on', 'arrival_on', 'handling_days',
-        'free_time_days', 'notes', 'created_by',
+        'free_time_days', 'notes', 'created_by', 'ais_eta_on', 'ais_seen_at',
     ];
 
     /**
@@ -86,6 +88,8 @@ final class Shipment extends Model
             'arrival_on' => 'date',
             'handling_days' => 'integer',
             'free_time_days' => 'integer',
+            'ais_eta_on' => 'date',
+            'ais_seen_at' => 'immutable_datetime',
         ];
     }
 }

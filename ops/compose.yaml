@@ -167,6 +167,7 @@ services:
           - www.googleapis.com
           - hooks.slack.com
           - hc-ping.com
+          - stream.aisstream.io
           - www.google.com
           - challenges.cloudflare.com
       egress:

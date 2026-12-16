@@ -16,7 +16,7 @@ const summary = {
   id: shipmentId, number: 'ZD2026-0001', status: 'onderweg', transport_type: 'container_40ft',
   container_number: 'MSKU1234567', bill_of_lading: '', shipping_line: '', vessel: '', vessel_imo: '', load_port: '', discharge_port: '',
   tracking_url: '', product_type: '', expected_weight_kg: null, production_start_on: null, production_days: null,
-  ready_on_manual: null, departure_on_manual: null, transit_days: null, eta_on_manual: null, arrival_on_actual: null,
+  ready_on_manual: null, departure_on_manual: null, transit_days: null, eta_on_manual: null, arrival_on_actual: null, ais_eta_on: null, ais_seen_at: null,
   handling_days: 3, free_time_days: 7, notes: '', schedule,
 }
 const freight = { total_cents: 0, expected_cents: 0, invoiced_cents: 0, orders: 0, received_layers: 0, booked_cents: 0 }

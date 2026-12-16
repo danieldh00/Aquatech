@@ -67,6 +67,9 @@ export const shipmentSchema = z.object({
   transit_days: intOrNull,
   eta_on_manual: dateOrNull,
   arrival_on_actual: dateOrNull,
+  /** ETA from the ship's AIS signal (TAK-0088); the schedule uses it only without an ETA typed by hand. */
+  ais_eta_on: dateOrNull,
+  ais_seen_at: z.nullable(z.string()),
   handling_days: z.int(),
   free_time_days: intOrNull,
   notes: z.string(),
@@ -134,6 +137,9 @@ const legSchema = z.object({
   vessel_imo: z.string(),
   departure_on: dateOrNull,
   arrival_on: dateOrNull,
+  ais_eta_at: z.nullable(z.string()),
+  ais_destination: z.string(),
+  ais_seen_at: z.nullable(z.string()),
 })
 export type ShipmentLeg = z.infer<typeof legSchema>
 

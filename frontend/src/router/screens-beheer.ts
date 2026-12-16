@@ -29,6 +29,7 @@ export const beheerScreens = {
   'webshop-seo': { load: () => import('../views/webshop/ZoekmachinesView.vue') },
   dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
   takeover: { load: () => import('../views/OvernameView.vue'), data: ['/api/admin/overname'], warm: () => void import('@/api/takeover').then((takeover) => { takeover.takeoverPreload.warm() }) },
+  aisStream: { load: () => import('../views/koppelingen/ScheepsvolgingView.vue'), warm: () => void import('@/api/aisStream').then((ais) => { ais.aisPreload.warm() }) },
   microsoftMail: { load: () => import('../views/koppelingen/MicrosoftMailView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   aiKey: { load: () => import('../views/koppelingen/AiSleutelView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   googleDrive: { load: () => import('../views/koppelingen/GoogleDriveView.vue'), data: ['/api/admin/backups/drive'], warm: () => void import('@/api/backups').then((backups) => { backups.drivePreload.warm() }) },

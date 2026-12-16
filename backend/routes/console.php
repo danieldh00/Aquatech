@@ -113,6 +113,11 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
 
+// Ship tracking (TAK-0088): every hour the vessels of open shipments are looked up in the free aisstream.io feed
+// (listening at most 8 minutes, in the background so the scheduler is not held up); nothing happens without a key and the switch in Beheer > Koppelingen.
+Schedule::command('inkoop:schepen-volgen')
+    ->hourly()->name('inkoop-scheepsvolging')->runInBackground()->withoutOverlapping(15);
+
 // Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
 Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
     ->hourly()->name('artikelen-inkoopprijswijzigingen')->withoutOverlapping(60);

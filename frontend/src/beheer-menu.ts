@@ -77,6 +77,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
       { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'beheer', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
+      { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'beheer', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
       { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'beheer', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],
   },
