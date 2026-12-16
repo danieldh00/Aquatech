@@ -186,7 +186,7 @@ final class LegacyStockCountImport
         $users = $this->userIds($tenantId);
         $taken = [];
         foreach (DB::table('stock_count_entries')->where('tenant_id', $tenantId)->pluck('client_id') as $clientId) {
-            $taken[LegacyValue::id($clientId)] = true;
+            $taken[LegacyValue::text($clientId, 64)] = true;
         }
         $batch = [];
         $query = $legacy->table('stock_count_entries')->where('tenant_id', $legacyTenantId)->orderBy('counted_at');
