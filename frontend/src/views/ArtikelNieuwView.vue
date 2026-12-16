@@ -34,7 +34,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { inputToCents, inputToFactor } from '@/utils/money'
+import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
 
 /**
  * Artikelen > Artikel > Nieuw artikel (Melding: TAK-0082): a full page instead of a pop-up. Gegevens and Prijs are typed
@@ -212,6 +212,8 @@ async function startDraft(): Promise<void> {
   const result: { article: Article | null } = { article: null }
   const ok = await creating.run(async () => {
     const created = await createArticle(payload)
+    // Known as soon as it exists, so a failed archive never leads to a second article.
+    draft.value = created
     result.article = await archiveArticle(created.id)
   })
   if (ok) draft.value = result.article
@@ -220,6 +222,14 @@ async function startDraft(): Promise<void> {
 /** A change in a block of the draft (suppliers, packagings, sub-articles) comes back as the whole article. */
 function onDraftSaved(article: Article): void {
   draft.value = article
+  // The blocks can change prices on the server (preferred supplier, price factor); Opslaan must not overwrite them with stale values.
+  const form = newForm.value
+  form.cost = centsToInput(article.cost_price_cents)
+  form.transport = centsToInput(article.transport_cost_cents)
+  form.sale = centsToInput(article.sale_price_cents)
+  form.business = centsToInput(article.business_price_cents)
+  form.priceMode = article.price_mode
+  form.priceFactor = article.price_factor ?? ''
 }
 
 async function submitNew(): Promise<void> {
