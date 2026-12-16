@@ -27,6 +27,7 @@ use App\Domains\Articles\Http\PriceOverviewController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
+use App\Domains\Articles\Http\ShowArticleShippingController;
 use App\Domains\Articles\Http\ShowPriceSettingsController;
 use App\Domains\Articles\Http\ShowRelatedController;
 use App\Domains\Articles\Http\ShowRelatedLookupRunController;
@@ -45,6 +46,7 @@ use App\Domains\Articles\Http\SuggestMergesController;
 use App\Domains\Articles\Http\UpdateAliasesController;
 use App\Domains\Articles\Http\UpdateArticleController;
 use App\Domains\Articles\Http\UpdateArticleDeliveryController;
+use App\Domains\Articles\Http\UpdateArticleShippingController;
 use App\Domains\Articles\Http\UpdateArticleSuppliersController;
 use App\Domains\Articles\Http\UpdateBrandController;
 use App\Domains\Articles\Http\UpdateCategoryController;
@@ -103,6 +105,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
+    Route::get('/{article}/shipping', ShowArticleShippingController::class)->whereUuid('article')->name('articles.shipping.show');
+    Route::put('/{article}/shipping', UpdateArticleShippingController::class)->whereUuid('article')->name('articles.shipping.update');
 
     Route::get('/image-thumbs', ListThumbsPendingController::class)->name('articles.image-thumbs');
     Route::get('/{article}/media', ShowMediaController::class)->whereUuid('article')->name('articles.media.show');
