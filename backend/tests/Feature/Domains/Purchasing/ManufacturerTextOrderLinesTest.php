@@ -26,7 +26,7 @@ final class ManufacturerTextOrderLinesTest extends TestCase
             'supplier_product_name' => 'Rotor head 4"', 'supplier_note' => 'Please pack per 10',
         ]]])->assertOk();
 
-        $id = $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $article, 'quantity' => '5']]])
+        $id = (string) $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $article, 'quantity' => '5']]])
             ->assertCreated()
             ->assertJsonPath('lines.0.supplier_product_name', 'Rotor head 4"')
             ->assertJsonPath('lines.0.supplier_note', 'Please pack per 10')
@@ -39,7 +39,7 @@ final class ManufacturerTextOrderLinesTest extends TestCase
         ]]])->assertOk();
         $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->assertJsonPath('lines.0.supplier_product_name', 'Rotor head 4"');
 
-        $order = PurchaseOrder::query()->findOrFail($id);
+        $order = PurchaseOrder::query()->whereKey($id)->sole();
         $this->assertStringContainsString('%PDF-', app(PurchaseOrderPdf::class)->render($order));
     }
 }
