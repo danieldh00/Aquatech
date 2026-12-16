@@ -26,7 +26,7 @@ final class AcceptShopQuoteRequest extends FormRequest
     /** A trimmed optional text, or null when empty. */
     public function text(string $key): ?string
     {
-        $value = trim((string) preg_replace('/[ \t]+/u', ' ', (string) $this->input($key, '')));
+        $value = trim((string) preg_replace('/[ \t]+/u', ' ', $this->string($key, '')->toString()));
 
         return $value === '' ? null : $value;
     }

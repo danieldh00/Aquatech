@@ -45,7 +45,7 @@ final class ShopQuotesTest extends TestCase
         return $this->shopHeaders() + ['X-Shop-Session' => $session];
     }
 
-    private function requestedQuote(string $session): string
+    private function requestedQuote(array $session): string
     {
         $this->shopArticle('SPR-1', 30000);
         $id = $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $session)->assertCreated()->json('quote.id');
@@ -77,7 +77,7 @@ final class ShopQuotesTest extends TestCase
         $quote = DB::table('quotes')->where('id', $id)->first(['status', 'acceptance']);
         $this->assertNotNull($quote);
         $this->assertSame('akkoord', $quote->status);
-        $evidence = json_decode((string) $quote->acceptance, true);
+        $evidence = json_decode(is_string($quote->acceptance) ? $quote->acceptance : '', true);
         $this->assertIsArray($evidence);
         $this->assertSame('webshop', $evidence['via']);
         $this->assertSame('Tuinweg 5, 8071 AA Nunspeet', $evidence['order_address']);
