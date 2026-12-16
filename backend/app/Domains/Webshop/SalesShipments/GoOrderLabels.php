@@ -151,7 +151,8 @@ final class GoOrderLabels implements GoLabels
                 return $this->transportOrders->createForSales($shipment, ['supplier_id' => $this->settings->config()['supplier_id'], 'kind' => TransportOrder::KIND_ORDER], $actorId);
             });
 
-            return $transport;
+            // Read back so the column defaults (an empty carrier reference) are on the model.
+            return $transport->refresh();
         } catch (LockTimeoutException) {
             throw new ShipmentRefused(409, 'go_busy');
         }

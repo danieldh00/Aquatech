@@ -74,7 +74,7 @@ final class GoLabelTest extends TestCase
     {
         $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 2]]);
         $routes = [['GET', '/go'], ['POST', '/go/prepare'], ['POST', '/go'], ['GET', '/go/label']];
-        auth()->logout();
+        $this->app['auth']->forgetGuards();
         foreach ($routes as [$method, $path]) {
             $this->json($method, '/api/orderpick/orders/'.$id.$path)->assertUnauthorized();
         }
