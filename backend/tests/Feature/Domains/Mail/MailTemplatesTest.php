@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Mail;
 
 use App\Domains\Mail\MailTemplateCatalog;
 use App\Domains\Webshop\Accounts\AccountMailText;
+use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -32,6 +33,19 @@ final class MailTemplatesTest extends TestCase
                 $this->assertArrayHasKey($field, MailTemplateCatalog::FIELDS, $template['key'].' uses {'.$field.'}');
             }
         }
+    }
+
+    public function test_the_business_decision_mails_use_the_own_text(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/mail-templates/business_approved', ['subject' => 'Welkom zakelijk', 'body' => 'Hallo {name}, gelukt.'])->assertOk();
+
+        $mail = new BusinessDecisionMail('Jansen', true);
+        $this->assertSame('Welkom zakelijk', $mail->envelope()->subject);
+        $this->assertStringContainsString('Hallo Jansen, gelukt.', $mail->render());
+
+        $rejected = new BusinessDecisionMail('Jansen', false);
+        $this->assertSame(BusinessDecisionMail::builtIn(false)['subject'], $rejected->envelope()->subject);
     }
 
     public function test_the_list_holds_the_built_in_texts_and_saving_and_resetting_work(): void

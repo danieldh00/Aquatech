@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0002-stack-bijwerken.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state"
+export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" HUB_SIGN_RETRY_DELAY=0
 STACK_DIR="$HUB_ROOT/hub-test"
 mkdir -p "$STACK_DIR/repo/ops" "$STACK_DIR/secrets" "$WORK/bin" "$FAKE_STATE"
 for name in app_key db_migrate_password db_app_password; do echo secret >"$STACK_DIR/secrets/$name"; done
@@ -58,7 +58,10 @@ echo "$*" >>"$FAKE_STATE/cosign"
 if [[ "${@: -1}" == *aquatech:latest ]]; then
   [ ! -e "$FAKE_STATE/cosignfail" ] || exit 1; source_file=olddigest
 else
-  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1; source_file=digest
+  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1
+  # newcosignfailonce: the first verify fails (transient error or not yet signed), the next one succeeds.
+  [ ! -e "$FAKE_STATE/newcosignfailonce" ] || { rm "$FAKE_STATE/newcosignfailonce"; exit 1; }
+  source_file=digest
 fi
 printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(cat "$FAKE_STATE/$source_file")"
 SH
@@ -225,7 +228,11 @@ echo "$NEW2" >"$FAKE_STATE/digest"; touch "$FAKE_STATE/newcosignfail"; n=$(ups);
 if run; then fail "unsigned new image must fail"; fi
 grep -q 'niet bevestigd' "$WORK/out" || fail "signature failure reported"
 [ "$(ups)" = "$n" ] || fail "unsigned image must not start"; [ "$(cat "$SIGNED/images.env")" = "$before" ] || fail "images.env untouched"
-rm "$FAKE_STATE/newcosignfail"; mv "$WORK/bin/cosign" "$WORK/cosign.off"
+grep -q 'poging 3 van 3' "$WORK/out" || fail "signature check retried before giving up"
+rm "$FAKE_STATE/newcosignfail"
+touch "$FAKE_STATE/newcosignfailonce"; run --force || fail "one failed signature check must be retried, not fail the run"
+grep -qx "APP_IMAGE=ghcr.io/x/app@sha256:$NEW2" "$SIGNED/images.env" || fail "retried check pins the verified digest"
+mv "$WORK/bin/cosign" "$WORK/cosign.off"
 if run; then fail "missing cosign must fail"; fi; grep -q 'cosign ontbreekt' "$WORK/out" || fail "missing cosign reported"
 mv "$WORK/cosign.off" "$WORK/bin/cosign"
 pass "the new stack only starts images signed by images.yml on master, pulled by digest"
