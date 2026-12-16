@@ -1,0 +1,18 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { all, one, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oK = await oldAs('klant1'), nK = await newAs('klant1');
+const ow = await one("select w.id::text from aquatech.work_orders w join aquatech.quotes q on q.id=w.quote_id where q.title='P5 portal akkoord' limit 1");
+const nw = await one("select w.id::text from hub.work_orders w join hub.quotes q on q.id=w.quote_id where q.title='P5 portal akkoord' limit 1");
+console.log(ow, nw);
+await call(o, 'POST', `/api/workorders/${ow}/schedule`, { plannedDate: '2026-12-28', startTime: '09:00', endTime: '12:00' }); await call(n, 'POST', `/api/workorders/${nw}/schedule`, { planned_date: '2026-12-28', start_time: '09:00', end_time: '12:00' });
+await call(o, 'PUT', `/api/workorders/${ow}`, { status: 'gepland' }); await call(n, 'PUT', `/api/workorders/${nw}`, { status: 'gepland' });
+const inv = [await call(oK, 'POST', `/api/portal/workorders/${ow}/appointment`, { answer: 'x' }), await call(nK, 'POST', `/api/portal/workorders/${nw}/appointment`, { answer: 'x' })];
+const nr = [await call(oK, 'POST', `/api/portal/workorders/${ow}/appointment`, { answer: 'ander_moment' }), await call(nK, 'POST', `/api/portal/workorders/${nw}/appointment`, { answer: 'ander_moment' })];
+const a = [await call(oK, 'POST', `/api/portal/workorders/${ow}/appointment`, { answer: 'bevestigd' }), await call(nK, 'POST', `/api/portal/workorders/${nw}/appointment`, { answer: 'bevestigd' })];
+const a2 = [await call(oK, 'POST', `/api/portal/workorders/${ow}/appointment`, { answer: 'bevestigd' }), await call(nK, 'POST', `/api/portal/workorders/${nw}/appointment`, { answer: 'bevestigd' })];
+const st = [(await o.call('GET', `/api/workorders/${ow}`)).json.appointment?.state, (await n.call('GET', `/api/workorders/${nw}`)).json.appointment_state];
+const foreign = [await call(oK, 'POST', `/api/portal/workorders/${await one("select id::text from aquatech.work_orders where quote_id is not null and id<>$1 limit 1", [ow])}/appointment`, { answer: 'bevestigd' }), await call(nK, 'POST', `/api/portal/workorders/${await one("select id::text from hub.work_orders where quote_id is not null and id<>$1 limit 1", [nw])}/appointment`, { answer: 'bevestigd' })];
+console.log('inv', inv.map((x) => x.status), 'ander without reason', nr.map((x) => x.status), 'bevestig', a.map((x) => brief(x).slice(0, 100)), 'again', a2.map((x) => x.status), st, 'foreign', foreign.map((x) => x.status));
+verdict('O278', a[0].status === 200 && a[1].status === 200 && st[0] === st[1] && a2[0].status === a2[1].status && cls(inv[0].status) === cls(inv[1].status) && cls(foreign[0].status) === cls(foreign[1].status) ? 'same' : 'different', `portal appointment confirm ${a[0].status}/${a[1].status} state ${st}; invalid ${inv[0].status}/${inv[1].status}; ander_moment w/o reason old ${nr[0].status} new ${nr[1].status}; again ${a2[0].status}/${a2[1].status}; foreign WO ${foreign[0].status}/${foreign[1].status}`);
+await close();

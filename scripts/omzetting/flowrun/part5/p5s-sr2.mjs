@@ -1,0 +1,15 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { NEW_BASE } from '../lib/env.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+import { pngBytes, multipart } from './p5s-png.mjs';
+const oK = await oldAs('klant1'), nK = await newAs('klant1');
+const body = { kind: 'storing', subject: 'Foto test', description: 'Beschrijving langer dan tien tekens.' };
+const oid = (await call(oK, 'POST', '/api/portal/requests', body)).json.id; const nc = await call(nK, 'POST', '/api/portal/requests', body); const nid = nc.json.id;
+const png = pngBytes(), thumb = pngBytes(20, 20);
+const op = await call(oK, 'POST', `/api/portal/requests/${oid}/photos`, { image: png.toString('base64'), thumb: thumb.toString('base64') });
+const np = await multipart(nK, NEW_BASE, `/api/portal/requests/${nid}/photos`, {}, { photo: png, thumb });
+console.log(Object.keys(np.json), JSON.stringify(np.json.photos));
+const npid = np.json.photos?.[0]?.id;
+const pd = [await call(oK, 'DELETE', `/api/portal/requests/${oid}/photos/${op.json.id}`), await call(nK, 'DELETE', `/api/portal/requests/${nid}/photos/${npid}`)];
+const pd2 = [await call(oK, 'DELETE', `/api/portal/requests/${oid}/photos/${op.json.id}`), await call(nK, 'DELETE', `/api/portal/requests/${nid}/photos/${npid}`)];
+verdict('O274', pd[0].status === 200 && pd[1].status < 300 && cls(pd2[0].status) === cls(pd2[1].status) ? 'same' : 'different', `portal photo delete ${pd[0].status}/${pd[1].status}; again ${pd2[0].status}/${pd2[1].status}`);

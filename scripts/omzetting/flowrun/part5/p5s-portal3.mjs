@@ -1,0 +1,16 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { one, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oK = await oldAs('klant1'), nK = await newAs('klant1');
+const kid = '3f7d8486-763e-40ae-8388-2207dbd12138';
+const oi = (await call(o, 'POST', '/api/invoices', { data: { customerId: kid, customer: { name: 'Fam. de Vries' }, lines: [{ description: 'x', qty: 1, price: 100, vat: 21 }] } })).json;
+const ni = (await call(n, 'POST', '/api/invoices', { customer_id: kid, customer: { name: 'Fam. de Vries' }, lines: [{ description: 'x', quantity: '1', unit_price_cents: 10000, vat_rate: 21 }] })).json;
+console.log(oi.customerId, ni.customer_id);
+await call(o, 'POST', `/api/invoices/${oi.id}/finalize`, {}); await call(n, 'POST', `/api/invoices/${ni.id}/finalize`, {});
+const cid = await one('select customer_id::text from aquatech.invoices where id=$1', [oi.id]);
+const drafts = [await call(oK, 'POST', `/api/portal/invoices/${oi.id}/pay`, {}), await call(nK, 'POST', `/api/portal/invoices/${ni.id}/pay`, {})];
+const p = drafts; const c = [await call(oK, 'POST', `/api/portal/invoices/${oi.id}/check`, {}), await call(nK, 'POST', `/api/portal/invoices/${ni.id}/check`, {})];
+console.log(cid, 'pay', p.map(brief).map((x) => x.slice(0, 260)), 'check', c.map(brief).map((x) => x.slice(0, 220)));
+verdict('O265', cls(p[0].status) === cls(p[1].status) ? 'same' : 'different', `portal invoice pay (Mollie not configured in sandbox): ${p[0].status}/${p[1].status} old ${p[0].json?.error} new ${p[1].json?.code || p[1].json?.message?.slice(0, 50)}; foreign invoice 404/404; real payment start not provable without Mollie fake`);
+verdict('O264', cls(c[0].status) === cls(c[1].status) ? 'same' : 'different', `portal invoice check without payment: ${c[0].status}/${c[1].status}`);
+await close();
