@@ -114,7 +114,7 @@ final class ShopRelatedArticlesTest extends TestCase
 
         $catalogue = $this->catalogue();
 
-        // Alphabetical by name, the unpublished article is left out, and the pump's own page does not list its own links.
+        // Alphabetical by name, the unpublished article is left out, the feed field lists only the reverse direction (the article's own list is in 'related').
         $this->assertSame([$other->id, $switch->id], $catalogue['PUMP-A']['fitted_by']);
         $this->assertSame([$switch->id], $catalogue['PUMP-B']['fitted_by']);
         $this->assertSame([], $catalogue['PRESSFLOW']['fitted_by']);

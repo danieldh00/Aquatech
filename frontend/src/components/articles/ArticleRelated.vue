@@ -107,7 +107,7 @@ async function save(): Promise<void> {
         {{ notice }}
       </UiAlert>
       <p class="related__hint">
-        Dit artikel wordt in de webshop getoond bij deze artikelen (Past bij), hoogstens {{ max }}.
+        Dit artikel wordt in de webshop getoond bij deze artikelen (Past bij) en zij staan ook bij dit artikel; hoogstens {{ max }}.
       </p>
       <ol
         v-if="related.length > 0"
