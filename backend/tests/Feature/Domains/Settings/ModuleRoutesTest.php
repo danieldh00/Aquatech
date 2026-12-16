@@ -45,7 +45,7 @@ final class ModuleRoutesTest extends TestCase
         $this->postJson('/api/purchasing/orders', [])->assertStatus(409);
 
         $this->modules(['voorraad' => true]);
-        $this->postJson('/api/suppliers', ['name' => 'Bosta'])->assertCreated();
+        $this->postJson('/api/suppliers', ['name' => 'Bosta', 'country' => 'Nederland', 'currency' => 'EUR', 'order_email' => 'bestel@bosta.example'])->assertCreated();
     }
 
     public function test_a_guest_gets_401_and_a_user_without_the_right_403_before_module_off(): void

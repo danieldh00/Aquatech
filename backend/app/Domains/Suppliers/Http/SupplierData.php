@@ -50,6 +50,7 @@ final class SupplierData
             'role' => $contact->role,
             'email' => $contact->email,
             'phone' => $contact->phone,
+            'mobile' => $contact->mobile,
         ])->values()->all();
 
         return $fields;

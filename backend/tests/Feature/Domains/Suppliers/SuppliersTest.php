@@ -21,12 +21,15 @@ final class SuppliersTest extends TestCase
         'name' => 'Bosta Beregening',
         'code' => 'BOS',
         'email' => 'inkoop@bosta.example',
+        'order_email' => 'bestel@bosta.example',
+        'country' => 'Nederland',
+        'currency' => 'EUR',
         'payment_days' => 30,
         'franco_amount_cents' => 50000,
         'default_discount_pct' => 12.5,
         'iban' => 'nl91 abna 0417 1643 00',
         'contacts' => [
-            ['name' => 'Piet Inkoop', 'role' => 'inkoop', 'email' => 'piet@bosta.example', 'phone' => '0612345678'],
+            ['name' => 'Piet Inkoop', 'role' => 'inkoop', 'email' => 'piet@bosta.example', 'phone' => '0201234567', 'mobile' => '0612345678'],
         ],
     ];
 
@@ -95,11 +98,43 @@ final class SuppliersTest extends TestCase
         $this->getJson("/api/suppliers/{$id}")->assertOk()->assertJsonPath('incoterm', 'FOB')->assertJsonPath('production_days', 10)
             ->assertJsonPath('transport_days', 21)->assertJsonPath('bank', 'ING')->assertJsonPath('discount_note', '40% op alles');
 
-        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => '', 'currency' => ''])->assertOk()
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => ''])->assertOk()
             ->assertJsonPath('incoterm', '')->assertJsonPath('currency', 'EUR')->assertJsonPath('prepayment', false)->assertJsonPath('production_days', null);
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => 'XXX'])->assertUnprocessable()->assertJsonValidationErrors('incoterm');
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'deposit_pct' => 101])->assertUnprocessable()->assertJsonValidationErrors('deposit_pct');
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'transport_days' => 400])->assertUnprocessable()->assertJsonValidationErrors('transport_days');
+    }
+
+    public function test_country_currency_and_order_email_are_required_and_contacts_keep_both_numbers(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        foreach (['country', 'currency', 'order_email'] as $field) {
+            $input = self::SUPPLIER;
+            unset($input[$field]);
+            $this->postJson('/api/suppliers', $input)->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->postJson('/api/suppliers', [...self::SUPPLIER, $field => ''])->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+
+        $id = $this->idOf($this->postJson('/api/suppliers', [
+            ...self::SUPPLIER,
+            'contacts' => [['name' => 'Lotte Logistiek', 'role' => 'logistiek', 'phone' => '0201234567', 'mobile' => '0698765432']],
+        ])->assertCreated()
+            ->assertJsonPath('contacts.0.role', 'logistiek')
+            ->assertJsonPath('contacts.0.phone', '0201234567')
+            ->assertJsonPath('contacts.0.mobile', '0698765432'));
+
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'order_email' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('order_email');
+    }
+
+    public function test_an_older_supplier_without_these_fields_can_still_be_saved_by_a_partial_update(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER)->assertCreated());
+        Supplier::query()->whereKey($id)->update(['order_email' => '']);
+
+        $this->putJson("/api/suppliers/{$id}", ['name' => 'Bosta Beregening', 'city' => 'Ede'])->assertOk()->assertJsonPath('city', 'Ede');
     }
 
     public function test_store_rejects_wrong_input_with_422(): void

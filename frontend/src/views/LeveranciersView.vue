@@ -35,6 +35,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, inputToCents } from '@/utils/money'
 
+import { countryOptions } from './supplier-countries'
+
 /**
  * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.
  * A supplier that articles use is archived instead of deleted; its price factor stays on the Prijsfactor screen.
@@ -152,6 +154,9 @@ const TEXT_FIELDS = [
   { key: 'discount_note', label: 'Notitie over de korting', type: 'text', full: true },
 ] as const
 
+/** Fields the supplier form cannot be saved without (the server checks the same). */
+const REQUIRED_FIELDS: readonly string[] = ['name', 'country', 'currency', 'order_email']
+
 const incotermOptions = [
   { value: '', label: 'Geen' },
   ...['EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'].map((value) => ({ value, label: value })),
@@ -176,6 +181,7 @@ interface ContactRow {
   role: string
   email: string
   phone: string
+  mobile: string
 }
 
 interface SupplierForm {
@@ -219,7 +225,7 @@ function formOf(supplier: Supplier): SupplierForm {
     productionDays: supplier.production_days == null ? '' : String(supplier.production_days),
     transportDays: supplier.transport_days == null ? '' : String(supplier.transport_days),
     incoterm: supplier.incoterm ?? '',
-    contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '' })),
+    contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '', mobile: contact.mobile ?? '' })),
   }
 }
 
@@ -332,6 +338,9 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   }
   const productionDays = dayCount(current.productionDays, 'production_days')
   const transportDays = dayCount(current.transportDays, 'transport_days')
+  for (const field of TEXT_FIELDS) {
+    if (REQUIRED_FIELDS.includes(field.key) && current.text[field.key].trim() === '') errors[field.key] = 'Dit veld is verplicht.'
+  }
   localErrors.value = errors
   if (Object.keys(errors).length > 0) return null
 
@@ -352,7 +361,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     incoterm: current.incoterm === '' ? null : current.incoterm,
     contacts: current.contacts
       .filter((contact) => contact.name.trim() !== '')
-      .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone) })),
+      .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone), mobile: emptyToNull(contact.mobile) })),
   }
 }
 
@@ -373,7 +382,7 @@ async function submit(): Promise<void> {
 }
 
 function addContact(): void {
-  form.value.contacts.push({ name: '', role: 'inkoop', email: '', phone: '' })
+  form.value.contacts.push({ name: '', role: 'inkoop', email: '', phone: '', mobile: '' })
 }
 
 function removeContact(index: number): void {
@@ -534,10 +543,18 @@ async function onDelete(): Promise<void> {
           v-slot="{ id, describedBy, invalid }"
           :class="{ full: field.full }"
           :label="field.label"
-          :required="field.key === 'name'"
+          :required="REQUIRED_FIELDS.includes(field.key)"
           :error="errorOf(field.key)"
         >
+          <UiSelect
+            v-if="field.key === 'country'"
+            :id="id"
+            v-model="form.text.country"
+            :described-by="describedBy"
+            :options="countryOptions(form.text.country)"
+          />
           <UiInput
+            v-else
             :id="id"
             v-model="form.text[field.key]"
             :type="field.type"
@@ -766,11 +783,23 @@ async function onDelete(): Promise<void> {
             </UiField>
             <UiField
               v-slot="{ id, describedBy }"
-              label="Telefoon"
+              label="Telefoon direct"
             >
               <UiInput
                 :id="id"
                 v-model="contact.phone"
+                type="tel"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Mobiel"
+            >
+              <UiInput
+                :id="id"
+                v-model="contact.mobile"
                 type="tel"
                 :described-by="describedBy"
                 autocomplete="off"
