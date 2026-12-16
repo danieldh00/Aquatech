@@ -29,6 +29,16 @@ export async function all(sql, params = []) {
 }
 
 /** Closes the connection so the script can end. */
+/**
+ * Runs a statement without a result (sandbox setup of a test record).
+ * @param {string} sql Statement.
+ * @param {Array<unknown>} params Parameters.
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function exec(sql, params = []) {
+  return (await client.query(sql, params)).rowCount;
+}
+
 export async function close() {
   await client.end();
 }

@@ -35,6 +35,10 @@ About 10 minutes on a fresh cloud sandbox when `/opt/php85` and `backend/vendor`
 | `screens.mjs [roles]` | Playwright click-through of every SPA route per role (opens it, clicks its tabs, records API/page errors) → `screens.json` |
 | `rights.mjs [roles]` | Every GET pair as non-admin roles on both apps: same access (allow/deny) or not → `rights.json` |
 | `settings.mjs` | Settings round-trip per Beheer screen: GET, PUT the same values back, GET again unchanged, old value recall → `settings.json` |
+| `write-probe.mjs [role ...]` | Part 4: every unprobed write route pair called with a random uuid and an empty body as beheerder and klant1 on both apps (same auth gate, refusal class, no 5xx) → `write-probe.json` |
+| `flows/f9-documents.mjs` | Part 4: PDFs and Excel exports (server text recall, client-side exports by source) |
+| `flows/f10-mails.mjs` | Part 4: mails; old mails captured by `lib/fake-smtp.mjs` behind a second old-app process, new mails from the Laravel log |
+| `flows/f11-integrations.mjs` | Part 4: Visma, DPD, Mollie, Drive, captcha, PDOK, VIES, feeds, AI; external hosts are hard-coded so evidence is same input on both apps plus PHPUnit/old tests (`f11-phpunit.sh`) |
 | `report.py` | Excel: Summary, Functions (per inventory row), Flows |
 | `part3.py` | Folds screens, settings, rights and flows (and `verdicts-part3.json`) into an earlier report's rows → Excel for a Claude Sheet |
 | `lib/` | HTTP client with cookies, login (old; new with 2FA computed from the secret), compare metric, database helper, route parameters |
