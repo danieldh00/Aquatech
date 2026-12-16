@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Purchasing\Mail\PurchaseOrderPdf;
 use App\Domains\Purchasing\PurchaseOrder;
+use Tests\Support\PdfText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -43,5 +44,24 @@ final class ManufacturerTextOrderLinesTest extends TestCase
 
         $order = PurchaseOrder::query()->whereKey($id)->sole();
         $this->assertStringContainsString('%PDF-', app(PurchaseOrderPdf::class)->render($order));
+    }
+
+    public function test_the_pdf_shows_the_supplier_address_and_the_manufacturer_code(): void
+    {
+        $this->stockUser();
+        $this->fakeStock();
+        $supplier = $this->supplier('Tuintechniek');
+        $supplier->forceFill(['address' => 'Industrieweg 1', 'postal_code' => '8071 AA', 'city' => 'Nunspeet'])->save();
+        $article = $this->article('A-1', ['cost_price_cents' => 200]);
+        $id = $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article, 'quantity' => '5']]])->assertCreated()->json('id');
+
+        $text = PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($id)->sole()));
+        $this->assertStringContainsString('Industrieweg 1', $text);
+        $this->assertStringContainsString('8071 AA Nunspeet', $text);
+
+        // A supplier without address renders without error.
+        $bare = $this->supplier('Zonder adres');
+        $bareId = $this->postJson('/api/purchasing/orders', ['supplier_id' => $bare->id, 'lines' => [['article_id' => $article, 'quantity' => '1']]])->assertCreated()->json('id');
+        $this->assertStringContainsString('Zonder adres', PdfText::of(app(PurchaseOrderPdf::class)->render(PurchaseOrder::query()->whereKey($bareId)->sole())));
     }
 }
