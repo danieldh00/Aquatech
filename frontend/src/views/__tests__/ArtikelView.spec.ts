@@ -227,4 +227,58 @@ describe('ArtikelView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Dit artikel is in gebruik: archiveer het.')
   })
+
+  describe('new article (TAK-0138)', () => {
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000000f9'
+
+    it('shows the same cards as an existing article, empty, and no archive or delete', async () => {
+      const { wrapper } = await mountWith({}, 'nieuw')
+      expect(wrapper.get('h1').text()).toBe('Nieuw artikel')
+      const text = wrapper.text()
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', 'Webshoptekst en weergave']) expect(text).toContain(title)
+      expect(text).toContain('Artikelgroep')
+      expect(text).toContain('Soort')
+      expect(text).toContain('Omzetgroep')
+      expect(text).toContain('Laten leveren door leverancier')
+      expect(text).not.toContain('Archiveren')
+      expect(text).not.toContain('Verwijderen')
+    })
+
+    it('makes an archived draft after the name is typed, shows every block, and saves with Opslaan', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({
+        'POST /api/articles': [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}`]: [200, draft],
+        [`POST /api/articles/${newId}/restore`]: [200, draft],
+      }, 'nieuw')
+      expect(wrapper.text()).not.toContain('Verpakkingen')
+      const code = wrapper.findAll('input').find((input) => input.attributes('autocomplete') === 'off')
+      await code?.setValue('ABC')
+      const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
+      await name?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles')
+      expect(calls).toContain(`POST /api/articles/${newId}/archive`)
+      for (const title of ['Verpakkingen', 'Leveranciers', 'Oude nummers']) expect(wrapper.text()).toContain(title)
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(calls).toContain(`PUT /api/articles/${newId}`)
+      expect(calls).toContain(`POST /api/articles/${newId}/restore`)
+    })
+
+    it('creates the article in one go when Opslaan comes before the draft', async () => {
+      const created = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')
+      const fields = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')
+      await fields[0]?.setValue('ABC')
+      await fields[1]?.setValue('Iets')
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles')
+    })
+  })
 })
