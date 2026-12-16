@@ -4,6 +4,8 @@ namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\RelatedForShop;
+use App\Domains\Settings\Modules;
 use App\Support\Money;
 
 /**
@@ -24,6 +26,8 @@ final class CatalogueFeed
         private readonly DeliveryTerms $delivery,
         private readonly ShippingSettings $shipping,
         private readonly SeoSettings $seo,
+        private readonly RelatedForShop $related,
+        private readonly Modules $modules,
     ) {}
 
     /**
@@ -52,6 +56,11 @@ final class CatalogueFeed
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
         $delivery = $this->delivery->forArticles($ids);
         $displays = $this->articles->stockDisplays($ids);
+        // "Past bij" and "Vaak samen besteld" (module gerelateerde-artikelen): empty when the module is off.
+        $published = array_fill_keys($ids, true);
+        $isRelatedOn = $this->modules->isOn('gerelateerde-artikelen');
+        $manual = $isRelatedOn ? $this->related->manual($ids, $published) : [];
+        $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -99,6 +108,8 @@ final class CatalogueFeed
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 'image' => $media[$article['id']]['image'] ?? null,
                 'documents' => $media[$article['id']]['documents'] ?? [],
+                'related' => $manual[$article['id']] ?? [],
+                'bought_together' => $together[$article['id']] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
                 'price' => [
                     'excl_cents' => $applied['price'],
