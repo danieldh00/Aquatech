@@ -13,6 +13,40 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.85.4',
+      date: '2026-12-16',
+      title: 'Projectlijsten voor zakelijke klanten (API)',
+      items: [
+        { text: 'Zakelijke webshopklanten kunnen straks hun winkelwagen opslaan als projectlijst. Deze eerste stap maakt de opslag en de koppeling klaar; de pagina\'s in de webshop volgen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.85.3',
+      date: '2026-12-16',
+      title: 'AI-koppeling: offertestatus, recente offertes en volledige voorraadlijst',
+      items: [
+        { text: 'De AI-koppeling geeft de status van een offerte weer (status_opvragen) en toont recente offertes op de klantkaart. Zonder het recht Alle offertes alleen je eigen offertes.', for: ['offertes'] },
+        { text: 'Het voorraadlijst-rapport van de AI-koppeling bevat nu ook artikelen zonder verkoopprijs (prijs leeg).', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.2',
+      date: '2026-12-16',
+      title: 'Excel van Klantdossiers en Artikelen omzetten zoals in de oude app',
+      items: [
+        { text: 'De Excel van Klantdossiers heeft weer twee tabbladen: Locaties en Klantdossiers (met klantaccount en laatste activiteit).', for: ['werkorders'] },
+        { text: 'Artikelen omzetten heeft weer een Excel-knop met de lijst zoals die op het scherm staat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.1',
+      date: '2026-12-16',
+      title: 'Inkoopprijshistorie ook zonder leverancier',
+      items: [
+        { text: 'Elke wijziging van de inkoopprijs van een artikel staat nu in de prijsgeschiedenis, ook bij een artikel zonder leverancier.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.85.0',
       date: '2026-12-16',
       title: 'Klantkaart toont offertes, werkorders en facturen van de klant',

@@ -58,8 +58,9 @@ async function run(action: 'start' | 'cancel' | 'finish'): Promise<void> {
       >
         Picken starten
       </UiButton>
-      <template v-else-if="status.status === 'in_picking'">
+      <template v-else>
         <UiButton
+          v-if="status.status === 'in_picking'"
           :disabled="busy"
           @click="run('finish')"
         >
