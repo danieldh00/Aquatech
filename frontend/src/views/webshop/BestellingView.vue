@@ -20,7 +20,7 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
-import { fetchPickOrder, pickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import { fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -35,6 +35,7 @@ import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 
+import OrderShipLines from './OrderShipLines.vue'
 import './web-orders.css'
 
 /**
@@ -52,7 +53,6 @@ const refunds = ref<OrderRefunds | null>(null)
 /** The order as the orderpick API knows it: shipments and what can be shipped now; null without right or shipments. */
 const pick = ref<PickOrder | null>(null)
 const trackingDraft = ref<Record<string, string>>({})
-const shipping = useSubmit()
 const trackingSaving = useSubmit()
 
 const order = computed(() => detail.value?.order ?? null)
@@ -194,8 +194,6 @@ async function togglePartial(allow: boolean, box: HTMLInputElement): Promise<voi
 
 // Shipments: what has gone out with its tracking code, and shipping everything that can be delivered now.
 
-const readyLines = computed(() => (pick.value?.lines ?? []).filter((line) => line.ready > 0))
-
 const shipmentColumns = [
   { key: 'number', label: 'Zending' },
   { key: 'at', label: 'Verzonden' },
@@ -214,16 +212,6 @@ async function loadPick(id: string): Promise<void> {
   } catch {
     pick.value = null
   }
-}
-
-async function shipAll(): Promise<void> {
-  const current = order.value
-  const open = pick.value
-  if (current === null || open === null) return
-  const lines = readyLines.value.map((line) => ({ line_id: line.id, qty: Math.min(line.ready, line.remaining) }))
-  const ok = await shipping.run(() => pickOrder(current.id, lines, open.shipment_count))
-  if (!ok) return
-  await load(current.id)
 }
 
 async function saveTracking(shipmentId: string): Promise<void> {
@@ -459,7 +447,7 @@ async function confirmRefund(): Promise<void> {
     </div>
 
     <UiCard
-      v-if="pick !== null && (pick.shipments.length > 0 || readyLines.length > 0)"
+      v-if="pick !== null && (pick.shipments.length > 0 || pick.lines.some((line) => line.remaining > 0))"
       title="Zendingen"
     >
       <UiTable
@@ -495,20 +483,16 @@ async function confirmRefund(): Promise<void> {
         </template>
       </UiTable>
       <p
-        v-if="trackingSaving.error.value ?? shipping.error.value"
+        v-if="trackingSaving.error.value"
         class="wo-muted"
       >
-        {{ trackingSaving.error.value ?? shipping.error.value }}
+        {{ trackingSaving.error.value }}
       </p>
-      <div v-if="pick.pickable && readyLines.length > 0">
-        <UiButton
-          variant="primary"
-          :busy="shipping.busy.value"
-          @click="shipAll"
-        >
-          Alles wat leverbaar is verzenden
-        </UiButton>
-      </div>
+      <OrderShipLines
+        v-if="pick.pickable && pick.lines.some((line) => line.remaining > 0)"
+        :order="pick"
+        @shipped="order && load(order.id)"
+      />
     </UiCard>
 
     <UiCard title="Regels">

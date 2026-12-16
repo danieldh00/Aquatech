@@ -246,8 +246,39 @@ describe('Bestellingen', () => {
     await save?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`PUT /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/tracking`)
-    const ship = wrapper.findAll('button').find((button) => button.text() === 'Alles wat leverbaar is verzenden')
+    const ship = wrapper.findAll('button').find((button) => button.text() === 'Verzenden')
     await ship?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/orderpick/orders/${ORDER_ID}/pick`)
+  })
+  it('asks a reason and the real stock when a line ships short', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick', 'voorraad'] }] }))
+    const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
+      lines: [{ id: lineId, code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 5, shipped: 0, remaining: 5, ready: 3, packaging: null, scan_codes: [] }],
+      shipments: [],
+      label: { needed: false, available: false },
+      backorder_log: [{ line_code: 'SPR-1', line_name: 'Sproeier', qty: 2, reason: 'voorraad_klopte_niet', actor_name: 'Piet', at: '2026-12-12T11:00:00+00:00', stock_before: 5, stock_after: 3 }],
+    }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      [`POST /api/orderpick/orders/${ORDER_ID}/pick`]: [201, { shipment: { id: '0193a1c2-7d4e-7f00-8a00-0000000000c1', number: 1, shipped_at: null, shipped_by_name: 'Piet', carrier: 'eigen', tracking_code: null, has_label: false, lines: [] }, complete: false, number: order.number }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Backordergeschiedenis')
+    expect(wrapper.text()).toContain('voorraad 5 naar 3')
+    expect(wrapper.text()).toContain('Reden backorder')
+    const reason = wrapper.findAll('select').find((element) => element.find('option[value="voorraad_klopte_niet"]').exists())
+    await reason?.setValue('voorraad_klopte_niet')
+    const send = wrapper.findAll('button').find((button) => button.text() === 'Verzenden, rest op backorder')
+    expect(send?.attributes('disabled')).toBeDefined()
+    const numbers = wrapper.findAll('input[type="number"]')
+    await numbers[numbers.length - 1]?.setValue('3')
+    await wrapper.findAll('button').find((button) => button.text() === 'Verzenden, rest op backorder')?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`POST /api/orderpick/orders/${ORDER_ID}/pick`)
   })
