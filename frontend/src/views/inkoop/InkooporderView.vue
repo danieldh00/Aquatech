@@ -33,6 +33,7 @@ import {
 import { allMessages } from '@/components/articles/submit-errors'
 import OrderFreightPanel from '@/components/purchasing/OrderFreightPanel.vue'
 import OrderShipmentsBlock from '@/components/purchasing/OrderShipmentsBlock.vue'
+import OrderTimelineCard from '@/components/purchasing/OrderTimelineCard.vue'
 import OrderInvoiceCard from '@/components/purchasing/OrderInvoiceCard.vue'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -1046,6 +1047,11 @@ onBeforeUnmount(() => {
 
       <OrderShipmentsBlock
         v-if="order && !isNew"
+        :order-id="order.id"
+      />
+
+      <OrderTimelineCard
+        v-if="order && !isNew && order.status !== 'concept'"
         :order-id="order.id"
       />
 

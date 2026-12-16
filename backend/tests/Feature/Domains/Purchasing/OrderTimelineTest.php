@@ -50,7 +50,7 @@ final class OrderTimelineTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_routes_need_login_and_the_right_mobiele_app_inkoop(): void
+    public function test_reading_needs_voorraad_and_changing_needs_the_right_mobiele_app_inkoop(): void
     {
         $id = (string) Str::uuid7();
         $routes = [['GET', "/api/purchasing/orders/{$id}/timeline"], ['POST', "/api/purchasing/orders/{$id}/milestone"], ['PUT', "/api/purchasing/orders/{$id}/dates"]];
@@ -61,10 +61,10 @@ final class OrderTimelineTest extends TestCase
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertForbidden();
         }
-        // The right voorraad alone is not enough: the part of the app has its own right.
+        // The right voorraad reads the timeline (the pc screen shows it); changing it needs the right of the app part.
         $this->stockUser();
         foreach ($routes as [$method, $uri]) {
-            $this->json($method, $uri)->assertForbidden();
+            $method === 'GET' ? $this->json($method, $uri)->assertNotFound() : $this->json($method, $uri)->assertForbidden();
         }
         $this->appUser();
         foreach ($routes as [$method, $uri]) {

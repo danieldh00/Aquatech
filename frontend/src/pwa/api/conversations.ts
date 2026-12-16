@@ -4,7 +4,7 @@ import { api, type ApiClient } from '@/api/http'
 import { ORDER_STATUSES } from '@/api/purchasing'
 
 import type { Topic } from '../conversation-text'
-import { MILESTONES, type DateField } from './timeline'
+import { MILESTONES, type DateField } from '@/api/order-timeline'
 
 /**
  * Client for Gesprek vastleggen in the mobile app (Melding: TAK-0036): which supplier and open orders a shared or pasted

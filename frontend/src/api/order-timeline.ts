@@ -1,11 +1,11 @@
 import * as z from 'zod/mini'
 
-import { api, type ApiClient } from '@/api/http'
-import { ORDER_STATUSES } from '@/api/purchasing'
+import { api, type ApiClient } from './http'
+import { ORDER_STATUSES } from './purchasing'
 
 /**
  * Client for the status buttons, dates and logbook of a purchase order (Melding: TAK-0036), under
- * /api/purchasing/orders/{id}/timeline|milestone|dates. Dates travel as days ("2026-12-18"); the server sets "today"
+ * /api/purchasing/orders/{id}/timeline|milestone|dates, and the logbook of a supplier. Dates travel as days ("2026-12-18"); the server sets "today"
  * in Europe/Amsterdam when a status button is pressed without a date.
  */
 
@@ -46,6 +46,9 @@ const eventSchema = z.object({
   by: z.string(),
   // A photo line (kind "foto") names its photo; other lines have null.
   photo_id: z.optional(z.nullable(z.guid())),
+  // Only in the supplier logbook: the order the line belongs to (null: a conversation on the supplier only).
+  order_id: z.optional(z.nullable(z.guid())),
+  order_number: z.optional(z.string()),
 })
 export type TimelineEvent = z.infer<typeof eventSchema>
 
@@ -67,6 +70,14 @@ const timelinePath = (orderId: string, part: string): string => `/api/purchasing
 
 export function fetchTimeline(orderId: string, client: ApiClient = api): Promise<Timeline> {
   return client.request(timelinePath(orderId, 'timeline'), { schema: timelineSchema })
+}
+
+const supplierLogbookSchema = z.object({ supplier_id: z.guid(), events: z.array(eventSchema) })
+export type SupplierLogbook = z.infer<typeof supplierLogbookSchema>
+
+/** The logbook of a supplier: the lines of all its orders and the conversations on the supplier itself. */
+export function fetchSupplierLogbook(supplierId: string, client: ApiClient = api): Promise<SupplierLogbook> {
+  return client.request(`/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/logbook`, { schema: supplierLogbookSchema })
 }
 
 /** Presses a status button; without a date the server takes today. */

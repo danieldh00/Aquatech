@@ -3,8 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { ORDER_PHOTO_KINDS, orderPhotoUrl } from '@/api/order-photos'
 import { fetchOrder, formatDate, STATUS_LABELS, type Order } from '@/api/purchasing'
+import PurchaseLogbookList from '@/components/purchasing/PurchaseLogbookList.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -17,8 +17,6 @@ import { can, moduleOn } from '@/session'
 import { statusTone } from '@/views/inkoop/order-status'
 import OrderPhotosCard from '@/views/orderpick/OrderPhotosCard.vue'
 
-import { TOPIC_LABELS } from '../conversation-text'
-
 import {
   DATE_FIELDS,
   DATE_LABELS,
@@ -28,11 +26,10 @@ import {
   MILESTONES,
   reachMilestone,
   updateDates,
-  type DateChange,
   type DateField,
   type Milestone,
   type Timeline,
-} from '../api/timeline'
+} from '@/api/order-timeline'
 
 /*
  * One purchase order in the mobile app (Melding: TAK-0036, screen proposal 2): the status buttons Bevestigd, Gereed
@@ -43,7 +40,6 @@ const props = defineProps<{ id: string }>()
 
 const MILESTONE_LABELS: Record<Milestone, string> = { bevestigd: 'Bevestigd', gereed: 'Gereed', verzonden: 'Verzonden' }
 const FIELD_OPTIONS = DATE_FIELDS.map((field) => ({ value: field, label: DATE_LABELS[field] }))
-const timeFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
 
 const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
 const order = ref<Order | null>(null)
@@ -113,8 +109,6 @@ async function saveDate(): Promise<void> {
   busy.value = ''
 }
 
-const CHANNEL_LABELS: Record<string, string> = { whatsapp: 'WhatsApp', plakken: 'geplakt', handmatig: 'getypt' }
-
 /** Reloads the logbook after a photo was added, so its line shows. */
 async function reloadTimeline(): Promise<void> {
   try {
@@ -122,21 +116,6 @@ async function reloadTimeline(): Promise<void> {
   } catch (error) {
     actionError.value = errorText(error)
   }
-}
-
-/** The heading of a conversation or photo line: "Gesprek · Nieuwe datum · WhatsApp", "Foto · Schade"; empty for other lines. */
-function conversationTitle(event: Timeline['events'][number]): string {
-  if (event.kind === 'foto') return `Foto · ${(ORDER_PHOTO_KINDS as Record<string, string>)[event.topic] ?? event.topic}`
-  if (event.kind !== 'gesprek') return ''
-  const topic = (TOPIC_LABELS as Record<string, string>)[event.topic] ?? ''
-  return ['Gesprek', topic, CHANNEL_LABELS[event.channel] ?? ''].filter((part) => part !== '').join(' · ')
-}
-
-/** "Aankomst: 18 dec 2026 (was 12 dec 2026)". */
-function changeText(change: DateChange): string {
-  const label = (DATE_LABELS as Record<string, string>)[change.field] ?? change.field
-  const was = change.from === null ? '' : ` (was ${formatDate(change.from)})`
-  return `${label}: ${change.to === null ? 'leeg' : formatDate(change.to)}${was}`
 }
 
 onMounted(() => {
@@ -296,40 +275,10 @@ onMounted(() => {
         title="Logboek"
         start-open
       >
-        <p
-          v-if="timeline.events.length === 0"
-          class="pwa-muted"
-        >
-          Nog niets vastgelegd.
-        </p>
-        <ol
-          v-else
-          class="pwa-log"
-        >
-          <li
-            v-for="event in timeline.events"
-            :key="event.id"
-          >
-            <span class="pwa-muted">{{ timeFormat.format(new Date(event.occurred_at)) }}<template v-if="event.by"> · {{ event.by }}</template></span>
-            <strong v-if="conversationTitle(event)">{{ conversationTitle(event) }}</strong>
-            <span v-if="event.body">{{ event.body }}</span>
-            <a
-              v-if="event.photo_id"
-              class="pwa-log-photo"
-              :href="orderPhotoUrl('order', props.id, event.photo_id, false)"
-              target="_blank"
-              rel="noopener"
-            ><img
-              :src="orderPhotoUrl('order', props.id, event.photo_id, true)"
-              :alt="conversationTitle(event)"
-              loading="lazy"
-            ></a>
-            <span
-              v-for="change in event.changes"
-              :key="change.field"
-            >{{ changeText(change) }}</span>
-          </li>
-        </ol>
+        <PurchaseLogbookList
+          :events="timeline.events"
+          :order-id="order.id"
+        />
       </UiCard>
     </template>
   </div>
@@ -424,39 +373,6 @@ onMounted(() => {
   gap: 8px;
 }
 
-.pwa-log {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pwa-log li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-wrap: anywhere;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.pwa-log li:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.pwa-log-photo img {
-  display: block;
-  width: 96px;
-  height: 96px;
-  margin-top: 4px;
-  object-fit: cover;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-}
-
 .pwa-conversation {
   display: flex;
   align-items: center;
@@ -467,11 +383,5 @@ onMounted(() => {
   text-decoration: none;
   border: 1px dashed var(--color-border-strong);
   border-radius: 8px;
-}
-
-.pwa-muted {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
 }
 </style>

@@ -122,7 +122,7 @@ describe('PwaOrderView', () => {
     })
     expect(wrapper.text()).toContain('Foto · Schade')
     expect(wrapper.text()).toContain('Doos ingedeukt')
-    const thumb = wrapper.get('.pwa-log-photo img')
+    const thumb = wrapper.get('.log-photo img')
     expect(thumb.attributes('src')).toBe(`/api/purchasing/orders/${orderId}/photos/${photoId}?thumb=1`)
     expect(button(wrapper, 'Pakbon / CMR').exists()).toBe(true)
     expect(button(wrapper, 'Schade + foto').exists()).toBe(true)
