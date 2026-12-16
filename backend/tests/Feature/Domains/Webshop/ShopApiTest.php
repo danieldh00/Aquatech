@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\SettingsPayments;
+use App\Domains\Webshop\Orders\ShopAddress;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
 use App\Domains\Webshop\StockAvailability;
@@ -64,6 +68,21 @@ final class ShopApiTest extends TestCase
             ->assertJsonPath('articles.1.price.regular_incl_cents', null)
             ->assertJsonPath('articles.1.stock.available', null);
         $this->assertCount(2, (array) $response->json('categories'));
+    }
+
+    public function test_the_catalogue_says_whether_online_payment_works(): void
+    {
+        // TAK-0120: the shop on the API offers online payment and ordering as a guest only when the feed says so.
+        $online = fn (): mixed => $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('payments.online');
+        $this->assertFalse($online());
+
+        app(Settings::class)->set(SettingsPayments::KEY_SETTING, 'test_key');
+        $this->assertFalse($online(), 'without the web address of the shop Mollie cannot return');
+        app(Settings::class)->set(ShopAddress::SETTING, 'https://winkel.test/');
+        $this->assertTrue($online());
+
+        app(PaymentOptions::class)->save([...app(PaymentOptions::class)->all(), 'online' => false]);
+        $this->assertFalse($online(), 'switched off in Beheer');
     }
 
     public function test_search_keywords_travel_as_search_names_only(): void
