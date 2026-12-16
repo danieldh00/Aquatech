@@ -33,7 +33,7 @@ final class SupplierCodes
     {
         self::lock();
         $highest = 0;
-        foreach (Supplier::query()->where('code', '~*', '^L[0-9]+$')->pluck('code') as $code) {
+        foreach (Supplier::query()->where('code', '~*', '^L[0-9]{1,9}$')->pluck('code') as $code) {
             $highest = max($highest, is_string($code) ? (int) substr($code, 1) : 0);
         }
         $number = $highest + 1;
@@ -45,8 +45,9 @@ final class SupplierCodes
     }
 
     /**
-     * Takes the per-organisation lock until the transaction ends; every path that saves a code takes it, so a typed code
-     * and a handed-out number never collide.
+     * Takes the per-organisation lock until the transaction ends. The supplier API (new and changed supplier) takes it, so a
+     * typed code and a handed-out number never collide; the one-off legacy import does not, and the database has no
+     * unique index on the code.
      */
     public static function lock(): void
     {
