@@ -44,15 +44,16 @@ watch(
 )
 
 /** Runs a call that answers with the whole shipment and hands that on. */
-async function run(call: () => Promise<ShipmentDetail>, message: string): Promise<void> {
+async function run(call: () => Promise<ShipmentDetail>, message: string): Promise<boolean> {
   notice.value = null
   const result: { shipment: ShipmentDetail | null } = { shipment: null }
   const ok = await submit.run(async () => {
     result.shipment = await call()
   })
-  if (!ok || result.shipment === null) return
+  if (!ok || result.shipment === null) return false
   emit('changed', result.shipment)
   notice.value = message
+  return true
 }
 
 async function upload(event: Event): Promise<void> {
@@ -63,8 +64,11 @@ async function upload(event: Event): Promise<void> {
   input.value = ''
 }
 
-function choose(document: ShipmentDocument, checked: boolean): Promise<void> {
-  return run(() => setDocumentWithTransportOrder(document.id, checked), checked ? 'Het document gaat mee met de transportopdracht.' : 'Het document gaat niet meer mee.')
+/** Saves the choice; when the server refuses, the checkbox goes back to what is saved. */
+async function choose(document: ShipmentDocument, box: HTMLInputElement): Promise<void> {
+  const checked = box.checked
+  const ok = await run(() => setDocumentWithTransportOrder(document.id, checked), checked ? 'Het document gaat mee met de transportopdracht.' : 'Het document gaat niet meer mee.')
+  if (!ok) box.checked = document.with_transport_order
 }
 
 function remove(document: ShipmentDocument): Promise<void> {
@@ -186,7 +190,7 @@ function sizeText(bytes: number): string {
                 type="checkbox"
                 :checked="document.with_transport_order"
                 :disabled="submit.busy.value"
-                @change="choose(document, ($event.target as HTMLInputElement).checked)"
+                @change="choose(document, $event.target as HTMLInputElement)"
               >
               Mee met transportopdracht
             </label>
