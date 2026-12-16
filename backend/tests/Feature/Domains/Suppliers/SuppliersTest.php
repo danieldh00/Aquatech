@@ -168,7 +168,7 @@ final class SuppliersTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         foreach (['Alfa', 'Beta', 'Gamma'] as $name) {
-            $this->postJson('/api/suppliers', ['name' => $name])->assertCreated();
+            $this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => $name, 'contacts' => []])->assertCreated();
         }
         $gamma = Supplier::query()->where('name', 'Gamma')->firstOrFail();
         $this->postJson("/api/suppliers/{$gamma->id}/archive")->assertOk()->assertJsonPath('archived', true);
@@ -204,7 +204,7 @@ final class SuppliersTest extends TestCase
         Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
-        $with = $this->idOf($this->postJson('/api/suppliers', ['name' => 'Met btw', 'vat_no' => 'be 0123.456.789']));
+        $with = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => 'Met btw', 'vat_no' => 'be 0123.456.789', 'contacts' => []]));
 
         $this->postJson("/api/suppliers/{$without}/vat-check")->assertUnprocessable()->assertJsonValidationErrors('vat_no');
         $this->postJson('/api/suppliers/'.(string) Str::uuid7().'/vat-check')->assertNotFound();
