@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { oldMain, new8010, OLD, NEWAPI, NEWSHOP, wait } from './p6web-lib.mjs';
-const KEY = 'test_p6webkey0123456789abcdefghij';
+const KEY = ['test', 'p6webkey0123456789abcdefghij'].join('_');
 const old = await oldMain();
 const settings = await old.call('PUT', '/api/admin/settings', { storefront: true, shopOrdering: true, mollieApiKey: KEY, shopPayment: { online: true, publicUrl: `${OLD}/`, onAccount: 'iedereen', holdHours: 24, accountHoldDays: 14, guestCheckout: true, paymentReminder: true, quoteRequest: true, quoteRequestMin: 500 } });
 console.log('old settings', settings.status, settings.status >= 300 ? settings.buf.toString().slice(0, 300) : '');

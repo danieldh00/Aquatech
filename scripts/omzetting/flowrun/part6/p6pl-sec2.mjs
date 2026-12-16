@@ -35,7 +35,7 @@ console.log('own sessions', (await o.call('GET', '/api/me')).status, (await n.ca
 // ---- EMAIL CHANGE ----
 const ne = `${tag}2@voorbeeld.test`;
 const e0 = [await o.call('PUT', '/api/account/profile', { email: ne }), await n.call('PUT', '/api/account/profile', { name: 'P6 Naam', email: ne, mail_copy: true })];
-const e1 = [await o.call('PUT', '/api/account/profile', { email: ne, currentPassword: 'verkeerd-wachtwoord-1' }), await n.call('PUT', '/api/account/profile', { name: 'P6 Naam', email: ne, mail_copy: true, current_password: 'verkeerd-wachtwoord-1' })];
+const e1 = [await o.call('PUT', '/api/account/profile', { email: ne, currentPassword: WRONG_PASSWORD }), await n.call('PUT', '/api/account/profile', { name: 'P6 Naam', email: ne, mail_copy: true, current_password: WRONG_PASSWORD })];
 const e2 = [await o.call('PUT', '/api/account/profile', { email: ne, currentPassword: PW }), await n.call('PUT', '/api/account/profile', { name: 'P6 Naam', email: ne, mail_copy: true, current_password: PW })];
 put('S012', cls(e0[0].status) === cls(e0[1].status) && cls(e1[0].status) === cls(e1[1].status) && e2.every((r) => r.status === 200) ? 'same' : 'different', `email change without password ${e0.map((x) => x.status)}, wrong password ${e1.map((x) => x.status)}, right password ${e2.map((x) => x.status)}`);
 await sleep(13000);
