@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Route;
  * Online payment of invoices (ADR 0053).
  * - /api/public/invoices/{id}/pay/{signature}: the pay link from the invoice mail (no session; the signature is the key);
  * - /api/public/invoices/{id}/payments: the webhook of Mollie (no session, only a payment id; the outcome comes from Mollie);
+ * - /api/public/invoice-payment/{id}/webhook: the same webhook on the address of the old app, for payments started
+ *   there before or after the cutover (TAK-0124; nginx hands /app/api/public/invoice-payment/ over to it);
  * - /api/portal/invoices: the invoices of the signed-in customer with "Nu betalen" (right `portaal`).
  */
 Route::middleware(['throttle:20,1,factuur-betaallink', 'module:facturen'])->prefix('public/invoices')->group(function (): void {
@@ -18,6 +20,10 @@ Route::middleware(['throttle:20,1,factuur-betaallink', 'module:facturen'])->pref
 
 Route::middleware(['throttle:60,1,factuur-webhook'])->prefix('public/invoices')->group(function (): void {
     Route::post('/{invoice}/payments', PaymentWebhookController::class)->whereUuid('invoice')->name('invoices.payments.webhook');
+});
+
+Route::middleware(['throttle:60,1,factuur-webhook'])->prefix('public/invoice-payment')->group(function (): void {
+    Route::post('/{invoice}/webhook', PaymentWebhookController::class)->whereUuid('invoice')->name('invoices.payments.webhook-old');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1,portaal-facturen', 'right:portaal', 'module:portaal', 'module:facturen'])->prefix('portal/invoices')->group(function (): void {

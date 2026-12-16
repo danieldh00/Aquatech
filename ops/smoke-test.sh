@@ -148,6 +148,10 @@ out="$(get /app/mcp)" || true
 if has "$out" 'nep-oude-app'; then fail "/app/mcp reached the old app"; fi
 # GET is refused by Laravel's MCP route itself (405, POST only); the fake old app would answer 200.
 has "$out" '405 Method Not Allowed' || fail "/app/mcp did not reach Laravel: $out"
+# The old invoice webhook address goes to Laravel (TAK-0124); GET is refused there (405, POST only).
+out="$(get /app/api/public/invoice-payment/00000000-0000-4000-8000-000000000000/webhook)" || true
+if has "$out" 'nep-oude-app'; then fail "the old invoice webhook reached the old app"; fi
+has "$out" '405 Method Not Allowed' || fail "the old invoice webhook did not reach Laravel: $out"
 for pair in /app/artikelen/=/app/artikelen/overzicht /app/klantdossier/=/app/klantdossiers /app/webshop-bestellingen/=/app/bestellingen; do
   out="$(get "${pair%%=*}" -O /dev/null)" || true
   has "$out" "location: ${pair#*=}" || fail "${pair%%=*} must redirect to ${pair#*=}: $out"

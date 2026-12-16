@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Payments\InvoicePaymentGateway;
 use App\Domains\Invoices\Payments\ProviderInvoicePayment;
 use App\Domains\Webshop\Orders\PaymentProviderError;
+use Carbon\CarbonImmutable;
 
 /**
  * Mollie for invoice payments in the tests: every create gives a new `tr_` id; `pay()` and `fail()` change the state
@@ -57,6 +58,25 @@ final class FakeInvoiceGateway implements InvoicePaymentGateway
     {
         $this->cancelled[] = $providerId;
         $this->set($providerId, 'canceled');
+    }
+
+    /** Mollie lists every payment it knows; the fake has no creation time, so the moment is ignored. */
+    public function since(CarbonImmutable $from): array
+    {
+        if ($this->down) {
+            throw new PaymentProviderError('down');
+        }
+
+        return array_values(array_reverse($this->payments));
+    }
+
+    /** A payment that was started elsewhere (the old app), with the invoice in the metadata as the old app wrote it. */
+    public function external(string $providerId, string $invoiceId, int $amountCents, string $status = 'open'): void
+    {
+        $this->payments[$providerId] = new ProviderInvoicePayment($providerId, 'open', $amountCents, 'https://mollie.test/'.$providerId, $invoiceId, null, 'live');
+        if ($status !== 'open') {
+            $this->set($providerId, $status);
+        }
     }
 
     public function pay(string $providerId): void
