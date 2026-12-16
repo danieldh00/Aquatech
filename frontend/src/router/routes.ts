@@ -95,30 +95,42 @@ const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof 
 ]
 const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path: entry[0], name: entry[1], component: screens[entry.length === 3 ? entry[2] : entry[1]].load, meta: voorraadMeta }))
 
-const werkordersScreens: [string, string, keyof typeof screens][] = [
-  ['/klantdossiers', 'klantdossiers', 'klantdossiers'],
-  ['/klantdossiers/:key', 'klantdossier', 'klantdossier'],
-  ['/werkorders', 'workorders', 'workOrders'],
-  ['/werkorders/urenstaat', 'timesheet', 'timesheet'],
-  ['/meldingen', 'meldingen', 'meldingen'],
-  ['/werkorders/:id', 'workorder', 'workOrder'],
+/**
+ * Screens behind one right as [path, route name, screen key, right], or [path, name, right] when the screen key equals
+ * the name. The router ranks paths itself, so the order is free.
+ */
+const rightScreens: ([string, keyof typeof screens, string] | [string, string, keyof typeof screens, string])[] = [
+  ['/klanten', 'customers', 'klanten'],
+  ['/klanten/importeren', 'customer-import', 'customerImport', 'klanten'],
+  ['/klanten/:id', 'customer', 'klanten'],
+  ['/offertes', 'quotes', 'offertes'],
+  ['/offertes/instellingen', 'quote-settings', 'quoteSettings', 'offertes'],
+  ['/offertes/:id', 'quote', 'offertes'],
+  ['/klantdossiers', 'klantdossiers', 'werkorders'],
+  ['/klantdossiers/:key', 'klantdossier', 'werkorders'],
+  ['/werkorders', 'workorders', 'workOrders', 'werkorders'],
+  ['/werkorders/urenstaat', 'timesheet', 'werkorders'],
+  ['/meldingen', 'meldingen', 'werkorders'],
+  ['/werkorders/:id', 'workorder', 'workOrder', 'werkorders'],
+  ['/debiteuren', 'debtors', 'facturen'],
+  ['/facturen', 'invoices', 'facturen'],
+  ['/facturen/instellingen', 'invoice-settings', 'invoiceSettings', 'facturen'],
+  ['/facturen/:id', 'invoice', 'facturen'],
+  ['/beheer/koppelingen/visma/terug', 'visma-return', 'vismaReturn', 'facturen'],
+  ['/portaal', 'portal', 'portaal'],
+  ['/portaal/offertes/:id', 'portal-quote', 'portalQuote', 'portaal'],
+  ['/planning', 'planning', 'planning'],
+  ['/plannen', 'plans', 'plannen'],
+  ['/orderpick', 'orderpick', 'orderpick'],
+  ['/orderpick/ontvangen', 'orderpick-receive', 'orderpick'],
+  ['/orderpick/ontvangen/:id', 'orderpick-receive-order', 'orderpick'],
+  ['/orderpick/tellen', 'orderpick-count', 'orderpick'],
+  ['/orderpick/:id', 'orderpick-order', 'orderpick'],
 ]
-const werkordersRoutes: RouteRecordRaw[] = werkordersScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: werkordersMeta }))
-
-const facturenScreens: [string, string, keyof typeof screens][] = [
-  ['/debiteuren', 'debtors', 'debtors'],
-  ['/facturen', 'invoices', 'invoices'],
-  ['/facturen/instellingen', 'invoice-settings', 'invoiceSettings'],
-  ['/facturen/:id', 'invoice', 'invoice'],
-  ['/beheer/koppelingen/visma/terug', 'visma-return', 'vismaReturn'],
-]
-const facturenRoutes: RouteRecordRaw[] = facturenScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: facturenMeta }))
-
-const portaalScreens: [string, string, keyof typeof screens][] = [
-  ['/portaal', 'portal', 'portal'],
-  ['/portaal/offertes/:id', 'portal-quote', 'portalQuote'],
-]
-const portaalRoutes: RouteRecordRaw[] = portaalScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: portaalMeta }))
+const rightRoutes: RouteRecordRaw[] = rightScreens.map((entry) => {
+  const screen = entry.length === 4 ? entry[2] : entry[1]
+  return { path: entry[0], name: entry[1], component: screens[screen].load, meta: { right: entry.length === 4 ? entry[3] : entry[2] } }
+})
 
 /** All routes of the app, apart from the router itself so the planner page can resolve paths without the guards. */
 export const routes: RouteRecordRaw[] = [
@@ -130,37 +142,22 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beveiliging', name: 'security', component: screens.security.load },
   { path: '/profiel', redirect: { name: 'security' } },
   { path: '/nieuws', name: 'news', component: screens.news.load },
-  { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },
-  { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },
-  { path: '/klanten/:id', name: 'customer', component: screens.customer.load, meta: { right: 'klanten' } },
-  { path: '/offertes', name: 'quotes', component: screens.quotes.load, meta: { right: 'offertes' } },
-  { path: '/offertes/instellingen', name: 'quote-settings', component: screens.quoteSettings.load, meta: { right: 'offertes' } },
-  { path: '/offertes/:id', name: 'quote', component: screens.quote.load, meta: { right: 'offertes' } },
   { path: '/offerte', name: 'public-quote', component: screens.publicQuote.load, meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
-  ...facturenRoutes,
-  ...werkordersRoutes,
-  { path: '/planning', name: 'planning', component: screens.planning.load, meta: { right: 'planning' } },
   { path: '/afspraak', name: 'appointment', component: screens.appointment.load, meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0081): same token in the fragment, new page.
   { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
-  ...portaalRoutes,
   // Old app opens these as windows over Mijn portaal: the former pages redirect to that window.
   { path: '/portaal/werkorders/:id', name: 'portal-workorder', redirect: (to) => ({ name: 'portal', hash: `#wo=${String(to.params.id)}` }), meta: portaalMeta },
   { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', redirect: (to) => ({ name: 'portal', query: to.query, hash: '#melden' }), meta: portaalMeta },
   { path: '/portaal/meldingen/:id', name: 'portal-melding', redirect: (to) => ({ name: 'portal', hash: `#melding=${String(to.params.id)}` }), meta: portaalMeta },
   { path: '/portaal/locaties/:key', name: 'portal-location', redirect: (to) => ({ name: 'portal', hash: `#locatie=${String(to.params.key)}` }), meta: portaalMeta },
   ...beheerRoutes,
+  ...rightRoutes,
   { path: '/meldingen/:id', name: 'melding', redirect: (to) => ({ name: 'meldingen', hash: `#melding=${String(to.params.id)}` }), meta: werkordersMeta },
   { path: '/facturen/visma', name: 'visma', component: screens.visma.load, props: { view: 'status' }, meta: facturenMeta },
   { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screens.visma.load, props: { view: 'settings' }, meta: facturenMeta },
-  { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
-  { path: '/orderpick/ontvangen', name: 'orderpick-receive', component: screens['orderpick-receive'].load, meta: { right: 'orderpick' } },
-  { path: '/orderpick/ontvangen/:id', name: 'orderpick-receive-order', component: screens['orderpick-receive-order'].load, meta: { right: 'orderpick' } },
-  { path: '/orderpick/tellen', name: 'orderpick-count', component: screens['orderpick-count'].load, meta: { right: 'orderpick' } },
-  { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
-  { path: '/plannen', name: 'plans', component: screens.plans.load, meta: { right: 'plannen' } },
   { path: '/koppelen', name: 'connect', component: screens.connect.load },
   // Under Beheer > Koppelingen like the old app (AI-koppeling (MCP)); the old address keeps working.
   { path: '/beheer/koppelingen/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
