@@ -3,7 +3,11 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
+use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -145,11 +149,56 @@ final class OrderEditTest extends TestCase
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'remove', 'line_id' => Str::uuid()->toString()]]])->assertNotFound()->assertJsonPath('code', 'line_not_found');
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'BESTAAT-NIET', 'qty' => 1]]])->assertStatus(422)->assertJsonPath('code', 'unknown_article');
         DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald']);
-        $this->postJson('/api/webshop/orders/'.$id.'/changes', $add)->assertStatus(409)->assertJsonPath('code', 'order_paid');
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'qty', 'line_id' => DB::table('web_order_lines')->where('web_order_id', $id)->value('id'), 'qty' => 5]]])
+            ->assertStatus(409)->assertJsonPath('code', 'order_paid');
         DB::table('web_orders')->where('id', $id)->update(['pay_status' => null, 'status' => 'geannuleerd']);
         $this->postJson('/api/webshop/orders/'.$id.'/changes', $add)->assertStatus(409)->assertJsonPath('code', 'order_not_open');
         $this->assertSame(0, DB::table('web_order_changes')->count());
         $this->assertSame(1, DB::table('web_order_lines')->where('web_order_id', $id)->count());
+    }
+
+    public function test_adding_to_a_paid_order_makes_one_additional_invoice_for_the_added_lines(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        WebOrderPaid::dispatch($id);
+        $original = Invoice::query()->where('web_order_id', $id)->firstOrFail();
+        $this->assertNull($original->web_order_change_id);
+
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+        $this->assertSame(Invoice::PAID, Invoice::query()->whereKey($original->id)->value('status'));
+
+        $extra = Invoice::query()->with('lines')->where('web_order_id', $id)->whereNotNull('web_order_change_id')->get();
+        $this->assertCount(1, $extra);
+        $invoice = $extra->firstOrFail();
+        $this->assertSame(Invoice::FINAL, $invoice->status);
+        $this->assertNull($invoice->paid_at);
+        $this->assertCount(1, $invoice->lines);
+        $this->assertSame('PIJP-32', $invoice->lines->firstOrFail()->code);
+        $this->assertSame(1210, $invoice->total_cents);
+        $this->assertSame($original->total_cents + $invoice->total_cents, DB::table('web_orders')->where('id', $id)->value('total_incl_cents'));
+        $this->assertSame('Webshopbestelling '.WebOrder::query()->findOrFail($id)->number.' (aanvulling)', $invoice->reference);
+
+        // The same change never makes a second invoice.
+        app(WebOrderInvoicer::class)->supplement($id, (string) $invoice->web_order_change_id);
+        $this->assertSame(1, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());
+    }
+
+    public function test_a_paid_order_without_invoice_yet_gets_no_additional_invoice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+        $this->assertSame(0, Invoice::query()->where('web_order_id', $id)->count());
+
+        // The whole-order invoice made afterwards already contains the added line.
+        WebOrderPaid::dispatch($id);
+        $invoice = Invoice::query()->with('lines')->where('web_order_id', $id)->firstOrFail();
+        $this->assertSame(DB::table('web_orders')->where('id', $id)->value('total_incl_cents'), $invoice->total_cents);
+        $this->assertCount(2, $invoice->lines);
     }
 
     public function test_an_open_payment_blocks_the_change_and_another_tenant_has_no_access(): void

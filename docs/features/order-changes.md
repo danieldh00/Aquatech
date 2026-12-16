@@ -1,3 +1,3 @@
 # Bestelling achteraf wijzigen
-Staff add articles, change quantities or remove lines of an open order (Verkoop > Bestellingen > order > "Bestelling wijzigen"); totals and stock reservation follow and every change is logged on the order. After picking starts only adding is possible. Customer editing and the additional invoice follow.
+Staff add articles, change quantities or remove lines of an open order (Verkoop > Bestellingen > order > "Bestelling wijzigen"); totals and stock reservation follow and every change is logged on the order. After picking starts only adding is possible. A paid order can only grow: added lines get an additional invoice (final, unpaid, mailed with IBAN and invoice number). Customer editing follows.
 Where: frontend/src/views/webshop/OrderEditBlock.vue, backend/app/Domains/Webshop/Orders/OrderEditor.php, backend/app/Domains/Webshop/Http/Orders/ChangeOrderController.php
