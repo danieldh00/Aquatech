@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.81.3',
+      date: '2026-12-16',
+      title: 'Mailteksten bewerken met voorbeeld',
+      items: [
+        { text: 'Beheer > Mail-opmaak heeft een lijst met alle mailteksten van de webshop (accountmails, orderbevestiging, betalingsherinnering, verzending, retour, weer op voorraad). Elke mail is standaard dichtgevouwen; open hem om onderwerp en tekst te wijzigen en bekijk het voorbeeld in je eigen opmaak.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.81.2',
       date: '2026-12-16',
       title: 'Vrachtfacturen boeken veiliger bij gelijktijdig gebruik',

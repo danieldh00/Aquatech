@@ -95,9 +95,18 @@ resolve() {
     docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
     return 0
   fi
-  output="$(cosign verify \
-    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
-    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:$tag" 2>/dev/null)" || return 2
+  # A failed verify is retried: a signature lookup can hit a transient Rekor/TUF/registry error, and images.yml
+  # runs before the fix that tags `master` only after signing could still leave a short unsigned window.
+  # HUB_SIGN_RETRY_DELAY (seconds, default 20) is the wait between the 3 attempts.
+  local attempt
+  for attempt in 1 2 3; do
+    output="$(cosign verify \
+      --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
+      --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:$tag" 2>/dev/null)" && break
+    [ "$attempt" -lt 3 ] || return 2
+    log "handtekening van $1:$tag nog niet bevestigd; poging $((attempt + 1)) van 3 over ${HUB_SIGN_RETRY_DELAY:-20}s" >&2
+    sleep "${HUB_SIGN_RETRY_DELAY:-20}"
+  done
   digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 2
   docker pull --quiet "$1@$digest" >/dev/null || return 1

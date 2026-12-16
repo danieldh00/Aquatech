@@ -12,6 +12,13 @@ import UiCard from '@/components/ui/UiCard.vue'
  * is built in code, or edited elsewhere (quotes, invoices), is not in the list.
  */
 
+const OWN_SETTINGS = [
+  { to: '/offertes/instellingen', label: 'Offerte-mail' },
+  { to: '/beheer/instellingen/offerte-opvolging', label: 'Offerte-opvolging' },
+  { to: '/facturen/instellingen', label: 'Factuur-mail en betalingsherinnering' },
+  { to: '/meldingen/seizoensherinneringen', label: 'Seizoensherinneringen' },
+]
+
 const rows = ref<MailTemplateRow[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -64,6 +71,20 @@ onMounted(async () => {
         @changed="rows = $event"
       />
     </section>
+    <section class="group">
+      <h3>Mails met een eigen instelling</h3>
+      <p class="muted">Deze mailteksten stel je in op het scherm van de module zelf.</p>
+      <ul class="own">
+        <li
+          v-for="link in OWN_SETTINGS"
+          :key="link.to"
+        >
+          <RouterLink :to="link.to">
+            {{ link.label }}
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
   </UiCard>
 </template>
 
@@ -76,6 +97,11 @@ onMounted(async () => {
   display: grid;
   gap: 8px;
   margin-top: 16px;
+}
+
+.own {
+  margin: 0;
+  padding-left: 20px;
 }
 
 h3 {

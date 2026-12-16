@@ -237,6 +237,12 @@ describe('Bestellingen', () => {
       [`PUT /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/tracking`]: [200, { shipment: { ...pickOrder.shipments[0], tracking_code: 'JVGL1' } }],
       [`POST /api/orderpick/orders/${ORDER_ID}/pick`]: [201, { shipment: pickOrder.shipments[0], complete: true, number: order.number }],
     })
+    const pickBodies: string[] = []
+    const routed = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string, init?: { body?: string }) => {
+      if (input.endsWith('/pick')) pickBodies.push(init?.body ?? '')
+      return routed(input, init)
+    })
     const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Zendingen')
@@ -246,10 +252,12 @@ describe('Bestellingen', () => {
     await save?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`PUT /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/tracking`)
+    await wrapper.get('input[maxlength="40"]').setValue('3SABC123')
     const ship = wrapper.findAll('button').find((button) => button.text() === 'Verzenden')
     await ship?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`POST /api/orderpick/orders/${ORDER_ID}/pick`)
+    expect(pickBodies.join()).toContain('"tracking_code":"3SABC123"')
   })
   it('makes the packing slip of one order from its detail', async () => {
     resetSessionForTests()

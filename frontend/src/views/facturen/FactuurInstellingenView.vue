@@ -49,6 +49,7 @@ const form = reactive({
   mail_text: '',
   web_orders: true,
   web_orders_finalize: true,
+  supplement_pay_link_from_cents: '',
   web_credit_on_approval: false,
   debtor_start: '1000',
   draft_on_done: true,
@@ -71,6 +72,7 @@ function fill(source: InvoiceSettings): void {
   form.mail_text = settings.mail_text
   form.web_orders = settings.web_orders
   form.web_orders_finalize = settings.web_orders_finalize
+  form.supplement_pay_link_from_cents = settings.supplement_pay_link_from_cents === null ? '' : String(settings.supplement_pay_link_from_cents / 100).replace('.', ',')
   form.web_credit_on_approval = settings.web_credit_on_approval
   form.debtor_start = String(settings.debtor_start)
   form.draft_on_done = settings.draft_on_done
@@ -93,6 +95,7 @@ async function save(): Promise<void> {
   saved.value = false
   const days = Number.parseInt(form.payment_days, 10)
   const debtorStart = Number.parseInt(form.debtor_start, 10)
+  const linkEuros = Number.parseFloat(form.supplement_pay_link_from_cents.replace(',', '.'))
   const ok = await submit.run(async () => {
     fill(
       await saveInvoiceSettings({
@@ -100,6 +103,7 @@ async function save(): Promise<void> {
           ...form,
           payment_days: Number.isInteger(days) ? days : -1,
           debtor_start: Number.isInteger(debtorStart) ? debtorStart : 0,
+          supplement_pay_link_from_cents: Number.isFinite(linkEuros) && linkEuros > 0 ? Math.round(linkEuros * 100) : null,
           categories: Object.fromEntries(categories.value.map((category) => [category.key, { name: category.name, account: category.account }])),
         },
         profile: Object.fromEntries(PROFILE_FIELDS.map((field) => [field.key, profile[field.key] === '' ? null : (profile[field.key] ?? null)])),
@@ -288,6 +292,21 @@ async function save(): Promise<void> {
           >
           Creditfactuur van een retour direct bij goedkeuren maken (anders pas bij Afronden)
         </label>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Betaallink op bijfactuur vanaf (€)"
+          hint="Bijfactuur van een toegevoegd artikel op een betaalde bestelling: altijd met QR-code, een betaallink pas vanaf dit bedrag. Leeg = nooit."
+          :error="submit.fieldError('settings.supplement_pay_link_from_cents')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.supplement_pay_link_from_cents"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :disabled="!form.web_orders"
+          />
+        </UiField>
       </UiCard>
 
       <UiCard title="Omzetcategorieën">

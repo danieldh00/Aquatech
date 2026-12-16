@@ -23,7 +23,7 @@ const overview = { data: layout, defaults: layout, effective: { headerColor: '#1
 async function mountWith(routes: Routes) {
   stubFetch(routes)
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
-  const wrapper = mount(MailOpmaakView, { attachTo: document.body })
+  const wrapper = mount(MailOpmaakView, { attachTo: document.body, global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return { wrapper, fetchSpy }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { api } from '@/api/http'
 import { pickOrder, type BackorderChoice, type BackorderReason, type PickLine, type PickOrder } from '@/api/orderpick'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -23,6 +24,7 @@ const submit = useSubmit()
 const quantities = ref<Record<string, string>>({})
 const reasons = ref<Record<string, BackorderReason>>({})
 const actualStock = ref<Record<string, string>>({})
+const trackingCode = ref('')
 
 // Only someone with the right Voorraad may correct the stock; otherwise a line can only be short of stock.
 const reasonOptions = can('voorraad')
@@ -40,6 +42,7 @@ watch(
     quantities.value = Object.fromEntries(openLines.value.map((line) => [line.id, String(Math.min(line.ready, line.remaining))]))
     reasons.value = {}
     actualStock.value = {}
+    trackingCode.value = ''
   },
   { immediate: true },
 )
@@ -92,7 +95,7 @@ const complete = computed(
 
 async function ship(): Promise<void> {
   const lines = openLines.value.filter((line) => quantityOf(line) > 0).map((line) => ({ line_id: line.id, qty: quantityOf(line) }))
-  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value))
+  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value, undefined, api, typedText(trackingCode.value)))
   if (ok) emit('shipped')
 }
 
@@ -165,6 +168,19 @@ const dateFormat = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'short', timeSt
         </UiField>
       </template>
     </div>
+
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Volgcode (optioneel)"
+      hint="Voor een pakket dat niet via een DPD-label gaat. De code staat in de verzendmail aan de klant."
+    >
+      <UiInput
+        :id="id"
+        v-model="trackingCode"
+        :described-by="describedBy"
+        maxlength="40"
+      />
+    </UiField>
 
     <div>
       <UiButton
