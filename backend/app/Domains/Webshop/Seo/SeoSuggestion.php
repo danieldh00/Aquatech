@@ -99,7 +99,7 @@ final class SeoSuggestion
         if (mb_strlen($description) > self::MAX_DESCRIPTION) {
             $cut = mb_substr($description, 0, self::MAX_DESCRIPTION);
             $space = mb_strrpos($cut, ' ');
-            $description = rtrim($space === false ? $cut : mb_substr($cut, 0, $space), " ,;:-");
+            $description = rtrim($space === false ? $cut : mb_substr($cut, 0, $space), ' ,;:-');
         }
 
         return ['keywords' => $merged, 'added' => $kept, 'seo_description' => $description];
