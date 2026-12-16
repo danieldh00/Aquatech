@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.8',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 3): gesprek vastleggen',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Gesprek vastleggen. Deel een WhatsApp-bericht van een leverancier naar AquaTech (Android: Delen > AquaTech) of tik op Plakken. De app herkent de leverancier aan het ordernummer, telefoonnummer of de naam, stelt de open inkooporder voor en vindt de datums in het bericht (18/12, 18 dec, vrijdag). Kies per datum of het de aankomst-, gereed- of verzenddatum is en sla op: de datums op de order veranderen en het gesprek staat in het logboek, met de oude datum erbij. Zonder order komt het gesprek alleen bij de leverancier. Ook vanaf een inkooporder met "+ Gesprek vastleggen".', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.88.7',
       date: '2026-12-16',
       title: 'Verzendgegevens per artikel',

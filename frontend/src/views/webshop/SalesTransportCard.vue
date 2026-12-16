@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 
 import {
   convertSalesTransportOrder,
@@ -34,6 +34,8 @@ import { useSupplierOptions } from '../inkoop/supplier-options'
 const props = defineProps<{ shipment: SalesShipmentDetail }>()
 const emit = defineEmits<{ changed: [shipment: SalesShipmentDetail] }>()
 
+const TransportUnitsPanel = defineAsyncComponent(() => import('@/components/shipping/TransportUnitsPanel.vue'))
+const unitsOpen = reactive<Record<string, boolean>>({})
 const submit = useSubmit()
 const suppliers = useSupplierOptions()
 const notice = ref<string | null>(null)
@@ -170,6 +172,19 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             <span>{{ order.amount_cents > 0 ? formatCents(order.amount_cents) : 'Nog geen prijs' }}</span>
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
+          <div class="units-toggle">
+            <UiButton
+              variant="ghost"
+              :aria-expanded="unitsOpen[order.id] === true"
+              @click="unitsOpen[order.id] = !unitsOpen[order.id]"
+            >
+              {{ unitsOpen[order.id] ? 'Zendingseenheden verbergen' : 'Zendingseenheden' }}
+            </UiButton>
+          </div>
+          <TransportUnitsPanel
+            v-if="unitsOpen[order.id]"
+            :transport-order-id="order.id"
+          />
           <div
             v-if="!closed(order)"
             class="form-actions"
@@ -322,5 +337,9 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
   padding: 10px 12px;
   display: grid;
   gap: 8px;
+}
+
+.units-toggle {
+  margin-top: 4px;
 }
 </style>

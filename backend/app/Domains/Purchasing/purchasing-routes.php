@@ -19,6 +19,7 @@ use App\Domains\Purchasing\Http\ListSupplierPacksController;
 use App\Domains\Purchasing\Http\LookupReceiptController;
 use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
+use App\Domains\Purchasing\Http\OrderPhotosController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
@@ -81,6 +82,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
     Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.recognize');
     Route::post('/conversations', StoreConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.store');
+    // Photos of the order (packing slip, CMR, damage): seen in the logbook, added from the mobile app.
+    Route::get('/orders/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('purchasing.orders.photos.index');
+    Route::get('/orders/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('purchasing.orders.photos.show');
     // Start screen of the mobile app: Aandacht nodig and Recent vastgelegd; the article screen: what is on the way.
     Route::get('/attention', ShowAttentionController::class)->middleware('right:pwa.inkoop')->name('purchasing.attention');
     Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:pwa.artikel')->name('purchasing.articles.incoming');
@@ -133,4 +137,15 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:o
     Route::post('/direct', [DirectReceiptController::class, 'store'])->name('orderpick.receipts.direct.store');
     Route::get('/{order}', ShowReceiptController::class)->whereUuid('order')->name('orderpick.receipts.show');
     Route::post('/{order}/receive', ReceiveReceiptController::class)->whereUuid('order')->name('orderpick.receipts.receive');
+    // Photos of the packing slip, the CMR and damage at the receipt (Melding: TAK-0036), in the logbook of the order.
+    Route::get('/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('orderpick.receipts.photos.index');
+    Route::get('/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('orderpick.receipts.photos.show');
+});
+
+// Adding a photo of a purchase order (Melding: TAK-0036): up to 3 MB each, so its own limit of 20 per minute per user.
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:voorraad', 'right:pwa.inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('purchasing.orders.photos.store');
+});
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+    Route::post('/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('orderpick.receipts.photos.store');
 });

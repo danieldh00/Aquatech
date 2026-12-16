@@ -44,6 +44,8 @@ const eventSchema = z.object({
   changes: z.array(changeSchema),
   occurred_at: z.string(),
   by: z.string(),
+  // A photo line (kind "foto") names its photo; other lines have null.
+  photo_id: z.optional(z.nullable(z.guid())),
 })
 export type TimelineEvent = z.infer<typeof eventSchema>
 
