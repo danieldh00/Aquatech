@@ -49,6 +49,14 @@ final class KeywordLists
     }
 
     /**
+     * Zoekwoorden as one tidy list: words trimmed, without empties and doubles (case-insensitive), joined with ", ".
+     */
+    public static function clean(string $list): string
+    {
+        return implode(', ', self::words(null, $list));
+    }
+
+    /**
      * Whether merging would cut words off at MAX_LENGTH.
      */
     public static function loses(?string $existing, string $list): bool

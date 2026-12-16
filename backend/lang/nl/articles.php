@@ -59,6 +59,7 @@ return [
     'import_note' => 'Het bestand maakt gewone artikelen en wijzigt bestaande. Artikelgroepen en subartikelen maak je op het scherm; een subartikel volgt zijn groep.',
     'import_missing_columns' => 'In het bestand ontbreekt de kolom :columns.',
     'import_has_errors' => 'Het bestand bevat foute regels. Verbeter ze, of sla ze over.',
+    'import_keywords_long' => 'De zoekwoorden zijn te lang (hoogstens :max tekens).',
     'import_row_failed' => 'Deze regel kon niet worden opgeslagen.',
     'import_required' => 'De kolom :column is verplicht.',
     'import_unknown' => 'Onbekende waarde ":value" in de kolom :column; er wordt niets aangemaakt.',

@@ -8,7 +8,7 @@ use App\Domains\Articles\Article;
  * The outcome of checking an article file: per row new, changed, unchanged or wrong, with what would change.
  * Nothing is written until the same file is sent again with `apply`.
  *
- * @phpstan-type ImportRow array{line: int, status: string, code: string, name: string, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: Article|null, input: array<string, mixed>, aliases: list<string>}
+ * @phpstan-type ImportRow array{line: int, status: string, code: string, name: string, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: Article|null, input: array<string, mixed>, aliases: list<string>, keywords: string|null}
  */
 final class ArticleImportPlan
 {
