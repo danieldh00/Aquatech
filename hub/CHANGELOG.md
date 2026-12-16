@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.0
+
+Een bestelling op rekening die volledig is verzonden, krijgt een controle: de facturen per levering samen moeten gelijk zijn aan het besteltotaal. Bij een verschil komt er een waarschuwing in het log (`WebOrderInvoicer::checkSum`); er wordt niets automatisch aangepast. Melding: TAK-0045.
+
 ## 1.79.9
 
 SPA: Zod `z.uuid()` is strict (RFC-versie- en variantbits) en weigerde ids die migratie 97 van de oude app als `md5(...)::uuid` maakte: de response gaf "De server gaf een onverwacht antwoord". Alle API-schema's gebruiken nu `z.guid()` (8-4-4-4-12 hex). Test in `stock.spec.ts`. Melding: voorraad laadt niet.

@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.80.0',
+      date: '2026-12-16',
+      title: 'Controle op de som van facturen per levering',
+      items: [],
+    },
+    {
       version: '1.79.9',
       date: '2026-12-15',
       title: 'Artikelen met een oud id openen weer',
