@@ -37,7 +37,7 @@ final class PriceAgreementDirectoryTest extends TestCase
         $sproeiers = $this->category('Sproeiers', $beregening);
         $leidingen = $this->category('Leidingen');
         $group = new PriceGroup;
-        $group->forceFill(['name' => 'Installateur M'])->save();
+        $group->forceFill(['name' => 'Testgroep M'])->save();
         $rule = new PriceGroupRule;
         $rule->forceFill(['price_group_id' => $group->id, 'category_id' => $beregening->id, 'adjustment_bp' => -1500])->save();
         $customer = $this->customer('zakelijk', ['price_group_id' => $group->id]);
@@ -86,7 +86,7 @@ final class PriceAgreementDirectoryTest extends TestCase
     public function test_deleting_a_group_clears_the_customer_group(): void
     {
         $group = new PriceGroup;
-        $group->forceFill(['name' => 'Groothandel'])->save();
+        $group->forceFill(['name' => 'Testgroep G'])->save();
         $customer = $this->customer('zakelijk', ['price_group_id' => $group->id]);
 
         $group->delete();

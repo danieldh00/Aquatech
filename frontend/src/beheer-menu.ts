@@ -43,6 +43,12 @@ export const beheerMenu: readonly BeheerGroup[] = [
     ],
   },
   {
+    title: 'Verkoop',
+    items: [
+      { label: 'Prijsafspraken', to: { name: 'price-agreements' }, right: 'beheer', words: 'prijsgroep prijsgroepen korting opslag zakelijk installateur groothandel klantprijs matrix categorie' },
+    ],
+  },
+  {
     title: 'Webshop',
     items: [
       { label: 'Webshop-inhoud', to: { name: 'webshop-content' }, right: 'beheer', words: 'winkel teksten pagina hero mededeling banner afbeeldingen merken contact over ons klantenservice bewerken publiceren concept menu' },

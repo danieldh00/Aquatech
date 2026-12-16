@@ -24,9 +24,6 @@ final class PriceGroup extends Model
 
     protected $table = 'price_groups';
 
-    /** The groups every organization starts with, all at 0% (the administrator fills in the percentages). */
-    public const array DEFAULT_NAMES = ['Basis', 'Installateur S', 'Installateur M', 'Installateur L', 'Groothandel'];
-
     /** The group a business sign-up with a valid VAT number lands in. */
     public const string BASIS = 'Basis';
 
