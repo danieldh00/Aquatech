@@ -97,7 +97,7 @@ final class SignUpsTest extends TestCase
         $this->postJson("/api/price-agreements/sign-ups/{$invalid->id}", ['price_group_id' => null])->assertConflict()->assertJsonPath('code', 'sign_up_closed');
         // A stale model (second click of a double click) closes nothing twice: no second mail or audit row.
         $stale = $invalid->replicate()->forceFill(['id' => $invalid->id, 'business_requested_at' => now()]);
-        $this->assertFalse(app(SignUps::class)->assign($stale, null, (string) User::query()->value('id')));
+        $this->assertFalse(app(SignUps::class)->assign($stale, null, User::query()->firstOrFail()->id));
         Mail::assertQueuedCount(1);
         $this->assertSame(1, AuditEntry::query()->where('event', 'prijsafspraken.aanmelding_ingedeeld')->count());
         $this->assertSame($installer->id, $invalid->refresh()->price_group_id);
