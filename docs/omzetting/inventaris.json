@@ -72,6 +72,13 @@
     },
     {
       "methode": "GET",
+      "pad": "/account/offertes/:id/offerte.pdf",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
       "pad": "/account/projectlijsten",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",

@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Http\Accounts;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Quotes\Pdf\QuotePdf;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteData;
@@ -52,6 +53,17 @@ final class ShopQuoteController
         $found = $this->own($request, $quote);
 
         return $this->answer(['quote' => [...QuoteData::public($found, $this->company()), 'shop_status' => self::statusOf($found)]]);
+    }
+
+    /**
+     * The quote as PDF (TAK-0044). Returned as JSON with the file in base64: the shop server calls this API with a JSON-only client
+     * and turns the answer into the download itself.
+     */
+    public function pdf(Request $request, string $quote, QuotePdf $pdf): JsonResponse
+    {
+        $found = $this->own($request, $quote);
+
+        return $this->answer(['file_name' => QuotePdf::fileName($found), 'pdf_base64' => base64_encode($pdf->render($found))]);
     }
 
     public function accept(AcceptShopQuoteRequest $request, string $quote): JsonResponse

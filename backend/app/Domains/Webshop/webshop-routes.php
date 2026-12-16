@@ -147,6 +147,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::delete('/project-lists/{list}', [ProjectListController::class, 'destroy'])->whereUuid('list')->name('shop.account.project-lists.destroy');
     Route::get('/quotes', [ShopQuoteController::class, 'index'])->name('shop.account.quotes.index');
     Route::get('/quotes/{quote}', [ShopQuoteController::class, 'show'])->whereUuid('quote')->name('shop.account.quotes.show');
+    Route::get('/quotes/{quote}/pdf', [ShopQuoteController::class, 'pdf'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-pdf,20,500')->name('shop.account.quotes.pdf');
     Route::post('/quotes/{quote}/accept', [ShopQuoteController::class, 'accept'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-accept,10,500')->name('shop.account.quotes.accept');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });

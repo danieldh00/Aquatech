@@ -118,4 +118,25 @@ final class ShopQuotesTest extends TestCase
         $this->getJson('/api/shop/account/quotes', $private)->assertForbidden();
         $this->getJson('/api/shop/account/quotes')->assertUnauthorized();
     }
+
+    public function test_the_owner_downloads_the_quote_as_pdf_and_nobody_else_does(): void
+    {
+        $headers = $this->account('jan@example.nl', 'zakelijk');
+        $id = $this->requestedQuote($headers);
+        DB::table('quotes')->where('id', $id)->update(['status' => 'verzonden']);
+
+        $response = $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $headers)->assertOk();
+        $encoded = $response->json('pdf_base64');
+        $this->assertIsString($encoded);
+        $file = base64_decode($encoded, true);
+        $this->assertIsString($file);
+        $this->assertStringStartsWith('%PDF-', $file);
+        $name = $response->json('file_name');
+        $this->assertIsString($name);
+        $this->assertStringEndsWith('.pdf', $name);
+
+        $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $this->account('piet@example.nl', 'zakelijk'))->assertNotFound();
+        $this->getJson('/api/shop/account/quotes/'.$id.'/pdf', $this->account('kees@example.nl', 'particulier'))->assertForbidden();
+        $this->getJson('/api/shop/account/quotes/'.$id.'/pdf')->assertUnauthorized();
+    }
 }
