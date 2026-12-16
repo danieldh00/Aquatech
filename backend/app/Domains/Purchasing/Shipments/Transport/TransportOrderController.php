@@ -5,6 +5,8 @@ namespace App\Domains\Purchasing\Shipments\Transport;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\Shipments\Shipment;
 use App\Domains\Purchasing\Shipments\ShipmentData;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
+use App\Domains\Webshop\SalesShipments\SalesShipmentData;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,14 +31,14 @@ final class TransportOrderController
         $orders->update($transportOrder, $request->fields());
         $audit->record('purchasing.transport_order_updated', $this->actor($request)->id, ['number' => $transportOrder->number]);
 
-        return new JsonResponse($data->detail(Shipment::query()->findOrFail($transportOrder->shipment_id)));
+        return new JsonResponse($this->detailOf($transportOrder, $data));
     }
 
     public function destroy(TransportOrder $transportOrder, TransportOrders $orders, ShipmentData $data): JsonResponse
     {
         $orders->delete($transportOrder);
 
-        return new JsonResponse($data->detail(Shipment::query()->findOrFail($transportOrder->shipment_id)));
+        return new JsonResponse($this->detailOf($transportOrder, $data));
     }
 
     public function draft(TransportOrder $transportOrder, TransportOrderMailer $mailer): JsonResponse
@@ -51,7 +53,7 @@ final class TransportOrderController
         $text = $request->filled('text') ? $request->string('text')->toString() : null;
         $mailer->send($transportOrder, $to, $subject, $text, $request->boolean('resend'), $this->actor($request)->id);
 
-        return new JsonResponse($data->detail(Shipment::query()->findOrFail($transportOrder->shipment_id)));
+        return new JsonResponse($this->detailOf($transportOrder, $data));
     }
 
     public function pdf(TransportOrder $transportOrder, TransportOrderPdf $pdf): Response
@@ -69,6 +71,20 @@ final class TransportOrderController
         $audit->record('purchasing.shipment_freight_applied', $this->actor($request)->id, ['shipment' => $shipment->number, 'layers' => $result['layers'], 'amount_cents' => $result['amount_cents']]);
 
         return new JsonResponse([...$data->detail($shipment), 'applied' => $result]);
+    }
+
+    /**
+     * The whole parent of a transport order: the purchase shipment, or the sales shipment (TAK-0034) it belongs to.
+     *
+     * @return array<string, mixed>
+     */
+    public function detailOf(TransportOrder $order, ShipmentData $data): array
+    {
+        if ($order->sales_shipment_id !== null) {
+            return app(SalesShipmentData::class)->detail(SalesShipment::query()->findOrFail($order->sales_shipment_id));
+        }
+
+        return $data->detail(Shipment::query()->findOrFail($order->shipment_id));
     }
 
     private function actor(Request $request): User

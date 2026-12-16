@@ -28,6 +28,8 @@ final class TransportOrderRequest extends FormRequest
             'supplier_id' => [$create ? 'required' : 'sometimes', 'uuid'],
             // Only cancelling comes from the client; sent and invoiced follow from mailing and from entering the invoice amount.
             'status' => ['sometimes', Rule::in([TransportOrder::CANCELLED])],
+            // Only when making an order for a sales shipment: a price request instead of an order (TAK-0034).
+            'kind' => ['sometimes', Rule::in([TransportOrder::KIND_ORDER, TransportOrder::KIND_QUOTE])],
             'service' => $short(200),
             'amount_cents' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
             'invoiced_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],

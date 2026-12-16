@@ -32,6 +32,7 @@ final class MailTemplateCoverageTest extends TestCase
         'QuoteMail' => 'text edited in the quote settings',
         'QuoteRequestMail' => 'notice to the company',
         'RenderedMail' => 'wrapper of an already rendered mail',
+        'SalesShipmentMail' => 'text built in code (delivery moments, TAK-0034)',
         'SeasonReminderMail' => 'text edited in the season reminder settings',
         'SecurityChangeMail' => 'security notice, fixed text',
         'ServiceRequestMail' => 'notice to the company',

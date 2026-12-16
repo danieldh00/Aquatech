@@ -34,15 +34,18 @@ final class TransportOrderMailer
         $contact = $carrier['contact_name'] ?? '';
         $address = ($carrier['order_email'] ?? '') !== '' ? $carrier['order_email'] : ($carrier['email'] ?? '');
         $update = $order->mail_sent_at !== null;
+        $quote = $order->kind === TransportOrder::KIND_QUOTE;
 
         return [
             'to' => (string) $address,
-            'subject' => ($update ? 'Gewijzigde transportopdracht ' : 'Transportopdracht ').$order->number.' - '.$company,
+            'subject' => ($quote ? 'Prijsaanvraag transport (geen opdracht) ' : ($update ? 'Gewijzigde transportopdracht ' : 'Transportopdracht ')).$order->number.' - '.$company,
             'text' => implode("\n\n", [
                 $contact !== '' ? 'Beste '.$contact.',' : 'Beste relatie,',
-                $update
+                $quote
+                    ? 'In de bijlage vindt u prijsaanvraag '.$order->number.'. Dit is een prijsaanvraag en nog geen opdracht. Wilt u ons uw prijs voor dit transport laten weten?'
+                    : ($update
                     ? 'Er zijn gegevens gewijzigd (bijvoorbeeld de verwachte aankomst). In de bijlage vindt u de bijgewerkte transportopdracht '.$order->number.'; deze vervangt de eerdere.'
-                    : 'In de bijlage vindt u transportopdracht '.$order->number.'. Wilt u de ontvangst en de geplande ophaal- en afleverdatum bevestigen?',
+                    : 'In de bijlage vindt u transportopdracht '.$order->number.'. Wilt u de ontvangst en de geplande ophaal- en afleverdatum bevestigen?'),
                 "Met vriendelijke groet,\n".$company,
             ]),
             'sent_at' => $order->mail_sent_at?->toIso8601String(),
@@ -57,7 +60,7 @@ final class TransportOrderMailer
     {
         return DB::transaction(function () use ($order, $to, $subject, $text, $resend, $actorId): TransportOrder {
             $locked = TransportOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($locked->status === TransportOrder::CANCELLED) {
+            if (in_array($locked->status, [TransportOrder::CANCELLED, TransportOrder::QUOTE_NOT_CHOSEN], true)) {
                 throw new PurchasingConflict('not_sendable', 'Een geannuleerde transportopdracht kan niet worden verstuurd.');
             }
             if ($locked->mail_sent_at !== null && ! $resend) {
