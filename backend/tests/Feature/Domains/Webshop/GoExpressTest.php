@@ -4,6 +4,8 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Purchasing\Shipments\Transport\Go\AddressText;
 use App\Domains\Purchasing\Shipments\Transport\Go\GoClient;
+use App\Domains\Purchasing\Shipments\Transport\Go\GoShipments;
+use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
@@ -244,6 +246,63 @@ final class GoExpressTest extends TestCase
         $this->postJson("/api/purchasing/transport-orders/{$id}/go/register", $this->registration())->assertNotFound();
         $this->postJson("/api/purchasing/transport-orders/{$id}/go/cancel")->assertNotFound();
         $this->getJson("/api/purchasing/transport-orders/{$id}/go/label")->assertNotFound();
+    }
+
+    public function test_the_hourly_round_follows_go_and_moves_the_sales_shipment(): void
+    {
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        $tracking = GoClient::TEST.sprintf(GoClient::TRACKING_PATH, '777');
+        Http::fake([
+            GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '777']),
+            $tracking => Http::sequence()
+                ->push(['statuses' => [['statusCode' => 'REL', 'statusDescription' => 'Order released']]])
+                ->push(['statuses' => [['statusCode' => 'PU', 'statusDescription' => 'Picked up', 'timestamp' => '2026-12-21T14:05:00+01:00']]])
+                ->push(['statuses' => [['statusCode' => 'DL', 'statusDescription' => 'Delivered']]]),
+        ]);
+        $this->postJson("/api/purchasing/transport-orders/{$id}/go/register", $this->registration())->assertOk();
+        $shipmentId = DB::table('shipment_transport_orders')->where('id', $id)->value('sales_shipment_id');
+
+        // An unknown status keeps "aangemeld" but shows GO!'s text.
+        $this->assertSame(0, app(GoTracking::class)->poll());
+        $this->getJson("/api/purchasing/transport-orders/{$id}/go")->assertJsonPath('status', 'aangemeld')->assertJsonPath('status_text', 'Order released');
+
+        $this->assertSame(1, app(GoTracking::class)->poll());
+        $this->getJson("/api/purchasing/transport-orders/{$id}/go")->assertJsonPath('status', 'opgehaald');
+        $shipment = DB::table('sales_shipments')->where('id', $shipmentId)->first(['status', 'tracking_url']);
+        $this->assertNotNull($shipment);
+        $this->assertSame('onderweg', $shipment->status);
+        $this->assertSame(GoShipments::trackingUrl('777'), $shipment->tracking_url);
+
+        $this->assertSame(1, app(GoTracking::class)->poll());
+        $this->assertSame('afgeleverd', DB::table('sales_shipments')->where('id', $shipmentId)->value('status'));
+
+        // Delivered is final: GO! is no longer asked.
+        $this->assertSame(0, app(GoTracking::class)->poll());
+        Http::assertSentCount(4);
+    }
+
+    public function test_a_refused_login_stops_the_round_and_an_unready_link_does_nothing(): void
+    {
+        $this->assertNull(app(GoTracking::class)->poll());
+        $this->at('2026-12-18 09:00:00');
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->goOrder();
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '888']), GoClient::TEST.'/external/api/*' => Http::response([], 401)]);
+        $this->postJson("/api/purchasing/transport-orders/{$id}/go/register", $this->registration())->assertOk();
+
+        $this->assertSame(0, app(GoTracking::class)->poll());
+        $this->getJson("/api/purchasing/transport-orders/{$id}/go")->assertJsonPath('status', 'aangemeld');
+    }
+
+    public function test_go_words_map_to_a_status(): void
+    {
+        $this->assertSame('opgehaald', GoTracking::map('PU Shipment picked up'));
+        $this->assertSame('onderweg', GoTracking::map('In transit to hub'));
+        $this->assertSame('afgeleverd', GoTracking::map('Zugestellt'));
+        $this->assertSame('probleem', GoTracking::map('Not delivered: address unknown'));
+        $this->assertNull(GoTracking::map('Order released'));
     }
 
     public function test_a_written_address_is_split_for_go(): void
