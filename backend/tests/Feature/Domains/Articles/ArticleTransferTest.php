@@ -235,7 +235,9 @@ final class ArticleTransferTest extends TestCase
         ];
         $preview = $this->postJson('/api/articles/import', ['file' => $this->file($rows)])->assertOk();
         $preview->assertJsonPath('counts.nieuw', 1)->assertJsonPath('counts.wijzigt', 1)->assertJsonPath('counts.ongewijzigd', 1);
-        $this->assertContains(['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => 'pressflow', 'to' => 'presflo, drukschakelaar'], $preview->json('rows.0.changes'));
+        $changes = $preview->json('rows.0.changes');
+        $this->assertIsArray($changes);
+        $this->assertContains(['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => 'pressflow', 'to' => 'presflo, drukschakelaar'], $changes);
 
         $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true])->assertOk();
         $this->assertSame('presflo, drukschakelaar', ShopArticleTerms::query()->where('article_id', $existing->id)->value('keywords'));

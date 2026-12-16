@@ -235,7 +235,7 @@ final class ArticleImport
         $found = [];
         foreach (array_chunk($ids, 500) as $chunk) {
             foreach (ShopArticleTerms::query()->whereIn('article_id', $chunk)->whereNotNull('keywords')->pluck('keywords', 'article_id') as $articleId => $keywords) {
-                $found[(string) $articleId] = (string) $keywords;
+                $found[(string) $articleId] = is_string($keywords) ? $keywords : '';
             }
         }
 
