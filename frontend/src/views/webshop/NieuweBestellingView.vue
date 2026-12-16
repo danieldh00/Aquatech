@@ -231,6 +231,8 @@ let classRequest = 0
 const classInput = computed(() => {
   if (form.shipping_method === 'ophalen' || entry.value === null || form.customer === null) return null
   const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: Number(line.qty) }))
+  // A line still being typed (empty or not a whole quantity): nothing to calculate yet.
+  if (lines.some((line) => !Number.isInteger(line.qty) || line.qty < 1)) return null
   return {
     customer_id: form.customer.id,
     lines,
