@@ -13,6 +13,46 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.87.2',
+      date: '2026-12-16',
+      title: 'Taak "Aanbetalingsfacturen versturen" terug op het dashboard',
+      items: [
+        { text: 'Een aanbetalingsfactuur die niet naar de klant kon (geen mailserver, geen e-mailadres of een fout bij versturen) staat weer als taak "Aanbetalingsfacturen versturen" op het dashboard, met de reden. Klik erop om de factuur te openen en te versturen.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.87.1',
+      date: '2026-12-16',
+      title: 'Offerte aanvragen met projectgegevens',
+      items: [
+        { text: 'Een zakelijke klant vult bij "Offerte aanvragen" in de webshop nu projectgegevens in: projectnaam, gewenste leverdatum, leveradres, contactpersoon, opmerking, OFA-aanvraagnummer en eventueel de projectlijst. Het concept in Offertes krijgt die gegevens (bron "Webshop-aanvraag", leveradres en referentie) en de projectlijst krijgt de status "offerte aangevraagd".' },
+      ],
+    },
+    {
+      version: '1.87.0',
+      date: '2026-12-16',
+      title: 'Offerteregel met alleen een code reserveert voorraad',
+      items: [
+        { text: 'Wordt een offerte een bestelling, dan krijgt een regel met alleen een artikelcode (bijvoorbeeld via de AI-koppeling) nu ook het artikel van die code. De bestelling reserveert de voorraad en de picker ziet de locatie.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.86.9',
+      date: '2026-12-16',
+      title: 'Geen betaallink in de factuurmail als online betalen uit staat',
+      items: [
+        { text: 'Staat "Online betalen" uit bij Webshop > Betalen, dan krijgt de factuurmail geen betaallink meer en weigert een oude link netjes. Zo krijgt een klant nooit een link die niet werkt.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.86.8',
+      date: '2026-12-16',
+      title: 'Ingediende tekeningen met offerte of wijziging blijven bewaard',
+      items: [
+        { text: 'De nachtelijke opruiming van ingediende tekeningen verwijdert alleen nog tekeningen waar 60 dagen na de controleaanvraag niets mee is gebeurd. Een tekening die na de aanvraag is aangepast, of waar al een verstuurde of geaccepteerde offerte bij hoort, blijft staan.', for: ['plannen.goedkeuren'] },
+      ],
+    },
+    {
       version: '1.86.7',
       date: '2026-12-16',
       title: 'Plangeschiedenis, AI-gebruik en auditlog uit de oude app',

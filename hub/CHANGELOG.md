@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.87.2
+
+Melding: TAK-0129. `OpenTasks` telt definitieve facturen met `deposit` zonder `sent_at`, `paid_at` en `credited_at` (recht en module `facturen`), zoals `unsentDeposits` in de oude app. Test in `OpenTasksTest`.
+
+## 1.87.1
+
+Melding: TAK-0044 deel 3a. `POST /api/shop/account/quote-requests` neemt optioneel `project` {name, wish_date, address, contact_name, contact_phone, remark, ofa_number, project_list_id} aan (`QuoteRequests::request`, geen migratie): titel, `reference` (OFA), leveradres en interne notitie "Bron: Webshop-aanvraag"; een lijst van een andere klant geeft 404; de lijst gaat op `offerte_aangevraagd`. Shop: formulier `GET/POST /winkelwagen/offerte/` (`quoteFormPage`, `requestQuote` in `storefront-project-lists.js`); zonder projectgegevens blijft de oude directe aanvraag werken.
+
+## 1.87.0
+
+Melding: TAK-0128. `QuoteOrderConverter` zoekt voor regels zonder `article_id` het artikel op code via `ArticleDirectory::byCodes` (oude nummers tellen mee; geen artikelgroep of gearchiveerd artikel). Test in `QuoteOrderTest`.
+
+## 1.86.9
+
+Melding: TAK-0127. `InvoicePayments::enabled` vraagt nu ook `PaymentOptions::onlineOn()` (zoals `configOf(...).online` in de oude app); geldt voor mail, betaallink en portaal. Test in `InvoicePaymentsTest`.
+
+## 1.86.8
+
+Melding: TAK-0126. `DrawingSubmissions::pruneStale` rekent vanaf `review_requested_at`, slaat plannen over met `updated_at > review_requested_at` en plannen met een offerte voorbij concept (zelfde eigenaar of `plan_id`); indienen zet `updated_at` gelijk aan het aanvraagmoment. Test in `DrawingSubmissionTest`.
+
 ## 1.86.7
 
 - Takeover (TAK-0098): new step `historie:import-oud` (entrypoint after `import:nieuws`, `historyImport`, Beheer > Overname step "historie") copies old `history` to `plan_history`, `ai_usage` and `audit` to `audit_log` with the same ids; idempotent by id. Staff matched on e-mail, customers stay without user; old audit actions as `oud.<action>`, nested detail flattened to JSON text.
