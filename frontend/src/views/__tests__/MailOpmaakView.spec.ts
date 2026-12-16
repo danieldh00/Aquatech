@@ -86,4 +86,16 @@ describe('MailOpmaakView', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.text()).toContain('Je bent niet meer ingelogd.')
   })
+
+  it('closes the layout preview with the cross', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates],
+      'POST /api/admin/mail-layout/preview': [200, { subject: 'x', url: '/api/admin/mail-layout/preview/abc' }],
+      'GET /api/admin/mail-layout/preview/abc': [200, {}],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld tonen')?.trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-label="Voorbeeld sluiten"]').trigger('click')
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
 })
