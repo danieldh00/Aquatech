@@ -83,6 +83,36 @@ final class SubItemOrderTest extends TestCase
         $this->assertSame(['L-3', 'L-2', 'L-1'], $this->subCodes($group));
     }
 
+    public function test_a_variant_value_may_be_as_long_as_an_article_name_and_a_longer_one_names_the_article(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->group('GRP');
+        $long = $this->loose('L-LONG');
+        $tooLong = $this->loose('L-TOO');
+        $name = 'Stroomkabel 4 x 1,5 – 10 meter t.b.v. Franklin motor met connector';
+
+        $this->postJson("/api/articles/{$group}/link-items", ['ids' => [$tooLong], 'attribute_name' => 'Vermogen', 'values' => [$tooLong => str_repeat('x', 201)]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('values')
+            ->assertJsonPath('errors.values.0', 'Variantnaam van L-TOO is te lang (max. 200 tekens).');
+        $this->postJson("/api/articles/{$group}/link-items", ['ids' => [$long], 'attribute_name' => 'Vermogen', 'values' => [$long => $name]])->assertOk();
+        $this->assertSame(['Vermogen' => $name], Article::query()->findOrFail($long)->sub_values);
+    }
+
+    public function test_a_derived_sub_article_name_that_is_too_long_is_refused_instead_of_failing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [
+            ...$this->articleInput(['code' => 'LNG', 'name' => str_repeat('g', 190)]),
+            'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['0,5 kW']]],
+        ]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => str_repeat('x', 50)], 'code' => 'LNG-1'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => str_repeat('x', 50)], 'code' => 'LNG-1', 'name' => 'Eigen naam'])->assertCreated();
+    }
+
     public function test_linked_articles_come_after_sub_articles_without_a_saved_order(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

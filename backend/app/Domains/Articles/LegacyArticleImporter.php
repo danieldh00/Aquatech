@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles;
 
+use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Suppliers\Supplier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
@@ -518,7 +519,7 @@ final class LegacyArticleImporter
             if (! is_array($option) || ! is_string($option['name'] ?? null) || ! is_array($option['values'] ?? null)) {
                 continue;
             }
-            $values = array_values(array_filter(array_map(static fn (mixed $value): string => is_scalar($value) ? mb_substr(trim((string) $value), 0, 40) : '', $option['values']), static fn (string $value): bool => $value !== ''));
+            $values = array_values(array_filter(array_map(static fn (mixed $value): string => is_scalar($value) ? mb_substr(trim((string) $value), 0, ArticleFields::VALUE_MAX) : '', $option['values']), static fn (string $value): bool => $value !== ''));
             if ($values !== [] && trim($option['name']) !== '') {
                 $out[] = ['name' => mb_substr(trim($option['name']), 0, 40), 'values' => array_slice($values, 0, 60)];
             }

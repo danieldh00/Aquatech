@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Kind;
+use App\Domains\Articles\SizeFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -29,7 +30,7 @@ class StoreSubItemRequest extends FormRequest
     {
         return [
             'values' => ['present', 'array', 'max:5'],
-            'values.*' => ['nullable', 'string', 'max:40'],
+            'values.*' => ['nullable', 'string', 'max:'.ArticleFields::VALUE_MAX],
             'name' => ['nullable', 'string', 'max:200'],
             'code' => ['nullable', 'string', 'max:40'],
             'diameter' => ['nullable', 'string', 'max:4'],
@@ -60,6 +61,11 @@ class StoreSubItemRequest extends FormRequest
                 }
                 if ($this->valuesTaken($group)) {
                     $validator->errors()->add($this->firstOptionKey($group), ArticleText::get('sub_values_taken'));
+
+                    return;
+                }
+                if (mb_strlen($this->subName()) > ArticleFields::NAME_MAX) {
+                    $validator->errors()->add($this->firstOptionKey($group), ArticleText::get('sub_name_too_long', ['max' => ArticleFields::NAME_MAX]));
 
                     return;
                 }
@@ -207,6 +213,6 @@ class StoreSubItemRequest extends FormRequest
     {
         $name = $this->string('name')->trim()->toString();
 
-        return $name !== '' ? $name : trim($this->group()->name.' '.implode(' ', $this->values));
+        return $name !== '' ? $name : SizeFormat::normalize(trim($this->group()->name.' '.implode(' ', $this->values)));
     }
 }
