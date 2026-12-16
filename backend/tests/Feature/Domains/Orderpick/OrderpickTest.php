@@ -381,8 +381,11 @@ final class OrderpickTest extends TestCase
         // Nothing to scan for them: the picker only sees the stock line.
         $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonCount(1, 'order.lines')->assertJsonPath('order.lines.0.code', 'SPR-1');
 
-        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])
-            ->assertCreated()->assertJsonPath('complete', true)->assertJsonCount(4, 'shipment.lines');
+        $body = ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0, 'client_id' => (string) Str::uuid()];
+        $first = $this->postJson('/api/orderpick/orders/'.$order.'/pick', $body)
+            ->assertCreated()->assertJsonPath('complete', true)->assertJsonCount(4, 'shipment.lines')->json('shipment.id');
+        // The same pick again (lost answer) returns the first shipment although the server added lines to it.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', $body)->assertCreated()->assertJsonPath('shipment.id', $first);
         $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
         $this->assertEquals(8, $this->onHand($article));
         $this->assertSame(1, StockMovement::query()->where('kind', StockMovement::ISSUE)->count());

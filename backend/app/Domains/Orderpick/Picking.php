@@ -264,13 +264,22 @@ final class Picking
                 // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
                 /** @var list<array{line_id: string, qty: int}> $earlierLines */
                 $earlierLines = $earlier['lines'];
+                // Lines without a stock article were added by the server (TAK-0097); the device never sends them.
+                $nonStock = [];
+                foreach ($order->lines as $orderLine) {
+                    if ($orderLine->articleId === null && self::hasStockLine($order)) {
+                        $nonStock[$orderLine->id] = true;
+                    }
+                }
                 $first = [];
                 foreach ($earlierLines as $line) {
-                    $first[$line['line_id']] = $line['qty'];
+                    if (! isset($nonStock[$line['line_id']])) {
+                        $first[$line['line_id']] = $line['qty'];
+                    }
                 }
                 $again = [];
                 foreach ($picked as $entry) {
-                    if ($entry['qty'] > 0) {
+                    if ($entry['qty'] > 0 && ! isset($nonStock[$entry['line_id']])) {
                         $again[$entry['line_id']] = $entry['qty'];
                     }
                 }
