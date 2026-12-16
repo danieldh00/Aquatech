@@ -17,10 +17,11 @@ function button(wrapper: VueWrapper, label: string) {
 
 const preview = {
   counts: { wijzigt: 1, ongewijzigd: 0, overgeslagen: 1, fout: 1 },
+  totals: { value_difference_cents: -200, without_price: 0 },
   rows: [
-    { line: 2, code: 'A.1', name: 'Artikel A.1', status: 'wijzigt', problems: [], warnings: [], changes: [{ label: 'Voorraad', from: '10', to: '8' }] },
-    { line: 3, code: 'B.1', name: 'Artikel B.1', status: 'overgeslagen', problems: [], warnings: [], changes: [] },
-    { line: 4, code: 'X.1', name: '', status: 'fout', problems: ['Artikelcode X.1 bestaat niet.'], warnings: [], changes: [] },
+    { line: 2, code: 'A.1', name: 'Artikel A.1', status: 'wijzigt', problems: [], warnings: [], changes: [{ label: 'Voorraad', from: '10', to: '8' }], value_difference_cents: -200 },
+    { line: 3, code: 'B.1', name: 'Artikel B.1', status: 'overgeslagen', problems: [], warnings: [], changes: [], value_difference_cents: null },
+    { line: 4, code: 'X.1', name: '', status: 'fout', problems: ['Artikelcode X.1 bestaat niet.'], warnings: [], changes: [], value_difference_cents: null },
   ],
 }
 
@@ -46,8 +47,13 @@ describe('CountImportCard', () => {
     expect(calls).toContain('POST /api/stock/count-import')
     expect(wrapper.text()).toContain('Voorraad: 10 wordt 8')
     expect(wrapper.text()).toContain('Artikelcode X.1 bestaat niet.')
+    expect(wrapper.get('[data-test="count-value"]').text()).toContain('Waardeverschil')
+    vi.mocked(saveFile).mockClear()
+    await button(wrapper, 'Foutenbestand downloaden').trigger('click')
+    await flushPromises()
+    expect(saveFile).toHaveBeenCalledTimes(1)
     expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeDefined()
-    await wrapper.get('.check input').setValue(true)
+    await wrapper.get('[data-test="skip-errors"]').setValue(true)
     expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeUndefined()
 
     stubFetch({ 'POST /api/stock/count-import': [200, { updated: 1, skipped: 2, unchanged: 0, failed: [] }] })
@@ -67,6 +73,7 @@ describe('CountImportCard', () => {
   })
 
   it('downloads the count sheet and shows an error when that fails', async () => {
+    vi.mocked(saveFile).mockClear()
     const calls = stubFetch({ 'GET /api/stock/count-sheet': [200, 'x'] })
     const wrapper = mount(CountImportCard, { attachTo: document.body })
     await flushPromises()

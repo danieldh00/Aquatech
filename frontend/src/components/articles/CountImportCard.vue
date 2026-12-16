@@ -5,6 +5,7 @@ import { categoryLabels, fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import {
   applyCountImport,
+  downloadCountErrors,
   downloadCountSheet,
   previewCountImport,
   type CountImportDone,
@@ -16,6 +17,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { formatCents } from '@/utils/money'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { saveFile } from '@/utils/save-file'
@@ -36,6 +38,13 @@ const skipErrors = ref(false)
 // The sheet to count with, of one category or of everything.
 const categories = ref<Category[]>([])
 const sheetCategory = ref('')
+const sheetSupplier = ref('')
+const sheetBrand = ref('')
+const sheetOnlyWithStock = ref(false)
+const suppliers = ref<{ id: string; name: string }[]>([])
+const brands = ref<{ id: string; name: string }[]>([])
+const supplierOptions = computed(() => [{ value: '', label: 'Alle leveranciers' }, ...suppliers.value.map((supplier) => ({ value: supplier.id, label: supplier.name }))])
+const brandOptions = computed(() => [{ value: '', label: 'Alle merken' }, ...brands.value.map((brand) => ({ value: brand.id, label: brand.name }))])
 const categoryOptions = computed(() => {
   const labels = categoryLabels(categories.value)
   return [
@@ -46,7 +55,10 @@ const categoryOptions = computed(() => {
 
 onMounted(async () => {
   try {
-    categories.value = (await fetchCatalogue()).categories
+    const catalogue = await fetchCatalogue()
+    categories.value = catalogue.categories
+    suppliers.value = catalogue.suppliers.filter((supplier) => !supplier.archived)
+    brands.value = catalogue.brands.filter((brand) => !brand.archived)
   } catch {
     categories.value = []
   }
@@ -57,13 +69,23 @@ async function downloadSheet(): Promise<void> {
   busy.value = true
   error.value = null
   try {
-    const result = await downloadCountSheet(sheetCategory.value)
+    const result = await downloadCountSheet({ category: sheetCategory.value, supplier: sheetSupplier.value, brand: sheetBrand.value, onlyWithStock: sheetOnlyWithStock.value })
     saveFile(result.blob, result.filename)
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   } finally {
     busy.value = false
   }
+}
+
+/** Downloads the lines with an error of the chosen file as Excel. */
+function downloadErrors(): Promise<void> | undefined {
+  const chosen = file.value
+  if (chosen === null) return undefined
+  return run(async () => {
+    const result = await downloadCountErrors(chosen)
+    saveFile(result.blob, result.filename)
+  })
 }
 
 const columns = [
@@ -153,6 +175,36 @@ function apply(): Promise<void> | undefined {
           :options="categoryOptions"
         />
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Leverancier"
+      >
+        <UiSelect
+          :id="id"
+          v-model="sheetSupplier"
+          :described-by="describedBy"
+          :options="supplierOptions"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Merk"
+      >
+        <UiSelect
+          :id="id"
+          v-model="sheetBrand"
+          :described-by="describedBy"
+          :options="brandOptions"
+        />
+      </UiField>
+      <label class="check">
+        <input
+          v-model="sheetOnlyWithStock"
+          type="checkbox"
+          data-test="count-only-stock"
+        >
+        Alleen artikelen met voorraad
+      </label>
       <UiButton
         :busy="busy"
         @click="downloadSheet"
@@ -215,7 +267,20 @@ function apply(): Promise<void> | undefined {
         <UiPill tone="danger">
           {{ preview.counts.fout }} fout
         </UiPill>
+        <UiPill
+          v-if="preview.counts.wijzigt > 0"
+          tone="neutral"
+          data-test="count-value"
+        >
+          Waardeverschil {{ formatCents(preview.totals.value_difference_cents) }}
+        </UiPill>
       </div>
+      <p
+        v-if="preview.totals.without_price > 0"
+        class="sub"
+      >
+        Bij {{ preview.totals.without_price }} artikelen is geen inkoopprijs bekend: die tellen niet mee in het waardeverschil.
+      </p>
       <UiTable
         :columns="columns"
         :rows="preview.rows"
@@ -233,6 +298,10 @@ function apply(): Promise<void> | undefined {
           <span class="sub">{{ row.name }}</span>
         </template>
         <template #cell-details="{ row }">
+          <span
+            v-if="row.value_difference_cents !== null"
+            class="sub"
+          >Waardeverschil {{ formatCents(row.value_difference_cents) }}</span>
           <ul
             v-if="row.problems.length > 0 || row.warnings.length > 0 || row.changes.length > 0"
             class="details"
@@ -270,9 +339,17 @@ function apply(): Promise<void> | undefined {
           <input
             v-model="skipErrors"
             type="checkbox"
+            data-test="skip-errors"
           >
           Artikelen met fouten overslaan
         </label>
+        <UiButton
+          v-if="wrong > 0"
+          :busy="busy"
+          @click="downloadErrors"
+        >
+          Foutenbestand downloaden
+        </UiButton>
         <UiButton
           variant="primary"
           :busy="busy"
