@@ -60,7 +60,7 @@ describe('ArticleBulkLabels', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(opened.location.href).toBe('blob:x')
-    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    expect(wrapper.emitted("update:open")?.pop()).toEqual([false])
   })
 
   it('closes the opened tab and shows the refusal of the server', async () => {
