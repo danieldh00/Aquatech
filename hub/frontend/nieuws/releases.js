@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.88.9',
+      date: '2026-12-16',
+      title: 'Zendingseenheden op transportopdrachten',
+      items: [
+        { text: 'Bij elke transportopdracht (inkoopzending en verkoopzending) staat de knop Zendingseenheden: pallets, colli en enveloppen met maten en gewicht. Voorstel uit orderregels maakt een voorstel uit de verzendgegevens van de artikelen; een kleinere rol gaat daarbij in een grotere rol als die door het gat past. Selecteer twee of meer colli en kies Samenvoegen: het gewicht wordt opgeteld en de kleinste stapeling staat voorgesteld; samenvoegen kan ook weer ongedaan. Per collo staat de gordelmaat; zodra de grenzen van de vervoerder bekend zijn volgt een waarschuwing met een splitsvoorstel.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.88.8',
       date: '2026-12-16',
       title: 'Mobiele app (deel 3): gesprek vastleggen',
