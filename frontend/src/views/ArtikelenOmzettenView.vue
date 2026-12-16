@@ -8,6 +8,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { loadExcel, XLSX_TYPE } from '@/planner/excel'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * Artikelen omzetten: existing articles get a speaking code (BRAND.KIND.DIAMETER.THREAD). Kind, diameter and thread
@@ -29,6 +31,7 @@ const lines = ref<Line[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const busy = ref(false)
+const exporting = ref(false)
 const applyError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
@@ -77,6 +80,34 @@ onMounted(() => load())
 
 function toggleAll(on: boolean): void {
   for (const line of lines.value) line.chosen = on
+}
+
+/** The lines as shown (with corrections) as an Excel file, like the old Excel button: old code, name, kind, diameter, thread, new code, status. */
+async function downloadExcel(): Promise<void> {
+  exporting.value = true
+  applyError.value = null
+  try {
+    const ExcelJS = await loadExcel()
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Omzetten')
+    sheet.columns = [
+      { header: 'Oude code', width: 24 }, { header: 'Naam', width: 70 }, { header: 'Soort', width: 36 }, { header: 'Diameter', width: 10 },
+      { header: 'Draadmaat', width: 12 }, { header: 'Nieuwe code', width: 24 }, { header: 'Status', width: 40 },
+    ]
+    sheet.getRow(1).font = { bold: true }
+    sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    for (const line of lines.value) {
+      const kind = kinds.value.find((candidate) => candidate.id === line.kind)
+      const done = line.result?.ok === true
+      const status = done ? 'Omgezet' : line.result?.ok === false ? line.result.error : line.item.note || 'Voorstel'
+      sheet.addRow([line.item.code, line.item.name, kind?.label ?? '', line.diameter, line.thread, done ? line.result?.code : line.item.new_code, status])
+    }
+    saveFile(new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_TYPE }), `artikelcodes-omzetten-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  } catch (error) {
+    applyError.value = error instanceof ApiError ? error.userMessage : 'Excel maken mislukt'
+  } finally {
+    exporting.value = false
+  }
 }
 
 /** Sends the ticked lines; the answer says per line whether it was converted. */
@@ -243,6 +274,12 @@ async function apply(): Promise<void> {
         @click="apply"
       >
         {{ chosen.length }} omzetten
+      </UiButton>
+      <UiButton
+        :busy="exporting"
+        @click="downloadExcel"
+      >
+        Excel
       </UiButton>
     </div>
   </UiCard>

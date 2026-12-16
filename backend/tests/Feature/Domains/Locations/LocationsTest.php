@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Locations;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Locations\Http\ExportLocationsController;
 use App\Domains\Locations\Locations;
 use App\Domains\Settings\Settings;
 use App\Models\User;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\WorkbookText;
 use Tests\TestCase;
 
 /** Installatiedossier per locatie (ADR 0101): staff see every address, a customer only their own installations. */
@@ -90,6 +92,10 @@ final class LocationsTest extends TestCase
         $response = $this->get('/api/locations/export')->assertOk();
         $this->assertStringContainsString('klantdossiers.xlsx', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $bytes = (string) $response->getContent();
+        $this->assertSame(['Locaties', 'Klantdossiers'], WorkbookText::sheetNames($bytes));
+        $this->assertSame(ExportLocationsController::LOCATION_HEADER, WorkbookText::header($bytes));
+        $this->assertSame(ExportLocationsController::CUSTOMER_HEADER, WorkbookText::header($bytes, 2));
     }
 
     public function test_customer_sees_only_own_installations_and_shared_photos(): void
