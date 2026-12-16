@@ -13,6 +13,30 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.85.7',
+      date: '2026-12-16',
+      title: 'Klant in groep Groothandel krijgt het groothandelsvenster',
+      items: [
+        { text: 'Een klant die je indeelt in een prijsgroep met "Groothandel" in de naam krijgt direct het groothandelsvenster in de webshop.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.85.6',
+      date: '2026-12-16',
+      title: 'Online factuurbetalingen van rond de overstap worden alsnog verwerkt',
+      items: [
+        { text: 'Een factuur die online is betaald via een betaallink uit de oude app wordt nu ook in de nieuwe app op betaald gezet. Elk uur kijkt de app bij Mollie na of er betalingen zijn gemist; de betaalpagina van Mollie is in het Nederlands.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.85.5',
+      date: '2026-12-16',
+      title: 'Zoekwoordenlijsten uit de meta-omschrijving omzetten',
+      items: [
+        { text: 'Artikelen waarvan de omschrijving voor zoekmachines een kommalijst met zoekwoorden is, kunnen nu naar het veld Zoekwoorden worden verplaatst. Je ziet eerst per artikel wat er verandert (voorvertoning). Het scherm staat bij Beheer > Webshop > Zoekmachines. De omschrijving blijft daarna leeg of kun je als zin schrijven. Zinnen blijven onaangeroerd.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.85.4',
       date: '2026-12-16',
       title: 'Projectlijsten voor zakelijke klanten (API)',

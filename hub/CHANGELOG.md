@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.85.7
+
+Placing a sign-up or saving a customer's price group sets `customers.wholesale` from the group (name starts with Groothandel; an unchanged group leaves a hand-set mark). Melding: TAK-0123.
+
+## 1.85.6
+
+- Melding: TAK-0124. Het oude webhookadres `/app/api/public/invoice-payment/{id}/webhook` gaat via nginx naar Laravel (`invoices.payments.webhook-old`, zelfde controller). Een betaling zonder rij in `invoice_payments` wordt overgenomen als Mollie zelf bevestigt dat hij bij die factuur hoort (metadata, bedrag > 0, definitieve factuur).
+- Nieuwe ronde `facturen-betalingen-afstemmen` (elk uur, 7 dagen terug): open pogingen en onbekende betalingen van onze facturen worden bij Mollie nagevraagd (`InvoicePaymentGateway::since`, alleen pagina's op api.mollie.com); idempotent, audit `factuurbetalingen_afgestemd` met aantallen.
+- Mollie-betaling voor een factuur vraagt `locale: nl_NL`, zoals de oude app.
+- Rooktest controleert dat het oude webhookadres Laravel bereikt.
+
+## 1.85.5
+
+Zoekwoorden deel 2 (Melding: TAK-0039): `GET /api/webshop/keyword-lists` (voorvertoning) en `POST /api/webshop/keyword-lists {ids}` (verplaatsen), recht `voorraad`; scherm `KeywordListsCard`; `KeywordLists` herberekent per gekozen artikel uit de database.
+
 ## 1.85.4
 
 Projectlijsten deel 1 (Melding: TAK-0044): migration 0618 `shop_project_lists` en `shop_project_list_lines`; `GET|POST /api/shop/account/project-lists`, `GET|PUT|DELETE /api/shop/account/project-lists/{list}`, `POST …/{list}/copy` (alleen zakelijke klant met shopsessie, prijzen altijd actueel).
