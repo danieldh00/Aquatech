@@ -53,7 +53,8 @@ final class SizeConversion
         $skipped = [];
         DB::transaction(function () use ($ids, &$converted, &$skipped): void {
             // A converted group takes its sub-articles along, so the option values of group and sub-articles never differ.
-            $all = array_values(array_unique([...$ids, ...Article::query()->whereIn('group_id', $ids)->pluck('id')->all()]));
+            $subIds = Article::query()->whereIn('group_id', $ids)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+            $all = array_values(array_unique([...$ids, ...$subIds]));
             foreach (Article::query()->whereIn('id', $all)->whereNull('archived_at')->orderBy('code')->get() as $article) {
                 if ($this->changesOf($article) === []) {
                     continue;
@@ -91,11 +92,11 @@ final class SizeConversion
                 $changes[] = ['field' => (string) $option, 'old' => (string) $value, 'new' => $new];
             }
         }
-        foreach ($article->options ?? [] as $option) {
-            foreach ($option['values'] ?? [] as $value) {
-                $new = SizeFormat::normalize((string) $value);
-                if ($new !== (string) $value) {
-                    $changes[] = ['field' => 'Keuzelijst '.(string) ($option['name'] ?? ''), 'old' => (string) $value, 'new' => $new];
+        foreach ($this->optionsOf($article) ?? [] as $option) {
+            foreach ($option['values'] as $value) {
+                $new = SizeFormat::normalize($value);
+                if ($new !== $value) {
+                    $changes[] = ['field' => 'Keuzelijst '.$option['name'], 'old' => $value, 'new' => $new];
                 }
             }
         }
@@ -110,14 +111,17 @@ final class SizeConversion
      */
     private function optionsOf(Article $article): ?array
     {
-        if ($article->options === null) {
+        // A sub-article has no options (NULL in the column); the model types them as a list.
+        if ($article->getRawOriginal('options') === null) {
             return null;
         }
+        /** @var list<array{name: string, values: list<string>}> $options */
+        $options = $article->options;
 
         return array_map(static fn (array $option): array => [
-            'name' => (string) ($option['name'] ?? ''),
-            'values' => array_values(array_unique(array_map(static fn ($value): string => SizeFormat::normalize((string) $value), $option['values'] ?? []))),
-        ], $article->options);
+            'name' => $option['name'],
+            'values' => array_values(array_unique(array_map(static fn (string $value): string => SizeFormat::normalize($value), $option['values']))),
+        ], $options);
     }
 
     /** True when another sub-article of the same group already has the converted values. */
