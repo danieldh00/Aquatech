@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Domains\Purchasing\Shipments\Shipment;
 use App\Domains\Purchasing\Shipments\ShipmentSchedule;
+use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -11,21 +12,25 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * "Aandacht nodig" and "Recent vastgelegd" on the start screen of the mobile app (Melding: TAK-0036, screen proposal 1).
- * Attention: the free time of a container runs out within FREE_TIME_DAYS (or ran out), a shipment or order is late
- * (expected arrival passed, or ready date passed while not shipped), and an order placed NOT_CONFIRMED_DAYS ago that
- * the supplier never confirmed. Recent: the last conversations and photos in the logbooks. Read only, no amounts.
+ * Attention: the free time of a container runs out within the setting `pwaAttentionDays` (or ran out), a shipment or
+ * order is late (expected arrival passed, or ready date passed while not shipped), and an order placed that many days
+ * ago that the supplier never confirmed. Recent: the last conversations and photos in the logbooks. Read only, no amounts.
  */
 final class PurchasingAttention
 {
-    public const int FREE_TIME_DAYS = 3;
-
-    public const int NOT_CONFIRMED_DAYS = 3;
-
     private const int LIMIT = 20;
 
     private const int RECENT = 8;
 
-    public function __construct(private readonly ShipmentSchedule $schedule) {}
+    public function __construct(private readonly ShipmentSchedule $schedule, private readonly Settings $settings) {}
+
+    /**
+     * Days of warning for free time and of silence before an unconfirmed order needs attention (Beheer > Instellingen).
+     */
+    private function days(): int
+    {
+        return $this->settings->int('pwaAttentionDays');
+    }
 
     /**
      * @return list<array{kind: string, title: string, meta: string, order_id: string|null, shipment_id: string|null, sort: string}>
@@ -76,7 +81,7 @@ final class PurchasingAttention
     }
 
     /**
-     * Open containers whose free time (last day to collect without costs) is within FREE_TIME_DAYS or past.
+     * Open containers whose free time (last day to collect without costs) is within `pwaAttentionDays` or past.
      *
      * @return list<array{kind: string, title: string, meta: string, order_id: string|null, shipment_id: string|null, sort: string}>
      */
@@ -89,7 +94,7 @@ final class PurchasingAttention
         foreach ($shipments as $shipment) {
             $dates = $this->schedule->dates($shipment, $today);
             $days = $dates['days_until_pickup_deadline'];
-            if ($days === null || $days > self::FREE_TIME_DAYS || $dates['pickup_deadline_on'] === null) {
+            if ($days === null || $days > $this->days() || $dates['pickup_deadline_on'] === null) {
                 continue;
             }
             $label = $shipment->container_number !== '' ? 'Container '.$shipment->container_number : 'Zending '.$shipment->number;
@@ -140,14 +145,14 @@ final class PurchasingAttention
     }
 
     /**
-     * Orders placed NOT_CONFIRMED_DAYS or more ago that have no confirmed date.
+     * Orders placed `pwaAttentionDays` or more ago that have no confirmed date.
      *
      * @return list<array{kind: string, title: string, meta: string, order_id: string|null, shipment_id: string|null, sort: string}>
      */
     private function unconfirmed(CarbonImmutable $today): array
     {
         $orders = $this->placed()->whereNull('confirmed_on')->whereNull('milestone')
-            ->where('ordered_at', '<=', $today->subDays(self::NOT_CONFIRMED_DAYS)->endOfDay())
+            ->where('ordered_at', '<=', $today->subDays($this->days())->endOfDay())
             ->orderBy('ordered_at')->limit(self::LIMIT)
             ->get(['id', 'number', 'supplier_id', 'ordered_at']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());

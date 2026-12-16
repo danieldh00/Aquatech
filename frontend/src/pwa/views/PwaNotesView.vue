@@ -385,8 +385,6 @@ onBeforeUnmount(() => { recognition?.stop() })
 
 .pwa-note input[type="checkbox"] {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
 }
 
 .pwa-note-done .pwa-item-main {

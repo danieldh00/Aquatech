@@ -99,7 +99,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pwa-start">
-    <h1 class="hidden-label">
+    <h1
+      class="hidden-label"
+      data-layout-ignore
+    >
       Start
     </h1>
     <!-- Reading at the top; the buttons and the search in the lower half, within thumb reach (option B). -->
@@ -318,10 +321,9 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* Buttons and search at the bottom: after the reading part, and kept in view above the tab bar while it scrolls. */
+/* Buttons and search at the bottom, after the reading part. Not sticky: with all app parts on, the block is taller than
+   half a phone screen and would cover the reading part for good. */
 .pwa-start-reach {
-  position: sticky;
-  bottom: calc(84px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;

@@ -427,6 +427,13 @@ body.pwa .topbar {
   gap: 12px;
 }
 
+/* Tick boxes big enough for a thumb (WCAG 2.5.8 asks at least 24 px). */
+.pwa-content :deep(input[type="checkbox"]) {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
 .pwa-retry {
   margin-left: 8px;
 }

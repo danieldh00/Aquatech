@@ -116,6 +116,17 @@ export const screens: Screen[] = [
     view: 'src/views/WachtwoordInstellenView.vue',
     visitor: 'guest',
   },
+  // Mobile app (/pwa, Melding: TAK-0036): its own page; the app user has every pwa right.
+  { name: 'pwa-start', path: '/pwa/', view: 'src/pwa/views/PwaStartView.vue', visitor: 'app-user' },
+  { name: 'pwa-planning', path: '/pwa/planning', view: 'src/pwa/views/PwaPlanningView.vue', visitor: 'app-user' },
+  { name: 'pwa-workorders', path: '/pwa/werkbonnen', view: 'src/pwa/views/PwaWorkOrdersView.vue', visitor: 'app-user' },
+  { name: 'pwa-workorder', path: '/pwa/werkbonnen/0193a1c2-7d4e-7f00-8a00-0000000b0001', view: 'src/pwa/views/PwaWorkOrderView.vue', visitor: 'app-user' },
+  { name: 'pwa-customers', path: '/pwa/klanten', view: 'src/pwa/views/PwaCustomersView.vue', visitor: 'app-user' },
+  { name: 'pwa-customer', path: '/pwa/klanten/0193a1c2-7d4e-7f00-8a00-0000000d0002', view: 'src/pwa/views/PwaCustomerView.vue', visitor: 'app-user' },
+  { name: 'pwa-stock', path: '/pwa/voorraad', view: 'src/pwa/views/PwaStockView.vue', visitor: 'app-user' },
+  { name: 'pwa-quote', path: '/pwa/offerte', view: 'src/pwa/views/PwaQuoteView.vue', visitor: 'app-user' },
+  { name: 'pwa-notes', path: '/pwa/notities', view: 'src/pwa/views/PwaNotesView.vue', visitor: 'app-user' },
+  { name: 'pwa-invoices', path: '/pwa/facturen', view: 'src/pwa/views/PwaInvoicesView.vue', visitor: 'app-user' },
 ]
 
 /** Files outside `src/views/` that can change how every screen looks or is tested. */
