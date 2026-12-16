@@ -4,6 +4,7 @@
 
 const crypto = require('crypto');
 const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat } = require('./storefront-pages');
+const { formStamp } = require('./form-fill');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
 const Shipping = require('./shipping');
@@ -374,6 +375,8 @@ ${addressBlock({ delivery: true, value })}
 ${guest || !business ? '' : dropshipChoice(value)}
 ${paymentChoice(paymentOptions, value.paymentMethod)}
 <label class="terms-check"><input type="checkbox" name="terms" value="ja" required${value.terms === 'ja' ? ' checked' : ''}><span>Ik ga akkoord met de <a href="${ROOT}pagina/algemene-voorwaarden/" target="_blank" rel="noopener">algemene voorwaarden</a> en heb de <a href="${ROOT}pagina/privacyverklaring/" target="_blank" rel="noopener">privacyverklaring</a> gelezen. Als consument heb je <a href="${ROOT}pagina/herroepingsrecht/" target="_blank" rel="noopener">herroepingsrecht</a>.</span></label>
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('checkout')}
 <button class="button" type="submit" name="action" value="place">${paymentOptions.length === 1 && paymentOptions[0] === 'online' ? 'Bestellen en betalen' : 'Bestelling plaatsen'}</button>
 </form>

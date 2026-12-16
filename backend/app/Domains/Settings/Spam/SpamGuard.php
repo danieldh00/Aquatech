@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * - the invisible captcha (`captcha_token`), only while it is active (CaptchaSettings).
  *
  * The forms of the new stack itself send every signal (`required`). The Node shop calls the API from its server and
- * checks its own captcha (ADR 0048); there the signals count when the shop sends them. A refusal is audited without
+ * checks its own captcha (ADR 0048); its register, forgot-password and guest-checkout forms must send the honeypot and
+ * the fill time (`required`), the captcha it does not relay (`captchaRequired` false). A refusal is audited without
  * the token and without personal data.
  */
 final class SpamGuard
@@ -42,9 +43,11 @@ final class SpamGuard
      *
      * @param  string  $visitor  who sends it: the client address, or the visitor id of the shop
      * @param  bool  $required  the form itself sends the signals (true) or a trusted server relays them when it has them (false)
+     * @param  bool|null  $captchaRequired  whether the captcha token is required too; null follows `$required`. The Node shop checks its
+     *                                      own captcha and does not relay the token (a token can be verified once), so it passes false
      * @return array{status: int, error: string, message: string, silent: bool}|null
      */
-    public function check(Request $request, string $action, string $visitor, ?string $email, bool $required): ?array
+    public function check(Request $request, string $action, string $visitor, ?string $email, bool $required, ?bool $captchaRequired = null): ?array
     {
         $limits = self::ACTIONS[$action] ?? ['visitor' => 10, 'email' => 5];
         $keys = ["spam:{$action}:visitor:".hash('sha256', $visitor) => $limits['visitor']];
@@ -71,7 +74,7 @@ final class SpamGuard
             return $this->refuse($action, 'too_fast', 422, 'too_fast', 'Het formulier is te snel verstuurd. Wacht een paar seconden en probeer het opnieuw.', false);
         }
 
-        if (! $required && ! $request->has('captcha_token')) {
+        if (! ($captchaRequired ?? $required) && ! $request->has('captcha_token')) {
             return null;
         }
         $outcome = $this->captcha->check($action, $request->input('captcha_token'), $request->ip());

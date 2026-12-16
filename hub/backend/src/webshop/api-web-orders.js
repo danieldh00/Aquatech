@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const { parseCookies } = require('../beveiliging/auth');
 const { ShopApiError } = require('./shop-api');
+const { fillMsOf } = require('./form-fill');
 const { readGrants } = require('./guest-orders');
 const Shipping = require('./shipping');
 const { sanitizeCheckout, deliverySameOf, dropshippingOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
@@ -369,6 +370,8 @@ function createApiOrders({ api, local }) {
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
       // Btw verleggen (ADR 0092): de shop vraagt het alleen als zijn eigen berekening het zegt; de API controleert alles opnieuw.
       ...(calculated.shifted ? { vat_shift: true } : {}),
+      // Spamcontrole van de API voor gastbestellingen (SpamGuard): leeg lokveld en invultijd; de captcha controleert de shop zelf.
+      website: '', form_ms: fillMsOf(input),
       // De indicatieve levertijd die de klant zag (oud data.shipping.eta): de API bewaart hem voor de mail en de bestelpagina.
       eta: { text: String(option.leadText || '').slice(0, 40), min: option.lead ? option.lead.min : null, max: option.lead ? option.lead.max : null, day_type: option.lead ? option.lead.dayType : null },
     };

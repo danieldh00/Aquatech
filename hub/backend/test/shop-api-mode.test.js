@@ -225,6 +225,8 @@ test('shop-API: dropshipping gaat mee naar de API, de pakbon wordt herbouwd en i
   const [order] = [...api.orders.values()];
   const post = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/orders');
   assert.strictEqual(post.body.dropshipping, true);
+  assert.strictEqual(post.body.website, '');
+  assert.strictEqual(typeof post.body.form_ms, 'number', 'de invultijd gaat mee naar de API');
   assert.strictEqual(post.body.dropship_proof_email, 'bewijs@reseller.example');
   const page = await shopper.get(`/bestelling/${order.id}/`);
   assert.match(page.text, /Upload je pakbon/);
@@ -652,4 +654,43 @@ test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de s
   assert.doesNotMatch(shopCookie, adminLink);
   const last = api.calls.filter((call) => call.path === 'shop/staff').pop();
   assert.ok(!/aquatech_/.test(last.headers.get('cookie')), 'de cookies van de shop zelf gaan niet mee');
+});
+
+test('shop-API: registreren, wachtwoord vergeten en gastafrekenen sturen lokveld en invultijd naar de API (TAK-0063)', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  /**
+   * Het moment uit het verborgen veld `opened` van een pagina.
+   * @param {string} html De pagina.
+   * @returns {string} Het moment in milliseconden.
+   */
+  const stampOf = (html) => {
+    const found = html.match(/name="opened" value="(\d+)"/);
+    assert.ok(found, 'het formulier heeft een verborgen veld met het moment van maken');
+    return found[1];
+  };
+  /**
+   * Een moment van vijf seconden geleden: het formulier is dan rustig ingevuld.
+   * @returns {string} Het moment in milliseconden.
+   */
+  const fiveSecondsAgo = () => String(Date.now() - 5000);
+
+  stampOf((await shopper.get('/registreren/')).text);
+  stampOf((await shopper.get('/wachtwoord-vergeten/')).text);
+
+  const registered = await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '', opened: fiveSecondsAgo() });
+  assert.strictEqual(registered.status, 303, registered.text.slice(0, 300));
+  const register = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/account/register');
+  assert.strictEqual(register.body.website, '');
+  assert.ok(register.body.form_ms >= 5000 && register.body.form_ms < 60000, `invultijd ${register.body.form_ms}`);
+
+  await postForm(base, createClient(base), '/wachtwoord-vergeten/', { email: 'els@bakker.example', opened: fiveSecondsAgo() });
+  const forgot = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/account/password/forgot');
+  assert.strictEqual(forgot.body.website, '');
+  assert.ok(forgot.body.form_ms >= 5000 && forgot.body.form_ms < 60000);
+
+  // Zonder veld (bijvoorbeeld een bot die de pagina niet opende) gaat invultijd 0 naar de API, die het formulier weigert.
+  await postForm(base, createClient(base), '/wachtwoord-vergeten/', { email: 'els@bakker.example' });
+  const without = api.calls.filter((call) => call.path === 'shop/account/password/forgot').pop();
+  assert.strictEqual(without.body.form_ms, 0);
 });

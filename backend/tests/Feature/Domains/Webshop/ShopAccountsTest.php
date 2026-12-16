@@ -66,6 +66,7 @@ final class ShopAccountsTest extends TestCase
     private function registration(array $fields = []): array
     {
         return [
+            'form_ms' => 5000,
             'name' => 'Jan Tuin',
             'email' => 'Jan@Example.NL',
             'password' => self::PASSWORD,
@@ -192,7 +193,7 @@ final class ShopAccountsTest extends TestCase
 
     public function test_password_recovery_mails_a_link_only_for_customer_accounts_and_ends_the_sessions(): void
     {
-        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl'], $this->shopHeaders())
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl', 'form_ms' => 5000], $this->shopHeaders())
             ->assertStatus(503)->assertJsonPath('code', 'mail_unavailable');
 
         $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
@@ -201,11 +202,11 @@ final class ShopAccountsTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         // Same answer for an unknown address and for staff: nothing to learn about accounts.
-        $this->postJson('/api/shop/account/password/forgot', ['email' => 'onbekend@example.nl'], $this->shopHeaders())->assertOk();
-        $this->postJson('/api/shop/account/password/forgot', ['email' => $admin->email], $this->shopHeaders())->assertOk();
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'onbekend@example.nl', 'form_ms' => 5000], $this->shopHeaders())->assertOk();
+        $this->postJson('/api/shop/account/password/forgot', ['email' => $admin->email, 'form_ms' => 5000], $this->shopHeaders())->assertOk();
         Mail::assertNothingQueued();
 
-        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl'], $this->shopHeaders())->assertOk();
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl', 'form_ms' => 5000], $this->shopHeaders())->assertOk();
         $url = '';
         Mail::assertQueued(AccountMail::class, function (AccountMail $mail) use (&$url): bool {
             $url = $mail->url;
@@ -251,7 +252,7 @@ final class ShopAccountsTest extends TestCase
             'name' => 'Jan Tuin',
             'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
@@ -307,7 +308,7 @@ final class ShopAccountsTest extends TestCase
             'name' => 'Gast',
             'email' => 'gast@example.nl',
             'address' => ['name' => 'Gast', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'online',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],

@@ -104,7 +104,7 @@ final class ShopOrdersTest extends TestCase
             'name' => 'Jan Tuin',
             'email' => 'Jan@Example.NL',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071aa', 'city' => 'Nunspeet', 'country' => 'nl'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'online',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],

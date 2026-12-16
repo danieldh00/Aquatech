@@ -3,6 +3,7 @@
 // klantportaal. Alle adressen zijn relatief aan de pagina (/<pagina>/).
 
 const { layout, escapeHtml, captchaFields } = require('./storefront-pages');
+const { formStamp } = require('./form-fill');
 
 /** Relatief pad van deze pagina's naar de shop-startpagina. */
 const ROOT = '../';
@@ -79,6 +80,7 @@ ${field({ name: 'password2', label: 'Wachtwoord herhalen', type: 'password', aut
 ${businessFields({ companyName, kvkNumber, vatNumber }, false)}
 </fieldset>
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('register')}
 <button class="button" type="submit">Account maken</button>
 </form>`;
@@ -139,6 +141,8 @@ function forgotPage({ error = '', email = '', sent = false } = {}, groups = []) 
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="./" class="account-form">
 ${field({ name: 'email', label: 'E-mailadres', type: 'email', value: email, autocomplete: 'email' })}
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('forgot_password')}
 <button class="button" type="submit">Stuur de link</button>
 </form>`;
@@ -246,6 +250,7 @@ ${field({ name: 'displayName', label: 'Naam', value: displayName, autocomplete: 
 ${field({ name: 'email', label: 'E-mailadres', type: 'email', value: email, autocomplete: 'email' })}
 ${field({ name: 'password', label: 'Wachtwoord', type: 'password', autocomplete: 'new-password', hint: 'Minimaal 12 tekens.' })}
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('planner_signup')}
 <button class="button" type="submit">Account maken en naar de planner</button>
 </form>`;

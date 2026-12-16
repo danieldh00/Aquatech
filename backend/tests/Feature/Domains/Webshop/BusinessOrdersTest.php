@@ -72,7 +72,7 @@ final class BusinessOrdersTest extends TestCase
             'name' => 'Jean Jardin',
             'email' => 'jean@example.be',
             'address' => $this->addressIn('BE'),
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 1000,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
@@ -257,7 +257,7 @@ final class BusinessOrdersTest extends TestCase
     public function test_the_account_shows_wholesale_and_vat_and_a_private_customer_can_ask_for_business(): void
     {
         $register = fn (string $email) => $this->postJson('/api/shop/account/register', [
-            'name' => 'Jan Tuin', 'email' => $email, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
+            'form_ms' => 5000, 'name' => 'Jan Tuin', 'email' => $email, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
         ], $this->shopHeaders())->assertCreated()->json('session');
         $session = $register('jan@example.nl');
         $this->assertIsString($session);
