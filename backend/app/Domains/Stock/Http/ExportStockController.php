@@ -21,6 +21,7 @@ final class ExportStockController
 
     private const int CHUNK = 500;
 
+    /** @var list<string> */
     public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Locatie', 'Op voorraad', 'Gereserveerd', 'Beschikbaar', 'Minimum', 'Bestellen tot', 'Bijbestellen', 'Waarde', 'Gearchiveerd', 'Geteld aantal'];
 
     public function __invoke(ListStockRequest $request, ArticleDirectory $articles, StockDirectory $stock, StockLedger $ledger, CostLayers $layers, XlsxWriter $writer): Response
@@ -33,6 +34,7 @@ final class ExportStockController
         };
         $withArchived = $request->show() === ListStockRequest::ALL;
 
+        /** @var list<list<bool|float|int|string|null>> $rows */
         $rows = [];
         $truncated = false;
         for ($page = 1; ; $page++) {
@@ -47,12 +49,16 @@ final class ExportStockController
                     break 2;
                 }
                 $level = $levels->get($article['id']);
-                $line = StockData::line($article, $level instanceof StockLevel ? $level : null, $reserved[$article['id']] ?? 0, $values[$article['id']] ?? null);
+                $onHand = $level instanceof StockLevel ? Quantity::parse($level->on_hand) : 0;
+                $minimum = $level instanceof StockLevel ? Quantity::parse($level->min_qty) : 0;
+                $reorder = $level instanceof StockLevel && $level->reorder_qty !== null ? Quantity::parse($level->reorder_qty) / Quantity::SCALE : '';
+                $held = $reserved[$article['id']] ?? 0;
+                $available = $onHand - $held;
+                $value = $values[$article['id']]['value_cents'] ?? 0;
                 $rows[] = [
-                    $line['code'], $line['name'], $line['unit'], $line['location'],
-                    Quantity::parse($line['on_hand']) / Quantity::SCALE, Quantity::parse($line['reserved']) / Quantity::SCALE, Quantity::parse($line['available']) / Quantity::SCALE,
-                    Quantity::parse($line['min_qty']) / Quantity::SCALE, $line['reorder_qty'] === null ? '' : Quantity::parse($line['reorder_qty']) / Quantity::SCALE,
-                    $line['below_minimum'] || $line['shortage'] ? 'ja' : '', $line['value_cents'] / 100, $line['archived'] ? 'ja' : '', '',
+                    $article['code'], $article['name'], $article['unit'], $level instanceof StockLevel ? $level->location : '',
+                    $onHand / Quantity::SCALE, $held / Quantity::SCALE, $available / Quantity::SCALE, $minimum / Quantity::SCALE, $reorder,
+                    ($minimum > 0 && $available < $minimum) || $available < 0 ? 'ja' : '', $value / 100, $article['archived'] ? 'ja' : '', '',
                 ];
             }
             if ($page * self::CHUNK >= $result['total']) {
