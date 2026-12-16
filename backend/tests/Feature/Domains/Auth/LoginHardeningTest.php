@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -17,7 +18,7 @@ final class LoginHardeningTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fail(string $email = 'eigenaar@example.com', string $ip = '203.0.113.9'): \Illuminate\Testing\TestResponse
+    private function fail(string $email = 'eigenaar@example.com', string $ip = '203.0.113.9'): TestResponse
     {
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/auth/login', ['email' => $email, 'password' => 'fout']);
     }
