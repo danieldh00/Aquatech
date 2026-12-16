@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Klanten\AddressParser;
@@ -43,6 +44,7 @@ final class QuoteOrderConverter
         private readonly QuoteInvoices $invoices,
         private readonly CustomerDirectory $customers,
         private readonly AuditLog $audit,
+        private readonly ArticleDirectory $articles,
     ) {}
 
     /**
@@ -143,6 +145,32 @@ final class QuoteOrderConverter
     }
 
     /**
+     * Articles for lines that carry a code but no article (typed by hand, API or AI connector): the order reserves and
+     * picks them as the old app did through the code (old numbers count). Article groups and archived articles stay
+     * unlinked (Melding: TAK-0128).
+     *
+     * @return array<string, string> upper-case code to article id
+     */
+    private function articlesOfUnlinkedLines(Quote $quote): array
+    {
+        $codes = [];
+        foreach ($quote->lines as $line) {
+            $code = trim((string) $line->code);
+            if ($line->article_id === null && $code !== '') {
+                $codes[] = $code;
+            }
+        }
+        $ids = [];
+        foreach ($codes === [] ? [] : $this->articles->byCodes($codes) as $code => $article) {
+            if (! $article['is_group'] && ! $article['archived']) {
+                $ids[$code] = $article['id'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * The order as the quote has it. Amounts come from the quote, never priced again.
      *
      * @return QuoteOrderSpec
@@ -152,6 +180,7 @@ final class QuoteOrderConverter
         $reverse = $quote->vat_reverse_charge;
         $english = $quote->language === 'en';
         $lines = [];
+        $byCode = $this->articlesOfUnlinkedLines($quote);
         foreach ($quote->lines as $line) {
             if (! $line->counts() || ($withoutLabour && $line->section === 'arbeid')) {
                 continue;
@@ -168,7 +197,7 @@ final class QuoteOrderConverter
             }
             $unitExcl = $whole ? $line->unit_price_cents : $line->amount_cents;
             $lines[] = [
-                'article_id' => $whole ? $line->article_id : null,
+                'article_id' => $whole ? ($line->article_id ?? $byCode[mb_strtoupper(trim((string) $line->code))] ?? null) : null,
                 'code' => (string) $line->code,
                 'name' => $name !== '' ? $name : '-',
                 'unit' => $unit !== '' ? $unit : 'st',
