@@ -195,7 +195,13 @@ const mergedWeight = computed(() => {
 
 /** Replaces the selected colli by one collo that remembers them, so it can be taken apart again. */
 function confirmMerge(): void {
-  const parts = selectedRows.value.map((row) => toPiece(row)).filter((piece): piece is UnitPiece => piece !== null)
+  const pieces = selectedRows.value.map((row) => toPiece(row))
+  const parts = pieces.filter((piece): piece is UnitPiece => piece !== null)
+  // A selected row edited into something invalid would otherwise vanish with its weight.
+  if (parts.length !== pieces.length) {
+    localError.value = 'Vul bij elk geselecteerd collo geldige maten en een gewicht in.'
+    return
+  }
   const first = rows.value.findIndex((row) => row.selected)
   const merged: Row = {
     selected: false,
@@ -221,13 +227,13 @@ function unmerge(index: number): void {
   warnings.value = []
 }
 
-/** Splits a collo into equal colli: the weight is divided, the measures stay to be adjusted. */
+/** Splits each piece of a row into equal colli: the weight per piece is divided, the count kept per new row. */
 function split(index: number, into: number): void {
   const row = rows.value[index]
   const weight = row ? scaled(row.weight, 1000) : null
   if (!row) return
   const part = weight ? shown(Math.ceil(weight / into), 1000) : ''
-  rows.value.splice(index, 1, ...Array.from({ length: into }, () => ({ ...row, selected: false, quantity: '1', weight: part, parts: [] })))
+  rows.value.splice(index, 1, ...Array.from({ length: into }, () => ({ ...row, selected: false, weight: part, parts: [] })))
   warnings.value = []
 }
 

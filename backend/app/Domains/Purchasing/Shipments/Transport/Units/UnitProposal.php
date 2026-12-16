@@ -63,13 +63,14 @@ final class UnitProposal
             ];
         }
 
-        $units = $this->nestRolls($pieces);
+        // Keep room for the loose-weight collo, so its weight is never cut off by the maximum.
+        $units = array_slice($this->nestRolls($pieces), 0, ShipmentUnits::MAX_UNITS - ($looseWeight > 0 ? 1 : 0));
         if ($looseWeight > 0) {
             $units[] = ['kind' => ShipmentUnits::COLLO, 'quantity' => 1, 'length_mm' => null, 'width_mm' => null, 'height_mm' => null,
                 'weight_grams' => min($looseWeight, ShipmentUnits::MAX_GRAMS), 'contents' => mb_substr(implode(', ', $looseNames).' (maten onbekend)', 0, 200), 'parts' => []];
         }
 
-        return ['units' => array_slice($units, 0, ShipmentUnits::MAX_UNITS), 'missing' => array_values(array_unique($missing))];
+        return ['units' => $units, 'missing' => array_values(array_unique($missing))];
     }
 
     /**

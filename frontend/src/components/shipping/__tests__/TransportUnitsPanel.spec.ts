@@ -51,8 +51,8 @@ describe('TransportUnitsPanel', () => {
     expect(bodies[0]).toMatchObject({ units: [{ kind: 'colli', quantity: 1, length_mm: 500, width_mm: 500, height_mm: 400, weight_grams: 16000, parts: [{ weight_grams: 8000 }, { weight_grams: 8000 }] }] })
   })
 
-  it('shows a warning with a split proposal and splits the weight', async () => {
-    const big = { ...roll, length_mm: 950, width_mm: 950, height_mm: 250, weight_grams: 27500 }
+  it('shows a warning with a split proposal and splits the weight per piece, keeping the count', async () => {
+    const big = { ...roll, quantity: 3, length_mm: 950, width_mm: 950, height_mm: 250, weight_grams: 27500 }
     stubFetch({ [`GET ${route}`]: [200, units([big], [{ index: 0, message: 'Collo 1: gordelmaat 335 cm, max 300 cm.', split_into: 2 }])] })
     const wrapper = mount(TransportUnitsPanel, { props: { transportOrderId: id }, attachTo: document.body })
     await flushPromises()
@@ -60,6 +60,8 @@ describe('TransportUnitsPanel', () => {
     expect(wrapper.text()).toContain('te groot')
     await click(wrapper, 'Splitsen in 2')
     expect(wrapper.text()).toContain('Collo 2')
-    expect(wrapper.findAll('input').filter((input) => (input.element as HTMLInputElement).value === '13,75')).toHaveLength(2)
+    const values = wrapper.findAll('input').map((input) => (input.element as HTMLInputElement).value)
+    expect(values.filter((value) => value === '13,75')).toHaveLength(2)
+    expect(values.filter((value) => value === '3')).toHaveLength(2)
   })
 })
