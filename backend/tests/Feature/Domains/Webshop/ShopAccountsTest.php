@@ -341,6 +341,32 @@ final class ShopAccountsTest extends TestCase
         $this->assertFalse($this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->json('order.edit.allowed'));
     }
 
+    public function test_on_a_paid_order_a_customer_can_only_add_or_raise_a_quantity_and_the_difference_is_priced_today(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
+        $this->assertIsString($session);
+        $order = [
+            'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
+            'lines' => [['code' => 'SPR-1', 'qty' => 2]],
+        ];
+        $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
+        $this->assertIsString($id);
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        $line = DB::table('web_order_lines')->where('web_order_id', $id)->value('id');
+        $url = '/api/shop/account/orders/'.$id.'/changes';
+
+        // A higher quantity becomes an added line with the difference, at the price of today; the original line stays.
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 5]]], $this->sessionHeaders($session))->assertOk();
+        $this->assertSame(2, DB::table('web_order_lines')->where('id', $line)->value('qty'));
+        $this->assertSame(3, DB::table('web_order_lines')->where('web_order_id', $id)->where('id', '!=', $line)->value('qty'));
+
+        $this->postJson($url, ['changes' => [['op' => 'qty', 'line_id' => $line, 'qty' => 1]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
+        $this->postJson($url, ['changes' => [['op' => 'remove', 'line_id' => $line]]], $this->sessionHeaders($session))->assertStatus(409)->assertJsonPath('code', 'order_paid');
+    }
+
     public function test_guests_are_limited_per_address(): void
     {
         $this->shopArticle('SPR-1', 1000);

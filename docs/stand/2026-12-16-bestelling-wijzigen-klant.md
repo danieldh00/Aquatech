@@ -12,6 +12,8 @@
 - Bestelscherm met alle facturen en openstaand bedrag.
 
 ## Keuzes van de bouwer
+- Een hoger aantal op een betaalde bestelling wordt als nieuwe regel tegen de prijs van vandaag berekend (niet de prijs van de oorspronkelijke regel).
+- `api-web-orders.js` (adapter van de shop-storefront) is aangepast zoals eerder in TAK-0063/0087; valt onder de uitzondering voor de storefront.
 - Gasten wijzigen niet (account vereist).
 
 ## Handwerk voor de eigenaar

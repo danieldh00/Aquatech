@@ -134,7 +134,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
     Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
-    Route::post('/orders/{order}/changes', ChangeMyOrderController::class)->whereUuid('order')->middleware('throttle:30,1')->name('shop.account.order-changes');
+    Route::post('/orders/{order}/changes', ChangeMyOrderController::class)->whereUuid('order')->middleware(ThrottleShopVisitors::class.':order-changes,20,3000')->name('shop.account.order-changes');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 

@@ -625,7 +625,7 @@ const EDIT_ERRORS = {
 function editBlock(order, notice = '') {
   if (!order.edit || order.status !== 'nieuw') return '';
   const message = notice === 'ok' ? '<p class="form-info" role="status">Je bestelling is gewijzigd. We hebben je een nieuwe bevestiging gestuurd.</p>'
-    : EDIT_ERRORS[notice] ? `<p class="form-error" role="alert">${escapeHtml(EDIT_ERRORS[notice])}</p>` : '';
+    : Object.hasOwn(EDIT_ERRORS, notice) ? `<p class="form-error" role="alert">${escapeHtml(EDIT_ERRORS[notice])}</p>` : '';
   if (!order.edit.allowed) return `<h2 id="wijzigen">Bestelling wijzigen</h2>${message}<p>Neem contact met ons op om je bestelling te wijzigen.</p>`;
   const onlyMore = order.edit.paid || !order.edit.full;
   const rows = order.lines.filter((line) => line.lineId).map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num"><input type="number" inputmode="numeric" name="qty:${escapeHtml(line.lineId)}" value="${line.qty}" min="${onlyMore ? line.qty : 0}" max="99999" aria-label="Aantal ${escapeHtml(line.name)}"></td></tr>`).join('');
