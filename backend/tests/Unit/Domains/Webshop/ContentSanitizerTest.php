@@ -144,6 +144,7 @@ final class ContentSanitizerTest extends TestCase
         $this->assertTrue($article['footer']);
 
         $landing = ContentSanitizer::page('hoveniers', ['title' => 'H', 'type' => 'landing', 'rubriek' => 'blog', 'publishedOn' => '2026-12-14']);
+        $this->assertSame('niet', $landing['column']);
         $this->assertSame('', $landing['rubriek']);
         $this->assertSame('2026-12-14', $landing['publishedOn']);
     }

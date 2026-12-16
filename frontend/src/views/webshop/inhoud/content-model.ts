@@ -195,7 +195,7 @@ export function pageTypeOf(value: unknown): PageType {
 function columnOf(input: Loose): FooterColumn {
   const column = asText(input.column)
   if (column in COLUMN_LABELS) return column as FooterColumn
-  return input.footer !== false ? 'over-ons' : 'niet'
+  return pageTypeOf(input.type) === 'informatie' && input.footer !== false ? 'over-ons' : 'niet'
 }
 
 /** The fields a page starts with: stored, else the default About us or legal page, else empty. */

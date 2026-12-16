@@ -43,7 +43,7 @@ const blocks = ref<EditorBlock[]>([])
 function load(): void {
   const start = startFields(props.view, props.slug)
   const { blocks: startBlocks, ...rest } = start
-  fields.value = props.isNew && props.kind !== undefined && stored.value === undefined ? { ...rest, type: props.kind } : rest
+  fields.value = props.isNew && props.kind !== undefined && stored.value === undefined ? { ...rest, type: props.kind, column: props.kind === 'informatie' ? rest.column : 'niet' } : rest
   blocks.value = startBlocks.map(wrap)
 }
 load()

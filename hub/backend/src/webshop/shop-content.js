@@ -453,8 +453,8 @@ function normalizePage(slug, input) {
   if (JSON.stringify(checked.blocks).length > MAX_HTML) return { error: 'too_long', message: 'De pagina is te lang.' };
   const order = Number.isFinite(Number(given.order)) ? Math.max(0, Math.min(999, Math.round(Number(given.order)))) : 100;
   const type = PAGE_TYPES.includes(given.type) ? given.type : 'informatie';
-  // Zonder kolom beslist de oude voetvlag: aan = kolom "over-ons" (waar de voet deze pagina's toonde), uit = geen.
-  const column = FOOTER_COLUMNS.includes(given.column) ? given.column : given.footer !== false ? 'over-ons' : 'niet';
+  // Zonder kolom beslist de oude voetvlag: aan = kolom "over-ons" (waar de voet deze pagina's toonde), uit = geen. Artikelen en landingspagina's staan alleen in de voet als de beheerder dat kiest.
+  const column = FOOTER_COLUMNS.includes(given.column) ? given.column : type === 'informatie' && given.footer !== false ? 'over-ons' : 'niet';
   const rubriek = type === 'artikel' ? (RUBRIEKEN.includes(given.rubriek) ? given.rubriek : 'tips') : '';
   return {
     page: {

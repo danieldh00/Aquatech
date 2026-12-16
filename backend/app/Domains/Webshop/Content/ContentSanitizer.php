@@ -485,7 +485,8 @@ final class ContentSanitizer
         $order = $given['order'] ?? null;
         $type = in_array($given['type'] ?? null, self::PAGE_TYPES, true) ? $given['type'] : 'informatie';
         // Without a column the old footer flag decides: on = column "over-ons" (where the footer listed these pages), off = none.
-        $column = in_array($given['column'] ?? null, self::FOOTER_COLUMNS, true) ? $given['column'] : (($given['footer'] ?? null) !== false ? 'over-ons' : 'niet');
+        // Articles and landing pages are only in the footer when the admin chooses a column.
+        $column = in_array($given['column'] ?? null, self::FOOTER_COLUMNS, true) ? $given['column'] : ($type === 'informatie' && ($given['footer'] ?? null) !== false ? 'over-ons' : 'niet');
 
         return [
             'slug' => $slug,

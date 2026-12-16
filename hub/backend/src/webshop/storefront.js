@@ -31,6 +31,8 @@ const { wholesalePage, orderableProducts } = require('./storefront-wholesale-pag
 const Wholesale = require('./wholesale');
 const { returnsBlock } = require('./storefront-return-pages');
 const { legalDefaults, LEGAL_SLUGS, LEGAL_TITLES } = require('./legal-pages');
+const Knowledge = require('./storefront-knowledge-core');
+const KnowledgePages = require('./storefront-knowledge');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 const DeliveryRules = require('./delivery-rules');
@@ -160,9 +162,26 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * @returns {{ slug: string, title: string }[]} De pagina's.
    */
   const infoPagesOf = (req) => {
-    const own = contentOf(req).pages.map((page) => ({ slug: page.slug, title: page.title, description: page.description || '' }));
+    const own = contentOf(req).pages.filter((page) => Knowledge.typeOf(page) === 'informatie').map((page) => ({ slug: page.slug, title: page.title, description: page.description || '' }));
     const legal = LEGAL_SLUGS.filter((slug) => !own.some((page) => page.slug === slug)).map((slug) => ({ slug, title: LEGAL_TITLES[slug] }));
     return [...(own.some((page) => page.slug === 'over-ons') ? [] : [{ slug: 'over-ons', title: 'Over ons' }]), ...own, ...legal];
+  };
+  /**
+   * De adressen van de kennisbank voor de sitemap: de overzichten (alleen met inhoud), de artikelen en de landingspagina's.
+   * @param {object} req Het verzoek.
+   * @returns {{ path: string }[]} De adressen.
+   */
+  const knowledgeEntriesOf = (req) => {
+    const { pages } = contentOf(req);
+    const today = Knowledge.todayOf();
+    const articles = Knowledge.articlesOf(pages, today);
+    const landings = Knowledge.landingsOf(pages, today);
+    return [
+      ...(articles.length ? [{ path: 'kennisbank/' }] : []),
+      ...Object.keys(Knowledge.RUBRIEK_TITLES).filter((rubriek) => articles.some((page) => page.rubriek === rubriek)).map((rubriek) => ({ path: `kennisbank/${rubriek}/` })),
+      ...(landings.length ? [{ path: 'advies/' }] : []),
+      ...[...articles, ...landings].map((page) => ({ path: Knowledge.pagePathOf(page) })),
+    ];
   };
   /**
    * Stuurt een tekstbestand voor zoekmachines of AI-zoekers (robots.txt, sitemap, llms.txt, productfeed) met een uur cache.
@@ -443,7 +462,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
   router.get('/sitemap.xml', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
-    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml(Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req), packagings: orderingOn() && data.publicPackagingsOf ? data.publicPackagingsOf(tenantId) : new Map() }), baseUrl) : null);
+    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml([...Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req), packagings: orderingOn() && data.publicPackagingsOf ? data.publicPackagingsOf(tenantId) : new Map() }), ...knowledgeEntriesOf(req)], baseUrl) : null);
   });
   router.get('/llms.txt', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
@@ -1919,12 +1938,53 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     sendPage(req, res, 200, () => (own ? contentPage(own, catalogOf(req).groups, '../', catalogOf(req)) : aboutPage(catalogOf(req).groups)));
   });
 
+  // Kennisbank (TAK-0048): overzicht, rubriek en artikel; een concept of een artikel met een publicatiedatum in de toekomst is er niet (404).
+  /**
+   * Een route van de kennisbank: zonder slash achteraan door naar het adres met slash, anders `handle` met de datum van vandaag.
+   * @param {string} pattern Het adres.
+   * @param {Function} handle (req, res, today).
+   * @returns {void}
+   */
+  const knowledgeRoute = (pattern, handle) => router.get(pattern, (req, res) => {
+    const pathname = req.originalUrl.split('?')[0];
+    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+    return handle(req, res, Knowledge.todayOf());
+  });
+  /**
+   * Het antwoord voor een pagina van de kennisbank die niet (of nog niet) bestaat.
+   * @param {object} req Het verzoek.
+   * @param {object} res Het antwoord.
+   * @param {number} depth Hoeveel mappen diep de pagina ligt (voor het relatieve pad naar de shop).
+   * @returns {void}
+   */
+  const missing = (req, res, depth) => sendPage(req, res, 404, () => notFoundPage('../'.repeat(depth), catalogOf(req).groups));
+  knowledgeRoute('/kennisbank', (req, res, today) => {
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, query, today }));
+  });
+  knowledgeRoute('/kennisbank/:rubriek', (req, res, today) => {
+    if (!(req.params.rubriek in Knowledge.RUBRIEK_TITLES)) return missing(req, res, 2);
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    return sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, rubriek: req.params.rubriek, query, today }));
+  });
+  knowledgeRoute('/kennisbank/:rubriek/:slug', (req, res, today) => {
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'artikel' && candidate.rubriek === req.params.rubriek && Knowledge.isShown(candidate, today));
+    if (!page) return missing(req, res, 3);
+    return sendPage(req, res, 200, () => KnowledgePages.articlePage({ page, groups: catalogOf(req).groups, catalog: catalogOf(req) }));
+  });
+  knowledgeRoute('/advies', (req, res, today) => sendPage(req, res, 200, () => KnowledgePages.adviceIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, today })));
+  knowledgeRoute('/advies/:slug', (req, res, today) => {
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'landing' && Knowledge.isShown(candidate, today));
+    if (!page) return missing(req, res, 2);
+    return sendPage(req, res, 200, () => KnowledgePages.landingPage({ page, pages: contentOf(req).pages, groups: catalogOf(req).groups, catalog: catalogOf(req), today }));
+  });
+
   // Vaste pagina's uit Beheer.
   router.get('/pagina/:slug', (req, res) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const site = contentOf(req).site;
-    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug) || legalDefaults(site.contact, cookieServicesOf())[req.params.slug];
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'informatie') || legalDefaults(site.contact, cookieServicesOf())[req.params.slug];
     const groups = catalogOf(req).groups;
     if (!page) return sendPage(req, res, 404, () => notFoundPage('../../', groups));
     sendPage(req, res, 200, () => contentPage(page, groups, '../../', catalogOf(req)));
