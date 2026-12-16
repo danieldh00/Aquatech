@@ -40,7 +40,9 @@ final class StoreSubItemController
             'archived_at' => $article->archived_at,
         ]);
         // The sub-article and its factor price are saved together.
-        DB::transaction(function () use ($sub, $prices, $actor): void {
+        DB::transaction(function () use ($sub, $prices, $actor, $request, $article): void {
+            $article->options = $request->grownOptions();
+            $article->save();
             $sub->save();
             $prices->reprice($actor->id, 'artikel', [$sub->id]);
         });

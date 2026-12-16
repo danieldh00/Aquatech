@@ -105,9 +105,9 @@ final class ArticlesTest extends TestCase
             ->assertJsonPath('sub_items.0.code', 'UD.KBI.20.12')
             ->assertJsonPath('sub_items.1.code', 'UD.KBI.25.34');
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '1'])
-            ->assertUnprocessable()->assertJsonValidationErrors('values');
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '32 x 1"'], 'diameter' => '32'])
-            ->assertUnprocessable()->assertJsonValidationErrors('values');
+            ->assertUnprocessable()->assertJsonValidationErrors('thread');
 
         $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
         $this->assertSame($id, $sub->group_id);
@@ -174,6 +174,21 @@ final class ArticlesTest extends TestCase
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '16']])->assertCreated();
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '20 mm']])->assertCreated();
         $this->assertSame(['GRP-16', 'GRP-20-mm'], Article::query()->where('group_id', $group)->orderBy('code')->pluck('code')->all());
+    }
+
+    public function test_a_sub_article_may_have_a_new_value_and_a_missing_value_names_its_option(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['63 x 32 x 63 mm']]]]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => ''], 'code' => 'XW-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '60 x 32 x 60 mm'], 'code' => 'XW-1', 'diameter' => null, 'thread' => null, 'cost_price_cents' => 100, 'sale_price_cents' => 300])
+            ->assertCreated()->assertJsonPath('options.0.values.1', '60 x 32 x 60 mm');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '60 X 32 X 60 MM'], 'code' => 'XW-2'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '75 x 50 x 75 mm'], 'code' => 'XW-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('code');
     }
 
     public function test_update_keeps_the_code_and_group_fields_flow_to_sub_items(): void

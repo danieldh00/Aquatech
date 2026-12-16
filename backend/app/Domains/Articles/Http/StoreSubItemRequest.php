@@ -29,7 +29,7 @@ final class StoreSubItemRequest extends FormRequest
     {
         return [
             'values' => ['present', 'array', 'max:5'],
-            'values.*' => ['string', 'max:40'],
+            'values.*' => ['nullable', 'string', 'max:40'],
             'name' => ['nullable', 'string', 'max:200'],
             'code' => ['nullable', 'string', 'max:40'],
             'diameter' => ['nullable', 'string', 'max:4'],
@@ -55,13 +55,11 @@ final class StoreSubItemRequest extends FormRequest
 
                     return;
                 }
-                if (! $this->readValues($group)) {
-                    $validator->errors()->add('values', ArticleText::get('sub_values_invalid'));
-
+                if (! $this->readValues($group, $validator)) {
                     return;
                 }
                 if ($this->valuesTaken($group)) {
-                    $validator->errors()->add('values', ArticleText::get('sub_values_taken'));
+                    $validator->errors()->add($this->firstOptionKey($group), ArticleText::get('sub_values_taken'));
 
                     return;
                 }
@@ -70,33 +68,62 @@ final class StoreSubItemRequest extends FormRequest
         ];
     }
 
-    /** Every option of the group needs one of its values; the value is stored as the group spells it. */
-    private function readValues(Article $group): bool
+    /**
+     * Every option of the group needs a value. The values of the group are a suggestion: a value that is not in the list
+     * is accepted (the group learns it, see `newOptions`); one that is spelled differently only in case keeps the group's spelling.
+     * An error names the option it belongs to (`values.<option>`).
+     */
+    private function readValues(Article $group, Validator $validator): bool
     {
         $given = [];
         foreach ($this->array('values') as $name => $value) {
             if (is_string($name) && is_string($value)) {
-                $given[Str::lower($name)] = Str::lower(trim($value));
+                $given[Str::lower($name)] = trim($value);
             }
         }
-        if (count($given) !== count($group->options)) {
-            return false;
-        }
+        $ok = true;
         foreach ($group->options as $option) {
-            $chosen = $given[Str::lower($option['name'])] ?? null;
-            $match = null;
+            $chosen = $given[Str::lower($option['name'])] ?? '';
+            if ($chosen === '') {
+                $validator->errors()->add('values.'.$option['name'], ArticleText::get('sub_value_required', ['option' => $option['name']]));
+                $ok = false;
+
+                continue;
+            }
+            $match = $chosen;
             foreach ($option['values'] as $value) {
-                if (Str::lower($value) === $chosen) {
+                if (Str::lower($value) === Str::lower($chosen)) {
                     $match = $value;
                 }
-            }
-            if ($match === null) {
-                return false;
             }
             $this->values[$option['name']] = $match;
         }
 
-        return true;
+        return $ok;
+    }
+
+    private function firstOptionKey(Article $group): string
+    {
+        return isset($group->options[0]['name']) ? 'values.'.$group->options[0]['name'] : 'values';
+    }
+
+    /**
+     * The options of the group with the values of this sub-article added (the list is a suggestion that grows).
+     *
+     * @return list<array{name: string, values: list<string>}>
+     */
+    public function grownOptions(): array
+    {
+        $options = [];
+        foreach ($this->group()->options as $option) {
+            $value = $this->values[$option['name']] ?? null;
+            if ($value !== null && ! in_array($value, $option['values'], true)) {
+                $option['values'][] = $value;
+            }
+            $options[] = $option;
+        }
+
+        return $options;
     }
 
     private function valuesTaken(Article $group): bool
