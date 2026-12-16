@@ -82,7 +82,7 @@ final class SeoSuggestion
         $known[mb_strtolower($name)] = true;
         $proposed = [];
         foreach (is_array($answer['keywords'] ?? null) ? array_slice($answer['keywords'], 0, 40) : [] as $word) {
-            $word = is_string($word) ? trim(str_replace(',', ' ', $word)) : '';
+            $word = is_string($word) ? trim((string) preg_replace('/\s+/u', ' ', str_replace(',', ' ', $word))) : '';
             $lower = mb_strtolower($word);
             if ($word !== '' && mb_strlen($word) <= 40 && ! isset($known[$lower])) {
                 $proposed[$lower] = $word;
