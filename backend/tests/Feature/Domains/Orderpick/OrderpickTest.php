@@ -430,7 +430,7 @@ final class OrderpickTest extends TestCase
 
         $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.waiting_for_stock', false);
         $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonCount(1, 'order.lines')->assertJsonPath('order.lines.0.code', 'ARBEID');
-        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line->id, 'qty' => 1]], 'shipment_count' => 0])
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line->id, 'qty' => 1]], 'shipment_count' => 1])
             ->assertCreated()->assertJsonPath('complete', true);
     }
 
