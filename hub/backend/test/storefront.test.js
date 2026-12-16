@@ -422,3 +422,19 @@ test('de voorraadweergave uit de nieuwe app (met_aantal) toont het aantal in de 
   assert.strictEqual(shown('C').text, 'In nalevering, levertijd ca. 10 dagen');
   assert.strictEqual(shown('D'), null, 'auto volgt de standaardregel');
 });
+
+test('maten van diameter en draadmaat staan als "<diameter> x <draadmaat>" in de winkel (TAK-0141)', () => {
+  const { sizeFormat } = require('../src/webshop/storefront-data');
+  assert.strictEqual(sizeFormat('16 mm 1/2'), '16 x 1/2');
+  assert.strictEqual(sizeFormat('PE t stuk binnendraad 16 mm * 1/2 " tyleen koppeling'), 'PE t stuk binnendraad 16 x 1/2 tyleen koppeling');
+  assert.strictEqual(sizeFormat('63 × 32 × 63 mm'), '63 × 32 × 63 mm', 'drie maten blijven staan');
+  const catalog = buildCatalog([
+    { id: 'g', code: 'G', name: 'Koppeling 16 mm * 1/2 "', is_group: 1, attributes: '[{"name":"Diameter","values":["20 mm"]},{"name":"Draadmaat","values":["3/4"]}]', categories: '[]' },
+    { id: 's', code: 'S', name: 'Koppeling', group_id: 'g', sub_values: '{"Diameter":"20 mm","Draadmaat":"3/4"}', on_hand: 1, sale_price: 1, vat_rate: 21, categories: '[]' },
+    { id: 't', code: 'T', name: 'Koppeling', group_id: 'g', sub_values: '{"Maat":"25 mm 1/2"}', on_hand: 1, sale_price: 1, vat_rate: 21, categories: '[]' },
+  ]);
+  const product = catalog.products[0];
+  assert.strictEqual(product.name, 'Koppeling 16 x 1/2');
+  assert.deepStrictEqual(product.subItems.map((item) => item.label), ['20 x 3/4', '25 x 1/2']);
+  assert.strictEqual(product.subItems[1].meta, 'Maat: 25 x 1/2');
+});

@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Domains\Articles\Conversion;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\SizeFormat;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One-time conversion of stored sizes to "<diameter> x <thread>" (Melding: TAK-0141): article names, the option values
+ * of article groups and the option values of sub-articles. The preview lists old and new text per article; applying
+ * changes only the articles the admin confirmed, and only where the new text still holds (no double value in a group).
+ */
+final class SizeConversion
+{
+    /** Most articles in one apply; the preview shows at most this many and reports the total. */
+    public const int MAX_ROWS = 500;
+
+    /**
+     * The articles whose name or option values change, with old and new text.
+     *
+     * @return array{items: list<array{id: string, code: string, changes: list<array{field: string, old: string, new: string}>}>, total: int}
+     */
+    public function preview(): array
+    {
+        $items = [];
+        $total = 0;
+        Article::query()->select(['id', 'code', 'name', 'options', 'sub_values'])->whereNull('archived_at')->orderBy('code')->chunk(500, function ($articles) use (&$items, &$total): void {
+            foreach ($articles as $article) {
+                $changes = $this->changesOf($article);
+                if ($changes === []) {
+                    continue;
+                }
+                $total++;
+                if (count($items) < self::MAX_ROWS) {
+                    $items[] = ['id' => $article->id, 'code' => $article->code, 'changes' => $changes];
+                }
+            }
+        });
+
+        return ['items' => $items, 'total' => $total];
+    }
+
+    /**
+     * Converts the given articles.
+     *
+     * @param list<string> $ids
+     * @return array{converted: int, skipped: list<array{id: string, code: string, reason: string}>}
+     */
+    public function apply(array $ids): array
+    {
+        $converted = 0;
+        $skipped = [];
+        DB::transaction(function () use ($ids, &$converted, &$skipped): void {
+            foreach (Article::query()->whereIn('id', $ids)->whereNull('archived_at')->orderBy('code')->get() as $article) {
+                if ($this->changesOf($article) === []) {
+                    continue;
+                }
+                if ($article->group_id !== null && $this->valueTaken($article)) {
+                    $skipped[] = ['id' => $article->id, 'code' => $article->code, 'reason' => 'Een ander subartikel van dit hoofdproduct heeft al dezelfde waarde; pas het met de hand aan.'];
+
+                    continue;
+                }
+                $article->forceFill([
+                    'name' => mb_substr(SizeFormat::normalize($article->name), 0, 200),
+                    'options' => $this->optionsOf($article),
+                    'sub_values' => array_map(static fn ($value): string => SizeFormat::normalize((string) $value), $article->sub_values),
+                ])->save();
+                $converted++;
+            }
+        });
+
+        return ['converted' => $converted, 'skipped' => $skipped];
+    }
+
+    /**
+     * @return list<array{field: string, old: string, new: string}>
+     */
+    private function changesOf(Article $article): array
+    {
+        $changes = [];
+        $name = mb_substr(SizeFormat::normalize($article->name), 0, 200);
+        if ($name !== $article->name) {
+            $changes[] = ['field' => 'Naam', 'old' => $article->name, 'new' => $name];
+        }
+        foreach ($article->sub_values as $option => $value) {
+            $new = SizeFormat::normalize((string) $value);
+            if ($new !== (string) $value) {
+                $changes[] = ['field' => (string) $option, 'old' => (string) $value, 'new' => $new];
+            }
+        }
+        foreach ($article->options ?? [] as $option) {
+            foreach ($option['values'] ?? [] as $value) {
+                $new = SizeFormat::normalize((string) $value);
+                if ($new !== (string) $value) {
+                    $changes[] = ['field' => 'Keuzelijst '.(string) ($option['name'] ?? ''), 'old' => (string) $value, 'new' => $new];
+                }
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * The options of a group with every value converted (and without doubles); a sub-article has none.
+     *
+     * @return list<array{name: string, values: list<string>}>|null
+     */
+    private function optionsOf(Article $article): ?array
+    {
+        if ($article->options === null) {
+            return null;
+        }
+
+        return array_map(static fn (array $option): array => [
+            'name' => (string) ($option['name'] ?? ''),
+            'values' => array_values(array_unique(array_map(static fn ($value): string => SizeFormat::normalize((string) $value), $option['values'] ?? []))),
+        ], $article->options);
+    }
+
+    /** True when another sub-article of the same group already has the converted values. */
+    private function valueTaken(Article $article): bool
+    {
+        $new = array_map(static fn ($value): string => SizeFormat::normalize((string) $value), $article->sub_values);
+        if ($new == $article->sub_values) {
+            return false;
+        }
+        foreach (Article::query()->select(['id', 'sub_values'])->where('group_id', $article->group_id)->where('id', '!=', $article->id)->get() as $sibling) {
+            if ($sibling->sub_values == $new) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

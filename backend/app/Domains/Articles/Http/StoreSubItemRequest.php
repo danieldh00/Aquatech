@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Kind;
+use App\Domains\Articles\SizeFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -180,6 +181,6 @@ final class StoreSubItemRequest extends FormRequest
     {
         $name = $this->string('name')->trim()->toString();
 
-        return $name !== '' ? $name : trim($this->group()->name.' '.implode(' ', $this->values));
+        return $name !== '' ? $name : SizeFormat::normalize(trim($this->group()->name.' '.implode(' ', $this->values)));
     }
 }

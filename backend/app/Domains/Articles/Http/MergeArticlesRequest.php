@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Merge\MergeSuggestions;
+use App\Domains\Articles\SizeFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -139,6 +140,6 @@ final class MergeArticlesRequest extends FormRequest
     {
         $value = $this->array('values')[$id] ?? '';
 
-        return is_string($value) ? trim($value) : '';
+        return is_string($value) ? SizeFormat::normalize(trim($value)) : '';
     }
 }
