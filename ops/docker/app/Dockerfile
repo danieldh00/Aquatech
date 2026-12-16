@@ -18,7 +18,7 @@ RUN set -eux; \
 WORKDIR /var/www/html
 
 FROM base AS vendor
-COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
+COPY --from=mirror.gcr.io/library/composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 ARG COMPOSER_PREFER=--prefer-dist
 COPY backend/composer.json backend/composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress ${COMPOSER_PREFER} --no-scripts --no-autoloader
