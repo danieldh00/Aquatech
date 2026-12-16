@@ -77,7 +77,7 @@ const server = computed(() => overview.value?.server ?? null)
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const disk = computed(() => overview.value?.disk ?? null)
 /** Megabytes as MB or GB, for the disk card. */
-const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${value} MB`)
+const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${String(value)} MB`)
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
 const checking = computed(() => runs.value[0]?.state === 'bezig')
 
@@ -319,7 +319,7 @@ function fileNotes(run: CheckRun): string[] {
           <template v-if="disk !== null">
             <p>
               <UiPill :tone="disk.free_pct === null ? 'info' : disk.free_pct < 20 ? 'danger' : disk.free_pct < 30 ? 'warning' : 'success'">
-                {{ disk.free_pct === null ? 'Onbekend' : `${disk.free_pct}% vrij` }}
+                {{ disk.free_pct === null ? 'Onbekend' : `${String(disk.free_pct)}% vrij` }}
               </UiPill>
             </p>
             <p
@@ -329,7 +329,7 @@ function fileNotes(run: CheckRun): string[] {
               Updates stoppen onder 20% vrij (servertaak 0008 ruimt ongebruikte images op).
             </p>
             <p class="muted">
-              {{ megabytes(disk.used_mb) }} van {{ megabytes(disk.total_mb) }} in gebruik, {{ disk.images }} images. Stand: {{ moment(disk.checked_at) }}.
+              {{ megabytes(disk.used_mb) }} van {{ megabytes(disk.total_mb) }} in gebruik, {{ disk.images }} images. Stand: {{ disk.checked_at === '' ? 'onbekend' : moment(disk.checked_at) }}.
             </p>
             <ul class="restore-checks">
               <li
