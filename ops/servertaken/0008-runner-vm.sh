@@ -13,6 +13,7 @@
 #              CIVM_VMID (required, free id)      CIVM_STORAGE (required, e.g. local-lvm)   CIVM_BRIDGE (default vmbr0)
 #              CIVM_NAME (default aquatech-runner) CIVM_CORES (4)  CIVM_MEMORY_MB (6144)  CIVM_DISK_GB (80)
 #              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user)
+#              CIVM_DNS (LAN DNS servers to allow, comma separated)  CIVM_FW_DIR (default /etc/pve/firewall)
 #              CIVM_SNIPPET_STORAGE (default local; must have content type "snippets")  CIVM_LABELS (default aquatech)
 #              REPO (default danieldh00/Aquatech)
 #            Run it from your own checkout of a fixed commit, on the Proxmox host (this one task is the exception to
@@ -22,8 +23,13 @@
 # Idempotent: refuses when the VM id already exists (it never touches an existing VM).
 # Terugdraaien: `qm stop <id> && qm destroy <id> --purge`, then remove the runner in GitHub (Settings > Actions > Runners)
 #            and unset the repository variable RUNS_ON (the workflows then use GitHub-hosted runners again).
-# Network:   give the VM no route to the LAN or to apps01 (Proxmox firewall: allow internet, drop 10/8, 172.16/12,
-#            192.168/16). It has a passwordless sudo user and runs code of this repository.
+# Network:   the task writes a Proxmox VM firewall (<fwdir>/<vmid>.fw): inbound DROP, outbound drops 10/8, 172.16/12,
+#            192.168/16, 100.64/10 and 169.254/16 so CI code cannot reach apps01 or the Proxmox UI. DNS servers on the
+#            LAN must be listed in CIVM_DNS (comma separated) or name resolution stops. The cluster firewall must be
+#            enabled (Datacenter > Firewall > Options); without it the task refuses (CIVM_ALLOW_NO_FIREWALL=1 overrides,
+#            only for a test). `--status` shows whether the rules are in place.
+# Hygiene:   the runner is NOT ephemeral. Jobs that publish images or releases (secrets, signing) stay on GitHub-hosted
+#            runners (ADR 0150). A job-completed hook wipes the Docker login and the workspace after every job.
 set -euo pipefail
 
 ENV_FILE="${CIVM_ENV_FILE:-/etc/aquatech/runner-vm.env}"
@@ -52,6 +58,9 @@ LABELS="${CIVM_LABELS:-aquatech}"
 REPO="${REPO:-danieldh00/Aquatech}"
 IMAGE_BASE="${CIVM_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
 IMAGE_FILE="noble-server-cloudimg-amd64.img"
+FW_DIR="${CIVM_FW_DIR:-/etc/pve/firewall}"
+DNS="${CIVM_DNS:-}"
+[[ -z "$DNS" || "$DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "CIVM_DNS ongeldig"
 SNIPPET_NAME="aquatech-runner-$VMID.yaml"
 SNIPPET_DIR="${CIVM_SNIPPET_DIR:-/var/lib/vz/snippets}"
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "CIVM_NAME ongeldig"
@@ -65,6 +74,8 @@ case "$MODE" in
   --status)
     vm_exists || die "VM $VMID bestaat niet"
     qm status "$VMID"
+    if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
+    grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
     qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
     exit 0 ;;
   --opruimen)
@@ -82,6 +93,9 @@ RUNNER_TOKEN="${RUNNER_TOKEN:-}"
 command -v pvesm >/dev/null 2>&1 || die "'pvesm' ontbreekt"
 pvesm status --storage "$STORAGE" >/dev/null 2>&1 || die "opslag $STORAGE bestaat niet"
 [ -d "$SNIPPET_DIR" ] || die "$SNIPPET_DIR bestaat niet: zet op opslag $SNIPPET_STORAGE het inhoudstype 'Snippets' aan (Datacenter > Storage)"
+if ! grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null && [ "${CIVM_ALLOW_NO_FIREWALL:-0}" != 1 ]; then
+  die "de cluster-firewall staat niet aan (Datacenter > Firewall > Options): zonder die zijn de VM-regels dode letter"
+fi
 SSH_KEY=""
 if [ -n "${CIVM_SSH_KEY_FILE:-}" ]; then
   [ -f "$CIVM_SSH_KEY_FILE" ] || die "CIVM_SSH_KEY_FILE bestaat niet"
@@ -129,6 +143,16 @@ write_files:
       sudo -u ci tar xzf runner.tgz && rm runner.tgz
       ./bin/installdependencies.sh
       sudo -u ci ./config.sh --unattended --replace --url "https://github.com/$REPO" --token "$RUNNER_TOKEN" --name "$NAME" --labels "$LABELS" --work _work
+      install -d -o ci -g ci /home/ci/hooks
+      cat >/home/ci/hooks/job-completed.sh <<'HOOK'
+      #!/usr/bin/env bash
+      # After every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+      rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
+      docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
+      find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
+      HOOK
+      chmod 0755 /home/ci/hooks/job-completed.sh
+      echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.
@@ -137,6 +161,15 @@ runcmd:
   - [ bash, -c, "/usr/local/sbin/aquatech-runner-setup >>/var/log/aquatech-runner-setup.log 2>&1" ]
 YAML
 )
+
+log "firewall voor VM $VMID schrijven"
+{
+  printf '[OPTIONS]\nenable: 1\npolicy_in: DROP\npolicy_out: ACCEPT\n\n[RULES]\n'
+  for server in ${DNS//,/ }; do
+    printf 'OUT ACCEPT -dest %s -p udp -dport 53\nOUT ACCEPT -dest %s -p tcp -dport 53\n' "$server" "$server"
+  done
+  for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16; do printf 'OUT DROP -dest %s\n' "$net"; done
+} >"$FW_DIR/$VMID.fw"
 
 log "VM $VMID aanmaken"
 qm create "$VMID" --name "$NAME" --cores "$CORES" --memory "$MEMORY_MB" --ostype l26 --agent enabled=1 \

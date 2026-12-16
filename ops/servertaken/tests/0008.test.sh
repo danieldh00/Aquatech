@@ -5,9 +5,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0008-runner-vm.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/bin" "$WORK/state" "$WORK/snippets"
+mkdir -p "$WORK/bin" "$WORK/state" "$WORK/snippets" "$WORK/fw"
+printf '[OPTIONS]\nenable: 1\n' >"$WORK/fw/cluster.fw"
 export FAKE_STATE="$WORK/state" CIVM_ENV_FILE="$WORK/none.env" CIVM_SNIPPET_DIR="$WORK/snippets"
-export CIVM_VMID=9100 CIVM_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
+export CIVM_FW_DIR="$WORK/fw" CIVM_DNS=192.168.1.1 CIVM_VMID=9100 CIVM_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
@@ -36,7 +37,17 @@ grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-ru
 [ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"
 grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
 
+grep -q '^policy_in: DROP' "$WORK/fw/9100.fw" || fail "fw policy"
+grep -q 'OUT ACCEPT -dest 192.168.1.1 -p udp -dport 53' "$WORK/fw/9100.fw" || fail "fw dns"
+grep -q 'OUT DROP -dest 192.168.0.0/16' "$WORK/fw/9100.fw" || fail "fw lan drop"
+[ "$(grep -n 'ACCEPT -dest 192.168.1.1' "$WORK/fw/9100.fw" | head -1 | cut -d: -f1)" -lt "$(grep -n 'DROP -dest 192.168.0.0' "$WORK/fw/9100.fw" | cut -d: -f1)" ] || fail "dns rule must precede drop"
+grep -qF 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "job hook"
+# refuses without cluster firewall
+rm -f "$WORK/fw/9100.fw" "$WORK/snippets/aquatech-runner-9100.yaml"; mv "$WORK/fw/cluster.fw" "$WORK/fw/cluster.off"
+bash "$TASK" >/dev/null 2>&1 && fail "must refuse without cluster firewall"
+mv "$WORK/fw/cluster.off" "$WORK/fw/cluster.fw"
 # cleanup removes snippet
+bash "$TASK" >/dev/null
 touch "$FAKE_STATE/exists"
 bash "$TASK" --opruimen >/dev/null
 [ ! -e "$WORK/snippets/aquatech-runner-9100.yaml" ] || fail "snippet kept"

@@ -35,7 +35,7 @@ jobs:
   # terug op GITHUB_TOKEN, en de push wordt dan door de ruleset geweigerd.
   prepare:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0150)
     timeout-minutes: 10
     permissions:
       contents: write
@@ -114,7 +114,7 @@ jobs:
 
   publish:
     needs: [prepare, test]
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0150)
     timeout-minutes: 20
     permissions:
       contents: read
