@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Klanten;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
+use App\Domains\Team\Role;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,6 +42,21 @@ final class CustomerCardDocumentsTest extends TestCase
         $response->assertJsonMissingPath('invoices');
         $this->assertNotContains('F-Jansen', array_column($this->rows($response->json('invoices')), 'number'));
         $response->assertJsonPath('work_orders.0.number', 'WO-Jansen');
+    }
+
+    public function test_a_seller_without_offertes_alle_sees_only_the_own_quotes(): void
+    {
+        $customer = $this->customerWithDocuments('Jansen');
+        $role = new Role;
+        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes', 'klanten'], 'locked' => false, 'is_default' => false])->save();
+        $seller = User::factory()->withRole('verkoper')->create();
+        $own = new Quote;
+        $own->forceFill(['number' => 'OF-eigen', 'status' => Quote::DRAFT, 'title' => 'Eigen', 'owner_id' => $seller->id, 'customer_id' => $customer->id, 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [], 'quote_date' => '2026-12-02', 'valid_until' => '2026-12-31'])->save();
+
+        // The quote of the helper has no owner, so only the seller's own quote shows; no work orders or invoices without those rights.
+        $this->actingAs($seller);
+        $response = $this->getJson('/api/customers/'.$customer->id)->assertOk()->assertJsonCount(1, 'quotes')->assertJsonPath('quotes.0.number', 'OF-eigen');
+        $response->assertJsonMissingPath('work_orders')->assertJsonMissingPath('invoices');
     }
 
     public function test_an_unknown_customer_is_404(): void
