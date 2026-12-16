@@ -50,23 +50,28 @@ final class ShipmentData
         $orders = TransportOrder::query()->where('shipment_id', $shipment->id)->orderBy('number')->get();
         $carriers = Supplier::query()->whereIn('id', $orders->pluck('supplier_id')->all())->pluck('name', 'id');
 
-        return $orders->map(fn (TransportOrder $order): array => [
-            'id' => $order->id,
-            'number' => $order->number,
-            'status' => $order->status,
-            'supplier_id' => $order->supplier_id,
-            'supplier_name' => $carriers[$order->supplier_id] ?? '',
-            'service' => $order->service,
-            'amount_cents' => $order->amount_cents,
-            'invoiced_cents' => $order->invoiced_cents,
-            'pickup_location' => $order->pickup_location,
-            'pickup_times' => $order->pickup_times,
-            'delivery_to' => $order->delivery_to,
-            'delivery_times' => $order->delivery_times,
-            'notes' => $order->notes,
-            'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
-            'mail_sent_to' => $order->mail_sent_to,
-        ])->values()->all();
+        $rows = [];
+        foreach ($orders as $order) {
+            $rows[] = [
+                'id' => $order->id,
+                'number' => $order->number,
+                'status' => $order->status,
+                'supplier_id' => $order->supplier_id,
+                'supplier_name' => $carriers[$order->supplier_id] ?? '',
+                'service' => $order->service,
+                'amount_cents' => $order->amount_cents,
+                'invoiced_cents' => $order->invoiced_cents,
+                'pickup_location' => $order->pickup_location,
+                'pickup_times' => $order->pickup_times,
+                'delivery_to' => $order->delivery_to,
+                'delivery_times' => $order->delivery_times,
+                'notes' => $order->notes,
+                'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
+                'mail_sent_to' => $order->mail_sent_to,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
