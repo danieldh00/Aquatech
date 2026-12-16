@@ -39,7 +39,7 @@ final class PlanView
             $query->selectSub(PlanHistory::query()->selectRaw('count(*)')->whereColumn('plan_history.plan_id', 'plans.id'), 'history_count');
         }
         if (! $all) {
-            $query->where('owner_id', $user->id);
+            PlanStore::ownedBy($query, $user);
         }
         if (! ($admin && $withDeleted)) {
             $query->whereNull('deleted_at');
