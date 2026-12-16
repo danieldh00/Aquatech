@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\Cache;
  * transport order (TAK-0035): made on the first "Label maken", with the colli proposed from the picked pieces and the
  * addresses, service and pickup day that GO! starts with in Beheer. Registering uses GoShipments, so the parked booking,
  * the pending mark and the oversize confirmation all work as on the transport order screen.
+ *
+ * @phpstan-import-type Registration from GoShipments
  */
 final class GoOrderLabels implements GoLabels
 {
@@ -67,7 +69,10 @@ final class GoOrderLabels implements GoLabels
     {
         try {
             // One registration at a time per order (a double tap), like the label lock of DPD.
-            return Cache::lock('orderpick-go-register:'.$order->id, 60)->block(5, fn (): array => $this->registerLocked($order, $units, $confirmOversize, $confirmPending, $actorId));
+            /** @var array<string, mixed> $state */
+            $state = Cache::lock('orderpick-go-register:'.$order->id, 60)->block(5, fn (): array => $this->registerLocked($order, $units, $confirmOversize, $confirmPending, $actorId));
+
+            return $state;
         } catch (LockTimeoutException) {
             throw new ShipmentRefused(409, 'go_busy');
         }
@@ -86,7 +91,7 @@ final class GoOrderLabels implements GoLabels
         }
         $clean = ShipmentUnits::clean($units);
         $transport->forceFill(['units' => $clean])->save();
-        /** @var array{service: string, pickup_on: string, pickup_from: string, pickup_to: string, instructions: string, consignor: array<string, string>, consignee: array<string, string>}|null $defaults */
+        /** @var Registration|null $defaults */
         $defaults = $this->go->view($transport)['defaults'];
         if ($defaults === null) {
             return $this->view($transport);
@@ -133,7 +138,8 @@ final class GoOrderLabels implements GoLabels
     private function ensure(PickOrder $order, string $actorId): TransportOrder
     {
         try {
-            return Cache::lock('orderpick-go:'.$order->id, 30)->block(5, function () use ($order, $actorId): TransportOrder {
+            /** @var TransportOrder $transport */
+            $transport = Cache::lock('orderpick-go:'.$order->id, 30)->block(5, function () use ($order, $actorId): TransportOrder {
                 $existing = $this->existing($order->id);
                 if ($existing !== null) {
                     return $existing;
@@ -144,6 +150,8 @@ final class GoOrderLabels implements GoLabels
 
                 return $this->transportOrders->createForSales($shipment, ['supplier_id' => $this->settings->config()['supplier_id'], 'kind' => TransportOrder::KIND_ORDER], $actorId);
             });
+
+            return $transport;
         } catch (LockTimeoutException) {
             throw new ShipmentRefused(409, 'go_busy');
         }
@@ -185,7 +193,7 @@ final class GoOrderLabels implements GoLabels
     private function view(?TransportOrder $transport): array
     {
         if ($transport === null || $transport->carrier_reference === '') {
-            return ['registered' => false, 'reference' => '', 'has_label' => false, 'tracking_url' => null, 'status_text' => $transport?->carrier_status_text ?? '', 'pending' => $transport?->carrier_status === GoShipments::PENDING];
+            return ['registered' => false, 'reference' => '', 'has_label' => false, 'tracking_url' => null, 'status_text' => $transport === null ? '' : $transport->carrier_status_text, 'pending' => $transport?->carrier_status === GoShipments::PENDING];
         }
 
         return [

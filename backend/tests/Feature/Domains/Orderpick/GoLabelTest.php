@@ -49,7 +49,11 @@ final class GoLabelTest extends TestCase
         ])->assertOk();
     }
 
-    /** An order that is picked ("Gepickt") by a picker; the picker is acting afterwards. */
+    /**
+     * An order that is picked ("Gepickt") by a picker; the picker is acting afterwards.
+     *
+     * @param  array<string, mixed>  $fields
+     */
     private function pickedOrder(array $fields = []): string
     {
         $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 2]], $fields);
@@ -126,7 +130,9 @@ final class GoLabelTest extends TestCase
         $prepared = $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => [['line_id' => $line, 'qty' => 2]]])->assertOk()
             ->assertJsonPath('go.registered', false);
         // The article has no shipping data: the screen asks for the colli instead of guessing.
-        $this->assertContains('KOP-25', array_map(static fn (string $name): string => explode(' ', $name)[0], $prepared->json('go.missing')));
+        $missing = $prepared->json('go.missing');
+        $this->assertIsArray($missing);
+        $this->assertContains('KOP-25', array_map(static fn (mixed $name): string => explode(' ', (string) $name)[0], $missing));
         $this->assertSame(1, SalesShipment::query()->where('web_order_id', $id)->count());
         $this->assertSame(1, TransportOrder::query()->count());
 
@@ -171,6 +177,8 @@ final class GoLabelTest extends TestCase
 
         $result = $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => [['line_id' => $this->lineId($id, 'KOP-25'), 'qty' => 1]]])->assertOk();
         $this->assertSame([], $result->json('go.missing'));
-        $this->assertSame(1, array_sum(array_column($result->json('go.units'), 'quantity')));
+        $units = $result->json('go.units');
+        $this->assertIsArray($units);
+        $this->assertSame(1, array_sum(array_column($units, 'quantity')));
     }
 }
