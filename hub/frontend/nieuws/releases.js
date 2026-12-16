@@ -13,6 +13,54 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.85.0',
+      date: '2026-12-16',
+      title: 'Klantkaart toont offertes, werkorders en facturen van de klant',
+      items: [
+        { text: 'Op de klantkaart staan weer de offertes, werkorders en facturen van de klant. Elke regel opent het document; je ziet alleen de blokken waar je het recht voor hebt.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.84.9',
+      date: '2026-12-16',
+      title: 'Werkorder met uren verwijderen vraagt om het nummer',
+      items: [
+        { text: 'Een werkorder met geboekte uren of materiaal verwijderen vraagt nu eerst om het werkordernummer te typen.', for: ['planning'] },
+      ],
+    },
+    {
+      version: '1.84.8',
+      date: '2026-12-16',
+      title: 'Inkooporder-PDF toont het adres van de leverancier',
+      items: [
+        { text: 'De PDF van een inkooporder toont onder de naam van de leverancier het adres, en achter elke regel de code van de fabrikant in plaats van de interne code (als die bekend is).', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.84.7',
+      date: '2026-12-16',
+      title: 'Subartikel van een groep zonder soort krijgt automatisch een code',
+      items: [
+        { text: 'Een subartikel toevoegen aan een groep zonder soort hoeft geen code meer: leeg laten geeft groepscode-waarde, bijvoorbeeld GRP-16.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.84.6',
+      date: '2026-12-16',
+      title: 'Offerte of factuur versturen zonder mailserver',
+      items: [
+        { text: 'Een offerte of factuur versturen zonder ingestelde mailserver geeft nu een duidelijke melding en de status blijft ongewijzigd.', for: ['offertes', 'facturen'] },
+      ],
+    },
+    {
+      version: '1.84.5',
+      date: '2026-12-16',
+      title: 'Losse factuur openen zonder foutmelding',
+      items: [
+        { text: '+ Losse factuur opent zonder foutmelding en toont meteen de totalen.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.84.4',
       date: '2026-12-16',
       title: 'Artikelscherm en Visma-instellingen geven geen serverfout meer',

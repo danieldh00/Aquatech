@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.85.0
+
+`GET /api/customers/{customer}` geeft `quotes`, `work_orders` en `invoices` per recht (`CustomerCard::documents`); blok `CustomerDocumentsCard.vue` (Melding: TAK-0104).
+
+## 1.84.9
+
+`DELETE /api/workorders/{id}` answers 409 `confirm_required` when hours or material are booked and `?confirm=<number>` does not match; the work order screen asks for the number. Melding: TAK-0115.
+
+## 1.84.8
+
+`SupplierDirectory::contact` geeft adres, postcode en plaats; `PurchaseOrderPdf` tekent ze onder de naam en gebruikt `supplier_sku` tussen haakjes (Melding: TAK-0107).
+
+## 1.84.7
+
+`StoreSubItemRequest::proposedCode` stelt `<groepscode>-<waarden>` voor als er geen code is getypt; een uitgegeven code verandert nooit (Melding: TAK-0119).
+
+## 1.84.6
+
+Quote and invoice send return 409 `mail_not_configured` when no mail server is set up; auto-send of invoices skips silently. Melding: TAK-0114.
+
+## 1.84.5
+
+FactuurView: `previewTimer` declared before the immediate route watch (ReferenceError on client-side navigation to /facturen/nieuw). Melding: TAK-0117.
+
 ## 1.84.4
 
 `ShowStockArticleController` selecteert `article_id` en `updated_at` van reserveringen; `UpdateVismaSettingsController` leest `articles` via `$request->array()` (Melding: TAK-0109).
