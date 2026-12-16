@@ -81,7 +81,7 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
 const CONTACT_POST = /^\/contact\/?$/;
 const ACCOUNT_POSTS = /^\/(inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
-const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
+const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
 /** Hoeveel producten de suggesties onder het zoekveld tonen. */
 const SUGGESTION_COUNT = 6;
 /** Pad van het aanvraagformulier voor een zakelijk account op de startpagina. */
@@ -958,6 +958,36 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const notOrderable = [...priced.missing, ...merged.skipped];
         res.redirect(303, `../../../winkelwagen/?opnieuw=${known.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
       });
+      // De klant wijzigt een open bestelling in Mijn account (TAK-0041): aantallen, regels weg of een artikel erbij. Alleen met de webshop-API
+      // en een account; de API beslist wat mag. Een uitkomst komt als vaste code terug in het adres.
+      router.post('/bestelling/:id/wijzigen', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          if (!orderingOn()) return orderingOff(req, res);
+          const access = await orderAccessOf(req, req.params.id);
+          if (!access || access.guest || typeof orders.change !== 'function') return orderAccessDenied(req, res, req.params.id, '../../../inloggen/', '../../../');
+          res.setHeader('Cache-Control', 'no-store');
+          const body = req.body || {};
+          const changes = [];
+          for (const line of access.order.lines) {
+            const wanted = body[`qty:${line.lineId}`];
+            if (!line.lineId || wanted === undefined || wanted === '') continue;
+            const qty = Math.floor(Number(wanted));
+            if (!Number.isFinite(qty) || qty < 0 || qty > 99999) return res.redirect(303, './?wijziging=invalid_quantity#wijzigen');
+            if (qty === 0) changes.push({ op: 'remove', line_id: line.lineId });
+            else if (qty !== line.qty) changes.push({ op: 'qty', line_id: line.lineId, qty });
+          }
+          const addCode = String(body.addCode || '').trim().slice(0, 60);
+          if (addCode) {
+            const addQty = Math.floor(Number(body.addQty));
+            if (!Number.isFinite(addQty) || addQty < 1 || addQty > 99999) return res.redirect(303, './?wijziging=invalid_quantity#wijzigen');
+            changes.push({ op: 'add', code: addCode, qty: addQty });
+          }
+          if (!changes.length) return res.redirect(303, './#wijzigen');
+          const out = await orders.change(tenantId, req, req.params.id, changes);
+          res.redirect(303, `./?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
+        } catch (error) { next(error); }
+      });
       router.get('/winkelwagen', async (req, res) => {
         if (withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
@@ -1364,7 +1394,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           // Een gast zonder ingelogd account krijgt het aanbod om een account te maken, zolang de bestelling nog van niemand is.
           const accountOffer = guest && !viewer && !order.userId && order.status !== 'geannuleerd' && isPaid(order) ? {} : null;
           const returnsHtml = await returnsHtmlOf(order);
-          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1' }));
+          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1', editNotice: String(req.query.wijziging || '').replace(/[^a-z_]/g, '').slice(0, 40) }));
         } catch (error) { next(error); }
       });
       if (payments) {

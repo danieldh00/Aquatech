@@ -152,6 +152,45 @@ test('shop-API: Mijn bestellingen toont openstaande backorders en de bestelling 
   assert.doesNotMatch((await shopper.get('/bestellingen/')).text, /Openstaande backorders/);
 });
 
+test('shop-API: de klant wijzigt een open bestelling in Mijn account en ziet vaste meldingen bij een weigering (TAK-0041)', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 300));
+  const [order] = [...api.orders.values()];
+  const page = `/bestelling/${order.id}/`;
+
+  // Zonder wijzigrechten van de API staat er geen formulier.
+  assert.doesNotMatch((await shopper.get(page)).text, /Wijziging opslaan/);
+
+  order.edit = { allowed: true, paid: false, full: true };
+  const form = (await shopper.get(page)).text;
+  assert.match(form, /Wijziging opslaan/);
+  const lineId = order.lines[0].id;
+  assert.match(form, new RegExp(`name="qty:${lineId}"`));
+  const saved = await postForm(base, shopper, `${page}wijzigen/`, { [`qty:${lineId}`]: '3', addCode: '', addQty: '1' });
+  assert.strictEqual(saved.status, 303);
+  assert.match(saved.location, /wijziging=ok/);
+  assert.strictEqual(order.lines[0].qty, 3);
+  assert.match((await shopper.get(page + '?wijziging=ok')).text, /Je bestelling is gewijzigd/);
+
+  // Betaalde bestelling: aantal kan niet omlaag in het formulier (min = huidig aantal).
+  order.edit = { allowed: true, paid: true, full: false };
+  assert.match((await shopper.get(page)).text, new RegExp(`name="qty:${lineId}" value="3" min="3"`));
+
+  // Het personeel sloot het wijzigen af: alleen de melding, geen formulier, en de API weigert.
+  order.edit = { allowed: false, paid: false, full: true };
+  const locked = (await shopper.get(page)).text;
+  assert.doesNotMatch(locked, /Wijziging opslaan/);
+  assert.match(locked, /Neem contact met ons op om je bestelling te wijzigen/);
+  order.edit = { allowed: true, paid: false, full: true };
+  order.edit.allowed = false;
+  const refused = await postForm(base, shopper, `${page}wijzigen/`, { [`qty:${lineId}`]: '5' });
+  assert.match(refused.location, /wijziging=customer_edit_locked/);
+});
+
 test('shop-API: levermethoderegels en levertijd komen uit de API (ADR 0093), niet uit de eigen database', async () => {
   const { base, api, admin } = await setup();
   // Een artikel met dezelfde code in de oude database mag niets meer uitmaken: daar mag alles, in de API alleen pallet.

@@ -457,10 +457,10 @@ const formatDate = (iso) => {
  * plaatsen (`thanks`) met een bedankt, anders als onderdeel van de bestelhistorie.
  * @param {object} order De bestelling (met regels, adres, totalen en verloop).
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ thanks?: boolean, invoice?: ?{ number: string, status: string }, returnsHtml?: string, payError?: string, autoPay?: boolean, guest?: boolean, accountOffer?: ?{ error?: string }, accountCreated?: boolean }} [options] thanks: direct na het plaatsen; invoice: de definitieve factuur bij de bestelling (download als PDF); returnsHtml: het blok Retourneren (storefront-return-pages.js); payError: een melding bij het starten van de betaling; autoPay: stuur de klant meteen door naar de betaalpagina; guest: de klant bekijkt de bestelling met de persoonlijke link (zonder account); accountOffer: het aanbod om een account te maken (alleen voor een gast zonder ingelogd account; met een eventuele foutmelding); accountCreated: het account is zojuist gemaakt.
+ * @param {{ thanks?: boolean, invoice?: ?{ number: string, status: string }, returnsHtml?: string, payError?: string, autoPay?: boolean, guest?: boolean, accountOffer?: ?{ error?: string }, accountCreated?: boolean, editNotice?: string }} [options] thanks: direct na het plaatsen; invoice: de definitieve factuur bij de bestelling (download als PDF); returnsHtml: het blok Retourneren (storefront-return-pages.js); payError: een melding bij het starten van de betaling; autoPay: stuur de klant meteen door naar de betaalpagina; guest: de klant bekijkt de bestelling met de persoonlijke link (zonder account); accountOffer: het aanbod om een account te maken (alleen voor een gast zonder ingelogd account; met een eventuele foutmelding); accountCreated: het account is zojuist gemaakt; editNotice: uitkomst van een wijziging door de klant (foutcode of 'ok').
  * @returns {string} De HTML-pagina.
  */
-function orderPage(order, groups = [], { thanks = false, invoice = null, returnsHtml = '', payError = '', autoPay = false, guest = false, accountOffer = null, accountCreated = false } = {}) {
+function orderPage(order, groups = [], { thanks = false, invoice = null, returnsHtml = '', payError = '', autoPay = false, guest = false, accountOffer = null, accountCreated = false, editNotice = '' } = {}) {
   const business = order.customerGroup === 'zakelijk';
   const rows = order.lines.map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num">${escapeHtml(formatPrice(business ? line.unitExcl : line.unitIncl))}</td><td class="num">${line.qty}</td><td class="num">${escapeHtml(formatPrice(business && line.lineExcl !== undefined ? line.lineExcl : line.lineTotal))}</td></tr>`).join('');
   const vatNote = order.vat && order.vat.shifted ? `<p class="note">Btw verlegd naar de afnemer${order.vat.number ? ` (btw-nummer ${escapeHtml(order.vat.number)})` : ''}.</p>` : business && order.vat && order.vat.number ? `<p class="note">Btw-nummer: ${escapeHtml(order.vat.number)}</p>` : '';
@@ -481,6 +481,7 @@ function orderPage(order, groups = [], { thanks = false, invoice = null, returns
 ${vatNote}${deliveryBlock(order)}
 ${dropshipBlock(order, thanks)}${payBlock}<p>Status: <strong>${escapeHtml(order.statusLabel)}</strong></p>
 ${invoiceBlock}${deliveryStatusBlock(order.fulfilment)}${history}
+${guest ? '' : editBlock(order, editNotice)}
 ${returnsHtml}
 ${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. Bevestig je e-mailadres via de mail die we je stuurden; daarna kun je inloggen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
 <div class="cart-actions"><a class="button" href="${DETAIL_ROOT}">Verder winkelen</a>${guest ? '' : ` <a class="button secondary" href="${DETAIL_ROOT}bestellingen/">Al mijn bestellingen</a>`}${order.lines.length ? `<form class="inline" method="post" action="opnieuw/"><button class="button secondary" type="submit">Opnieuw bestellen</button></form>` : ''}</div></section>`;
@@ -600,6 +601,41 @@ function backordersBlock(backorders) {
   return `<h2 id="backorders">Openstaande backorders</h2>
 <p class="note">Deze artikelen zijn nog niet geleverd. De verwachte datum is indicatief.</p>
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Artikel</th><th class="num">In backorder</th><th>Verwacht</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/** Vaste meldingen bij een geweigerde wijziging (nooit de tekst van de API). */
+const EDIT_ERRORS = {
+  customer_edit_locked: 'Deze bestelling kan niet meer door jou worden gewijzigd. Neem contact met ons op.',
+  lines_locked: 'We zijn al begonnen met picken: je kunt alleen nog artikelen toevoegen.',
+  order_paid: 'Bij een betaalde bestelling kun je alleen artikelen toevoegen of het aantal verhogen.',
+  order_not_open: 'Deze bestelling is niet meer open. Neem contact met ons op om hem te wijzigen.',
+  payment_open: 'Er loopt nog een betaling voor deze bestelling. Rond die eerst af of wacht tot hij verlopen is.',
+  unknown_article: 'Dit artikelnummer kennen we niet. Controleer het nummer.',
+  invalid_quantity: 'Vul een geldig aantal in.',
+};
+
+/**
+ * Het blok Bestelling wijzigen in Mijn account (TAK-0041): zolang de bestelling open staat en het personeel het toestaat kan de klant
+ * aantallen aanpassen, regels verwijderen en artikelen toevoegen; bij een betaalde bestelling of als het picken is begonnen alleen
+ * erbij. Anders staat er dat hij contact moet opnemen.
+ * @param {{ status: string, lines: { lineId: ?string, name: string, code: string, qty: number }[], edit: ?{ allowed: boolean, paid: boolean, full: boolean } }} order De bestelling.
+ * @param {string} [notice] Foutcode van een eerdere poging, of 'ok' na een gelukte wijziging.
+ * @returns {string} HTML van het blok, of leeg als de bestelling niet te wijzigen valt.
+ */
+function editBlock(order, notice = '') {
+  if (!order.edit || order.status !== 'nieuw') return '';
+  const message = notice === 'ok' ? '<p class="form-info" role="status">Je bestelling is gewijzigd. We hebben je een nieuwe bevestiging gestuurd.</p>'
+    : EDIT_ERRORS[notice] ? `<p class="form-error" role="alert">${escapeHtml(EDIT_ERRORS[notice])}</p>` : '';
+  if (!order.edit.allowed) return `<h2 id="wijzigen">Bestelling wijzigen</h2>${message}<p>Neem contact met ons op om je bestelling te wijzigen.</p>`;
+  const onlyMore = order.edit.paid || !order.edit.full;
+  const rows = order.lines.filter((line) => line.lineId).map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num"><input type="number" inputmode="numeric" name="qty:${escapeHtml(line.lineId)}" value="${line.qty}" min="${onlyMore ? line.qty : 0}" max="99999" aria-label="Aantal ${escapeHtml(line.name)}"></td></tr>`).join('');
+  const hint = order.edit.paid ? 'Je bestelling is al betaald: je kunt artikelen toevoegen of een aantal verhogen. Het extra bedrag krijg je op een aparte factuur.'
+    : order.edit.full ? 'Zet een aantal op 0 om een regel te verwijderen.' : 'We zijn al begonnen met picken: je kunt alleen nog artikelen toevoegen of een aantal verhogen.';
+  return `<h2 id="wijzigen">Bestelling wijzigen</h2>${message}
+<form method="post" action="wijzigen/"><p class="muted">${escapeHtml(hint)}</p>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Aantal</th></tr></thead><tbody>${rows}
+<tr><td><label>Artikel toevoegen<br><input type="text" name="addCode" maxlength="60" placeholder="Artikelnummer" autocomplete="off"></label></td><td class="num"><input type="number" inputmode="numeric" name="addQty" value="1" min="1" max="99999" aria-label="Aantal nieuw artikel"></td></tr></tbody></table></div>
+<button class="button" type="submit">Wijziging opslaan</button></form>`;
 }
 
 /**
