@@ -3,7 +3,7 @@
 Usage: python3 part3.py previous-functions.json report.xlsx
 previous-functions.json is a list of row objects with the columns of the report's Functions sheet (Id, Category, Result ...).
 Inputs in $FLOWRUN_WORK: screens.json (screens.mjs, may hold several runs as screens*.json), settings.json (settings.mjs),
-rights.json (rights.mjs), flows.jsonl (flows/*.mjs) and optionally verdicts-part3.json {row id: [result, evidence, melding]}
+rights.json (rights.mjs) with rights-explained.json {row id: reason}, flows.jsonl (flows/*.mjs) and optionally verdicts-part3.json {row id: [result, evidence, melding]}
 with manual verdicts, which win over the automatic ones. Only rows that were still "not probed" get a new result.
 """
 import collections
@@ -92,6 +92,12 @@ def main():
     flows = flow_results()
     settings = load('settings.json', [])
     rights = load('rights.json', [])
+    # Rights differences triaged by hand ({inventory id: reason}): seed artefacts, moved routes, accepted rule changes.
+    explained = load('rights-explained.json', {})
+    for pair in rights:
+        if pair['result'] != 'same' and pair['id'] in explained:
+            pair['result'] = 'same (explained)'
+            pair['reason'] = explained[pair['id']]
 
     # Screens: a screen row is present when some role opened every route of its view without API or page errors.
     ok_views = collections.defaultdict(list)
@@ -139,7 +145,7 @@ def main():
             match = re.match(r'Recht ([\w.]+)', row.get('Function') or '')
             pairs = right_pairs.get(match.group(1), []) if match else []
             if pairs:
-                same = sum(1 for pair in pairs if pair['result'] == 'same')
+                same = sum(1 for pair in pairs if pair['result'].startswith('same'))
                 row['Result'] = 'same' if same == len(pairs) else 'review'
                 row['Evidence'] = f'{same}/{len(pairs)} GET route x role pairs with equal access (allow/deny) old vs new'
 
@@ -160,8 +166,9 @@ def main():
     add_sheet(workbook, 'Settings', ['Ids', 'Path', 'GET', 'PUT', 'Unchanged', 'Recall', 'Result', 'Missing old values'],
               [[', '.join(entry['ids']), entry['path'], entry.get('get'), entry.get('put'), entry.get('unchanged'),
                 round(entry.get('recall') or 0, 2), entry['result'], ' | '.join(entry.get('missing') or [])] for entry in settings])
-    add_sheet(workbook, 'Rights', ['Id', 'Old right', 'Role', 'Old path', 'New path', 'Old status', 'New status', 'Result'],
-              [[pair['id'], pair.get('right'), pair['role'], pair['oldPath'], pair['newPath'], pair['old'], pair['new'], pair['result']] for pair in rights])
+    add_sheet(workbook, 'Rights', ['Id', 'Old right', 'Role', 'Old path', 'New path', 'Old status', 'New status', 'Result', 'Reason'],
+              [[pair['id'], pair.get('right'), pair['role'], pair['oldPath'], pair['newPath'], pair['old'], pair['new'], pair['result'],
+                pair.get('reason', '')] for pair in rights])
     add_sheet(workbook, 'Flows', ['Flow', 'What', 'Result', 'Evidence', 'At'],
               [[flow['flow'], flow['what'], flow['result'], flow['evidence'], flow['at']] for flow in flows])
     workbook.save(target)
