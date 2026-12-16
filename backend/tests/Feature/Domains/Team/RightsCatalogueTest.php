@@ -52,7 +52,7 @@ final class RightsCatalogueTest extends TestCase
                 'needs' => [],
             ]);
 
-        $response->assertJsonPath('data.16.key', 'beheer')->assertJsonPath('data.16.locked', true);
+        $response->assertJsonPath('data.17.key', 'beheer')->assertJsonPath('data.17.locked', true);
         $response->assertJsonPath('data.7.needs', ['werkorders']);
     }
 }
