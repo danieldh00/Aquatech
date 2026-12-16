@@ -210,6 +210,11 @@ function deliveryInfoOf(delivery) {
 function relatedFromFeed(feed) {
   const articles = Array.isArray(feed.articles) ? feed.articles : [];
   const codeById = new Map(articles.map((article) => [String(article.id), String(article.code)]));
+  /**
+   * De artikelcodes bij een lijst artikel-ids, zonder dubbelen en zonder onbekende ids.
+   * @param {unknown} ids De ids uit de feed.
+   * @returns {string[]} De codes.
+   */
   const codesOf = (ids) => {
     const codes = [];
     for (const id of Array.isArray(ids) ? ids : []) {
