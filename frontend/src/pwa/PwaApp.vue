@@ -354,6 +354,79 @@ body.pwa .topbar {
   box-shadow: 0 8px 28px var(--color-popup-shadow);
 }
 
+/*
+ * Shared list rows of the app's screens (Planning, Werkbon, Klanten, Voorraad, Facturen, Notities): one tap target per
+ * item, the main text left and the status right.
+ */
+.pwa-content :deep(.pwa-items) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-content :deep(.pwa-item) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.pwa-content :deep(a.pwa-item:hover),
+.pwa-content :deep(a.pwa-item:focus-visible) {
+  background: var(--color-popup-hover);
+}
+
+.pwa-content :deep(.pwa-item-main),
+.pwa-content :deep(.pwa-item-side) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pwa-content :deep(.pwa-item-main span) {
+  overflow-wrap: anywhere;
+}
+
+.pwa-content :deep(.pwa-item-side) {
+  align-items: flex-end;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+/* A section heading inside a screen (a day of the planning, Afgerond). */
+.pwa-content :deep(.pwa-subtitle) {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Fields of a form in the app stacked full width, the label above the field. */
+.pwa-content :deep(.pwa-form) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pwa-content :deep(.pwa-row2) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
 .pwa-retry {
   margin-left: 8px;
 }

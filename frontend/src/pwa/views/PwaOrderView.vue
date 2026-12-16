@@ -46,7 +46,7 @@ const MILESTONE_LABELS: Record<Milestone, string> = { bevestigd: 'Bevestigd', ge
 const FIELD_OPTIONS = DATE_FIELDS.map((field) => ({ value: field, label: DATE_LABELS[field] }))
 const timeFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
 
-const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
+const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
 const order = ref<Order | null>(null)
 const timeline = ref<Timeline | null>(null)
 const failure = ref('')

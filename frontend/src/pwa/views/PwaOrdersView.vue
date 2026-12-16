@@ -15,7 +15,7 @@ import { statusTone } from '@/views/inkoop/order-status'
  * Open purchase orders in the mobile app (Melding: TAK-0036, screen proposal 2): placed orders first, a tap opens the
  * status buttons, dates and logbook. Concepts stay on the pc screen, where they are made.
  */
-const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad'))
+const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
 const orders = ref<OrderSummary[]>([])
 const loaded = ref(false)
 const failure = ref('')

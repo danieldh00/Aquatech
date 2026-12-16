@@ -1,0 +1,104 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import { pwaRoutes } from '../router'
+import PwaInvoicesView from '../views/PwaInvoicesView.vue'
+import PwaNotesView from '../views/PwaNotesView.vue'
+import PwaPlanningView from '../views/PwaPlanningView.vue'
+
+const noteId = '0193a1c2-7d4e-7f00-8a00-0000000000e1'
+const orderId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
+
+async function signIn(rights: string[], routes: Routes, modules: Record<string, boolean> = {}) {
+  resetSessionForTests()
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules }] }))
+  const calls: string[] = []
+  document.cookie = 'XSRF-TOKEN=test'
+  vi.stubGlobal('fetch', routeFetcher(routes, calls))
+  const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
+  await router.push('/')
+  await router.isReady()
+  return { router, calls }
+}
+
+/** A fetch that answers `body` for every address starting with `prefix` (the lists carry a query string). */
+function answer(prefix: string, body: unknown): typeof fetch {
+  return (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    return Promise.resolve(new Response(JSON.stringify(url.startsWith(prefix) ? body : {}), { status: 200 }))
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+describe('PwaNotesView', () => {
+  it('asks nothing when the part is switched off', async () => {
+    const { router, calls } = await signIn(['pwa', 'pwa.notities'], {}, { 'pwa-notities': false })
+    const wrapper = mount(PwaNotesView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('geen toegang')
+    expect(calls).toEqual([])
+  })
+
+  it('lists open tasks and ticks one off', async () => {
+    const note = { id: noteId, kind: 'taak', body: 'Klep bestellen', due_on: null, done_at: null, has_photo: false, created_at: '2026-12-16T20:00:00Z' }
+    const { router, calls } = await signIn(['pwa', 'pwa.notities'], {
+      'GET /api/notes': [200, { open: [note], done: [] }],
+      [`PATCH /api/notes/${noteId}`]: [200, { ...note, done_at: '2026-12-16T21:00:00Z' }],
+    })
+    const wrapper = mount(PwaNotesView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klep bestellen')
+    await wrapper.find('li input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(`PATCH /api/notes/${noteId}`)
+  })
+})
+
+describe('PwaPlanningView', () => {
+  it('shows the day; a planner may move a work order and sees In te plannen', async () => {
+    const item = {
+      id: orderId, number: 'WO-2026-0012', status: 'gepland', status_label: 'Gepland', title: 'Aanleg beregening', customer_name: 'Jansen', address: 'Dorpsstraat 1, Nunspeet',
+      customer_id: null, quote_id: null, quote_number: null, assignee_id: null, assignee_name: 'Piet', planned_date: '2026-12-16', start_time: '08:00', end_time: '12:00', days: 1,
+      summary: '', progress: { steps: 0, done: 0, pct: 0, hours: 0, actual_hours: 0, materials: 0, picked: 0 }, logged: { minutes: 0, materials: 0 }, revision: 1, updated_at: null, deleted_at: null,
+    }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T09:00:00Z'))
+    const page = { data: [item], total: 1, page: 1, per_page: 500 }
+    const { router } = await signIn(['pwa', 'werkorders', 'pwa.planning'], { 'GET /api/workorders': [200, page] })
+    vi.stubGlobal('fetch', answer('/api/workorders', page))
+    const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('08:00–12:00 · Jansen')
+    expect(wrapper.text()).toContain('Piet')
+    expect(wrapper.text()).toContain('Verzetten')
+    expect(wrapper.text()).toContain('In te plannen')
+    vi.useRealTimers()
+  })
+})
+
+describe('PwaInvoicesView', () => {
+  it('lists the open invoices with the total of the API, overdue marked', async () => {
+    const row = {
+      id: orderId, number: 'F2026-0101', status: 'definitief', status_label: 'Definitief', kind: 'factuur', kind_label: 'Factuur', credit_of_id: null, customer_id: null, debtor_id: null,
+      source: '', invoice_date: '2026-11-01', due_date: '2026-11-15', customer_name: 'Jansen', reference: null, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, overdue: true,
+      paid_at: null, credited_at: null, sent_at: null, exported_at: null, created_at: null, send_error: null, reminder: null, visma: null,
+    }
+    const stats = { open_cents: 12100, open_count: 1, overdue_cents: 12100, overdue_count: 1, month_excl_cents: 0, draft_count: 0 }
+    const page = { data: [row], total: 1, page: 1, per_page: 300, open_cents: 12100, stats }
+    const { router } = await signIn(['pwa', 'facturen', 'pwa.facturen'], {})
+    vi.stubGlobal('fetch', answer('/api/invoices', page))
+    const wrapper = mount(PwaInvoicesView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('F2026-0101')
+    expect(wrapper.text()).toContain('Te laat')
+    expect(wrapper.text()).toContain('121,00')
+  })
+})

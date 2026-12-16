@@ -19,7 +19,7 @@ import { screenAllowed } from '../pwa-screens'
  */
 const props = defineProps<{ id: string }>()
 
-const allowed = computed(() => can('pwa.artikel') && moduleOn('voorraad'))
+const allowed = computed(() => can('pwa.artikel') && moduleOn('voorraad') && moduleOn('pwa-voorraad'))
 const article = ref<Article | null>(null)
 const incoming = ref<ArticleIncoming | null>(null)
 const failure = ref('')
