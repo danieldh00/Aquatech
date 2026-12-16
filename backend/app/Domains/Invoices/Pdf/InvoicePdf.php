@@ -6,8 +6,10 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
+use App\Domains\Klanten\Debtor;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Pdf\PdfDocument;
 
 /**
@@ -96,6 +98,14 @@ final class InvoicePdf
             $info[] = [$this->t('credit_of'), is_string($original) ? $original : ''];
         } else {
             $info[] = [$this->t('due'), $this->day($invoice->due_date->toDateString())];
+        }
+        $debtorNumber = $invoice->debtor_id === null ? null : Debtor::query()->whereKey($invoice->debtor_id)->value('number');
+        if (is_scalar($debtorNumber) && (string) $debtorNumber !== '') {
+            $info[] = [$this->t('debtor'), (string) $debtorNumber];
+        }
+        $workOrderNumber = $invoice->work_order_id === null ? null : WorkOrder::query()->whereKey($invoice->work_order_id)->value('number');
+        if (is_string($workOrderNumber) && $workOrderNumber !== '') {
+            $info[] = [$this->t('work_order'), $workOrderNumber];
         }
         if ($invoice->reference !== null) {
             $info[] = [$this->t('about'), $invoice->reference];
