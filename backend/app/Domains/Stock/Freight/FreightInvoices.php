@@ -10,6 +10,7 @@ use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -115,6 +116,11 @@ final class FreightInvoices
     public function book(array $input, ?string $actorId, string $actorName): array
     {
         return DB::transaction(function () use ($input, $actorId, $actorName): array {
+            // Lock the layers first (in a fixed order, so two bookings never wait on each other crosswise): a second
+            // invoice on the same layers then reads the sum of the first one only after it has committed.
+            $layerIds = array_values(array_unique($input['layer_ids']));
+            sort($layerIds);
+            StockLayer::query()->whereIn('id', $layerIds)->orderBy('id')->lockForUpdate()->pluck('id');
             $same = FreightInvoice::query()
                 ->whereRaw('lower(carrier) = lower(?)', [$input['carrier']])
                 ->whereRaw('lower(invoice_number) = lower(?)', [$input['invoice_number']])
@@ -124,16 +130,21 @@ final class FreightInvoices
             }
             $plan = $this->plan($input['layer_ids'], $input['amount_cents']);
             $at = CarbonImmutable::now();
-            $invoice = FreightInvoice::query()->create([
-                'invoice_number' => $input['invoice_number'],
-                'carrier' => $input['carrier'],
-                'invoice_date' => $input['invoice_date'],
-                'amount_cents' => $input['amount_cents'],
-                'note' => $input['note'],
-                'created_by' => $actorId,
-                'created_by_name' => mb_substr($actorName, 0, 120),
-                'created_at' => $at,
-            ]);
+            try {
+                $invoice = FreightInvoice::query()->create([
+                    'invoice_number' => $input['invoice_number'],
+                    'carrier' => $input['carrier'],
+                    'invoice_date' => $input['invoice_date'],
+                    'amount_cents' => $input['amount_cents'],
+                    'note' => $input['note'],
+                    'created_by' => $actorId,
+                    'created_by_name' => mb_substr($actorName, 0, 120),
+                    'created_at' => $at,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // The same number was booked a moment ago by another request (the unique index decides).
+                throw new FreightConflict('duplicate_invoice', "Vrachtfactuur {$input['invoice_number']} van deze vervoerder is al geboekt.");
+            }
             foreach ($plan['lines'] as $line) {
                 FreightInvoiceLayer::query()->create([
                     'invoice_id' => $invoice->id, 'layer_id' => $line['layer_id'], 'article_id' => $line['article_id'],
