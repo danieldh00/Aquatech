@@ -253,6 +253,45 @@ function attributeNamesOf(attributesJson) {
   } catch { return []; }
 }
 
+/** The new app names the stock display choices op_voorraad and met_aantal; the shop pages know them as voorraad and aantal (TAK-0139). */
+const STOCK_DISPLAY_NAMES = { op_voorraad: 'voorraad', met_aantal: 'aantal' };
+
+/**
+ * The stock display of an article in the words of the shop pages.
+ * @param {*} value The stored choice (old or new name; empty = auto).
+ * @returns {string} The choice as the shop pages know it.
+ */
+function shopStockDisplay(value) {
+  const name = String(value || 'auto');
+  return STOCK_DISPLAY_NAMES[name] || name;
+}
+
+/**
+ * Writes every diameter + thread size in a text as "<diameter> x <thread>" ("16 mm 1/2" and `16 mm * 1/2 "` become "16 x 1/2", TAK-0141).
+ * Three-dimension sizes ("63 × 32 × 63 mm") and other numbers stay as they are. Mirrors SizeFormat in the new app.
+ * @param {*} text The text (name or value of a sub-article).
+ * @returns {string} The text with the sizes in the fixed notation.
+ */
+function sizeFormat(text) {
+  return String(text == null ? '' : text).replace(/(?<![\d/.,])(\d{1,3})(?:\s*mm)?\s*(?:[*xX×]\s*)?((?:\d+\s+)?\d+\/\d+|\d+(?=\s*["”″]))(?:\s*["”″])?(?![\d/]|\s*(?:cm|mtr|m|l|kg|kw|bar|mm)\b)/gu, (match, diameter, thread) => (/mm|[*xX×]/u.test(match) || /^\d+$/.test(thread) ? `${diameter} x ${thread.replace(/\s+/g, ' ').trim()}` : match));
+}
+
+/**
+ * The choice text of a sub-article: values joined with " / "; a diameter with a thread size reads "<diameter> x <thread>".
+ * @param {object} values The values of the sub-article (e.g. { Diameter: '16', Draadmaat: '1/2' }).
+ * @returns {string} The text (empty without values).
+ */
+function subItemLabel(values) {
+  const entries = Object.entries(values);
+  const diameter = entries.find(([name]) => /^diameter$/i.test(name));
+  const thread = entries.find(([name]) => /^draadmaat$/i.test(name));
+  if (diameter && thread && String(diameter[1]).trim() && String(thread[1]).trim()) {
+    const rest = entries.filter((entry) => entry !== diameter && entry !== thread).map(([, value]) => sizeFormat(value));
+    return [`${String(diameter[1]).replace(/\s*mm$/i, '').trim()} x ${String(thread[1]).replace(/\s*["”″]$/, '').trim()}`, ...rest].join(' / ');
+  }
+  return entries.map(([, value]) => sizeFormat(value)).join(' / ');
+}
+
 /**
  * Bouwt de catalogus uit rijen van de database: unieke slugs voor producten
  * en categorieën, categorie-indeling en prijs inclusief btw. Subartikelen van een
@@ -347,13 +386,13 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       // Alleen een verlaging toont de bezoeker als aanbieding (doorgestreepte prijs, percentage en bedrag incl. btw); een verhoging is onzichtbaar.
       promo: applied.lowered ? { percent: applied.percent, regularIncl, saveIncl: Math.round((regularIncl - priceIncl) * 100) / 100, regularExcl: Math.round(regularExcl * 100) / 100, saveExcl: Math.round((regularExcl - priceExcl) * 100) / 100 } : null,
       promoCapExcl: applied.lowered ? applied.priceExcl : null,
-      slug: uniqueSlug(row.name, row.code), itemId: String(row.id), code: String(row.code), aliases: String(row.aliases || ''), name: decodeHtmlEntities(row.name), unit: String(row.unit || 'st'),
+      slug: uniqueSlug(row.name, row.code), itemId: String(row.id), code: String(row.code), aliases: String(row.aliases || ''), name: sizeFormat(decodeHtmlEntities(row.name)), unit: String(row.unit || 'st'),
       ...placementOf(row.categories), priceExcl, vatRate,
       priceIncl,
       priceBusiness, priceBusinessIncl: Math.round(priceBusiness * (1 + vatRate / 100) * 100) / 100,
       explicitBusinessPrice: row.business_price != null,
       // Alleen "Niet leverbaar" haalt de beschikbaarheid naar beneden (pagina, feed, knop); de andere weergaves veranderen alleen de tekst, de echte voorraad blijft bestellen bepalen.
-      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: String(row.stock_display || 'auto'), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
+      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: shopStockDisplay(row.stock_display), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
       // Groothandelsvoorwaarden (alleen gebruikt op de groothandelspagina's): verpakkingseenheid, minimale afname en staffels.
       packSize: Number(row.order_pack_size) || 1, minimum: Wholesale.minimumOf({ packSize: row.order_pack_size, orderMinQty: row.order_min_qty }), tiers: Wholesale.tiersOf(row.price_tiers),
     };
@@ -398,7 +437,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
     const cheapest = subItems.reduce((lowest, subItem) => (subItem.priceIncl < lowest.priceIncl ? subItem : lowest), subItems[0]);
     const cheapestBusiness = subItems.reduce((lowest, subItem) => (subItem.priceBusiness < lowest.priceBusiness ? subItem : lowest), subItems[0]);
     const group = {
-      slug: uniqueSlug(articleGroup.name, articleGroup.code), itemId: String(articleGroup.id), code: String(articleGroup.code), aliases: String(articleGroup.aliases || ''), name: decodeHtmlEntities(articleGroup.name), unit: String(articleGroup.unit || subItems[0].unit),
+      slug: uniqueSlug(articleGroup.name, articleGroup.code), itemId: String(articleGroup.id), code: String(articleGroup.code), aliases: String(articleGroup.aliases || ''), name: sizeFormat(decodeHtmlEntities(articleGroup.name)), unit: String(articleGroup.unit || subItems[0].unit),
       ...placement,
       priceExcl: cheapest.priceExcl, vatRate: cheapest.vatRate, priceIncl: cheapest.priceIncl, promo: cheapest.promo,
       priceBusiness: cheapestBusiness.priceBusiness, priceBusinessIncl: cheapestBusiness.priceBusinessIncl,
@@ -406,8 +445,8 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       inStock: subItems.some((subItem) => subItem.inStock), image: imageOf(articleGroup) || (subItems.find((subItem) => subItem.image) || {}).image || '',
       attributeName: attributeNames.length === 1 ? attributeNames[0] : 'Uitvoeringen',
       subItems: subItems.map((subItem) => ({
-        slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, name: subItem.name, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
-        meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${value}`).join(' | '),
+        slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, name: subItem.name, aliases: subItem.aliases, label: subItemLabel(subItem.values) || subItem.code,
+        meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${sizeFormat(value)}`).join(' | '),
         priceIncl: subItem.priceIncl, priceExcl: subItem.priceExcl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),
     };
@@ -681,4 +720,4 @@ const GROUP_SLUGS = [...GROUPS.map((group) => group.slug), OTHER_GROUP.slug];
 /** Naam per hoofdcategorie (slug → naam), voor de keuzelijst in Beheer. */
 const GROUP_NAMES = Object.fromEntries([...GROUPS, OTHER_GROUP].map((group) => [group.slug, group.name]));
 
-module.exports = { GROUP_SLUGS, GROUP_NAMES, createStorefrontData, buildCatalog, slugify, categoryNameOf, categoryNamesOf, groupOf, safeImageUrl, imageOf, CACHE_MS };
+module.exports = { sizeFormat, shopStockDisplay, GROUP_SLUGS, GROUP_NAMES, createStorefrontData, buildCatalog, slugify, categoryNameOf, categoryNamesOf, groupOf, safeImageUrl, imageOf, CACHE_MS };

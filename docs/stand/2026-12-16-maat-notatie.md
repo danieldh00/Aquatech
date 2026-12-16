@@ -1,0 +1,7 @@
+# Size notation "<diameter> x <thread>" (TAK-0141)
+
+- `SizeFormat::normalize` (backend) and `sizeFormat` (shop, `storefront-data.js`) write a diameter + thread size as "16 x 1/2": "16 mm 1/2", `16 mm * 1/2 "`, "20 mm 3/4" all convert. Only a diameter followed by a fraction (1/2, 1 1/4) or a whole number with an inch sign counts as a thread; three-dimension sizes ("63 × 32 × 63 mm") and other numbers stay.
+- New values: variant values typed in Onder hoofdproduct zetten / Samenvoegen / Koppel subartikelen / Verplaatsen and the default name of a new sub-article go through `SizeFormat`. Shop: product and group names, sub-article labels and the "Maat: …" line are written in the fixed notation when shown (so it works before the conversion), a Diameter + Draadmaat pair is joined as "<diameter> x <thread>".
+- One-time conversion of stored text: Artikelen omzetten > card "Maten omzetten" (`GET|POST /api/articles/size-conversion`, `SizeConversion`): preview of old → new per article (names, group option values, sub-article values), the admin confirms, only confirmed articles change; a sub-article whose new value would equal a sibling's is skipped with a reason. Audit `articles.sizes_converted`.
+- Not yet: quote, order and invoice documents show the stored text, so they follow after the conversion; lines already on documents are not rewritten. No separate report of articles that could not be converted (the preview only lists what the rule recognises).
+- Tests: `SizeConversionTest`, `SizeFormatCard.spec.ts`, `hub/backend/test/storefront.test.js`.

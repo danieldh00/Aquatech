@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 
 import { applyConversion, fetchConversion, type ConversionItem, type ConversionOutcome, type ConversionProposals } from '@/api/articleConversion'
 import { ApiError, ApiValidationError } from '@/api/errors'
+import SizeFormatCard from '@/components/articles/SizeFormatCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -134,6 +135,7 @@ async function apply(): Promise<void> {
     Bestaande artikelen krijgen een sprekende code (merk.soort.diameter.draadmaat). Soort, diameter en draadmaat worden uit de omschrijving gelezen;
     controleer ze en zet de regels om. De oude code blijft als oud nummer vindbaar, dus offertes en werkorders blijven werken. Een uitgegeven code verandert daarna nooit meer.
   </p>
+  <SizeFormatCard />
   <UiAlert
     v-if="loadError"
     tone="error"
