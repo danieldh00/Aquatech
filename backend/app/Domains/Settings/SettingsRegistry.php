@@ -128,6 +128,8 @@ final class SettingsRegistry
             'quoteTemplates' => SettingDefinition::internal(),
             // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
             'mailLayout' => SettingDefinition::internal(),
+            // Own subject and text per mail template (Beheer > Mail-opmaak); only the changed templates are stored.
+            'mailTemplates' => SettingDefinition::internal(),
 
             // Visma eAccounting (ADR 0051): choices and controls, the own app registration, and the client secret and
             // refresh token (encrypted by VismaSettings, never in an answer).

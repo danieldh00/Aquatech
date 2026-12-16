@@ -17,6 +17,7 @@ const layout = {
   showCompanyInFooter: true,
   footerText: '',
 }
+const templates = { data: [] }
 const overview = { data: layout, defaults: layout, effective: { headerColor: '#172f5e', buttonColor: '#19924f', accentColor: '#2cb0c0', hasLogo: true } }
 
 async function mountWith(routes: Routes) {
@@ -35,14 +36,14 @@ describe('MailOpmaakView', () => {
   })
 
   it('shows the layout cards', async () => {
-    const { wrapper } = await mountWith({ 'GET /api/admin/mail-layout': [200, overview] })
+    const { wrapper } = await mountWith({ 'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates] })
     expect(wrapper.text()).toContain('Voorbeeld')
     expect(wrapper.find('#mail-layout-form').exists()).toBe(true)
   })
 
   it('saves the whole layout and confirms', async () => {
     const { wrapper, fetchSpy } = await mountWith({
-      'GET /api/admin/mail-layout': [200, overview],
+      'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates],
       'PUT /api/admin/mail-layout': [200, overview],
     })
     await wrapper.get('input[name="showCompanyInFooter"]').setValue(false)
@@ -55,7 +56,7 @@ describe('MailOpmaakView', () => {
 
   it('shows a field error from the server', async () => {
     const { wrapper } = await mountWith({
-      'GET /api/admin/mail-layout': [200, overview],
+      'GET /api/admin/mail-layout': [200, overview], 'GET /api/admin/mail-templates': [200, templates],
       'PUT /api/admin/mail-layout': [422, { message: 'Ongeldig', errors: { headerColor: ['Te licht voor witte tekst.'] } }],
     })
     await wrapper.get('#mail-layout-form').trigger('submit')
