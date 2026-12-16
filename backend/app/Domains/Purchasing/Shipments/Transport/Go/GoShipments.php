@@ -201,7 +201,12 @@ final class GoShipments
                 ? 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Probeer het zo opnieuw: de aanmelding wordt dan afgerond zonder GO! opnieuw te belasten.'
                 : 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Meld niet opnieuw aan: noteer de vrachtbrief en neem contact op met de beheerder.', 500, 'go_not_stored');
         }
-        Storage::disk('local')->delete(self::parkPath($order));
+        try {
+            Storage::disk('local')->delete(self::parkPath($order));
+        } catch (Throwable $error) {
+            // Harmless: the booking is stored, so the next attempt is refused before the parked copy is read.
+            Log::warning('GO! parked booking could not be removed', ['number' => $order->number, 'error' => $error->getMessage()]);
+        }
     }
 
     /**
