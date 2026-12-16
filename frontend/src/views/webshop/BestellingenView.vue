@@ -11,7 +11,10 @@ import {
   ORDER_STATUSES,
   paymentLabel,
   PER_PAGE,
+  ORDER_SOURCES,
+  SOURCE_LABELS,
   STATUS_LABELS,
+  type OrderSource,
   type OrderStatus,
   type OrderSummary,
 } from '@/api/webshop'
@@ -47,14 +50,17 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<OrderStatus | ''>('')
+const source = ref<OrderSource | ''>('')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
 const statusOptions = [{ value: '', label: 'Alle statussen' }, ...ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))]
+const sourceOptions = [{ value: '', label: 'Alle bronnen' }, ...ORDER_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))]
 
 const columns = [
   { key: 'number', label: 'Nummer' },
   { key: 'created', label: 'Besteld' },
+  { key: 'source', label: 'Bron' },
   { key: 'customer', label: 'Klant' },
   { key: 'email', label: 'E-mail' },
   { key: 'total', label: 'Totaal', align: 'right' as const },
@@ -70,7 +76,7 @@ const countsLine = computed(() => ORDER_STATUSES.map((value) => `${STATUS_LABELS
 /** The orders of the current search and status as an Excel file. */
 async function exportOrders(): Promise<void> {
   await exporting.run(async () => {
-    const file = await downloadOrdersExcel({ search: search.value, status: status.value })
+    const file = await downloadOrdersExcel({ search: search.value, status: status.value, source: source.value })
     saveFile(file.blob, file.filename)
   })
 }
@@ -87,7 +93,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ search: search.value, status: status.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ search: search.value, status: status.value, source: source.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
@@ -110,7 +116,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch(status, () => {
+watch([status, source], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -175,13 +181,20 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       aria-label="Status"
       :options="statusOptions"
     />
+    <UiSelect
+      id="wo-source"
+      v-model="source"
+      class="auto"
+      aria-label="Bron"
+      :options="sourceOptions"
+    />
     <UiInput
       id="wo-search"
       v-model="search"
       class="grow"
       type="search"
       aria-label="Zoeken"
-      placeholder="Zoek op nummer, naam of e-mail"
+      placeholder="Zoek op nummer, naam, e-mail of offertenummer"
       autocomplete="off"
     />
     <UiButton
@@ -215,6 +228,9 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       </template>
       <template #cell-created="{ row }">
         {{ orderMoment(row.created_at) }}
+      </template>
+      <template #cell-source="{ row }">
+        {{ SOURCE_LABELS[row.source] }}
       </template>
       <template #cell-customer="{ row }">
         {{ row.name }}

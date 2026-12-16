@@ -78,6 +78,13 @@ class QuoteOrderTest extends TestCase
             ->assertJsonPath('shortages.0.reserved', 1);
         $orderId = $made->json('order.id');
         $this->assertIsString($orderId);
+
+        // The list shows where the order came from and finds it on the quote number.
+        $number = $quote['number'] ?? '';
+        $this->assertIsString($number);
+        $this->getJson('/api/webshop/orders?source=offerte')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $orderId)->assertJsonPath('data.0.source', 'offerte');
+        $this->getJson('/api/webshop/orders?source=webshop')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/webshop/orders?q='.urlencode($number))->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $orderId);
         Event::assertDispatched(WebOrderPlaced::class);
 
         $order = DB::table('web_orders')->where('id', $orderId)->first(['quote_id', 'payment_method', 'excl_cents', 'vat_cents', 'total_incl_cents', 'note']);

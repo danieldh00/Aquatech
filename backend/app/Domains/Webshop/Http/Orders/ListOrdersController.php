@@ -4,11 +4,13 @@ namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
- * The webshop orders in the app, newest first, searched on number, name or e-mail and filtered on status.
+ * The webshop orders in the app, newest first, searched on number, name, e-mail or quote number and filtered on source and status.
  */
 final class ListOrdersController
 {
@@ -44,8 +46,13 @@ final class ListOrdersController
         if ($search !== '') {
             $pattern = '%'.addcslashes($search, '%_\\').'%';
             $query->where(function (Builder $match) use ($pattern): void {
-                $match->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('email', $pattern);
+                $match->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('email', $pattern)
+                    ->orWhereIn('quote_id', DB::table('quotes')->select('id')->where('tenant_id', app(Tenancy::class)->id())->whereLike('number', $pattern));
             });
+        }
+        $source = $request->source();
+        if ($source !== null) {
+            $query->where('source', $source);
         }
         $status = $request->status();
         if ($status !== null) {
