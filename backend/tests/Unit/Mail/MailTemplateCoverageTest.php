@@ -12,13 +12,12 @@ use PHPUnit\Framework\TestCase;
 final class MailTemplateCoverageTest extends TestCase
 {
     /** Mails whose text is editable. */
-    private const array EDITABLE = ['AccountMail', 'OrderConfirmationMail', 'OrderPaymentReminderMail', 'ShipmentMail', 'ReturnStatusMail', 'StockAlertMail'];
+    private const array EDITABLE = ['AccountMail', 'BusinessDecisionMail', 'OrderConfirmationMail', 'OrderPaymentReminderMail', 'ShipmentMail', 'ReturnStatusMail', 'StockAlertMail'];
 
     /** Mails that are not editable here, with the reason. Move one to EDITABLE when it gets a template. */
     private const array EXCEPTIONS = [
         'AppointmentAnsweredMail' => 'notice to the company, text built in code',
         'AppointmentMail' => 'customer text built in code (planning)',
-        'BusinessDecisionMail' => 'own text setting of the business approval',
         'BusinessRequestMail' => 'notice to the company, text built in code',
         'ContactMail' => 'notice to the company',
         'DrawingSubmittedMail' => 'notice to the company',

@@ -21,7 +21,7 @@ const row = {
 async function mountWith(routes: Routes) {
   stubFetch(routes)
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
-  const wrapper = mount(MailTemplatesPanel, { attachTo: document.body })
+  const wrapper = mount(MailTemplatesPanel, { attachTo: document.body, global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
   await flushPromises()
   return { wrapper, fetchSpy }
 }
@@ -39,6 +39,13 @@ describe('MailTemplatesPanel', () => {
     const details = wrapper.get('details')
     expect(details.attributes('open')).toBeUndefined()
     expect(details.text()).toContain('Nieuw wachtwoord kiezen')
+  })
+
+  it('links to the screens of mails with their own setting', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/mail-templates': [200, { data: [row] }] })
+    const hrefs = wrapper.findAll('a').map((link) => link.attributes('href'))
+    expect(hrefs).toContain('/offertes/instellingen')
+    expect(hrefs).toContain('/facturen/instellingen')
   })
 
   it('saves a changed text and marks it as custom', async () => {

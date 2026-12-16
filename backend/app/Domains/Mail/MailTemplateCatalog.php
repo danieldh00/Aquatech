@@ -3,6 +3,7 @@
 namespace App\Domains\Mail;
 
 use App\Domains\Webshop\Accounts\AccountMailText;
+use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Domains\Webshop\Orders\OrderConfirmationText;
 use App\Domains\Webshop\Orders\OrderPaymentReminderText;
 use App\Domains\Webshop\Orders\ShipmentText;
@@ -22,6 +23,7 @@ final class MailTemplateCatalog
     /** Field => [explanation, sample value for the preview]. */
     public const array FIELDS = [
         'klant' => ['De naam van de klant', 'Jan Jansen'],
+        'name' => ['De naam van de klant', 'Jan Jansen'],
         'bedrijf' => ['De bedrijfsnaam van de afzender', 'AquaTech Service'],
         'nummer' => ['Het bestel- of retournummer', 'B-2026-0042'],
         'bedrag' => ['Het totaalbedrag incl. btw', '€ 123,45'],
@@ -63,6 +65,8 @@ final class MailTemplateCatalog
         'return_afgewezen' => ['Webshop: retour', 'Retour afgewezen'],
         'return_afgerond' => ['Webshop: retour', 'Retour afgehandeld'],
         'stock_alert' => ['Webshop: overig', 'Artikel weer op voorraad'],
+        'business_approved' => ['Webshop: zakelijk account', 'Zakelijk account goedgekeurd'],
+        'business_rejected' => ['Webshop: zakelijk account', 'Zakelijk account afgewezen'],
     ];
 
     /** The fields that must stay in the text, or the mail is useless. */
@@ -93,6 +97,9 @@ final class MailTemplateCatalog
             $defaults['return_'.$type] = $text;
         }
         $defaults['stock_alert'] = ['subject' => StockAlertText::SUBJECT, 'body' => StockAlertText::BODY];
+        foreach (['approved', 'rejected'] as $decision) {
+            $defaults['business_'.$decision] = BusinessDecisionMail::builtIn($decision === 'approved');
+        }
 
         $templates = [];
         foreach (self::NAMES as $key => [$group, $name]) {
