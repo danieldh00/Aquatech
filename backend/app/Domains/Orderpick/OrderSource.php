@@ -3,6 +3,7 @@
 namespace App\Domains\Orderpick;
 
 use App\Domains\Webshop\Orders\FulfilmentOrders;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Bind;
 
 /**
@@ -41,4 +42,13 @@ interface OrderSource
      * @param  list<string>  $ids
      */
     public function markSlipsPrinted(array $ids): void;
+
+    /**
+     * Sets or clears the picking status of an order (TAK-0042); runs inside the caller's transaction. Start: a time and
+     * a user; finish: also `$pickedAt`; cancel: all null.
+     */
+    public function setPicking(string $id, ?CarbonImmutable $startedAt, ?string $startedBy, ?CarbonImmutable $pickedAt): void;
+
+    /** Whether the order has an additional invoice (a change of a paid order) that is not paid yet. */
+    public function hasOpenSupplement(string $id): bool;
 }

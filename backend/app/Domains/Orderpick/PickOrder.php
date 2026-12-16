@@ -28,6 +28,9 @@ final readonly class PickOrder
         public bool $allowPartial = true,
         public ?CarbonImmutable $slipPrintedAt = null,
         public bool $dropshipping = false,
+        public ?CarbonImmutable $pickingStartedAt = null,
+        public ?string $pickingStartedBy = null,
+        public ?CarbonImmutable $pickedAt = null,
     ) {}
 
     public function pickup(): bool

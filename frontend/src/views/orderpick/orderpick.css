@@ -460,3 +460,14 @@
 .op-head-back:hover {
   background: var(--color-popup-hover);
 }
+
+.op-picking {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.op-picking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

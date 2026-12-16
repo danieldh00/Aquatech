@@ -41,7 +41,7 @@ final class OrderEditor
      */
     public static function fullyEditable(WebOrder $order, bool $hasShipments): bool
     {
-        return $order->status === WebOrder::NEW && $order->pay_status !== WebOrder::PAY_PAID && $order->packing_slip_printed_at === null && ! $hasShipments;
+        return $order->status === WebOrder::NEW && $order->pay_status !== WebOrder::PAY_PAID && $order->packing_slip_printed_at === null && $order->picking_started_at === null && ! $hasShipments;
     }
 
     /**
@@ -77,7 +77,8 @@ final class OrderEditor
             if (WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', OrderPayments::RUNNING)->exists()) {
                 throw new OrderRefused(409, 'payment_open');
             }
-            if ($actor['kind'] === self::CUSTOMER && ! $order->customer_edit_allowed) {
+            // Picking (TAK-0042) locks the order for the customer; staff may still add a line (additional invoice).
+            if ($actor['kind'] === self::CUSTOMER && (! $order->customer_edit_allowed || $order->picking_started_at !== null)) {
                 throw new OrderRefused(403, 'customer_edit_locked');
             }
             $shipped = $this->shippedPerLine($order->id);

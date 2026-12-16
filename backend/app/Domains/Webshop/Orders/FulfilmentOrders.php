@@ -6,6 +6,7 @@ use App\Domains\Orderpick\OrderSource;
 use App\Domains\Orderpick\PickOrder;
 use App\Domains\Orderpick\PickOrderLine;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class FulfilmentOrders implements OrderSource
 {
-    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial', 'packing_slip_printed_at'];
+    public function __construct(private readonly OrderInvoices $invoices) {}
+
+    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial', 'packing_slip_printed_at', 'picking_started_at', 'picking_started_by', 'picked_at'];
 
     public function pickable(int $limit): array
     {
@@ -83,6 +86,19 @@ final class FulfilmentOrders implements OrderSource
             ->update(['packing_slip_printed_at' => now()]);
     }
 
+    public function setPicking(string $id, ?CarbonImmutable $startedAt, ?string $startedBy, ?CarbonImmutable $pickedAt): void
+    {
+        DB::table('web_orders')
+            ->where('id', $id)
+            ->where('tenant_id', app(Tenancy::class)->id())
+            ->update(['picking_started_at' => $startedAt, 'picking_started_by' => $startedBy, 'picked_at' => $pickedAt, 'updated_at' => now()]);
+    }
+
+    public function hasOpenSupplement(string $id): bool
+    {
+        return $this->invoices->hasOpenSupplement($id);
+    }
+
     /**
      * @param  Builder<WebOrder>  $query
      * @return Builder<WebOrder>
@@ -109,6 +125,7 @@ final class FulfilmentOrders implements OrderSource
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,
             $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines, $order->allow_partial,
             $order->packing_slip_printed_at?->toImmutable(), $order->dropshipping,
+            $order->picking_started_at, $order->picking_started_by, $order->picked_at,
         );
     }
 }

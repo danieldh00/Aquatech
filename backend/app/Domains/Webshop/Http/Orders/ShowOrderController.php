@@ -43,7 +43,7 @@ final class ShowOrderController
 
         // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
         $tenant = app(Tenancy::class)->id();
-        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
+        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
         $hasShipments = DB::table('web_order_shipments')->where('tenant_id', $tenant)->where('web_order_id', $found->id)->exists();
         $changes = DB::table('web_order_changes')->select(['actor_kind', 'actor_name', 'summary', 'total_before_cents', 'total_after_cents', 'created_at'])
             ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->limit(50)->get()

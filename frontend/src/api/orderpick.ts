@@ -55,6 +55,15 @@ const shipmentSchema = z.object({
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 
+const pickingSchema = z.object({
+  status: z.enum(['none', 'in_picking', 'picked']),
+  started_at: z.nullable(z.string()),
+  started_by: z.nullable(z.string()),
+  picked_at: z.nullable(z.string()),
+})
+/** The picking status of an order: not started, in picking (the order is locked for edits) or picked. */
+export type PickingStatus = z.infer<typeof pickingSchema>
+
 const orderSchema = z.object({
   id: z.guid(),
   number: z.string(),
@@ -67,6 +76,8 @@ const orderSchema = z.object({
   lines: z.array(lineSchema),
   shipments: z.array(shipmentSchema),
   label: z.object({ needed: z.boolean(), available: z.boolean() }),
+  /** The picking status (TAK-0042); older cached answers have none. */
+  picking: z.optional(pickingSchema),
   /** What stayed behind at earlier picks, and why (older answers have none). */
   backorder_log: z.optional(
     z.array(
@@ -121,6 +132,12 @@ export function pickOrder(
     body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }), ...(trackingCode === '' ? {} : { tracking_code: trackingCode }) },
     schema: pickResultSchema,
   })
+}
+
+/** Starts, cancels or finishes picking of an order (TAK-0042); start locks the order for edits. */
+export async function setPickingStatus(id: string, action: 'start' | 'cancel' | 'finish', client: ApiClient = api): Promise<PickingStatus> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/picking/${action}`, { method: 'POST', schema: z.object({ picking: pickingSchema }) })
+  return result.picking
 }
 
 /** Sets (or, with an empty code, clears) the tracking code of a shipment. */

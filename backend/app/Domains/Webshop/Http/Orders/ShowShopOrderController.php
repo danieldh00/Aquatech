@@ -25,10 +25,10 @@ final class ShowShopOrderController
         }
 
         // What the customer may still change in Mijn account (TAK-0041, part 3).
-        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
+        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
         $hasShipments = DB::table('web_order_shipments')->where('tenant_id', app(Tenancy::class)->id())->where('web_order_id', $found->id)->exists();
         $edit = [
-            'allowed' => $found->customer_id !== null && $editing !== null && $editing->status === WebOrder::NEW && ($editing->customer_edit_allowed ?? true),
+            'allowed' => $found->customer_id !== null && $editing !== null && $editing->status === WebOrder::NEW && $editing->picking_started_at === null && ($editing->customer_edit_allowed ?? true),
             'paid' => $editing !== null && $editing->pay_status === WebOrder::PAY_PAID,
             'full' => $editing !== null && OrderEditor::fullyEditable($editing, $hasShipments),
         ];
