@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.85.4
+
+Projectlijsten deel 1 (Melding: TAK-0044): migration 0618 `shop_project_lists` en `shop_project_list_lines`; `GET|POST /api/shop/account/project-lists`, `GET|PUT|DELETE /api/shop/account/project-lists/{list}`, `POST …/{list}/copy` (alleen zakelijke klant met shopsessie, prijzen altijd actueel).
+
+## 1.85.3
+
+`McpLookups::quoteStatus|recentQuotes`, `StatusTool` soort offerte, `CustomerDetailsTool` recenteOffertes, `ArticleCatalogue::unpriced` in `ExcelReportTool::stockList` (Melding: TAK-0108).
+
+## 1.85.2
+
+`ExportLocationsController` bouwt de bladen Locaties en Klantdossiers; `ArtikelenOmzettenView` exporteert de regels via `loadExcel` (Melding: TAK-0112).
+
+## 1.85.1
+
+New table `article_cost_history` (migration 0618) written by the article form, receipts, counts, bulk changes and imports; the price history of an article shows it. Melding: TAK-0118.
+
 ## 1.85.0
 
 `GET /api/customers/{customer}` geeft `quotes`, `work_orders` en `invoices` per recht (`CustomerCard::documents`); blok `CustomerDocumentsCard.vue` (Melding: TAK-0104).

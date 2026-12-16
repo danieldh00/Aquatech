@@ -31,6 +31,18 @@ final class WorkbookText
         return array_map(static fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $cells[1]);
     }
 
+    /**
+     * Every text cell of sheet number $sheet (1-based), header included.
+     *
+     * @return list<string>
+     */
+    public static function texts(string $bytes, int $sheet = 1): array
+    {
+        preg_match_all('/<t[^>]*>(.*?)<\/t>/s', self::part($bytes, 'xl/worksheets/sheet'.$sheet.'.xml'), $cells);
+
+        return array_map(static fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $cells[1]);
+    }
+
     private static function part(string $bytes, string $name): string
     {
         $file = tempnam(sys_get_temp_dir(), 'xlsx');

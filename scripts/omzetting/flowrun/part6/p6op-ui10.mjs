@@ -1,0 +1,17 @@
+import { chromium, pageAs, open, summary } from '../part5/p5-lib.mjs';
+import fs from 'fs';
+const browser = await chromium.launch();
+const { page, events } = await pageAs(browser, 'klant1'); await page.setViewportSize({ width: 1440, height: 900 }); page.setDefaultTimeout(6000);
+events.reset(); await open(page, '/portaal#melden'); await page.waitForTimeout(600);
+const labels = await page.evaluate(() => [...document.querySelectorAll('form label, form legend')].filter((e) => e.offsetParent).map((e) => (e.textContent || '').trim().slice(0, 40)));
+console.log('labels', JSON.stringify(labels));
+const form = page.locator('form').filter({ has: page.locator('input[type=file]') }).first();
+await form.locator('input[type=radio]').first().check().catch((e) => console.log('radio', e.message.slice(0, 50)));
+await form.getByLabel(/onderwerp/i).fill('p6op ui onderwerp').catch((e) => console.log('subject', e.message.slice(0, 50)));
+await form.locator('textarea').fill('De sproeier in de voortuin blijft doorlopen, graag laten nakijken.').catch((e) => console.log('desc', e.message.slice(0, 50)));
+await form.locator('input[type=file]').setInputFiles('/tmp/p6op-test.png').catch((e) => console.log('upload', e.message.slice(0, 80)));
+await page.waitForTimeout(500);
+await form.getByRole('button', { name: /Melding versturen/ }).click().catch((e) => console.log('send', e.message.slice(0, 80)));
+await page.waitForTimeout(2500);
+console.log('after', summary(events), 'visible subject', ((await page.innerText('body')).match(/p6op ui onderwerp/g) || []).length);
+await browser.close(); process.exit(0);

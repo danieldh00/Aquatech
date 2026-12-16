@@ -30,6 +30,20 @@ async function mountWith(routes: Routes) {
   return { wrapper, calls }
 }
 
+const savedFiles = vi.hoisted(() => ({ names: [] as string[] }))
+vi.mock('@/utils/save-file', () => ({ saveFile: (_blob: Blob, name: string) => savedFiles.names.push(name) }))
+vi.mock('@/planner/excel', () => ({
+  XLSX_TYPE: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  loadExcel: () => Promise.resolve({
+    Workbook: class {
+      readonly xlsx = { writeBuffer: () => Promise.resolve(new ArrayBuffer(1)) }
+      addWorksheet() {
+        return { columns: [], views: [], getRow: () => ({ font: {} }), addRow: () => undefined }
+      }
+    },
+  }),
+}))
+
 describe('ArtikelenOmzettenView', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -97,5 +111,14 @@ describe('ArtikelenOmzettenView', () => {
     await wrapper.findAll('button').find((candidate) => candidate.text().includes('omzetten'))?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Er zijn geen regels.')
+  })
+
+  it('downloads the lines as Excel', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/articles/code-conversion': [200, proposals] })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel')
+    expect(button).toBeDefined()
+    await button?.trigger('click')
+    await flushPromises()
+    expect(savedFiles.names[0]).toMatch(/^artikelcodes-omzetten-\d{4}-\d{2}-\d{2}\.xlsx$/)
   })
 })
