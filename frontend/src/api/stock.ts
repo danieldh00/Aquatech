@@ -124,7 +124,7 @@ const settingsSchema = z.object({
 })
 
 /** The "Toon" choice of the stock list. */
-export type StockShow = 'actief' | 'met-voorraad' | 'onder-minimum' | 'tekort' | 'alle'
+export type StockShow = 'actief' | 'met-voorraad' | 'onder-minimum' | 'zonder-leverancier' | 'tekort' | 'alle'
 
 /** The kinds of movement, with the Dutch label the screens show. */
 export const MOVEMENT_KINDS = [

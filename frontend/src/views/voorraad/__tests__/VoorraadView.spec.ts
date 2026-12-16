@@ -66,6 +66,14 @@ describe('VoorraadView', () => {
     expect(row).toContain('*')
   })
 
+  it('starts on the filter named in ?show= (dashboard task link)', async () => {
+    window.history.replaceState({}, '', '/artikelen/voorraad?show=zonder-leverancier')
+    const url = 'GET /api/stock?show=zonder-leverancier&per_page=50'
+    const { calls } = await mountWith({ [url]: [200, { data: [], total: 0, page: 1, per_page: 50, kpis }] })
+    window.history.replaceState({}, '', '/')
+    expect(calls).toContain(url)
+  })
+
   it('asks the server for the chosen "Toon" choice', async () => {
     const shortage = 'GET /api/stock?show=tekort&per_page=50'
     const { wrapper, calls } = await mountWith({ [shortage]: [200, { data: [], total: 0, page: 1, per_page: 50, kpis }] })

@@ -24,6 +24,22 @@ final class StockDirectory
         return $this->levels()->where('min_qty', '>', 0)->whereRaw('on_hand - '.$this->reservedSql().' < min_qty');
     }
 
+    /**
+     * Ids of active articles below their minimum that have no preferred supplier, so no automatic purchase proposal
+     * is ever made for them (TAK-0100).
+     */
+    public function belowMinimumWithoutSupplier(): Builder
+    {
+        return $this->belowMinimum()
+            ->whereExists(function (Builder $article): void {
+                $article->selectRaw('1')->from('articles as a')->whereColumn('a.id', 'levels.article_id')->where('a.tenant_id', app(Tenancy::class)->id())
+                    ->whereNull('a.archived_at')->where('a.is_group', false);
+            })
+            ->whereNotExists(function (Builder $link): void {
+                $link->selectRaw('1')->from('article_suppliers as s')->whereColumn('s.article_id', 'levels.article_id')->where('s.tenant_id', app(Tenancy::class)->id())->where('s.preferred', true);
+            });
+    }
+
     /** Ids of articles whose available stock (on hand − reserved) is below zero. */
     public function shortage(): Builder
     {
