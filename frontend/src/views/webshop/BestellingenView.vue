@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { deleteOrderDraft, fetchOrderDrafts, type OrderDraftSummary } from '@/api/manualOrders'
 import {
   downloadOrdersExcel,
   fetchOrders,
@@ -69,6 +70,23 @@ const columns = [
 
 const counts = ref<Record<string, number>>({})
 const exporting = useSubmit()
+const router = useRouter()
+const drafts = ref<OrderDraftSummary[]>([])
+
+/** Loads the saved order concepts; a failure only hides the list, the orders stay usable. */
+async function loadDrafts(): Promise<void> {
+  try {
+    drafts.value = await fetchOrderDrafts()
+  } catch {
+    drafts.value = []
+  }
+}
+
+/** Drops one concept and refreshes the list. */
+async function dropDraft(id: string): Promise<void> {
+  await deleteOrderDraft(id)
+  await loadDrafts()
+}
 
 /** The line under the filters: "Nieuw: 3 · Verzonden: 10 · Geannuleerd: 1". */
 const countsLine = computed(() => ORDER_STATUSES.map((value) => `${STATUS_LABELS[value]}: ${String(counts.value[value] ?? 0)}`).join(' · '))
@@ -125,6 +143,7 @@ watch([page, pageSize], () => {
 })
 
 onMounted(async () => {
+  void loadDrafts()
   const current = ++requestNumber
   try {
     const firstPage = await ordersPreload.take()
@@ -199,6 +218,11 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
     />
     <UiButton
       variant="primary"
+      @click="router.push({ name: 'order-new' })"
+    >
+      + Nieuwe bestelling
+    </UiButton>
+    <UiButton
       :busy="exporting.busy.value"
       @click="exportOrders"
     >
@@ -208,6 +232,24 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
   <p class="wo-note">
     Bestellingen uit de eigen webshop (startpagina /). Een nieuwe bestelling reserveert de voorraad; <i>Verzonden</i> boekt de artikelen af, <i>Annuleren</i> geeft de reservering vrij. Betalen gaat op rekening of online via Mollie; een online bestelling kan pas verzonden worden als hij betaald is.
   </p>
+  <ul
+    v-if="drafts.length > 0"
+    class="wo-note"
+    aria-label="Concepten"
+  >
+    <li
+      v-for="draft in drafts"
+      :key="draft.id"
+    >
+      Concept: <RouterLink :to="{ name: 'order-new', query: { concept: draft.id } }">{{ draft.title }}</RouterLink>
+      <UiButton
+        variant="ghost"
+        @click="dropDraft(draft.id)"
+      >
+        Weggooien
+      </UiButton>
+    </li>
+  </ul>
   <p class="wo-note">
     {{ countsLine }}
   </p>

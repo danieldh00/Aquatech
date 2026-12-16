@@ -25,6 +25,12 @@ use Illuminate\Support\Str;
  */
 final class OrderPlacer
 {
+    /** Number prefix of the orders of the shop; sales orders of staff and quotes use VO (TAK-0040). */
+    public const string WEB_PREFIX = 'WEB';
+
+    /** Number prefix of a sales order entered by staff or made from a quote. */
+    public const string SALES_PREFIX = 'VO';
+
     /** Guest orders per e-mail address per hour. */
     public const int GUEST_PER_HOUR = 3;
 
@@ -328,20 +334,29 @@ final class OrderPlacer
         }
     }
 
-    /**
-     * Next number WEB-<year>-0001 of the tenant. A transaction lock keeps two orders from taking the same number. Also
-     * for an order made from a quote (QuoteOrderPlacer), so both share one sequence.
-     */
+    /** Next number WEB-<year>-0001 of the tenant, for an order placed in the shop. */
     public function nextNumber(int $year): string
+    {
+        return $this->nextNumberOf(self::WEB_PREFIX, $year);
+    }
+
+    /**
+     * Next number <prefix>-<year>-0001 of the tenant in its own series: WEB for webshop orders, VO for the sales orders
+     * entered by staff or made from a quote (TAK-0040). The transaction lock covers all series, so two orders never
+     * take the same number.
+     */
+    public function nextNumberOf(string $prefix, int $year): string
     {
         $tenantId = $this->tenancy->id();
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:'.$tenantId]);
-        $head = 'WEB-'.$year.'-';
-        $last = DB::table('web_orders')
+        $head = $prefix.'-'.$year.'-';
+        $row = DB::table('web_orders')
             ->where('tenant_id', $tenantId)
             ->where('number', 'like', $head.'%')
-            // WEB-YYYY- is 9 characters; the sequence starts at the 10th.
-            ->max(DB::raw('CAST(substring(number from 10) AS integer)'));
+            // The sequence starts right after the head.
+            ->selectRaw('max(CAST(substring(number from ?::int) AS integer)) as last_number', [mb_strlen($head) + 1])
+            ->first();
+        $last = $row === null ? null : ($row->last_number ?? null);
 
         return $head.str_pad((string) ((is_numeric($last) ? (int) $last : 0) + 1), 4, '0', STR_PAD_LEFT);
     }

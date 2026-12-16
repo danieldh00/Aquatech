@@ -19,6 +19,7 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/bestellingen/rapportage', 'webshop-report'],
   ['/bestellingen/zoektermen', 'webshop-search-misses'],
   ['/bestellingen/funnel', 'webshop-funnel'],
+  ['/bestellingen/nieuw', 'order-new'],
   ['/bestellingen/:id', 'order'],
   ['/retouren', 'returns'],
   ['/retouren/:id', 'return'],

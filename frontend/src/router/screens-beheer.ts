@@ -8,6 +8,7 @@ export const beheerScreens = {
   users: { load: () => import('../views/GebruikersView.vue'), warm: () => void import('@/api/team').then((team) => { team.usersPreload.warm() }) },
   roles: { load: () => import('../views/RollenView.vue'), data: ['/api/team/roles', '/api/team/rights'], warm: () => void import('@/api/team').then((team) => { team.rolesPreload.warm() }) },
   orders: { load: () => import('../views/webshop/BestellingenView.vue'), warm: () => void import('@/api/webshop').then((webshop) => { webshop.ordersPreload.warm() }) },
+  'order-new': { load: () => import('../views/webshop/NieuweBestellingView.vue') },
   order: { load: () => import('../views/webshop/BestellingView.vue') },
   'to-pick': { load: () => import('../views/webshop/TePickenView.vue') },
   'webshop-backorders': { load: () => import('../views/webshop/WebshopBackordersView.vue') },

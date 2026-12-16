@@ -111,6 +111,14 @@ const orderDetailSchema = z.object({
   payments: z.array(
     z.object({ provider_id: z.string(), status: z.string(), amount_cents: z.int(), created_at: z.nullable(z.string()) }),
   ),
+  /** What staff entered by hand on a sales order (TAK-0040); only the staff screen gets this. */
+  entry: z.optional(z.object({
+    customer_reference: z.nullable(z.string()),
+    contact_person: z.nullable(z.string()),
+    desired_on: z.nullable(z.string()),
+    internal_note: z.nullable(z.string()),
+    source_message: z.nullable(z.string()),
+  })),
 })
 export type OrderDetail = z.infer<typeof orderDetailSchema>
 

@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use Illuminate\Http\JsonResponse;
 
@@ -30,6 +31,19 @@ final class ShowOrderController
             ])
             ->values();
 
-        return new JsonResponse(['order' => OrderData::full($found, $found->lines), 'payments' => $payments]);
+        // What staff entered by hand (TAK-0040): only here, never in OrderData::full, which the shop also shows to the customer.
+        $entry = WebOrder::query()->select(['customer_reference', 'contact_person', 'desired_on', 'internal_note', 'source_message'])->whereKey($found->id)->first();
+
+        return new JsonResponse([
+            'order' => OrderData::full($found, $found->lines),
+            'payments' => $payments,
+            'entry' => [
+                'customer_reference' => $entry?->customer_reference,
+                'contact_person' => $entry?->contact_person,
+                'desired_on' => $entry?->desired_on,
+                'internal_note' => $entry?->internal_note,
+                'source_message' => $entry?->source_message,
+            ],
+        ]);
     }
 }

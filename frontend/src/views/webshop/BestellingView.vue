@@ -606,6 +606,29 @@ async function confirmRefund(): Promise<void> {
     </UiCard>
 
     <UiCard
+      v-if="detail?.entry"
+      title="Ingevoerd door medewerker"
+    >
+      <ul class="wo-payments">
+        <li v-if="detail.entry.customer_reference">
+          Klantreferentie: {{ detail.entry.customer_reference }}
+        </li>
+        <li v-if="detail.entry.contact_person">
+          Contactpersoon: {{ detail.entry.contact_person }}
+        </li>
+        <li v-if="detail.entry.desired_on">
+          Gewenste leverdatum: {{ detail.entry.desired_on }}
+        </li>
+        <li v-if="detail.entry.internal_note">
+          Interne notitie: {{ detail.entry.internal_note }}
+        </li>
+        <li v-if="detail.entry.source_message">
+          Bericht van de klant: {{ detail.entry.source_message }}
+        </li>
+      </ul>
+    </UiCard>
+
+    <UiCard
       v-if="detail && detail.payments.length > 0"
       title="Betaalpogingen"
     >

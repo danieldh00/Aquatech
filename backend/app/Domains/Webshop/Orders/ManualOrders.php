@@ -1,0 +1,290 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\AddressParser;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\ShopPricer;
+use App\Models\User;
+use App\Support\Money;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Sales orders that staff enter by hand (TAK-0040: an order that came in by WhatsApp, phone, mail or at the counter).
+ * The prices of the lines are those of the customer, as the shop calculates them (ShopPricer); staff may override a
+ * price, which is marked, or add a free text line. Confirming makes a normal order in the number series VO-<year>-0001
+ * (the shop keeps WEB), on account, with the free stock reserved and the rest waiting as backorder. A concept is not an
+ * order (OrderDraft): it has no number.
+ *
+ * @phpstan-type EntryInput array{customer_id: string, shipping_method: string, shipping_excl_cents: int, vat_shift: bool, lines: list<array{code?: string|null, name?: string|null, qty: int, unit_excl_cents?: int|null, vat_rate?: int|null}>}
+ * @phpstan-type EntryLine array{code: string|null, article_id: string|null, base_code: string|null, name: string, unit: string, qty: int, stock_per: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, list_excl_cents: int|null, overridden: bool, price_source: string|null, available: int|null, backorder: int}
+ * @phpstan-type EntryTotals array{excl_cents: int, vat_cents: int, incl_cents: int, shipping_excl_cents: int, shipping_vat_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>}
+ * @phpstan-type Entry array{lines: list<EntryLine>, totals: EntryTotals, business: bool}
+ */
+final class ManualOrders
+{
+    public function __construct(
+        private readonly ShopPricer $pricer,
+        private readonly CustomerDirectory $customers,
+        private readonly OrderPlacer $placer,
+        private readonly OrderStock $stock,
+        private readonly OrderConfirmations $confirmations,
+        private readonly VatShift $vatShift,
+        private readonly AuditLog $audit,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * The lines of the entry with the price of this customer, the free stock and the totals. Nothing is saved.
+     *
+     * @param  EntryInput  $input
+     * @return Entry
+     *
+     * @throws OrderRefused
+     */
+    public function price(array $input): array
+    {
+        $profile = $this->customers->pricingProfile($input['customer_id']);
+        if ($profile === null) {
+            throw new OrderRefused(404, 'customer_not_found');
+        }
+        $buyer = Buyer::fromProfile($profile);
+        $business = $buyer->isBusiness();
+        $wanted = [];
+        foreach ($input['lines'] as $line) {
+            if (($line['code'] ?? null) !== null && $line['code'] !== '') {
+                $wanted[] = ['code' => $line['code'], 'qty' => $line['qty']];
+            }
+        }
+        $priced = [];
+        if ($wanted !== []) {
+            $cart = $this->pricer->price($wanted, $buyer);
+            if ($cart['missing'] !== []) {
+                throw new OrderRefused(422, 'unknown_article', ['codes' => $cart['missing']]);
+            }
+            foreach ($cart['lines'] as $line) {
+                $priced[mb_strtoupper($line['code'])] = $line;
+            }
+        }
+
+        $lines = [];
+        foreach ($input['lines'] as $line) {
+            $code = $line['code'] ?? null;
+            if ($code !== null && $code !== '') {
+                $found = $priced[mb_strtoupper($code)] ?? null;
+                if ($found === null) {
+                    throw new OrderRefused(422, 'unknown_article', ['codes' => [$code]]);
+                }
+                $override = $line['unit_excl_cents'] ?? null;
+                $amounts = $override === null
+                    ? ['unit_excl_cents' => $found['unit_excl_cents'], 'unit_incl_cents' => $found['unit_incl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'line_incl_cents' => $found['line_incl_cents']]
+                    : self::amounts($override, $found['qty'], $found['vat_rate'], $business);
+                $factor = $found['packaging']['factor'] ?? 1;
+                $lines[] = [
+                    'code' => $found['code'],
+                    'article_id' => $found['article_id'],
+                    'base_code' => $found['base_code'],
+                    'name' => $found['name'],
+                    'unit' => $found['unit'],
+                    'qty' => $found['qty'],
+                    'stock_per' => $factor,
+                    'vat_rate' => $found['vat_rate'],
+                    ...$amounts,
+                    'list_excl_cents' => $found['unit_excl_cents'],
+                    'overridden' => $override !== null && $override !== $found['unit_excl_cents'],
+                    'price_source' => $found['discount_source'] ?? ($found['promo'] !== null ? 'actie' : null),
+                    'available' => $found['available'],
+                    'backorder' => $found['available'] === null ? 0 : max(0, $found['qty'] - $found['available']),
+                ];
+
+                continue;
+            }
+            $rate = $line['vat_rate'] ?? 21;
+            $lines[] = [
+                'code' => null,
+                'article_id' => null,
+                'base_code' => null,
+                'name' => mb_substr(trim((string) ($line['name'] ?? '')), 0, 200),
+                'unit' => '',
+                'qty' => $line['qty'],
+                'stock_per' => 1,
+                'vat_rate' => $rate,
+                ...self::amounts($line['unit_excl_cents'] ?? 0, $line['qty'], $rate, $business),
+                'list_excl_cents' => null,
+                'overridden' => false,
+                'price_source' => null,
+                'available' => null,
+                'backorder' => 0,
+            ];
+        }
+        if ($input['vat_shift']) {
+            $lines = array_map(static fn (array $line): array => [...$line, 'vat_rate' => 0, 'unit_incl_cents' => $line['unit_excl_cents'], 'line_incl_cents' => $line['line_excl_cents']], $lines);
+        }
+
+        return ['lines' => $lines, 'totals' => self::totals($lines, $business, $input['shipping_excl_cents'], $input['vat_shift']), 'business' => $business];
+    }
+
+    /**
+     * Makes the order. Without an address the address of the customer card is used.
+     *
+     * @param  EntryInput  $input
+     * @param  array{source: string, customer_reference: string|null, contact_person: string|null, desired_on: string|null, internal_note: string|null, source_message: string|null, send_confirmation: bool, address: array<string, string>|null, draft_id: string|null}  $details
+     * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}
+     *
+     * @throws OrderRefused
+     */
+    public function confirm(array $input, array $details, User $actor): array
+    {
+        if ($input['shipping_method'] === 'ophalen' && $input['shipping_excl_cents'] !== 0) {
+            throw new OrderRefused(422, 'pickup_has_shipping_cost');
+        }
+        $entry = $this->price($input);
+        $profile = $this->customers->invoiceProfile($input['customer_id']);
+        $pricing = $this->customers->pricingProfile($input['customer_id']);
+        if ($profile === null || $pricing === null) {
+            throw new OrderRefused(404, 'customer_not_found');
+        }
+        $company = $profile['company_name'];
+        $person = $profile['name'];
+        $address = $details['address'] ?? AddressParser::parse((string) $profile['address'], $person, $company);
+        if (trim($address['street'] ?? '') === '' || trim($address['postcode'] ?? '') === '' || trim($address['city'] ?? '') === '') {
+            throw new OrderRefused(422, 'address_missing');
+        }
+        $address = ['name' => $person, 'company' => $company, 'street' => $address['street'], 'house_number' => $address['house_number'] ?? '', 'postcode' => $address['postcode'], 'city' => $address['city'], 'country' => $address['country'] ?? 'NL'];
+
+        $buyer = Buyer::fromProfile($pricing);
+        $shift = $input['vat_shift'] ? $this->vatShift->decide($input['customer_id'], $buyer, $address['country'], $input['shipping_method']) : null;
+        $evidence = $shift ?? $this->vatShift->recordOnly($input['customer_id']);
+        $totals = $entry['totals'];
+        $email = trim((string) $profile['email']);
+        $phone = trim((string) $profile['phone']);
+
+        $result = DB::transaction(function () use ($input, $details, $entry, $totals, $profile, $company, $address, $shift, $evidence, $buyer, $email, $phone): array {
+            $order = new WebOrder;
+            $order->forceFill([
+                'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
+                'customer_id' => $input['customer_id'],
+                'customer_group' => $buyer->group,
+                'wholesale' => $buyer->wholesale,
+                'status' => WebOrder::NEW,
+                'payment_method' => WebOrder::ON_ACCOUNT,
+                'pay_status' => null,
+                'name' => mb_substr($company ?? $profile['name'], 0, 160),
+                'email' => mb_substr($email, 0, 254),
+                'phone' => $phone === '' ? null : mb_substr($phone, 0, 40),
+                'address' => $address,
+                'billing_address' => null,
+                'shipping_method' => $input['shipping_method'],
+                'shipping_excl_cents' => $totals['shipping_excl_cents'],
+                'shipping_vat_cents' => $totals['shipping_vat_cents'],
+                'prices_excl' => $entry['business'],
+                'excl_cents' => $totals['excl_cents'],
+                'vat_cents' => $totals['vat_cents'],
+                'total_incl_cents' => $totals['incl_cents'],
+                'note' => null,
+                'vat_shifted' => $shift !== null,
+                'vat_number' => $evidence['number'] ?? null,
+                'vat_check' => $evidence['check'] ?? null,
+                'source' => $details['source'],
+                'customer_reference' => $details['customer_reference'],
+                'contact_person' => $details['contact_person'],
+                'desired_on' => $details['desired_on'],
+                'internal_note' => $details['internal_note'],
+                'source_message' => $details['source_message'],
+            ])->save();
+
+            $now = now();
+            $rows = [];
+            $stockLines = [];
+            foreach ($entry['lines'] as $position => $line) {
+                $rows[] = [
+                    'id' => (string) Str::uuid(),
+                    'tenant_id' => $this->tenancy->id(),
+                    'web_order_id' => $order->id,
+                    'position' => $position + 1,
+                    'article_id' => $line['article_id'],
+                    'code' => mb_substr((string) $line['code'], 0, 60),
+                    'base_code' => mb_substr((string) ($line['base_code'] ?? $line['code']), 0, 60),
+                    'name' => $line['name'],
+                    'unit' => mb_substr($line['unit'] !== '' ? $line['unit'] : 'st', 0, 20),
+                    'qty' => $line['qty'],
+                    'stock_per' => $line['stock_per'],
+                    'vat_rate' => $line['vat_rate'],
+                    'unit_excl_cents' => $line['unit_excl_cents'],
+                    'unit_incl_cents' => $line['unit_incl_cents'],
+                    'line_excl_cents' => $line['line_excl_cents'],
+                    'line_incl_cents' => $line['line_incl_cents'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if ($line['article_id'] !== null) {
+                    $stockLines[] = ['article_id' => $line['article_id'], 'qty' => $line['qty'] * $line['stock_per']];
+                }
+            }
+            WebOrderLine::query()->insert($rows);
+            $shortages = $this->stock->reserveAvailable($order, $stockLines);
+            if ($details['draft_id'] !== null) {
+                OrderDraft::query()->whereKey($details['draft_id'])->delete();
+            }
+            $orderId = $order->id;
+            DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
+
+            return ['order' => $order, 'shortages' => $shortages];
+        });
+        $order = $result['order'];
+        $this->audit->record('bestelling_handmatig', $actor->id, ['order' => $order->number, 'source' => $details['source'], 'customer' => $input['customer_id']]);
+        if ($details['send_confirmation'] && $email !== '') {
+            $this->confirmations->send($order->id, false);
+        }
+
+        return $result;
+    }
+
+    /**
+     * The amounts of a line at a given unit price, rounded as the shop does: a business price excludes VAT (VAT over the
+     * line), a private price includes it (VAT inside the line).
+     *
+     * @return array{unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int}
+     */
+    private static function amounts(int $unitExcl, int $qty, int $rate, bool $business): array
+    {
+        $unitIncl = Money::incl($unitExcl, $rate);
+        $lineExcl = $unitExcl * $qty;
+        $lineIncl = $business ? Money::incl($lineExcl, $rate) : $unitIncl * $qty;
+        if (! $business) {
+            $lineExcl = $lineIncl - Money::vatInside($lineIncl, $rate);
+        }
+
+        return ['unit_excl_cents' => $unitExcl, 'unit_incl_cents' => $unitIncl, 'line_excl_cents' => $lineExcl, 'line_incl_cents' => $lineIncl];
+    }
+
+    /**
+     * Totals per VAT rate, then the shipping on top (VAT 21%, none when the VAT is shifted).
+     *
+     * @param  list<EntryLine>  $lines
+     * @return EntryTotals
+     */
+    private static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted): array
+    {
+        $sums = [];
+        foreach ($lines as $line) {
+            $sums[$line['vat_rate']] = ($sums[$line['vat_rate']] ?? 0) + ($business ? $line['line_excl_cents'] : $line['line_incl_cents']);
+        }
+        krsort($sums);
+        $rows = [];
+        foreach ($sums as $rate => $sum) {
+            $vat = $business ? Money::vatOf($sum, $rate) : Money::vatInside($sum, $rate);
+            $rows[] = ['rate' => $rate, 'excl_cents' => $business ? $sum : $sum - $vat, 'vat_cents' => $vat];
+        }
+        $shippingVat = $shifted ? 0 : Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE);
+        $excl = array_sum(array_column($rows, 'excl_cents')) + $shippingExcl;
+        $vat = array_sum(array_column($rows, 'vat_cents')) + $shippingVat;
+
+        return ['excl_cents' => $excl, 'vat_cents' => $vat, 'incl_cents' => $excl + $vat, 'shipping_excl_cents' => $shippingExcl, 'shipping_vat_cents' => $shippingVat, 'by_rate' => $rows];
+    }
+}
