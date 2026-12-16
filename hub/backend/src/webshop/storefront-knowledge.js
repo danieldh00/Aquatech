@@ -95,7 +95,7 @@ function withHeadingIds(blocks) {
     if (block.type !== 'text') return block;
     const html = block.html.replace(/<h2>([\s\S]*?)<\/h2>/g, (_match, inner) => {
       const id = `kop-${headings.length + 1}`;
-      headings.push({ id, text: inner.replace(/<[^>]*>/g, '').trim() });
+      headings.push({ id, text: inner.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim() });
       return `<h2 id="${id}">${inner}</h2>`;
     });
     return { ...block, html };
