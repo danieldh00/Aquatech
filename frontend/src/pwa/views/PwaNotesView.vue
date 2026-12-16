@@ -53,7 +53,8 @@ function pickPhoto(event: Event): void {
 }
 
 async function save(): Promise<void> {
-  if (body.value.trim() === '') return
+  // A second tap while the first request runs would store the note twice.
+  if (saving.value || body.value.trim() === '') return
   saving.value = true
   try {
     const file = photo.value
