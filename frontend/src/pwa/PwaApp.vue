@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -27,6 +27,10 @@ const signingOut = ref(false)
 
 const access = computed(() => pwaAccess(session.user))
 const showApp = computed(() => ready.value && access.value === 'ok')
+
+watch(() => route.fullPath, () => {
+  accountOpen.value = false
+})
 
 /** The start screen is the root; every other screen shows a back arrow in the bar. */
 const isStart = computed(() => route.name === 'pwa-start')
@@ -95,7 +99,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   barObserver?.disconnect()
   document.removeEventListener('keydown', onKeydown)
-  })
+})
 </script>
 
 <template>
@@ -324,7 +328,7 @@ body.pwa .topbar {
 .pwa-account {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 35;
 }
 
 .pwa-account-backdrop {

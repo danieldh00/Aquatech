@@ -35,6 +35,7 @@ const tabs = computed<PwaScreen[]>(() => (session.user === null ? [] : screensFo
       :key="tab.to"
       :to="tab.to"
       class="pwa-tab"
+      :class="{ 'pwa-tab-start': tab.to === '/' }"
       :title="tab.label"
     >
       <NavIcon :name="tab.icon" />
@@ -99,8 +100,8 @@ const tabs = computed<PwaScreen[]>(() => (session.user === null ? [] : screensFo
 }
 
 /* The current screen is a navy pill with white icon and label (contrast well above AA). */
-.pwa-tab.router-link-exact-active,
-.pwa-tab[aria-current='page'] {
+.pwa-tab.router-link-active:not(.pwa-tab-start),
+.pwa-tab.router-link-exact-active {
   color: #fff;
   background: var(--at-navy);
   box-shadow: 0 2px 8px rgb(23 47 94 / 35%);
