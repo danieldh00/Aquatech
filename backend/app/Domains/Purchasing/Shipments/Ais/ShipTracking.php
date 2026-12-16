@@ -53,7 +53,7 @@ final class ShipTracking
         $seen = [];
         $updated = 0;
         $error = null;
-        /** @var callable(array<string, mixed>): bool $onMessage */
+        /** @param array<string, mixed> $message */
         $onMessage = function (array $message) use ($byImo, $now, &$seen, &$updated): bool {
             $static = self::parse($message, $now);
             if ($static === null || ! isset($byImo[$static['imo']])) {
