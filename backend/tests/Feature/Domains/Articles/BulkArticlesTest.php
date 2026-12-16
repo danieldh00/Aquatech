@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -119,5 +120,54 @@ final class BulkArticlesTest extends TestCase
 
         $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$article, $unknown]])
             ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $unknown);
+    }
+
+    public function test_set_stock_status_dropship_brand_and_offer_in_one_go(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
+
+        $this->postJson('/api/articles/bulk', [
+            'action' => 'set', 'ids' => [$first, $second], 'stock_display' => 'nalevering', 'stock_display_days' => 5,
+            'supplier_delivers' => true, 'brand' => 'Rain Bird', 'promo' => ['percent' => -15, 'from' => '2026-12-20', 'until' => '2026-12-31'],
+        ])->assertOk()->assertJsonPath('done', 2);
+
+        $article = Article::query()->findOrFail($first);
+        $this->assertSame('nalevering', $article->stock_display);
+        $this->assertSame(5, $article->stock_display_days);
+        $this->assertTrue($article->supplier_delivers);
+        $terms = ShopArticleTerms::query()->where('article_id', $second)->firstOrFail();
+        $this->assertSame('Rain Bird', $terms->brand);
+        $this->assertSame('pct', $terms->promo_kind);
+        $this->assertSame(-1500, $terms->promo_value);
+        $this->assertFalse($terms->published);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first], 'brand_clear' => true, 'promo_clear' => true])->assertOk();
+        $cleared = ShopArticleTerms::query()->where('article_id', $first)->firstOrFail();
+        $this->assertNull($cleared->brand);
+        $this->assertNull($cleared->promo_kind);
+        $this->assertSame('Rain Bird', ShopArticleTerms::query()->where('article_id', $second)->firstOrFail()->brand);
+    }
+
+    public function test_stock_status_nalevering_needs_days(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'stock_display' => 'nalevering'])->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
+    }
+
+    public function test_preview_shows_old_and_new_and_writes_nothing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'supplier_delivers' => true, 'brand' => 'Hunter', 'preview' => true])
+            ->assertOk()->assertJsonPath('changing', 1)->assertJsonPath('rows.0.code', 'A-1')
+            ->assertJsonPath('rows.0.fields.0.field', 'supplier_delivers')->assertJsonPath('rows.0.fields.0.after', true)
+            ->assertJsonPath('rows.0.fields.1.field', 'brand')->assertJsonPath('rows.0.fields.1.before', null)->assertJsonPath('rows.0.fields.1.after', 'Hunter');
+        $this->assertFalse(Article::query()->findOrFail($article)->supplier_delivers);
+        $this->assertSame(0, ShopArticleTerms::query()->count());
     }
 }

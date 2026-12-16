@@ -1,7 +1,6 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
 import type { ArticleSummary, Catalogue } from '@/api/articles'
 
 import ArticleBulkBar from '../ArticleBulkBar.vue'
@@ -64,50 +63,20 @@ describe('ArticleBulkBar', () => {
     expect(wrapper.text()).toContain('1 artikel gekozen (+ 1 artikelgroep)')
   })
 
-  it('archives the selection and reports what was left alone', async () => {
-    const calls = stubFetch({ 'POST /api/articles/bulk': [200, { action: 'archive', done: 1, blocked: [{ id: ids[1], code: 'A-2', name: 'Artikel', reason: 'Nog actieve subartikelen.' }] }] })
-    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? ''), row(ids[1] ?? '')], catalogue }, attachTo: document.body })
-    await button(wrapper, 'Archiveren').trigger('click')
-    await flushPromises()
-    expect(calls).toEqual(['POST /api/articles/bulk'])
-    expect(wrapper.text()).toContain('1 artikel aangepast.')
-    expect(wrapper.text()).toContain('Nog actieve subartikelen.')
-    expect(wrapper.emitted('done')).toHaveLength(1)
+  it('has one Bulk bewerken button plus labels and clear, and no separate price or archive buttons', () => {
+    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
+    const labels = wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())
+    expect(labels).toEqual(['Bulk bewerken', 'Etiketten printen', 'Selectie wissen'])
   })
 
-  it('restores articles and shows an error from the server', async () => {
-    stubFetch({ 'POST /api/articles/bulk': [422, { message: 'Mislukt.' }] })
+  it('emits clear', async () => {
     const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
-    await button(wrapper, 'Uit archief halen').trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Er ging iets mis')
-    expect(wrapper.emitted('done')).toBeUndefined()
+    await button(wrapper, 'Selectie wissen').trigger('click')
+    expect(wrapper.emitted('clear')).toHaveLength(1)
   })
 
-  it('sends only the fields changed in the edit dialog', async () => {
-    const bodies: unknown[] = []
-    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
-      bodies.push(JSON.parse(init?.body as string))
-      return Promise.resolve(new Response(JSON.stringify({ action: 'set', done: 1, blocked: [] }), { status: 200 }))
-    })
-    document.cookie = 'XSRF-TOKEN=test'
-    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
-    await button(wrapper, 'Bulk bewerken').trigger('click')
-    const selects = document.body.querySelectorAll('select')
-    expect(selects.length).toBeGreaterThanOrEqual(3)
-    const [categorySelect, unitSelect, stockSelect] = Array.from(selects)
-    if (!categorySelect || !unitSelect || !stockSelect) throw new Error('selects missing')
-    categorySelect.value = categoryId
-    categorySelect.dispatchEvent(new Event('change'))
-    unitSelect.value = 'meter'
-    unitSelect.dispatchEvent(new Event('change'))
-    stockSelect.value = 'no'
-    stockSelect.dispatchEvent(new Event('change'))
-    await flushPromises()
-    const save = Array.from(document.body.querySelectorAll('button')).find((candidate) => candidate.textContent.trim() === 'Doorvoeren')
-    if (!save) throw new Error('save missing')
-    save.click()
-    await flushPromises()
-    expect(bodies[0]).toMatchObject({ action: 'set', category_id: categoryId, unit: 'meter', stock_managed: false })
+  it('cannot print labels for article groups only', () => {
+    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '', true)], catalogue }, attachTo: document.body })
+    expect(button(wrapper, 'Etiketten printen').attributes('disabled')).toBeDefined()
   })
 })

@@ -1,0 +1,6 @@
+# Bulk bewerken in de artikellijst (Melding: TAK-0051)
+
+1. **Wat er staat:** de selectiebalk staat boven de lijst met één knop Bulk bewerken, Etiketten printen en Selectie wissen. De dialoog (twee stappen: invullen, dan controle met oud → nieuw per artikel en de waarschuwing voor afwijkende factoren) bevat prijzen, aanbieding % met data, merk, categorie, eenheid, voorraadbeheer, voorraadstatus (met dagen bij nalevering), laten leveren door leverancier, archiveren/uit archief halen en een afbeelding. Server: `POST /api/articles/bulk` kreeg de velden en `preview`, nieuw `POST /api/articles/bulk-image`, nieuwe service `Webshop\BulkShopTerms`. Geen migratie.
+2. **Wat nog niet:** één afbeelding per artikel (een bestaande wordt vervangen); meerdere afbeeldingen per artikel bestaan niet in het model. De stappen (prijzen, velden, archief, afbeelding) zijn aparte aanroepen: gaat er halverwege iets mis, dan meldt de dialoog wat al gedaan is. Aanbieding alleen als percentage.
+3. **Keuzes van de bouwer:** categorie is één keuze (het model kent één categorie van niveau 2 of 3, de hogere niveaus volgen eruit). Voorraadbeheer (ja/nee) blijft als extra veld naast de voorraadstatus. Leverancierfilter en alles-binnen-filter bestonden al en blijven.
+4. **Handwerk voor de eigenaar:** geen.

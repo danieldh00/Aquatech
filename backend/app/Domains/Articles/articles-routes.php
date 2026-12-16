@@ -65,6 +65,7 @@ use App\Domains\Articles\Media\Http\ShowDocumentController;
 use App\Domains\Articles\Media\Http\ShowImageController;
 use App\Domains\Articles\Media\Http\ShowMediaController;
 use App\Domains\Articles\Media\Http\StoreDocumentController;
+use App\Domains\Articles\Media\Http\BulkImageController;
 use App\Domains\Articles\Media\Http\StoreImageController;
 use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
@@ -79,6 +80,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/', ListArticlesController::class)->name('articles.index');
     Route::get('/ids', ListArticleIdsController::class)->name('articles.ids');
     Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
+    Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->name('articles.bulk-image');
     Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->name('articles.bulk-prices.preview');
     Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->name('articles.bulk-prices.apply');
     Route::post('/', StoreArticleController::class)->name('articles.store');

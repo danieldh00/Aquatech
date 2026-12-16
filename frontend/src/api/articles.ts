@@ -524,16 +524,54 @@ const bulkArticlesResultSchema = z.object({
 })
 export type BulkArticlesResult = z.infer<typeof bulkArticlesResultSchema>
 
-/** What a bulk `set` changes: a field that is absent stays as it is; an empty category clears it. */
+/**
+ * What a bulk `set` changes: a field that is absent stays as it is. `brand_clear` and `promo_clear` remove the brand or
+ * the temporary price change; `promo.percent` is signed (-15 = 15% lower).
+ */
 export interface BulkArticleChanges {
   category_id?: string | null
   unit?: string
   stock_managed?: boolean
+  stock_display?: string
+  stock_display_days?: number
+  supplier_delivers?: boolean
+  brand?: string
+  brand_clear?: boolean
+  promo?: { percent: number; from?: string; until?: string }
+  promo_clear?: boolean
 }
 
 /** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */
 export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
+}
+
+const bulkArticlesPreviewSchema = z.object({
+  action: z.enum(BULK_ARTICLE_ACTIONS),
+  changing: z.int().check(z.nonnegative()),
+  blocked: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), reason: z.string() })),
+  /** The first articles with old and new value per changed field; `changing` counts all of them. */
+  rows: z.array(z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    fields: z.array(z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })),
+  })),
+})
+export type BulkArticlesPreview = z.infer<typeof bulkArticlesPreviewSchema>
+
+/** What the same call would do, without writing anything: the check step of the bulk dialog. */
+export function previewBulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesPreview> {
+  return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, preview: true, ...changes }, schema: bulkArticlesPreviewSchema })
+}
+
+/** Sets one picture on up to 100 articles; an existing picture is replaced. */
+export function bulkSetImage(ids: readonly string[], image: File, thumb: File | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
+  const body = new FormData()
+  for (const id of ids) body.append('ids[]', id)
+  body.append('image', image)
+  if (thumb !== null) body.append('thumb', thumb)
+  return client.request('/api/articles/bulk-image', { method: 'POST', body, schema: z.object({ done: z.int(), unknown: z.int() }) })
 }
 
 const priceOverviewRowSchema = z.object({
