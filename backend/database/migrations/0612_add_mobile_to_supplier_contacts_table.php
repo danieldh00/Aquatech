@@ -19,5 +19,14 @@ return new class extends Migration
         // Role Logistiek joins the list (the old check refuses it).
         DB::statement('alter table supplier_contacts drop constraint supplier_contacts_role_check');
         DB::statement("alter table supplier_contacts add constraint supplier_contacts_role_check check (role in ('inkoop', 'verkoop', 'administratie', 'logistiek', 'overig'))");
+
+    public function down(): void
+    {
+        DB::statement("update supplier_contacts set role = 'overig' where role = 'logistiek'");
+        DB::statement('alter table supplier_contacts drop constraint supplier_contacts_role_check');
+        DB::statement("alter table supplier_contacts add constraint supplier_contacts_role_check check (role in ('inkoop', 'verkoop', 'administratie', 'overig'))");
+        Schema::table('supplier_contacts', function (Blueprint $table) {
+            $table->dropColumn('mobile');
+        });
     }
 };
