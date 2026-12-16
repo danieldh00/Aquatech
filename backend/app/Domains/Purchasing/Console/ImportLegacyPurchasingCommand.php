@@ -3,6 +3,8 @@
 namespace App\Domains\Purchasing\Console;
 
 use App\Domains\Articles\Article;
+use App\Domains\Mail\LegacyMailImport;
+use App\Domains\Purchasing\LegacyPurchaseOrderExtras;
 use App\Domains\Purchasing\LegacyPurchasingImport;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
@@ -25,13 +27,18 @@ final class ImportLegacyPurchasingCommand extends Command
 
     protected $description = 'Neem inkooporders, prijslijsten en lijstprijzen over uit de oude app';
 
-    public function handle(LegacyPurchasingImport $import): int
+    public function handle(LegacyPurchasingImport $import, LegacyPurchaseOrderExtras $extras): int
     {
         $auto = (bool) $this->option('auto');
         $settings = new Settings;
         if ($auto) {
             // Runs at every start of the migrate container: once, and only when what the orders point to is here.
-            if ($settings->isStored('purchasingImport') || ! Article::query()->exists() || ! Supplier::query()->exists()) {
+            if ($settings->isStored('purchasingImport')) {
+                $this->takeOverExtras($extras, $settings);
+
+                return self::SUCCESS;
+            }
+            if (! Article::query()->exists() || ! Supplier::query()->exists()) {
                 return self::SUCCESS;
             }
         }
@@ -58,8 +65,41 @@ final class ImportLegacyPurchasingCommand extends Command
         } elseif ($auto) {
             Takeover::succeeded('inkoop');
             $settings->set('purchasingImport', ['at' => now()->toIso8601String(), ...$counts]);
+            $this->takeOverExtras($extras, $settings);
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Once, after the orders: the stored supplier PDFs and the manufacturer name and note of the lines (TAK-0098). The
+     * PDFs need the master key of the old app (LEGACY_MASTER_KEY_FILE); while they wait, or cannot be opened, the
+     * outcome is not remembered and the next start tries again. A failure never stops the start.
+     */
+    private function takeOverExtras(LegacyPurchaseOrderExtras $extras, Settings $settings): void
+    {
+        if ($settings->isStored('purchaseExtrasImport')) {
+            return;
+        }
+        try {
+            $legacy = LegacySchema::fromConfig();
+            if (! $legacy->has('purchase_orders')) {
+                return;
+            }
+            $keyFile = config()->string('database.legacy_master_key_file');
+            $masterKey = $keyFile !== '' && is_readable($keyFile) ? LegacyMailImport::parseMasterKey((string) file_get_contents($keyFile)) : null;
+            $counts = $extras->run($legacy, $legacy->mainTenantId(), false, $masterKey);
+        } catch (Throwable $exception) {
+            $this->warn('Inkoopdocumenten overnemen uit de oude app mislukt: '.Takeover::failed('inkoop', $exception));
+
+            return;
+        }
+        $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
+        if ($counts['documents_waiting'] + $counts['documents_unreadable'] > 0) {
+            $this->warn('Inkoopdocumenten wachten op de hoofdsleutel van de oude app (LEGACY_MASTER_KEY_FILE).');
+
+            return;
+        }
+        $settings->set('purchaseExtrasImport', ['at' => now()->toIso8601String(), ...$counts]);
     }
 }
