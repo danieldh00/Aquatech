@@ -189,12 +189,37 @@ final class ArticleSpecResearchTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->article(['code' => 'CAP.1']);
         $this->article(['code' => 'CAP.2']);
-        app(Settings::class)->set('aiDailyLimit', 1);
+        app(Settings::class)->set('descriptionBulkDailyItems', 1);
         $this->answer = ['specifications' => []];
 
         $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
         $status = $this->getJson('/api/articles/spec-lookup-run')->assertOk();
         $status->assertJsonPath('state', 'stopped')->assertJsonPath('reason', 'daily_limit')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
+    }
+
+    public function test_a_bulk_round_does_not_use_the_general_ai_ceiling_but_a_single_lookup_does(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $bulk = $this->article(['code' => 'GEN.1']);
+        $single = $this->article(['code' => 'GEN.2']);
+        app(Settings::class)->set('aiDailyLimit', 0);
+        $this->answer = ['specifications' => []];
+
+        $this->postJson('/api/articles/spec-lookup-run', ['limit' => 1])->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertJsonPath('state', 'done')->assertJsonPath('failed', 0);
+        $this->assertNotNull(Article::query()->findOrFail($bulk->id)->specs_looked_up_at);
+        $this->postJson("/api/articles/{$single->id}/specs/lookup")->assertStatus(429);
+    }
+
+    public function test_the_lookup_uses_the_model_of_the_setting_related_ai_model(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article(['code' => 'MOD.1']);
+        $this->answer = ['specifications' => []];
+        $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', 'claude-sonnet-5-5');
+
+        app(Settings::class)->set('relatedAiModel', 'claude-haiku-5-5');
+        $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', 'claude-haiku-5-5');
     }
 
     public function test_an_article_that_crashes_is_marked_so_it_does_not_come_first_again(): void

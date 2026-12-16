@@ -6,6 +6,7 @@ use App\Domains\Backups\BackupStatus;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use Carbon\CarbonImmutable;
 
@@ -23,7 +24,7 @@ final class BackupsView
      *
      * @return array<string, mixed>
      */
-    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status): array
+    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest): array
     {
         $summary = $status->summary();
 
@@ -36,6 +37,7 @@ final class BackupsView
             ],
             'drive' => $summary['drive'],
             'check' => self::check($drive),
+            'restore_test' => $restoreTest->last(),
         ];
     }
 
