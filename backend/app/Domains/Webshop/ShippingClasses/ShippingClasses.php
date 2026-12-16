@@ -201,13 +201,15 @@ final class ShippingClasses
     }
 
     /**
-     * Removes deleted classes from the packaging classes of the articles (a jsonb map, so no foreign key does it; the
-     * foreign keys clear the article class, the quantity switch pair and the category default).
+     * Clears quantity switches of deleted classes (both fields) and removes deleted classes from the packaging classes of
+     * the articles (a jsonb map, so no foreign key does it); the foreign keys clear the article class and category default.
      *
      * @param  list<string>  $classIds
      */
     private function forgetClasses(array $classIds): void
     {
+        DB::table('articles')->where('tenant_id', $this->tenancy->id())->whereIn('shipping_switch_class_id', $classIds)
+            ->update(['shipping_switch_qty' => null, 'shipping_switch_class_id' => null]);
         DB::update(
             "update articles set shipping_packaging_classes = (select coalesce(jsonb_object_agg(entry.key, entry.value), '{}'::jsonb) from jsonb_each_text(shipping_packaging_classes) entry where entry.value <> all(?::text[]))
              where tenant_id = ? and exists (select 1 from jsonb_each_text(shipping_packaging_classes) used where used.value = any(?::text[]))",
