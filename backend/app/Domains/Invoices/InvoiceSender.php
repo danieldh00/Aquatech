@@ -5,6 +5,7 @@ namespace App\Domains\Invoices;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Pdf\InvoicePdf;
+use App\Domains\Mail\MailAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -30,7 +31,13 @@ final class InvoiceSender
 
     private const array ALREADY_PAID = ['nl' => 'Deze factuur is al voldaan, dank u wel.', 'en' => 'This invoice has already been paid, thank you.'];
 
-    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments) {}
+    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail) {}
+
+    /** Whether a mail server is set up; without one a queued mail never leaves. */
+    public function canSend(): bool
+    {
+        return $this->mail->credentials()->complete();
+    }
 
     /**
      * The mail as the screen shows it before sending.
@@ -116,6 +123,9 @@ final class InvoiceSender
         if ($invoice->isDraft()) {
             throw InvoiceRefused::text('draft_first');
         }
+        if (! $this->canSend()) {
+            throw InvoiceRefused::text('mail_not_configured');
+        }
         $draft = $this->draft($invoice);
         Mail::to($to)->queue(new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']));
         $invoice->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => $to, 'send_error' => null])->save();
@@ -128,7 +138,7 @@ final class InvoiceSender
     public function autoSend(Invoice $invoice, ?User $actor): void
     {
         $to = (string) ($invoice->customer['email'] ?? '');
-        if (! $this->settings->get()['auto_send'] || $to === '' || $invoice->isDraft()) {
+        if (! $this->settings->get()['auto_send'] || $to === '' || $invoice->isDraft() || ! $this->canSend()) {
             return;
         }
         $this->send($invoice, $to, null, null, $actor);

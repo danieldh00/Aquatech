@@ -5,6 +5,7 @@ namespace App\Domains\Quotes;
 use App\Domains\Account\ProfileData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Mail\MailAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 
@@ -24,6 +25,7 @@ final class QuoteSender
         private readonly QuoteFlow $flow,
         private readonly QuoteLink $link,
         private readonly AuditLog $audit,
+        private readonly MailAccount $mail,
     ) {}
 
     /**
@@ -64,6 +66,10 @@ final class QuoteSender
         }
         if ($quote->lines->isEmpty()) {
             throw QuoteRefused::text('no_lines', status: 422);
+        }
+        if (! $this->mail->credentials()->complete()) {
+            // Queued mail would never leave: refuse before the quote is shared or marked sent (TAK-0114).
+            throw QuoteRefused::text('mail_not_configured');
         }
         if ($this->link->base() === '') {
             throw QuoteRefused::text('no_public_url');

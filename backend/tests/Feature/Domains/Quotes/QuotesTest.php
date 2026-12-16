@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ConfiguresMail;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -34,6 +35,7 @@ use Tests\TestCase;
  */
 final class QuotesTest extends TestCase
 {
+    use ConfiguresMail;
     use FakesPdok;
     use RefreshDatabase;
     use StockTestHelpers;
@@ -42,6 +44,7 @@ final class QuotesTest extends TestCase
     {
         parent::setUp();
         $this->fakePdok();
+        $this->configureMail();
     }
 
     public function test_customer_and_delivery_address_must_be_exactly_the_bag_address(): void
@@ -301,6 +304,19 @@ final class QuotesTest extends TestCase
         $this->deleteJson('/api/quotes/'.$id.'/share')->assertOk()->assertJsonPath('share.active', false);
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
+    }
+
+    public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => '', 'services.microsoft_graph.client_id' => '', 'services.microsoft_graph.client_secret' => '']);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])
+            ->assertStatus(409)->assertJsonPath('code', 'mail_not_configured');
+        Mail::assertNothingQueued();
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('status', 'concept')->assertJsonPath('sent_to', null);
     }
 
     public function test_pdf_and_mail_with_link(): void
