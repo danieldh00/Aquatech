@@ -229,7 +229,7 @@ describe('Facturen', () => {
     const settings = {
       settings: {
         prefix: 'F', payment_days: 14, payment_text: '', footer: '', auto_send: false, mail_subject: 'Factuur', mail_text: 'Beste',
-        web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
+        web_orders: true, web_orders_finalize: true, supplement_pay_link_from_cents: null, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
       },
       profile: { company_name: 'AquaTech Service' },
       groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },

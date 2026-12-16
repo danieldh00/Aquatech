@@ -194,6 +194,7 @@ export const settingsSchema = z.object({
     mail_text: z.string(),
     web_orders: z.boolean(),
     web_orders_finalize: z.boolean(),
+    supplement_pay_link_from_cents: z.nullable(z.int()),
     web_credit_on_approval: z.boolean(),
     debtor_start: z.int(),
     draft_on_done: z.boolean(),
