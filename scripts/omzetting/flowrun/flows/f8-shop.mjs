@@ -31,12 +31,12 @@ function mailsSince(offset) {
   return [...text.matchAll(/^Subject: (.+)$/gm)].map((match) => match[1].trim());
 }
 
-// 1. Shop client of the new API + Node shop in API mode on :3301 (idempotent).
+// 1. Shop client of the new API + Node shop in API mode on :3301 (idempotent). The shop runs as this user
+// (RUN_AS_ROOT), so it can read the key in the private work folder.
 const admin = await newAs('beheerder');
 if (!fs.existsSync(KEY_FILE) || !fs.readFileSync(KEY_FILE, 'utf8').trim()) {
   const created = await admin.call('POST', '/api/webshop/clients', { name: 'flowrun-shop' });
   fs.writeFileSync(KEY_FILE, created.json.token, { mode: 0o600 });
-  fs.chownSync(KEY_FILE, 1000, 1000); // the old app drops to uid 1000
 }
 const modules = await admin.call('GET', '/api/admin/modules');
 await admin.call('PUT', '/api/admin/modules', { flags: { ...Object.fromEntries(modules.json.data.map((module) => [module.key, module.on])), webshop: true, 'webshop-bestellen': true } });
@@ -46,7 +46,7 @@ await mainAdmin.call('PUT', '/api/admin/settings', { storefront: true, shopOrder
 if (!(await fetch(`${SHOP}/api/health`).then((response) => response.ok).catch(() => false))) {
   const shopProcess = spawn('node', ['src/server.js'], {
     cwd: path.join(ROOT, 'hub/backend'), detached: true, stdio: ['ignore', fs.openSync(path.join(WORK, 'shop.log'), 'a'), fs.openSync(path.join(WORK, 'shop.log'), 'a')],
-    env: { ...process.env, DATABASE_URL, DATA_DIR: path.join(WORK, 'data'), PORT: new URL(SHOP).port, SETUP_CODE: 'setup123', ADMIN_TOTP_REQUIRED: '0', CAPTCHA_DISABLED: '1', MULTITENANCY: '1', SHOP_EMAIL_VERIFICATION: '0', SHOP_API_URL: 'http://127.0.0.1:8000/api/', SHOP_API_KEY_FILE: KEY_FILE },
+    env: { ...process.env, DATABASE_URL, DATA_DIR: path.join(WORK, 'data'), PORT: new URL(SHOP).port, RUN_AS_ROOT: '1', SETUP_CODE: 'setup123', ADMIN_TOTP_REQUIRED: '0', CAPTCHA_DISABLED: '1', MULTITENANCY: '1', SHOP_EMAIL_VERIFICATION: '0', SHOP_API_URL: 'http://127.0.0.1:8000/api/', SHOP_API_KEY_FILE: KEY_FILE },
   });
   shopProcess.unref();
   for (let i = 0; i < 30 && !(await fetch(`${SHOP}/api/health`).then((response) => response.ok).catch(() => false)); i++) await wait(1000);
