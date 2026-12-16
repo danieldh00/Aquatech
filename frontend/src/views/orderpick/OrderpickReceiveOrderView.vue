@@ -25,13 +25,15 @@ import {
   type ReceiptStates,
 } from './receiving-core'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import OrderPhotosCard from './OrderPhotosCard.vue'
 import OrderpickHead from './OrderpickHead.vue'
 import './orderpick.css'
 
 /**
  * Goods receipt, step 2 (ADR 0141): one purchase order. Per line scan the article, check the quantity (prefilled with what
  * is open; less is a partial receipt, more than ordered needs a check) and confirm with OK or "Niet geleverd"; then book.
- * Progress is kept on the device (a day, only for this order in this state) so a reload costs nothing.
+ * Progress is kept on the device (a day, only for this order in this state) so a reload costs nothing. Photos of the
+ * packing slip, the CMR and damage go with the order into its logbook (Melding: TAK-0036).
  */
 
 const route = useRoute()
@@ -504,6 +506,11 @@ onBeforeUnmount(() => { camera.stop() })
             </li>
           </ul>
         </template>
+
+        <OrderPhotosCard
+          :order-id="order.id"
+          base="receipt"
+        />
       </div>
     </template>
   </div>
