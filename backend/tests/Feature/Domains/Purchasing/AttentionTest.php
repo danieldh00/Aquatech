@@ -76,7 +76,9 @@ final class AttentionTest extends TestCase
         $kinds = array_column($attention, 'kind');
         $this->assertSame(['free_time', 'late', 'not_confirmed'], $kinds);
         $this->assertSame('Free time verloopt over 2 dagen', $answer->json('attention.0.title'));
-        $this->assertStringContainsString('MSKU1234567', (string) $answer->json('attention.0.meta'));
+        $meta = $answer->json('attention.0.meta');
+        $this->assertIsString($meta);
+        $this->assertStringContainsString('MSKU1234567', $meta);
         $this->assertSame($late, $answer->json('attention.1.order_id'));
         $this->assertSame($quiet, $answer->json('attention.2.order_id'));
         $this->assertStringNotContainsString('cents', (string) $answer->getContent());

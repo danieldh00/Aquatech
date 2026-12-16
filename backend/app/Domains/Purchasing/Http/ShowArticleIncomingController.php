@@ -42,7 +42,8 @@ final class ShowArticleIncomingController
             $id = $line->order_id;
             if (! isset($orders[$id])) {
                 $expected = $line->getAttribute('expected_on');
-                $orders[$id] = ['id' => $id, 'number' => (string) $line->getAttribute('number'), 'expected_on' => is_string($expected) ? substr($expected, 0, 10) : null, 'units' => 0];
+                $number = $line->getAttribute('number');
+                $orders[$id] = ['id' => $id, 'number' => is_string($number) ? $number : '', 'expected_on' => is_string($expected) ? substr($expected, 0, 10) : null, 'units' => 0];
             }
             $orders[$id]['units'] += $open;
         }

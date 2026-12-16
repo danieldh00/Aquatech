@@ -117,13 +117,13 @@ final class PurchasingAttention
         $orders = $this->placed()
             ->where(fn ($late) => $late->where('expected_on', '<', $day)
                 ->orWhere(fn ($ready) => $ready->where('ready_on', '<', $day)->whereNull('shipped_on')))
-            ->orderBy('expected_on')->limit(self::LIMIT)
+            ->orderByRaw('COALESCE(expected_on, ready_on)')->limit(self::LIMIT)
             ->get(['id', 'number', 'supplier_id', 'expected_on', 'ready_on', 'shipped_on']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
 
         return array_values($orders->map(function (PurchaseOrder $order) use ($day, $suppliers): array {
             $arrivalLate = $order->expected_on !== null && $order->expected_on->toDateString() < $day;
-            $when = $arrivalLate ? 'verwacht '.self::day($order->expected_on?->toDateString()) : 'gereed '.self::day($order->ready_on?->toDateString()).', nog niet verzonden';
+            $when = $arrivalLate ? 'verwacht '.self::day($order->expected_on->toDateString()) : 'gereed '.self::day($order->ready_on->toDateString()).', nog niet verzonden';
 
             return [
                 'kind' => 'late',
@@ -131,7 +131,7 @@ final class PurchasingAttention
                 'meta' => $order->number.' · '.($suppliers[$order->supplier_id] ?? '').' · '.$when,
                 'order_id' => $order->id,
                 'shipment_id' => null,
-                'sort' => '1'.($arrivalLate ? $order->expected_on?->toDateString() : $order->ready_on?->toDateString()),
+                'sort' => '1'.($arrivalLate ? $order->expected_on->toDateString() : $order->ready_on->toDateString()),
             ];
         })->all());
     }
@@ -176,7 +176,7 @@ final class PurchasingAttention
     }
 
     /**
-     * @param  list<mixed>  $ids
+     * @param  array<mixed>  $ids
      * @return array<string, string>
      */
     private function supplierNames(array $ids): array
