@@ -9,7 +9,7 @@ public repository stay public (the images contain the code), and the servers fet
 without a credential. Daniël takes GitHub Pro (private rulesets, auto-merge, 3000 minutes, 2 GB packages).
 
 ## Decision
-1. **CI runs on our own runner.** `runs-on` of every workflow is `${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}`.
+1. **CI runs on our own runner** (all workflows except `claude-review.yml`: claude-code-action refuses to run when that file differs from master, so it stays on hosted runners). `runs-on` of every workflow is `${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}`.
    With the repository variable `RUNS_ON` unset nothing changes; set it to `["self-hosted","aquatech"]` to move CI
    and unset it to move back (the rollback is one variable, no PR). The runner is its own VM on the Proxmox host
    (`ops/servertaken/0008-runner-vm.sh`: Ubuntu 24.04, Docker, QEMU, 4 vCPU, 6 GB, 80 GB), never apps01, with no
