@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.86.7
+
+- Takeover (TAK-0098): new step `historie:import-oud` (entrypoint after `import:nieuws`, `historyImport`, Beheer > Overname step "historie") copies old `history` to `plan_history`, `ai_usage` and `audit` to `audit_log` with the same ids; idempotent by id. Staff matched on e-mail, customers stay without user; old audit actions as `oud.<action>`, nested detail flattened to JSON text.
+- Takeover: the stock count step now records its failure under its own step key `tellingen`.
+
+## 1.86.6
+
+Melding: TAK-0042. `Picking::cancel`/`finish` weigeren met 409 `picking_not_yours` als iemand anders dan de starter (zonder recht `voorraad`) het probeert; test in `PickingStatusTest`.
+
+## 1.86.5
+
+- Takeover (TAK-0098): `artikelen:import-oud` also reads old `stock_units` (own units no article uses yet); `--auto` takes the units once more on an installation that already ran the step (`units_retried_at`).
+- `inkoop:import-oud --auto` runs `LegacyPurchaseOrderExtras` once after the orders (`purchaseExtrasImport`): old `purchase_order_documents` (opened with LEGACY_MASTER_KEY_FILE, same id, one per order here, waits for the key) and `supplier_product_name`/`supplier_note` of lines that are still empty here.
+- Stock layers: only open layers (remaining > 0) are taken over by design (ADR 0037); the parity difference 44 | 43 is a used-up layer.
+
+## 1.86.4
+
+Projectlijsten deel 2 (Melding: TAK-0044): shoppagina's `/account/projectlijsten/`, `/account/projectlijsten/<id>/` en acties winkelwagen/verwijderen, formulier `winkelwagen/projectlijst/`; logica in `storefront-project-lists.js` en `storefront-project-list-pages.js`, bedraden in `storefront.js` en `server.js`; praat met `/api/shop/account/project-lists`.
+
 ## 1.86.3
 
 - Takeover (TAK-0098): `LegacyMenuCategories` matches an old webshop menu slug to an article category on the slug of its name, else on the name of the old menu node (published, else draft, else the default tree in `ContentDefaults`).

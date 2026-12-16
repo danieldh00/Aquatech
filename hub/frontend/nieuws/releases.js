@@ -13,6 +13,39 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.86.7',
+      date: '2026-12-16',
+      title: 'Plangeschiedenis, AI-gebruik en auditlog uit de oude app',
+      items: [
+        { text: 'De geschiedenis per plan, het AI-gebruik (AI-kosten en daglimiet) en het auditlog uit de oude app staan nu ook in de nieuwe app. Oude auditregels herken je aan `oud.` voor de naam.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.86.6',
+      date: '2026-12-16',
+      title: 'Picken afronden of annuleren alleen door degene die begon',
+      items: [
+        { text: 'Een bestelling die een collega aan het picken is, kun je niet meer per ongeluk afronden of annuleren. Dat kan alleen de picker die begon, of iemand met het recht Voorraad.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.86.5',
+      date: '2026-12-16',
+      title: 'Eigen eenheden en inkoopdocumenten uit de oude app',
+      items: [
+        { text: 'Eigen eenheden uit de oude app die nog bij geen artikel hoorden (zoals "big bag") staan nu ook in Artikelen > Eenheden.', for: ['voorraad'] },
+        { text: 'De bewaarde leveranciers-PDF bij een inkooporder en de fabrikantnaam en opmerking per regel komen nu mee uit de oude app.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.86.4',
+      date: '2026-12-16',
+      title: 'Projectlijsten in de webshop',
+      items: [
+        { text: 'Zakelijke klanten kunnen hun winkelwagen in de webshop opslaan als projectlijst (knop "Opslaan als projectlijst" onder de winkelwagen). Bij Mijn account > Projectlijsten staan je lijsten met de prijzen van nu. Je zet een lijst erbij in de winkelwagen, vervangt de winkelwagen ermee of verwijdert hem. Artikelen die niet meer leverbaar zijn blijven in de lijst staan en gaan niet mee de winkelwagen in.' },
+      ],
+    },
+    {
       version: '1.86.3',
       date: '2026-12-16',
       title: 'Categorieregels uit de oude app alsnog overgenomen',
