@@ -3,6 +3,7 @@
 namespace App\Domains\Team;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -12,7 +13,7 @@ use Illuminate\Mail\Mailables\Envelope;
  * Invitation for the mobile app (Melding: TAK-0036): the address of /pwa and how to put it on the home screen of an
  * iPhone or an Android phone. No link to sign in with: the user signs in with the own password, as in the app.
  */
-final class AppInviteMail extends Mailable implements ShouldQueue
+final class AppInviteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
