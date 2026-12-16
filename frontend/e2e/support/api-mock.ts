@@ -20,7 +20,7 @@ export const customerUser = {
   id: '0193a1c2-7d4e-7f00-8a00-000000000002',
   name: 'Jan Tuin',
   email: 'jan@example.com',
-  two_factor_enabled: false,
+  two_factor_enabled: true,
   role: { key: 'klant', name: 'Klant', kind: 'klant' },
   rights: ['plannen', 'offertes.klant', 'portaal'],
 }

@@ -17,8 +17,10 @@ on:
         type: boolean
         default: true
 
+# Release runs that did not succeed only produce a skipped run here; keep them in their own group so they cannot
+# cancel a real run (manual dispatch or a successful release).
 concurrency:
-  group: rooktests
+  group: rooktests-${{ github.event_name }}-${{ github.event.workflow_run.conclusion || 'manual' }}
   cancel-in-progress: true
 
 permissions:
@@ -62,6 +64,7 @@ jobs:
           SMOKE_USERNAME: ${{ secrets.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_ORG: ${{ secrets.SMOKE_ORG }}
+          SMOKE_TOTP_SECRET: ${{ secrets.SMOKE_TOTP_SECRET }}
         run: npx playwright test
 
       - name: Melden bij een fout

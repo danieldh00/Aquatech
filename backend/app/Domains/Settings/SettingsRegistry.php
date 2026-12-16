@@ -80,6 +80,8 @@ final class SettingsRegistry
             'articlesImport' => SettingDefinition::internal(),
             // Outcome of taking over the old price factors (part of `artikelen:import-oud --auto`, ADR 0110).
             'priceFactorsImport' => SettingDefinition::internal(),
+            // Outcome of taking over the old business discounts and delivery methods per category (artikelen:import-oud, TAK-0098).
+            'categoryRulesImport' => SettingDefinition::internal(),
             'shopTermsImport' => SettingDefinition::internal(),
             'shopCategoryNamesImport' => SettingDefinition::internal(),
             // Label templates for article labels (Beheer > Etiketten, ADR 0111).
