@@ -107,9 +107,24 @@ final class SubItemLinks
         return false;
     }
 
+    /**
+     * The last sort number of the group. A group from before the order existed has sub-articles that are all unset (0);
+     * those are numbered first, small to large by code, so what is added later really comes after them.
+     */
     private function lastSort(Article $group): int
     {
-        return (int) Article::query()->where('group_id', $group->id)->max('sub_sort');
+        $subs = Article::query()->where('group_id', $group->id)->get(['id', 'code', 'sub_sort'])->all();
+        $position = 0;
+        foreach ($subs as $sub) {
+            $position = max($position, $sub->sub_sort);
+        }
+        foreach (self::ordered($subs) as $sub) {
+            if ($sub->sub_sort === 0) {
+                Article::query()->whereKey($sub->id)->update(['sub_sort' => ++$position]);
+            }
+        }
+
+        return $position;
     }
 
     /** Adds a value to the option of that name (the option itself too when the group has none of that name). */

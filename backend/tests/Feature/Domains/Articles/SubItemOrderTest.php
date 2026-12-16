@@ -83,6 +83,20 @@ final class SubItemOrderTest extends TestCase
         $this->assertSame(['L-3', 'L-2', 'L-1'], $this->subCodes($group));
     }
 
+    public function test_linked_articles_come_after_sub_articles_without_a_saved_order(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->group('GRP');
+        $old = $this->loose('Z-OLD');
+        $new = $this->loose('A-NEW');
+        // A sub-article from before the order existed: group set, sub_sort still 0.
+        Article::query()->whereKey($old)->update(['group_id' => $group, 'sub_values' => json_encode(['Vermogen' => '9 kW'])]);
+
+        $this->postJson("/api/articles/{$group}/link-items", ['ids' => [$new], 'attribute_name' => 'Vermogen', 'values' => [$new => '1 kW']])->assertOk();
+
+        $this->assertSame(['Z-OLD', 'A-NEW'], $this->subCodes($group));
+    }
+
     public function test_linking_refuses_a_taken_value_an_other_unit_and_a_sub_article(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
