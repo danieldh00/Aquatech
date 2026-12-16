@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.91.7
+
+Melding: TAK-0137 (deel B). `ArtikelView.vue` leest `?groep=<id>`, maakt het concept via `POST /api/articles/{groep}/sub-items` en kopieert de leveranciers van de groep. `ArticleSubItems.vue` krijgt de knop en verliest het inline formulier.
+
 ## 1.91.6
 
 - PWA (Melding: TAK-0036): `PwaActionBar.vue` (terugpijl + `#pwa-action-slot` boven de tabbalk, niet op Start); schermen teleporteren hun hoofdacties (`ACTION_SLOT`, `inPwa()` in `src/pwa/in-pwa.ts`). Bovenste terugpijl en de links "← …" in de schermen vervallen.
