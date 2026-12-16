@@ -327,9 +327,11 @@ final class QuotesTest extends TestCase
         $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
 
         $draft = $this->getJson('/api/quotes/'.$id.'/mail')->assertOk();
-        $this->assertStringContainsString(QuoteSender::LINK_PLACEHOLDER, (string) $draft->json('text'));
+        $text = $draft->json('text');
+        $this->assertIsString($text);
+        $this->assertStringContainsString(QuoteSender::LINK_PLACEHOLDER, $text);
 
-        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com', 'subject' => $draft->json('subject'), 'text' => $draft->json('text')])->assertOk();
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com', 'subject' => $draft->json('subject'), 'text' => $text])->assertOk();
         Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => ! str_contains($mail->text, '(de link wordt')
             && substr_count($mail->text, '/app/offerte#t=') === 1);
     }
