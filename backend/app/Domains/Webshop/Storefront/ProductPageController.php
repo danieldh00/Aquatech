@@ -64,7 +64,7 @@ final class ProductPageController
 
         $response = $this->withStorefrontHeaders(response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']), $answer);
         // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body.
-        $response->setEtag(sha1($html), true);
+        $response->setEtag(hash('xxh128', $html), true);
         $response->isNotModified($request);
 
         return $response;
