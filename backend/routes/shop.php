@@ -115,6 +115,7 @@ foreach (['', '/test'] as $formPrefix) {
 }
 Route::post('/bestelling/{id}/opnieuw', [OrderFormController::class, 'again'])->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/wijzigen', [OrderFormController::class, 'change'])->where('id', $segments['slug']);
+Route::get('/bestelling/{id}/pakbon.pdf', [OrderFormController::class, 'slip'])->where('id', $segments['slug']);
 foreach ($accountPaths as $accountPath) {
     Route::get('/test'.$accountPath, AccountPageController::class)->where('id', $segments['slug']);
     Route::get($accountPath, LiveAccountPageController::class)->where('id', $segments['slug']);

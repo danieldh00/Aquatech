@@ -6,6 +6,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderSlips;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
@@ -323,5 +324,27 @@ final class ShopFormsTest extends TestCase
             $this->send('/bestelling/'.$id.'/wijzigen/', 'POST', ['addCode' => 'NIET-BEKEND', 'addQty' => '1'], $login)->assertStatus(303);
         }
         $this->send('/bestelling/'.$id.'/wijzigen/', 'POST', ['addCode' => 'PIJP-32', 'addQty' => '1'], $login)->assertHeader('Location', '../?wijziging=rate_limited#wijzigen');
+    }
+
+    public function test_the_owner_sees_the_uploaded_packing_slip_and_nobody_else_does(): void
+    {
+        $session = $this->account('jan@example.nl');
+        $id = $this->order($session);
+        $url = '/bestelling/'.$id.'/pakbon.pdf';
+        $this->send($url, 'GET', [], ['aquatech_shopsessie='.$session])->assertNotFound()->assertSeeText('Geen pakbon gevonden.');
+
+        DB::table('web_orders')->where('id', $id)->update(['dropshipping' => true, 'dropship_proof_email' => 'ontvanger@example.nl']);
+        $pdf = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+        app(OrderSlips::class)->store(WebOrder::query()->findOrFail($id), $pdf, 1);
+
+        $shown = $this->send($url, 'GET', [], ['aquatech_shopsessie='.$session])->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame($pdf, $shown->getContent());
+        $this->assertMatchesRegularExpression('/^inline; filename="Pakbon [A-Za-z0-9._ -]+\.pdf"$/', (string) $shown->headers->get('Content-Disposition'));
+
+        $this->send($url, 'GET')->assertStatus(302)->assertHeader('Location', '../../inloggen/');
+        $this->send($url, 'GET', [], ['aquatech_shopsessie='.$this->account('piet@example.nl')])->assertNotFound();
+        // An order cookie of a guest does not open it either (only the account of the order).
+        $this->send($url, 'GET', [], ['aquatech_shopsessie='.$this->account('kees@example.nl'), 'aquatech_gastbestelling='.$id.'.gst_'.Str::random(40)])->assertNotFound();
     }
 }

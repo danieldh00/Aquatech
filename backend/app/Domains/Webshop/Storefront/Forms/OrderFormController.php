@@ -6,6 +6,7 @@ use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Orders\CustomerOrderChanges;
 use App\Domains\Webshop\Orders\OrderRefused;
+use App\Domains\Webshop\Orders\OrderSlips;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\Storefront\ProfilePageController;
@@ -118,6 +119,42 @@ final class OrderFormController
         }
 
         return ProfilePageController::relative('../?wijziging='.ProjectListFormController::uriComponent($this->apply($access, $ops)).'#wijzigen', 303);
+    }
+
+    /**
+     * GET /bestelling/<id>/pakbon.pdf: the packing slip the customer uploaded with a dropshipping order, shown inline.
+     * Only for the logged-in owner of the order (no guest), like the old storefront; otherwise login or a plain 404.
+     *
+     * @param  Request  $request  The request with the shop session cookie.
+     * @param  string  $id  Order id from the address.
+     * @param  OrderSlips  $slips  The stored packing slips.
+     * @return Response The PDF, a redirect to the login or "Geen pakbon gevonden.".
+     */
+    public function slip(Request $request, string $id, OrderSlips $slips): Response
+    {
+        if (! $this->visitor->orderingOn()) {
+            return $this->pages->notFound($request, '../../');
+        }
+        if ($this->visitor->user($request) === null) {
+            $login = ProfilePageController::relative('../../inloggen/', 302);
+            $login->headers->set('Cache-Control', 'private, no-store');
+
+            return $login;
+        }
+        $access = $this->visitor->orderAccess($request, $id);
+        $order = $access === null || $access['guest'] ? null : $access['order'];
+        $slip = $order !== null && $order->dropshipping ? $slips->read($order->id) : null;
+        if ($slip === null) {
+            return response('Geen pakbon gevonden.', 404, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        }
+
+        return response($slip['bytes'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.preg_replace('/[^A-Za-z0-9._ -]/', '_', $slip['name']).'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ]);
     }
 
     /**
