@@ -36,7 +36,7 @@ describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
   })
 
   it('lists the proposals with current price, proposal and difference', async () => {
-    const { wrapper } = await mountWith({ 'GET /api/articles/price-proposals': [200, { data: rows }] })
+    const { wrapper } = await mountWith({ 'GET /api/articles/price-proposals': [200, { data: rows, truncated: false }] })
     const text = wrapper.text()
     expect(text).toContain('ATN.PF230V13A')
     expect(text).toContain('85,40')
@@ -44,11 +44,17 @@ describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
     expect(text).toContain('+3,0%')
     expect(text).toContain('–')
     expect(wrapper.get('[data-testid="accept-selected"]').attributes('disabled')).toBeDefined()
+    expect(text).not.toContain('grootste verschillen')
+  })
+
+  it('says when the server left rows out', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/articles/price-proposals': [200, { data: rows, truncated: true }] })
+    expect(wrapper.text()).toContain('Alleen de 2 grootste verschillen staan hier.')
   })
 
   it('accepts one row and dismisses a selection', async () => {
     const { wrapper, calls } = await mountWith({
-      'GET /api/articles/price-proposals': [200, { data: rows }],
+      'GET /api/articles/price-proposals': [200, { data: rows, truncated: false }],
       'POST /api/articles/price-proposals/accept': [200, { changed: 1 }],
       'POST /api/articles/price-proposals/dismiss': [200, { changed: 2 }],
     })
@@ -76,7 +82,7 @@ describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
     failing.wrapper.unmount()
 
     const { wrapper } = await mountWith({
-      'GET /api/articles/price-proposals': [200, { data: rows }],
+      'GET /api/articles/price-proposals': [200, { data: rows, truncated: false }],
       'POST /api/articles/price-proposals/accept': [403, { message: 'Geen recht' }],
     })
     await wrapper.findAll('tbody button')[0]?.trigger('click')

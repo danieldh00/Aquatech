@@ -67,6 +67,9 @@ final class BulkPricesTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
 
+        // The preview shows the same sale price the commit sets: a chosen factor is a direct change (TAK-0165).
+        $this->postJson('/api/articles/bulk-prices/preview', ['ids' => [$id], 'factor' => ['mode' => 'set', 'value' => '1.5']])
+            ->assertOk()->assertJsonPath('rows.0.after.sale', 1500);
         $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'factor' => ['mode' => 'set', 'value' => '1.5']])->assertOk()->assertJsonPath('done', 1);
         $article = Article::query()->findOrFail($id);
         $this->assertSame('factor', $article->price_mode);

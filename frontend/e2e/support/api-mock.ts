@@ -539,6 +539,7 @@ async function mockArticles(page: Page): Promise<void> {
     route.fulfill({
       json: {
         data: [{ id: articleId, code: 'ATN.PF230V13A', name: 'Pompfilter 230 V met een lange omschrijving', cost_cents: 2135, current_cents: 8292, proposed_cents: 8540, difference_pct: 3 }],
+        truncated: false,
       },
     }),
   )

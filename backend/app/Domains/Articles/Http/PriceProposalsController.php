@@ -15,7 +15,9 @@ final class PriceProposalsController
 {
     public function index(PriceProposals $proposals): JsonResponse
     {
-        return new JsonResponse(['data' => $proposals->rows()], 200, ['Cache-Control' => 'no-store']);
+        $list = $proposals->rows();
+
+        return new JsonResponse(['data' => $list['rows'], 'truncated' => $list['truncated']], 200, ['Cache-Control' => 'no-store']);
     }
 
     public function accept(PriceProposalsRequest $request, PriceProposals $proposals): JsonResponse

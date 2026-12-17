@@ -24,6 +24,8 @@ import { formatCents } from '@/utils/money'
 
 const rows = ref<PriceProposalRow[]>([])
 const loaded = ref(false)
+/** The server left rows out (more than its limit); handling some brings the rest in. */
+const truncated = ref(false)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const selected = ref<string[]>([])
@@ -46,7 +48,9 @@ const allSelected = computed(() => rows.value.length > 0 && selected.value.lengt
 async function load(): Promise<void> {
   loadError.value = null
   try {
-    rows.value = await fetchPriceProposals()
+    const list = await fetchPriceProposals()
+    rows.value = list.data
+    truncated.value = list.truncated
     selected.value = selected.value.filter((id) => rows.value.some((row) => row.id === id))
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -117,6 +121,13 @@ function formatDifference(pct: number | null): string {
       tone="error"
     >
       {{ acting.error.value }}
+    </UiAlert>
+
+    <UiAlert
+      v-if="truncated"
+      tone="info"
+    >
+      Alleen de {{ String(rows.length) }} grootste verschillen staan hier. Handel ze af; daarna verschijnen de overige.
     </UiAlert>
 
     <UiCard v-if="loaded && !loadError">

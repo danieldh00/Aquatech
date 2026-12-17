@@ -689,10 +689,9 @@ const priceProposalRowSchema = z.object({
 })
 export type PriceProposalRow = z.infer<typeof priceProposalRowSchema>
 
-/** "Prijzen na te kijken": factor articles whose Kostprijs × factor differs from the sale price (Melding: TAK-0165). */
-export async function fetchPriceProposals(client: ApiClient = api): Promise<PriceProposalRow[]> {
-  const result = await client.request('/api/articles/price-proposals', { schema: z.object({ data: z.array(priceProposalRowSchema) }) })
-  return result.data
+/** "Prijzen na te kijken": factor articles whose Kostprijs × factor differs from the sale price; `truncated` when rows were left out (Melding: TAK-0165). */
+export function fetchPriceProposals(client: ApiClient = api): Promise<{ data: PriceProposalRow[]; truncated: boolean }> {
+  return client.request('/api/articles/price-proposals', { schema: z.object({ data: z.array(priceProposalRowSchema), truncated: z.boolean() }) })
 }
 
 /** Overnemen: the proposed price becomes the sale price of these articles; answers how many changed. */

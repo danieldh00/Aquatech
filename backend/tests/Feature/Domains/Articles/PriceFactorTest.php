@@ -115,7 +115,7 @@ final class PriceFactorTest extends TestCase
             ->assertOk()->assertJsonPath('sale_price_cents', 2500)->assertJsonPath('price.proposal.proposed_cents', 3000);
         $this->postJson('/api/articles/price-proposals/dismiss', ['ids' => [$plain]])->assertOk()->assertJsonPath('changed', 1);
         $this->getJson("/api/articles/{$plain}")->assertOk()->assertJsonPath('sale_price_cents', 2500)->assertJsonPath('price.proposal', null);
-        $this->getJson('/api/articles/price-proposals')->assertOk()->assertJsonMissing(['id' => $plain]);
+        $this->getJson('/api/articles/price-proposals')->assertOk()->assertJsonPath('truncated', false)->assertJsonMissing(['id' => $plain]);
         $this->assertTrue(AuditEntry::query()->where('event', 'articles.price_proposal_dismissed')->where('context->article', 'P')->exists());
         $this->putJson("/api/articles/{$plain}", $this->articleInput(['code' => 'P', 'price_mode' => 'factor', 'cost_price_cents' => 2000, 'price_factor' => 2, 'category_id' => $category->id]))
             ->assertOk()->assertJsonPath('sale_price_cents', 4000)->assertJsonPath('price.proposal', null);

@@ -3,6 +3,7 @@
 namespace App\Domains\Articles;
 
 use App\Domains\Audit\AuditLog;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,6 +20,9 @@ final class PriceProposals
 
     /** Most articles one Overnemen or Negeren takes. */
     public const int MAX_IDS = 1000;
+
+    /** Articles checked per query when the whole list is built. */
+    private const int CHUNK = 1000;
 
     public function __construct(private readonly PriceFactors $factors, private readonly AuditLog $audit) {}
 
@@ -41,13 +45,30 @@ final class PriceProposals
     }
 
     /**
-     * Every open proposal, biggest difference first: the list "Prijzen na te kijken".
+     * Every open proposal, biggest difference first: the list "Prijzen na te kijken". All factor articles are checked
+     * (in chunks); only the answer is capped at MAX_ROWS, and `truncated` says when rows were left out.
      *
-     * @return list<array{id: string, code: string, name: string, cost_cents: int|null, current_cents: int|null, proposed_cents: int, difference_pct: float|null}>
+     * @return array{rows: list<array{id: string, code: string, name: string, cost_cents: int|null, current_cents: int|null, proposed_cents: int, difference_pct: float|null}>, truncated: bool}
      */
     public function rows(): array
     {
-        $articles = $this->candidates(null);
+        $rows = [];
+        $this->candidateQuery()->chunkById(self::CHUNK, function ($chunk) use (&$rows): void {
+            $rows = [...$rows, ...$this->rowsOf(array_values($chunk->all()))];
+        });
+        usort($rows, static fn (array $left, array $right): int => [abs($right['difference_pct'] ?? 1000.0), $left['code']] <=> [abs($left['difference_pct'] ?? 1000.0), $right['code']]);
+
+        return ['rows' => array_slice($rows, 0, self::MAX_ROWS), 'truncated' => count($rows) > self::MAX_ROWS];
+    }
+
+    /**
+     * The proposal rows of these articles; articles without an open proposal are left out.
+     *
+     * @param  list<Article>  $articles
+     * @return list<array{id: string, code: string, name: string, cost_cents: int|null, current_cents: int|null, proposed_cents: int, difference_pct: float|null}>
+     */
+    private function rowsOf(array $articles): array
+    {
         $answers = $this->factors->forArticles($articles);
         $rows = [];
         foreach ($articles as $article) {
@@ -63,9 +84,8 @@ final class PriceProposals
                 'difference_pct' => $current === null || $current === 0 ? null : round(($proposal['proposed_cents'] - $current) / $current * 100, 1),
             ];
         }
-        usort($rows, static fn (array $left, array $right): int => [abs($right['difference_pct'] ?? 1000.0), $left['code']] <=> [abs($left['difference_pct'] ?? 1000.0), $right['code']]);
 
-        return array_slice($rows, 0, self::MAX_ROWS);
+        return $rows;
     }
 
     /**
@@ -127,21 +147,25 @@ final class PriceProposals
     }
 
     /**
-     * Active articles in price mode `factor` (all, or the given ones) with the columns a proposal needs.
+     * The given active articles in price mode `factor` (at most MAX_IDS, the request limit) with the columns a proposal needs.
      *
-     * @param  list<string>|null  $ids
+     * @param  list<string>  $ids
      * @return list<Article>
      */
-    private function candidates(?array $ids): array
+    private function candidates(array $ids): array
     {
-        $query = Article::query()
-            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'price_proposal_dismissed_cents'])
-            ->where('price_mode', Article::PRICE_FACTOR)->where('is_group', false)->whereNull('archived_at')
-            ->orderBy('code')->limit(self::MAX_ROWS);
-        if ($ids !== null) {
-            $query->whereIn('id', $ids);
-        }
+        return array_values($this->candidateQuery()->whereIn('id', $ids)->get()->all());
+    }
 
-        return array_values($query->get()->all());
+    /**
+     * Query of all active, non-group articles in price mode `factor`, with only the columns a proposal needs.
+     *
+     * @return Builder<Article>
+     */
+    private function candidateQuery(): Builder
+    {
+        return Article::query()
+            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'price_proposal_dismissed_cents'])
+            ->where('price_mode', Article::PRICE_FACTOR)->where('is_group', false)->whereNull('archived_at');
     }
 }

@@ -98,7 +98,7 @@ final class BulkPrices
             }
             // A factor chosen in bulk is a direct choice: its price follows now. A changed purchase price only gives a
             // proposal ("Prijzen na te kijken", TAK-0165).
-            $factorChosen = array_values(array_filter($changed, static fn (array $plan): bool => array_key_exists('price_factor', $plan['patch']) || array_key_exists('price_mode', $plan['patch'])));
+            $factorChosen = array_values(array_filter($changed, static fn (array $plan): bool => array_key_exists('price_factor', $plan['patch'])));
             $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $factorChosen), direct: true);
         });
 
@@ -193,7 +193,7 @@ final class BulkPrices
         }
         // A factor chosen in bulk sets the sale price at once (Kostprijs × factor). A changed purchase price alone
         // leaves the sale price as it is: that becomes a price proposal (Melding: TAK-0165).
-        if (isset($plan['patch']['price_factor']) && $resolvedFactor !== null) {
+        if (array_key_exists('price_factor', $plan['patch']) && $resolvedFactor !== null) {
             $settings = PriceSettings::current();
             $price = PriceRounding::priceFrom(Article::landedCost($cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
             if ($price !== null) {
