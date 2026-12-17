@@ -479,3 +479,33 @@ test('view model van hoofdcategorie en categorie voor de Vue-pagina (TAK-0155): 
   assert.strictEqual(missing.status, 404);
   assert.match(missing.type, /html/);
 });
+
+test('view model van de zoekpagina voor de Vue-pagina (TAK-0158): intern, resultaat, geen treffers, test telt niet mee', async () => {
+  const { db, anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/zoeken/?q=buis')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const found = await anonymous.get('/__shop-vm/zoeken/?q=buis&voorraad=1', modelHeader);
+  assert.strictEqual(found.status, 200);
+  assert.strictEqual(found.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(found.body.query, 'buis');
+  assert.strictEqual(found.body.stockFilter.onlyInStock, true);
+  assert.strictEqual(found.body.stockFilter.stockHref, './?q=buis&voorraad=1');
+  assert.ok(found.body.cards.some((card) => card.code === 'BUIS-25'));
+  assert.strictEqual(found.body.noResults, null);
+  assert.strictEqual(found.body.head.noindex, true);
+
+  const empty = await anonymous.get('/__shop-vm/zoeken/', modelHeader);
+  assert.strictEqual(empty.body.summary, null, 'zonder zoekterm alleen de uitnodiging');
+  assert.strictEqual(empty.body.stockFilter, null);
+
+  const none = await anonymous.get('/__shop-vm/zoeken/?q=zzzzqqqq', modelHeader);
+  assert.strictEqual(none.body.cards.length, 0);
+  assert.ok(none.body.noResults.groups.length > 0, 'de hoofdcategorieën als hulp');
+
+  const preview = await admin.get('/__shop-vm/zoeken/?q=buis&voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+  assert.strictEqual((await anonymous.get('/__shop-vm/zoeken?q=buis', modelHeader)).status, 200, 'zonder slash volgt de redirect van de oude pagina');
+  assert.ok(db, 'db beschikbaar');
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.92.9
+
+- Real `/groep/<name>/` and `/categorie/<name>/` pages behind setting `shopVueBrowse` (default off, ADR 0154 addendum, Melding: TAK-0155): nginx location to Laravel, `LiveBrowsePageController` draws with SSR (`Shop/BrowsePage`) when on, otherwise (and on failure, other methods, other paths, an address without trailing slash) `X-Accel-Redirect: @old_shop` serves the old storefront. View model `browsePageModel` on the internal `/__shop-vm/groep|categorie/`. `ShopPageRenderer` is shared with the product page; product cards in lists get the Verpakking choice as a Vue component. The product page switch now also hands an address without trailing slash to the old storefront (it redirects). Inventory of the old shop (`docs/shop-ssr/`) with a guard test.
+
 ## 1.92.8
 
 - Shop registration: an existing customer without account with the same address gets its own set-password mail (409 `customer_invited`, registrant's input discarded), else 409 `customer_exists`; shop API 500s get a Dutch message (Melding: TAK-0152).

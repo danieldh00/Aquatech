@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.9',
+      date: '2026-12-17',
+      title: 'Categoriepagina\'s van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de pagina\'s van hoofdcategorieën en categorieën aan via de nieuwe app. Ze zien er precies hetzelfde uit en werken hetzelfde (filters, sorteren, pagina\'s). Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.8',
       date: '2026-12-17',
       title: 'Registreren als bestaande klant en automatische verzendklasse',

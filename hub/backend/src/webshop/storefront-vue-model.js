@@ -15,7 +15,7 @@ const PackPrice = require('./pack-price');
 const Seo = require('./seo');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
-const { formatPrice, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, stockLabelOf } = require('./storefront-pages');
+const { formatPrice, MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, stockLabelOf } = require('./storefront-pages');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
@@ -380,4 +380,32 @@ function browsePageModel({ group, category = null, products = [], groups, option
   };
 }
 
-module.exports = { productPageModel, browsePageModel, layoutModelOf, pickItem };
+/**
+ * The view model of the search page: what searchPage() in storefront-pages.js shows for this request, resolved
+ * (result line, stock filter links, no-results block, head and analytics events).
+ * @param {{ query: string, products: Record<string, any>[], groups: Record<string, any>[], onlyInStock?: boolean, preview?: boolean, widened?: boolean, packagingsForMany?: ?Function, content: { site: Record<string, any>, pages: Record<string, any>[] }, shop: Record<string, any>, plannerOn: boolean }} input The inputs of the old searchPage (products = the matches).
+ * @returns {Record<string, any>} The view model (frontend/shop/model.ts, SearchPageModel).
+ */
+function searchPageModel({ query, products, groups, onlyInStock = false, preview = false, widened = false, packagingsForMany = null, content, shop, plannerOn }) {
+  const shown = products.slice(0, MAX_SEARCH_RESULTS);
+  const packagingsOf = packagingsOfShown(packagingsForMany, shown);
+  const encoded = encodeURIComponent(query);
+  const previewQuery = preview ? '&voorbeeld=1' : '';
+  const phone = String(content.site.contact.phone || '');
+  const items = shown.map((product, index) => Analytics.itemOfProduct(product, analyticsPriceOf(shop, (product.subItems && product.subItems[0]) || product), /** @type {any} */ ({ listName: 'Zoekresultaten', index: index + 1 })));
+  const events = shop.analytics && query ? Analytics.eventsJson(Analytics.listEvents(/** @type {any} */ ({ listName: 'Zoekresultaten', items, searchTerm: query, resultCount: products.length }))) : '';
+  return {
+    layout: layoutModelOf(content, shop, groups, plannerOn),
+    head: { ...headModelOf(shop, { title: `Zoeken \u2013 ${SHOP_NAME}`, description: 'Zoek een product in de webshop van AquaTech Service.', canonicalPath: null, ogImage: '', ogType: 'website', jsonLd: [] }), events },
+    root: '../',
+    scripts: { subItems: shown.some((product) => product.subItems) || packagingsOf.size > 0, productCards: shown.length > 0 },
+    query,
+    summary: query ? { countText: productCount(products.length), truncated: products.length > shown.length ? shown.length : 0 } : null,
+    widened: Boolean(query && widened && products.length),
+    stockFilter: query ? { onlyInStock: Boolean(onlyInStock), allHref: `./?q=${encoded}${previewQuery}`, stockHref: `./?q=${encoded}&voorraad=1${previewQuery}` } : null,
+    noResults: query && !products.length ? { groups: groups.map((group) => ({ slug: group.slug, name: group.name })), phone, phoneHref: phone ? phoneLink(phone) : '' } : null,
+    cards: shown.map((product) => listCardOf(product, shop, packagingsOf.get(product.code) || [])),
+  };
+}
+
+module.exports = { productPageModel, browsePageModel, searchPageModel, layoutModelOf, pickItem };
