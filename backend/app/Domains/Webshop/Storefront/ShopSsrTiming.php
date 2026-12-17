@@ -30,6 +30,7 @@ final class ShopSsrTiming
         'over-ons' => ['label' => 'Over ons', 'switch' => 'shopVueCms', 'component' => 'Shop/CmsPage'],
         'kennisbank' => ['label' => 'Kennisbank', 'switch' => 'shopVueCms', 'component' => 'Shop/CmsPage'],
         'advies' => ['label' => 'Advies', 'switch' => 'shopVueCms', 'component' => 'Shop/CmsPage'],
+        'inloggen' => ['label' => 'Inlogpagina', 'switch' => 'shopVueAccount', 'component' => 'Shop/AccountPage'],
     ];
 
     /** Total time the check may take; the monitoring round must not wait for a slow storefront. */
@@ -82,7 +83,7 @@ final class ShopSsrTiming
         if ($answer->status() !== 200 || ! is_array($model)) {
             return null;
         }
-        $paths = ['home' => '', 'zoeken' => 'zoeken/?q='.self::SEARCH, 'over-ons' => 'over-ons/', 'kennisbank' => 'kennisbank/', 'advies' => 'advies/'];
+        $paths = ['home' => '', 'zoeken' => 'zoeken/?q='.self::SEARCH, 'over-ons' => 'over-ons/', 'kennisbank' => 'kennisbank/', 'advies' => 'advies/', 'inloggen' => 'inloggen/'];
         $card = is_array($model['cards'] ?? null) && is_array($model['cards'][0] ?? null) ? $model['cards'][0] : [];
         $layout = is_array($model['layout'] ?? null) ? $model['layout'] : [];
         $group = is_array($layout['groups'] ?? null) && is_array($layout['groups'][0] ?? null) ? $layout['groups'][0] : [];

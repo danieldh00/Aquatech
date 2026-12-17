@@ -63,12 +63,15 @@ final class CatalogueFeed
         $delivery = $this->delivery->forArticles($ids);
         $displays = $this->articles->stockDisplays($ids);
         // "Past bij" and "Vaak samen besteld" (module gerelateerde-artikelen): empty when the module is off.
-        $published = array_fill_keys($ids, true);
+        // A main product (artikelgroep) counts as published when one of its sub-articles is: a link to it stays, and its own
+        // product page gets the lists too (TAK-0169).
+        $published = array_fill_keys([...$ids, ...$groupIds], true);
+        $relatedIds = [...$ids, ...$groupIds];
         $isRelatedOn = $this->modules->isOn('gerelateerde-artikelen');
-        $manual = $isRelatedOn ? $this->related->manual($ids, $published) : [];
+        $manual = $isRelatedOn ? $this->related->manual($relatedIds, $published) : [];
         $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
         // Shown on the product page of this article: the articles that list it as "Past bij" (TAK-0134).
-        $fittedBy = $isRelatedOn ? $this->related->fittedBy($ids, $published) : [];
+        $fittedBy = $isRelatedOn ? $this->related->fittedBy($relatedIds, $published) : [];
         // Structured specifications (TAK-0160) for the table on the product page, and their values and filter settings for
         // the filters on category and search pages (TAK-0162).
         $specs = $this->specs->build(
@@ -110,6 +113,8 @@ final class CatalogueFeed
                 'ean' => $article['ean'],
                 'group_id' => isset($groups[$article['group_id'] ?? '']) ? $article['group_id'] : null,
                 'sub_values' => (object) $article['sub_values'],
+                // Order of this sub-article in its main product as set in Artikelen (0 = not set): the shop lists the variants in it (TAK-0167).
+                'sub_sort' => $article['sub_sort'],
                 'category_id' => $article['category_id'],
                 // Without an own category: the shop category names from the old app, for display only (TAK-0005).
                 'legacy_category_names' => $article['category_id'] === null ? ($terms->legacy_category_names ?? []) : [],
@@ -150,7 +155,7 @@ final class CatalogueFeed
 
         $groupRows = [];
         foreach ($groups as $group) {
-            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? []];
+            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
         }
 
         return [

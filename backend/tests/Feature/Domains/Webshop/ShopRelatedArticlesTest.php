@@ -120,6 +120,44 @@ final class ShopRelatedArticlesTest extends TestCase
         $this->assertSame([], $catalogue['PRESSFLOW']['fitted_by']);
     }
 
+    public function test_a_main_product_with_sub_articles_takes_part_in_both_directions(): void
+    {
+        $switch = $this->shopArticle('PRESSFLOW', 8000);
+        $group = $this->shopArticle('PUMP-GRP', 0, ['is_group' => true], published: false);
+        $this->shopArticle('PUMP-230', 5000, ['group_id' => $group->id]);
+        $this->link($switch, $group, 0);
+
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $related = [];
+        foreach ((array) $feed->json('articles') as $article) {
+            /** @var array{code: string, related: list<string>} $article */
+            $related[$article['code']] = $article['related'];
+        }
+        $fittedBy = [];
+        foreach ((array) $feed->json('groups') as $groupRow) {
+            /** @var array{code: string, fitted_by: list<string>} $groupRow */
+            $fittedBy[$groupRow['code']] = $groupRow['fitted_by'];
+        }
+
+        // The link to the main product stays (it counts as published through its sub-article), and the main product's own entry shows what fits it.
+        $this->assertSame([$group->id], $related['PRESSFLOW']);
+        $this->assertSame([$switch->id], $fittedBy['PUMP-GRP']);
+    }
+
+    public function test_the_feed_carries_the_order_of_the_sub_articles(): void
+    {
+        $group = $this->shopArticle('CABLE-GRP', 0, ['is_group' => true], published: false);
+        $this->shopArticle('CABLE-30', 3000, ['group_id' => $group->id, 'sub_sort' => 1]);
+        $this->shopArticle('CABLE-10', 1000, ['group_id' => $group->id, 'sub_sort' => 2]);
+        $this->shopArticle('CABLE-LOOSE', 500);
+
+        $catalogue = $this->catalogue();
+
+        $this->assertSame(1, $catalogue['CABLE-30']['sub_sort']);
+        $this->assertSame(2, $catalogue['CABLE-10']['sub_sort']);
+        $this->assertSame(0, $catalogue['CABLE-LOOSE']['sub_sort']);
+    }
+
     public function test_nothing_comes_along_when_the_module_is_off(): void
     {
         $pump = $this->shopArticle('PUMP', 5000);
