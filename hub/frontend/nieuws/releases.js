@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.5',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek staat standaard aan, aantalveld niet meer dubbel',
+      items: [
+        { text: 'Webshop: alle pagina\'s in de nieuwe techniek staan nu standaard aan, zonder dat je iets hoeft in te stellen.' },
+        { text: 'Webshop: na het wisselen tussen incl. en excl. btw stond er op de productkaarten een tweede aantalveld en was de knop "In winkelwagen" afgekapt. Dat is hersteld.' },
+      ],
+    },
+    {
       version: '1.94.4',
       date: '2026-12-17',
       title: 'Webshop in nieuwe techniek: pagina\'s niet meer afgekapt',

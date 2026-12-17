@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.94.5
+
+- Settings `shopVueProduct|Browse|Search|Cart|Contact|Wholesale|Cms|Home|Account` default to on (Melding: TAK-0178); a value saved in Beheer still wins, so the switches stay an emergency off. `btw-wissel.js` no longer morphs `.card-order` forms: `kaartaantal.js` wraps the quantity field in buttons and the morph added a second plain field next to it. Test in `vat-switch.test.ts`.
+
 ## 1.94.4
 
 - New shop pages (Melding: TAK-0174): `provideShop` fills `layout.can` from the visitor flags when the storefront that built the view model is older than the page (separate releases); a missing flag counts as no right. `ssr.ts` now fails the render when a component reports an error (`render-guard.ts`), because Vue's server renderer otherwise returns a cut-off page with status 200. Tests in `render-guard.test.ts`.
