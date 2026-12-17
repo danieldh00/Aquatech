@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,7 +19,7 @@ final class SearchPageController
     /** The path of the old page below the shop root. */
     public const PATH = 'zoeken/';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -30,7 +31,10 @@ final class SearchPageController
     {
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, self::PATH, 'Shop/SearchPage', self::ROOT_PREFIX, true)
+        // The model built here (Melding: TAK-0183); the old storefront's model only with the switch off or as fallback.
+        $page = $this->native->handles($request) ? $this->native->search($request, self::ROOT_PREFIX) : null;
+
+        return $page ?? $this->renderer->render($request, self::PATH, 'Shop/SearchPage', self::ROOT_PREFIX, true)
             ?? redirect('/'.self::PATH.($query !== null ? '?'.$query : ''), 302);
     }
 }

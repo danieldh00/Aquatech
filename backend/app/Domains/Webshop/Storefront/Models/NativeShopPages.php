@@ -10,6 +10,7 @@ use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
+use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\CustomerOrderPage;
 use App\Domains\Webshop\Orders\OrderBackorders;
@@ -26,6 +27,7 @@ use App\Domains\Webshop\Storefront\Forms\ShopCartFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\Request;
@@ -48,6 +50,9 @@ final class NativeShopPages
 
     /** Orders per page of Mijn bestellingen (HISTORY_PAGE in storefront.js). */
     private const int HISTORY_PAGE = 25;
+
+    /** Searches a minute per visitor (searchLimiter in storefront.js). */
+    private const int SEARCHES_PER_MINUTE = 40;
 
     public function __construct(
         private readonly ShopPageRenderer $renderer,
@@ -167,6 +172,35 @@ final class NativeShopPages
         }
 
         return $response;
+    }
+
+    /**
+     * The search page /zoeken/ (searchRoute in storefront.js): the matches for ?q=, the stock and specification filters
+     * and the packagings. A search without any result (also without the stock filter) is recorded for Beheer, never
+     * from the test address. The storefront's own limit of 40 searches a minute per visitor stays.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @return Response|null The page or the limit's refusal; null when it could not be drawn.
+     */
+    public function search(Request $request, string $rootPrefix): ?Response
+    {
+        $limited = ShopGate::limited($request, 'zoeken', self::SEARCHES_PER_MINUTE);
+        if ($limited !== null) {
+            return $limited;
+        }
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $feed = app(ShopModelSource::class)->listFeed();
+        $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
+        $search = SearchPageModel::of(ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+        ]);
+        if ($search['text'] !== '' && $search['found'] === 0 && ! $search['onlyInStock'] && $rootPrefix === '') {
+            app(SearchMisses::class)->record($search['text']);
+        }
+
+        return $this->draw($request, $search['model'], 'Shop/SearchPage', $rootPrefix, $input['shop'], null, $started);
     }
 
     /**

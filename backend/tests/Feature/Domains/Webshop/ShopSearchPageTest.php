@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -38,6 +39,8 @@ final class ShopSearchPageTest extends TestCase
     {
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        // These tests prove the old path (models from the old storefront); the model built here: ShopSearchNativePageTest.
+        app(Settings::class)->set(NativeShopPages::SWITCH, false);
     }
 
     /**

@@ -51,7 +51,8 @@ const { DEFAULT_SITE } = require(path.join(shop, 'shop-content.js'));
 const DEFAULT_TREE = require(path.join(shop, 'category-tree.json'));
 const { version: VERSION } = require(path.join(root, 'hub/backend/package.json'));
 const { createApiStorefrontData } = require(path.join(shop, 'api-storefront-data.js'));
-const { browsePageModel, productPageModel } = require(path.join(shop, 'storefront-vue-model.js'));
+const { browsePageModel, productPageModel, searchPageModel } = require(path.join(shop, 'storefront-vue-model.js'));
+const { searchProducts } = require(path.join(shop, 'search.js'));
 const Shipping = require(path.join(shop, 'shipping.js'));
 const DeliveryTimes = require(path.join(shop, 'delivery-times.js'));
 const DeliveryRules = require(path.join(shop, 'delivery-rules.js'));
@@ -93,6 +94,8 @@ const WHOLESALE_CASES = 120;
 const WHOLESALE_FEEDS = 4;
 const WHOLESALE_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-groothandel.json');
 const ACCOUNT_CASES = 240;
+const SEARCH_CASES = 200;
+const SEARCH_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-zoeken.json');
 const ACCOUNT_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-account.json');
 
 /**
@@ -1162,6 +1165,69 @@ for (let index = 0; index < ACCOUNT_CASES; index++) {
   accountCases.push({ api, menu, catalogue, shop, plannerOn, kind, args: JSON.parse(JSON.stringify(args)), model });
 }
 
+/**
+ * The search route of the old storefront for one request (searchRoute in storefront.js, API mode): the query, the
+ * matches, the stock filter, the specification filters and the packagings, with the real data layer and model.
+ * @param {{ raw: string, data: object, catalog: object, content: object, shop: object, plannerOn: boolean, vatCookie: string }} input The request.
+ * @returns {object} The model.
+ */
+function oldSearchModel({ raw, data, catalog, content, shop, plannerOn, vatCookie }) {
+  const tenantId = 't';
+  const query = qs.parse(raw, { allowPrototypes: true });
+  const req = { query, headers: { cookie: vatCookie ? `aquatech_shop_btw=${vatCookie}` : '' } };
+  const specs = data.specsOf(tenantId);
+  const specFilter = specs.attributes.length ? (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query }) : null;
+  const text = typeof req.query.q === 'string' ? Array.from(req.query.q.trim()).slice(0, 80).join('') : '';
+  const onlyInStock = req.query.voorraad === '1';
+  const { products: found, widened } = searchProducts(catalog.products, text, { onlyInStock });
+  return searchPageModel({ query: text, products: found, groups: catalog.groups, onlyInStock, preview: false, widened, packagingsForMany: packagingsForManyOf(data, shop, req), specFilter, content, shop, plannerOn });
+}
+
+/**
+ * A random search address: words from the feed (whole, partial, misspelt), codes, odd text, the stock filter and specification filters.
+ * @param {object} feed The feed.
+ * @returns {string} The raw query string.
+ */
+function searchQuery(feed) {
+  const names = feed.articles.map((article) => String(article.name || ''));
+  const words = names.join(' ').split(/\s+/).filter(Boolean);
+  const codes = feed.articles.map((article) => String(article.code || ''));
+  const misspelt = (word) => (word.length > 3 ? word.slice(0, 1) + word.slice(2) : word);
+  const term = pick([
+    () => pick(words), () => pick(words).slice(0, 4), () => misspelt(pick(words)), () => `${pick(words)} ${pick(words)}`, () => pick(codes), () => pick(codes).toLowerCase(),
+    () => '', () => '   ', () => 'xyzzy', () => 'Ünïcode €', () => 'a'.repeat(90), () => `  ${pick(words)}  `, () => '😀 sproeier',
+  ])();
+  const parts = [];
+  if (chance(0.95)) parts.push(`${pick(['q', 'q', 'q', 'q[]'])}=${encodeURIComponent(term).replace(/%20/g, pick(['%20', '+']))}`);
+  if (chance(0.3)) parts.push(`voorraad=${pick(['1', '0', ''])}`);
+  const keys = [...new Set((feed.specs.attributes || []).map((attribute) => attribute.key))];
+  for (let index = 0; index < (keys.length && chance(0.5) ? between(1, 2) : 0); index++) {
+    const key = pick(keys);
+    const attribute = feed.specs.attributes.find((candidate) => candidate.key === key);
+    parts.push(chance(0.7) ? `f-${key}=${encodeURIComponent(pick([specValue(attribute), '2', 'ja']))}` : `f-${key}-van=${pick(['0,3', '1', 'x'])}`);
+  }
+  return parts.join('&');
+}
+
+const searchCases = [];
+for (let index = 0; index < SEARCH_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const feedIndex = between(0, BROWSE_FEEDS - 1);
+  const feed = browseFeeds[feedIndex];
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const data = createApiStorefrontData({ api: { request: async () => ({ status: 200, data: feed }) }, treeOf: () => content.tree });
+  await data.warm('t');
+  const catalog = data.catalogOf('t');
+  const shop = randomFlags();
+  const vatCookie = pick(['', '', 'incl', 'excl', 'raar']);
+  shop.exclVat = vatCookie === 'incl' || vatCookie === 'excl' ? vatCookie === 'excl' : shop.business;
+  if (shop.business) shop.staff = false;
+  const plannerOn = chance(0.5);
+  const raw = searchQuery(feed);
+  searchCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, query: raw, model: JSON.parse(JSON.stringify(oldSearchModel({ raw, data, catalog, content, shop, plannerOn, vatCookie }))) });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -1182,7 +1248,8 @@ const productText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${gol
 const cartText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feed": ${JSON.stringify(cartFeed)},\n"cases": [\n${lines(cartCases)}\n]\n}\n`;
 const wholesaleText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(wholesaleFeeds)}\n],\n"cases": [\n${lines(wholesaleCases)}\n]\n}\n`;
 const accountText = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(accountCases)}\n]\n}\n`;
-const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText], [ACCOUNT_OUTPUT, accountText]];
+const searchText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(searchCases)}\n]\n}\n`;
+const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText], [ACCOUNT_OUTPUT, accountText], [SEARCH_OUTPUT, searchText]];
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const [file, content] of outputs) {
