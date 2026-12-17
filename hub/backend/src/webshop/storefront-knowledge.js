@@ -179,4 +179,4 @@ ${reads.length ? `<section class="kb-read"><h2>Lees ook</h2><ul>${reads.map((art
   return Pages.layout({ root, groups, wide: true, canonicalPath: Knowledge.pagePathOf(page), title: Seo.pageTitleOf(page.seoTitle, `${page.title} – ${SHOP_NAME}`), description: page.description || page.intro || `${page.title} bij ${SHOP_NAME}.`, body });
 }
 
-module.exports = { knowledgeIndexPage, articlePage, adviceIndexPage, landingPage, cardMeta, dutchDate };
+module.exports = { linkedProducts, withHeadingIds, MAX_QUERY, RUBRIEK_SINGULAR, knowledgeIndexPage, articlePage, adviceIndexPage, landingPage, cardMeta, dutchDate };

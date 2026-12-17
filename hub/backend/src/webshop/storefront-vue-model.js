@@ -408,4 +408,4 @@ function searchPageModel({ query, products, groups, onlyInStock = false, preview
   };
 }
 
-module.exports = { productPageModel, browsePageModel, searchPageModel, layoutModelOf, pickItem };
+module.exports = { productPageModel, browsePageModel, searchPageModel, layoutModelOf, headModelOf, listCardOf, pickItem, shopName: SHOP_NAME };

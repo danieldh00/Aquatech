@@ -229,6 +229,19 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/zoeken\/ \
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/zoeken/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/zoeken/: error_page misses a status that must fall back"
 ok "/zoeken/ with the switch off is the old page, unchanged"
+# The CMS pages (TAK-0161): with the switch off every page is the old one, other methods too, and a Laravel failure falls back.
+out="$(get '/kennisbank/tips/waterdruk/?q=a' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/kennisbank/"
+has "$out" 'nep-oude-app uri=/kennisbank/tips/waterdruk/?q=a host=hub.example.test proto=https ' || fail "/kennisbank/ with the switch off did not reach the old app unchanged: $out"
+for cms_path in /over-ons/ /pagina/verzenden/ /advies/ /kennisbank; do
+  out="$(get "$cms_path")" || fail "$cms_path"
+  has "$out" "nep-oude-app uri=$cms_path " || fail "$cms_path did not reach the old app: $out"
+done
+out="$(get /pagina/verzenden/ --post-data 'q=1')" || fail "POST /pagina/"
+has "$out" 'method=POST len=3' || fail "POST /pagina/ lost its method or body on the way to the old app: $out"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(over-ons\|pagina\|kennisbank\|advies\)\/ \{/,/^        \}/')"
+has "$conf" 'fastcgi_intercept_errors on;' || fail "CMS pages: a Laravel 500 is not intercepted"
+has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "CMS pages: error_page misses a status that must fall back"
+ok "CMS pages with the switch off are the old pages, unchanged"
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

@@ -20,6 +20,7 @@ const { createStorefrontData } = require('./storefront-data');
 const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
+const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
@@ -1985,26 +1986,54 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     } catch (failure) { return next(failure); }
   });
 
+  /**
+   * The CMS pages (Over ons, Kennisbank, Advies, Vaste pagina's) are answered twice: as HTML (the old page) and, on the internal
+   * /__shop-vm/ address, as view model for the Vue page (ADR 0154, Melding: TAK-0161). This answers one of the two.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON instead of the HTML page.
+   * @param {() => string} html Builds the old HTML page.
+   * @param {(input: { content: object, shop: object, plannerOn: boolean }) => object} model Builds the view model.
+   * @returns {void}
+   */
+  const sendCms = (req, res, asModel, html, model) => {
+    if (!asModel) return sendPage(req, res, 200, html);
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    return res.json(model({ content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  /**
+   * A route of a CMS page: without a slash at the end the old redirect, otherwise `handle`. The internal view model address
+   * (/__shop-vm/...) answers a model only with header X-Shop-View-Model, and never in a preview (that gets the old page).
+   * @param {string} pattern The address below the shop root (e.g. '/kennisbank/:rubriek').
+   * @param {(req: object, res: object, asModel: boolean, today: string) => void} handle Answers the page.
+   * @returns {void}
+   */
+  const cmsRoute = (pattern, handle) => {
+    /**
+     * The shared part of both addresses.
+     * @param {boolean} internal Whether this is the view model address.
+     * @returns {(req: object, res: object) => void} The handler.
+     */
+    const handler = (internal) => (req, res) => {
+      if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+      const pathname = req.originalUrl.split('?')[0];
+      if (!internal && !pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+      return handle(req, res, internal && !isPreview(req), Knowledge.todayOf());
+    };
+    router.get(pattern, handler(false));
+    router.get(`/__shop-vm${pattern}`, handler(true));
+  };
+
   // Over ons: de standaardpagina, of een eigen versie uit Beheer (pagina "over-ons").
-  router.get('/over-ons', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+  cmsRoute('/over-ons', (req, res, asModel) => {
     const own = contentOf(req).pages.find((page) => page.slug === 'over-ons');
-    sendPage(req, res, 200, () => (own ? contentPage(own, catalogOf(req).groups, '../', catalogOf(req)) : aboutPage(catalogOf(req).groups)));
+    const groups = catalogOf(req).groups;
+    if (own) return sendCms(req, res, asModel, () => contentPage(own, groups, '../', catalogOf(req)), (state) => contentPageModel({ page: own, groups, catalog: catalogOf(req), ...state }));
+    return sendCms(req, res, asModel, () => aboutPage(groups), (state) => aboutPageModel({ groups, ...state }));
   });
 
   // Kennisbank (TAK-0048): overzicht, rubriek en artikel; een concept of een artikel met een publicatiedatum in de toekomst is er niet (404).
-  /**
-   * Een route van de kennisbank: zonder slash achteraan door naar het adres met slash, anders `handle` met de datum van vandaag.
-   * @param {string} pattern Het adres.
-   * @param {Function} handle (req, res, today).
-   * @returns {void}
-   */
-  const knowledgeRoute = (pattern, handle) => router.get(pattern, (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
-    return handle(req, res, Knowledge.todayOf());
-  });
   /**
    * Het antwoord voor een pagina van de kennisbank die niet (of nog niet) bestaat.
    * @param {object} req Het verzoek.
@@ -2013,36 +2042,41 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * @returns {void}
    */
   const missing = (req, res, depth) => sendPage(req, res, 404, () => notFoundPage('../'.repeat(depth), catalogOf(req).groups));
-  knowledgeRoute('/kennisbank', (req, res, today) => {
+  cmsRoute('/kennisbank', (req, res, asModel, today) => {
     const query = typeof req.query.q === 'string' ? req.query.q : '';
-    sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, query, today }));
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, query, today };
+    sendCms(req, res, asModel, () => KnowledgePages.knowledgeIndexPage(input), (state) => knowledgeIndexModel({ ...input, ...state }));
   });
-  knowledgeRoute('/kennisbank/:rubriek', (req, res, today) => {
+  cmsRoute('/kennisbank/:rubriek', (req, res, asModel, today) => {
     if (!Object.hasOwn(Knowledge.RUBRIEK_TITLES, req.params.rubriek)) return missing(req, res, 2);
     const query = typeof req.query.q === 'string' ? req.query.q : '';
-    return sendPage(req, res, 200, () => KnowledgePages.knowledgeIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, rubriek: req.params.rubriek, query, today }));
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, rubriek: req.params.rubriek, query, today };
+    return sendCms(req, res, asModel, () => KnowledgePages.knowledgeIndexPage(input), (state) => knowledgeIndexModel({ ...input, ...state }));
   });
-  knowledgeRoute('/kennisbank/:rubriek/:slug', (req, res, today) => {
+  cmsRoute('/kennisbank/:rubriek/:slug', (req, res, asModel, today) => {
     const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'artikel' && candidate.rubriek === req.params.rubriek && Knowledge.isShown(candidate, today));
     if (!page) return missing(req, res, 3);
-    return sendPage(req, res, 200, () => KnowledgePages.articlePage({ page, groups: catalogOf(req).groups, catalog: catalogOf(req) }));
+    const input = { page, groups: catalogOf(req).groups, catalog: catalogOf(req) };
+    return sendCms(req, res, asModel, () => KnowledgePages.articlePage(input), (state) => articleModel({ ...input, ...state }));
   });
-  knowledgeRoute('/advies', (req, res, today) => sendPage(req, res, 200, () => KnowledgePages.adviceIndexPage({ pages: contentOf(req).pages, groups: catalogOf(req).groups, today })));
-  knowledgeRoute('/advies/:slug', (req, res, today) => {
+  cmsRoute('/advies', (req, res, asModel, today) => {
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, today };
+    sendCms(req, res, asModel, () => KnowledgePages.adviceIndexPage(input), (state) => adviceIndexModel({ ...input, ...state }));
+  });
+  cmsRoute('/advies/:slug', (req, res, asModel, today) => {
     const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'landing' && Knowledge.isShown(candidate, today));
     if (!page) return missing(req, res, 2);
-    return sendPage(req, res, 200, () => KnowledgePages.landingPage({ page, pages: contentOf(req).pages, groups: catalogOf(req).groups, catalog: catalogOf(req), today }));
+    const input = { page, pages: contentOf(req).pages, groups: catalogOf(req).groups, catalog: catalogOf(req), today };
+    return sendCms(req, res, asModel, () => KnowledgePages.landingPage(input), (state) => landingModel({ ...input, ...state }));
   });
 
   // Vaste pagina's uit Beheer.
-  router.get('/pagina/:slug', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+  cmsRoute('/pagina/:slug', (req, res, asModel) => {
     const site = contentOf(req).site;
     const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'informatie') || legalDefaults(site.contact, cookieServicesOf())[req.params.slug];
     const groups = catalogOf(req).groups;
     if (!page) return sendPage(req, res, 404, () => notFoundPage('../../', groups));
-    sendPage(req, res, 200, () => contentPage(page, groups, '../../', catalogOf(req)));
+    return sendCms(req, res, asModel, () => contentPage(page, groups, '../../', catalogOf(req)), (state) => contentPageModel({ page, groups, catalog: catalogOf(req), ...state }));
   });
 
   // Afbeeldingen die in Beheer zijn geüpload; het id is onraadbaar en de afbeelding verandert nooit.
