@@ -57,6 +57,7 @@ final class SettingsRegistry
             'shopVueCms' => SettingDefinition::bool(true),
             'shopVueHome' => SettingDefinition::bool(true),
             'shopVueAccount' => SettingDefinition::bool(true),
+            'shopVueCheckout' => SettingDefinition::bool(true),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),

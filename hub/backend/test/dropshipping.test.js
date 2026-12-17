@@ -288,3 +288,31 @@ test('dropshipping: hoogstens tien uploads per bestelling per minuut (B-31)', as
   assert.strictEqual(refused.status, 429);
   assert.match(refused.body.message, /Wacht een minuut/);
 });
+
+test('pakbon uploaden via het interne adres (Vue-bestelpagina, Melding: TAK-0179): alleen met de kop, dezelfde controles en herbouw', async () => {
+  const world = await setup();
+  const [owner, stranger] = world.shoppers;
+  const dropId = await order(world, owner, DROP);
+  const pdf = await makePdf(1, { script: true });
+  /**
+   * Uploads through the internal address, as Laravel hands the upload on byte for byte.
+   * @param {object} shopper The visitor.
+   * @param {Buffer} body The PDF.
+   * @param {object} [headers] Extra headers (the view model header is set unless overridden).
+   * @returns {Promise<{ status: number, body: object }>} Status and JSON.
+   */
+  const internalSlip = async (shopper, body, headers = {}) => {
+    const cookie = [...shopper.client.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+    const response = await fetch(`${world.base}/__shop-vm/bestelling/${dropId}/pakbon/`, { method: 'POST', headers: { 'content-type': 'application/pdf', 'x-shop-view-model': '1', cookie, ...headers }, body });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  };
+  assert.strictEqual((await internalSlip(owner, pdf, { 'x-shop-view-model': 'nee' })).status, 404, 'zonder de kop bestaat het adres niet');
+  assert.strictEqual((await internalSlip(owner, pdf, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.strictEqual((await internalSlip(stranger, pdf)).status, 404, 'andermans bestelling');
+  assert.strictEqual((await internalSlip(owner, Buffer.from('%PDF-1.4 kapot'))).status, 400);
+  assert.strictEqual((await world.admin.get(`/app/api/admin/web-orders/${dropId}`)).body.order.dropshipping.slip, null, 'niets is opgeslagen');
+  const stored = await internalSlip(owner, pdf);
+  assert.strictEqual(stored.status, 200, JSON.stringify(stored.body));
+  assert.strictEqual(stored.body.pages, 1);
+  assert.strictEqual((await world.admin.get(`/app/api/admin/web-orders/${dropId}`)).body.order.dropshipping.slip.pages, 1);
+});

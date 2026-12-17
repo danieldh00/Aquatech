@@ -180,7 +180,7 @@ ok "mobile app page, manifest, service worker and icons"
 
 # The shop pages in Vue are on by default (Daniël 2026-12-17); the hand-over checks below need them off, so switch them
 # off in the test database and wait until the switch cache (5 s) has expired.
-compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); foreach (["Product", "Browse", "Search", "Cart", "Contact", "Wholesale", "Cms", "Home", "Account"] as $page) { app(App\Domains\Settings\Settings::class)->set("shopVue".$page, false); } echo "switches off";' 2>&1 | grep -q 'switches off' || fail "could not switch the shop pages off for the hand-over checks"
+compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); foreach (["Product", "Browse", "Search", "Cart", "Contact", "Wholesale", "Cms", "Home", "Account", "Checkout"] as $page) { app(App\Domains\Settings\Settings::class)->set("shopVue".$page, false); } echo "switches off";' 2>&1 | grep -q 'switches off' || fail "could not switch the shop pages off for the hand-over checks"
 sleep 7
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
 for path in / /app/beheer/ /app/beheer/beheer.js /app/hoofdbeheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
@@ -332,6 +332,45 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/ \{/,/^   
 has "$conf" 'fastcgi_intercept_errors on;' || fail "home: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "home: error_page misses a status that must fall back"
 ok "home page with the switch off is the old page, unchanged"
+# Checkout and the order page (TAK-0179): with the switch off the pages are the old ones; the checkout form goes through
+# Laravel to the storefront's internal address with its body, and that location never falls back (no second submit).
+out="$(get '/afrekenen/?gast=1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/afrekenen/"
+has "$out" 'nep-oude-app uri=/afrekenen/?gast=1 host=hub.example.test proto=https ' || fail "/afrekenen/ with the switch off did not reach the old app unchanged: $out"
+out="$(get '/bestelling/abc/?betaald=1')" || fail "/bestelling/abc/"
+has "$out" 'nep-oude-app uri=/bestelling/abc/?betaald=1 ' || fail "/bestelling/abc/ with the switch off did not reach the old app: $out"
+for order_path in /afrekenen /bestelling/abc /bestelling/abc/betalen; do
+  out="$(get "$order_path")" || fail "$order_path"
+  has "$out" "nep-oude-app uri=$order_path " || fail "$order_path did not reach the old app: $out"
+done
+# The payment redirect and the invoice PDF go through Laravel (no fallback) to the storefront's internal address.
+for order_path in /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
+  out="$(get "$order_path")" || fail "$order_path"
+  has "$out" "nep-oude-app uri=/__shop-vm$order_path" || fail "$order_path did not reach the storefront through Laravel: $out"
+done
+out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test')" || fail "POST /afrekenen/"
+has "$out" 'nep-oude-app uri=/__shop-vm/afrekenen/ ' || fail "POST /afrekenen/ did not reach the storefront through Laravel: $out"
+has "$out" 'method=POST len=33' || fail "POST /afrekenen/ lost its method or body on the way to the storefront: $out"
+# The return form and the packing slip upload go through Laravel as well (body unchanged); their GET stays with the old app.
+out="$(get /bestelling/abc/retour --post-data 'q=1')" || fail "POST /bestelling/abc/retour"
+has "$out" 'nep-oude-app uri=/__shop-vm/bestelling/abc/retour/ ' || fail "POST /bestelling/abc/retour did not reach the storefront through Laravel: $out"
+has "$out" 'method=POST len=3' || fail "POST /bestelling/abc/retour lost its method or body: $out"
+out="$(get /bestelling/abc/pakbon --header 'Content-Type: application/pdf' --post-data '%PDF-1.7')" || fail "POST /bestelling/abc/pakbon"
+has "$out" 'nep-oude-app uri=/__shop-vm/bestelling/abc/pakbon/ ' || fail "POST /bestelling/abc/pakbon did not reach the storefront through Laravel: $out"
+has "$out" 'method=POST len=8' || fail "POST /bestelling/abc/pakbon lost its method or body: $out"
+out="$(get /bestelling/abc/retour/)" || fail "GET /bestelling/abc/retour/"
+has "$out" 'nep-oude-app uri=/bestelling/abc/retour/ ' || fail "GET /bestelling/abc/retour/ did not go to the old app: $out"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/afrekenen\/ \{/,/^        \}/')"
+has "$conf" 'fastcgi_intercept_errors on;' || fail "/afrekenen/: a Laravel 500 is not intercepted"
+has "$conf" 'error_page 419 = @shop_form;' || fail "/afrekenen/: the form does not go to Laravel without fallback"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location @shop_form \{/,/^        \}/')"
+if has "$conf" 'fastcgi_intercept_errors'; then fail "@shop_form intercepts errors: a failed form could be sent twice"; fi
+ok "checkout and order page with the switch off are the old pages; the checkout, return and packing slip forms keep their body"
+out="$(get '/planner/?account=1')" || fail "/planner/"
+has "$out" 'nep-oude-app uri=/planner/?account=1 ' || fail "/planner/ with the account switch off did not reach the old app: $out"
+out="$(get /planner/ --post-data 'displayName=Jan')" || fail "POST /planner/"
+has "$out" 'nep-oude-app uri=/__shop-vm/planner/ ' || fail "POST /planner/ did not reach the storefront through Laravel: $out"
+has "$out" 'method=POST len=15' || fail "POST /planner/ lost its method or body on the way to the storefront: $out"
+ok "planner sign-up page with the switch off is the old page; its form keeps its body"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

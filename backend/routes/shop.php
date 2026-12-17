@@ -16,10 +16,12 @@ use App\Domains\Webshop\Storefront\LiveCartPageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
 use App\Domains\Webshop\Storefront\LiveContactPageController;
 use App\Domains\Webshop\Storefront\LiveHomePageController;
+use App\Domains\Webshop\Storefront\LiveOrderPageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\LiveWholesalePageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
+use App\Domains\Webshop\Storefront\OrderPageController;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\SearchPageController;
@@ -142,3 +144,34 @@ Route::any('/contact/{rest?}', OldShopPage::class)->where('rest', '.*');
 Route::get('/test/groothandel', WholesalePageController::class);
 Route::get('/groothandel', LiveWholesalePageController::class);
 Route::any('/groothandel/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// Checkout and the order page (Melding: TAK-0179): /test/afrekenen/ and /test/bestelling/<id>/ always draw with SSR;
+// the real pages while the switch `shopVueCheckout` is on (default on, emergency stop only). The checkout form and a
+// guest's account form (POST) are handed on to the storefront by Laravel and their re-render is drawn with Vue. Every
+// other request under these prefixes (other methods, addresses without slash) goes to
+// the old storefront unchanged. The storefront decides who may see an order (account, guest link or cookie).
+Route::get('/test/afrekenen', OrderPageController::class);
+Route::get('/test/bestelling/{id}', OrderPageController::class)->where('id', $segments['slug']);
+Route::get('/afrekenen', [LiveOrderPageController::class, 'show']);
+Route::post('/afrekenen', [LiveOrderPageController::class, 'submit']);
+Route::get('/bestelling/{id}', [LiveOrderPageController::class, 'show'])->where('id', $segments['slug']);
+Route::post('/bestelling/{id}/account', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
+// The return form, withdrawing a return and the packing slip upload of an order page (Melding: TAK-0179): handed on the
+// same way. The storefront keeps every check (access, limits, the PDF rebuild before storing) and its answers.
+Route::post('/bestelling/{id}/retour', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
+Route::post('/bestelling/{id}/retour/{returnId}/intrekken', [LiveOrderPageController::class, 'submit'])->where(['id' => $segments['slug'], 'returnId' => $segments['slug']]);
+Route::post('/bestelling/{id}/pakbon', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
+// The payment redirect (betalen/: to the payment provider, or back with a notice) and the invoice PDF: handed on the same
+// way and passed back as they are. Never handed over to nginx a second time: a retried visit could start a second payment.
+Route::get('/bestelling/{id}/betalen', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
+Route::get('/bestelling/{id}/factuur.pdf', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
+Route::any('/afrekenen/{rest?}', OldShopPage::class)->where('rest', '.*');
+Route::any('/bestelling/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// The planner link (Melding: TAK-0179): its sign-up page (/planner/?account=1; without it the storefront redirects into the
+// planner) is an account page: Vue page Shop/AccountPage, switch `shopVueAccount`. The sign-up form (POST) is handed on
+// to the storefront like the checkout form. Everything else under /planner/ goes to the old storefront.
+Route::get('/test/planner', OrderPageController::class)->defaults('component', 'Shop/AccountPage');
+Route::get('/planner', [LiveOrderPageController::class, 'show'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount');
+Route::post('/planner', [LiveOrderPageController::class, 'submit'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount');
+Route::any('/planner/{rest?}', OldShopPage::class)->where('rest', '.*');

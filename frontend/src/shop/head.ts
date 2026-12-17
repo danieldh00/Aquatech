@@ -31,8 +31,10 @@ export interface HeadOptions {
   subItemScript: boolean
   /** Whether the page has product cards (then kaartaantal.js is loaded). */
   productCards: boolean
-  /** A page script that comes before the common scripts (the old layout's `script`). */
-  extraScript?: string
+  /** Page scripts that come before the common scripts (the old layout's `script`, one or a list). */
+  extraScript?: string | string[]
+  /** Address of an automatic redirect (the old layout's `refresh`), relative to the page; empty or absent without. */
+  refresh?: string
   /** Whether the page has a canonical path (false = it may show personal data, masked for Clarity). */
   canonical: boolean
 }
@@ -91,7 +93,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
   const scripts = [
     ...(flyout ? ['menu.js'] : []),
     ...(options.subItemScript ? ['subartikelen.js'] : []),
-    ...(options.extraScript ? [options.extraScript] : []),
+    ...(Array.isArray(options.extraScript) ? options.extraScript : options.extraScript ? [options.extraScript] : []),
     'zoeksuggesties.js',
     'btw-wissel.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),
@@ -104,7 +106,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
 <title>${escapeHtml(head.title)}</title>
 <meta name="description" content="${escapeHtml(head.description)}">
 <meta name="google-site-verification" content="F-Mvae4wYP79oJ8bT2t-gPrw6Jr-dgUAFkOBetYB1ic">
-${seoLines(head)}<link rel="icon" type="image/png" href="${asset('favicon.png')}">
+${seoLines(head)}${options.refresh ? `<meta http-equiv="refresh" content="0;url=${escapeHtml(options.refresh)}">\n` : ''}<link rel="icon" type="image/png" href="${asset('favicon.png')}">
 <link rel="stylesheet" href="${asset('brand.css')}">
 <link rel="stylesheet" href="${asset('winkel.css')}">
 ${scripts.map((name) => `<script src="${asset(name)}" defer></script>\n`).join('')}`
