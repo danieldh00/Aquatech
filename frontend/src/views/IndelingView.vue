@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import {
   categoryLabels,
+  categoryTreeOrder,
   cataloguePreload,
   createBrand,
   createCategory,
@@ -37,7 +38,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * Artikelen > Indeling: the categories (three levels), the brands and kinds that build the article code, and the units.
+ * Artikelen > Indeling: the categories (five levels), the brands and kinds that build the article code, and the units.
  * After every save the catalogue is read again, so counts and "in use" flags are the server's.
  */
 
@@ -64,7 +65,7 @@ async function reload(message: string): Promise<void> {
   }
 }
 
-const categories = computed(() => catalogue.value?.categories ?? [])
+const categories = computed(() => categoryTreeOrder(catalogue.value?.categories ?? []))
 const brands = computed(() => catalogue.value?.brands ?? [])
 const kinds = computed(() => catalogue.value?.kinds ?? [])
 const units = computed(() => catalogue.value?.units ?? [])
@@ -87,17 +88,19 @@ const categoryColumns = [
   { key: 'status', label: 'Status' },
   { key: 'actions', label: 'Acties', align: 'right' as const },
 ]
+/** The deepest level a category can have (backend Category::MAX_LEVEL). */
+const MAX_CATEGORY_LEVEL = 5
 const categoryOpen = ref(false)
 const categoryEditing = ref<Category | null>(null)
 const categoryForm = ref({ name: '', parent_id: '', sort: '', archived: false })
 const categorySave = useSubmit()
 const categoryConfirm = ref(false)
 
-/** Parents that can still take a child: levels 1 and 2 (never the category itself). */
+/** Parents that can still take a child: levels 1 to 4 (never the category itself). */
 const parentOptions = computed(() => [
   { value: '', label: 'Geen (hoofdcategorie)' },
   ...categories.value
-    .filter((category) => category.level < 3 && category.id !== categoryEditing.value?.id)
+    .filter((category) => category.level < MAX_CATEGORY_LEVEL && category.id !== categoryEditing.value?.id)
     .map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 const categoryGeneralError = computed(() => {
@@ -300,7 +303,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
         </UiButton>
       </div>
       <p class="hint">
-        Maximaal drie niveaus. Artikelen horen bij een categorie van niveau 2 of 3; het aantal telt de lagere niveaus mee.
+        Maximaal vijf niveaus, zoals het menu van de webshop. Artikelen horen bij een categorie van niveau 2 of dieper; het aantal telt de lagere niveaus mee.
       </p>
       <UiTable
         :columns="categoryColumns"
@@ -845,6 +848,14 @@ async function removeUnit(id: string, name: string): Promise<void> {
 
 .level-3 {
   padding-left: 40px;
+}
+
+.level-4 {
+  padding-left: 60px;
+}
+
+.level-5 {
+  padding-left: 80px;
 }
 
 .units {

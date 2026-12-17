@@ -70,7 +70,7 @@ final class NewArticleImport
             ['Inkoopprijs excl. btw', 'ja', 'Met komma of punt, hoogstens twee decimalen.'],
             ['Eenheid', 'ja', 'Moet bestaan; zie de lijst hieronder.'],
             ['Hoofdcategorie', 'ja', 'Eerste niveau; moet bestaan.'],
-            ['Categorie', 'ja', 'Tweede niveau onder de hoofdcategorie; moet bestaan.'],
+            ['Categorie', 'ja', 'Tweede niveau onder de hoofdcategorie; een dieper niveau met het pad, bijvoorbeeld Bronpompen > Complete bronpompen. Moet bestaan.'],
             ['Merk', 'nee', 'Naam of code van een bestaand merk.'],
             ['Voorraadstatus', 'nee', 'Nog niet beschikbaar: laat leeg.'],
             ['Prijsbepaling', 'ja', 'Factor of Vaste prijs.'],
@@ -282,7 +282,8 @@ final class NewArticleImport
     }
 
     /**
-     * Active second-level categories by lower case "main > category".
+     * Active categories from the second level on by lower case "main > category" (deeper levels with their whole
+     * path, "main > second > third").
      *
      * @return array<string, array{id: string, label: string}>
      */
@@ -294,11 +295,18 @@ final class NewArticleImport
         }
         $paths = [];
         foreach ($all as $category) {
-            $parent = $all[$category->parent_id ?? ''] ?? null;
-            if ($category->level !== Category::MIN_ARTICLE_LEVEL || $parent === null) {
+            if ($category->level < Category::MIN_ARTICLE_LEVEL) {
                 continue;
             }
-            $label = trim($parent->name).' > '.trim($category->name);
+            $names = [];
+            for ($step = $category, $guard = 0; $step !== null && $guard < Category::MAX_LEVEL; $step = $all[$step->parent_id ?? ''] ?? null, $guard++) {
+                array_unshift($names, trim($step->name));
+            }
+            if (count($names) !== $category->level) {
+                // A parent is archived: the path is not complete, so the category cannot be chosen here.
+                continue;
+            }
+            $label = implode(' > ', $names);
             $paths[Str::lower($label)] = ['id' => $category->id, 'label' => $label];
         }
         ksort($paths);
@@ -400,7 +408,9 @@ final class NewArticleImport
             $unit === null ? $problems[] = ArticleText::get('import_unknown', ['column' => self::COLUMNS['unit'], 'value' => $values['unit']]) : $input['unit'] = $unit;
         }
         if ($values['main'] !== '' && $values['category'] !== '') {
-            $path = Str::lower(trim($values['main']).' > '.trim($values['category']));
+            // A deeper level comes with its path below the main category: "Bronpompen > Complete bronpompen".
+            $parts = array_map('trim', [$values['main'], ...explode('>', $values['category'])]);
+            $path = Str::lower(implode(' > ', $parts));
             $id = $lookups['categories'][$path] ?? null;
             $id === null ? $problems[] = ArticleText::get('import_category_unknown', ['value' => trim($values['main']).' > '.trim($values['category'])]) : $input['category_id'] = $id;
         }

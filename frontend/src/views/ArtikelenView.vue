@@ -6,6 +6,7 @@ import {
   ARTICLE_LIST_PAGE_SIZE,
   articlesPreload,
   categoryLabels,
+  categoryTreeOrder,
   fetchArticleIds,
   fetchArticles,
   type ArticleQuery,
@@ -212,7 +213,7 @@ async function onBulkDone(): Promise<void> {
 const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
 const categoryOptions = computed(() => [
   { value: '', label: 'Alle categorieën' },
-  ...(catalogue.value?.categories ?? []).filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+  ...categoryTreeOrder(catalogue.value?.categories ?? []).filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 const supplierOptions = computed(() => [
   { value: '', label: 'Alle leveranciers' },

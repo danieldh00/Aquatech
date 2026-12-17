@@ -539,6 +539,32 @@ export function categoryLabels(categories: readonly Category[]): Map<string, str
   return labels
 }
 
+/** The categories in tree order: every category followed by the ones below it, each level by sort and name. */
+export function categoryTreeOrder<T extends Category>(categories: readonly T[]): T[] {
+  const children = new Map<string | null, T[]>()
+  for (const category of categories) {
+    const siblings = children.get(category.parent_id) ?? []
+    siblings.push(category)
+    children.set(category.parent_id, siblings)
+  }
+  for (const siblings of children.values()) {
+    siblings.sort((left, right) => left.sort - right.sort || left.name.localeCompare(right.name, 'nl'))
+  }
+  const ordered: T[] = []
+  const seen = new Set<string>()
+  const visit = (parentId: string | null): void => {
+    for (const category of children.get(parentId) ?? []) {
+      if (seen.has(category.id)) continue
+      seen.add(category.id)
+      ordered.push(category)
+      visit(category.id)
+    }
+  }
+  visit(null)
+  // A category whose parent is missing still shows, at the end.
+  return [...ordered, ...categories.filter((category) => !seen.has(category.id))]
+}
+
 /** First data of the Artikelen screen: the first page and the catalogue (filters, KPI's) together. */
 export const articlesPreload = preloaded(() => Promise.all([fetchArticles({ perPage: ARTICLE_LIST_PAGE_SIZE }), fetchCatalogue()]))
 
