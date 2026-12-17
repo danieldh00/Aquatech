@@ -433,4 +433,50 @@ describe('ArtikelView', () => {
       expect(calls).toContain('POST /api/articles')
     })
   })
+
+  describe('Kostprijs and price proposal (Melding: TAK-0165)', () => {
+    const withProposal = article({
+      price_mode: 'factor',
+      sale_price_cents: 8292,
+      price: {
+        factor: '4.0000', source: 'standaard', factor_price_cents: 8540, margin_pct: 74.3, margin_cents: 6157, cost_cents: 2135,
+        transport_source: 'factuur', transport_at: '2026-12-10T09:30:00+01:00', proposal: { proposed_cents: 8540, current_cents: 8292 },
+      },
+    })
+
+    it('shows the Kostprijs, the margin in % and per unit and the origin of the transport cost', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, withProposal] })
+      expect(wrapper.get('[data-testid="cost-price"]').text()).toContain('21,35')
+      const margin = wrapper.get('[data-testid="margin"]').text()
+      expect(margin).toContain('74,3%')
+      expect(margin).toContain('61,57')
+      expect(wrapper.text()).toContain('werkelijk, levering')
+      expect(wrapper.text()).toContain('Kostprijs × factor')
+    })
+
+    it('Overnemen and Negeren call the proposal routes and keep the screen', async () => {
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${articleId}`]: [200, withProposal],
+        'POST /api/articles/price-proposals/accept': [200, { changed: 1 }],
+        'POST /api/articles/price-proposals/dismiss': [200, { changed: 1 }],
+      })
+      const box = wrapper.get('[data-testid="price-proposal"]')
+      expect(box.text()).toContain('85,40')
+      expect(box.text()).toContain('82,92')
+      const [take, ignore] = box.findAll('button')
+      await take?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/accept')
+      expect(wrapper.text()).toContain('De voorgestelde verkoopprijs is overgenomen.')
+      await ignore?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/dismiss')
+    })
+
+    it('shows no proposal and the plain transport hint without a delivery', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+      expect(wrapper.find('[data-testid="price-proposal"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Volgt de vracht van de laatste levering.')
+    })
+  })
 })

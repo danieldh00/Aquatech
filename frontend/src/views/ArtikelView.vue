@@ -15,6 +15,8 @@ import {
   fetchArticle,
   fetchCatalogue,
   FACTOR_SOURCES,
+  acceptPriceProposals,
+  dismissPriceProposals,
   restoreArticle,
   updateArticle,
   updateArticleSuppliers,
@@ -131,8 +133,25 @@ const confirmingDelete = ref(false)
 
 const PRICE_MODES = [
   { value: 'vast', label: 'Vaste verkoopprijs' },
-  { value: 'factor', label: 'Volgt de factor' },
+  { value: 'factor', label: 'Kostprijs × factor' },
 ]
+
+/** How the transport cost per unit of the last delivery was found (freight source of the stock layer, Melding: TAK-0165). */
+const TRANSPORT_SOURCES: Record<string, string> = { geschat: 'geschat', handmatig: 'handmatig', factuur: 'werkelijk', beginstand: 'beginstand' }
+
+/**
+ * The origin of the transport cost, e.g. "werkelijk, levering 12-12-2026"; null without a delivery with freight.
+ *
+ * @param source freight source of the last delivery
+ * @param at when that delivery came in
+ */
+function transportOrigin(source: string | null | undefined, at: string | null | undefined): string | null {
+  if (source === null || source === undefined) return null
+  const label = TRANSPORT_SOURCES[source] ?? source
+  if (at === null || at === undefined || at === '') return label
+  const day = new Date(at)
+  return Number.isNaN(day.getTime()) ? label : `${label}, levering ${day.toLocaleDateString('nl-NL')}`
+}
 
 /** `/artikelen/artikel/nieuw` is this same screen with an empty article (TAK-0138): one component, so new and existing never drift apart. */
 const isNew = computed(() => String(route.params.id) === 'nieuw')
@@ -254,6 +273,12 @@ async function loadStock(source: Article): Promise<void> {
     if (mine === stockRequest) stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
   }
 }
+
+/** Help text under Transportkosten inkoop: where the amount of the last delivery comes from. */
+const transportHint = computed(() => {
+  const origin = transportOrigin(article.value?.price.transport_source, article.value?.price.transport_at)
+  return origin === null ? '€ per eenheid, alleen intern. Volgt de vracht van de laatste levering.' : `€ per eenheid, alleen intern: ${origin}.`
+})
 
 async function load(id: string, first: boolean): Promise<void> {
   loadError.value = null
@@ -572,6 +597,24 @@ async function cancelNew(): Promise<void> {
 async function onCategoryCreated(id: string): Promise<void> {
   catalogue.value = await fetchCatalogue()
   form.value.categoryId = id
+}
+
+/**
+ * Overnemen (take) or Negeren of the open price proposal of this article (Melding: TAK-0165).
+ *
+ * @param take true sets the proposed price as the sale price; false keeps the price and hides the proposal
+ */
+async function decideProposal(take: boolean): Promise<void> {
+  const current = article.value
+  if (current === null) return
+  const result: { article: Article | null } = { article: null }
+  const ok = await acting.run(async () => {
+    await (take ? acceptPriceProposals([current.id]) : dismissPriceProposals([current.id]))
+    result.article = await fetchArticle(current.id)
+  })
+  if (ok && result.article !== null) {
+    replaceFromBlock(result.article, take ? 'De voorgestelde verkoopprijs is overgenomen.' : 'Het prijsvoorstel is genegeerd; de verkoopprijs blijft.')
+  }
 }
 
 async function toggleArchive(): Promise<void> {
@@ -1038,10 +1081,41 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           >
             <UiCard title="Prijzen en prijsbepaling">
               <template v-if="!isGroup">
+                <UiAlert
+                  v-if="article.price.proposal"
+                  tone="warning"
+                  class="proposal"
+                  data-testid="price-proposal"
+                >
+                  <p>
+                    Kostprijs of factor gewijzigd: verkoopprijs volgens factor wordt
+                    <strong>{{ formatCents(article.price.proposal.proposed_cents) }}</strong>
+                    (nu {{ formatCents(article.price.proposal.current_cents) }}).
+                  </p>
+                  <div class="form-actions">
+                    <UiButton
+                      type="button"
+                      variant="primary"
+                      :disabled="acting.busy.value"
+                      @click="decideProposal(true)"
+                    >
+                      Overnemen
+                    </UiButton>
+                    <UiButton
+                      type="button"
+                      variant="secondary"
+                      :disabled="acting.busy.value"
+                      @click="decideProposal(false)"
+                    >
+                      Negeren
+                    </UiButton>
+                  </div>
+                </UiAlert>
                 <UiFormGrid :columns="3">
                   <UiField
                     v-slot="{ id, describedBy, invalid }"
                     label="Inkoopprijs"
+                    hint="Meest recent, netto."
                     :error="priceErrors.cost ?? saving.fieldError('cost_price_cents')"
                   >
                     <UiInput
@@ -1055,7 +1129,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                   <UiField
                     v-slot="{ id, describedBy, invalid }"
                     label="Transportkosten inkoop"
-                    hint="€ per eenheid, alleen intern. Volgt de vracht van de laatste levering."
+                    :hint="transportHint"
                     :error="priceErrors.transport ?? saving.fieldError('transport_cost_cents')"
                   >
                     <UiInput
@@ -1138,6 +1212,13 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 </UiFormGrid>
                 <dl class="facts">
                   <div>
+                    <dt>Kostprijs</dt>
+                    <dd data-testid="cost-price">
+                      {{ formatCents(article.price.cost_cents ?? null) }}
+                      <span class="muted">(inkoop + transport)</span>
+                    </dd>
+                  </div>
+                  <div>
                     <dt>Geldende factor</dt>
                     <dd>
                       {{ formatFactor(article.price.factor) }}
@@ -1152,8 +1233,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     <dd>{{ formatCents(article.price.factor_price_cents) }}</dd>
                   </div>
                   <div>
-                    <dt>Marge</dt>
-                    <dd>{{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct)}%` }}</dd>
+                    <dt>Brutomarge</dt>
+                    <dd data-testid="margin">
+                      {{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct).replace('.', ',')}%` }}
+                      <span
+                        v-if="article.price.margin_cents !== null && article.price.margin_cents !== undefined"
+                        class="muted"
+                      >· {{ formatCents(article.price.margin_cents) }} per {{ article.unit }}</span>
+                    </dd>
                   </div>
                 </dl>
               </template>
@@ -1437,6 +1524,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
   align-items: center;
   gap: 8px;
   min-height: var(--target-min);
+}
+
+.proposal {
+  margin-bottom: 16px;
+}
+
+.proposal p {
+  margin: 0 0 8px;
 }
 
 .facts {

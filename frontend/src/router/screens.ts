@@ -74,6 +74,7 @@ export const screens = {
   article: { load: () => import('../views/ArtikelRouteView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.cataloguePreload) },
   classification: { load: () => import('../views/IndelingView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.cataloguePreload) },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: warmWith(() => import('@/api/articles'), (module) => module.priceSettingsPreload) },
+  'price-proposals': { load: () => import('../views/PrijzenNaTeKijkenView.vue') },
   mergeArticles: { load: () => import('../views/ArtikelenSamenvoegenView.vue') },
   convertCodes: { load: () => import('../views/ArtikelenOmzettenView.vue') },
   importExport: { load: () => import('../views/ImportExportView.vue') },
