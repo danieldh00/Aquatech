@@ -131,10 +131,13 @@ final class ShopGate
         return $response;
     }
 
-    /** The weak ETag Express gives a body (etag package, weak: true). */
+    /**
+     * The weak ETag Express gives a body (etag package, weak: true). SHA-1 here only names a cache version (the
+     * browser compares it byte for byte with the old app's tag); it protects nothing.
+     */
     public static function etagOf(string $body): string
     {
-        return 'W/"'.dechex(strlen($body)).'-'.substr(base64_encode(sha1($body, true)), 0, 27).'"';
+        return 'W/"'.dechex(strlen($body)).'-'.substr(base64_encode(hash('sha1', $body, true)), 0, 27).'"';
     }
 
     /**
