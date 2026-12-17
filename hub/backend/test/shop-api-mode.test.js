@@ -675,7 +675,13 @@ test('shop-API: a business-only packaging is hidden for a guest but shown to sta
   assert.doesNotMatch(guest, /data-pack-select/, 'a guest does not see a business-only packaging');
   const staff = await fetch(`${base}/zoeken/?q=Sproeier`, { headers: { cookie: 'XSRF-TOKEN=abc; app-sessie=medewerker' } }).then((response) => response.text());
   assert.match(staff, /<label>Verpakking<select name="p" data-pack-select>/, 'staff sees the picker');
-  assert.match(staff, /Doos \(alleen zakelijk\) \(12 st\)/, 'the choice says it is for business customers only');
+  assert.match(staff, /data-stock="in" disabled>Doos \(alleen zakelijk\) \(12 st\)/, 'the choice says it is for business customers only and cannot be picked');
+  const path = (staff.match(/href="(?:\.\.\/)+(product\/[^"]+\/)"/) || [])[1];
+  assert.ok(path, 'product link on the search page');
+  const product = await fetch(`${base}/${path}`, { headers: { cookie: 'XSRF-TOKEN=abc; app-sessie=medewerker' } }).then((response) => response.text());
+  assert.match(product, /disabled>Doos \(alleen zakelijk\)/, 'the product page shows it as display-only');
+  const packPage = await fetch(`${base}/${path}doos/`, { headers: { cookie: 'XSRF-TOKEN=abc; app-sessie=medewerker' } });
+  assert.strictEqual(packPage.status, 404, 'a staff-only packaging has no own page to order from');
 });
 
 test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de shop, zonder shopaccount', async () => {

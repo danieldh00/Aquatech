@@ -319,7 +319,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * winkelwagenberekening (dezelfde regels voor btw, klantgroep en kortingen). Alleen actieve verpakkingen die voor de klantgroep van de
    * bezoeker zichtbaar zijn. Eén prijsberekening voor alle artikelen samen; artikelen zonder zichtbare verpakking kosten niets extra.
    * A staff member (owner's wish, TAK-0135) also sees the packagings for business customers, labelled "(alleen zakelijk)" and at the
-   * business price, so a packaging that is not for everyone is never invisible to the people who maintain it.
+   * business price, so a packaging that is not for everyone is never invisible to the people who maintain it. Such a choice has
+   * `staffOnly` and is display-only: the cart prices per visitor and would refuse it.
    * @param {object} req Het verzoek (voor de klantgroep van de bezoeker).
    * @param {string[]} itemCodes Artikelcodes (bij een artikelgroep: van het getoonde subartikel).
    * @param {?object} [catalog] De catalogus van de lijstpagina: de prijsberekening wordt zolang bewaard als die catalogus geldt (leeg = altijd opnieuw rekenen).
@@ -369,7 +370,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * Turns priced packagings into the choices of the picker.
      * @param {Map<string, object[]>} packagingsByCode Per article code the packagings.
      * @param {{ lines: object[], pricesExcl: boolean }} priced The prices of those packagings (see priceSet).
-     * @param {string} label Text after the name of each choice (empty = none).
+     * @param {string} label Text after the name of each choice (empty = none); a labelled choice is display-only (`staffOnly`).
      * @returns {void}
      */
     const addChoices = (packagingsByCode, priced, label) => {
@@ -384,7 +385,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const baseLine = lineOf.get(itemCode.toUpperCase());
         const choices = packagings.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
           const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
-          return { packCode: packaging.code, cartCode: line.code, name: label ? `${packaging.name} ${label}` : packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1 };
+          return { packCode: packaging.code, cartCode: line.code, name: label ? `${packaging.name} ${label}` : packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1, staffOnly: Boolean(label) };
         });
         if (choices.length) result.set(itemCode, [...(result.get(itemCode) || []), ...choices].sort((left, right) => left.factor - right.factor));
       }
@@ -2148,7 +2149,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       // Een onbekende of voor deze bezoeker verborgen verpakking heeft geen pagina.
       const subItems = product.subItems || [];
       const shownCode = subItems.length ? (subItems.find((entry) => entry.code === chosenCode) || subItems.find((entry) => entry.inStock) || subItems[0]).code : product.code;
-      if (!packagingsFor(shownCode).some((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase())) return sendPage(req, res, 404, () => notFoundPage('../../../', catalog.groups));
+      if (!packagingsFor(shownCode).some((packaging) => !packaging.staffOnly && packaging.packCode.toUpperCase() === packCode.toUpperCase())) return sendPage(req, res, 404, () => notFoundPage('../../../', catalog.groups));
     }
     // De indicatieve levertijd bij een artikel: met de eerste bezorgmethode die aan staat (anders afhalen), zie delivery-times.js.
     const leadInfo = data.leadInfoOf ? data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]) : new Map();
