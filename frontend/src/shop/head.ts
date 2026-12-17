@@ -31,6 +31,8 @@ export interface HeadOptions {
   subItemScript: boolean
   /** Whether the page has product cards (then kaartaantal.js is loaded). */
   productCards: boolean
+  /** A page script that comes before the common scripts (the old layout's `script`). */
+  extraScript?: string
   /** Whether the page has a canonical path (false = it may show personal data, masked for Clarity). */
   canonical: boolean
 }
@@ -89,6 +91,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
   const scripts = [
     ...(flyout ? ['menu.js'] : []),
     ...(options.subItemScript ? ['subartikelen.js'] : []),
+    ...(options.extraScript ? [options.extraScript] : []),
     'zoeksuggesties.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),
     ...(shop.analytics || shop.clarity ? ['analytiek.js'] : []),

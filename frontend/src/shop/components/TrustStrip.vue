@@ -4,10 +4,10 @@ import ShopIcon from './ShopIcon.vue'
 import { useShop } from '../context'
 import { formatPrice, phoneLink } from '../format'
 
-const props = defineProps<{ leadText?: string; freeFrom?: number; online?: boolean }>()
+const props = withDefaults(defineProps<{ leadText?: string; freeFrom?: number; online?: boolean; business?: boolean | undefined }>(), { leadText: undefined, freeFrom: undefined, online: undefined, business: undefined })
 const { layout, root } = useShop()
 const phone = layout.site.contact.phone
-const business = layout.shop.business
+const business = props.business ?? layout.shop.business
 const freeFrom = props.freeFrom ?? 0
 const shown = Boolean(props.leadText) || freeFrom > 0 || !business || Boolean(phone) || props.online
 </script>

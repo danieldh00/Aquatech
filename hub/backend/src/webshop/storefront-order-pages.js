@@ -679,4 +679,4 @@ ${list.items.length ? `<div class="tablewrap"><table class="cart-table"><thead><
   return layout({ root: ROOT, title: 'Mijn bestellingen – Aquatechshop.nl', description: 'Je bestellingen bij Aquatechshop.nl.', body, groups });
 }
 
-module.exports = { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage };
+module.exports = { QUOTE_ERRORS, DISCOUNT_LABELS, paymentNote, vatSuffix, shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage };

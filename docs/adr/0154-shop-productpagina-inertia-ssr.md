@@ -97,3 +97,6 @@ The owner approved the test page and asked for a stepwise rollout.
 ## Addendum 2026-12-17: home page (Melding: TAK-0163)
 - **Step 6 of the rollout**: the home page follows the same pattern with its own switch `shopVueHome` (test address `/test/`; nginx exact matches `= /` and `= /test/`; Laravel `LiveHomePageController`; Vue page `Shop/HomePage`). The old `/` route became `cmsRoute('/')`; `homePageModel` describes what `homePage` decides (blocks, catalog cards, business form state). The business form POST stays with the old storefront.
 - **Logged-in part (owner, 2026-12-17)**: the account area does not need SSR (not relevant for SEO); it may become a plain Vue SPA with the same functions and design, kept noindex.
+
+## Addendum 2026-12-17: cart page (Melding: TAK-0164)
+- **Step 7 of the rollout**: the cart page follows the same pattern with its own switch `shopVueCart` (test address `/test/winkelwagen/`; nginx exact matches `= /winkelwagen/` and `= /test/winkelwagen/`; Laravel `LiveCartPageController`; Vue page `Shop/CartPage`). Only the GET goes through Laravel; every POST and deeper path (quote, project list, planner, re-order) stays with the old storefront, so cart state and cookies keep one owner. The `/test/` page posts its forms to the real cart. The cart needs the visitor's cookie, so the `shop-ssr-snelheid` check has no cart sample.
