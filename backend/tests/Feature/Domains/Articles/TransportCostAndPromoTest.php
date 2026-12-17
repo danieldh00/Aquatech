@@ -25,7 +25,7 @@ final class TransportCostAndPromoTest extends TestCase
         $this->putJson("/api/articles/{$id}", $this->articleInput(['transport_cost_cents' => -1]))
             ->assertUnprocessable()->assertJsonValidationErrors('transport_cost_cents');
         $this->putJson("/api/articles/{$id}", $this->articleInput(['transport_cost_cents' => 35]))
-            ->assertOk()->assertJsonPath('transport_cost_cents', 35)->assertJsonPath('price.margin_pct', 49.9);
+            ->assertOk()->assertJsonPath('transport_cost_cents', 35)->assertJsonPath('price.margin_pct', 48.1);
         // A caller without the field (the new-article dialog, the MCP tools) leaves it as it is.
         $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Andere naam']))->assertOk()->assertJsonPath('transport_cost_cents', 35);
         $this->putJson("/api/articles/{$id}", $this->articleInput(['transport_cost_cents' => null]))->assertOk()->assertJsonPath('transport_cost_cents', null);

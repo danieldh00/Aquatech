@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
+use App\Domains\Articles\PriceProposals;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Stock\Quantity;
@@ -48,10 +49,12 @@ final class ArticleData
      * @param  array{factor: string|null, source: string|null, price_cents: int|null}  $price
      * @param  array<string, string>  $supplierNames
      * @param  int|null  $onHand  Stock on hand in ten-thousandths of the base unit; null when the article has no stock
+     * @param  array{source: string, received_at: string}|null  $freight  source and date of the last delivery with freight
      * @return array<string, mixed>
      */
-    public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null): array
+    public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null, ?array $freight = null): array
     {
+        $landed = Article::landedCost($article->cost_price_cents, $article->transport_cost_cents);
         $subItems = $article->is_group ? $article->subItems->all() : [];
         $subItems = SubItemLinks::ordered(array_values($subItems));
         $group = $article->group_id !== null ? $article->articleGroup : null;
@@ -80,7 +83,13 @@ final class ArticleData
                 'factor' => $price['factor'],
                 'source' => $price['source'],
                 'factor_price_cents' => $price['price_cents'],
-                'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $article->cost_price_cents),
+                // Margin on the Kostprijs (purchase + inbound transport, TAK-0165), in % of the sale price and per unit.
+                'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $landed),
+                'margin_cents' => $landed === null || $article->sale_price_cents === null ? null : $article->sale_price_cents - $landed,
+                'cost_cents' => $landed,
+                'transport_source' => $freight['source'] ?? null,
+                'transport_at' => $freight['received_at'] ?? null,
+                'proposal' => PriceProposals::of($article, $price['price_cents']),
             ],
             'group' => $group !== null ? ['id' => $group->id, 'code' => $group->code, 'name' => $group->name] : null,
             'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind, 'created_at' => $alias->created_at?->toIso8601String(), 'by' => $alias->creator?->name])->values()->all(),

@@ -6,6 +6,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Locations\Http\ExportLocationsController;
 use App\Domains\Locations\Locations;
 use App\Domains\Settings\Settings;
+use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
@@ -32,6 +33,9 @@ final class LocationsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Customers no longer reach the app API (TAK-0170, RejectCustomerAccountTest); the portal code stays and keeps
+        // its own tests, so it can come back without surprises.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         CarbonImmutable::setTestNow('2026-12-01 09:00:00');
         app(Settings::class)->set('quoteProfile', ['companyName' => 'Testbedrijf', 'email' => 'kantoor@example.test']);
         $this->admin = User::factory()->admin()->create();

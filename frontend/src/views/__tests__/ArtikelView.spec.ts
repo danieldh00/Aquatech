@@ -253,7 +253,7 @@ describe('ArtikelView', () => {
         [`PUT /api/articles/${newId}`]: [200, draft],
         [`POST /api/articles/${newId}/restore`]: [200, draft],
       }, 'nieuw')
-      expect(wrapper.text()).not.toContain('Verpakkingen')
+      expect(wrapper.findAll('[data-testid="article-pending"]').length).toBeGreaterThan(0)
       const code = wrapper.findAll('input').find((input) => input.attributes('autocomplete') === 'off')
       await code?.setValue('ABC')
       const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
@@ -264,10 +264,35 @@ describe('ArtikelView', () => {
       expect(calls).toContain('POST /api/articles')
       expect(calls).toContain(`POST /api/articles/${newId}/archive`)
       for (const title of ['Verpakkingen', 'Leveranciers', 'Oude nummers']) expect(wrapper.text()).toContain(title)
+      expect(wrapper.findAll('[data-testid="article-pending"]')).toHaveLength(0)
       await wrapper.findAll('form')[0]?.trigger('submit')
       await flushPromises()
       expect(calls).toContain(`PUT /api/articles/${newId}`)
       expect(calls).toContain(`POST /api/articles/${newId}/restore`)
+    })
+
+    it('shows every block of an existing article at once on "+ Artikel", before the name is typed (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({}, 'nieuw')
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Specificaties', 'Webshop',
+        'Levermethode en levertijd', 'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Inkoopprijs en voorraadlagen (FIFO)', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      expect(wrapper.text()).toContain('Vul eerst de naam in')
+      expect(titles).not.toContain('Mutatie boeken')
+    })
+
+    it('shows the blocks of an existing sub-article at once on "+ Nieuw subartikel" and says which value is missing (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, 'nieuw', { groep: groupId })
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Webshop', 'Levermethode en levertijd',
+        'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      // A sub-article inherits these from its group, as on an existing sub-article.
+      expect(titles).not.toContain('Specificaties')
+      expect(titles).not.toContain('Subartikelen')
+      expect(wrapper.text()).toContain('Vul eerst')
     })
 
     it('makes the draft again when the kind changes after it exists', async () => {
@@ -406,6 +431,52 @@ describe('ArtikelView', () => {
       await wrapper.findAll('form')[0]?.trigger('submit')
       await flushPromises()
       expect(calls).toContain('POST /api/articles')
+    })
+  })
+
+  describe('Kostprijs and price proposal (Melding: TAK-0165)', () => {
+    const withProposal = article({
+      price_mode: 'factor',
+      sale_price_cents: 8292,
+      price: {
+        factor: '4.0000', source: 'standaard', factor_price_cents: 8540, margin_pct: 74.3, margin_cents: 6157, cost_cents: 2135,
+        transport_source: 'factuur', transport_at: '2026-12-10T09:30:00+01:00', proposal: { proposed_cents: 8540, current_cents: 8292 },
+      },
+    })
+
+    it('shows the Kostprijs, the margin in % and per unit and the origin of the transport cost', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, withProposal] })
+      expect(wrapper.get('[data-testid="cost-price"]').text()).toContain('21,35')
+      const margin = wrapper.get('[data-testid="margin"]').text()
+      expect(margin).toContain('74,3%')
+      expect(margin).toContain('61,57')
+      expect(wrapper.text()).toContain('werkelijk, levering')
+      expect(wrapper.text()).toContain('Kostprijs × factor')
+    })
+
+    it('Overnemen and Negeren call the proposal routes and keep the screen', async () => {
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${articleId}`]: [200, withProposal],
+        'POST /api/articles/price-proposals/accept': [200, { changed: 1 }],
+        'POST /api/articles/price-proposals/dismiss': [200, { changed: 1 }],
+      })
+      const box = wrapper.get('[data-testid="price-proposal"]')
+      expect(box.text()).toContain('85,40')
+      expect(box.text()).toContain('82,92')
+      const [take, ignore] = box.findAll('button')
+      await take?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/accept')
+      expect(wrapper.text()).toContain('De voorgestelde verkoopprijs is overgenomen.')
+      await ignore?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/dismiss')
+    })
+
+    it('shows no proposal and the plain transport hint without a delivery', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+      expect(wrapper.find('[data-testid="price-proposal"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Volgt de vracht van de laatste levering.')
     })
   })
 })

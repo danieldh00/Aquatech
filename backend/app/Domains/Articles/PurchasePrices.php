@@ -132,7 +132,7 @@ final class PurchasePrices
      */
     public function salePriceFor(string $articleId, int $costPriceCents): ?int
     {
-        $article = Article::query()->select(['id', 'category_id', 'cost_price_cents', 'price_factor', 'price_mode'])->find($articleId);
+        $article = Article::query()->select(['id', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'price_factor', 'price_mode'])->find($articleId);
         if ($article === null || $article->price_mode !== Article::PRICE_FACTOR) {
             return null;
         }
@@ -142,7 +142,7 @@ final class PurchasePrices
     }
 
     /**
-     * Sets the purchase price of an article; the sale price follows when the article is in price mode `factor`.
+     * Sets the purchase price of an article; for an article in price mode `factor` the new price shows as a proposal (TAK-0165).
      * Returns true when the price changed. Call inside the caller's transaction.
      */
     public function recordCostPrice(string $articleId, int $costPriceCents, ?string $actorId, string $source): bool

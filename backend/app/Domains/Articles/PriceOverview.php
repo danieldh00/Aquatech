@@ -19,7 +19,7 @@ final class PriceOverview
     public function rows(): array
     {
         $articles = Article::query()
-            ->select(['id', 'code', 'name', 'unit', 'category_id', 'cost_price_cents', 'sale_price_cents', 'price_factor'])
+            ->select(['id', 'code', 'name', 'unit', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_factor'])
             ->where('price_mode', Article::PRICE_FACTOR)->where('is_group', false)->whereNull('archived_at')
             ->orderBy('code')->limit(self::MAX_ROWS)->get();
         $answers = $this->factors->forArticles($articles);
@@ -27,12 +27,14 @@ final class PriceOverview
         $rows = [];
         foreach ($articles as $article) {
             $answer = $answers[$article->id];
+            // Margin on the Kostprijs (purchase + inbound transport, TAK-0165).
+            $landed = Article::landedCost($article->cost_price_cents, $article->transport_cost_cents);
             $rows[] = [
                 'id' => $article->id, 'code' => $article->code, 'name' => $article->name, 'unit' => $article->unit,
                 'cost_price_cents' => $article->cost_price_cents, 'factor' => $answer['factor'], 'source' => $answer['source'],
                 'sale_price_cents' => $article->sale_price_cents, 'new_price_cents' => $answer['price_cents'],
-                'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $article->cost_price_cents),
-                'new_margin_pct' => PriceRounding::marginPct($answer['price_cents'], $article->cost_price_cents),
+                'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $landed),
+                'new_margin_pct' => PriceRounding::marginPct($answer['price_cents'], $landed),
                 'problem' => $answer['factor'] === null ? 'Geen factor ingesteld' : ($answer['price_cents'] === null ? 'Geen inkoopprijs' : ''),
             ];
         }

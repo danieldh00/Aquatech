@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse as FailedPasswordConfirmationResponseContract;
 use Laravel\Fortify\Fortify;
 
@@ -60,6 +61,11 @@ final class FortifyServiceProvider extends ServiceProvider
             // A disabled account (ADR 0020) gets the same answer as a wrong password, after the same hash check.
             if ($user === null || ! $valid || $user->isDisabled()) {
                 return null;
+            }
+            // A webshop customer never signs in to the app (TAK-0170): a clear answer that points to the webshop, only after
+            // the right password, so it reveals nothing to someone who guesses.
+            if ($user->isCustomer()) {
+                throw ValidationException::withMessages([Fortify::username() => [__('auth.customer_account')]]);
             }
             // A password taken over from the old app (ADR 0085) gets a hash of this app now.
             PasswordRehash::ifNeeded($user, $password);

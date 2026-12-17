@@ -50,6 +50,14 @@ describe('auth failure handler', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('reports a customer account on a 403 with code customer_account (TAK-0170)', async () => {
+    const { client, handler } = clientWith({
+      'GET /api/me': [403, { message: 'Dit is het beheer voor medewerkers.', code: 'customer_account', shop: '/account/' }],
+    })
+    await expect(client.request('/api/me')).rejects.toThrow()
+    expect(handler).toHaveBeenCalledWith('customer-account')
+  })
+
   it('works without a handler', async () => {
     const client = createApiClient({ readCookies: () => '', fetcher: routeFetcher({ 'GET /api/x': [401, {}] }) })
     await expect(client.request('/api/x')).rejects.toThrow()

@@ -505,7 +505,7 @@ const article = {
   ...articleSummary,
   description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
   business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null,
-  price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4 },
+  price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4, margin_cents: 108, cost_cents: 120, transport_source: 'geschat', transport_at: '2026-12-10T09:30:00+01:00', proposal: { proposed_cents: 228, current_cents: 250 } },
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
   suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, lead_days_min: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
@@ -535,6 +535,14 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
+  await page.route('**/api/articles/price-proposals', (route) =>
+    route.fulfill({
+      json: {
+        data: [{ id: articleId, code: 'ATN.PF230V13A', name: 'Pompfilter 230 V met een lange omschrijving', cost_cents: 2135, current_cents: 8292, proposed_cents: 8540, difference_pct: 3 }],
+        truncated: false,
+      },
+    }),
+  )
   await page.route('**/api/articles/price-settings', (route) =>
     route.fulfill({
       json: {

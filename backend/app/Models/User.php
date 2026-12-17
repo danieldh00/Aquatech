@@ -109,4 +109,13 @@ class User extends Authenticatable
     {
         return in_array($right, $this->rights(), true);
     }
+
+    /**
+     * True for a webshop customer: an account whose role is of the kind `klant`. Such an account only uses the webshop;
+     * the app (/app and its API) refuses it (TAK-0170). An account without a role is not a customer (and has no rights).
+     */
+    public function isCustomer(): bool
+    {
+        return $this->role?->kind === 'klant';
+    }
 }

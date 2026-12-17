@@ -12,8 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Saves the price settings and puts the sale prices that follow the factor right at once (each change in the audit
- * log). Only with the right `beheer`.
+ * Saves the price settings. Sale prices that follow the factor do not change by themselves: the new prices show as
+ * proposals in "Prijzen na te kijken" (TAK-0165), so `repriced` is 0. Only with the right `beheer`.
  */
 final class UpdatePriceSettingsController
 {

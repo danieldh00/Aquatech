@@ -90,7 +90,9 @@ final class RechtenPerRolTest extends TestCase
                 }
                 $compared++;
                 $key = $case['method'].' '.$case['uri'].' '.$role;
-                if ($old !== $new && ! isset(self::ACCEPTED[$key])) {
+                // TAK-0170: a webshop customer no longer uses the app at all (old: portal, planner, own profile in /app).
+                $customerClosed = $role === 'klant' && $new === 'denied';
+                if ($old !== $new && ! isset(self::ACCEPTED[$key]) && ! $customerClosed) {
                     $found[] = $key.": old {$old}, new {$new} ({$status})";
                 }
             }

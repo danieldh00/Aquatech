@@ -7,6 +7,7 @@ use App\Domains\Logboek\AppLog;
 use App\Domains\Logboek\LogRequests;
 use App\Domains\Settings\Http\EnforceModuleRoutes;
 use App\Domains\Settings\Http\EnsureModuleOn;
+use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
 use Illuminate\Auth\AuthenticationException;
@@ -45,16 +46,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // A disabled account is refused on every API route; a user who must change the password can only do that; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
-        // Settings\ModuleRoutes. AddDebugDetails: error details for `beheer` while debugMode is on.
-        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
+        // Settings\ModuleRoutes. AddDebugDetails: error details for `beheer` while debugMode is on. RejectCustomerAccount: a webshop
+        // customer never uses the app API (TAK-0170; the webshop and public routes stay open).
+        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RejectCustomerAccount::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
         // `right:<key>` on a route: only users whose role has that right (ADR 0020).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
         $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
-        // Fixed order after authentication and before route model binding: disabled account (401), mandatory 2FA
+        // Fixed order after authentication and before route model binding: disabled account (401), customer account (403), mandatory 2FA
         // (403), right (403), and only then the lookup of an id (404). So a user without access never learns
         // whether an id exists. A module that is off (409) comes after the right. Each call places its middleware
         // directly before SubstituteBindings.
-        foreach ([RejectDisabledUser::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, RequireRight::class, EnsureModuleOn::class, EnforceModuleRoutes::class] as $gate) {
+        foreach ([RejectDisabledUser::class, RejectCustomerAccount::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, RequireRight::class, EnsureModuleOn::class, EnforceModuleRoutes::class] as $gate) {
             $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $gate);
         }
     })
