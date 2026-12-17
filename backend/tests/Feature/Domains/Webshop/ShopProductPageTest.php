@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Settings\Settings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +20,8 @@ class ShopProductPageTest extends TestCase
     {
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        // The storefront path; ShopProductNativePageTest covers the model built here.
+        app(Settings::class)->set('shopPhpModels', false);
     }
 
     public function test_renders_the_view_model_with_ssr_and_keeps_the_storefront_headers(): void

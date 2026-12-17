@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
  * never waits for the whole catalogue on every visit.
  *
  * @phpstan-import-type Content from ShopPublicContent
+ * @phpstan-import-type ProductFeed from ShopProductFeed
  */
 final class ShopModelSource
 {
@@ -25,7 +26,7 @@ final class ShopModelSource
     /** @var Content|null */
     private ?array $content = null;
 
-    /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>}|null */
+    /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}|null */
     private ?array $built = null;
 
     /** The feed fields of an article that the list pages read (packagings, specification values, stock, prices). */
@@ -80,9 +81,20 @@ final class ShopModelSource
     }
 
     /**
+     * What the product page reads from the same feed: the shown details, delivery terms and related articles per code,
+     * the delivery methods and online payment.
+     *
+     * @return ProductFeed
+     */
+    public function productFeed(): array
+    {
+        return $this->built()['product'];
+    }
+
+    /**
      * The catalogue with the list-page feed: once per request, built at most every 30 seconds (file cache).
      *
-     * @return array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>}
+     * @return array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}
      */
     private function built(): array
     {
@@ -94,14 +106,14 @@ final class ShopModelSource
         $cache = Cache::store('file');
         $cached = $cache->get($key);
         if (is_array($cached)) {
-            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $cached */
+            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $cached */
             return $this->built = $cached;
         }
         $build = static function () use ($cache, $key, $tree): array {
             // Another request may have built it while this one waited for the lock.
             $fresh = $cache->get($key);
             if (is_array($fresh)) {
-                /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $fresh */
+                /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $fresh */
                 return $fresh;
             }
             $feed = app(CatalogueFeed::class)->build();
@@ -116,7 +128,7 @@ final class ShopModelSource
             return $this->built = $build();
         }
         try {
-            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $built */
+            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $built */
             $built = $store->lock($key.':bouwen', 15)->block(5, $build);
         } catch (LockTimeoutException) {
             $built = $build();
@@ -132,7 +144,7 @@ final class ShopModelSource
      */
     public static function cacheKey(array $tree): string
     {
-        return 'shop-model-catalogue-2:'.hash('xxh128', (string) json_encode($tree));
+        return 'shop-model-catalogue-3:'.hash('xxh128', (string) json_encode($tree));
     }
 
     /**
@@ -140,11 +152,11 @@ final class ShopModelSource
      * read the feed).
      *
      * @param  array<string, mixed>  $feed  The catalogue feed.
-     * @return array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>}
+     * @return array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}
      */
     private static function listParts(array $feed): array
     {
-        $plain = json_decode((string) json_encode(['articles' => $feed['articles'] ?? [], 'specs' => $feed['specs'] ?? []]), true);
+        $plain = json_decode((string) json_encode(['articles' => $feed['articles'] ?? [], 'groups' => $feed['groups'] ?? [], 'specs' => $feed['specs'] ?? [], 'shipping' => $feed['shipping'] ?? null, 'payments' => $feed['payments'] ?? null]), true);
         $plain = is_array($plain) ? $plain : [];
         $articles = [];
         foreach (is_array($plain['articles'] ?? null) ? $plain['articles'] : [] as $article) {
@@ -154,8 +166,11 @@ final class ShopModelSource
         }
         $specs = is_array($plain['specs'] ?? null) ? $plain['specs'] : [];
 
+        /** @var array<string, mixed> $plain */
+        $product = ShopProductFeed::of($plain);
+
         /** @var array<string, mixed> $specs */
-        return ['articles' => $articles, 'specs' => $specs];
+        return ['articles' => $articles, 'specs' => $specs, 'product' => $product];
     }
 
     /**

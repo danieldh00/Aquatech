@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -12,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveProductPageController
 {
-    public function __construct(private readonly ProductPageRenderer $renderer, private readonly ShopSwitch $switch) {}
+    public function __construct(private readonly ProductPageRenderer $renderer, private readonly NativeShopPages $native, private readonly ShopSwitch $switch) {}
 
     /**
      * Renders the product page, or hands the request to the old storefront.
@@ -29,6 +30,9 @@ final class LiveProductPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, $slug, $pack, '') ?? OldShopPage::handOver();
+        // A product that does not exist (the 404 page) still comes from the old storefront.
+        $page = $this->native->handles($request) ? $this->native->product($request, $slug, $pack, '') : null;
+
+        return ($page ?? $this->renderer->render($request, $slug, $pack, '')) ?? OldShopPage::handOver();
     }
 }
