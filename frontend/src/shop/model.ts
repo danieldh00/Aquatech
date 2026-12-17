@@ -366,6 +366,28 @@ export type AccountPageContent =
       appLinks: boolean
     }
   | {
+      /** Mijn profiel of a customer (TAK-0172): drawn by Laravel, not by the old storefront. */
+      kind: 'profile'
+      /** Notice after a save, empty without. */
+      notice: string
+      /** The form with an error ('gegevens', 'e-mail', 'wachtwoord'), empty without. */
+      form: string
+      error: string
+      name: string
+      phone: string
+      email: string
+      /** The address typed in the e-mail form after an error. */
+      newEmail: string
+      emailVerified: boolean
+    }
+  | {
+      /** Confirm a new e-mail address with the link from the mail (TAK-0172). */
+      kind: 'email-change'
+      state: 'confirm' | 'invalid' | 'done' | 'taken' | 'limit'
+      email: string
+      link: LinkField[]
+    }
+  | {
       kind: 'orders'
       backorders: { orderId: string; orderNumber: string; name: string; code: string; qty: string; expected: string }[]
       rows: { id: string; number: string; date: string; status: string; total: string }[]

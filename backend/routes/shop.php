@@ -4,6 +4,7 @@ use App\Domains\Webshop\Storefront\AccountPageController;
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
+use App\Domains\Webshop\Storefront\EmailChangePageController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
@@ -14,6 +15,7 @@ use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\ProductPageController;
+use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\SearchPageController;
 use Illuminate\Support\Facades\Route;
 
@@ -69,6 +71,13 @@ foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
 // the exact address / goes to Laravel (nginx `location = /`); every other address stays with the old storefront.
 Route::get('/test', HomePageController::class);
 Route::get('/', LiveHomePageController::class);
+
+// Mijn profiel of a webshop customer (Melding: TAK-0172): only in the new stack, no switch and no old page. The forms
+// post to the same address; the link to confirm a new e-mail address has its own page. Before the catch-all below.
+Route::get('/account/profiel', [ProfilePageController::class, 'show']);
+Route::post('/account/profiel', [ProfilePageController::class, 'submit']);
+Route::get('/account/profiel/e-mail', [EmailChangePageController::class, 'show']);
+Route::post('/account/profiel/e-mail', [EmailChangePageController::class, 'confirm']);
 
 // The account pages (Melding: TAK-0168): log in, register, password, e-mail, Mijn account with its project lists and
 // quotes, and Mijn bestellingen. The test addresses always draw with SSR; the real addresses only while the switch

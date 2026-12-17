@@ -19,6 +19,12 @@ final class AccountMailText
 
     public const string INVITE = 'invite';
 
+    /** Link to confirm a new e-mail address from "Mijn profiel" (Melding: TAK-0172), sent to the new address. */
+    public const string EMAIL_CHANGE = 'email_change';
+
+    /** Notice to the old address that someone asked to change it (Melding: TAK-0172). */
+    public const string EMAIL_CHANGE_NOTICE = 'email_change_notice';
+
     /** Per kind the subject and the body of the old mail type. */
     public const array TEMPLATES = [
         self::VERIFY => [
@@ -33,12 +39,20 @@ final class AccountMailText
             'subject' => 'Je klantaccount staat klaar',
             'body' => "Beste {klant},\n\nWij hebben namens {bedrijf} een klantaccount voor je klaargezet. Kies een wachtwoord via deze link (hij werkt zeven dagen en één keer); daarna kun je inloggen in de webshop en het klantportaal:\n\n{link}\n\nVerwacht je deze mail niet? Dan kun je hem negeren.",
         ],
+        self::EMAIL_CHANGE => [
+            'subject' => 'Bevestig je nieuwe e-mailadres',
+            'body' => "Beste {klant},\n\nJe wilt het e-mailadres van je account bij de webshop wijzigen naar dit adres. Bevestig dat via deze link (hij werkt 24 uur):\n\n{link}\n\nTot je bevestigt, blijft je oude e-mailadres in gebruik. Heb je dit niet zelf gevraagd? Dan kun je deze mail negeren.",
+        ],
+        self::EMAIL_CHANGE_NOTICE => [
+            'subject' => 'Je e-mailadres wordt gewijzigd',
+            'body' => "Beste {klant},\n\nEr is gevraagd om het e-mailadres van je account bij de webshop te wijzigen. We hebben een bevestigingslink naar het nieuwe adres gestuurd; pas na bevestiging verandert het adres.\n\nHeb je dit niet zelf gedaan? Wijzig dan meteen je wachtwoord via Mijn profiel ({link}) en neem contact met ons op.",
+        ],
     ];
 
     /**
      * Subject and paragraphs of one account mail.
      *
-     * @param  self::VERIFY|self::RESET|self::INVITE  $kind
+     * @param  self::VERIFY|self::RESET|self::INVITE|self::EMAIL_CHANGE|self::EMAIL_CHANGE_NOTICE  $kind
      * @return array{subject: string, paragraphs: list<string>}
      */
     public static function mail(string $kind, string $name, string $company, string $link): array

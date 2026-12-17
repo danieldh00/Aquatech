@@ -11,8 +11,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * A mail of a shop account with one link: confirm the e-mail address, choose a new password (ADR 0048) or the customer
- * account an employee set up, with the texts of the old app (AccountMailText). Queued (ADR 0019) and encrypted in the
+ * A mail of a shop account with one link: confirm the e-mail address, choose a new password (ADR 0048), the customer
+ * account an employee set up, or a change of the e-mail address from Mijn profiel (TAK-0172), with the texts of the old app (AccountMailText). Queued (ADR 0019) and encrypted in the
  * queue, because the job carries the one-time link.
  */
 final class AccountMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
@@ -25,13 +25,17 @@ final class AccountMail extends Mailable implements ShouldBeEncrypted, ShouldQue
 
     public const string INVITE = AccountMailText::INVITE;
 
+    public const string EMAIL_CHANGE = AccountMailText::EMAIL_CHANGE;
+
+    public const string EMAIL_CHANGE_NOTICE = AccountMailText::EMAIL_CHANGE_NOTICE;
+
     public int $tries = 5;
 
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
     /**
-     * @param  self::VERIFY|self::RESET|self::INVITE  $kind
+     * @param  self::VERIFY|self::RESET|self::INVITE|self::EMAIL_CHANGE|self::EMAIL_CHANGE_NOTICE  $kind
      * @param  string  $company  name of the company, for the invitation
      */
     public function __construct(

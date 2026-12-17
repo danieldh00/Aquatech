@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // An account page of the shop (ADR 0154, Melding: TAK-0168): log in, register, forgotten and new password, confirm
 // e-mail address, Mijn account, Mijn bestellingen, project lists and quotes. Draws the view model of the old
-// storefront 1-op-1; access, redirects and every form answer stay with the old storefront.
+// storefront 1-op-1; access, redirects and every form answer stay with the old storefront. Mijn profiel and its e-mail
+// confirmation (TAK-0172) are the exception: Laravel fills their page part and handles their forms.
+import AccountEmailChange from '../components/account/AccountEmailChange.vue'
 import AccountHome from '../components/account/AccountHome.vue'
 import AccountLists from '../components/account/AccountLists.vue'
 import AccountOrders from '../components/account/AccountOrders.vue'
+import AccountProfile from '../components/account/AccountProfile.vue'
 import AccountQuotes from '../components/account/AccountQuotes.vue'
 import AuthForm from '../components/account/AuthForm.vue'
 import ShopLayout from '../components/ShopLayout.vue'
@@ -26,6 +29,8 @@ provideShop({ layout: model.layout, root: `${props.rootPrefix ?? ''}${model.root
     <AccountHome v-if="page.kind === 'account'" :page="page" />
     <AccountOrders v-else-if="page.kind === 'orders'" :page="page" />
     <AccountLists v-else-if="page.kind === 'project-lists' || page.kind === 'project-list'" :page="page" />
+    <AccountProfile v-else-if="page.kind === 'profile'" :page="page" />
+    <AccountEmailChange v-else-if="page.kind === 'email-change'" :page="page" />
     <AccountQuotes v-else-if="page.kind === 'quotes' || page.kind === 'quote'" :page="page" />
     <AuthForm v-else :page="page" />
   </ShopLayout>
