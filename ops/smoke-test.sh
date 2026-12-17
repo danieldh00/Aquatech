@@ -242,6 +242,16 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(over-o
 has "$conf" 'fastcgi_intercept_errors on;' || fail "CMS pages: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "CMS pages: error_page misses a status that must fall back"
 ok "CMS pages with the switch off are the old pages, unchanged"
+# The home page (TAK-0163): with the switch off / is the old page, a POST too, and a Laravel failure falls back.
+out="$(get / --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/"
+has "$out" 'nep-oude-app uri=/ host=hub.example.test proto=https ' || fail "/ with the switch off did not reach the old app unchanged: $out"
+out="$(get / --post-data 'q=1')" || fail "POST /"
+has "$out" 'method=POST len=3' || fail "POST / lost its method or body on the way to the old app: $out"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/ \{/,/^        \}/')"
+has "$conf" 'fastcgi_intercept_errors on;' || fail "home: a Laravel 500 is not intercepted"
+has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "home: error_page misses a status that must fall back"
+ok "home page with the switch off is the old page, unchanged"
+
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

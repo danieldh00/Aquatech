@@ -93,3 +93,7 @@ The owner approved the test page and asked for a stepwise rollout.
 - **View models**: `storefront-vue-cms-model.js` describes what `contentPage`, `aboutPage` and the knowledge renderers decide. Which page exists (published, type, rubriek, publication date), 404s and the redirect stay in the old route (`cmsRoute`); paths of images and links are root-less, so one model serves the real and the /test/ address. The 404 page of a missing article is the old HTML, passed through.
 - **Equality**: `cms-page.test.ts` compares old and new DOM for 22 variants; the text blocks stay sanitized HTML (`v-html`, sanitized at save by `ContentSanitizer`/`sanitizeHtml`, unchanged).
 - **Live comparison**: Beheer > Systeem > Bewaking has a check `shop-ssr-snelheid` that times the old and the new path of one page on the server itself (see feature `webshop-ssr-snelheid`).
+
+## Addendum 2026-12-17: home page (Melding: TAK-0163)
+- **Step 6 of the rollout**: the home page follows the same pattern with its own switch `shopVueHome` (test address `/test/`; nginx exact matches `= /` and `= /test/`; Laravel `LiveHomePageController`; Vue page `Shop/HomePage`). The old `/` route became `cmsRoute('/')`; `homePageModel` describes what `homePage` decides (blocks, catalog cards, business form state). The business form POST stays with the old storefront.
+- **Logged-in part (owner, 2026-12-17)**: the account area does not need SSR (not relevant for SEO); it may become a plain Vue SPA with the same functions and design, kept noindex.

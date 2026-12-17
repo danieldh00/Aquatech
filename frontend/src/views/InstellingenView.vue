@@ -41,6 +41,7 @@ const allSections: SettingsSection[] = [
       { key: 'shopVueBrowse', label: 'Categoriepagina’s via nieuwe techniek', hint: 'Aan: de pagina’s van hoofdcategorieën en categorieën komen uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/groep/<naam>/ en /test/categorie/<naam>/.' },
       { key: 'shopVueSearch', label: 'Zoekpagina via nieuwe techniek', hint: 'Aan: de zoekpagina komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/zoeken/?q=<zoekterm>.' },
       { key: 'shopVueCms', label: "Kennisbank, adviespagina's en vaste pagina's via nieuwe techniek", hint: "Aan: Over ons, vaste pagina's, kennisbank en advies komen uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina's. Proefversie altijd op /test/ voor het gewone adres, bijvoorbeeld /test/kennisbank/." },
+      { key: 'shopVueHome', label: 'Startpagina via nieuwe techniek', hint: 'Aan: de startpagina van de webshop komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/.' },
     ],
   },
   {
