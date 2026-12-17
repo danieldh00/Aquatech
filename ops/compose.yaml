@@ -94,6 +94,8 @@ services:
       # of the old stack, where another container can be called `app` (the first proef run hit exactly that).
       web:
         aliases: [hub-php]
+      # Laravel -> SSR renderer only (ADR 0154); SSR never reaches PHP-FPM or anything else.
+      ssr:
       uitgang:
     mem_limit: 512m
     healthcheck:
@@ -106,7 +108,8 @@ services:
       migrate: { condition: service_completed_successfully }
 
   # Server-side rendering of the Vue webshop pages (Inertia SSR, ADR 0154): Node renders HTML for Laravel only.
-  # Same image as `app`; no database, no secrets, no way out. Reached by its alias on `web`, never by service name.
+  # Same image as `app`; no database, no secrets, no way out. Only on its own network `ssr` with `app`, reached by
+  # its alias there, never by service name.
   ssr:
     <<: *defaults
     image: ${APP_IMAGE:?APP_IMAGE ontbreekt}
@@ -115,7 +118,7 @@ services:
     cap_drop: [ALL]
     tmpfs: [/tmp]
     networks:
-      web:
+      ssr:
         aliases: [hub-ssr]
     mem_limit: 128m
     healthcheck:
@@ -256,6 +259,8 @@ networks:
   web: { internal: true }
   # nginx <-> old app (and the tunnel). compose.naast-oud.yaml replaces it with the old stack's network.
   oud: { internal: true }
+  # Laravel (`app`) <-> SSR renderer of the shop pages, nothing else.
+  ssr: { internal: true }
   # Laravel services <-> `uitgang`; no way out of its own.
   uitgang: { internal: true }
   # Only `uitgang` is here: the one way out to the internet.
