@@ -177,6 +177,8 @@ foreach (['', '/test'] as $formPrefix) {
     Route::post($formPrefix.'/winkelwagen', [ShopCartFormController::class, 'cart']);
     Route::post($formPrefix.'/winkelwagen/samen', [ShopCartFormController::class, 'together']);
     Route::post($formPrefix.'/voorraadmelding', [ShopCartFormController::class, 'stockAlert']);
+    Route::post($formPrefix.'/winkelwagen/offerte', [ShopCartFormController::class, 'quote']);
+    Route::post($formPrefix.'/winkelwagen/projectlijst', [ShopCartFormController::class, 'projectList']);
 }
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);

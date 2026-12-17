@@ -11,6 +11,7 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,7 @@ final class ShopFormsTest extends TestCase
             ...$server,
         ];
 
-        return TestResponse::fromBaseResponse($this->app->handle(new Request([], $form, [], [], [], $server)));
+        return TestResponse::fromBaseResponse($this->app->handle(new Request([], $form, [], [], [], $server, http_build_query($form))));
     }
 
     /**
@@ -346,5 +347,62 @@ final class ShopFormsTest extends TestCase
         $this->send($url, 'GET', [], ['aquatech_shopsessie='.$this->account('piet@example.nl')])->assertNotFound();
         // An order cookie of a guest does not open it either (only the account of the order).
         $this->send($url, 'GET', [], ['aquatech_shopsessie='.$this->account('kees@example.nl'), 'aquatech_gastbestelling='.$id.'.gst_'.Str::random(40)])->assertNotFound();
+    }
+
+    public function test_a_business_customer_asks_a_quote_for_the_cart_with_or_without_project_fields(): void
+    {
+        $session = $this->account('jan@example.nl');
+        $login = 'aquatech_shopsessie='.$session;
+        $cart = self::cartCookie([['SPR-1', 2]]);
+
+        // Without login, a private customer or a cart that does not qualify: as the storefront answered.
+        $this->send('/winkelwagen/offerte/', 'POST', [], [$cart])->assertStatus(303)->assertHeader('Location', '../../inloggen/');
+        $private = $this->account('kees@example.nl', 'particulier');
+        $this->send('/winkelwagen/offerte/', 'POST', [], ['aquatech_shopsessie='.$private, $cart])->assertStatus(303)->assertHeader('Location', '../');
+        $this->send('/winkelwagen/offerte/', 'POST', [], [$login, self::cartCookie([['PIJP-32', 1]])])->assertStatus(303)->assertHeader('Location', '../');
+        $this->send('/winkelwagen/offerte/', 'POST', [], [$login, $cart], ['HTTP_SEC_FETCH_SITE' => 'cross-site'])->assertForbidden()->assertSeeText('Verzoek van een andere site geweigerd.');
+        $this->assertSame(0, DB::table('quotes')->count());
+
+        // The plain button: a draft quote.
+        $this->send('/winkelwagen/offerte/', 'POST', [], [$login, $cart])->assertStatus(303)->assertHeader('Location', '../?offerte=ja');
+        $this->assertSame(1, DB::table('quotes')->count());
+
+        // The form with a project list that is not the customer's: the form again with its fixed error.
+        Http::swap(new Factory);
+        Http::fake([
+            'storefront.test:8081/*' => Http::response(['root' => '../../', 'head' => ['title' => 'x', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [], 'page' => ['kind' => 'quote-form', 'error' => '', 'values' => [], 'lists' => []]], 200, ['X-Shop-View-Model' => '1']),
+            'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>x</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>']),
+        ]);
+        $form = ['name' => 'Villa', 'project_list_id' => Str::uuid()->toString()];
+        $this->send('/winkelwagen/offerte/', 'POST', $form, [$login, self::cartCookie([['SPR-1', 3]])])
+            ->assertStatus(422)->assertSee('Die projectlijst bestaat niet (meer)', false)->assertSee('"name":"Villa"', false);
+        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), '/__shop-vm/winkelwagen/offerte/') && $request->method() === 'GET');
+        $this->assertSame(1, DB::table('quotes')->count());
+    }
+
+    public function test_quote_requests_are_limited_per_account_per_hour(): void
+    {
+        $login = 'aquatech_shopsessie='.$this->account('jan@example.nl');
+        for ($i = 0; $i < 5; $i++) {
+            $this->send('/winkelwagen/offerte/', 'POST', [], [$login])->assertStatus(303);
+        }
+        $this->send('/winkelwagen/offerte/', 'POST', [], [$login])->assertStatus(429)->assertJsonPath('error', 'rate_limited');
+    }
+
+    public function test_the_cart_is_saved_as_a_project_list_of_a_business_customer(): void
+    {
+        $session = $this->account('jan@example.nl');
+        $login = 'aquatech_shopsessie='.$session;
+        $cart = self::cartCookie([['SPR-1', 2], ['PIJP-32', 5]]);
+
+        $this->send('/winkelwagen/projectlijst/', 'POST', ['name' => 'Villa'], [$cart])->assertStatus(303)->assertHeader('Location', '../../inloggen/');
+        $this->send('/winkelwagen/projectlijst/', 'POST', ['name' => 'Villa'], ['aquatech_shopsessie='.$this->account('kees@example.nl', 'particulier'), $cart])->assertStatus(303)->assertHeader('Location', '../');
+        $this->send('/winkelwagen/projectlijst/', 'POST', ['name' => 'Villa'], [$login])->assertStatus(303)->assertHeader('Location', '../?projectlijst=leeg');
+        $this->send('/winkelwagen/projectlijst/', 'POST', ['name' => '  '], [$login, $cart])->assertStatus(303)->assertHeader('Location', '../?projectlijst=ongeldig');
+        $this->assertSame(0, DB::table('shop_project_lists')->count());
+
+        $this->send('/winkelwagen/projectlijst/', 'POST', ['name' => ' Villa '], [$login, $cart])->assertStatus(303)->assertHeader('Location', '../?projectlijst=opgeslagen');
+        $this->assertSame('Villa', DB::table('shop_project_lists')->value('name'));
+        $this->send('/test/winkelwagen/projectlijst/', 'POST', ['name' => 'Tuin'], [$login, $cart])->assertStatus(303)->assertHeader('Location', '../?projectlijst=opgeslagen');
     }
 }

@@ -5,13 +5,18 @@ namespace App\Domains\Webshop\Storefront\Forms;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\Http\Accounts\ProjectListController;
+use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\QuoteRequests\QuoteRequests;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\JsValue;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\ShopPageRenderer;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,10 +26,31 @@ use Symfony\Component\HttpFoundation\Response;
  * a cart action (POST /winkelwagen/: add, set, remove, clear), "Alles in winkelwagen" of Vaak samen besteld (POST
  * /winkelwagen/samen/) and the stock alert of an article that is not in stock (POST /voorraadmelding/). Step for step as
  * their handlers in hub/backend/src/webshop/storefront.js and storefront-cart.js (API mode): the same limits, cross-site
- * refusal, cookie, funnel step and redirects.
+ * refusal, cookie, funnel step and redirects. Also the business customer's quote request (POST /winkelwagen/offerte/)
+ * and saving the cart as a project list (POST /winkelwagen/projectlijst/), through the same API controllers the
+ * storefront called.
  */
 final class ShopCartFormController
 {
+    /** The storefront's quote limiter: 5 requests an hour per account (or visitor). */
+    private const QUOTES_PER_HOUR = 5;
+
+    /** The project fields the quote form sends (projectFieldsOf in storefront.js). */
+    private const PROJECT_FIELDS = ['name', 'wish_date', 'address', 'contact_name', 'contact_phone', 'remark', 'ofa_number', 'project_list_id'];
+
+    /** The fixed errors of the quote form (QUOTE_FORM_ERRORS in storefront-project-list-pages.js), by their code. */
+    private const QUOTE_FORM_ERRORS = [
+        'ongeldig' => 'Controleer de ingevulde gegevens. De gewenste leverdatum mag niet in het verleden liggen.',
+        'lijst' => 'Die projectlijst bestaat niet (meer). Kies een andere lijst of kies Geen.',
+    ];
+
+    /** The ThrottleShopVisitors buckets of the API routes the storefront called. */
+    private const QUOTE_BUCKET = ['quote-requests', 5, 500];
+
+    private const ACCOUNT_BUCKET = ['account', 120, 12000];
+
+    public function __construct(private readonly ShopPageRenderer $renderer) {}
+
     /** The storefront's body limit of the cart form (express.urlencoded 4kb). */
     private const CART_BODY_BYTES = 4096;
 
@@ -160,6 +186,147 @@ final class ShopCartFormController
         $valid = ! Validator::make(['code' => $code, 'email' => $email], ['code' => ['required', 'string', 'max:64'], 'email' => ['required', 'email:rfc', 'max:200']])->fails();
 
         return $back($valid && app(StockAlerts::class)->subscribe($code, $email) === 'ok' ? 'ja' : 'fout');
+    }
+
+    /**
+     * POST /winkelwagen/offerte/: a business customer asks a quote for the cart, with or without the project fields of the
+     * quote form. A draft in Offertes, never sent; back to the cart with the outcome.
+     */
+    public function quote(Request $request): Response
+    {
+        $refused = ShopGate::refused($request);
+        if ($refused !== null) {
+            return $refused;
+        }
+        $profile = app(ShopProfile::class);
+        $user = $profile->userOf($request);
+        $limited = ShopGate::limited($request, 'offerte', self::QUOTES_PER_HOUR, 3600, $user === null ? '' : 'account:'.$user->id);
+        if ($limited !== null) {
+            return $limited;
+        }
+        $early = self::early($request, self::CART_BODY_BYTES);
+        if ($early !== null) {
+            return $early;
+        }
+        if ($user === null) {
+            return ProfilePageController::relative('../../inloggen/', 303);
+        }
+        $buyer = self::businessBuyer($user);
+        if ($buyer === null) {
+            return ProfilePageController::relative('../', 303);
+        }
+        $cart = app(ShopPricer::class)->price(ShopCart::read($request), $buyer);
+        if (! app(QuoteRequests::class)->offered($cart, $buyer)) {
+            return ProfilePageController::relative('../', 303);
+        }
+        $lines = array_map(static fn (array $line): array => ['code' => (string) $line['code'], 'qty' => (int) floor((float) $line['qty'])], $cart['lines']);
+        $fields = ShopFormInput::rawFields($request);
+        $project = [];
+        foreach (self::PROJECT_FIELDS as $name) {
+            $value = JsValue::trim(self::field($fields, $name));
+            if ($value !== '') {
+                $project[$name] = $value;
+            }
+        }
+        $body = $project === [] ? ['lines' => $lines] : ['lines' => $lines, 'project' => $project];
+        $answer = ShopAccountApi::call($request, QuoteRequestController::class, $body, self::QUOTE_BUCKET, ShopProfile::tokenOf($request) ?? '');
+        if (in_array($answer['status'], [200, 201], true) && is_array($answer['data']['quote'] ?? null)) {
+            return ProfilePageController::relative('../?offerte=ja', 303);
+        }
+        if ($project !== [] && in_array($answer['status'], [404, 422], true)) {
+            return $this->quoteForm($request, $project, $answer['status'] === 404 ? 'lijst' : 'ongeldig');
+        }
+        $code = match ($answer['status']) {
+            409 => 'niet',
+            429 => 'limiet',
+            default => 'fout',
+        };
+
+        return ProfilePageController::relative('../?offerte='.$code, 303);
+    }
+
+    /**
+     * POST /winkelwagen/projectlijst/: saves the cart as a project list of the business customer; back to the cart.
+     */
+    public function projectList(Request $request): Response
+    {
+        $early = self::early($request, self::CART_BODY_BYTES);
+        if ($early !== null) {
+            return $early;
+        }
+        $user = app(ShopProfile::class)->userOf($request);
+        if ($user === null) {
+            return ProfilePageController::relative('../../inloggen/', 303);
+        }
+        if (self::businessBuyer($user) === null) {
+            return ProfilePageController::relative('../', 303);
+        }
+        $lines = ShopCart::read($request);
+        $name = mb_substr(JsValue::trim(self::field(ShopFormInput::rawFields($request), 'name')), 0, 120);
+        if ($lines === []) {
+            return ProfilePageController::relative('../?projectlijst=leeg', 303);
+        }
+        if ($name === '') {
+            return ProfilePageController::relative('../?projectlijst=ongeldig', 303);
+        }
+        $body = ['name' => $name, 'lines' => array_map(static fn (array $line): array => ['code' => (string) $line['code'], 'qty' => (int) floor((float) $line['qty'])], $lines)];
+        $answer = ShopAccountApi::call($request, ProjectListController::class.'@store', $body, self::ACCOUNT_BUCKET, ShopProfile::tokenOf($request) ?? '');
+        $outcome = match (true) {
+            $answer['status'] === 201 && is_array($answer['data']['list'] ?? null) => 'opgeslagen',
+            $answer['status'] === 422 => 'ongeldig',
+            ($answer['data']['code'] ?? null) === 'project_list_limit' => 'limiet',
+            default => 'fout',
+        };
+
+        return ProfilePageController::relative('../?projectlijst='.$outcome, 303);
+    }
+
+    /**
+     * The buyer of a signed-in business customer, or null for staff, a private customer or an account without a card
+     * (projectListsOffered and the quote check in storefront.js).
+     */
+    private static function businessBuyer(User $user): ?Buyer
+    {
+        if (! app(ShopProfile::class)->isCustomer($user)) {
+            return null;
+        }
+        $customer = app(ShopVisitor::class)->customer($user);
+
+        return $customer !== null && $customer['buyer']->isBusiness() ? $customer['buyer'] : null;
+    }
+
+    /**
+     * The quote form again with the filled-in project fields and its fixed error (422), as the storefront redrew it.
+     *
+     * @param  array<string, string>  $project  The project fields the customer sent.
+     */
+    private function quoteForm(Request $request, array $project, string $error): Response
+    {
+        $page = $request->duplicate();
+        $page->setMethod('GET');
+        $page->server->set('QUERY_STRING', '');
+        $transform = static function (array $model) use ($project, $error): array {
+            $content = is_array($model['page'] ?? null) ? $model['page'] : [];
+            if (($content['kind'] ?? null) === 'quote-form') {
+                $value = static fn (string $name): string => $project[$name] ?? '';
+                $content['error'] = self::QUOTE_FORM_ERRORS[$error];
+                $content['values'] = ['name' => $value('name'), 'wishDate' => $value('wish_date'), 'address' => $value('address'), 'contactName' => $value('contact_name'), 'contactPhone' => $value('contact_phone'), 'ofaNumber' => $value('ofa_number'), 'remark' => $value('remark')];
+                $lists = is_array($content['lists'] ?? null) ? $content['lists'] : [];
+                $content['lists'] = array_map(static fn (array $list): array => [...$list, 'selected' => ($project['project_list_id'] ?? null) === ($list['id'] ?? null)], $lists);
+            }
+            $model['page'] = $content;
+
+            return $model;
+        };
+        $rootPrefix = str_starts_with($request->getPathInfo(), '/test/') ? '../' : '';
+        $response = $this->renderer->render($page, 'winkelwagen/offerte/', 'Shop/AccountPage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
+        if ($response === null || $response->getStatusCode() !== 200) {
+            return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
+        }
+        $response->setStatusCode(422);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     /**

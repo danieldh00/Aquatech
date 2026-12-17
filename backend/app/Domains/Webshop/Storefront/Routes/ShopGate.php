@@ -45,11 +45,12 @@ final class ShopGate
      * @param  string  $scope  The limit's own name ('winkel' = the shared general limit, 'artikelfoto' = pictures).
      * @param  int  $max  How many requests in the window.
      * @param  int  $window  The window in seconds (a minute unless the old limiter had its own).
+     * @param  string  $who  Whom the limit counts: the visitor's address unless the old limiter keyed it otherwise (an account id).
      * @return Response|null The 429 answer, or null within the limit.
      */
-    public static function limited(Request $request, string $scope, int $max, int $window = 60): ?Response
+    public static function limited(Request $request, string $scope, int $max, int $window = 60, string $who = ''): ?Response
     {
-        $key = 'shop-route:'.$scope.':'.ShopFormInput::clientKey((string) $request->ip());
+        $key = 'shop-route:'.$scope.':'.($who !== '' ? $who : ShopFormInput::clientKey((string) $request->ip()));
         if (RateLimiter::tooManyAttempts($key, $max)) {
             return self::withHeaders(response()->json(['error' => 'rate_limited', 'message' => 'Te veel verzoeken, probeer het zo opnieuw.'], 429, [
                 'Retry-After' => (string) max(1, RateLimiter::availableIn($key)),
