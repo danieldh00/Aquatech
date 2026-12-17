@@ -17,6 +17,7 @@ use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
 use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopCartFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopContactFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
@@ -179,6 +180,7 @@ foreach (['', '/test'] as $formPrefix) {
     Route::post($formPrefix.'/voorraadmelding', [ShopCartFormController::class, 'stockAlert']);
     Route::post($formPrefix.'/winkelwagen/offerte', [ShopCartFormController::class, 'quote']);
     Route::post($formPrefix.'/winkelwagen/projectlijst', [ShopCartFormController::class, 'projectList']);
+    Route::post($formPrefix.'/contact', ShopContactFormController::class);
 }
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);

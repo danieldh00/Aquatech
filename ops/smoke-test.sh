@@ -271,8 +271,9 @@ out="$(get '/winkelwagen/' --header 'Host: hub.example.test' --header 'X-Forward
 has "$out" 'nep-oude-app uri=/winkelwagen/ host=hub.example.test proto=https ' || fail "/winkelwagen/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/winkelwagen/offerte/')" || fail "/winkelwagen/offerte/"
 has "$out" 'nep-oude-app uri=/winkelwagen/offerte/ ' || fail "/winkelwagen/offerte/ did not go to the old app: $out"
-# The cart actions, Vaak samen besteld and the stock alert are Laravel's (TAK-0184), with and without slash.
-for form_path in /winkelwagen/ /winkelwagen /winkelwagen/samen/ /voorraadmelding/; do
+# The cart actions, Vaak samen besteld, the stock alert, the quote request, the project list and the contact form are
+# Laravel's (TAK-0184), with and without slash.
+for form_path in /winkelwagen/ /winkelwagen /winkelwagen/samen/ /voorraadmelding/ /winkelwagen/offerte/ /winkelwagen/offerte /winkelwagen/projectlijst/ /contact/ /contact; do
   out="$(get "$form_path" --post-data 'action=add&code=X&qty=1' || true)"
   has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
   ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
@@ -285,8 +286,6 @@ out="$(get '/contact/' --header 'Host: hub.example.test' --header 'X-Forwarded-P
 has "$out" 'nep-oude-app uri=/contact/ host=hub.example.test proto=https ' || fail "/contact/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/contact')" || fail "/contact"
 has "$out" 'nep-oude-app uri=/contact ' || fail "/contact without slash did not reach the old app: $out"
-out="$(get /contact/ --post-data 'name=X&message=hallo hallo')" || fail "POST /contact/"
-has "$out" 'method=POST len=' || fail "POST /contact/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/contact\/ \{/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/contact/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/contact/: error_page misses a status that must fall back"

@@ -241,13 +241,14 @@ final class ShopContactPageTest extends TestCase
         $this->getRaw('/contact/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_an_address_without_trailing_slash_and_other_methods_go_to_the_old_storefront(): void
+    public function test_an_address_without_trailing_slash_and_deeper_paths_go_to_the_old_storefront(): void
     {
         app(Settings::class)->set('shopVueContact', true);
         Http::fake();
 
         $this->getRaw('/contact')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->post('/contact/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        // The form itself is Laravel's (Melding: TAK-0184): a POST never goes to the old storefront.
+        $this->post('/contact/')->assertHeaderMissing('X-Accel-Redirect');
         $this->getRaw('/contact/extra/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();
     }
