@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.0',
+      date: '2026-12-17',
+      title: 'Omzetrapport telt verkopen vlak na middernacht op de juiste dag',
+      items: [
+        { text: 'Verkopen tussen 00:00 en 01:00 (zomer 02:00) staan nu op de juiste dag in het verkooprapport en de dashboardcijfers.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.91.9',
       date: '2026-12-17',
       title: 'Offerte in delen omzetten, aanbetaling verrekenen en documentketen',

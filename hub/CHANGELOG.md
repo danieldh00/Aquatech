@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.92.0
+
+Melding: TAK-0148. Dagen in `SalesReport`, `KpiValues` en de datumfilters van Logboek, Archief en Inkoop-aandacht werden als Amsterdamse klokstring aan UTC-kolommen gebonden (1-2 uur verschoven). Grenzen gaan nu als UTC-moment mee. Test met vaste klok om 23:30 UTC.
+
 ## 1.91.9
 
 - Deelomzetting offerte (Melding: TAK-0144): `POST /api/quotes/{id}/order` neemt `lines` [{line_id, quantity_hundredths}] en `mail`; `GET` geeft `orders` en `open` (per regel besteld en open). `web_order_lines.quote_line_id` + `quote_hundredths` (migratie 0639), de unieke index één order per offerte is vervangen door een gewone index. Arbeid gaat via `WorkOrderOnAcceptance::create(..., labourOnly: true)` naar de werkorder; alleen een werkorder met materiaal blokkeert omzetten.
