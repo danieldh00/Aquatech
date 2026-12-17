@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import {
@@ -16,6 +16,10 @@ import {
   type ServerBackup,
 } from '@/api/backups'
 import { ApiError } from '@/api/errors'
+import BackupRestoreCard from '@/components/backups/BackupRestoreCard.vue'
+import BackupScheduleCard from '@/components/backups/BackupScheduleCard.vue'
+import RecordRestoreCard from '@/components/backups/RecordRestoreCard.vue'
+import RestoreTestCard from '@/components/backups/RestoreTestCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -30,9 +34,10 @@ import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 
 /**
- * Beheer > Systeem > Back-ups (ADR 0114, 0115): the encrypted server dumps, read-only (the server makes and removes
- * them), the state of the copy on Google Drive and the weekly check of that copy (schedule, "Nu controleren" and
- * the last 12 runs). The app never makes, restores or deletes a server back-up.
+ * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
+ * encrypted server dumps, restoring (the whole database or single records, from the server, an upload or Google
+ * Drive), the full-system restore test with its timed steps and history, the copy on Google Drive and its weekly
+ * check. The app only asks; the server (servertaken 0007, 0009) does the work.
  */
 
 const overview = ref<BackupsOverview | null>(null)
@@ -71,11 +76,22 @@ const runColumns = [
 const runTone = (state: string): 'success' | 'warning' | 'danger' | 'info' =>
   state === 'geslaagd' ? 'success' : state === 'waarschuwing' ? 'warning' : state === 'mislukt' ? 'danger' : 'info'
 const runLabel = (state: string): string =>
-  ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig' })[state] ?? state
+  ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig', overgeslagen: 'Overgeslagen' })[state] ?? state
 
 const server = computed(() => overview.value?.server ?? null)
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const disk = computed(() => overview.value?.disk ?? null)
+const host = computed(() => overview.value?.host ?? null)
+const records = useTemplateRef<{ refresh: () => void }>('records')
+
+/** Reloads the overview after a change the server will pick up (schedule, back-up now, restore). */
+async function reload(): Promise<void> {
+  try {
+    fill(await fetchBackups())
+  } catch {
+    // The cards keep their last state; the next load shows the error.
+  }
+}
 /** Megabytes as MB or GB, for the disk card. */
 const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${String(value)} MB`)
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
@@ -164,7 +180,7 @@ function fileNotes(run: CheckRun): string[] {
 <template>
   <UiPageHeader
     title="Back-ups"
-    subtitle="De versleutelde back-ups die de server elke nacht maakt, de kopie op Google Drive en de controle daarvan."
+    subtitle="Het back-upschema, terugzetten (alles of losse records), de hersteltest en de kopie op Google Drive."
   />
 
   <div class="stack">
@@ -267,8 +283,8 @@ function fileNotes(run: CheckRun): string[] {
         <UiCard title="Hersteltest van de back-up">
           <template v-if="restoreTest !== null">
             <p>
-              <UiPill :tone="restoreTest.state === 'geslaagd' ? 'success' : restoreTest.state === 'waarschuwing' || restoreTest.state === 'bezig' ? 'warning' : 'danger'">
-                {{ restoreTest.state === 'bezig' ? 'Loopt' : restoreTest.state === 'geslaagd' ? 'Geslaagd' : restoreTest.state === 'waarschuwing' ? 'Waarschuwing' : 'Mislukt' }}
+              <UiPill :tone="restoreTest.state === 'geslaagd' ? 'success' : restoreTest.state === 'mislukt' ? 'danger' : 'warning'">
+                {{ restoreTest.state === 'bezig' ? 'Loopt' : runLabel(restoreTest.state) }}
               </UiPill>
             </p>
             <p
@@ -311,7 +327,7 @@ function fileNotes(run: CheckRun): string[] {
             v-else
             class="muted"
           >
-            Nog niet gedraaid. Een beheerder van de server zet de wekelijkse test aan met servertaak 0007.
+            Nog niet gedraaid. De wekelijkse test start vanzelf zodra servertaak 0009 op de server staat.
           </p>
         </UiCard>
 
@@ -349,9 +365,29 @@ function fileNotes(run: CheckRun): string[] {
         </UiCard>
       </div>
 
+      <BackupScheduleCard
+        v-if="host !== null"
+        :host="host"
+        @changed="reload"
+      />
+
+      <BackupRestoreCard
+        @changed="reload"
+        @opened="records?.refresh()"
+      />
+
+      <RecordRestoreCard ref="records" />
+
+      <RestoreTestCard
+        :host="host"
+        :run="restoreTest"
+        :history="overview.restore_test_history ?? []"
+        @changed="reload"
+      />
+
       <UiCard title="Back-ups op de server">
         <p class="muted">
-          Alleen-lezen: de server maakt de back-ups en ruimt oude op. Terugzetten gaat via de beheerder van de server.
+          De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan hierboven.
         </p>
         <UiTable
           :columns="backupColumns"

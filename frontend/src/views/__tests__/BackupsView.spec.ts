@@ -148,8 +148,10 @@ describe('BackupsView', () => {
       'GET /api/admin/backups': [200, answer],
       'PUT /api/admin/backups/check': [200, { check: { ...answer.check, day: 3 } }],
     })
-    await wrapper.get('select').setValue('3')
-    await wrapper.get('form').trigger('submit')
+    const form = wrapper.findAll('form').find((candidate) => candidate.text().includes('Elke week controleren'))
+    if (form === undefined) throw new Error('check form missing')
+    await form.get('select').setValue('3')
+    await form.trigger('submit')
     await flushPromises()
     expect(bodyOf(fetchSpy, 'PUT')).toEqual({ enabled: true, day: 3, time: '04:30' })
   })

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.95.1',
+      date: '2026-12-17',
+      title: 'Afrekenen volledig in de nieuwe webshop',
+      items: [
+        { text: 'Een bestelling plaatsen in de webshop werkt nu volledig in de nieuwe webshop: verzendkosten, totalen, adrescontrole, captcha en het plaatsen zelf. Een bestelling wordt nooit twee keer geplaatst, ook niet bij dubbel klikken. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
       version: '1.95.0',
       date: '2026-12-17',
       title: 'Betalen, factuur, pakbon en account na gastbestelling in de nieuwe webshop',

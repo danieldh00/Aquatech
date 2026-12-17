@@ -215,6 +215,12 @@ const HOST_TASKS = [
     description: 'Zet de servertaken van de nieuwe productiestack op de nieuwste versie en start hem opnieuw, zodat de testpagina van de webshop werkt: /test/product/<naam>/ toont dezelfde productpagina, maar gebouwd met de onderdelen van de nieuwe app (Vue, op de server opgebouwd). Er komt een kleine extra container bij die de pagina opbouwt. De gewone productpagina’s, de huidige app en de database blijven ongemoeid; de testpagina staat niet in zoekmachines.',
     addedAt: '2026-12-17',
   },
+  {
+    id: '032-back-ups-herstel-en-hersteltest',
+    title: 'Nieuwe app: back-upschema, terugzetten en volledige hersteltest',
+    description: 'Zet de back-ups van de nieuwe app aan zoals ingesteld in Beheer > Systeem > Back-ups: elke dag een incrementele en elke week een volledige back-up van de database (PostgreSQL 17 zelf, versleuteld), met meteen een eerste volledige back-up. Daarna werken in de app ook Nu back-up maken, de hele database terugzetten (eerst een veiligheidsback-up, bij een fout gaat de vorige stand terug), losse records terugzetten en de wekelijkse hersteltest: die zet het hele systeem uit de back-up op in losse tijdelijke containers zonder internet, meet de tijd van leeg tot live en ruimt alles weer op. PostgreSQL leest zijn instellingen even opnieuw in; de app en de huidige app blijven draaien.',
+    addedAt: '2026-12-17',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

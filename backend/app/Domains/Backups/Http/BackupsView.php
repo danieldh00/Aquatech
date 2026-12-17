@@ -2,6 +2,7 @@
 
 namespace App\Domains\Backups\Http;
 
+use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
 use App\Domains\Backups\DiskUsage;
 use App\Domains\Backups\DriveCheck;
@@ -25,7 +26,7 @@ final class BackupsView
      *
      * @return array<string, mixed>
      */
-    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest, DiskUsage $disk): array
+    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest, DiskUsage $disk, BackupHost $host): array
     {
         $summary = $status->summary();
 
@@ -39,7 +40,15 @@ final class BackupsView
             'drive' => $summary['drive'],
             'check' => self::check($drive),
             'restore_test' => $restoreTest->last(),
+            'restore_test_history' => $restoreTest->history(),
             'disk' => $disk->last(),
+            'host' => [
+                'configured' => $host->configured(),
+                'schedule' => $host->schedule(),
+                'backups' => $host->backups(),
+                'pending' => $host->pending(),
+                'restore' => $host->restore(),
+            ],
         ];
     }
 

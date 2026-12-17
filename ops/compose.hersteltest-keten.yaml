@@ -1,0 +1,9 @@
+# Restore test from a physical backup chain (servertaak 0007, ADR 0156): `db` runs on the data directory that
+# pg_combinebackup produced, with the same PostgreSQL image as production (same collation). The init script does not
+# run (the directory is not empty). Archiving and WAL summaries are off: the copy writes nowhere else.
+services:
+  db:
+    image: ${HERSTEL_DB_IMAGE:?HERSTEL_DB_IMAGE ontbreekt}
+    command: ['postgres', '-c', 'archive_mode=off', '-c', 'summarize_wal=off', '-c', 'shared_buffers=128MB', '-c', 'max_connections=50']
+    volumes:
+      - ${HERSTEL_PGDATA:?HERSTEL_PGDATA ontbreekt}:/var/lib/postgresql/data

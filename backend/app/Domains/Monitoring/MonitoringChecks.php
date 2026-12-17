@@ -201,6 +201,9 @@ final class MonitoringChecks
         if ($restore['state'] === 'mislukt') {
             return self::problem('fout', 'De hersteltest van de back-up is mislukt: '.$restore['message']);
         }
+        if ($restore['state'] === 'overgeslagen') {
+            return self::problem('waarschuwing', 'De hersteltest is overgeslagen: '.$restore['message']);
+        }
         if ($restore['state'] === 'waarschuwing') {
             return self::problem('waarschuwing', 'De hersteltest van de back-up gaf een waarschuwing: '.$restore['message']);
         }
