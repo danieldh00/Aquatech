@@ -98,7 +98,7 @@ function cartPageModel({ cart, groups, notice = '', fromPlan = null, extras = {}
       projectList: Boolean(projectList),
       quote: quoteRequest ? (quoteForm ? 'link' : 'form') : '',
       canCheckout: Boolean(cart.ok),
-      trust: { leadText: shipping ? `${shipping.leadText[0].toUpperCase()}${shipping.leadText.slice(1)}` : '', freeFrom: shipping ? shipping.freeFrom : 0, business, online: paymentOptions.includes('online') },
+      trust: { leadText: shipping ? `${shipping.leadText.charAt(0).toUpperCase()}${shipping.leadText.slice(1)}` : '', freeFrom: shipping ? shipping.freeFrom : 0, business, online: paymentOptions.includes('online') },
     },
   };
 }
