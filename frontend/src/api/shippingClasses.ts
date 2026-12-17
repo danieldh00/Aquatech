@@ -27,6 +27,10 @@ const classSchema = z.object({
   pickup_only: z.boolean(),
   island_rule: z.enum(['normaal', 'toeslag', 'niet']),
   island_surcharge_cents: z.int(),
+  // Limits for the automatic class (TAK-0153); null = no limit. Grams and millimetres.
+  max_weight_grams: z.nullable(z.int()),
+  max_girth_mm: z.nullable(z.int()),
+  max_length_mm: z.nullable(z.int()),
 })
 export type ShippingClass = z.infer<typeof classSchema>
 
@@ -55,15 +59,42 @@ export async function saveShippingClasses(
   return (await client.request('/api/webshop/shipping-classes', { method: 'PUT', body, schema: settingsSchema })).data
 }
 
+/** The class that applies to a unit and why ("automatisch", "handmatig gekozen", "van categorie X ..."); flagged = needs a look. */
+const appliesSchema = z.object({
+  class_id: z.nullable(z.guid()),
+  source: z.enum(['artikel', 'artikelgroep', 'categorie', 'automatisch', 'geen']),
+  source_name: z.nullable(z.string()),
+  reason: z.string(),
+  flagged: z.boolean(),
+})
+export type ClassApplies = z.infer<typeof appliesSchema>
+
+/** A unit (base unit with code null, or a packaging) with the data the automatic class uses: mm and grams. */
+const unitSchema = z.object({
+  code: z.nullable(z.string()),
+  shape: z.nullable(z.string()),
+  length_mm: z.nullable(z.int()),
+  width_mm: z.nullable(z.int()),
+  height_mm: z.nullable(z.int()),
+  outer_diameter_mm: z.nullable(z.int()),
+  weight_grams: z.nullable(z.int()),
+  girth_mm: z.nullable(z.int()),
+  applies: appliesSchema,
+})
+export type ShippingUnit = z.infer<typeof unitSchema>
+
 const articleClassSchema = z.object({
   data: z.object({
     article_id: z.guid(),
     is_sub_item: z.boolean(),
     shipping_class_id: z.nullable(z.guid()),
+    auto: z.boolean(),
     switch_qty: z.nullable(z.int()),
     switch_class_id: z.nullable(z.guid()),
-    packagings: z.array(z.object({ code: z.string(), name: z.string(), factor: z.int(), shipping_class_id: z.nullable(z.guid()) })),
-    applies: z.object({ class_id: z.nullable(z.guid()), source: z.enum(['artikel', 'artikelgroep', 'categorie', 'geen']), source_name: z.nullable(z.string()) }),
+    // shipping_class_id of a packaging: a class id, 'auto' (the default) or null (follows the article).
+    packagings: z.array(z.object({ code: z.string(), name: z.string(), factor: z.int(), shipping_class_id: z.nullable(z.string()) })),
+    applies: appliesSchema,
+    units: z.array(unitSchema),
     classes: z.array(z.object({ id: z.guid(), name: z.string(), pickup_only: z.boolean() })),
   }),
 })
@@ -74,10 +105,13 @@ export async function fetchArticleShippingClass(articleId: string, client: ApiCl
   return (await client.request(`/api/articles/${articleId}/shipping-class`, { schema: articleClassSchema })).data
 }
 
-/** Sets the shipping class of an article (null = follows article group or category). */
+/**
+ * Sets the shipping class of an article: a class id, or null with auto (true = automatic from weight and measures,
+ * false = follows article group or category). A packaging takes a class id, 'auto' or null (follows the article).
+ */
 export async function saveArticleShippingClass(
   articleId: string,
-  body: { shipping_class_id: string | null; switch_qty: number | null; switch_class_id: string | null; packagings: { code: string; shipping_class_id: string | null }[] },
+  body: { shipping_class_id: string | null; auto: boolean; switch_qty: number | null; switch_class_id: string | null; packagings: { code: string; shipping_class_id: string | null }[] },
   client: ApiClient = api,
 ): Promise<ArticleShippingClass> {
   return (await client.request(`/api/articles/${articleId}/shipping-class`, { method: 'PUT', body, schema: articleClassSchema })).data

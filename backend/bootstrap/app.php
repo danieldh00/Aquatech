@@ -13,9 +13,11 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 
 /*
  * The backend is a pure JSON API for the Vue SPA in ../frontend (ADR 0010).
@@ -65,4 +67,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->dontReportWhen(fn (Throwable $error): bool => AppLog::isExpectedRefusal($error));
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
         $exceptions->report(AppLog::reportError(...))->stop();
+        // The shop shows the API's message to the customer: never a bare "Server Error" there, but a Dutch line (TAK-0152).
+        // The cause stays in the Logboek with its error code.
+        $exceptions->respond(function (Response $response, Throwable $error, Request $request): Response {
+            $data = $response instanceof JsonResponse ? $response->getData(true) : null;
+            if ($response->getStatusCode() >= 500 && $request->is('api/shop', 'api/shop/*') && is_array($data) && ($data['message'] ?? null) === 'Server Error') {
+                return new JsonResponse(['message' => __('webshop.server_error'), 'code' => 'server_error'], $response->getStatusCode(), $response->headers->all());
+            }
+
+            return $response;
+        });
     })->create();

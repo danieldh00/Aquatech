@@ -30,7 +30,7 @@ final class UpdateShippingClassesRequest extends FormRequest
         return [
             'classes' => ['present', 'array', 'max:'.ShippingClasses::MAX_CLASSES],
             // `sort` is what the list gives back; the order of the list sets it, so a sent value is ignored.
-            'classes.*' => ['array:id,name,sort,rate_cents,free_private_cents,free_business_cents,free_wholesale_cents,pickup_only,island_rule,island_surcharge_cents'],
+            'classes.*' => ['array:id,name,sort,rate_cents,free_private_cents,free_business_cents,free_wholesale_cents,pickup_only,island_rule,island_surcharge_cents,max_weight_grams,max_girth_mm,max_length_mm'],
             'classes.*.sort' => ['sometimes', 'nullable', 'integer'],
             'classes.*.id' => ['nullable', 'uuid', 'distinct'],
             'classes.*.name' => ['required', 'string', 'max:60', 'distinct:ignore_case'],
@@ -41,6 +41,10 @@ final class UpdateShippingClassesRequest extends FormRequest
             'classes.*.pickup_only' => ['required', 'boolean'],
             'classes.*.island_rule' => ['required', Rule::in(ShippingClass::ISLAND_RULES)],
             'classes.*.island_surcharge_cents' => ['required', ...$amount],
+            // Limits for the automatic class (TAK-0153); empty = no limit on that point. Grams and millimetres.
+            'classes.*.max_weight_grams' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
+            'classes.*.max_girth_mm' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'classes.*.max_length_mm' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
             'islands' => ['present', 'array', 'max:'.IslandPostcodes::MAX_RANGES],
             'islands.*' => ['array:name,from,to'],
             'islands.*.name' => ['required', 'string', 'max:60'],
@@ -96,6 +100,9 @@ final class UpdateShippingClassesRequest extends FormRequest
             'classes.*.free_wholesale_cents' => 'gratis vanaf (groothandel)',
             'classes.*.island_rule' => 'Waddeneilanden',
             'classes.*.island_surcharge_cents' => 'toeslag Waddeneilanden',
+            'classes.*.max_weight_grams' => 'max gewicht',
+            'classes.*.max_girth_mm' => 'max gordelmaat',
+            'classes.*.max_length_mm' => 'max lengte',
             'islands.*.name' => 'eiland',
             'islands.*.from' => 'postcode vanaf',
             'islands.*.to' => 'postcode tot en met',

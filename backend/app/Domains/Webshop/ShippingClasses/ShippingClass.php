@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A shipping class of the webshop (Melding: TAK-0080, ADR 0152): a rate excl. VAT, a free-shipping threshold per
  * customer type (null = never free), pickup only, and the rule for the Wadden Islands. `sort` is the weight: the
- * highest class in a cart sets rate and threshold.
+ * highest class in a cart sets rate and threshold. Optional limits (max weight, girth, length) drive the automatic class (TAK-0153).
  *
  * @property string $id
  * @property string $tenant_id
@@ -23,6 +23,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $pickup_only
  * @property string $island_rule
  * @property int $island_surcharge_cents
+ * @property int|null $max_weight_grams
+ * @property int|null $max_girth_mm
+ * @property int|null $max_length_mm
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -54,6 +57,9 @@ final class ShippingClass extends Model
             'free_wholesale_cents' => 'integer',
             'pickup_only' => 'boolean',
             'island_surcharge_cents' => 'integer',
+            'max_weight_grams' => 'integer',
+            'max_girth_mm' => 'integer',
+            'max_length_mm' => 'integer',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];

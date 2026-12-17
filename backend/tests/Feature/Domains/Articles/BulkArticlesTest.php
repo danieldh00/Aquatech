@@ -204,7 +204,13 @@ final class BulkArticlesTest extends TestCase
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first], 'shipping_class_clear' => true])->assertOk()->assertJsonPath('done', 1);
         $this->assertNull(Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+        $this->assertFalse(Article::query()->findOrFail($first)->shipping_class_auto);
         $this->assertSame($classes['Europallet'], Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+
+        // TAK-0153: back to automatic (from weight and measures).
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_auto' => true])->assertOk()->assertJsonPath('done', 2);
+        $this->assertNull(Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+        $this->assertTrue(Article::query()->findOrFail($first)->shipping_class_auto);
     }
 
     public function test_an_unknown_shipping_class_is_refused(): void
