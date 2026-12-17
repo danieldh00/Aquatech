@@ -3,23 +3,12 @@
 import type { ShopFlags, ShopItem } from './model'
 
 /**
- * A number in Dutch notation (1.234,5). Formats with the 'en-US' rules and swaps the separators, because the
- * SSR container's Node (Alpine) ships English ICU data only: 'nl-NL' silently falls back to a decimal point there.
- * @param value The number.
- * @param options Fraction digits, as for Intl.NumberFormat.
- * @returns The formatted number.
- */
-function dutchNumber(value: number, options: Intl.NumberFormatOptions): string {
-  return value.toLocaleString('en-US', options).replace(/[.,]/g, (mark) => (mark === '.' ? ',' : '.'))
-}
-
-/**
  * An amount in Dutch notation: € 1.234,50.
  * @param amount The amount.
  * @returns The formatted price.
  */
 export function formatPrice(amount: number): string {
-  return `€ ${dutchNumber(amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `€ ${amount.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 /**
@@ -30,7 +19,7 @@ export function formatPrice(amount: number): string {
 export function formatFileSize(bytes: number): string {
   const size = Number.isFinite(bytes) ? bytes : 0
   return size >= 1024 * 1024
-    ? `${dutchNumber(size / 1024 / 1024, { maximumFractionDigits: 1 })} MB`
+    ? `${(size / 1024 / 1024).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB`
     : `${String(Math.max(1, Math.round(size / 1024)))} kB`
 }
 

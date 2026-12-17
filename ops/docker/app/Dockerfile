@@ -8,7 +8,9 @@ FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:cb7b14ce4f380d9c3785a6a5c88
 # apk upgrade: pick up Alpine security fixes released after the base image digest.
 RUN set -eux; \
     apk upgrade --no-cache; \
-    apk add --no-cache icu-libs libpq; \
+    # icu-data-full: Alpine ships English ICU data only (icu-data-en); without it Node and PHP intl fall back to
+    # English for nl-NL (decimal point instead of comma on the shop pages, ADR 0154).
+    apk add --no-cache icu-libs icu-data-full libpq; \
     # Node runs the planner core for the AI-koppeling (ADR 0075); no npm, no packages.
     apk add --no-cache nodejs; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev linux-headers; \
