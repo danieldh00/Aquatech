@@ -24,3 +24,21 @@ if not web or not re.search(r"aliases:\s*\[[^]]*\b" + re.escape(upstream) + r"\b
     sys.exit(f"`app` must carry alias '{upstream}' on network web")
 PY
 echo "ok - web reaches PHP-FPM by its own alias ($upstream), never by a service name"
+
+# The tunnel's origin (ADR 0155): `hub-edge` carries the name the tunnel points at (hub-web), `web` is only reachable as
+# hub-origin. If `web` got hub-web back, a release would again leave the tunnel without an origin (502).
+python3 - "$OPS" <<'PY' || fail "edge alias check"
+import re, sys
+text = open(f"{sys.argv[1]}/compose.yaml").read()
+def block(name):
+    return re.search(rf"^  {name}:\n(.*?)(?=^  [a-z#]|^volumes:)", text, re.M | re.S).group(1)
+if "aliases: [hub-web]" not in block("hub-edge"):
+    sys.exit("`hub-edge` must carry alias hub-web")
+if "aliases: [hub-web]" in block("web") or "aliases: [hub-origin]" not in block("web"):
+    sys.exit("`web` must only be reachable as hub-origin")
+if "hub-origin:8080" not in open(f"{sys.argv[1]}/docker/edge/nginx.conf").read():
+    sys.exit("edge nginx.conf must proxy to hub-origin:8080")
+if re.search(r"depends_on", block("hub-edge")):
+    sys.exit("`hub-edge` must not depend on other services")
+PY
+echo "ok - hub-edge is the tunnel's origin (hub-web) in front of web (hub-origin), without dependencies"
