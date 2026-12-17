@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Webshop\Storefront\BrowsePageController;
+use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\ProductPageController;
@@ -18,3 +20,11 @@ Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)->where(
 // Every other request under /product/ (other methods, other paths) goes to the old storefront unchanged.
 Route::get('/product/{slug}/{pack?}', LiveProductPageController::class)->where($segments);
 Route::any('/product/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// Main category and category pages (Melding: TAK-0155): the test addresses always draw with SSR; the real addresses
+// only while the switch `shopVueBrowse` is on. Every other request under /groep/ and /categorie/ goes to the old storefront.
+foreach (['groep', 'categorie'] as $kind) {
+    Route::get('/test/'.$kind.'/{slug}', BrowsePageController::class)->where($segments)->defaults('kind', $kind);
+    Route::get('/'.$kind.'/{slug}', LiveBrowsePageController::class)->where($segments)->defaults('kind', $kind);
+    Route::any('/'.$kind.'/{rest?}', OldShopPage::class)->where('rest', '.*');
+}

@@ -37,6 +37,20 @@
     },
     {
       "methode": "GET",
+      "pad": "/__shop-vm/categorie/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/groep/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
       "pad": "/__shop-vm/product/:slug",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",

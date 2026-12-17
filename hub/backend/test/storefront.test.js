@@ -443,3 +443,39 @@ test('maten van diameter en draadmaat staan als "<diameter> x <draadmaat>" in de
   assert.deepStrictEqual(product.subItems.map((item) => item.label), ['20 x 3/4', '25 x 1/2']);
   assert.strictEqual(product.subItems[1].meta, 'Maat: 25 x 1/2');
 });
+
+test('view model van hoofdcategorie en categorie voor de Vue-pagina (TAK-0155): intern, met filters, voorbeeld als HTML', async () => {
+  const { db, anonymous, admin, main } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  db.prepare('INSERT INTO shop_products (tenant_id, id, name, image, categories) VALUES (?, ?, ?, ?, ?)').run(main, '77', 'x', 'https://shop.test/buis.jpg', '["Tyleen &amp; koppelingen"]');
+  db.prepare("UPDATE stock_items SET shop_product_id = '77' WHERE tenant_id = ? AND code = 'BUIS-25'").run(main);
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  // Zonder het interne kenmerk bestaat het adres niet; de gewone pagina's blijven HTML.
+  assert.strictEqual((await anonymous.get('/__shop-vm/groep/leidingen-toebehoren/')).status, 404);
+  assert.match((await anonymous.get('/groep/leidingen-toebehoren/')).type, /html/);
+
+  const group = await anonymous.get('/__shop-vm/groep/leidingen-toebehoren/', modelHeader);
+  assert.strictEqual(group.status, 200);
+  assert.strictEqual(group.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(group.body.group.slug, 'leidingen-toebehoren');
+  assert.strictEqual(group.body.hasCategory, false);
+  assert.ok(group.body.blocks.length > 0, 'blokken van de subcategorieën');
+  assert.strictEqual(group.body.list, null);
+
+  const categorySlug = group.body.blocks[0].slug;
+  const category = await anonymous.get(`/__shop-vm/categorie/${categorySlug}/?voorraad=1&sorteer=prijs-laag`, modelHeader);
+  assert.strictEqual(category.status, 200);
+  assert.strictEqual(category.body.hasCategory, true);
+  assert.deepStrictEqual(category.body.chain.map((item) => item.slug), [categorySlug]);
+  assert.strictEqual(category.body.list.onlyInStock, true);
+  assert.match(category.body.list.stockHref, /voorraad=1/);
+  assert.ok(category.body.list.cards.some((card) => card.code === 'BUIS-25'));
+
+  // Een voorbeeld en een onbekende categorie komen als gewone pagina terug.
+  const preview = await admin.get(`/__shop-vm/categorie/${categorySlug}/?voorbeeld=1`, modelHeader);
+  assert.match(preview.type, /html/);
+  const missing = await anonymous.get('/__shop-vm/categorie/bestaat-niet/', modelHeader);
+  assert.strictEqual(missing.status, 404);
+  assert.match(missing.type, /html/);
+});

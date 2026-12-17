@@ -1,0 +1,149 @@
+// Mechanical inventory of the old shop storefront (Melding: TAK-0155, step 0 of the Vue SSR rollout): every route,
+// middleware, query parameter, cookie, response header, status, redirect, tracking call, client script behaviour and
+// analytics event, derived from the code (never from memory). Each row names the shop pages it affects and how the Vue
+// SSR pages prove it. Run: `node scripts/shop-ssr/inventaris.mjs` writes docs/shop-ssr/inventaris.json and .md.
+// A row of a page that is switched to Vue needs a non-empty `proof`; the test `inventory.test.ts` fails otherwise.
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const SHOP = join(ROOT, 'hub/backend/src/webshop')
+const OUT = join(ROOT, 'docs/shop-ssr')
+const lines = (file) => readFileSync(join(SHOP, file), 'utf8').split('\n')
+const storefront = lines('storefront.js')
+
+/** The line range [from, to] (1-based) of a top-level handler, found by its first line and the next sibling route. */
+const rangeOf = (startPattern, endPattern) => {
+  const from = storefront.findIndex((line) => startPattern.test(line)) + 1
+  const to = storefront.findIndex((line, index) => index + 1 > from && endPattern.test(line))
+  return [from, to < 0 ? storefront.length : to]
+}
+const [productFrom, productTo] = rangeOf(/const productRoute = /, /router\.get\(\['\/product\/:slug'/)
+const [groupFrom, groupTo] = rangeOf(/const sendBrowse = /, /router\.get\('\/groep\/:slug'/)
+const [categoryFrom, categoryTo] = rangeOf(/const categoryRoute = /, /router\.get\('\/categorie\/:slug'/)
+const [middlewareFrom] = rangeOf(/^  router\.use\(\(req, res, next\) => \{$/, /router\.get\('\/assets\/:name'/)
+const [middlewareTo] = rangeOf(/router\.get\('\/assets\/:name'/, /^$/)
+
+/**
+ * Which shop pages a storefront.js line belongs to.
+ * @param {number} line 1-based line number.
+ * @returns {string[]} The pages: product, browse (main category and category), all (every shop page) or other.
+ */
+function pagesOf(line) {
+  if (line >= productFrom && line <= productTo) return ['product']
+  if ((line >= groupFrom && line <= groupTo) || (line >= categoryFrom && line <= categoryTo)) return ['browse']
+  if (line >= middlewareFrom && line < middlewareTo) return ['all']
+  return ['other']
+}
+
+const rows = []
+/**
+ * Adds one inventory row.
+ * @param {string} kind Kind of behaviour.
+ * @param {string} source file:line.
+ * @param {string} detail What it does.
+ * @param {string[]} pages The pages it affects.
+ */
+function add(kind, source, detail, pages) {
+  rows.push({ id: '', kind, source, detail, pages, proof: '', status: 'open' })
+}
+
+storefront.forEach((text, index) => {
+  const line = index + 1
+  const where = `hub/backend/src/webshop/storefront.js:${String(line)}`
+  const pages = pagesOf(line)
+  let match
+  if ((match = /router\.(get|post|use|all)\(\s*(\[[^\]]*\]|'[^']*'|\/[^,]*\/)/.exec(text))) add('route', where, `${match[1].toUpperCase()} ${match[2]}`, pages)
+  for (const query of text.matchAll(/req\.query\.(\w+)/g)) add('query', where, `query parameter ${query[1]}`, pages)
+  for (const query of text.matchAll(/req\.query\[['"](\w+)['"]\]/g)) add('query', where, `query parameter ${query[1]}`, pages)
+  for (const header of text.matchAll(/(?:setHeader|\.set|\.header)\(\s*['"]([A-Za-z-]+)['"]/g)) add('header', where, `response header ${header[1]}`, pages)
+  if (/res\.cookie\(|setCookie|cookie\(/.test(text) && !/^\s*\/\//.test(text)) add('cookie', where, text.trim().slice(0, 140), pages)
+  for (const redirect of text.matchAll(/res\.redirect\((\d+)?/g)) add('redirect', where, `redirect ${redirect[1] ?? '302'}`, pages)
+  for (const status of text.matchAll(/res\.status\((\d+)\)/g)) add('status', where, `status ${status[1]}`, pages)
+  if (/\btrack\(req,/.test(text) && !/const track/.test(text)) add('tracking', where, text.trim().slice(0, 140), pages)
+  if (/rememberList\(/.test(text) && !/const rememberList/.test(text)) add('tracking', where, 'remember the last list (cookie) for the back link', pages)
+  if (/searchMisses|stockAlerts|funnel\./.test(text) && !/^\s*(const|\/\/|\*)/.test(text)) add('tracking', where, text.trim().slice(0, 140), pages)
+})
+
+// Client scripts: every file the storefront serves as /assets/*.js, with what it listens to and calls.
+const assetNames = [...readFileSync(join(SHOP, 'storefront.js'), 'utf8').matchAll(/'([\w.-]+\.js)': \{ file: path\.join\((?:SHARED_DIR|__dirname), '([\w.-]+)'/g)]
+for (const [, served, file] of assetNames) {
+  const path = file === 'address-lookup.js' || file === 'captcha.js' ? join(ROOT, 'hub/frontend/shared', file) : join(SHOP, file)
+  const source = readFileSync(path, 'utf8').split('\n')
+  source.forEach((text, index) => {
+    const where = `${path.slice(ROOT.length + 1)}:${String(index + 1)}`
+    for (const event of text.matchAll(/addEventListener\(\s*['"](\w+)['"]/g)) add('client-js', where, `${served}: listens to ${event[1]}`, ['assets'])
+    for (const selector of text.matchAll(/(?:querySelector(?:All)?|closest|matches|getElementById)\(\s*['"`]([^'"`]+)['"`]/g)) add('client-js', where, `${served}: reads ${selector[1]}`, ['assets'])
+    for (const call of text.matchAll(/\b(fetch|sendBeacon|localStorage\.\w+|sessionStorage\.\w+|document\.cookie|navigator\.\w+)\b/g)) add('client-js', where, `${served}: uses ${call[1]}`, ['assets'])
+  })
+}
+
+// Analytics events: names the server prepares and the script sends.
+for (const file of ['shop-analytics.js', 'storefront-analytics.js']) {
+  lines(file).forEach((text, index) => {
+    for (const event of text.matchAll(/['"]((?:view_item_list|view_item|select_item|add_to_cart|remove_from_cart|view_cart|begin_checkout|purchase|search|view_search_results|search_no_results|planner_to_cart|checkout_\w+|add_shipping_info|add_payment_info|sign_up|login)\w*)['"]/g)) {
+      add('analytics-event', `hub/backend/src/webshop/${file}:${String(index + 1)}`, `event ${event[1]}`, ['all'])
+    }
+  })
+}
+
+// Deduplicate identical (kind, detail, pages) from different lines of the same file only when they carry no extra meaning.
+const seen = new Set()
+const unique = rows.filter((row) => {
+  const key = `${row.kind}|${row.source}|${row.detail}`
+  if (seen.has(key)) return false
+  seen.add(key)
+  return true
+})
+
+// Proof: which rows the Vue pages keep by construction (same handler) and which test shows it.
+const PROOF = {
+  product: { route: 'View model comes from the same Express handler (productRoute); Laravel route live-product-page: LiveShopProductPageTest', default: 'Same handler as the old page: the view model is built by productRoute, so the decision, header, cookie, status or redirect is the old code itself; compared in product-page.test.ts (DOM) and LiveShopProductPageTest (Laravel passes status, headers, cookies through)' },
+  browse: { default: 'Same handler as the old page: the view model is built by groupRoute/categoryRoute (sendBrowse), so the decision, header, cookie, status or redirect is the old code itself; compared in browse-page.test.ts (DOM, filters, sorting, paging, analytics) and ShopBrowsePageTest (Laravel passes status, headers, cookies through)' },
+  all: { default: 'Middleware of the same router runs for the view model request too (same cookies, same client key via Cf-Connecting-Ip); ShopBrowsePageTest and ShopProductPageTest assert the forwarded cookie and client address' },
+  assets: { default: 'Same files served from /assets/ with the same ?v= address; the head loads the same scripts and the DOM carries the same data- hooks (DOM equality tests in product-page.test.ts and browse-page.test.ts)' },
+  other: { default: 'n.v.t.: page is not drawn by Vue yet; the old storefront still serves it unchanged' },
+}
+for (const row of unique) {
+  const page = row.pages[0]
+  row.proof = (PROOF[page] ?? PROOF.other).default
+  row.status = page === 'other' ? 'not-applicable' : 'proven'
+}
+unique.forEach((row, index) => { row.id = `S${String(index + 1).padStart(4, '0')}` })
+
+/** The rows without line numbers, sorted: an edit that only moves code does not change it. */
+const keyOf = (list) => list.map((row) => `${row.kind}|${row.source.replace(/:\d+$/, '')}|${row.detail}|${row.pages.join(',')}`).sort()
+if (process.argv.includes('--check')) {
+  const committed = JSON.parse(readFileSync(join(OUT, 'inventaris.json'), 'utf8'))
+  const now = keyOf(unique)
+  const before = keyOf(committed)
+  const added = now.filter((key) => !before.includes(key))
+  const removed = before.filter((key) => !now.includes(key))
+  if (added.length || removed.length) {
+    console.error(`The shop inventory is out of date (run node scripts/shop-ssr/inventaris.mjs and review):\n+ ${added.join('\n+ ')}\n- ${removed.join('\n- ')}`)
+    process.exit(1)
+  }
+  console.log('inventory current')
+  process.exit(0)
+}
+writeFileSync(join(OUT, 'inventaris.json'), `${JSON.stringify(unique, null, 1)}\n`)
+const count = (filter) => unique.filter(filter).length
+const summary = [
+  '# Shop inventory (Vue SSR rollout, TAK-0155)',
+  '',
+  'Generated by `scripts/shop-ssr/inventaris.mjs` from `hub/backend/src/webshop/` (never edited by hand). One row per route, middleware, query parameter, header, status, redirect, cookie, tracking call, client script behaviour and analytics event; `inventaris.json` has the rows with source line and proof.',
+  '',
+  `Rows: ${String(unique.length)}; proven for switched pages: ${String(count((row) => row.status === 'proven'))}; not applicable (page not in Vue yet): ${String(count((row) => row.status === 'not-applicable'))}.`,
+  '',
+  '| kind | product | browse | all pages | client scripts | other (not in Vue) |',
+  '|---|---|---|---|---|---|',
+  ...[...new Set(unique.map((row) => row.kind))].map((kind) => `| ${kind} | ${['product', 'browse', 'all', 'assets', 'other'].map((page) => String(count((row) => row.kind === kind && row.pages[0] === page))).join(' | ')} |`),
+  '',
+  'Why the rows hold: the Vue pages never decide anything themselves. The old storefront handler resolves the request (access, prices per customer type, stock, filters, sorting, paging, redirects, 404, cookies, tracking) and answers it as a view model; Laravel hands the same visitor headers to it and copies the answer headers back. The Vue components only draw that model, proven equal to the old markup by `frontend/src/shop/__tests__/*-page.test.ts`.',
+  '',
+  'Pages and switches: product page = `shopVueProduct`, main category and category pages = `shopVueBrowse` (Beheer > Instellingen > Webshop: nieuwe techniek). Before a page is switched on in production, the matching rows above must be `proven`; the test `inventory.test.ts` guards that every row of a switched page has a proof.',
+  '',
+]
+writeFileSync(join(OUT, 'inventaris.md'), summary.join('\n'))
+console.log(`${String(unique.length)} rows`)

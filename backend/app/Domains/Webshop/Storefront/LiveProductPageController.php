@@ -2,7 +2,6 @@
 
 namespace App\Domains\Webshop\Storefront;
 
-use App\Domains\Settings\Settings;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveProductPageController
 {
-    public function __construct(private readonly ProductPageRenderer $renderer, private readonly Settings $settings) {}
+    public function __construct(private readonly ProductPageRenderer $renderer, private readonly ShopSwitch $switch) {}
 
     /**
      * Renders the product page, or hands the request to the old storefront.
@@ -25,7 +24,8 @@ final class LiveProductPageController
      */
     public function __invoke(Request $request, string $slug, ?string $pack = null): Response
     {
-        if (! $this->settings->bool('shopVueProduct')) {
+        // Without trailing slash the old storefront redirects; drawing here would break the relative links of the page.
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on('shopVueProduct')) {
             return OldShopPage::handOver();
         }
 

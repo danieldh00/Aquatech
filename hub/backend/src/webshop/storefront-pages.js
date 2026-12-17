@@ -1376,4 +1376,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };

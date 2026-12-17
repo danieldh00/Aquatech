@@ -14,7 +14,7 @@ export interface Scenario {
 }
 
 /** Shop flags of an ordinary consumer with ordering on and nothing else. */
-const CONSUMER = { indexing: false, ordering: true, cartCount: 2, business: false, exclVat: false, staff: false, canStock: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null }
+export const CONSUMER = { indexing: false, ordering: true, cartCount: 2, business: false, exclVat: false, staff: false, canStock: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null }
 
 /**
  * A catalog item with prices derived from the price incl. VAT.
@@ -24,7 +24,7 @@ const CONSUMER = { indexing: false, ordering: true, cartCount: 2, business: fals
  * @param extra Other fields.
  * @returns The item.
  */
-function item(code: string, name: string, priceIncl: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function item(code: string, name: string, priceIncl: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
   const priceExcl = Math.round((priceIncl / 1.21) * 100) / 100
   return {
     code, name, slug: code.toLowerCase().replace(/[^a-z0-9]+/g, '-'), unit: 'st', image: '', inStock: true, stockQty: 40,

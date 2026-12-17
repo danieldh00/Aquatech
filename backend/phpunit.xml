@@ -27,6 +27,7 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <env name="SHOP_SWITCH_CACHE_SECONDS" value="0"/>
         <!-- PostgreSQL in tests too, never SQLite (CLAUDE.md). TEST_DATABASE_URL overrides these. -->
         <env name="DB_CONNECTION" value="pgsql"/>
         <env name="DB_HOST" value="127.0.0.1"/>

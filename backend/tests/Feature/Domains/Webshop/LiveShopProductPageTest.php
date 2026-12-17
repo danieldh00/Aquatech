@@ -6,7 +6,10 @@ use App\Domains\Settings\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
@@ -20,6 +23,16 @@ final class LiveShopProductPageTest extends TestCase
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../../', 'product' => ['code' => 'DS.16']];
 
+    /** GET that keeps the trailing slash: the test client trims it from the URI, nginx never does. */
+    /** @return TestResponse<Response> */
+    private function getRaw(string $uri): TestResponse
+    {
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $request = new Request($query, [], [], [], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $uri, 'QUERY_STRING' => (string) parse_url($uri, PHP_URL_QUERY), 'SERVER_NAME' => 'localhost', 'HTTP_HOST' => 'localhost']);
+
+        return TestResponse::fromBaseResponse($this->app->handle($request));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -30,7 +43,7 @@ final class LiveShopProductPageTest extends TestCase
     {
         Http::fake();
 
-        $response = $this->get('/product/druppelslang-16/?v=DS.16');
+        $response = $this->getRaw('/product/druppelslang-16/?v=DS.16');
 
         $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
         $this->assertSame('', $response->getContent());
@@ -45,7 +58,7 @@ final class LiveShopProductPageTest extends TestCase
             'ssr.test:13714/*' => Http::response(['head' => ['<title>Druppelslang</title>'], 'body' => '<body></body>']),
         ]);
 
-        $response = $this->get('/product/druppelslang-16/doos12/?v=DS.16');
+        $response = $this->getRaw('/product/druppelslang-16/doos12/?v=DS.16');
 
         $response->assertOk()->assertHeaderMissing('X-Accel-Redirect')->assertHeader('X-Robots-Tag', 'noindex');
         $this->assertStringContainsString('<title>Druppelslang</title>', (string) $response->getContent());
@@ -60,10 +73,10 @@ final class LiveShopProductPageTest extends TestCase
             'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
         ]);
-        $this->get('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
 
         Http::fake(fn () => throw new ConnectionException('weg'));
-        $this->get('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
     public function test_other_methods_and_addresses_under_product_go_to_the_old_storefront(): void
@@ -72,10 +85,19 @@ final class LiveShopProductPageTest extends TestCase
         Http::fake();
 
         $this->post('/product/druppelslang-16/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->get('/product/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->get('/product/a%20b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->get('/product/%2E%2E/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->get('/product/a/b/c/')->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/')->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/a%20b/')->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/%2E%2E/')->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->getRaw('/product/a/b/c/')->assertHeader('X-Accel-Redirect', '@old_shop');
+        Http::assertNothingSent();
+    }
+
+    public function test_an_address_without_trailing_slash_goes_to_the_old_storefront_which_redirects_it(): void
+    {
+        app(Settings::class)->set('shopVueProduct', true);
+        Http::fake();
+
+        $this->get('/product/druppelslang-16')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();
     }
 }

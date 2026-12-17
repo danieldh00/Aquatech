@@ -15,7 +15,7 @@ const PackPrice = require('./pack-price');
 const Seo = require('./seo');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
-const { formatPrice } = require('./storefront-pages');
+const { formatPrice, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown } = require('./storefront-pages');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
@@ -272,4 +272,110 @@ function productPageModel({ product, groups, chosenCode, details, options, conte
   };
 }
 
-module.exports = { productPageModel, layoutModelOf, pickItem };
+/**
+ * A product card in a list with, for an article without subartikelen, its packagings (the card's Verpakking choice).
+ * @param {Record<string, any>} entry A product from the catalog.
+ * @param {Record<string, any>} shop The shop flags of this visitor.
+ * @param {Record<string, any>[]} packagings The packagings this visitor may choose for the product (packagingsForMany).
+ * @returns {Record<string, any>} The card model (cardModelOf plus `packagings`).
+ */
+function listCardOf(entry, shop, packagings) {
+  const card = cardModelOf(entry, shop);
+  if (!packagings.length) return card;
+  return {
+    ...card,
+    packagings: packagings.map((/** @type {any} */ packaging) => ({
+      packCode: packaging.packCode, cartCode: packaging.cartCode, name: packaging.name, factor: packaging.factor, price: packaging.price,
+      inStock: Boolean(packaging.inStock), staffOnly: Boolean(packaging.staffOnly),
+      note: PackPrice.noteOf({ unitPrice: packaging.unitPrice, packPrice: packaging.price, factor: packaging.factor }, entry.unit, formatPrice),
+    })),
+  };
+}
+
+/**
+ * The side tree of categories: hidden ones left out, subcategories only along the path to the current page.
+ * @param {Record<string, any>[]} categories The categories of one level.
+ * @param {Set<string>} open Slugs whose subcategories are shown.
+ * @param {string} current Slug of the current category (empty on a main category page).
+ * @returns {{ slug: string, name: string, current: boolean, children: any[] }[]} The tree.
+ */
+function sideTreeOf(categories, open, current) {
+  return categories.filter((category) => !category.hidden).map((category) => {
+    const children = category.children.filter((/** @type {any} */ child) => !child.hidden);
+    return { slug: category.slug, name: category.name, current: category.slug === current, children: children.length && open.has(category.slug) ? sideTreeOf(children, open, current) : [] };
+  });
+}
+
+/**
+ * The file reference of a Beheer image as the page needs it ('asset:<file>' or 'media:<id>').
+ * @param {string} reference The reference.
+ * @returns {{ kind: string, name: string } | null} The parts, or null without an image.
+ */
+function imageRefOf(reference) {
+  const [kind, name] = String(reference || '').split(':');
+  return (kind === 'asset' || kind === 'media') && name ? { kind, name } : null;
+}
+
+/**
+ * The view model of a main category or category page: what browsePage() in storefront-pages.js shows for this request,
+ * resolved (filter, sort, paging, links, side tree, head and analytics events).
+ * @param {{ group: Record<string, any>, category?: ?Record<string, any>, products?: Record<string, any>[], groups: Record<string, any>[], options?: Record<string, any>, content: { site: Record<string, any>, pages: Record<string, any>[] }, shop: Record<string, any>, plannerOn: boolean }} input The inputs of the old page (options as in browsePage, with packagingsForMany).
+ * @returns {Record<string, any>} The view model (frontend/shop/model.ts, BrowsePageModel).
+ */
+function browsePageModel({ group, category = null, products = [], groups, options = {}, content, shop, plannerOn }) {
+  const { onlyInStock = false, min = null, max = null, sort = '', preview = false } = options;
+  const subject = category || group;
+  const children = (category ? category.children : group.categories).filter((/** @type {any} */ child) => !child.hidden);
+  const chain = category ? chainTo(group.categories, category.slug) || [category] : [];
+  const open = new Set(chain.map((/** @type {any} */ item) => item.slug));
+  /**
+   * The address with the chosen filters, with some changes.
+   * @param {Record<string, ?(string|number)>} changes Values that differ from now (empty or null = left out).
+   * @returns {string} A relative address, "./" without filters.
+   */
+  const link = (changes) => {
+    const values = { voorraad: onlyInStock ? '1' : '', min: min ?? '', max: max ?? '', sorteer: sort, pagina: '', voorbeeld: preview ? '1' : '', ...changes };
+    const query = Object.entries(values).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+    return `./${query ? `?${query}` : ''}`;
+  };
+  const filtered = products.filter((product) => (!onlyInStock || product.inStock) && (min == null || shownPriceOf(shop, product) >= min) && (max == null || shownPriceOf(shop, product) <= max));
+  const ordered = sort === 'prijs-laag' ? [...filtered].sort((left, right) => shownPriceOf(shop, left) - shownPriceOf(shop, right))
+    : sort === 'prijs-hoog' ? [...filtered].sort((left, right) => shownPriceOf(shop, right) - shownPriceOf(shop, left)) : filtered;
+  const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+  const page = Math.min(Math.max(1, Number(options.page) || 1), pageCount);
+  const shown = ordered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const packagingsOf = packagingsOfShown(options.packagingsForMany, shown);
+  const browsePath = `${category ? `categorie/${category.slug}` : `groep/${group.slug}`}/${page > 1 ? `?pagina=${page}` : ''}`;
+  const breadcrumbSteps = [{ name: 'Shop', path: '' }, { name: group.name, path: `groep/${group.slug}/` }, ...chain.map((/** @type {any} */ item) => ({ name: item.name, path: `categorie/${item.slug}/` }))];
+  const jsonLd = [Seo.breadcrumbJsonLd(breadcrumbSteps, shop.baseUrl)];
+  const title = Seo.pageTitleOf(subject.seoTitle, `${subject.name} \u2013 ${SHOP_NAME}`);
+  const description = subject.seoDescription || `${subject.name} van AquaTech Service: ${productCount(subject.count)}.`;
+  const items = shown.map((product, index) => Analytics.itemOfProduct(product, analyticsPriceOf(shop, (product.subItems && product.subItems[0]) || product), /** @type {any} */ ({ listName: subject.name, index: index + 1 })));
+  const events = shop.analytics ? Analytics.eventsJson(Analytics.listEvents({ listName: subject.name, items })) : '';
+  return {
+    layout: layoutModelOf(content, shop, groups, plannerOn),
+    head: { ...headModelOf(shop, { title, description, canonicalPath: browsePath, ogImage: '', ogType: 'website', jsonLd }), events },
+    root: '../../',
+    scripts: { subItems: shown.some((product) => product.subItems) || packagingsOf.size > 0, productCards: shown.length > 0 },
+    group: { slug: group.slug, name: group.name },
+    chain: chain.map((/** @type {any} */ item) => ({ slug: item.slug, name: item.name })),
+    hasCategory: Boolean(category),
+    subject: { name: subject.name, intro: String(subject.intro || '').split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean).map((part) => (part.startsWith('## ') ? { heading: true, text: part.slice(3) } : { heading: false, text: part })) },
+    sideTree: sideTreeOf(group.categories, open, category ? category.slug : ''),
+    plannerPromo: isIrrigationGroup(group),
+    blocks: children.map((/** @type {any} */ child) => ({ slug: child.slug, name: child.name, image: imageRefOf(child.image), countText: productCount(child.count) })),
+    priceForm: products.length ? { min: min == null ? '' : String(min), max: max == null ? '' : String(max), hidden: [...(onlyInStock ? [{ name: 'voorraad', value: '1' }] : []), ...(sort ? [{ name: 'sorteer', value: sort }] : []), ...(preview ? [{ name: 'voorbeeld', value: '1' }] : [])], clearHref: min != null || max != null ? link({ min: '', max: '' }) : '' } : null,
+    list: products.length ? {
+      resultText: ordered.length ? `Resultaat ${(page - 1) * PAGE_SIZE + 1}\u2013${(page - 1) * PAGE_SIZE + shown.length} van de ${ordered.length} ${ordered.length === 1 ? 'resultaat' : 'resultaten'}` : 'Geen resultaten',
+      onlyInStock: Boolean(onlyInStock),
+      allHref: link({ voorraad: '' }),
+      stockHref: link({ voorraad: '1' }),
+      sorts: SORTS.map((item) => ({ label: item.label, href: link({ sorteer: item.key }), current: item.key === sort })),
+      empty: ordered.length === 0,
+      cards: shown.map((product) => listCardOf(product, shop, packagingsOf.get(product.code) || [])),
+      pages: pageCount > 1 ? { links: Array.from({ length: pageCount }, (_, index) => ({ number: index + 1, href: link({ pagina: index === 0 ? '' : index + 1 }), current: index + 1 === page })), nextHref: page < pageCount ? link({ pagina: page + 1 }) : '' } : null,
+    } : null,
+  };
+}
+
+module.exports = { productPageModel, browsePageModel, layoutModelOf, pickItem };
