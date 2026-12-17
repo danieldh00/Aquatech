@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.94.4
+
+- New shop pages (Melding: TAK-0174): `provideShop` fills `layout.can` from the visitor flags when the storefront that built the view model is older than the page (separate releases); a missing flag counts as no right. `ssr.ts` now fails the render when a component reports an error (`render-guard.ts`), because Vue's server renderer otherwise returns a cut-off page with status 200. Tests in `render-guard.test.ts`.
+
 ## 1.94.3
 
 - New shop script `btw-wissel.js` (Melding: TAK-0173): a click on the VAT switch stores the choice through the same `btw/incl|excl/` link (cookie stays the only source, `redirect: manual`), fetches the current page again and morphs only the differences into the page (new parts are added, vanished VAT parts removed, nodes added by other scripts stay), so scroll, typed input and the other scripts stay. The sub-article and packaging selects get a `change` event to recompute. Without script, with a modified click or on any error the link works as before. Only the new shop head loads it; the DOM comparison tests ignore this one script tag. Test `vat-switch.test.ts`.
