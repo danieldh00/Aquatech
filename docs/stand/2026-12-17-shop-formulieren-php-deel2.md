@@ -1,0 +1,5 @@
+# Stand 2026-12-17: shop forms handled in PHP, part 2 (Melding: TAK-0181)
+- What stands: Laravel handles the payment redirect (GET /bestelling/<id>/betalen/), the invoice PDF (factuur.pdf), the packing slip upload (POST /bestelling/<id>/pakbon) and the account form after a paid guest order (POST /bestelling/<id>/account) itself. Same texts, statuses, redirects, cookies and limits as the storefront; tests ShopOrderVisitFormsTest, PdfRebuildTest.
+- PDF rebuild: App\Support\Pdf\PdfRebuild replaces the storefront's inspectSlip (pdf-lib worker). Same verdicts as the storefront on 19 sample PDFs (real and generated, incl. object streams, annotations, encrypted, bombs); rebuilt files keep their text.
+- Not yet (part 3, next thread): the checkout POST /afrekenen/ is still forwarded to the old storefront. It needs a PHP port of the storefront's shipping quote (weight/quantity tiers, free-from, delivery times) with Node-vs-PHP parity tests, because the shown total is checked against it. Page view models (GET) still come from the storefront.
+- Handwork for the owner: none.

@@ -12,8 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  * stop). The page itself (GET) with the switch off, an address without trailing slash (the old storefront redirects it)
  * or a failure goes to the old storefront for the same request (OldShopPage).
  *
- * The forms of these pages (the checkout POST and a guest's account after ordering) come here too. They are handed on
- * unchanged to the storefront, which places the order and decides everything; a re-render after an error comes back as
+ * The checkout POST comes here too (the other order forms are handled in PHP by Storefront/Forms, Melding: TAK-0181).
+ * It is handed on unchanged to the storefront, which places the order and decides everything; a re-render after an error comes back as
  * view model and is drawn with Vue, every other answer (redirect to the order or the payment page, refusal) goes to the
  * visitor as it is. With the switch off the storefront answers its old page instead. A form is never handed over to
  * nginx a second time: that could submit it twice.
