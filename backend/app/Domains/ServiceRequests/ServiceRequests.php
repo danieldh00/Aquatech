@@ -73,6 +73,7 @@ final class ServiceRequests
             return $request;
         });
         $this->notifyNew($request);
+        ServiceRequestCreated::dispatch($request->id, $request->number, $request->subject, $request->urgent);
 
         return $request;
     }

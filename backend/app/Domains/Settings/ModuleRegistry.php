@@ -93,6 +93,11 @@ final class ModuleRegistry
             new ModuleDefinition('pwa-facturen', 'Openstaande facturen in de app', partOf: 'pwa', needs: 'facturen'),
             new ModuleDefinition('pwa-inkoop', 'Inkoop in de app', partOf: 'pwa', needs: 'voorraad'),
             new ModuleDefinition('pwa-magazijn', 'Picken, ontvangen en tellen in de app', partOf: 'pwa', needs: 'orderpick'),
+            // Push notifications on the phone (Melding: TAK-0146): the part itself, and per kind of message a switch of its own.
+            new ModuleDefinition('pwa-push', 'Pushmeldingen op de telefoon', partOf: 'pwa'),
+            new ModuleDefinition('pwa-push-werkorders', 'Pushmelding: werkorder ingepland of verzet', partOf: 'pwa', needs: 'pwa-push'),
+            new ModuleDefinition('pwa-push-aandacht', 'Pushmelding: nieuw bij Aandacht nodig (inkoop)', partOf: 'pwa', needs: 'pwa-push'),
+            new ModuleDefinition('pwa-push-meldingen', 'Pushmelding: nieuwe klantmelding', partOf: 'pwa', needs: 'pwa-push'),
         ];
         $modules = [];
         foreach ($list as $module) {

@@ -146,14 +146,26 @@ onMounted(() => {
     >
       {{ failure }}
     </UiAlert>
-    <template v-else-if="order && timeline">
-      <header class="pwa-head">
-        <h1>{{ order.number }}</h1>
-        <p>{{ order.supplier.name }}</p>
+    <p
+      v-else-if="!order || !timeline"
+      aria-busy="true"
+    >
+      Laden…
+    </p>
+    <template v-else>
+      <div class="pwa-head">
+        <div class="pwa-head-main">
+          <h1 class="pwa-title">
+            {{ order.number }}
+          </h1>
+          <p class="pwa-muted">
+            {{ order.supplier.name }}
+          </p>
+        </div>
         <UiPill :tone="statusTone(timeline.status)">
           {{ STATUS_LABELS[timeline.status] }}
         </UiPill>
-      </header>
+      </div>
       <UiAlert
         v-if="actionError"
         tone="error"
@@ -167,30 +179,33 @@ onMounted(() => {
         Statusknoppen en datums zijn er alleen voor een besteld order dat nog niet helemaal binnen is.
       </UiAlert>
 
-      <section
-        class="pwa-status"
-        aria-label="Status"
-      >
-        <button
-          v-for="(milestone, index) in MILESTONES"
-          :key="milestone"
-          type="button"
-          class="pwa-status-button"
-          :class="{ 'is-reached': index <= reached }"
-          :aria-pressed="index <= reached"
-          :disabled="!active || busy !== ''"
-          @click="press(milestone)"
+      <UiCard title="Status">
+        <div
+          class="pwa-status"
+          role="group"
+          aria-label="Status"
         >
-          <strong>{{ MILESTONE_LABELS[milestone] }}</strong>
-          <span>{{ formatDate(timeline.dates[MILESTONE_FIELDS[milestone]]) }}</span>
-        </button>
-      </section>
+          <button
+            v-for="(milestone, index) in MILESTONES"
+            :key="milestone"
+            type="button"
+            class="pwa-status-button"
+            :class="{ 'is-reached': index <= reached }"
+            :aria-pressed="index <= reached"
+            :disabled="!active || busy !== ''"
+            @click="press(milestone)"
+          >
+            <strong>{{ MILESTONE_LABELS[milestone] }}</strong>
+            <span>{{ formatDate(timeline.dates[MILESTONE_FIELDS[milestone]]) }}</span>
+          </button>
+        </div>
+      </UiCard>
 
       <UiCard
         title="Datums"
         start-open
       >
-        <dl class="pwa-dates">
+        <dl class="pwa-details">
           <template
             v-for="dateField in DATE_FIELDS"
             :key="dateField"
@@ -253,7 +268,6 @@ onMounted(() => {
         </form>
       </UiCard>
 
-
       <OrderPhotosCard
         :order-id="order.id"
         base="order"
@@ -277,17 +291,24 @@ onMounted(() => {
 .pwa-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
+/* Title and supplier left, the status pill right; the pill drops below on a narrow phone. */
+.pwa-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
 
-.pwa-head h1 {
+.pwa-head-main {
+  min-width: 0;
+}
+
+.pwa-head-main p {
   margin: 0;
-  font-size: 20px;
-}
-
-.pwa-head p {
-  margin: 2px 0 6px;
   overflow-wrap: anywhere;
 }
 
@@ -328,26 +349,21 @@ onMounted(() => {
   opacity: 0.6;
 }
 
-.pwa-dates {
+.pwa-details {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 16px;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
   margin: 0 0 12px;
 }
 
-.pwa-dates dt {
+.pwa-details dt {
   color: var(--color-text-muted);
 }
 
-.pwa-dates dd {
+.pwa-details dd {
   margin: 0;
   font-weight: 600;
-}
-
-.pwa-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .pwa-actions {

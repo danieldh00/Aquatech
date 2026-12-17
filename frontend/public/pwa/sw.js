@@ -5,6 +5,8 @@
 // - the style sheets and the colour theme: from the cache at once and refreshed in the background for the next start.
 // The cache has a version in its name (CACHE); a new name removes the old cache. When the app opened from the copy and
 // the network then brings another page (a new release), the app is told at once and loads it (app-update.ts).
+// Push notifications (Melding: TAK-0146): a message from the server (encrypted by the push service, decrypted by the
+// browser) becomes a notification; a tap opens its screen in the app, in the open window when there is one.
 
 const CACHE = 'aquatech-pwa-v2'
 const NAVIGATE_TIMEOUT_MS = 2500
@@ -105,4 +107,41 @@ self.addEventListener('fetch', (event) => {
   } else if (REFRESHED.test(url.pathname)) {
     event.respondWith(refreshed(request, event))
   }
+})
+
+/** The screen of a notification as a path below /pwa/ without its leading slash: only a path, never another address. */
+function appPath(url) {
+  return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url.replace(/^\/+/, '') : ''
+}
+
+self.addEventListener('push', (event) => {
+  let message = {}
+  try {
+    message = event.data ? event.data.json() : {}
+  } catch {
+    message = {}
+  }
+  const title = typeof message.title === 'string' && message.title !== '' ? message.title : 'AquaTech'
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof message.body === 'string' ? message.body : '',
+    icon: '/pwa/icon-192.png',
+    badge: '/pwa/icon-192.png',
+    tag: typeof message.tag === 'string' && message.tag !== '' ? message.tag : undefined,
+    data: { url: appPath(message.url) },
+  }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const kept = event.notification.data && typeof event.notification.data.url === 'string' ? event.notification.data.url : ''
+  const target = new URL(SHELL + appPath('/' + kept), self.location.origin).href
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const open = windows.find((client) => new URL(client.url).pathname.startsWith(SHELL))
+    if (open) {
+      await open.focus()
+      return open.navigate(target).catch(() => self.clients.openWindow(target))
+    }
+    return self.clients.openWindow(target)
+  })())
 })

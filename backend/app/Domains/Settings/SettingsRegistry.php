@@ -162,6 +162,12 @@ final class SettingsRegistry
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),
             'backupDriveCheck' => SettingDefinition::internal(),
+
+            // Push notifications in the mobile app (ADR 0153): the VAPID key pair of the server, made on first use. The
+            // private key is encrypted (VapidKeys) and never leaves the server; only the public key goes to the app.
+            'pushVapid' => SettingDefinition::internal(),
+            // Which attention items of purchasing were already announced by push (AttentionPush).
+            'pushAttentionSeen' => SettingDefinition::internal(),
         ];
     }
 

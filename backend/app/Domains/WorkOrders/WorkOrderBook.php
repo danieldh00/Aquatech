@@ -112,10 +112,12 @@ final class WorkOrderBook
             if (! $canPlan) {
                 unset($input['planned_date'], $input['start_time'], $input['end_time'], $input['days'], $input['assignee_id']);
             }
+            $before = self::planningOf($locked);
             $this->fill($locked, $input);
             $locked->revision++;
             $locked->save();
             $this->stock->sync($locked, $actor);
+            $this->announcePlanning($locked, $before, $actor);
 
             return $this->fresh($locked->id);
         });
@@ -131,11 +133,13 @@ final class WorkOrderBook
      */
     public function schedule(WorkOrder $workOrder, array $input, ?User $actor): WorkOrder
     {
-        return DB::transaction(function () use ($workOrder, $input): WorkOrder {
+        return DB::transaction(function () use ($workOrder, $input, $actor): WorkOrder {
             $locked = $this->lock($workOrder->id);
+            $before = self::planningOf($locked);
             $this->fill($locked, $input);
             $locked->revision++;
             $locked->save();
+            $this->announcePlanning($locked, $before, $actor);
 
             return $this->fresh($locked->id);
         });
@@ -346,8 +350,42 @@ final class WorkOrderBook
         $workOrder->number = $this->nextNumber(CarbonImmutable::now()->year);
         $workOrder->save();
         $this->stock->sync($workOrder, $actor);
+        $this->announcePlanning($workOrder, null, $actor);
 
         return $this->fresh($workOrder->id);
+    }
+
+    /**
+     * The planning of a work order as the assignee sees it: who, which day, from what time. Null while it is not planned
+     * for someone.
+     *
+     * @return array{assignee: string, moment: string}|null
+     */
+    private static function planningOf(WorkOrder $workOrder): ?array
+    {
+        if ($workOrder->assignee_id === null || $workOrder->planned_date === null) {
+            return null;
+        }
+
+        return ['assignee' => $workOrder->assignee_id, 'moment' => $workOrder->planned_date->toDateString().' '.($workOrder->start_time ?? '')];
+    }
+
+    /**
+     * After the commit: tells the assignee (push notification, Melding: TAK-0146) that the work order was planned for
+     * them or moved, when the planning really changed and the work is still to do.
+     *
+     * @param  array{assignee: string, moment: string}|null  $before
+     */
+    private function announcePlanning(WorkOrder $workOrder, ?array $before, ?User $actor): void
+    {
+        $after = self::planningOf($workOrder);
+        if ($after === null || $after === $before || ! in_array($workOrder->status, WorkOrder::OPEN_STATUSES, true) || $workOrder->deleted_at !== null) {
+            return;
+        }
+        $moved = $before !== null && $before['assignee'] === $after['assignee'];
+        $event = new WorkOrderScheduled($workOrder->id, $workOrder->number, $workOrder->title, $workOrder->planned_date?->toDateString() ?? '',
+            $workOrder->start_time, $after['assignee'], $actor?->id, $moved);
+        DB::afterCommit(static fn () => event($event));
     }
 
     /**

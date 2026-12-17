@@ -140,6 +140,9 @@ watch(draft, () => {
   }, PAUSE_MS)
 }, { deep: true })
 
+// One key per quote: a retry after a lost answer gets the first answer back instead of a second concept.
+let attemptKey = crypto.randomUUID()
+
 async function save(): Promise<void> {
   // A second tap while the first request runs would store the concept twice.
   if (saving.value) return
@@ -149,7 +152,8 @@ async function save(): Promise<void> {
   }
   saving.value = true
   try {
-    const quote = await createQuote(draft.value)
+    const quote = await createQuote(draft.value, undefined, attemptKey)
+    attemptKey = crypto.randomUUID()
     saved.value = { number: quote.number, total: quote.total_cents }
     failure.value = ''
   } catch (error) {

@@ -31,7 +31,8 @@ export function fetchNotes(client: ApiClient = api): Promise<NoteList> {
   return client.request('/api/notes', { schema: listSchema })
 }
 
-export function addNote(input: NoteInput, client: ApiClient = api): Promise<Note> {
+/** Adds a task or note. With `idempotencyKey` a repeated tap never stores it twice. */
+export function addNote(input: NoteInput, client: ApiClient = api, idempotencyKey?: string): Promise<Note> {
   const form = new FormData()
   form.append('kind', input.kind)
   form.append('body', input.body)
@@ -40,7 +41,8 @@ export function addNote(input: NoteInput, client: ApiClient = api): Promise<Note
     form.append('photo', input.photo.image, 'foto.jpg')
     form.append('thumb', input.photo.thumb, 'mini.jpg')
   }
-  return client.request('/api/notes', { method: 'POST', body: form, schema: noteSchema })
+  const headers = idempotencyKey === undefined ? undefined : { 'Idempotency-Key': idempotencyKey }
+  return client.request('/api/notes', { method: 'POST', body: form, schema: noteSchema, headers })
 }
 
 export function updateNote(id: string, changes: { body?: string; due_on?: string | null; done?: boolean }, client: ApiClient = api): Promise<Note> {
