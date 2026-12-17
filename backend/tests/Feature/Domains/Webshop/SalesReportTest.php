@@ -96,6 +96,28 @@ final class SalesReportTest extends TestCase
             ->assertJsonPath('totals.margin_pct', null);
     }
 
+    /**
+     * Melding: report day boundaries are Amsterdam days. 23:30 UTC is 00:30 the next day in Amsterdam, so a shipment then
+     * belongs to the next day, in the report and in the dashboard tiles.
+     */
+    public function test_a_shipment_just_after_amsterdam_midnight_counts_for_the_amsterdam_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 23:30:00', 'UTC'));
+        $article = $this->shopArticle('SPR-1', 1000);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($article, '10', 400);
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 3]], 'shipment_count' => 0])->assertCreated();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/webshop/report?from=2026-12-17&to=2026-12-17')->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 3000)
+            ->assertJsonPath('series.0.start', '2026-12-17');
+        $this->getJson('/api/webshop/report?from=2026-12-16&to=2026-12-16')->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 0);
+    }
+
     private function today(): string
     {
         return CarbonImmutable::now('Europe/Amsterdam')->format('Y-m-d');

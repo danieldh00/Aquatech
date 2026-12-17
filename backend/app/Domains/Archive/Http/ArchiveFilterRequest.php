@@ -47,7 +47,7 @@ final class ArchiveFilterRequest extends FormRequest
     public function narrow(Builder $query, string $kind): Builder
     {
         if ($this->filled('before')) {
-            $query->where('updated_at', '<', CarbonImmutable::parse($this->string('before')->toString(), 'Europe/Amsterdam')->startOfDay());
+            $query->where('updated_at', '<', CarbonImmutable::parse($this->string('before')->toString(), 'Europe/Amsterdam')->startOfDay()->utc());
         }
 
         return self::search($query, $kind, $this->string('q')->toString());
