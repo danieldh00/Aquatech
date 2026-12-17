@@ -6,6 +6,7 @@ use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
@@ -320,7 +321,9 @@ final class ShopWholesaleFormController
             return $model;
         };
         $rootPrefix = str_starts_with($request->getPathInfo(), '/test/') ? '../' : '';
-        $response = $this->renderer->render($page, 'groothandel/', 'Shop/WholesalePage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
+        $native = app(NativeShopPages::class);
+        $response = $native->handles($page) ? $native->wholesale($page, $rootPrefix, ['notice' => $notice, 'pasted' => $pasted]) : null;
+        $response ??= $this->renderer->render($page, 'groothandel/', 'Shop/WholesalePage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

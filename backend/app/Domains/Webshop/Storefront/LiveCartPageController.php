@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -12,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveCartPageController
 {
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the page, or hands the request to the old storefront.
@@ -26,6 +27,10 @@ final class LiveCartPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, CartPageController::PATH, 'Shop/CartPage', '') ?? OldShopPage::handOver();
+        // With ordering off (the 404 page) the old storefront still answers.
+        $page = $this->native->handles($request) ? $this->native->cart($request, '', false) : null;
+        $page ??= $this->renderer->render($request, CartPageController::PATH, 'Shop/CartPage', '');
+
+        return $page ?? OldShopPage::handOver();
     }
 }

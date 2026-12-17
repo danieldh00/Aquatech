@@ -38,6 +38,8 @@ final class ShopWholesalePageTest extends TestCase
     {
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        // These tests prove the storefront path; the model built here is in ShopWholesaleNativePageTest.
+        app(Settings::class)->set('shopPhpModels', false);
     }
 
     /**

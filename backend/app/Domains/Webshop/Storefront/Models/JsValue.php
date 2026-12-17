@@ -16,6 +16,8 @@ final class JsValue
 
     private static ?Collator $collator = null;
 
+    private static ?Collator $numericCollator = null;
+
     /** String(value): true/false, whole numbers without decimals, null as "null", a list joined with commas. */
     public static function string(mixed $value): string
     {
@@ -40,6 +42,12 @@ final class JsValue
     public static function truthy(mixed $value): bool
     {
         return ! ($value === null || $value === false || $value === '' || $value === 0 || $value === 0.0 || (is_float($value) && is_nan($value)));
+    }
+
+    /** text.length: the number of UTF-16 code units, as JavaScript counts a string. */
+    public static function length(string $text): int
+    {
+        return intdiv(strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
     }
 
     /** String.prototype.trim. */
@@ -81,6 +89,18 @@ final class JsValue
     {
         self::$collator ??= new Collator('nl_NL');
         $result = self::$collator->compare($left, $right);
+
+        return $result === false ? 0 : $result;
+    }
+
+    /** a.localeCompare(b, 'nl', { numeric: true }): numbers in the text by value. */
+    public static function compareNumeric(string $left, string $right): int
+    {
+        if (self::$numericCollator === null) {
+            self::$numericCollator = new Collator('nl_NL');
+            self::$numericCollator->setAttribute(Collator::NUMERIC_COLLATION, Collator::ON);
+        }
+        $result = self::$numericCollator->compare($left, $right);
 
         return $result === false ? 0 : $result;
     }

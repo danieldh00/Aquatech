@@ -376,7 +376,8 @@ final class ShopFormsTest extends TestCase
         $form = ['name' => 'Villa', 'project_list_id' => Str::uuid()->toString()];
         $this->send('/winkelwagen/offerte/', 'POST', $form, [$login, self::cartCookie([['SPR-1', 3]])])
             ->assertStatus(422)->assertSee('Die projectlijst bestaat niet (meer)', false)->assertSee('"name":"Villa"', false);
-        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), '/__shop-vm/winkelwagen/offerte/') && $request->method() === 'GET');
+        // The form's model is built here (Melding: TAK-0183): the old storefront is never asked.
+        Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'storefront.test'));
         $this->assertSame(1, DB::table('quotes')->count());
     }
 

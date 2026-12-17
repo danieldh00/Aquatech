@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,7 +19,7 @@ final class CartPageController
     /** The path of the old page below the shop root. */
     public const PATH = 'winkelwagen/';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -30,7 +31,9 @@ final class CartPageController
     {
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, self::PATH, 'Shop/CartPage', self::ROOT_PREFIX, true)
-            ?? redirect('/'.self::PATH.($query !== null ? '?'.$query : ''), 302);
+        $page = $this->native->handles($request) ? $this->native->cart($request, self::ROOT_PREFIX, true) : null;
+        $page ??= $this->renderer->render($request, self::PATH, 'Shop/CartPage', self::ROOT_PREFIX, true);
+
+        return $page ?? redirect('/'.self::PATH.($query !== null ? '?'.$query : ''), 302);
     }
 }

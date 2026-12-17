@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Checkout;
 
 use App\Domains\Articles\DeliveryRules;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\ShippingClasses\CartShipping;
 use App\Domains\Webshop\ShopPricer;
@@ -14,6 +15,8 @@ use App\Domains\Webshop\ShopPricer;
  * methods the delivery rules of the articles rule out with the reason the visitor reads, and the shipping classes of
  * the cart for the delivery address (TAK-0080). Amounts in euros as floats for ShippingQuote and CheckoutTotals, as the
  * old storefront received them from POST /api/shop/prices (api-web-orders.js priceCart and lineFromApi).
+ *
+ * @phpstan-import-type Priced from CartPrices
  *
  * @phpstan-type CartLine array{article_id: string, code: string, name: string, qty: int, stock_per: int, weight_grams: int|null, vat_rate: int, unit_excl: float, unit_incl: float, line_total: float, line_excl: float|null, enough: bool, pack_problem: string|null, lead_override: array{min: int, max: int}|null}
  * @phpstan-type CartClass array{name: string, total_excl: float, free_from: float|null, free: bool, remaining: float|null, delivery_possible: bool, blocked_reason: string, blocked_articles: list<string>}
@@ -74,6 +77,64 @@ final class CheckoutCarts
             'prices_excl' => $business,
             'total' => $priced['totals']['incl_cents'] / 100,
             'by_rate' => array_map(static fn (array $row): array => ['rate' => $row['rate'], 'excl' => $row['excl_cents'] / 100, 'vat' => $row['vat_cents'] / 100, 'incl' => $row['incl_cents'] / 100], $priced['totals']['by_rate']),
+            'blocked' => self::blockedMethods($ruled),
+            'shipping_class' => $class['active'] ? [
+                'name' => $class['class']['name'] ?? '',
+                'total_excl' => $class['total_excl_cents'] / 100,
+                'free_from' => $class['free_from_cents'] === null ? null : $class['free_from_cents'] / 100,
+                'free' => $class['free'],
+                'remaining' => $class['remaining_cents'] === null ? null : $class['remaining_cents'] / 100,
+                'delivery_possible' => $class['delivery_possible'],
+                'blocked_reason' => (string) $class['blocked_reason'],
+                'blocked_articles' => $class['blocked_articles'],
+            ] : null,
+        ];
+    }
+
+    /**
+     * The cart in this shape from what the price API answered (CartPrices), as the old storefront mapped the API answer
+     * (api-web-orders.js priceCart and lineFromApi): the same lines and totals, the delivery rules per line and the
+     * shipping class; the API answer has no own lead time of an article, so no line overrides the method's lead time.
+     * Used by the cart page (Melding: TAK-0183) for the shipping hint.
+     *
+     * @param  Priced  $priced  The priced cart.
+     * @return CheckoutCart
+     */
+    public static function fromPriced(array $priced): array
+    {
+        $cart = $priced['cart'];
+        $business = $cart['totals']['prices_excl'];
+        $lines = [];
+        $ruled = [];
+        foreach ($cart['lines'] as $line) {
+            $stockPer = $line['packaging']['factor'] ?? 1;
+            $lines[] = [
+                'article_id' => $line['article_id'],
+                'code' => $line['code'],
+                'name' => $line['name'],
+                'qty' => $line['qty'],
+                'stock_per' => $stockPer,
+                'weight_grams' => $line['weight_grams'],
+                'vat_rate' => $line['vat_rate'],
+                'unit_excl' => $line['unit_excl_cents'] / 100,
+                'unit_incl' => $line['unit_incl_cents'] / 100,
+                'line_total' => $line['line_incl_cents'] / 100,
+                'line_excl' => $business ? $line['line_excl_cents'] / 100 : null,
+                'enough' => $line['enough'],
+                'pack_problem' => $line['wholesale']['problem'] ?? null,
+                'lead_override' => null,
+            ];
+            $ruled[] = ['name' => $line['name'], 'qty' => $line['qty'] * $stockPer, 'rules' => $priced['rules'][$line['article_id']] ?? []];
+        }
+        $class = $priced['shipping_class'];
+
+        return [
+            'lines' => $lines,
+            'missing' => $cart['missing'],
+            'ok' => $cart['ok'],
+            'prices_excl' => $business,
+            'total' => $cart['totals']['incl_cents'] / 100,
+            'by_rate' => array_map(static fn (array $row): array => ['rate' => $row['rate'], 'excl' => $row['excl_cents'] / 100, 'vat' => $row['vat_cents'] / 100, 'incl' => $row['incl_cents'] / 100], $cart['totals']['by_rate']),
             'blocked' => self::blockedMethods($ruled),
             'shipping_class' => $class['active'] ? [
                 'name' => $class['class']['name'] ?? '',

@@ -12,6 +12,7 @@ use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
 use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
@@ -349,13 +350,13 @@ final class ShopAccountFormController
      * Where a visitor goes after signing in or registering (field volgende): 'planner', 'afrekenen' (only when ordering
      * is on) or ''.
      */
-    private static function nextOf(string $value): string
+    public static function nextOf(string $value): string
     {
         return $value === 'planner' || ($value === 'afrekenen' && app(ShopVisitor::class)->orderingOn()) ? $value : '';
     }
 
     /** The address (relative to a page one level deep) after signing in or registering. */
-    private static function destination(string $next, string $fallback): string
+    public static function destination(string $next, string $fallback): string
     {
         if ($next === 'planner' && app(Modules::class)->isOn('webshop-planner')) {
             return '../app/beregening/';
@@ -497,6 +498,7 @@ final class ShopAccountFormController
         $page = $request->duplicate();
         $page->setMethod('GET');
         $page->server->set('QUERY_STRING', '');
+        $page->query->replace([]);
         $transform = static function (array $model) use ($form): array {
             $content = is_array($model['page'] ?? null) ? $model['page'] : [];
             $business = is_array($content['business'] ?? null) ? $content['business'] : [];
@@ -510,7 +512,9 @@ final class ShopAccountFormController
 
             return $model;
         };
-        $response = $this->renderer->render($page, 'account/', 'Shop/AccountPage', '', false, $transform, true, null, '');
+        $native = app(NativeShopPages::class);
+        $response = $native->handles($page) ? $native->account($page, 'account/', '', $transform) : null;
+        $response ??= $this->renderer->render($page, 'account/', 'Shop/AccountPage', '', false, $transform, true, null, '');
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

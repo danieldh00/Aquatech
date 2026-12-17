@@ -2,10 +2,32 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Accounts\AccountData;
+use App\Domains\Webshop\Accounts\ShopProfile;
+use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\CartPrices;
+use App\Domains\Webshop\Http\Accounts\ProjectListController;
+use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
+use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\Orders\CustomerOrderPage;
+use App\Domains\Webshop\Orders\OrderBackorders;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\QuoteRequests\QuoteRequests;
+use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\ShopPricer;
+use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
+use App\Domains\Webshop\Storefront\Forms\ShopAccountApi;
+use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
+use App\Domains\Webshop\Storefront\Forms\ShopCart;
+use App\Domains\Webshop\Storefront\Forms\ShopCartFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
+use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\Request;
@@ -25,6 +47,12 @@ final class NativeShopPages
 {
     /** The switch setting. */
     public const string SWITCH = 'shopPhpModels';
+
+    /** Orders per page of Mijn bestellingen (HISTORY_PAGE in storefront.js). */
+    private const int HISTORY_PAGE = 25;
+
+    /** Searches a minute per visitor (searchLimiter in storefront.js). */
+    private const int SEARCHES_PER_MINUTE = 40;
 
     public function __construct(
         private readonly ShopPageRenderer $renderer,
@@ -147,6 +175,35 @@ final class NativeShopPages
     }
 
     /**
+     * The search page /zoeken/ (searchRoute in storefront.js): the matches for ?q=, the stock and specification filters
+     * and the packagings. A search without any result (also without the stock filter) is recorded for Beheer, never
+     * from the test address. The storefront's own limit of 40 searches a minute per visitor stays.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @return Response|null The page or the limit's refusal; null when it could not be drawn.
+     */
+    public function search(Request $request, string $rootPrefix): ?Response
+    {
+        $limited = ShopGate::limited($request, 'zoeken', self::SEARCHES_PER_MINUTE);
+        if ($limited !== null) {
+            return $limited;
+        }
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $feed = app(ShopModelSource::class)->listFeed();
+        $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
+        $search = SearchPageModel::of(ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+        ]);
+        if ($search['text'] !== '' && $search['found'] === 0 && ! $search['onlyInStock'] && $rootPrefix === '') {
+            app(SearchMisses::class)->record($search['text']);
+        }
+
+        return $this->draw($request, $search['model'], 'Shop/SearchPage', $rootPrefix, $input['shop'], null, $started);
+    }
+
+    /**
      * A product page /product/<slug>/ or a packaging page /product/<slug>/<verpakking>/ (productRoute in storefront.js):
      * the product or subartikel, the chosen subartikel and packaging, lead time, delivery terms, related articles and
      * the stock alert. A visit counts in the funnel (step "product"), not for bots and staff.
@@ -180,6 +237,363 @@ final class NativeShopPages
         return $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
     }
 
+    /**
+     * The cart page /winkelwagen/ (cartHandler in storefront.js): the cart cookie priced for this visitor as the price
+     * API does it, the notices of the address, the shipping hint and the actions. A visit with lines counts in the funnel
+     * (step "cart"), not on the test address and not for bots and staff.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @param  bool  $test  Whether this is the test address /test/winkelwagen/.
+     * @return Response|null The page; null with ordering off (the old storefront's 404 page) or when it could not be drawn.
+     */
+    public function cart(Request $request, string $rootPrefix, bool $test): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        if (! $input['shop']['ordering']) {
+            return null;
+        }
+        $visitor = app(ShopVisitor::class);
+        $user = $visitor->user($request);
+        $customer = $user === null ? null : $visitor->customer($user);
+        $buyer = $customer['buyer'] ?? Buyer::guest();
+        $priced = app(CartPrices::class)->priced(ShopCart::read($request), $buyer, null, null);
+        // A business customer gets the project lists and, from the minimum amount, the quote request (on the API).
+        $businessCustomer = $customer !== null && $buyer->isBusiness();
+        $model = CartPageModel::of($priced, app(ShippingSettings::class)->config(), ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'paymentOptions' => CheckoutPage::paymentOptions($buyer->isBusiness()),
+            'quoteRequest' => $businessCustomer && $priced['quote_request'],
+            'projectList' => $businessCustomer,
+            'continuePath' => CartPageModel::lastListPath(ShopVisitor::cookie($request, 'aquatech_laatste_lijst')),
+        ]);
+        $response = $this->draw($request, $model, 'Shop/CartPage', $rootPrefix, $input['shop'], 'no-store', $started);
+        if ($response !== null && ! $test && $priced['cart']['lines'] !== [] && ! $input['shop']['staff'] && ! self::looksLikeBot($request)) {
+            app(ShopFunnel::class)->count('cart');
+        }
+
+        return $response;
+    }
+
+    /**
+     * The wholesale window /groothandel/ (wholesaleHandler in storefront.js): only for a signed-in wholesale customer
+     * while ordering is on; a visitor who is not signed in goes to the login page, anyone else gets the 404 page.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  array<string, mixed>  $page  The outcome of an action and the pasted text (ShopWholesaleFormController); empty on a visit.
+     * @return Response|null The page, the redirect or the 404 page; null when it could not be drawn.
+     */
+    public function wholesale(Request $request, string $rootPrefix, array $page = []): ?Response
+    {
+        $started = hrtime(true);
+        $visitor = app(ShopVisitor::class);
+        if (! $visitor->orderingOn()) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $user = $visitor->user($request);
+        if ($user === null) {
+            return ProfilePageController::relative('../inloggen/', $request->isMethod('POST') ? 303 : 302);
+        }
+        $customer = $visitor->customer($user);
+        if ($customer === null || ! $customer['buyer']->wholesale) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $input = $this->input($request);
+        $model = WholesalePageModel::of($input, $customer['buyer']->wholesaleDiscountBp / 100, self::recentOrders($customer['id']), $page);
+
+        return $this->draw($request, $model, 'Shop/WholesalePage', $rootPrefix, $input['shop'], 'no-store', $started);
+    }
+
+    /**
+     * A page in the account frame (the shop layout with a noindex head) whose content the caller fills in: the base that
+     * the old storefront's e-mail-bevestigen/ model gave (baseOf in storefront-vue-account-model.js), passed through the
+     * caller's transform (ProfilePageController::draw: login wall, notices, 404 page, ...).
+     *
+     * @param  Request  $request  The visitor's request (read with GET).
+     * @param  callable(array<mixed>): array<mixed>  $transform  Fills in head, root, scripts and page.
+     * @return Response|null The page; null when it could not be drawn.
+     */
+    public function frame(Request $request, callable $transform): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $shop = $input['shop'];
+        $title = 'E-mailadres bevestigen';
+        $model = $transform([
+            'layout' => ShopLayout::layout($input['content'], $shop, $input['groups'], $input['plannerOn'], $input['version'], $input['today']),
+            'head' => [...ShopLayout::head($shop, ['title' => $title." \u{2013} ".ShopLayout::SHOP_NAME, 'description' => $title.' bij '.ShopLayout::SHOP_NAME.'.', 'canonicalPath' => null, 'ogImage' => '', 'ogType' => 'website', 'jsonLd' => []], $input['version']), 'events' => ''],
+            'canonical' => false,
+            'root' => '../',
+            'scripts' => ['page' => ''],
+        ]);
+
+        /** @var array<string, mixed> $model */
+        return $this->draw($request, $model, 'Shop/AccountPage', '', $shop, 'no-store', $started);
+    }
+
+    /**
+     * The account pages (the accountRoute handlers in storefront.js, API mode): log in, register, forgotten and new
+     * password, confirm e-mail address, Mijn account, Mijn bestellingen, the project lists, the quotes and the quote
+     * request form below the cart. The same redirects, 404 pages and headers as the old storefront.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $path  The address below the shop root with a trailing slash (e.g. 'account/offertes/<id>/').
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  (callable(array<mixed>): array<mixed>)|null  $transform  A form handler's changes to the model (a refused form drawn again).
+     * @return Response|null The page or a redirect; null when the address is no account page or it could not be drawn.
+     */
+    public function account(Request $request, string $path, string $rootPrefix, ?callable $transform = null): ?Response
+    {
+        $started = hrtime(true);
+        $visitor = app(ShopVisitor::class);
+        $pages = app(ShopFormPages::class);
+        $user = $visitor->user($request);
+        $opened = (string) (int) floor(microtime(true) * 1000);
+        $query = $request->query->all();
+        $text = static fn (string $name): string => is_string($query[$name] ?? null) ? $query[$name] : '';
+        $segments = explode('/', trim($path, '/'));
+        $id = $segments[2] ?? null;
+        if ($id !== null && (count($segments) !== 3 || ! in_array($segments[1], ['projectlijsten', 'offertes'], true))) {
+            return null;
+        }
+        $page = $id === null ? trim($path, '/') : $segments[0].'/'.$segments[1].'/:id';
+        $cache = 'no-store';
+        $noReferrer = false;
+        switch ($page) {
+            case 'inloggen':
+            case 'registreren':
+                $next = ShopAccountFormController::nextOf($text('volgende'));
+                if ($user !== null) {
+                    return ProfilePageController::relative(ShopAccountFormController::destination($next, '../account/'), 302);
+                }
+                $cache = null;
+                $model = $page === 'inloggen'
+                    ? AccountPageModel::login($this->input($request), $next)
+                    : AccountPageModel::register($this->input($request), $next === 'afrekenen' ? $next : '', $opened);
+                break;
+            case 'wachtwoord-vergeten':
+                $model = AccountPageModel::forgot($this->input($request), $opened);
+                break;
+            case 'wachtwoord-herstellen':
+                $noReferrer = true;
+                $model = AccountPageModel::reset($this->input($request), self::linkOf($query, ['token', 'email']));
+                break;
+            case 'e-mail-bevestigen':
+                $noReferrer = true;
+                $model = AccountPageModel::verify($this->input($request), self::linkOf($query, ['id', 'exp', 'sig']));
+                break;
+            case 'account':
+                if ($user === null) {
+                    return ProfilePageController::relative('../inloggen/', 302);
+                }
+                $account = AccountData::of($user, app(ShopCustomers::class));
+                $customer = is_array($account['customer']) ? $account['customer'] : null;
+                $business = $customer !== null && ($customer['group'] ?? null) === 'zakelijk';
+                $ordering = $visitor->orderingOn();
+                $profile = $customer === null
+                    ? ['customerGroup' => '', 'companyName' => '', 'kvkNumber' => '', 'vatNumber' => '', 'businessRequest' => '']
+                    : [
+                        'customerGroup' => $business ? 'zakelijk' : '', 'companyName' => JsValue::truthy($customer['company_name'] ?? null) ? JsValue::string($customer['company_name']) : '', 'kvkNumber' => '',
+                        'vatNumber' => $business && JsValue::truthy($customer['vat_number'] ?? null) ? JsValue::string($customer['vat_number']) : '',
+                        'businessRequest' => JsValue::truthy($customer['business_requested'] ?? null) && ! $business ? 'aangevraagd' : '',
+                    ];
+                $sent = $text('bevestiging');
+                $model = AccountPageModel::account($this->input($request), [
+                    'displayName' => JsValue::truthy($account['name']) ? JsValue::string($account['name']) : '', 'username' => JsValue::truthy($account['email']) ? JsValue::string($account['email']) : '',
+                    'email' => JsValue::truthy($account['email']) ? JsValue::string($account['email']) : '', 'emailVerified' => (bool) $account['email_verified'], 'isCustomer' => $customer !== null,
+                ], [
+                    'ordering' => $ordering, 'projectLists' => $ordering && $business, 'shopQuotes' => $ordering && $business, 'profile' => $profile,
+                    'requested' => ($query['aangevraagd'] ?? null) === '1', 'verification' => ['available' => true, 'sent' => in_array($sent, ['ja', 'nee', 'limiet'], true) ? $sent : ''],
+                ], $opened);
+                break;
+            case 'bestellingen':
+                if (! $visitor->orderingOn()) {
+                    return $pages->notFound($request, '../');
+                }
+                if ($user === null) {
+                    return ProfilePageController::relative('../inloggen/', 302);
+                }
+                $number = floor(JsValue::number($text('pagina')));
+                $current = is_nan($number) || $number == 0 ? 1 : max(1, (int) min($number, CustomerOrderPage::MAX_PAGE));
+                $customerId = $visitor->customer($user)['id'] ?? null;
+                $model = AccountPageModel::orders($this->input($request), self::orderHistory($customerId, $current), $current, self::HISTORY_PAGE, self::backorders($customerId));
+                break;
+            case 'account/projectlijsten':
+            case 'account/projectlijsten/:id':
+            case 'account/offertes':
+            case 'account/offertes/:id':
+            case 'winkelwagen/offerte':
+                $depth = str_repeat('../', count($segments));
+                if (! $visitor->orderingOn()) {
+                    return $pages->notFound($request, $depth);
+                }
+                if ($user === null) {
+                    return ProfilePageController::relative($depth.'inloggen/', 303);
+                }
+                $answer = $this->accountApi($request, $page, $id);
+                if ($answer instanceof Response) {
+                    return $answer;
+                }
+                $notice = $text('melding');
+                $model = match ($page) {
+                    'account/projectlijsten' => AccountPageModel::projectLists($this->input($request), $answer, $notice),
+                    'account/projectlijsten/:id' => AccountPageModel::projectList($this->input($request), $answer, $notice),
+                    'account/offertes' => AccountPageModel::quotes($this->input($request), $answer, $notice),
+                    'account/offertes/:id' => AccountPageModel::quote($this->input($request), $answer, $notice),
+                    default => AccountPageModel::quoteForm($this->input($request), $answer, $text('lijst') !== '' ? ['project_list_id' => $text('lijst')] : [], ''),
+                };
+                break;
+            default:
+                return null;
+        }
+        if ($transform !== null) {
+            /** @var array<string, mixed> $model */
+            $model = $transform($model);
+        }
+        $response = $this->draw($request, $model, 'Shop/AccountPage', $rootPrefix, $this->input($request)['shop'], $cache, $started);
+        if ($response !== null && $noReferrer) {
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+        }
+
+        return $response;
+    }
+
+    /**
+     * The fields of a link from the mail (linkOf in storefront.js): each cut to 200 characters, null when all are empty.
+     *
+     * @param  array<mixed>  $query  The query of the address.
+     * @param  list<string>  $names  The field names.
+     * @return array<string, string>|null
+     */
+    private static function linkOf(array $query, array $names): ?array
+    {
+        $fields = [];
+        foreach ($names as $name) {
+            $fields[$name] = mb_substr(is_string($query[$name] ?? null) ? $query[$name] : '', 0, 200);
+        }
+
+        return implode('', $fields) !== '' ? $fields : null;
+    }
+
+    /**
+     * The webshop API's answer for a project list or quote page, as the storefront asked it (storefront-project-lists.js,
+     * storefront-shop-quotes.js): the list page outcome, the one item, the 404 page or a redirect.
+     *
+     * @param  string  $page  The page pattern.
+     * @param  string|null  $id  The id from the address.
+     * @return Response|array<mixed> The outcome for the model, or the answer itself.
+     */
+    private function accountApi(Request $request, string $page, ?string $id): Response|array
+    {
+        $session = ShopProfile::tokenOf($request);
+        $bucket = ['account', 120, 12000];
+        if ($page === 'winkelwagen/offerte') {
+            $user = app(ShopVisitor::class)->user($request);
+            $buyer = $user === null ? null : ShopCartFormController::businessBuyer($user);
+            if ($buyer === null || ! app(QuoteRequests::class)->offered(app(ShopPricer::class)->price(ShopCart::read($request), $buyer), $buyer)) {
+                return ProfilePageController::relative('../', 303);
+            }
+            $out = ShopAccountApi::call($request, ProjectListController::class.'@index', [], $bucket, $session, 'GET');
+
+            /** @var list<array<mixed>> $lists */
+            $lists = $out['status'] === 200 && is_array($out['data']['data'] ?? null) ? array_values($out['data']['data']) : [];
+
+            return $lists;
+        }
+        $quotes = str_starts_with($page, 'account/offertes');
+        $controller = $quotes ? ShopQuoteController::class : ProjectListController::class;
+        if ($id === null) {
+            $out = ShopAccountApi::call($request, $controller.'@index', [], $bucket, $session, 'GET');
+            $key = $quotes ? 'quotes' : 'lists';
+
+            return $out['status'] === 200 && is_array($out['data']['data'] ?? null) ? [$key => $out['data']['data']] : ['error' => $out['status'] === 403 ? 'business_only' : 'failed'];
+        }
+        $out = preg_match(ShopVisitor::ORDER_ID, $id) === 1
+            ? ShopAccountApi::call($request, $controller.'@show', [], $bucket, $session, 'GET', [$quotes ? 'quote' : 'list' => $id])
+            : ['status' => 404, 'data' => []];
+        $item = $out['data'][$quotes ? 'quote' : 'list'] ?? null;
+        if ($out['status'] === 200 && is_array($item)) {
+            return $item;
+        }
+        if ($out['status'] === 404) {
+            return app(ShopFormPages::class)->notFound($request, '../../../');
+        }
+
+        return ProfilePageController::relative('../?melding=fout', 303);
+    }
+
+    /**
+     * One page of the customer's order history as the API summarises it (listForUser in api-web-orders.js).
+     *
+     * @return array{items: list<array{id: string, number: string, createdAt: string|null, status: string, total: int|float}>, total: int}
+     */
+    private static function orderHistory(?string $customerId, int $page): array
+    {
+        if ($customerId === null) {
+            return ['items' => [], 'total' => 0];
+        }
+        $answer = CustomerOrderPage::respond($customerId, Request::create('/', 'GET', ['page' => $page, 'per_page' => self::HISTORY_PAGE]));
+        $body = json_decode((string) $answer->getContent(), true);
+        $body = is_array($body) ? $body : [];
+        $meta = is_array($body['meta'] ?? null) ? $body['meta'] : [];
+        $items = [];
+        foreach (is_array($body['data'] ?? null) ? $body['data'] : [] as $order) {
+            if (is_array($order)) {
+                $cents = is_int($order['total_incl_cents'] ?? null) ? $order['total_incl_cents'] : 0;
+                $items[] = [
+                    'id' => JsValue::string($order['id'] ?? null), 'number' => JsValue::string($order['number'] ?? null), 'createdAt' => is_string($order['created_at'] ?? null) ? $order['created_at'] : null,
+                    'status' => JsValue::string($order['status'] ?? null), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100,
+                ];
+            }
+        }
+        $total = is_int($meta['total'] ?? null) && $meta['total'] > 0 ? $meta['total'] : count($items);
+
+        return ['items' => $items, 'total' => $total];
+    }
+
+    /**
+     * The customer's open backorder lines (backordersForUser in api-web-orders.js).
+     *
+     * @return list<array{orderId: mixed, orderNumber: mixed, name: mixed, code: mixed, unit: string, backorder: int|float, expectedOn: string|null}>
+     */
+    private static function backorders(?string $customerId): array
+    {
+        if ($customerId === null) {
+            return [];
+        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = json_decode((string) json_encode(app(OrderBackorders::class)->openLinesOf($customerId)), true) ?: [];
+
+        return array_map(static fn (array $row): array => [
+            'orderId' => $row['order_id'] ?? null, 'orderNumber' => $row['order_number'] ?? null, 'name' => JsValue::truthy($row['name'] ?? null) ? JsValue::string($row['name']) : '',
+            'code' => JsValue::truthy($row['code'] ?? null) ? JsValue::string($row['code']) : '', 'unit' => JsValue::truthy($row['unit'] ?? null) ? JsValue::string($row['unit']) : '',
+            'backorder' => is_int($row['backorder'] ?? null) || is_float($row['backorder'] ?? null) ? $row['backorder'] : 0, 'expectedOn' => is_string($row['expected_on'] ?? null) && $row['expected_on'] !== '' ? $row['expected_on'] : null,
+        ], $rows);
+    }
+
+    /**
+     * The customer's last five orders without the cancelled ones (orders.listForUser with limit 5 in the storefront).
+     *
+     * @param  string  $customerId  The customer.
+     * @return list<array{id: string, number: string, createdAt: string|null, total: int|float}>
+     */
+    private static function recentOrders(string $customerId): array
+    {
+        $orders = WebOrder::query()->where('customer_id', $customerId)
+            ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])
+            ->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
+        $recent = [];
+        foreach ($orders as $order) {
+            if ($order->status !== 'geannuleerd') {
+                $cents = (int) $order->total_incl_cents;
+                $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
+            }
+        }
+
+        return $recent;
+    }
+
     /** Whether the visitor is a robot by its user agent, or has none (looksLikeBot in funnel.js). */
     public static function looksLikeBot(Request $request): bool
     {
@@ -199,7 +613,7 @@ final class NativeShopPages
      */
     public static function lastListCookie(Request $request, string $kind, string $slug): ?string
     {
-        if ($slug === '' || mb_strlen($slug, 'UTF-16LE') > 80) {
+        if ($slug === '' || JsValue::length($slug) > 80) {
             return null;
         }
         $encoded = rtrim(strtr(base64_encode(JsValue::stringify([$kind, $slug])), '+/', '-_'), '=');

@@ -1,0 +1,190 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderStock;
+use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+/**
+ * The account page models built in this app instead of by the old storefront (Melding: TAK-0183): log in, register,
+ * the links from the mail, Mijn account, Mijn bestellingen, the project lists and the quotes, with the redirects, 404
+ * pages and headers of the old handlers. The old storefront is never asked.
+ */
+final class ShopAccountNativePageTest extends TestCase
+{
+    use RefreshDatabase, WebshopTestHelpers;
+
+    private const PASSWORD = 'Tuin-Plan-2026!';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        $this->app->instance(OrderStock::class, new NoOrderStock);
+        app(Settings::class)->set('shopPhpModels', true);
+        app(Settings::class)->set('shopVueAccount', true);
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
+        $this->shopArticle('SP-100', 450);
+        Http::fake([
+            'api.pwnedpasswords.com/*' => Http::response('', 200),
+            'ssr.test:13714/*' => Http::response(['head' => ['<title>Account</title>'], 'body' => '<body></body>']),
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        // The catalogue and groups the shop pages cache in the file store must not leak into the next test.
+        Cache::store('file')->flush();
+        parent::tearDown();
+    }
+
+    /** Registers a shop account with a customer in the group. Returns the session cookie. */
+    private function account(string $email, string $group = 'zakelijk'): string
+    {
+        $session = $this->postJson('/api/shop/account/register', [
+            'form_ms' => 5000, 'name' => 'Jan Tuin', 'email' => $email, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
+        ], $this->shopHeaders())->assertCreated()->json('session');
+        $this->assertIsString($session);
+        Customer::query()->where('email', $email)->firstOrFail()->forceFill(['customer_group' => $group, 'company_name' => 'Tuin BV'])->save();
+
+        return 'aquatech_shopsessie='.$session;
+    }
+
+    /**
+     * GET as nginx passes it, with the query of the address.
+     *
+     * @return TestResponse<Response>
+     */
+    private function visit(string $uri, string $cookie = ''): TestResponse
+    {
+        $query = (string) parse_url($uri, PHP_URL_QUERY);
+        parse_str($query, $fields);
+
+        return TestResponse::fromBaseResponse($this->app->handle(new Request($fields, [], [], [], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $uri, 'QUERY_STRING' => $query, 'SERVER_NAME' => 'localhost', 'HTTP_HOST' => 'localhost', 'HTTP_USER_AGENT' => 'Mozilla/5.0', 'HTTP_COOKIE' => $cookie])));
+    }
+
+    /**
+     * The page part of the last model the SSR server was asked to draw, and its root prefix.
+     *
+     * @return array{page: array<string, mixed>, root: mixed, rootPrefix: mixed}
+     */
+    private static function drawn(): array
+    {
+        $drawn = null;
+        Http::assertSent(function (ClientRequest $request) use (&$drawn): bool {
+            if (str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage') {
+                $drawn = ['page' => data_get($request->data(), 'props.model.page'), 'root' => data_get($request->data(), 'props.model.root'), 'rootPrefix' => data_get($request->data(), 'props.rootPrefix')];
+            }
+
+            return $drawn !== null;
+        });
+        self::assertIsArray($drawn);
+        self::assertIsArray($drawn['page']);
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
+
+        /** @var array{page: array<string, mixed>, root: mixed, rootPrefix: mixed} $drawn */
+        return $drawn;
+    }
+
+    public function test_the_login_and_register_pages_and_the_links_from_the_mail(): void
+    {
+        $this->visit('/inloggen/?volgende=afrekenen')->assertOk();
+        $this->assertSame(['heading' => 'Inloggen', 'kind' => 'login', 'error' => '', 'login' => '', 'next' => 'afrekenen'], self::drawn()['page']);
+
+        Http::swap(new Factory);
+        Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>'])]);
+        $this->visit('/test/wachtwoord-herstellen/?token=abc&email=jan%40example.nl')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
+        $drawn = self::drawn();
+        $this->assertSame('../', $drawn['rootPrefix']);
+        $this->assertSame([['name' => 'token', 'value' => 'abc'], ['name' => 'email', 'value' => 'jan@example.nl']], data_get($drawn['page'], 'link'));
+
+        // Signed in: straight on, as the storefront redirected.
+        $login = $this->account('jan@example.nl');
+        $this->visit('/inloggen/', $login)->assertStatus(302)->assertHeader('Location', '../account/');
+        $this->visit('/registreren/?volgende=afrekenen', $login)->assertStatus(302)->assertHeader('Location', '../afrekenen/');
+    }
+
+    public function test_mijn_account_of_a_business_customer(): void
+    {
+        $this->visit('/account/')->assertStatus(302)->assertHeader('Location', '../inloggen/');
+
+        $login = $this->account('jan@example.nl');
+        User::query()->where('email', 'jan@example.nl')->update(['email_verified_at' => null]);
+        $this->visit('/account/?bevestiging=ja', $login)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+
+        $page = self::drawn()['page'];
+        $this->assertSame('account', $page['kind']);
+        $this->assertSame('Jan Tuin', $page['displayName']);
+        $this->assertSame(['kind' => 'business', 'details' => 'Tuin BV'], $page['business']);
+        $this->assertSame(['kind' => 'resend', 'sent' => 'ja'], $page['verification']);
+        $this->assertTrue($page['projectLists']);
+        $this->assertTrue($page['shopQuotes']);
+        $this->assertFalse($page['appLinks']);
+    }
+
+    public function test_mijn_bestellingen_lists_the_customers_orders(): void
+    {
+        $this->visit('/bestellingen/')->assertStatus(302)->assertHeader('Location', '../inloggen/');
+        $login = $this->account('jan@example.nl');
+        $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        $number = $this->postJson('/api/shop/orders', [
+            'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
+            'lines' => [['code' => 'SP-100', 'qty' => 2]],
+        ], $this->shopHeaders())->assertCreated()->json('order.number');
+
+        $this->visit('/bestellingen/?pagina=abc', $login)->assertOk();
+
+        $page = self::drawn()['page'];
+        $this->assertSame([$number], array_column(is_array($page['rows']) ? $page['rows'] : [], 'number'));
+        $this->assertSame('Nieuw', data_get($page, 'rows.0.status'));
+        $this->assertSame(1, $page['page']);
+        $this->assertTrue($page['hasAny']);
+
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
+        $this->visit('/bestellingen/', $login)->assertNotFound();
+    }
+
+    public function test_project_lists_and_quotes_of_a_business_customer(): void
+    {
+        $login = $this->account('jan@example.nl');
+        $session = substr($login, strlen('aquatech_shopsessie='));
+        $id = $this->postJson('/api/shop/account/project-lists', ['name' => 'Villa', 'lines' => [['code' => 'SP-100', 'qty' => 2]]], $this->shopHeaders() + ['X-Shop-Session' => $session])->assertCreated()->json('list.id');
+        $this->assertIsString($id);
+
+        $this->visit('/account/projectlijsten/?melding=opgeslagen', $login)->assertOk();
+        $page = self::drawn()['page'];
+        $this->assertSame('list', $page['status']);
+        $this->assertSame(['className' => 'form-info', 'text' => 'Je projectlijst is opgeslagen.'], $page['notice']);
+        $this->assertSame([$id], array_column(is_array($page['lists']) ? $page['lists'] : [], 'id'));
+
+        $this->visit('/account/projectlijsten/'.$id.'/', $login)->assertOk();
+        $this->assertSame('Villa', self::drawn()['page']['name']);
+        $this->visit('/account/projectlijsten/'.Str::uuid()->toString().'/', $login)->assertNotFound();
+        $this->visit('/account/offertes/'.Str::uuid()->toString().'/', $login)->assertNotFound();
+        $this->visit('/account/offertes/', $login)->assertOk();
+        $this->assertSame('empty', self::drawn()['page']['status']);
+
+        // A private customer: the API refuses, the page says it is for business customers.
+        $this->visit('/account/projectlijsten/', $this->account('kees@example.nl', 'particulier'))->assertOk();
+        $this->assertSame('business_only', self::drawn()['page']['status']);
+        $this->visit('/account/offertes/')->assertStatus(303)->assertHeader('Location', '../../inloggen/');
+    }
+}
