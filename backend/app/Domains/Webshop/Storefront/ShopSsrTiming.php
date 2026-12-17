@@ -31,6 +31,9 @@ final class ShopSsrTiming
         'advies' => ['label' => 'Advies', 'switch' => 'shopVueCms', 'component' => 'Shop/CmsPage'],
     ];
 
+    /** Total time the check may take; the monitoring round must not wait for a slow storefront. */
+    private const BUDGET_SECONDS = 20;
+
     public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
 
     /**
@@ -45,7 +48,11 @@ final class ShopSsrTiming
             return null;
         }
         $timings = [];
+        $deadline = hrtime(true) + self::BUDGET_SECONDS * 1_000_000_000;
         foreach ($paths as $kind => $path) {
+            if (hrtime(true) > $deadline) {
+                break;
+            }
             $definition = self::KINDS[$kind];
             $old = $this->median(fn (): bool => $this->oldPage($path));
             $new = $this->median(fn (): bool => $this->newPage($path, $definition['component']));
