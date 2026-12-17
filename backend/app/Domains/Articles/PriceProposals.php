@@ -54,7 +54,7 @@ final class PriceProposals
     {
         $rows = [];
         $this->candidateQuery()->chunkById(self::CHUNK, function ($chunk) use (&$rows): void {
-            $rows = [...$rows, ...$this->rowsOf(array_values($chunk->all()))];
+            array_push($rows, ...$this->rowsOf(array_values($chunk->all())));
         });
         usort($rows, static fn (array $left, array $right): int => [abs($right['difference_pct'] ?? 1000.0), $left['code']] <=> [abs($left['difference_pct'] ?? 1000.0), $right['code']]);
 
