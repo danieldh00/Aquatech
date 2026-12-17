@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.8',
+      date: '2026-12-17',
+      title: 'Registreren als bestaande klant en automatische verzendklasse',
+      items: [
+        { text: 'Webshop: registreren met het e-mailadres van een klant die al in de app stond gaf "Server Error". Die klant krijgt nu een mail om zelf een wachtwoord in te stellen; een fout in de webshop toont altijd een Nederlandse melding.', for: ['beheer'] },
+        { text: 'Verzendklassen: per klasse een Max gewicht, Max gordelmaat en Max lengte. Een artikel of verpakking op Automatisch (standaard) krijgt de eerste klasse die past; bij het artikel staat welke klasse nu geldt en waarom. Een gekozen klasse gaat altijd voor. Bedragen tonen "(Ex. BTW)".', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.7',
       date: '2026-12-17',
       title: 'Productpagina van de webshop via de nieuwe techniek (schakelaar)',

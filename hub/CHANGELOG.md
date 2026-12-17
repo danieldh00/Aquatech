@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.92.8
+
+- Shop registration: an existing customer without account with the same address gets its own set-password mail (409 `customer_invited`, registrant's input discarded), else 409 `customer_exists`; shop API 500s get a Dutch message (Melding: TAK-0152).
+- Shipping classes: migration 0495 (class limits, `articles.shipping_class_auto`), `AutoClass`, reasons per unit on the article card, bulk and Excel value `automatisch` (Melding: TAK-0153).
+
 ## 1.92.7
 
 - Real `/product/` page behind setting `shopVueProduct` (default off, ADR 0154 addendum, Melding: TAK-0154): nginx `location /product/` to Laravel, `LiveProductPageController` draws with SSR when on, otherwise (and on failure, other methods, other paths) `X-Accel-Redirect: @old_shop` serves the old storefront for the same request. Shop locations include `laravel-fastcgi.conf` without nginx noindex, so the storefront decides indexing. `ProductPageRenderer` shared with the test address.
