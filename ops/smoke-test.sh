@@ -82,9 +82,10 @@ out="$(edge_get /api/status)" || fail "/api/status through the edge"
 has "$out" '"status":"ok"' || fail "edge does not forward to web: $out"
 has "$out" 'x-robots-tag: noindex' || fail "edge changed or dropped a header of web"
 ok "edge forwards to web unchanged"
-# busybox wget stops at the status line of a non-200 answer and shows no headers, so the 503 is read raw with nc.
+# busybox wget stops at the status line of a non-200 answer and shows no headers, so the 503 is read raw with nc
+# (stdin stays open for a few seconds: busybox nc gives up at the end of its input, before the answer is there).
 edge_raw() { # <path> [extra header line]
-  compose exec -T hub-edge sh -c "printf 'GET $1 HTTP/1.0\\r\\nHost: smoke\\r\\n${2:-}\\r\\n' | nc -w 8 127.0.0.1 8080"
+  compose exec -T hub-edge sh -c "(printf 'GET $1 HTTP/1.0\\r\\nHost: smoke\\r\\n${2:-}\\r\\n'; sleep 7) | nc -w 9 127.0.0.1 8080" 2>&1
 }
 compose stop web >/dev/null
 out="$(edge_raw /app/inloggen)" || true
