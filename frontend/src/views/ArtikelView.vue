@@ -34,6 +34,7 @@ import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
+import ArticleSpecifications from '@/components/articles/ArticleSpecifications.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
 import ArticlePriceHistory from '@/components/articles/ArticlePriceHistory.vue'
@@ -1237,6 +1238,11 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </div>
         </UiCard>
       </form>
+      <ArticleSpecifications
+        v-if="hasId && article.group_id === null"
+        :key="`${article.id}-${article.category_id ?? ''}`"
+        :article-id="article.id"
+      />
       <ArticleShopTerms
         v-if="hasId && !isGroup"
         :article-id="article.id"

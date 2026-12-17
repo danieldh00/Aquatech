@@ -77,6 +77,16 @@ use App\Domains\Articles\Media\Http\StoreDocumentController;
 use App\Domains\Articles\Media\Http\StoreImageController;
 use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
+use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
+use App\Domains\Articles\Specifications\Http\ExportSpecsController;
+use App\Domains\Articles\Specifications\Http\ImportSpecsController;
+use App\Domains\Articles\Specifications\Http\ListSpecAttributesController;
+use App\Domains\Articles\Specifications\Http\ShowArticleSpecsController;
+use App\Domains\Articles\Specifications\Http\ShowCategorySpecsController;
+use App\Domains\Articles\Specifications\Http\StoreSpecAttributeController;
+use App\Domains\Articles\Specifications\Http\UpdateArticleSpecsController;
+use App\Domains\Articles\Specifications\Http\UpdateCategorySpecsController;
+use App\Domains\Articles\Specifications\Http\UpdateSpecAttributeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -123,6 +133,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
+    Route::get('/spec-attributes', ListSpecAttributesController::class)->name('articles.spec-attributes.index');
+    Route::get('/categories/{category}/specs', ShowCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.show');
+    Route::get('/{article}/specs', ShowArticleSpecsController::class)->whereUuid('article')->name('articles.specs.show');
+    Route::put('/{article}/specs', UpdateArticleSpecsController::class)->whereUuid('article')->name('articles.specs.update');
     Route::get('/{article}/shipping', ShowArticleShippingController::class)->whereUuid('article')->name('articles.shipping.show');
     Route::put('/{article}/shipping', UpdateArticleShippingController::class)->whereUuid('article')->name('articles.shipping.update');
 
@@ -164,6 +178,11 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
     Route::put('/price-settings', UpdatePriceSettingsController::class)->name('articles.price-settings.update');
+    // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
+    Route::post('/spec-attributes', StoreSpecAttributeController::class)->name('articles.spec-attributes.store');
+    Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->name('articles.spec-attributes.update');
+    Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->name('articles.spec-attributes.destroy');
+    Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.update');
 });
 
 // Labels (ADR 0111): templates are read and labels printed with `voorraad`, the templates are changed with `beheer`.
@@ -182,6 +201,8 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voo
     Route::post('/import', ImportArticlesController::class)->name('articles.import');
     Route::get('/import-new/template', NewImportTemplateController::class)->name('articles.import-new.template');
     Route::post('/import-new', ImportNewArticlesController::class)->name('articles.import-new');
+    Route::get('/specs/export', ExportSpecsController::class)->name('articles.specs.export');
+    Route::post('/specs/import', ImportSpecsController::class)->name('articles.specs.import');
 });
 
 /** "Past bij" links between articles: only with the module on (Beheer > Modules). */

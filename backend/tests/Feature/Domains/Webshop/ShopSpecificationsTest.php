@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\CategorySpecAttribute;
+use App\Domains\Articles\Specifications\SpecAttribute;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\StockAvailability;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Tests\Concerns\WebshopOn;
+use Tests\TestCase;
+
+/**
+ * Structured specifications in the shop catalogue (Melding: TAK-0160, TAK-0162): the table rows per article (group value
+ * as default, kW and pk on one line, free specifications after them), the values per attribute key and the filters
+ * per category.
+ */
+final class ShopSpecificationsTest extends TestCase
+{
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        Cache::flush();
+    }
+
+    /**
+     * @param  list<string>  $choices
+     */
+    private function attribute(string $name, string $type, string $unit = '', array $choices = [], bool $multiple = false): SpecAttribute
+    {
+        return SpecAttribute::query()->create(['name' => $name, 'type' => $type, 'unit' => $unit, 'choices' => $choices, 'multiple' => $multiple]);
+    }
+
+    /**
+     * One field of an article in the catalogue answer.
+     *
+     * @param  array<string, array<mixed>>  $byCode
+     */
+    private static function field(array $byCode, string $code, string $field): mixed
+    {
+        return $byCode[$code][$field] ?? null;
+    }
+
+    public function test_catalogue_carries_spec_rows_values_and_filters(): void
+    {
+        $main = $this->category('Bronpompen');
+        $motors = $this->category('Losse bronpomp motoren', $main);
+        $voltage = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V', '400 V']);
+        $kw = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
+        $type = $this->attribute('Pomptype', SpecAttribute::CHOICE, '', ['Beregeningspomp', 'Centrifugaalpomp'], true);
+        $flow = $this->attribute('Max. pompcapaciteit', SpecAttribute::NUMBER, 'l/u');
+        foreach ([[$voltage, true, 'range', null], [$kw, true, 'range', null], [$pk, false, 'range', null], [$type, false, 'range', null], [$flow, true, 'steps', 1000]] as $position => [$attribute, $filter, $mode, $step]) {
+            CategorySpecAttribute::query()->create([
+                'category_id' => $main->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => $filter,
+                'filter_position' => 10 - $position, 'filter_mode' => $mode, 'filter_step' => $step,
+            ]);
+        }
+
+        $group = $this->shopArticle('FR', 0, ['is_group' => true, 'sale_price_cents' => null, 'category_id' => $motors->id, 'options' => [['name' => 'Variant', 'values' => ['a', 'b']]]]);
+        $first = $this->shopArticle('835', 29900, ['group_id' => $group->id, 'category_id' => $motors->id, 'sub_values' => ['Variant' => 'a'], 'specifications' => [['name' => 'Kabel', 'value' => '1,5 m'], ['name' => 'Spanning', 'value' => 'oud']]]);
+        $plain = $this->shopArticle('OTHER', 1000, ['specifications' => [['name' => 'Kleur', 'value' => 'rood']]]);
+        foreach ([[$group, $voltage, ['230 V']], [$first, $kw, ['0.55']], [$first, $pk, ['0.75']], [$first, $type, ['Beregeningspomp', 'Centrifugaalpomp']], [$first, $flow, ['7200']]] as [$article, $attribute, $values]) {
+            ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $attribute->id, 'values' => $values]);
+        }
+
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $byCode = [];
+        foreach ((array) $feed->json('articles') as $article) {
+            if (is_array($article) && is_string($article['code'] ?? null)) {
+                $byCode[$article['code']] = $article;
+            }
+        }
+
+        $this->assertSame([
+            ['name' => 'Spanning', 'value' => '230 V'],
+            ['name' => 'Vermogen', 'value' => '0,55 kW / 0,75 pk'],
+            ['name' => 'Pomptype', 'value' => 'Beregeningspomp, Centrifugaalpomp'],
+            ['name' => 'Max. pompcapaciteit', 'value' => '7.200 l/u'],
+            ['name' => 'Kabel', 'value' => '1,5 m'],
+        ], self::field($byCode, '835', 'specifications'));
+        $this->assertSame([['name' => 'Kleur', 'value' => 'rood']], self::field($byCode, 'OTHER', 'specifications'));
+        $this->assertSame(['spanning' => ['230 V'], 'vermogen-kw' => ['0.55'], 'vermogen-pk' => ['0.75'], 'pomptype' => ['Beregeningspomp', 'Centrifugaalpomp'], 'max-pompcapaciteit' => ['7200']], self::field($byCode, '835', 'spec_values'));
+        $this->assertSame([], self::field($byCode, 'OTHER', 'spec_values'));
+
+        /** @var list<array{key: string, mode: string, step: float|null}> $filters */
+        $filters = (array) $feed->json('specs.filters.'.$motors->id);
+        $this->assertSame(['max-pompcapaciteit', 'vermogen-kw', 'spanning'], array_column($filters, 'key'));
+        $this->assertSame(['steps', 'range', 'list'], array_column($filters, 'mode'));
+        $this->assertEquals(1000, $filters[0]['step']);
+        $this->assertContains(['key' => 'spanning', 'name' => 'Spanning', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['230 V', '400 V']], (array) $feed->json('specs.attributes'));
+        $this->assertSame('OTHER', $plain->code);
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Domains\Webshop;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\RelatedForShop;
+use App\Domains\Articles\Specifications\SpecShopFeed;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Support\Money;
@@ -31,6 +32,7 @@ final class CatalogueFeed
         private readonly Modules $modules,
         private readonly PaymentOptions $paymentOptions,
         private readonly PaymentGateway $payments,
+        private readonly SpecShopFeed $specs,
     ) {}
 
     /**
@@ -38,7 +40,7 @@ final class CatalogueFeed
      * whether search engines may index the shop, and whether online payment works (switched on in Beheer, a Mollie key and
      * a web address): without it the shop offers only "op rekening" and no ordering as a guest (TAK-0120).
      *
-     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}}
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}, specs: array{attributes: list<array<string, mixed>>, filters: object}}
      */
     public function build(?string $today = null): array
     {
@@ -67,6 +69,15 @@ final class CatalogueFeed
         $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
         // Shown on the product page of this article: the articles that list it as "Past bij" (TAK-0134).
         $fittedBy = $isRelatedOn ? $this->related->fittedBy($ids, $published) : [];
+        // Structured specifications (TAK-0160) for the table on the product page, and their values and filter settings for
+        // the filters on category and search pages (TAK-0162).
+        $specs = $this->specs->build(
+            array_map(static fn (array $row): array => [
+                'id' => $row['article']['id'], 'group_id' => isset($groups[$row['article']['group_id'] ?? '']) ? $row['article']['group_id'] : null,
+                'category_id' => $row['article']['category_id'], 'specifications' => $row['article']['specifications'],
+            ], $rows),
+            array_map(static fn (array $group): ?string => $group['category_id'], $groups),
+        );
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -110,7 +121,8 @@ final class CatalogueFeed
                 'brand' => $terms->brand,
                 'seo_title' => $terms->seo_title,
                 'seo_description' => $terms->seo_description,
-                'specifications' => $article['specifications'],
+                'specifications' => $specs['rows'][$article['id']] ?? $article['specifications'],
+                'spec_values' => (object) ($specs['values'][$article['id']] ?? []),
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 'image' => $media[$article['id']]['image'] ?? null,
                 'documents' => $media[$article['id']]['documents'] ?? [],
@@ -147,6 +159,7 @@ final class CatalogueFeed
             'shipping' => $this->shipping->config(),
             'seo' => ['indexing' => $this->seo->indexing()],
             'payments' => ['online' => $this->paymentOptions->onlineOn() && $this->payments->available()],
+            'specs' => ['attributes' => $specs['attributes'], 'filters' => (object) $specs['filters']],
         ];
     }
 

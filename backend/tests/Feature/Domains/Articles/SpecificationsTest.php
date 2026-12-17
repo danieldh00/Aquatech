@@ -1,0 +1,250 @@
+<?php
+
+namespace Tests\Feature\Domains\Articles;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\Category;
+use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\SpecAttribute;
+use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Spreadsheet\XlsxWriter;
+use App\Support\Spreadsheet\ZipReader;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * Technical specifications (Melding: TAK-0160): attributes in Beheer > Specificaties, inheritance down the category
+ * tree, the grid on the article screen with "Gelijk voor alle varianten", and the Excel download and upload.
+ */
+final class SpecificationsTest extends TestCase
+{
+    use ArticleTestHelpers, RefreshDatabase;
+
+    /**
+     * @param  list<string>  $choices
+     */
+    private function attribute(string $name, string $type, string $unit = '', array $choices = [], bool $multiple = false): SpecAttribute
+    {
+        return SpecAttribute::query()->create(['name' => $name, 'type' => $type, 'unit' => $unit, 'choices' => $choices, 'multiple' => $multiple]);
+    }
+
+    private function child(Category $parent, string $name): Category
+    {
+        $child = new Category;
+        $child->forceFill(['name' => $name, 'level' => $parent->level + 1, 'parent_id' => $parent->id])->save();
+
+        return $child;
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    private function article(string $code, ?Category $category, array $fields = []): Article
+    {
+        $article = new Article;
+        $article->forceFill(['code' => $code, 'name' => 'Artikel '.$code, 'unit' => 'st', 'vat_rate' => 21, 'sale_price_cents' => 1000, 'category_id' => $category?->id, ...$fields])->save();
+
+        return $article;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function link(Category $category, array $rows): void
+    {
+        $this->putJson("/api/articles/categories/{$category->id}/specs", ['rows' => $rows])->assertOk();
+    }
+
+    public function test_guest_gets_401_and_missing_rights_403(): void
+    {
+        $category = $this->category();
+        $article = $this->article('A1', $category);
+        $attribute = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V']);
+
+        $this->getJson('/api/articles/spec-attributes')->assertUnauthorized();
+        $this->getJson("/api/articles/{$article->id}/specs")->assertUnauthorized();
+        $this->getJson("/api/articles/specs/export?category_id={$category->id}")->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/spec-attributes')->assertForbidden();
+        $this->getJson("/api/articles/{$article->id}/specs")->assertForbidden();
+        $this->putJson("/api/articles/{$article->id}/specs", ['cells' => []])->assertForbidden();
+        $this->getJson("/api/articles/categories/{$category->id}/specs")->assertForbidden();
+
+        // Stock rights may fill values, but changing the attributes needs beheer.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/articles/spec-attributes')->assertOk();
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'X', 'type' => 'tekst'])->assertForbidden();
+        $this->putJson("/api/articles/spec-attributes/{$attribute->id}", ['name' => 'X', 'type' => 'tekst'])->assertForbidden();
+        $this->deleteJson("/api/articles/spec-attributes/{$attribute->id}")->assertForbidden();
+        $this->putJson("/api/articles/categories/{$category->id}/specs", ['rows' => []])->assertForbidden();
+    }
+
+    public function test_unknown_ids_give_404(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $missing = '00000000-0000-4000-8000-000000000000';
+
+        $this->getJson("/api/articles/{$missing}/specs")->assertNotFound();
+        $this->getJson("/api/articles/categories/{$missing}/specs")->assertNotFound();
+        $this->putJson("/api/articles/spec-attributes/{$missing}", ['name' => 'X', 'type' => 'tekst'])->assertNotFound();
+    }
+
+    public function test_admin_manages_attributes_and_changes_are_guarded_once_in_use(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'Pomptype', 'type' => 'keuzelijst'])->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'X', 'type' => 'kleur'])->assertUnprocessable()->assertJsonValidationErrors('type');
+
+        $id = $this->postJson('/api/articles/spec-attributes', [
+            'name' => 'Pomptype', 'type' => 'keuzelijst', 'choices' => ['Beregeningspomp', 'Centrifugaalpomp', 'beregeningspomp', ''], 'multiple' => true,
+        ])->assertCreated()->assertJsonPath('choices', ['Beregeningspomp', 'Centrifugaalpomp'])->assertJsonPath('multiple', true)->json('id');
+        $this->assertIsString($id);
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'Vermogen', 'type' => 'getal', 'unit' => 'kW'])->assertCreated();
+        // Same name with another unit is a separate attribute; the same name and unit is not.
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'Vermogen', 'type' => 'getal', 'unit' => 'pk'])->assertCreated();
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'vermogen', 'type' => 'getal', 'unit' => 'KW'])->assertUnprocessable()->assertJsonValidationErrors('name');
+
+        $article = $this->article('P1', $this->category());
+        ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $id, 'values' => ['Beregeningspomp', 'Centrifugaalpomp']]);
+
+        $this->putJson("/api/articles/spec-attributes/{$id}", ['name' => 'Pomptype', 'type' => 'tekst'])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->putJson("/api/articles/spec-attributes/{$id}", ['name' => 'Pomptype', 'type' => 'keuzelijst', 'choices' => ['Beregeningspomp'], 'multiple' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->putJson("/api/articles/spec-attributes/{$id}", ['name' => 'Pomptype', 'type' => 'keuzelijst', 'choices' => ['Beregeningspomp', 'Centrifugaalpomp'], 'multiple' => false])
+            ->assertUnprocessable()->assertJsonValidationErrors('multiple');
+        $this->putJson("/api/articles/spec-attributes/{$id}", ['name' => 'Soort pomp', 'type' => 'keuzelijst', 'choices' => ['Beregeningspomp', 'Centrifugaalpomp', 'Dompelpomp'], 'multiple' => true])
+            ->assertOk()->assertJsonPath('name', 'Soort pomp');
+
+        $this->getJson('/api/articles/spec-attributes')->assertOk()->assertJsonPath('attributes.0.name', 'Soort pomp')->assertJsonPath('attributes.0.articles', 1);
+
+        $this->deleteJson("/api/articles/spec-attributes/{$id}")->assertNoContent();
+        $this->assertSame(0, ArticleSpecValue::query()->count());
+    }
+
+    public function test_subcategories_inherit_attributes_and_can_override_the_settings(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $motors = $this->category('Bronpompen', 'Losse bronpomp motoren');
+        $fourInch = $this->child($motors, '4" motoren');
+        $voltage = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V', '400 V']);
+        $power = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $cooling = $this->attribute('Koeling', SpecAttribute::CHOICE, '', ['olie', 'water']);
+
+        $this->link($motors, [
+            ['spec_attribute_id' => $voltage->id, 'position' => 1, 'filter' => true, 'filter_position' => 1],
+            ['spec_attribute_id' => $power->id, 'position' => 2, 'required' => true],
+        ]);
+        $this->putJson("/api/articles/categories/{$fourInch->id}/specs", ['rows' => [
+            ['spec_attribute_id' => $power->id, 'position' => 2, 'filter' => true, 'filter_position' => 2, 'filter_mode' => 'steps'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('rows.0.filter_step');
+        $this->link($fourInch, [
+            ['spec_attribute_id' => $power->id, 'position' => 2, 'filter' => true, 'filter_position' => 2, 'filter_mode' => 'steps', 'filter_step' => 0.5],
+            ['spec_attribute_id' => $cooling->id, 'position' => 3],
+        ]);
+
+        $response = $this->getJson("/api/articles/categories/{$fourInch->id}/specs")->assertOk();
+        $this->assertSame(['Spanning', 'Vermogen', 'Koeling'], array_column((array) $response->json('attributes'), 'name'));
+        $response->assertJsonPath('attributes.0.own', false)->assertJsonPath('attributes.0.source_category_id', $motors->id)
+            ->assertJsonPath('attributes.1.own', true)->assertJsonPath('attributes.1.filter', true)->assertJsonPath('attributes.1.filter_mode', 'steps')
+            ->assertJsonPath('attributes.1.required', false);
+        // The parent is unchanged.
+        $this->getJson("/api/articles/categories/{$motors->id}/specs")->assertJsonPath('attributes.1.filter', false)->assertJsonPath('attributes.1.required', true);
+
+        // Leaving out the own row makes the subcategory follow the parent again.
+        $this->link($fourInch, []);
+        $this->getJson("/api/articles/categories/{$fourInch->id}/specs")->assertJsonCount(2, 'attributes')->assertJsonPath('attributes.1.own', false);
+    }
+
+    public function test_grid_of_a_group_uses_the_group_value_as_default_and_checks_every_cell(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $category = $this->category('Bronpompen', 'Losse bronpomp motoren');
+        $diameter = $this->attribute('Diameter', SpecAttribute::CHOICE, '', ['3"', '4"']);
+        $power = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $type = $this->attribute('Pomptype', SpecAttribute::CHOICE, '', ['Beregeningspomp', 'Centrifugaalpomp'], true);
+        $rewind = $this->attribute('Herwikkelbaar', SpecAttribute::YES_NO);
+        foreach ([$diameter, $power, $type, $rewind] as $position => $attribute) {
+            $category->getConnection()->table('category_spec_attributes')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $category->tenant_id, 'category_id' => $category->id,
+                'spec_attribute_id' => $attribute->id, 'position' => $position, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $group = $this->article('FR', $category, ['is_group' => true, 'sale_price_cents' => null, 'options' => [['name' => 'Variant', 'values' => ['230V 0,37 kW', '230V 0,55 kW']]]]);
+        $first = $this->article('835', $category, ['group_id' => $group->id, 'sub_values' => ['Variant' => '230V 0,37 kW']]);
+        $second = $this->article('836', $category, ['group_id' => $group->id, 'sub_values' => ['Variant' => '230V 0,55 kW']]);
+
+        $this->putJson("/api/articles/{$first->id}/specs", ['cells' => [
+            $group->id => [$diameter->id => '4″'],
+            $first->id => [$power->id => '0,37', $type->id => 'beregeningspomp; Centrifugaalpomp', $rewind->id => 'ja'],
+            $second->id => [$power->id => 'veel'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors("cells.{$second->id}.{$power->id}");
+        $this->assertSame(0, ArticleSpecValue::query()->count());
+
+        $response = $this->putJson("/api/articles/{$first->id}/specs", ['cells' => [
+            $group->id => [$diameter->id => '4″'],
+            $first->id => [$power->id => '0,37', $type->id => 'beregeningspomp; Centrifugaalpomp', $rewind->id => 'ja'],
+            $second->id => [$power->id => '0.550 kW'],
+        ]])->assertOk()->assertJsonPath('changed', 5);
+        $response->assertJsonPath('group.code', 'FR')->assertJsonPath("group.values.{$diameter->id}", ['4"'])
+            ->assertJsonPath('rows.0.label', '230V 0,37 kW')
+            ->assertJsonPath("rows.0.values.{$type->id}", ['Beregeningspomp', 'Centrifugaalpomp'])
+            ->assertJsonPath("rows.0.values.{$rewind->id}", ['ja'])
+            ->assertJsonPath("rows.1.values.{$power->id}", ['0.55']);
+
+        // An empty cell removes the value; an attribute of another category is refused.
+        $other = $this->attribute('Kleur', SpecAttribute::TEXT);
+        $this->putJson("/api/articles/{$group->id}/specs", ['cells' => [$first->id => [$other->id => 'rood']]])->assertUnprocessable();
+        $this->putJson("/api/articles/{$group->id}/specs", ['cells' => [$first->id => [$rewind->id => '']]])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame(4, ArticleSpecValue::query()->count());
+    }
+
+    public function test_excel_download_and_upload_update_only_existing_articles_after_confirmation(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $category = $this->category('Bronpompen', 'Losse bronpomp motoren');
+        $sub = $this->child($category, '4" motoren');
+        $voltage = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V', '400 V']);
+        $power = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        foreach ([$voltage, $power] as $position => $attribute) {
+            $category->getConnection()->table('category_spec_attributes')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $category->tenant_id, 'category_id' => $category->id,
+                'spec_attribute_id' => $attribute->id, 'position' => $position, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $motor = $this->article('WC-5808', $sub);
+        $this->article('WC-5809', $sub);
+        $this->article('ELSE', $this->category('Overig', 'Rest'));
+        ArticleSpecValue::query()->create(['article_id' => $motor->id, 'spec_attribute_id' => $voltage->id, 'values' => ['230 V']]);
+
+        $this->getJson('/api/articles/specs/export')->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $download = $this->get("/api/articles/specs/export?category_id={$category->id}")->assertOk();
+        $table = (new XlsxReader)->read((string) $download->getContent());
+        $this->assertSame(['Artikelcode', 'Naam', 'Fabrikantcode', 'Spanning', 'Vermogen (kW)'], $table['headers']);
+        $this->assertSame(['WC-5808', 'WC-5809'], array_map(static fn (array $row): string => $row['cells'][0], $table['rows']));
+        $this->assertSame('230 V', $table['rows'][0]['cells'][3]);
+        $this->assertStringContainsString('dataValidation', (string) (new ZipReader((string) $download->getContent()))->read('xl/worksheets/sheet1.xml'));
+
+        $onlyEmpty = (new XlsxReader)->read((string) $this->get("/api/articles/specs/export?category_id={$category->id}&only_empty=1")->getContent());
+        $this->assertCount(2, $onlyEmpty['rows']);
+
+        $file = UploadedFile::fake()->createWithContent('specificaties.xlsx', (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => $table['headers'], 'rows' => [
+            ['WC-5808', 'Naam', '', '400 V', '0,37'],
+            ['WC-5809', 'Naam', '', '', 'veel'],
+            ['NIEUW-1', 'Nieuw', '', '230 V', '1'],
+        ]]]));
+        $preview = $this->postJson('/api/articles/specs/import', ['file' => $file])->assertOk()
+            ->assertJsonPath('rows', 3)->assertJsonPath('change_count', 2)->assertJsonPath('error_count', 2);
+        $preview->assertJsonPath('changes.0.code', 'WC-5808')->assertJsonPath('changes.0.old', '230 V')->assertJsonPath('changes.0.new', '400 V')
+            ->assertJsonPath('changes.1.new', '0,37 kW');
+        $this->assertSame(1, ArticleSpecValue::query()->count());
+
+        $this->postJson('/api/articles/specs/import', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('changed', 2);
+        $this->assertSame(['400 V'], ArticleSpecValue::query()->where('article_id', $motor->id)->where('spec_attribute_id', $voltage->id)->value('values'));
+        $this->assertFalse(Article::query()->where('code', 'NIEUW-1')->exists());
+    }
+}
