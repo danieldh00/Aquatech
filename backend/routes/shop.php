@@ -32,6 +32,7 @@ use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\LiveWholesalePageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
+use App\Domains\Webshop\Storefront\OldShopSeenController;
 use App\Domains\Webshop\Storefront\OrderPageController;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
@@ -237,3 +238,6 @@ Route::any('/planner/{rest?}', OldShopPage::class)->where('rest', '.*');
 // with slash, or the shop's 404 page), so no shop request reaches the old storefront. The catch-alls above
 // (OldShopPage) answer the same way.
 Route::any('/__shop-fallback', ShopFallbackController::class);
+// nginx mirrors every request that still reaches the old storefront here (FastCGI parameter SHOP_OLD_APP_HIT), for
+// the monitoring check oude-winkel-verkeer.
+Route::any('/__old-shop-seen', OldShopSeenController::class);

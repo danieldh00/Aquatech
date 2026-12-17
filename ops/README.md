@@ -34,11 +34,13 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
 
 | Pad | Gaat naar |
 |---|---|
-| `/api/…`, `/sanctum/csrf-cookie`, `/up` | Laravel |
-| `/api/health` (exact) | oude app (haar updatescript en bewaking gebruiken het) |
+| `/api/…` (ook `/api/health`), `/sanctum/csrf-cookie`, `/up` | Laravel |
 | `/app/spa-assets/…`, `/app/fonts/…`, `/app/huisstijl.css`, `/app/app-shell.css` | bestanden uit de SPA-build |
 | schermpaden uit `docker/web/spa-routes.conf` (sinds de overstap alle schermen van de nieuwe app, ook `/app/`) | `index.html` van de SPA |
-| al het andere (oude app onder `/app/…`, webshop op `/`) | oude Node-container, ongewijzigd |
+| webshoppagina's en -formulieren op `/` | Laravel (eigen locations, ADR 0154) |
+| elk ander adres op `/` (onbekend, zonder slash, andere methode) | Laravel `@shop_fallback`: 404-pagina, redirects, `/sw.js` (TAK-0183) |
+| `@old_shop` (alleen noodschakelaar uit of voorbeeldweergave, via `X-Accel-Redirect`) | oude storefront; elk verzoek geteld voor Bewaking (`oude-winkel-verkeer`) |
+| al het andere onder `/app/…` | oude Node-container, ongewijzigd |
 
 - **Een scherm overzetten** = één regel in `docker/web/spa-routes.conf` (uitleg staat in dat bestand).
   Terugdraaien = de regel weghalen.
@@ -104,8 +106,8 @@ ops/smoke-test.sh aquatech-app:lokaal aquatech-web:lokaal
 ```
 
 De rooktest start de hele stack met wegwerpgeheimen, een eigen database en een nep-oude-app, en controleert:
-`/up` en `/api/status` via nginx en PHP-FPM; dat de SPA-paden de SPA geven; dat onbekende paden, `/` en
-`/api/health` ongewijzigd bij de oude-app-upstream aankomen; de beveiligings- en cachekoppen; de databaserollen
+`/up` en `/api/status` via nginx en PHP-FPM; dat de SPA-paden de SPA geven; dat `/app/…` en `/` (schakelaar uit)
+ongewijzigd bij de oude-app-upstream aankomen en elk ander winkeladres en `/api/health` door Laravel beantwoord worden; de beveiligings- en cachekoppen; de databaserollen
 en dat alle tabellen in schema `hub` staan. Daarna ruimt hij alles op.
 
 Servertaken testen (geen Docker nodig, nagebootste `docker` en `git`):
