@@ -176,14 +176,18 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       headers['X-XSRF-TOKEN'] = await ensureCsrfToken(refreshCsrf)
     }
     const upload = body instanceof FormData
-    if (body !== undefined && !upload) {
+    // A Blob is a raw piece of a file (a backup upload in pieces): sent as it is.
+    const raw = body instanceof Blob
+    if (raw) {
+      headers['Content-Type'] = 'application/octet-stream'
+    } else if (body !== undefined && !upload) {
       headers['Content-Type'] = 'application/json'
     }
     return fetcher(path, {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : upload ? body : JSON.stringify(body),
+      body: body === undefined ? undefined : upload || raw ? body : JSON.stringify(body),
       signal,
     })
   }

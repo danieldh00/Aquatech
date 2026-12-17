@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { preloaded } from '@/preload'
 
+import { hostSchema } from './backupRestore'
 import { api, type ApiClient } from './http'
 
 /**
@@ -50,8 +51,15 @@ const checkSchema = z.object({
 export type BackupCheck = z.infer<typeof checkSchema>
 
 const restoreTestSchema = z.object({
-  /** `bezig` while the server task runs; then `geslaagd`, `waarschuwing` or `mislukt`. */
+  /** `bezig` while the server task runs; then `geslaagd`, `waarschuwing`, `mislukt` or `overgeslagen` (too little memory). */
   state: z.string(),
+  /** `gepland` or `handmatig` (ADR 0156). */
+  trigger: z.optional(z.string()),
+  /** `keten` (physical chain) or `dump` (fallback while there is no chain). */
+  kind: z.optional(z.string()),
+  /** Blank to healthy, including restoring the database. */
+  total_seconds: z.optional(z.int()),
+  steps: z.optional(z.array(z.object({ name: z.string(), seconds: z.int(), ok: z.boolean() }))),
   started_at: z.string(),
   finished_at: z.string(),
   backup_name: z.string(),
@@ -97,6 +105,10 @@ const overviewSchema = z.object({
   check: checkSchema,
   /** The weekly restore test of the newest dump (servertaak 0007); null while it never ran. */
   restore_test: z.nullable(restoreTestSchema),
+  /** Earlier runs of the restore test, newest first (ADR 0156). */
+  restore_test_history: z.optional(z.array(restoreTestSchema)),
+  /** Schedule, physical chains and the last full restore (servertaak 0009); missing on an older server. */
+  host: z.optional(hostSchema),
   /** The disk usage report of servertaak 0008; null while it never ran. */
   disk: z.nullish(diskSchema),
 })
