@@ -32,7 +32,7 @@ final class LiveShopProductPageTest extends TestCase
 
         $response = $this->get('/product/druppelslang-16/?v=DS.16');
 
-        $response->assertOk()->assertHeader('X-Accel-Redirect', '@old_shop');
+        $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
         $this->assertSame('', $response->getContent());
         Http::assertNothingSent();
     }
@@ -60,10 +60,10 @@ final class LiveShopProductPageTest extends TestCase
             'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
         ]);
-        $this->get('/product/druppelslang-16/')->assertOk()->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->get('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
 
         Http::fake(fn () => throw new ConnectionException('weg'));
-        $this->get('/product/druppelslang-16/')->assertOk()->assertHeader('X-Accel-Redirect', '@old_shop');
+        $this->get('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
     public function test_other_methods_and_addresses_under_product_go_to_the_old_storefront(): void

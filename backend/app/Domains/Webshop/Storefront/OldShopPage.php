@@ -7,7 +7,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Hands a shop request back to the old Node storefront (ADR 0154, Melding: TAK-0154). nginx answers the header
  * X-Accel-Redirect with its named location @old_shop, which proxies the same request (address, query, method,
- * headers) to the old app; nothing of this answer reaches the visitor.
+ * headers) to the old app; nothing of this answer reaches the visitor. Should nginx ever be bypassed, the answer
+ * itself is a 503 that is never cached or indexed, not an empty page.
  */
 final class OldShopPage
 {
@@ -17,11 +18,11 @@ final class OldShopPage
     /**
      * The hand-over answer.
      *
-     * @return Response An empty answer with the nginx redirect header.
+     * @return Response An empty 503 answer with the nginx redirect header.
      */
     public static function handOver(): Response
     {
-        return response('', 200, ['X-Accel-Redirect' => self::LOCATION]);
+        return response('', 503, ['X-Accel-Redirect' => self::LOCATION, 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
     }
 
     /**
