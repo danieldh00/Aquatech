@@ -3,6 +3,8 @@
 namespace Tests\Unit\Pariteit;
 
 use App\Domains\Webshop\Storefront\Models\ContactPageModel;
+use App\Domains\Webshop\Storefront\Models\HomePageModel;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use Tests\TestCase;
@@ -17,7 +19,7 @@ use Tests\TestCase;
  * Values are compared as canonical JSON (keys sorted): the order of keys does not reach the page, but every value, its
  * type and every missing or extra field does.
  *
- * @phpstan-type Golden array{now: int, today: string, version: string, menus: list<array<string, mixed>|null>, trees: list<list<array<string, mixed>>>, catalogues: list<array{feed: array<string, mixed>, menu: int, catalogue: array<string, mixed>}>, pages: list<array{api: array<string, mixed>, menu: int, content: array<string, mixed>, groups: list<array<string, mixed>>, shop: array<string, mixed>, plannerOn: bool, sent: bool, model: array<string, mixed>}>}
+ * @phpstan-type Golden array{now: int, today: string, version: string, menus: list<array<string, mixed>|null>, trees: list<list<array<string, mixed>>>, catalogues: list<array{feed: array<string, mixed>, menu: int, catalogue: array<string, mixed>}>, pages: list<array{api: array<string, mixed>, menu: int, content: array<string, mixed>, groups: list<array<string, mixed>>, shop: array<string, mixed>, plannerOn: bool, sent: bool, model: array<string, mixed>}>, cmsFeeds: list<array<string, mixed>>, cmsCases: list<array{api: array<string, mixed>, menu: int, feed: int, shop: array<string, mixed>, plannerOn: bool, route: string, query: string, model: array<string, mixed>|null}>}
  */
 final class WinkelmodellenTest extends TestCase
 {
@@ -125,6 +127,34 @@ final class WinkelmodellenTest extends TestCase
                 $this->assertSame(self::canonical($expected), self::canonical($model[$key] ?? null), "case {$index} {$key}");
             }
             $this->assertSame(array_keys($case['model']), array_keys($model), "case {$index} keys");
+        }
+    }
+
+    public function test_the_cms_and_home_page_models_match_the_old_shop(): void
+    {
+        $this->assertCount(160, $this->golden['cmsCases']);
+        foreach ($this->golden['cmsCases'] as $index => $case) {
+            $content = ShopPublicContent::from([...$case['api'], 'menu' => $this->golden['menus'][$case['menu']]]);
+            $catalogue = ShopCatalogue::build($this->golden['cmsFeeds'][$case['feed']], $content['tree']);
+            /** @var list<array<string, mixed>> $groups */
+            $groups = $catalogue['groups'];
+            $input = [
+                'content' => $content, 'shop' => $case['shop'], 'groups' => $groups, 'catalogue' => $catalogue,
+                'plannerOn' => $case['plannerOn'], 'version' => $this->golden['version'], 'today' => $this->golden['today'],
+            ];
+            /** @phpstan-ignore argument.type, argument.type (the golden flags have the shape of ShopPageState::flags) */
+            $model = $case['route'] === '' ? HomePageModel::of($input) : NativeShopPages::cmsModel($case['route'], $case['query'], $input);
+            $label = "case {$index} /{$case['route']}";
+            if ($case['model'] === null) {
+                $this->assertNull($model, $label);
+
+                continue;
+            }
+            $this->assertNotNull($model, $label);
+            foreach ((array) $this->expected('cmsCases', $index, 'model') as $key => $expected) {
+                $this->assertSame(self::canonical($expected), self::canonical($model[$key] ?? null), "{$label} {$key}");
+            }
+            $this->assertSame(array_keys($case['model']), array_keys($model), "{$label} keys");
         }
     }
 }

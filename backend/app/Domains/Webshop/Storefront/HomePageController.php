@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,7 +15,7 @@ final class HomePageController
     /** The test page is one folder deeper than the real address: relative links get one extra step up. */
     private const ROOT_PREFIX = '../';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -26,7 +27,10 @@ final class HomePageController
     {
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, '', 'Shop/HomePage', self::ROOT_PREFIX, true)
-            ?? redirect('/'.($query !== null ? '?'.$query : ''), 302);
+        $page = $this->native->handles($request)
+            ? $this->native->home($request, self::ROOT_PREFIX)
+            : $this->renderer->render($request, '', 'Shop/HomePage', self::ROOT_PREFIX, true);
+
+        return $page ?? redirect('/'.($query !== null ? '?'.$query : ''), 302);
     }
 }

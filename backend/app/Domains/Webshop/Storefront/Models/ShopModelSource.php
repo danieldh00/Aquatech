@@ -25,6 +25,9 @@ final class ShopModelSource
     /** @var Content|null */
     private ?array $content = null;
 
+    /** @var array<string, mixed>|null */
+    private ?array $catalogue = null;
+
     private static ?string $version = null;
 
     /**
@@ -44,39 +47,54 @@ final class ShopModelSource
      */
     public function groups(): array
     {
+        /** @var list<array<string, mixed>> */
+        return $this->catalogue()['groups'];
+    }
+
+    /**
+     * The whole catalogue (ShopCatalogue::build) for the published menu: once per request, built at most every 30
+     * seconds (file cache), as the storefront kept it in memory.
+     *
+     * @return array<string, mixed>
+     */
+    public function catalogue(): array
+    {
+        if ($this->catalogue !== null) {
+            return $this->catalogue;
+        }
         $tree = $this->content()['tree'];
-        $key = 'shop-model-groups:'.hash('xxh128', (string) json_encode($tree));
+        $key = 'shop-model-catalogue:'.hash('xxh128', (string) json_encode($tree));
         $cache = Cache::store('file');
         $cached = $cache->get($key);
         if (is_array($cached)) {
-            /** @var list<array<string, mixed>> $cached */
-            return $cached;
+            /** @var array<string, mixed> $cached */
+            return $this->catalogue = $cached;
         }
         $build = static function () use ($cache, $key, $tree): array {
             // Another request may have built it while this one waited for the lock.
             $fresh = $cache->get($key);
             if (is_array($fresh)) {
-                /** @var list<array<string, mixed>> $fresh */
+                /** @var array<string, mixed> $fresh */
                 return $fresh;
             }
-            $groups = ShopCatalogue::build(app(CatalogueFeed::class)->build(), $tree)['groups'];
-            $cache->put($key, $groups, self::CACHE_SECONDS);
+            $catalogue = ShopCatalogue::build(app(CatalogueFeed::class)->build(), $tree);
+            $cache->put($key, $catalogue, self::CACHE_SECONDS);
 
-            return $groups;
+            return $catalogue;
         };
         // Only one request rebuilds the catalogue after it expires; the others wait for it (at most a few seconds).
         $store = $cache->getStore();
         if (! $store instanceof LockProvider) {
-            return $build();
+            return $this->catalogue = $build();
         }
         try {
-            /** @var list<array<string, mixed>> $groups */
-            $groups = $store->lock($key.':bouwen', 15)->block(5, $build);
+            /** @var array<string, mixed> $catalogue */
+            $catalogue = $store->lock($key.':bouwen', 15)->block(5, $build);
         } catch (LockTimeoutException) {
-            $groups = $build();
+            $catalogue = $build();
         }
 
-        return $groups;
+        return $this->catalogue = $catalogue;
     }
 
     /**

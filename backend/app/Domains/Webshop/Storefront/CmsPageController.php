@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,7 +16,7 @@ final class CmsPageController
     /** The test page is one folder deeper than the real address: relative links get one extra step up. */
     private const ROOT_PREFIX = '../';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -28,8 +29,11 @@ final class CmsPageController
         $path = self::pathOf($request, true);
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, $path, 'Shop/CmsPage', self::ROOT_PREFIX, true)
-            ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
+        // A page this app does not draw itself (a missing page, a default legal page) still comes from the old storefront.
+        $page = $this->native->handles($request) ? $this->native->cms($request, $path, self::ROOT_PREFIX) : null;
+        $page ??= $this->renderer->render($request, $path, 'Shop/CmsPage', self::ROOT_PREFIX, true);
+
+        return $page ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
     }
 
     /**

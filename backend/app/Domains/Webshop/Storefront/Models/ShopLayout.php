@@ -23,7 +23,7 @@ final class ShopLayout
     private const array LEGAL_TITLES = ['algemene-voorwaarden' => 'Algemene voorwaarden', 'privacyverklaring' => 'Privacyverklaring', 'cookieverklaring' => 'Cookieverklaring', 'herroepingsrecht' => 'Herroepingsrecht'];
 
     /** Names of the knowledge base sections, in the order of the footer. */
-    private const array RUBRIEK_TITLES = ['installatiegidsen' => 'Installatiegidsen', 'tips' => 'Tips', 'blog' => 'Blog'];
+    public const array RUBRIEK_TITLES = ['installatiegidsen' => 'Installatiegidsen', 'tips' => 'Tips', 'blog' => 'Blog'];
 
     /** Pages with a fixed place in the footer or under Over ons; they do not come in a column again. */
     private const array FIXED_SLUGS = ['over-ons', 'algemene-voorwaarden', 'privacyverklaring', 'cookieverklaring', 'herroepingsrecht'];
