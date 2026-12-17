@@ -42,11 +42,8 @@ final class ArticleListFilter
             $query->whereNull('group_id');
         }
         if ($request->category() !== '') {
-            // The chosen category and the ones below it (three levels at most).
-            $children = Category::query()->select('id')->where('parent_id', $request->category());
-            $grandChildren = Category::query()->select('id')->whereIn('parent_id', Category::query()->select('id')->where('parent_id', $request->category()));
-            $query->where(fn (Builder $inCategory) => $inCategory->where('category_id', $request->category())
-                ->orWhereIn('category_id', $children)->orWhereIn('category_id', $grandChildren));
+            // The chosen category and every level below it (five levels at most, TAK-0140).
+            $query->whereIn('category_id', self::withDescendants($request->category()));
         }
         if ($request->boolean('without_category')) {
             $query->whereNull('category_id')->whereNull('group_id');
@@ -79,5 +76,27 @@ final class ArticleListFilter
         } elseif ($request->status() === ListArticlesRequest::ACTIVE) {
             $query->whereNull('archived_at');
         }
+    }
+
+    /**
+     * The category and all categories below it. The tree of an organisation is small (about a hundred rows), so it
+     * is walked in memory instead of with one sub-query per level.
+     *
+     * @return list<string>
+     */
+    private static function withDescendants(string $categoryId): array
+    {
+        $children = [];
+        foreach (Category::query()->select(['id', 'parent_id'])->whereNotNull('parent_id')->get() as $category) {
+            $children[(string) $category->parent_id][] = $category->id;
+        }
+        $found = [$categoryId];
+        for ($index = 0; $index < count($found) && count($found) < 10000; $index++) {
+            foreach ($children[$found[$index]] ?? [] as $childId) {
+                $found[] = $childId;
+            }
+        }
+
+        return $found;
     }
 }

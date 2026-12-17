@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * An own category of articles in at most three levels (table item_categories). An article chooses a category of
- * level 2 or 3; the levels above follow from it.
+ * An own category of articles in at most five levels (table item_categories, five since TAK-0140 so the webshop tree
+ * fits). An article chooses a category of level 2 or deeper; the levels above follow from it.
  *
  * @property string $id
  * @property string $tenant_id
@@ -24,7 +24,7 @@ final class Category extends Model
 {
     use BelongsToTenant, HasUuids;
 
-    public const int MAX_LEVEL = 3;
+    public const int MAX_LEVEL = 5;
 
     /** The lowest level an article may be placed in. */
     public const int MIN_ARTICLE_LEVEL = 2;

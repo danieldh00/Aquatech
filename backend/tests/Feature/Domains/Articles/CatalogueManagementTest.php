@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Categories (three levels), brands, kinds and units.
+ * Categories (five levels), brands, kinds and units.
  */
 final class CatalogueManagementTest extends TestCase
 {
@@ -38,7 +38,7 @@ final class CatalogueManagementTest extends TestCase
         $this->deleteJson("/api/articles/units/{$id}")->assertNotFound();
     }
 
-    public function test_categories_have_three_levels_at_most(): void
+    public function test_categories_have_five_levels_at_most(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
@@ -47,7 +47,13 @@ final class CatalogueManagementTest extends TestCase
         $third = $this->idOf($this->postJson('/api/articles/categories', ['name' => 'Pop-up', 'parent_id' => $second])->assertCreated());
         $this->assertSame(3, Category::query()->findOrFail($third)->level);
 
-        $this->postJson('/api/articles/categories', ['name' => 'Te diep', 'parent_id' => $third])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+        // Five levels since TAK-0140, so the webshop menu fits.
+        $fourth = $this->idOf($this->postJson('/api/articles/categories', ['name' => 'Rotors', 'parent_id' => $third])->assertCreated());
+        $fifth = $this->idOf($this->postJson('/api/articles/categories', ['name' => 'Hunter', 'parent_id' => $fourth])->assertCreated());
+        $this->assertSame(5, Category::query()->findOrFail($fifth)->level);
+        $this->postJson('/api/articles/categories', ['name' => 'Te diep', 'parent_id' => $fifth])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+        $this->deleteJson("/api/articles/categories/{$fifth}")->assertNoContent();
+        $this->deleteJson("/api/articles/categories/{$fourth}")->assertNoContent();
         $this->postJson('/api/articles/categories', ['name' => 'sproeiers', 'parent_id' => $root])->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->postJson('/api/articles/categories', [])->assertUnprocessable()->assertJsonValidationErrors('name');
 

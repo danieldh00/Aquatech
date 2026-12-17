@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Content;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\Category;
 use App\Domains\Webshop\ShopArticleTerms;
 
 /**
@@ -46,7 +47,7 @@ final class UnplacedCategories
             $seen[$product] = true;
             $names = [];
             $current = $article->category_id !== null ? ($categories[$article->category_id] ?? null) : null;
-            for ($depth = 0; $current !== null && $depth < 3; $depth++) {
+            for ($depth = 0; $current !== null && $depth < Category::MAX_LEVEL; $depth++) {
                 $names[] = $current['name'];
                 $current = $current['parent_id'] !== null ? ($categories[$current['parent_id']] ?? null) : null;
             }

@@ -42,7 +42,7 @@ return [
     'packaging_factor' => 'Vul bij :code het aantal stuks in (minstens 2), of kies een onderliggende verpakking met een aantal.',
     'category_name_taken' => 'De naam :name bestaat hier al.',
     'category_parent_invalid' => 'Kies een bovenliggende categorie van het niveau erboven.',
-    'category_too_deep' => 'Er zijn maar drie niveaus: een derde categorie kan geen eigen onderdelen krijgen.',
+    'category_too_deep' => 'Er zijn maar vijf niveaus: een categorie van het vijfde niveau kan geen eigen onderdelen krijgen.',
     'category_in_use' => 'Deze categorie bevat nog artikelen of onderliggende categorieën. Zet hem uit in plaats van te verwijderen.',
     'category_move_root' => 'Een hoofdcategorie verplaats je niet.',
     'group_code_invalid' => 'De code bestaat uit hoofdletters en cijfers, begint met een letter en heeft hoogstens 8 tekens.',
