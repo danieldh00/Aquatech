@@ -13,10 +13,10 @@ that container did not exist the tunnel had no origin and Cloudflare showed a 50
   network. The edge uses its own pinned nginx image and gets its config through compose `configs`
   (`ops/docker/edge/`), so a release, which changes the `web` and `app` images, never recreates it. It has no
   `depends_on`: it starts and stays up whatever `web` does.
-- **Maintenance answer.** When `web` answers 502/503/504 or cannot be reached, the edge answers **503** with
+- **Maintenance answer.** When `web` answers 502 or cannot be reached, the edge answers **503** with
   `Retry-After: 30`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and a branded page (house colours, refreshes
   every 15 s). Calls to `/api/`, `/sanctum/`, `/oauth/`, `/mcp` and anything with `Accept: application/json` get the same
-  503 as JSON (`{"message":…,"maintenance":true}`). Never a 200, so search engines and Cloudflare do not keep it.
+  503 as JSON (`{"message":…,"maintenance":true}`). Only 502 is replaced: 503/504 the app produces on purpose (`maintenance`, `captcha_unavailable`) pass through unchanged. Never a 200, so search engines and Cloudflare do not keep it.
 - **Transparent otherwise.** The edge adds, removes and rewrites no header except `Host`, does not buffer or compress,
   and has no body limit (same rules as `web`'s `old-app.conf`). `web` still derives the client address from
   `Cf-Connecting-Ip`. The edge resolves `hub-origin` per request (2 s), so it follows `web` to its new address.
