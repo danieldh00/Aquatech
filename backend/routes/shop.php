@@ -6,7 +6,10 @@ use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\EmailChangePageController;
+use App\Domains\Webshop\Storefront\Forms\GuestAccountFormController;
 use App\Domains\Webshop\Storefront\Forms\OrderFormController;
+use App\Domains\Webshop\Storefront\Forms\OrderPaymentFormController;
+use App\Domains\Webshop\Storefront\Forms\PackingSlipFormController;
 use App\Domains\Webshop\Storefront\Forms\PlannerCartController;
 use App\Domains\Webshop\Storefront\Forms\PlannerSignupController;
 use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
@@ -151,26 +154,23 @@ Route::get('/groothandel', LiveWholesalePageController::class);
 Route::any('/groothandel/{rest?}', OldShopPage::class)->where('rest', '.*');
 
 // Checkout and the order page (Melding: TAK-0179): /test/afrekenen/ and /test/bestelling/<id>/ always draw with SSR;
-// the real pages while the switch `shopVueCheckout` is on (default on, emergency stop only). The checkout form and a
-// guest's account form (POST) are handed on to the storefront by Laravel and their re-render is drawn with Vue. Every
-// other request under these prefixes (other methods, addresses without slash) goes to
-// the old storefront unchanged. The storefront decides who may see an order (account, guest link or cookie).
+// the real pages while the switch `shopVueCheckout` is on (default on, emergency stop only). The checkout form (POST) is
+// handed on to the storefront by Laravel and its re-render is drawn with Vue. Every other request under these prefixes
+// (other methods, addresses without slash) goes to the old storefront unchanged.
+// The forms and visits of an order page are handled by Laravel itself (Melding: TAK-0181): a guest's account, the
+// returns, the packing slip upload, the payment redirect (betalen/) and the invoice PDF. The order page carries the
+// captcha of the new stack (route default `captcha`), because Laravel checks the account form.
 Route::get('/test/afrekenen', OrderPageController::class);
-Route::get('/test/bestelling/{id}', OrderPageController::class)->where('id', $segments['slug']);
+Route::get('/test/bestelling/{id}', OrderPageController::class)->where('id', $segments['slug'])->defaults('captcha', 'own');
 Route::get('/afrekenen', [LiveOrderPageController::class, 'show']);
 Route::post('/afrekenen', [LiveOrderPageController::class, 'submit']);
-Route::get('/bestelling/{id}', [LiveOrderPageController::class, 'show'])->where('id', $segments['slug']);
-Route::post('/bestelling/{id}/account', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
-// The return form, withdrawing a return and the packing slip upload of an order page (Melding: TAK-0179): handed on the
-// same way. The storefront keeps every check (access, limits, the PDF rebuild before storing) and its answers.
-// The return forms are handled by Laravel itself (Melding: TAK-0181).
+Route::get('/bestelling/{id}', [LiveOrderPageController::class, 'show'])->where('id', $segments['slug'])->defaults('captcha', 'own');
+Route::post('/bestelling/{id}/account', GuestAccountFormController::class)->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/retour', [ReturnFormController::class, 'request'])->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/retour/{returnId}/intrekken', [ReturnFormController::class, 'withdraw'])->where(['id' => $segments['slug'], 'returnId' => $segments['slug']]);
-Route::post('/bestelling/{id}/pakbon', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
-// The payment redirect (betalen/: to the payment provider, or back with a notice) and the invoice PDF: handed on the same
-// way and passed back as they are. Never handed over to nginx a second time: a retried visit could start a second payment.
-Route::get('/bestelling/{id}/betalen', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
-Route::get('/bestelling/{id}/factuur.pdf', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
+Route::post('/bestelling/{id}/pakbon', PackingSlipFormController::class)->where('id', $segments['slug']);
+Route::get('/bestelling/{id}/betalen', [OrderPaymentFormController::class, 'pay'])->where('id', $segments['slug']);
+Route::get('/bestelling/{id}/factuur.pdf', [OrderPaymentFormController::class, 'invoice'])->where('id', $segments['slug']);
 Route::any('/afrekenen/{rest?}', OldShopPage::class)->where('rest', '.*');
 Route::any('/bestelling/{rest?}', OldShopPage::class)->where('rest', '.*');
 

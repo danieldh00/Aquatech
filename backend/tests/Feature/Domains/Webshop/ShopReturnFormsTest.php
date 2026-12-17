@@ -6,6 +6,8 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopFormInput;
+use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -14,6 +16,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -180,6 +183,11 @@ final class ShopReturnFormsTest extends TestCase
             $this->send($this->url(), 'reason=verkeerd', null, ['REMOTE_ADDR' => '203.0.113.50']);
         }
         $this->send($this->url(), 'reason=verkeerd', null, ['REMOTE_ADDR' => '203.0.113.50'])->assertStatus(429)->assertSeeText('Te veel aanvragen vanaf dit adres.');
+        // Withdrawing has the storefront's router-wide limit of 240 per visitor per minute.
+        for ($i = 0; $i < ShopFormPages::VISITOR_MAX_PER_MINUTE; $i++) {
+            RateLimiter::hit('shop-form:return-withdraw:'.ShopFormInput::clientKey('203.0.113.51'), 60);
+        }
+        $this->send($this->url('retour/'.Str::uuid()->toString().'/intrekken'), '', null, ['REMOTE_ADDR' => '203.0.113.51'])->assertStatus(429)->assertJson(['error' => 'rate_limited'])->assertHeader('Retry-After');
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
         $this->send($this->url(), 'reason=verkeerd')->assertNotFound();
     }

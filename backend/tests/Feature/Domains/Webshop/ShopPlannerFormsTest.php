@@ -7,6 +7,8 @@ use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Forms\ShopFormInput;
+use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -14,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
@@ -219,5 +222,10 @@ final class ShopPlannerFormsTest extends TestCase
         $this->send('/winkelwagen/planner/', 'q%3APIJP-32=1', [], ['HTTP_ORIGIN' => 'https://evil.example', 'HTTP_SEC_FETCH_SITE' => ''])->assertStatus(403);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false, 'webshop-planner' => true]);
         $this->send('/winkelwagen/planner/', 'q%3APIJP-32=1')->assertNotFound();
+        // The storefront's router-wide limit: 240 per visitor per minute.
+        for ($i = 0; $i < ShopFormPages::VISITOR_MAX_PER_MINUTE; $i++) {
+            RateLimiter::hit('shop-form:planner-cart:'.ShopFormInput::clientKey('203.0.113.52'), 60);
+        }
+        $this->send('/winkelwagen/planner/', 'q%3APIJP-32=1', [], ['REMOTE_ADDR' => '203.0.113.52'])->assertStatus(429)->assertJson(['error' => 'rate_limited']);
     }
 }
