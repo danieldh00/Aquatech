@@ -81,21 +81,36 @@ final class ShopCategoryTreeTest extends TestCase
     {
         $old = $this->oldShape();
         $before = $this->snapshot();
-        /** @var Migration $migration */
         $migration = require database_path('migrations/0640_build_category_tree_from_webshop_menu.php');
+        $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertTrue(method_exists($migration, 'up') && method_exists($migration, 'down'));
 
         // Back to the three-level schema, then forward again: the tree is built from the default menu.
         $migration->down();
         $this->assertSame($before, $this->snapshot());
         $migration->up();
         $this->assertSame(1, DB::table('category_tree_imports')->count());
-        $this->assertSame(5, (int) DB::table('item_categories')->max('level'));
+        $this->assertSame(5, Category::query()->max('level'));
         $this->assertNotNull($this->categoryOf($old['ebara']));
 
         // Down undoes the import exactly; up again leaves the schema as the other tests expect.
         $migration->down();
         $this->assertSame($before, $this->snapshot());
         $migration->up();
+    }
+
+    public function test_never_turns_a_category_with_articles_into_a_main_category(): void
+    {
+        $main = $this->category('Eigen hoofdgroep', null, 1);
+        $second = $this->category('Elektra', $main, 1);
+        $article = $this->article('EL-2', $second, ['Elektra']);
+
+        (new ShopCategoryTree)->apply($this->tenantId, $this->menu());
+
+        // The menu root Elektra is a new main category; the admin's second level keeps its place and article.
+        $this->assertSame([$main, 2, 'Elektra'], $this->place($second));
+        $this->assertSame($second, $this->categoryOf($article));
+        $this->assertSame(1, DB::table('item_categories')->whereNull('parent_id')->where('name', 'Elektra')->count());
     }
 
     public function test_leaves_organisations_without_webshop_alone(): void
@@ -119,10 +134,13 @@ final class ShopCategoryTreeTest extends TestCase
      */
     private function oldShape(): array
     {
-        $ids = [];
-        foreach ([['beregening', 'Beregening', null], ['elektra', 'Elektra', null], ['pomp', 'Pomp en techniek', null], ['leidingen', 'Leidingen en toebehoren', null], ['overig', 'Overig', null]] as $sort => [$key, $name, $parent]) {
-            $ids[$key] = $this->category($name, $parent, $sort + 1);
-        }
+        $ids = [
+            'beregening' => $this->category('Beregening', null, 1),
+            'elektra' => $this->category('Elektra', null, 2),
+            'pomp' => $this->category('Pomp en techniek', null, 3),
+            'leidingen' => $this->category('Leidingen en toebehoren', null, 4),
+            'overig' => $this->category('Overig', null, 5),
+        ];
         $ids['computers'] = $this->category('Beregeningscomputers & regensensor', $ids['overig'], 1);
         $ids['pvc'] = $this->category('PVC drukbuizen en fittingen', $ids['overig'], 2);
         $ids['pompbesturing'] = $this->category('Pompbesturing', $ids['overig'], 3);
@@ -194,7 +212,7 @@ final class ShopCategoryTreeTest extends TestCase
     {
         $value = DB::table('articles')->where('id', $articleId)->value('category_id');
 
-        return $value === null ? null : (string) $value;
+        return is_string($value) ? $value : null;
     }
 
     /** @param  list<string>  $path */

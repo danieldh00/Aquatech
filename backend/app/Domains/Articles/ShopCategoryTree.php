@@ -93,7 +93,7 @@ final class ShopCategoryTree
             if ($level > Category::MAX_LEVEL) {
                 throw new RuntimeException("Menu category {$name} is deeper than ".Category::MAX_LEVEL.' levels.');
             }
-            $id = $this->match($node, $parentId);
+            $id = $this->match($node, $parentId, $level);
             if ($id === null) {
                 $id = (string) Str::uuid7();
                 DB::table('item_categories')->insert([
@@ -189,11 +189,12 @@ final class ShopCategoryTree
 
     /**
      * The existing category to reuse for a menu node: one with a matching name under the same parent, else the only
-     * unclaimed one with that name anywhere (a category the admin made under another parent).
+     * unclaimed one with that name anywhere (a category the admin made under another parent). Main categories only
+     * match main categories, deeper ones only deeper ones.
      *
      * @param  array<array-key, mixed>  $node
      */
-    private function match(array $node, ?string $parentId): ?string
+    private function match(array $node, ?string $parentId, int $level): ?string
     {
         $keys = [];
         foreach ([self::nameOf($node), ...(is_array($node['match'] ?? null) ? $node['match'] : [])] as $name) {
@@ -205,6 +206,11 @@ final class ShopCategoryTree
         $elsewhere = [];
         foreach ($this->existing as $id => $row) {
             if (isset($this->claimed[$id]) || ! isset($keys[self::mergeKey($row['name'])])) {
+                continue;
+            }
+            // A main category only merges with a main category: articles never sit at level 1, and a main
+            // category moved down would take its whole subtree along.
+            if (($row['level'] === 1) !== ($level === 1)) {
                 continue;
             }
             if ($row['parent_id'] === $parentId) {
