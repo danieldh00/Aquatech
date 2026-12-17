@@ -91,6 +91,7 @@ has "$out" 'x-robots-tag: noindex' || fail "maintenance page must be noindex"
 has "$out" 'We zijn zo terug' || fail "maintenance page body missing"
 out="$(edge_get /api/status --header 'Accept: application/json')" && fail "edge answered 200 for an API call while web is stopped"
 has "$out" '"maintenance":true' || fail "API call must get the JSON maintenance answer: $out"
+has "$out" 'content-type: application/json' || fail "JSON maintenance answer must be application/json: $out"
 [ "$(compose ps --format '{{.Health}}' hub-edge)" = healthy ] || fail "edge is not healthy while web is down"
 compose start web >/dev/null
 for _ in $(seq 1 30); do edge_get /api/status >/dev/null 2>&1 && break; sleep 2; done
