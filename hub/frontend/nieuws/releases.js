@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.4',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek: pagina\'s niet meer afgekapt',
+      items: [
+        { text: 'Webshop (nieuwe techniek): de pagina\'s in de nieuwe techniek toonden soms geen menu, account en winkelwagen en liepen scheef. Dat is hersteld.' },
+      ],
+    },
+    {
       version: '1.94.3',
       date: '2026-12-17',
       title: 'Prijzen incl. of excl. btw wisselen in de webshop zonder de pagina te herladen',
