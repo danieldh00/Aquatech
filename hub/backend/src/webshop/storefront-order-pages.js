@@ -477,12 +477,19 @@ function orderPage(order, groups = [], { thanks = false, invoice = null, returns
   const payBlock = online ? paymentBlock(order, { payError, waiting }) : '';
   const invoiceBlock = invoice ? `<p>Factuur <strong>${escapeHtml(invoice.number)}</strong>: <a href="factuur.pdf">Download als PDF</a></p>` : '';
   const history = order.history.length ? `<p class="note">Verloop: ${order.history.map((step) => `${escapeHtml(STATUS_LABELS[step.status] || step.status)} (${escapeHtml(formatDate(step.at))})`).join(' → ')}</p>` : '';
-  const body = `<section class="cart">${intro}
+  const dropship = dropshipBlock(order, thanks);
+  const statusPill = `<p class="order-status">Status: <strong class="status-pill">${escapeHtml(order.statusLabel)}</strong></p>`;
+  const body = `<section class="cart order-page">${intro}
+<div class="order-layout">
+<div class="order-main order-card">
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${business ? ' excl. btw' : ''}</th><th class="num">Aantal</th><th class="num">Totaal${business ? ' excl. btw' : ''}</th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${shippingRow(order.shipping, business)}${totalRows(order.totals, business, Boolean(order.vat && order.vat.shifted))}</tfoot></table></div>
-${vatNote}${deliveryBlock(order)}
-${dropshipBlock(order, thanks)}${payBlock}<p>Status: <strong>${escapeHtml(order.statusLabel)}</strong></p>
-${invoiceBlock}${deliveryStatusBlock(order.fulfilment)}${history}
+${vatNote}</div>
+<aside class="order-side">
+<div class="order-card"><h2>Aflevering</h2>${deliveryBlock(order)}</div>
+<div class="order-card"><h2>Betaling en status</h2>${payBlock}${statusPill}${invoiceBlock}${deliveryStatusBlock(order.fulfilment)}${history}</div>
+${dropship ? `<div class="order-card">${dropship}</div>` : ''}
+</aside></div>
 ${guest ? '' : editBlock(order, editNotice)}
 ${returnsHtml}
 ${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. Bevestig je e-mailadres via de mail die we je stuurden; daarna kun je inloggen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
@@ -672,7 +679,7 @@ function ordersPage(list, groups = [], { page = 1, pageSize = 25, backorders = [
   const pages = Math.max(1, Math.ceil(list.total / pageSize));
   const paging = pages > 1 ? `<p class="note">Pagina ${page} van ${pages}${page > 1 ? ` · <a href="?pagina=${page - 1}">Vorige</a>` : ''}${page < pages ? ` · <a href="?pagina=${page + 1}">Volgende</a>` : ''}</p>` : '';
   const emptyNote = list.total > 0 ? '<p>Deze pagina bevat geen bestellingen. <a href="?pagina=1">Naar de eerste pagina</a></p>' : '<p>Je hebt nog geen bestellingen geplaatst.</p>';
-  const body = `<section class="cart"><h1>Mijn bestellingen</h1>
+  const body = `<section class="cart orders-page"><h1>Mijn bestellingen</h1>
 ${page === 1 ? backordersBlock(backorders) : ''}
 ${list.items.length ? `<div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th>Status</th><th class="num">Totaal</th></tr></thead><tbody>${rows}</tbody></table></div>${paging}` : emptyNote}
 <p><a class="button" href="${ROOT}">Verder winkelen</a> <a class="button secondary" href="../account/">Mijn account</a></p></section>`;

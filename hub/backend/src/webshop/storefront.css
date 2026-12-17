@@ -926,3 +926,23 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .kb-read ul, .read-more ul { padding-left: 20px; }
 @media (max-width: 900px) { .kb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kb-article.with-side { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .kb-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Mijn profiel: de drie blokken naast elkaar op brede schermen (TAK-0172). */
+.account-card.profile-card { max-width: 1100px; }
+.profile-grid { display: grid; gap: 16px; grid-template-columns: 1fr; margin: 16px 0; }
+.profile-block { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; background: var(--at-page); border: 1px solid var(--at-line); border-top: 4px solid var(--at-shop-teal); border-radius: 8px; }
+.profile-block h2 { margin: 0; font-size: 1.1rem; color: var(--at-shop-navy); }
+.profile-block p { margin: 0; }
+.profile-block .account-form { margin-top: auto; }
+@media (min-width: 900px) { .profile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; } }
+
+/* Mijn bestelling: regels links, aflevering en betaling rechts op brede schermen. */
+.order-page > h1 { margin-bottom: 4px; }
+.order-layout { display: grid; gap: 16px; grid-template-columns: 1fr; margin: 16px 0; align-items: start; }
+.order-card { padding: 16px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; min-width: 0; }
+.order-card h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--at-shop-navy); }
+.order-card > :last-child { margin-bottom: 0; }
+.order-side { display: grid; gap: 16px; min-width: 0; }
+.status-pill { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--at-shop-green-soft); color: var(--at-shop-green-dark); }
+@media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
+.orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }

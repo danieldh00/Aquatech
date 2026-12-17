@@ -315,3 +315,27 @@ test('winkelwagen en bestelling: een aantal dat niet past kan niet worden afgere
   const other = await shopper({ business: true, wholesale: true });
   assert.match((await postForm(base, other.client, '/groothandel/', { action: 'opnieuw', orderId })).text, /niet gevonden/, 'een bestelling van een andere klant is niet te herhalen');
 });
+
+test('view model van het groothandelsvenster voor de Vue-pagina (TAK-0171): intern, zelfde toegangsregels, prijzen en staffels van de klant', async () => {
+  const { base, shopper } = await setup();
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+  const anonymous = createClient(base, { followRedirects: false });
+  assert.strictEqual((await anonymous.get('/__shop-vm/groothandel/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const guest = await anonymous.get('/__shop-vm/groothandel/', modelHeader);
+  assert.strictEqual(guest.status, 302, 'niet ingelogd: net als de gewone pagina naar inloggen');
+  assert.match(guest.location, /inloggen/);
+  const business = await shopper({ business: true });
+  assert.strictEqual((await business.client.get('/__shop-vm/groothandel/', modelHeader)).status, 404, 'een gewone zakelijke klant heeft geen groothandelsvenster');
+  const wholesale = await shopper({ business: true, wholesale: true });
+  const model = await wholesale.client.get('/__shop-vm/groothandel/', modelHeader);
+  assert.strictEqual(model.status, 200);
+  assert.strictEqual(model.headers.get('x-shop-view-model'), '1');
+  assert.match(model.headers.get('cache-control'), /no-store/);
+  assert.strictEqual(model.body.head.noindex, true, 'het groothandelsvenster is nooit indexeerbaar');
+  assert.strictEqual(model.body.scripts.extra, 'groothandel.js');
+  const spr = model.body.page.rows.find((row) => row.code === 'SPR');
+  assert.ok(spr, 'het artikel staat in de lijst');
+  assert.strictEqual(spr.terms, 'per 25, min. 50');
+  assert.deepStrictEqual(spr.tiers.map((tier) => [tier.minQty, tier.price]), [[100, 6.8]], 'staffelprijs 15% op 8,00 excl. btw');
+  assert.match((await wholesale.client.get('/groothandel/')).type, /html/, 'de gewone pagina blijft HTML');
+});

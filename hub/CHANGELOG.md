@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.94.2
+
+Layout only. `AccountProfile.vue`: three `.profile-block` cards in `.profile-grid` (3 columns from 900 px). `orderPage()` in `storefront-order-pages.js`: `.order-layout` with the lines card and an aside (Aflevering, Betaling en status, dropshipping); status shown as pill. New CSS at the end of `storefront.css`. Same content and forms as before.
+
+## 1.94.1
+
+- Contact and wholesale pages behind settings `shopVueContact` and `shopVueWholesale` (default off, ADR 0154 addendum, Melding: TAK-0171): nginx exact locations to Laravel, `Live*PageController` draws `Shop/ContactPage`/`Shop/WholesalePage` with SSR when on, otherwise (and on failure, POST, other paths) `X-Accel-Redirect: @old_shop`. View models on `/__shop-vm/contact/` and `/__shop-vm/groothandel/`; the old GET routes became `contactHandler`/`wholesaleHandler`.
+- Rights in the new shop (Melding: TAK-0171): the view model layout carries a server-computed `can` map (`beheer`, `stock`, `businessPrices`, `wholesale`); Vue pages hide by it (Beheer button, article edit link, wholesale menu item). Business price fields (`priceBusiness`, `priceBusinessIncl`) are left out of every item for visitors who are not business customers. Test `shop-vm-rechten.test.js` proves per role (visitor, private, business, staff) the model content and that personal answers are `private, no-store`.
+
+## 1.94.0
+
+- Melding: TAK-0170. `RejectCustomerAccount` middleware (403 `customer_account` on the api group for klant-role users, except `api/shop/*`, `api/public/*`); Fortify login refuses klant-role users; SPA forwards to `/account/`.
+- Melding: TAK-0166. New article/sub-article screen shows all blocks with a pending card until the draft exists.
+- Melding: TAK-0165. Kostprijs = purchase + transport per unit as factor base and margin base; migration 0174 `articles.price_proposal_dismissed_cents`; `PriceProposals` + `GET|POST /api/articles/price-proposals[/accept|/dismiss]`; indirect reprices become proposals; screen Prijzen na te kijken.
+
+## 1.93.9
+
+- Mijn profiel for shop customers at `/account/profiel/` (Melding: TAK-0172), new stack only: `ProfilePageController` + `EmailChangePageController` (`/account/profiel/e-mail/`), `ShopProfile` (session from the storefront cookie, own account, customers only), Vue `AccountProfile.vue`/`AccountEmailChange.vue` via `Shop/AccountPage` (SSR, layout borrowed from the `e-mail-bevestigen/` view model, query not forwarded), nginx `location ^~ /account/profiel/`. Cross-site forms refused (Sec-Fetch-Site/Origin), limits per account and visitor, audit events, mail templates `account_email_change` and `account_email_change_notice`. `ShopPageRenderer::render()` takes an optional model transform.
+- Old storefront: Mijn account shows *Mijn profiel* (`profiel/`) for customers; the checkout e-mail hint links to `../account/profiel/`.
+
 ## 1.93.8
 
 - Account pages behind setting `shopVueAccount` (default off, ADR 0154 addendum, Melding: TAK-0168): nginx regex locations for `/inloggen/`, `/registreren/`, `/wachtwoord-vergeten/`, `/wachtwoord-herstellen/`, `/e-mail-bevestigen/`, `/account/`, `/bestellingen/` (and `/test/…`) to Laravel; `LiveAccountPageController` draws `Shop/AccountPage` with SSR when on, otherwise (and on failure, POST, `offerte.pdf`, deeper paths) `X-Accel-Redirect: @old_shop`. View models `storefront-vue-account-model.js` on `/__shop-vm/<address>`; the old GET routes became `accountRoute`/`sendAccount`. Login page timed in `shop-ssr-snelheid`.
