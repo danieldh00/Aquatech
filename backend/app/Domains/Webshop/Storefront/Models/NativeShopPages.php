@@ -147,7 +147,7 @@ final class NativeShopPages
         $started = hrtime(true);
         $input = $this->input($request);
         $query = $request->query('q');
-        $model = self::cmsModel($path, is_string($query) ? $query : '', $input);
+        $model = self::cmsModel($path, is_string($query) ? $query : '', $input, self::cookieServices($input['shop']));
         if ($model === null) {
             return null;
         }
@@ -860,9 +860,11 @@ final class NativeShopPages
      * @param  string  $path  The page path with trailing slash, percent-encoding kept.
      * @param  string  $query  The search text (?q=) of the knowledge base.
      * @param  Input  $input  The page inputs.
-     * @return array<string, mixed>|null The model; null for a page that does not exist (or a default legal page).
+     * @param  array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}|null  $services  What the shop uses, for the
+     *                                                                                                                       default legal pages (null: no default legal pages).
+     * @return array<string, mixed>|null The model; null for a page that does not exist.
      */
-    public static function cmsModel(string $path, string $query, array $input): ?array
+    public static function cmsModel(string $path, string $query, array $input, ?array $services = null): ?array
     {
         // The old router did not take an empty step or a broken percent-encoding: those stay with it.
         if (str_contains($path, '//') || preg_match('/%(?![0-9a-fA-F]{2})/', $path) === 1) {
@@ -899,11 +901,46 @@ final class NativeShopPages
         }
         if ($first === 'pagina' && $count === 2) {
             $page = self::firstPage($pages, static fn (array $page): bool => ($page['slug'] ?? null) === $segments[1] && ShopKnowledge::typeOf($page) === 'informatie');
+            // Without an own page a legal slug shows the default text (legalDefaults in storefront.js).
+            $page ??= $services !== null ? ShopLegalPages::page($segments[1], self::contactOf($input), $services) : null;
 
             return $page !== null ? CmsPageModel::content($page, $input) : null;
         }
 
         return null;
+    }
+
+    /**
+     * What the shop really uses, for the cookie statement and the privacy statement (cookieServicesOf in storefront.js):
+     * only services that are on are named.
+     *
+     * @param  Flags  $flags  The shop flags of this visitor.
+     * @return array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
+     */
+    public static function cookieServices(array $flags): array
+    {
+        return [
+            'analytics' => $flags['analytics'] !== '',
+            'clarity' => $flags['clarity'] !== '',
+            'captcha' => $flags['captcha'] !== '',
+            'guestOrders' => CheckoutPage::guestAllowed(),
+            'onlinePayment' => in_array('online', CheckoutPage::paymentOptions(false), true),
+        ];
+    }
+
+    /**
+     * The contact facts of the site settings (site.contact).
+     *
+     * @param  Input  $input  The page inputs.
+     * @return array<string, mixed>
+     */
+    private static function contactOf(array $input): array
+    {
+        $site = $input['content']['site'];
+        $contact = is_array($site['contact'] ?? null) ? $site['contact'] : [];
+
+        /** @var array<string, mixed> $contact */
+        return $contact;
     }
 
     /**
