@@ -4,6 +4,7 @@
  * link (de cookie blijft dus de enige bron), haalt de huidige pagina opnieuw op en past alleen de verschillen toe op de
  * getoonde pagina, zodat de rest (scroll, invoer, menu, scripts) blijft staan. Gaat iets mis, dan volgt gewoon de link.
  */
+// @ts-check
 (function () {
   'use strict';
 
@@ -35,13 +36,15 @@
   var PRICE_CLASS = /(^|\s)(price-|badge-promo|vat-)/;
 
   /**
-   * De sleutel waarmee een deel van de live pagina aan een deel van de nieuwe pagina wordt gekoppeld (soort, id en klassen).
+   * De sleutel waarmee een deel van de live pagina aan een deel van de nieuwe pagina wordt gekoppeld: soort, id en de eerste
+   * klasse. Alleen de eerste klasse, omdat andere scripts later klassen wisselen (drop-left, fly-left, stock in/out).
    * @param {Node} node Het deel.
    * @returns {string} De sleutel; tekst heeft één gezamenlijke sleutel.
    */
   function keyOf(node) {
     if (node.nodeType !== 1) return '#' + node.nodeType;
-    return node.nodeName + '#' + node.id + '.' + (node.getAttribute('class') || '');
+    var element = /** @type {Element} */ (node);
+    return node.nodeName + '#' + element.id + '.' + (element.getAttribute('class') || '').split(' ')[0];
   }
 
   /**
@@ -51,7 +54,7 @@
    */
   function removable(node) {
     if (node.nodeType === 3) return !node.nodeValue.trim();
-    return node.nodeType === 1 && PRICE_CLASS.test(node.getAttribute('class') || '');
+    return node.nodeType === 1 && PRICE_CLASS.test(/** @type {Element} */ (node).getAttribute('class') || '');
   }
 
   /**
@@ -96,8 +99,8 @@
       if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
       return;
     }
-    syncAttributes(current, next);
-    if (SKIP_TAGS[current.tagName]) return;
+    syncAttributes(/** @type {Element} */ (current), /** @type {Element} */ (next));
+    if (SKIP_TAGS[/** @type {Element} */ (current).tagName]) return;
     var live = Array.prototype.slice.call(current.childNodes);
     var fresh = Array.prototype.slice.call(next.childNodes);
     var pairs = align(live, fresh);
@@ -159,7 +162,8 @@
   }
 
   document.addEventListener('click', function (event) {
-    var link = event.target && event.target.closest ? event.target.closest('.vat-switch a') : null;
+    var target = /** @type {Element | null} */ (event.target);
+    var link = /** @type {HTMLAnchorElement | null} */ (target && target.closest ? target.closest('.vat-switch a') : null);
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.getAttribute('aria-current') === 'true') { event.preventDefault(); return; }
     if (!window.fetch || !window.DOMParser) return;

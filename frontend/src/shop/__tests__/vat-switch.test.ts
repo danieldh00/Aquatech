@@ -73,6 +73,17 @@ describe('btw-wissel.js', () => {
     expect(document.querySelector('.price')?.textContent).toBe('10,00')
   })
 
+  it('pairs nodes whose classes other scripts changed, without duplicates', async () => {
+    const here = window.location.href
+    const menu = (side: string, stock: string): string => `<ul class="nav-drop${side}"><li>x</li></ul><span class="stock ${stock}">op voorraad</span>`
+    document.body.querySelector('main')?.insertAdjacentHTML('beforeend', menu(' drop-left', 'out'))
+    install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, menu('', 'in'))}</html>` }])
+    ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    await settle()
+    expect(document.querySelectorAll('.nav-drop')).toHaveLength(1)
+    expect(document.querySelectorAll('.stock')).toHaveLength(1)
+  })
+
   it('adds new parts, removes vanished VAT parts and keeps other nodes', async () => {
     const here = window.location.href
     install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, '<p class="price-vat">excl. btw</p>')}</html>` }])
