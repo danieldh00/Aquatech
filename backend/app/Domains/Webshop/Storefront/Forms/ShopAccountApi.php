@@ -4,12 +4,11 @@ namespace App\Domains\Webshop\Storefront\Forms;
 
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pipeline\Pipeline;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Runs a shop account API controller (backend/app/Domains/Webshop/Http/Accounts) in this request, as the old storefront
@@ -25,13 +24,14 @@ final class ShopAccountApi
      * Calls the controller and returns its status and JSON body.
      *
      * @param  Request  $visitor  The visitor's form request (address for limits and spam checks).
-     * @param  class-string  $controller  The invokable API controller.
+     * @param  string  $action  The API controller: an invokable class, or Class@method.
      * @param  array<string, mixed>  $body  The JSON body the storefront sent.
      * @param  array{0: string, 1: int, 2: int}  $bucket  The API route's ThrottleShopVisitors bucket: name, per visitor, per client.
      * @param  string|null  $session  The shop session for a signed-in call (RequireShopSession), or null.
+     * @param  string  $method  The HTTP method the storefront used.
      * @return array{status: int, data: array<string, mixed>}
      */
-    public static function call(Request $visitor, string $controller, array $body, array $bucket, ?string $session = null): array
+    public static function call(Request $visitor, string $action, array $body, array $bucket, ?string $session = null, string $method = 'POST'): array
     {
         $server = [
             'REMOTE_ADDR' => (string) $visitor->ip(),
@@ -42,7 +42,7 @@ final class ShopAccountApi
         if ($session !== null) {
             $server['HTTP_X_SHOP_SESSION'] = $session;
         }
-        $call = Request::create('/api/shop/account', 'POST', [], [], [], $server, (string) json_encode($body));
+        $call = Request::create('/api/shop/account', $method, [], [], [], $server, (string) json_encode($body));
         $previous = app('request');
         // A FormRequest of the controller is built from the container's current request.
         app()->instance('request', $call);
@@ -52,16 +52,17 @@ final class ShopAccountApi
                 $steps[] = static fn (Request $request, \Closure $next): Response => app(RequireShopSession::class)->handle($request, $next);
             }
             /** @var Response $response */
-            $response = (new Pipeline(app()))->send($call)->through($steps)->then(static function () use ($controller): Response {
+            $response = (new Pipeline(app()))->send($call)->through($steps)->then(static function (Request $request) use ($action): Response {
                 try {
-                    $answer = app()->call($controller.'@__invoke');
+                    $answer = app()->call(str_contains($action, '@') ? $action : $action.'@__invoke');
 
                     return $answer instanceof Response ? $answer : new JsonResponse(null, 500);
-                } catch (ValidationException $error) {
-                    // As Laravel's own JSON answer of a failed validation.
-                    return new JsonResponse(['message' => $error->getMessage(), 'errors' => $error->errors()], $error->status);
-                } catch (HttpExceptionInterface $error) {
-                    return new JsonResponse(['message' => $error->getMessage()], $error->getStatusCode());
+                } catch (\Throwable $error) {
+                    // As the API answered it: validation, an exception that renders itself, or a 500 (reported).
+                    $handler = app(ExceptionHandler::class);
+                    $handler->report($error);
+
+                    return $handler->render($request, $error);
                 }
             });
         } finally {
