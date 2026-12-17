@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The product list of a category page: result line, stock filter, sorting, the cards and the page links.
 import ProductCard from './ProductCard.vue'
+import StockFilter from './StockFilter.vue'
 import type { BrowsePageModel } from '../model'
 
 defineProps<{ list: NonNullable<BrowsePageModel['list']> }>()
@@ -8,7 +9,7 @@ defineProps<{ list: NonNullable<BrowsePageModel['list']> }>()
 
 <template>
   <div class="browse-toolbar"><p>{{ list.resultText }}</p>
-<p class="stock-filter">Toon: <a :href="list.allHref" :aria-current="list.onlyInStock ? undefined : 'true'">Alles</a> · <a :href="list.stockHref" :aria-current="list.onlyInStock ? 'true' : undefined">Alleen op voorraad</a></p>
+<StockFilter :all-href="list.allHref" :stock-href="list.stockHref" :only-in-stock="list.onlyInStock" />
 <p class="stock-filter">Sorteren: <template v-for="(item, position) in list.sorts" :key="item.label"><template v-if="position"> · </template><a :href="item.href" :aria-current="item.current ? 'true' : undefined">{{ item.label }}</a></template></p></div>
   <p v-if="list.empty" class="muted">Geen producten gevonden met deze filters.</p>
   <div class="product-grid">

@@ -65,6 +65,13 @@
     },
     {
       "methode": "GET",
+      "pad": "/__shop-vm/zoeken",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
       "pad": "/account",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",

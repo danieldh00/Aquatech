@@ -11,7 +11,7 @@ use Inertia\Ssr\Gateway;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Draws a shop page with Vue and Inertia SSR (ADR 0154, Melding: TAK-0151, TAK-0154, TAK-0155): the product page and the
+ * Draws a shop page with Vue and Inertia SSR (ADR 0154, Melding: TAK-0151, TAK-0154, TAK-0155): the product page, the search page and the
  * main category and category pages. Used by the test addresses under /test/ and by the real addresses while their
  * switch is on.
  *
@@ -37,13 +37,15 @@ final class ShopPageRenderer
      * @param  string  $path  The page path below the shop root, with trailing slash (e.g. product/druppelslang/).
      * @param  string  $component  The Vue page, e.g. Shop/ProductPage.
      * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  bool  $test  True on a test address: the storefront then skips side effects of a real visit (search misses).
      * @return Response|null The page or the storefront's own answer; null when the page could not be drawn.
      */
-    public function render(Request $request, string $path, string $component, string $rootPrefix): ?Response
+    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false): ?Response
     {
         $query = self::rawQuery($request);
+        $started = hrtime(true);
         try {
-            $answer = $this->viewModel($request, $path, $query);
+            $answer = $this->viewModel($request, $path, $query, $test);
         } catch (ConnectionException $error) {
             Log::warning('Shop view model not reachable', ['error' => $error->getMessage()]);
 
@@ -52,6 +54,7 @@ final class ShopPageRenderer
         if ($answer->header('X-Shop-View-Model') !== '1' || ! is_array($answer->json())) {
             return $this->passThrough($answer);
         }
+        $modelDone = hrtime(true);
         $page = ['component' => $component, 'props' => ['model' => $answer->json(), 'rootPrefix' => $rootPrefix], 'url' => $request->getRequestUri(), 'version' => ''];
         $rendered = $this->ssr->dispatch($page);
         if ($rendered === null) {
@@ -60,6 +63,10 @@ final class ShopPageRenderer
         $html = "<!doctype html>\n<html lang=\"nl\">\n<head>{$rendered->head}</head>\n{$rendered->body}\n</html>\n";
 
         $response = $this->withStorefrontHeaders(response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']), $answer);
+        // Server-Timing (milliseconds): what the view model and the SSR render cost, so the new path can be compared
+        // with the old one on the live server (curl -w '%{time_starttransfer}' or the browser's network panel).
+        $done = hrtime(true);
+        $response->headers->set('Server-Timing', sprintf('model;dur=%.1f, ssr;dur=%.1f', ($modelDone - $started) / 1e6, ($done - $modelDone) / 1e6));
         // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body.
         $response->setEtag(hash('xxh128', $html), true);
         $response->isNotModified($request);
@@ -87,13 +94,17 @@ final class ShopPageRenderer
      * @param  Request  $request  The visitor's request.
      * @param  string  $path  The page path below the shop root.
      * @param  string|null  $query  The query string of the request.
+     * @param  bool  $test  Whether the request is for a test address (header X-Shop-Test).
      * @return ClientResponse The storefront's answer.
      *
      * @throws ConnectionException When the storefront cannot be reached.
      */
-    private function viewModel(Request $request, string $path, ?string $query): ClientResponse
+    private function viewModel(Request $request, string $path, ?string $query, bool $test): ClientResponse
     {
         $headers = ['X-Shop-View-Model' => '1', 'Accept' => 'application/json', 'Host' => $request->getHttpHost(), 'X-Forwarded-Proto' => $request->getScheme(), 'X-Forwarded-Host' => $request->getHttpHost(), 'Cf-Connecting-Ip' => (string) $request->ip()];
+        if ($test) {
+            $headers['X-Shop-Test'] = '1';
+        }
         foreach (self::FORWARDED_HEADERS as $name) {
             $value = $request->headers->get($name);
             if ($value !== null) {

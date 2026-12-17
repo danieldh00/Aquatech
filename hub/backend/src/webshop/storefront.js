@@ -19,7 +19,7 @@ const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
 const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
-const { productPageModel, browsePageModel } = require('./storefront-vue-model');
+const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
@@ -2127,7 +2127,14 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
   // Zoeken doorloopt de hele catalogus: een eigen, strengere limiet per bezoeker dan de algemene.
   const searchLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 40, keyFn: (req) => `zoeken:${clientKey(req)}` });
-  router.get('/zoeken', searchLimiter, (req, res) => {
+  /**
+   * The search page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @returns {void}
+   */
+  const searchRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -2135,8 +2142,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const onlyInStock = req.query.voorraad === '1';
     const { products: found, widened } = searchProducts(catalog.products, query, { onlyInStock });
     // Een zoekopdracht zonder enig resultaat (ook zonder voorraadfilter, en niet in het voorbeeld) telt mee voor het overzicht in Beheer.
-    if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req)) searchMisses.record(tenantId, query);
-    sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, (codes) => packagingsForMany(req, codes, catalog)));
+    // The /test/ address of the Vue page asks with X-Shop-Test: its visits are no real searches.
+    if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req) && req.get('X-Shop-Test') !== '1') searchMisses.record(tenantId, query);
+    /**
+     * The packagings the visitor may choose, for the products of this search.
+     * @param {string[]} codes The article codes shown.
+     * @returns {Map<string, object[]>} The packagings per article code.
+     */
+    const packagingsForCodes = (codes) => packagingsForMany(req, codes, catalog);
+    if (!asModel) return sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, packagingsForCodes));
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(searchPageModel({ query, products: found, groups: catalog.groups, onlyInStock, preview: isPreview(req), widened, packagingsForMany: packagingsForCodes, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  router.get('/zoeken', searchLimiter, (req, res) => searchRoute(req, res, false));
+  // Internal only, like /__shop-vm/product/: the search page as view model for Laravel (ADR 0154). A preview gets the normal page.
+  router.get('/__shop-vm/zoeken', searchLimiter, (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    searchRoute(req, res, !isPreview(req));
   });
 
   /**
