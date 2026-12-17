@@ -8,16 +8,27 @@ use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\CartPrices;
+use App\Domains\Webshop\Checkout\CheckoutCarts;
+use App\Domains\Webshop\Checkout\CheckoutView;
 use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
+use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
+use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
+use App\Domains\Webshop\Http\Orders\SyncPaymentController;
+use App\Domains\Webshop\Http\Returns\ShopReturnsController;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\CustomerOrderPage;
+use App\Domains\Webshop\Orders\OrderAccess;
 use App\Domains\Webshop\Orders\OrderBackorders;
+use App\Domains\Webshop\Orders\OrderInvoices;
+use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\QuoteRequests\QuoteRequests;
+use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
+use App\Domains\Webshop\Storefront\Forms\CheckoutFormController;
 use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopAccountApi;
 use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
@@ -30,7 +41,9 @@ use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,6 +55,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @phpstan-import-type Flags from ShopPageState
  * @phpstan-import-type Input from CmsPageModel
+ * @phpstan-import-type CheckoutCart from CheckoutCarts
+ * @phpstan-import-type Choice from CheckoutView
+ * @phpstan-import-type Who from CheckoutPage
  */
 final class NativeShopPages
 {
@@ -230,11 +246,13 @@ final class NativeShopPages
         if ($model === null) {
             return null;
         }
-        if (! $input['shop']['staff'] && ! self::looksLikeBot($request)) {
+        $response = $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
+        // Counted once the page is there: a page that could not be drawn is answered by the fallback, which counts it.
+        if ($response !== null && ! $input['shop']['staff'] && ! self::looksLikeBot($request)) {
             app(ShopFunnel::class)->count('product');
         }
 
-        return $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
+        return $response;
     }
 
     /**
@@ -303,6 +321,214 @@ final class NativeShopPages
         $model = WholesalePageModel::of($input, $customer['buyer']->wholesaleDiscountBp / 100, self::recentOrders($customer['id']), $page);
 
         return $this->draw($request, $model, 'Shop/WholesalePage', $rootPrefix, $input['shop'], 'no-store', $started);
+    }
+
+    /**
+     * The checkout form /afrekenen/ (checkoutHandler in storefront.js and the re-render of the form): the visitor's
+     * details, the addresses and the money of this checkout (CheckoutView). Never kept by a cache.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  Who  $who  Who checks out (CheckoutPage::who).
+     * @param  CheckoutCart  $cart  The priced cart.
+     * @param  Choice  $choice  The country, method and totals.
+     * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again; null for the page itself.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @param  int  $status  The status of the answer (a refused form keeps its own).
+     * @return Response|null The page; null when it could not be drawn.
+     */
+    public function checkout(Request $request, array $who, array $cart, array $choice, ?array $form, string $rootPrefix, int $status = 200): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $model = OrderPageModel::checkout($input, $cart, $choice, self::viewerOf($who), $who['payment_options'], $who['user'] === null, $form, (string) Str::uuid(), (string) (int) floor(microtime(true) * 1000));
+
+        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started, $status);
+    }
+
+    /**
+     * The checkout login wall (checkoutLoginModel): log in, make an account or (when allowed) order as a guest.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  CheckoutCart  $cart  The priced cart.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @return Response|null The page; null when it could not be drawn.
+     */
+    public function checkoutLogin(Request $request, array $cart, string $rootPrefix): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+
+        return $this->draw($request, OrderPageModel::checkoutLogin($input, $cart, CheckoutPage::guestAllowed()), 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
+    }
+
+    /**
+     * The order page /bestelling/<id>/ (orderHandler in storefront.js, API mode): the personal link of a guest is
+     * exchanged for a cookie, a visitor without access gets the neutral page, an open online payment is looked up at
+     * the provider first, then the order with its invoice, returns and (for an account) what can still be changed.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $id  The order id from the address.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @param  (callable(array<mixed>): array<mixed>)|null  $transform  Changes the model before it is drawn (a refused form on the page).
+     * @return Response|null The page or redirect; null when it could not be drawn.
+     */
+    public function order(Request $request, string $id, string $rootPrefix, ?callable $transform = null): ?Response
+    {
+        $started = hrtime(true);
+        $visitor = app(ShopVisitor::class);
+        if (! $visitor->orderingOn()) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $limited = ShopFormPages::visitorLimited($request, 'order-page');
+        if ($limited !== null) {
+            return $limited;
+        }
+        $query = ShopQuery::parse(ShopPageRenderer::rawQuery($request));
+        if (array_key_exists('k', $query)) {
+            // The personal link of a mail: the token becomes a cookie and the visitor goes on to the address without it, so
+            // it is never in the address bar, the history, the Referer or the measurement.
+            $token = $query['k'];
+            if (! is_string($token) || ! self::guestLinkValid($id, $token)) {
+                $input = $this->input($request);
+                $response = $this->draw($request, OrderPageModel::guestLinkInvalid($input), 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started, 404);
+                $response?->headers->set('Referrer-Policy', 'no-referrer');
+
+                return $response;
+            }
+            $response = ProfilePageController::relative('./', 302);
+            $response->headers->set('Set-Cookie', CheckoutFormController::guestCookie($request, $id, $token), false);
+            $response->headers->set('Cache-Control', 'no-store');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+
+            return $response;
+        }
+        $input = $this->input($request);
+        $access = $visitor->orderAccess($request, $id);
+        if ($access === null) {
+            return $this->draw($request, OrderPageModel::guestNoAccess($input), 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
+        }
+        $api = self::orderApiRequest($request, $access);
+        $order = $access['order'];
+        if ($order->payment_method === 'online' && $order->pay_status === WebOrder::PAY_OPEN) {
+            // Back from the payment page (or an open payment): the outcome first from the provider, the webhook can still be on its way.
+            try {
+                app(SyncPaymentController::class)($api, app(OrderPayments::class), $order->id);
+            } catch (\Throwable $failure) {
+                report($failure);
+            }
+        }
+        $found = self::json(app(ShowShopOrderController::class)($api, $order->id, app(OrderBackorders::class)), 'order');
+        if ($found === null) {
+            return $this->draw($request, OrderPageModel::guestNoAccess($input), 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
+        }
+        $mapped = OrderPageModel::fromApi($found, ! $access['guest']);
+        $invoice = self::json(app(ShowShopOrderInvoiceController::class)($api, $order->id, app(OrderInvoices::class)), 'invoice');
+        $overview = app(ShopReturnsController::class)($api, $order->id, app(Returns::class));
+        $returns = OrderPageModel::returnsFromApi($overview->getStatusCode() === 200 ? self::jsonOf($overview) : []);
+        $options = OrderPageModel::options($query, $mapped, OrderPageModel::invoiceFromApi($invoice), $access['guest'], $access['user'] !== null, $returns);
+        $model = OrderPageModel::order($input, $mapped, $options);
+        if ($transform !== null) {
+            $changed = [];
+            foreach ($transform($model) as $key => $value) {
+                $changed[(string) $key] = $value;
+            }
+            $model = $changed;
+        }
+
+        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
+    }
+
+    /**
+     * Whether a personal link of a mail opens a guest order (guestTokenValid in api-web-orders.js): a token of the right
+     * form, of an order without customer.
+     */
+    private static function guestLinkValid(string $id, string $token): bool
+    {
+        if (preg_match(ShopVisitor::ORDER_ID, $id) !== 1 || preg_match('/^(gst_[A-Za-z0-9]{40}|[A-Za-z0-9_-]{43})$/', $token) !== 1) {
+            return false;
+        }
+        $order = WebOrder::query()->select(['id', 'customer_id', 'guest_token_hash'])->find($id);
+
+        return $order !== null && $order->customer_id === null && $order->guest_token_hash !== null && hash_equals((string) $order->guest_token_hash, WebOrder::hashToken($token));
+    }
+
+    /**
+     * The request the order API sees for this visitor: the customer of the signed-in account or the guest token, as the
+     * old storefront sent them (accessOf in api-web-orders.js); never the visitor's own headers.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  array{order: WebOrder, user: mixed, customer: array{id: string, buyer: Buyer}|null, guest: bool}  $access  The visitor's access to the order.
+     */
+    private static function orderApiRequest(Request $request, array $access): Request
+    {
+        $api = Request::create('/', 'GET', $access['guest'] || $access['customer'] === null ? [] : ['customer_id' => $access['customer']['id']]);
+        if ($access['guest']) {
+            $api->headers->set(OrderAccess::GUEST_HEADER, (string) ShopVisitor::guestToken($request, $access['order']->id));
+        }
+
+        return $api;
+    }
+
+    /**
+     * One part of a JSON answer of the order API, or null when it did not answer 200 or the part is missing.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function json(JsonResponse $response, string $key): ?array
+    {
+        if ($response->getStatusCode() !== 200) {
+            return null;
+        }
+        $part = self::jsonOf($response)[$key] ?? null;
+        if (! is_array($part)) {
+            return null;
+        }
+        $found = [];
+        foreach ($part as $name => $value) {
+            $found[(string) $name] = $value;
+        }
+
+        return $found;
+    }
+
+    /**
+     * A JSON answer as the old storefront read it (decoded: objects are arrays).
+     *
+     * @return array<string, mixed>
+     */
+    private static function jsonOf(JsonResponse $response): array
+    {
+        $decoded = json_decode((string) $response->getContent(), true);
+        $found = [];
+        foreach (is_array($decoded) ? $decoded : [] as $name => $value) {
+            $found[(string) $name] = $value;
+        }
+
+        return $found;
+    }
+
+    /**
+     * The checkout viewer (viewerFromAccount in api-shop-accounts.js): name and e-mail of the account, the company of
+     * the customer and the approved VAT number of a business customer; all empty for a guest.
+     *
+     * @param  Who  $who
+     * @return array{displayName: string, email: string, companyName: string, vatNumber: string}
+     */
+    private static function viewerOf(array $who): array
+    {
+        if ($who['user'] === null) {
+            return ['displayName' => '', 'email' => '', 'companyName' => '', 'vatNumber' => ''];
+        }
+        $account = AccountData::of($who['user'], app(ShopCustomers::class));
+        $customer = is_array($account['customer']) ? $account['customer'] : null;
+        $business = $customer !== null && ($customer['group'] ?? null) === 'zakelijk';
+
+        return [
+            'displayName' => JsValue::truthy($account['name']) ? JsValue::string($account['name']) : '',
+            'email' => JsValue::truthy($account['email']) ? JsValue::string($account['email']) : '',
+            'companyName' => $customer !== null && JsValue::truthy($customer['company_name'] ?? null) ? JsValue::string($customer['company_name']) : '',
+            'vatNumber' => $business && JsValue::truthy($customer['vat_number'] ?? null) ? JsValue::string($customer['vat_number']) : '',
+        ];
     }
 
     /**
@@ -734,11 +960,12 @@ final class NativeShopPages
      * @param  Flags  $flags  The shop flags of this visitor (ShopPageState::flags).
      * @param  string|null  $cacheControl  The page's own Cache-Control, null for the default.
      * @param  int  $started  hrtime(true) when building the model began.
+     * @param  int  $status  The status of the answer.
      * @return Response|null The page; null when the SSR server could not draw it.
      */
-    private function draw(Request $request, array $model, string $component, string $rootPrefix, array $flags, ?string $cacheControl, int $started): ?Response
+    private function draw(Request $request, array $model, string $component, string $rootPrefix, array $flags, ?string $cacheControl, int $started, int $status = 200): ?Response
     {
-        $response = $this->renderer->draw($request, $model, $component, $rootPrefix, 200, (hrtime(true) - $started) / 1e6);
+        $response = $this->renderer->draw($request, $model, $component, $rootPrefix, $status, (hrtime(true) - $started) / 1e6);
         if ($response === null) {
             return null;
         }

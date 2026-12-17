@@ -8,9 +8,11 @@ use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\PriceGroup;
 use App\Domains\PriceAgreements\PriceGroupRule;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
@@ -114,11 +116,11 @@ trait WebshopTestHelpers
     private function customerSession(Customer $customer): array
     {
         if ($customer->user_id === null) {
-            $user = \App\Models\User::factory()->create(['email' => 'klant-'.Str::random(8).'@example.test']);
+            $user = User::factory()->create(['email' => 'klant-'.Str::random(8).'@example.test']);
             $customer->forceFill(['user_id' => $user->id])->save();
         }
-        $user = \App\Models\User::query()->findOrFail($customer->user_id);
+        $user = User::query()->findOrFail($customer->user_id);
 
-        return ['Authorization' => 'Bearer '.$this->shopToken(), \App\Domains\Webshop\Accounts\ShopSessions::HEADER => app(\App\Domains\Webshop\Accounts\ShopSessions::class)->start($user)];
+        return ['Authorization' => 'Bearer '.$this->shopToken(), ShopSessions::HEADER => app(ShopSessions::class)->start($user)];
     }
 }

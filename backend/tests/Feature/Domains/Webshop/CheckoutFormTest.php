@@ -55,6 +55,8 @@ final class CheckoutFormTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
+        app(Settings::class)->set('shopPhpModels', false);
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
         $this->app->instance(PaymentGateway::class, new class implements PaymentGateway

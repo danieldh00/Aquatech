@@ -9,9 +9,13 @@ use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutFields;
 use App\Domains\Webshop\Checkout\CheckoutView;
+use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
+use App\Domains\Webshop\Storefront\Models\ShopPageState;
+use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -154,8 +158,42 @@ final class CheckoutPage
         }
         $who = self::who($request, ($query['gast'] ?? '') === '1');
         $input = $who['approved_vat'] !== '' ? ['vatNumber' => $who['approved_vat'], ...$query] : $query;
+        $native = app(NativeShopPages::class);
+        if (! $native->handles($request)) {
+            return $this->draw($request, $who, self::cart($request, $who, null), $input, null, $rootPrefix, $test, ShopPageRenderer::rawQuery($request));
+        }
 
-        return $this->draw($request, $who, self::cart($request, $who, null), $input, null, $rootPrefix, $test, ShopPageRenderer::rawQuery($request));
+        // checkoutHandler in storefront.js: no page while ordering is off, back to the cart when it cannot be ordered,
+        // a visitor without account chooses first (log in, make an account or order as a guest).
+        if (! app(ShopVisitor::class)->orderingOn()) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $cart = self::cart($request, $who, null);
+        if ($cart['lines'] === [] || ! $cart['ok']) {
+            $back = ProfilePageController::relative('../winkelwagen/', 302);
+            $back->headers->set('Cache-Control', 'no-store');
+
+            return $back;
+        }
+        $asGuest = $who['user'] === null && $who['guest'] && self::guestAllowed();
+        if ($who['user'] === null && ! $asGuest) {
+            return self::counted($request, $native->checkoutLogin($request, $cart, $rootPrefix), 'checkout_login', $test);
+        }
+
+        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix, $test, null), 'checkout', $test);
+    }
+
+    /**
+     * Counts a funnel step for a drawn page of a real visit (track in storefront.js): not on the test address, not for
+     * staff or a bot.
+     */
+    private static function counted(Request $request, ?Response $response, string $step, bool $test): ?Response
+    {
+        if ($response !== null && ! $test && ! app(ShopPageState::class)->flags($request)['staff'] && ! NativeShopPages::looksLikeBot($request)) {
+            app(ShopFunnel::class)->count($step);
+        }
+
+        return $response;
     }
 
     /**
@@ -174,6 +212,10 @@ final class CheckoutPage
     public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix, bool $test, ?string $query): ?Response
     {
         $choice = CheckoutView::choice($cart, app(ShippingSettings::class)->config(), $input, $who['approved_vat']);
+        $native = app(NativeShopPages::class);
+        if ($native->handles($request)) {
+            return $native->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
+        }
         $options = $who['payment_options'];
         $transform = static fn (array $model): array => CheckoutView::apply($model, $cart, $choice, $options, $form === null ? null : [...$form, 'analytics' => true]);
         // The view model is always read with GET: the form body (addresses) never goes to the storefront.

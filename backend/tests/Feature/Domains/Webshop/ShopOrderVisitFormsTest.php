@@ -65,6 +65,8 @@ final class ShopOrderVisitFormsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
+        app(Settings::class)->set('shopPhpModels', false);
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([

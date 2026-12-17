@@ -1,0 +1,274 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Articles\Article;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderStock;
+use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\ProviderPayment;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakesPdok;
+use Tests\TestCase;
+
+/**
+ * The checkout and order pages with their view model built in this app instead of by the old storefront (Melding:
+ * TAK-0183): the login wall, the guest and account forms, the way back to the cart, the form shown again, and the order
+ * page with the personal link of a guest, the neutral page without access and the blocks of a signed-in customer. The
+ * old storefront is never asked (its fake fails the test).
+ */
+final class ShopOrderNativePageTest extends TestCase
+{
+    use FakesPdok, OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+
+    private const string CODE = 'SPR-1';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        $this->app->instance(OrderStock::class, new NoOrderStock);
+        $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
+        {
+            public function available(): bool
+            {
+                return true;
+            }
+
+            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
+            {
+                return new ProviderPayment('tr_1', 'open', $order->total_incl_cents, 'https://www.mollie.com/checkout/1', $order->id);
+            }
+
+            public function fetch(string $providerId): ?ProviderPayment
+            {
+                return null;
+            }
+        });
+        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        Mail::fake();
+        $this->fakePdok();
+        Http::fake([
+            'ec.europa.eu/*' => Http::response('', 503),
+            'storefront.test:8081/*' => function (ClientRequest $request) {
+                self::fail('The old storefront was asked for '.$request->url());
+            },
+            'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
+                'head' => ['<title>x</title>'],
+                'body' => '<body>'.json_encode(['events' => data_get($request->data(), 'props.model.head.events'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
+            ]),
+        ]);
+        app(Settings::class)->set('shopPhpModels', true);
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true]);
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        // 10.00 excl. VAT = 12.10 incl.
+        $this->shopArticle(self::CODE, 1000);
+    }
+
+    protected function tearDown(): void
+    {
+        Cache::store('file')->flush();
+        parent::tearDown();
+    }
+
+    /**
+     * A request as nginx passes it: raw URI, cookies as one header.
+     *
+     * @param  list<string>  $cookies
+     * @return TestResponse<Response>
+     */
+    private function send(string $method, string $uri, array $cookies = [], string $body = ''): TestResponse
+    {
+        $query = (string) parse_url($uri, PHP_URL_QUERY);
+        $server = [
+            'REQUEST_METHOD' => $method, 'REQUEST_URI' => $uri, 'QUERY_STRING' => $query, 'SERVER_NAME' => 'localhost', 'HTTP_HOST' => 'localhost',
+            'REMOTE_ADDR' => '203.0.113.9', 'HTTP_USER_AGENT' => 'Mozilla/5.0', 'HTTP_COOKIE' => implode('; ', $cookies),
+            'CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_SEC_FETCH_SITE' => 'same-origin',
+        ];
+        parse_str($query, $parameters);
+        parse_str($body, $form);
+
+        return TestResponse::fromBaseResponse($this->app->handle(new Request($parameters, $form, [], [], [], $server, $body)));
+    }
+
+    /** The cart cookie with this article. */
+    private static function cart(int $qty = 1): string
+    {
+        return 'aquatech_winkelwagen='.rtrim(strtr(base64_encode((string) json_encode([[self::CODE, $qty]])), '+/', '-_'), '=');
+    }
+
+    /**
+     * The drawn model parts.
+     *
+     * @param  TestResponse<Response>  $response
+     * @return array{events: mixed, page: array<string, mixed>}
+     */
+    private static function drawn(TestResponse $response): array
+    {
+        $drawn = json_decode(Str::between((string) $response->getContent(), '<body>', '</body>'), true);
+        self::assertIsArray($drawn);
+        self::assertIsArray($drawn['page']);
+
+        /** @var array{events: mixed, page: array<string, mixed>} $drawn */
+        return $drawn;
+    }
+
+    private static function funnel(string $step): int
+    {
+        return (int) DB::table('shop_funnel_days')->where('step', $step)->sum('hits');
+    }
+
+    /**
+     * A guest order paid online (or failed), and its token.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function guestOrder(bool $paid = false): array
+    {
+        $this->stock();
+        $id = $this->placeOrder([['code' => self::CODE, 'qty' => 1]], ['customer_id' => null, 'payment_method' => 'online']);
+        $token = 'gst_'.Str::random(40);
+        DB::table('web_orders')->where('id', $id)->update(['customer_id' => null, 'guest_token_hash' => WebOrder::hashToken($token), 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
+            'pay_status' => $paid ? WebOrder::PAY_PAID : WebOrder::PAY_FAILED, ...($paid ? ['paid_at' => now()] : [])]);
+
+        return [$id, $token];
+    }
+
+    /** Puts stock of the article in the warehouse (as a staff member, who then leaves again). */
+    private function stock(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive(Article::query()->where('code', self::CODE)->firstOrFail(), '10');
+        auth()->forgetGuards();
+    }
+
+    public function test_a_visitor_without_account_meets_the_login_wall_and_it_counts(): void
+    {
+        $response = $this->send('GET', '/afrekenen/', [self::cart()])->assertOk();
+
+        $response->assertHeader('Cache-Control', 'no-store, private');
+        $page = self::drawn($response)['page'];
+        $this->assertSame(['kind' => 'checkout-login', 'guestAllowed' => true], $page);
+        $this->assertSame(1, self::funnel('checkout_login'));
+        $this->assertSame(0, self::funnel('checkout'));
+    }
+
+    public function test_a_guest_gets_the_form_with_online_payment_only(): void
+    {
+        $drawn = self::drawn($this->send('GET', '/afrekenen/?gast=1', [self::cart(2)])->assertOk());
+
+        $page = $drawn['page'];
+        $this->assertSame('checkout', $page['kind']);
+        $this->assertTrue($page['guest']);
+        $this->assertSame(['options' => ['online'], 'selected' => 'online'], $page['payment']);
+        $this->assertSame('Bestellen en betalen', $page['submit']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', Arr::string($page, 'orderKey'));
+        $this->assertStringStartsWith('2 × ', Arr::string($page, 'summary.items.0.text'));
+        $this->assertNull($page['dropship']);
+        $this->assertSame(1, self::funnel('checkout'));
+    }
+
+    public function test_a_signed_in_customer_gets_the_form_with_the_account_details(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@example.nl']);
+        $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@example.nl', 'company_name' => 'Tuin BV']);
+        $session = app(ShopSessions::class)->start($user);
+
+        $page = self::drawn($this->send('GET', '/afrekenen/', [self::cart(), 'aquatech_shopsessie='.$session])->assertOk())['page'];
+
+        $this->assertSame('checkout', $page['kind']);
+        $this->assertFalse($page['guest']);
+        $this->assertSame(['Jan Tuin', 'jan@example.nl', 'jan@example.nl', 'Tuin BV', '', 'private'], [$page['name'], $page['email'], $page['accountEmail'], $page['company'], $page['vatNumber'], $page['vat']]);
+    }
+
+    public function test_an_empty_cart_goes_back_and_ordering_off_is_the_404_page(): void
+    {
+        $this->send('GET', '/afrekenen/?gast=1')->assertStatus(302)->assertHeader('Location', '../winkelwagen/');
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
+        $this->assertSame('not-found', self::drawn($this->send('GET', '/afrekenen/', [self::cart()])->assertNotFound())['page']['kind']);
+        $this->assertSame(0, self::funnel('checkout') + self::funnel('checkout_login'));
+    }
+
+    public function test_the_test_address_draws_the_same_page_without_counting(): void
+    {
+        $this->send('GET', '/test/afrekenen/?gast=1', [self::cart()])->assertOk();
+
+        $this->assertSame(0, self::funnel('checkout'));
+    }
+
+    public function test_an_update_of_the_totals_shows_the_form_again_with_the_values(): void
+    {
+        $page = self::drawn($this->send('POST', '/afrekenen/', [self::cart()], 'guest=ja&action=update&name=Piet&country=NL&terms=ja&orderKey=5f2b8c1e-1234-4abc-9def-0123456789ab')->assertOk())['page'];
+
+        $this->assertSame('checkout', $page['kind']);
+        $this->assertSame('Piet', $page['name']);
+        $this->assertTrue($page['terms']);
+        $this->assertSame('5f2b8c1e-1234-4abc-9def-0123456789ab', $page['orderKey']);
+    }
+
+    public function test_the_personal_link_becomes_a_cookie_and_a_wrong_one_is_refused(): void
+    {
+        [$id, $token] = $this->guestOrder(true);
+
+        $response = $this->send('GET', "/bestelling/{$id}/?k={$token}")->assertStatus(302)->assertHeader('Location', './');
+        $response->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertStringContainsString("aquatech_shopgast={$id}.{$token}", (string) $response->headers->get('Set-Cookie'));
+
+        $wrong = $this->send('GET', "/bestelling/{$id}/?k=gst_".str_repeat('x', 40))->assertNotFound();
+        $wrong->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertSame('guest-link-invalid', self::drawn($wrong)['page']['kind']);
+    }
+
+    public function test_a_guest_sees_the_order_and_a_stranger_the_neutral_page(): void
+    {
+        [$id, $token] = $this->guestOrder(true);
+
+        $page = self::drawn($this->send('GET', "/bestelling/{$id}/?bedankt=1", ["aquatech_shopgast={$id}.{$token}"])->assertOk())['page'];
+        $this->assertSame('order', $page['kind']);
+        $this->assertTrue($page['guest']);
+        $this->assertTrue($page['thanks']);
+        $this->assertSame(['email' => 'jan@example.nl', 'error' => ''], $page['accountOffer']);
+        $this->assertNull($page['edit']);
+        $this->assertSame('paid', data_get($page, 'payment.state'));
+
+        $this->assertSame('guest-no-access', self::drawn($this->send('GET', "/bestelling/{$id}/")->assertOk())['page']['kind']);
+    }
+
+    public function test_a_customer_sees_the_edit_block_of_an_open_order(): void
+    {
+        $this->stock();
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@example.nl']);
+        $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@example.nl']);
+        $id = $this->placeOrder([['code' => self::CODE, 'qty' => 2]], ['customer_id' => $customer->id]);
+        $session = app(ShopSessions::class)->start($user);
+
+        $response = $this->send('GET', "/bestelling/{$id}/?wijziging=ok", ['aquatech_shopsessie='.$session])->assertOk();
+
+        $response->assertHeader('Cache-Control', 'no-store, private');
+        $page = self::drawn($response)['page'];
+        $this->assertSame('order', $page['kind']);
+        $this->assertFalse($page['guest']);
+        $this->assertSame(true, data_get($page, 'edit.allowed'));
+        $this->assertSame('Je bestelling is gewijzigd. We hebben je een nieuwe bevestiging gestuurd.', data_get($page, 'edit.message.text'));
+        $this->assertSame(2, data_get($page, 'edit.lines.0.qty'));
+        $this->assertNull($page['accountOffer']);
+    }
+}
