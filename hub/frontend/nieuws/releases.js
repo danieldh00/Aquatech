@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.9',
+      date: '2026-12-17',
+      title: 'Offerte in delen omzetten, aanbetaling verrekenen en documentketen',
+      items: [
+        { text: 'Een geaccepteerde offerte zet je nu ook in delen om naar een verkooporder: vink per regel aan wat je wilt bestellen en vul het aantal in. De rest blijft open voor een volgende keer, arbeid gaat naar de werkorder en een regel wordt nooit twee keer omgezet. Een offerte met korting zet je in één keer om.', for: ['beheer'] },
+        { text: 'De aanbetaling van een offerte wordt precies één keer verrekend: op de eerste factuur van een verkooporder of op de eindfactuur, wat het eerst komt. Nooit dubbel, nooit onder nul.', for: ['beheer', 'facturen'] },
+        { text: 'De orderbevestiging gaat als PDF mee in de mail, samen met de aanbetalingsfactuur. Op de orderbevestiging en de factuur staat "Uw offerte" met het offertenummer.', for: ['beheer'] },
+        { text: 'Offerte, verkooporder, werkorder, factuur en zending tonen bovenaan de keten met links naar elkaar.', for: ['offertes', 'werkorders', 'facturen', 'voorraad'] },
+        { text: 'Subartikelen slepen werkt nu ook met twee regels en naar de eerste of laatste plek: een lijn laat zien waar de regel komt. Zo ook in "Onder hoofdproduct zetten".', for: ['voorraad'] },
+        { text: 'Zoeken in de artikellijst toont een gevonden subartikel onder zijn opengeklapte hoofdproduct, nooit als losse regel.', for: ['voorraad'] },
+        { text: 'Artikelen samenvoegen heeft nu "Zelf samenstellen": zoek losse artikelen en voeg ze samen tot een artikelgroep.', for: ['voorraad'] },
+        { text: 'In de artikellijst filter je op "Laten leveren door leverancier" (alle, aan, uit). Samen met Bulk bewerken zet je de optie in één keer uit.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.91.8',
+      date: '2026-12-17',
+      title: 'Pushmeldingen in de mobiele app',
+      items: [
+        { text: 'De mobiele app kan nu pushmeldingen sturen: als een werkorder voor jou wordt ingepland of verzet, en bij een nieuwe melding. Zet het aan op het startscherm of via je naam > Meldingen. Per soort uit te zetten, met stille uren van 21:00 tot 07:00.', for: ['werkorders'] },
+        { text: 'Pushmelding bij nieuwe punten onder Aandacht nodig van inkooporders.', for: ['voorraad'] },
+        { text: 'Beheer > Modules > Mobiele app heeft schakelaars voor pushmeldingen, per soort.', for: ['beheer'] },
+        { text: 'De schermen Inkooporder, Artikel en Gesprek vastleggen in de mobiele app hebben dezelfde nette kaarten als de andere app-schermen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.91.7',
       date: '2026-12-17',
       title: 'Nieuw subartikel via het artikelscherm',

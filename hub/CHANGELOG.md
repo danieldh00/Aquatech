@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.91.9
+
+- Deelomzetting offerte (Melding: TAK-0144): `POST /api/quotes/{id}/order` neemt `lines` [{line_id, quantity_hundredths}] en `mail`; `GET` geeft `orders` en `open` (per regel besteld en open). `web_order_lines.quote_line_id` + `quote_hundredths` (migratie 0639), de unieke index één order per offerte is vervangen door een gewone index. Arbeid gaat via `WorkOrderOnAcceptance::create(..., labourOnly: true)` naar de werkorder; alleen een werkorder met materiaal blokkeert omzetten.
+- Aanbetaling (Melding: TAK-0144): `Invoices\QuoteDeposits` rekent per btw-tarief het nog open bedrag uit (aanbetalingsfacturen min alle `is_deposit`-regels op facturen van offerte en orders, advisory lock per offerte); `WebOrderInvoicer` en `QuoteInvoicer` trekken het af, nooit meer dan de factuur zelf bevat. Eindfactuur van de offerte naast verkooporders: alleen arbeid.
+- Orderbevestiging (Melding: TAK-0144): `OrderConfirmationPdf`, bijlagen in `OrderConfirmationMail` (PDF + aanbetalingsfacturen) voor orders die niet uit de webshop komen; "Uw offerte" op orderbevestiging en factuur-PDF.
+- Documentketen (Melding: TAK-0144): `GET /api/document-chain?kind=&id=` (`Quotes\DocumentChain`), per document alleen met het recht van dat scherm; `DocumentChain.vue` op offerte, bestelling, werkorder, factuur en verkoopzending.
+- Slepen (Melding: TAK-0143): `useDragOrder` met invoegplekken (bovenste/onderste helft van een regel, de kop = eerste plek) en een invoeglijn (`markOf`); `ArticleToGroupDialog` en `ArticleSubItems`.
+- Zoeken (Melding: TAK-0143): `grouped=1` op `/api/articles` geeft bij een zoekterm de artikelgroep van een gevonden subartikel; de artikellijst klapt die open. Kiezers zoeken zonder en krijgen nog steeds subartikelen.
+- Samenvoegen (Melding: TAK-0143): kaart "Zelf samenstellen" met `ArticlePicker` op `ArtikelenSamenvoegenView`.
+- Artikellijst (Melding: TAK-0145): filter `supplier_delivers=aan|uit` op `/api/articles` en `/api/articles/ids`; bij `aan` staan subartikelen zelf in de lijst.
+
+## 1.91.8
+
+- Web Push in de mobiele app (Melding: TAK-0146, ADR 0153): eigen RFC 8291/VAPID-versleuteling op PHP openssl (geen nieuwe dependency), tabel `push_subscriptions` (migratie 0638, versleuteld), routes `/api/push`, module-onderdelen `pwa-push`, `pwa-push-werkorders`, `pwa-push-aandacht`, `pwa-push-meldingen`, job `SendWebPush` (versleuteld in de wachtrij), triggers bij inplannen/verzetten van een werkorder, een nieuwe melding en elke 5 minuten Aandacht nodig. Scherm `/pwa/meldingen`, service worker toont meldingen.
+- Mobiele app (Melding: TAK-0147): Inkooporder, Artikel en Gesprek in de stijl van deel 8; werkbon-stap kan na wisselen van werkbon niet meer op de verkeerde werkbon landen; Snelle offerte en Notities sturen een `Idempotency-Key` (dubbel tikken of opnieuw proberen slaat niet twee keer op).
+
 ## 1.91.7
 
 Melding: TAK-0137 (deel B). `ArtikelView.vue` leest `?groep=<id>`, maakt het concept via `POST /api/articles/{groep}/sub-items` en kopieert de leveranciers van de groep. `ArticleSubItems.vue` krijgt de knop en verliest het inline formulier.
