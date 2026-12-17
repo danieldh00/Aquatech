@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.3',
+      date: '2026-12-17',
+      title: 'Categoriepagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De hoofdcategorie- en categoriepagina\'s van de webshop (met filters, sortering, verpakkingen en specificatiefilters) halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
       version: '1.96.2',
       date: '2026-12-17',
       title: 'Homepage en kennisbank halen hun gegevens uit de nieuwe app',
