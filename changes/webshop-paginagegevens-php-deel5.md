@@ -4,7 +4,7 @@ titel: Winkelwagen, zoeken, groothandel en accountpagina's halen hun gegevens ui
 
 ## Nieuws
 - De winkelwagen, de zoekpagina, het groothandelsvenster en de accountpagina's van de webshop (inloggen, registreren, wachtwoord, e-mailadres bevestigen, Mijn account, Mijn bestellingen, projectlijsten en offertes) halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.
-- Afhalen staat standaard uit. Het kan nog steeds aan in Beheer > Webshop > Verzenden.
+- [beheer] Afhalen staat standaard uit. Het kan nog steeds aan in Beheer > Webshop > Verzenden.
 
 ## Changelog
 - Melding: TAK-0183 (part 5). Laravel builds the view models of /winkelwagen/, /zoeken/, /groothandel/ and the account pages (also under /test/) itself: CartPageModel, SearchPageModel (+ NativeShopPages::search with the 40/min limit and search-miss recording) (+ CartPrices, CheckoutCarts::fromPriced), WholesalePageModel and AccountPageModel; NativeShopPages::cart, ::wholesale, ::account and ::frame. Refused wholesale, account and quote forms and the account login wall redraw from these models, without the old storefront.
