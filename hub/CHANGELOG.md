@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.95.0
+
+- Melding: TAK-0181 (part 2). Laravel handles GET /bestelling/<id>/betalen/ and factuur.pdf (OrderPaymentFormController), POST /bestelling/<id>/pakbon (PackingSlipFormController) and POST /bestelling/<id>/account (GuestAccountFormController) itself instead of forwarding them to the old storefront; same texts, statuses, redirects, cookies and limits.
+- New App\Support\Pdf\PdfRebuild (+ PdfReader): PHP equivalent of the storefront's inspectSlip; rebuilds an uploaded packing slip from its page tree only (no annotations, actions, forms, metadata, embedded files), refuses non-Flate filters, compression bombs and odd page sizes. Verified against the storefront on real and generated PDFs.
+- Accounts/GuestAccounts shared by the shop API and the order page form.
+
 ## 1.94.9
 
 - Melding: TAK-0181. Laravel handles POST /planner/ (PlannerSignupController), POST /winkelwagen/planner/ (PlannerCartController, new nginx location) and POST /bestelling/<id>/retour[/<rid>/intrekken]/ (ReturnFormController) itself instead of forwarding them to the old storefront; same texts, statuses, redirects, cookies and limits.

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.95.0',
+      date: '2026-12-17',
+      title: 'Betalen, factuur, pakbon en account na gastbestelling in de nieuwe webshop',
+      items: [
+        { text: 'Doorgaan naar betalen, de factuur downloaden, een eigen pakbon uploaden en een account maken na een gastbestelling werken nu volledig in de nieuwe webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
       version: '1.94.9',
       date: '2026-12-17',
       title: 'Planner-aanmelding, Alles in winkelwagen en retouren in de nieuwe webshop',
