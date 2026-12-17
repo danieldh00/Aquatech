@@ -259,6 +259,17 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/groothande
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/groothandel/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/groothandel/: error_page misses a status that must fall back"
 ok "/groothandel/ with the switch off is the old page, unchanged"
+# The login and Mijn account pages (TAK-0168): with the switch off every page is the old one, the forms keep their body.
+out="$(get '/inloggen/?volgende=%2Faccount%2F' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/inloggen/"
+has "$out" 'nep-oude-app uri=/inloggen/?volgende=%2Faccount%2F host=hub.example.test proto=https ' || fail "/inloggen/ with the switch off did not reach the old app unchanged: $out"
+out="$(get '/account/offertes/abc/offerte.pdf')" || fail "/account/offertes/abc/offerte.pdf"
+has "$out" 'nep-oude-app uri=/account/offertes/abc/offerte.pdf ' || fail "offerte.pdf did not go to the old app: $out"
+out="$(get /inloggen/ --post-data 'login=a&password=b')" || fail "POST /inloggen/"
+has "$out" 'method=POST len=18' || fail "POST /inloggen/ lost its method or body on the way to the old app: $out"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(inloggen\|/,/^        \}/')"
+has "$conf" 'fastcgi_intercept_errors on;' || fail "/inloggen/: a Laravel 500 is not intercepted"
+has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/inloggen/: error_page misses a status that must fall back"
+ok "/inloggen/ and Mijn account with the switch off are the old pages, unchanged"
 # The CMS pages (TAK-0161): with the switch off every page is the old one, other methods too, and a Laravel failure falls back.
 out="$(get '/kennisbank/tips/waterdruk/?q=a' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/kennisbank/"
 has "$out" 'nep-oude-app uri=/kennisbank/tips/waterdruk/?q=a host=hub.example.test proto=https ' || fail "/kennisbank/ with the switch off did not reach the old app unchanged: $out"

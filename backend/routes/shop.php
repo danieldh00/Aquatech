@@ -1,10 +1,12 @@
 <?php
 
+use App\Domains\Webshop\Storefront\AccountPageController;
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\HomePageController;
+use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveCartPageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
@@ -72,6 +74,30 @@ foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
 Route::get('/test', HomePageController::class);
 Route::get('/', LiveHomePageController::class);
 
+// The account pages (Melding: TAK-0168): log in, register, password, e-mail, Mijn account with its project lists and
+// quotes, and Mijn bestellingen. The test addresses always draw with SSR; the real addresses only while the switch
+// `shopVueAccount` is on. Every other request under these prefixes (the forms, offerte.pdf, deeper paths) goes to the
+// old storefront unchanged. Identifiers are checked by the old storefront (an unknown one gives its own 404).
+$accountPaths = [
+    '/inloggen',
+    '/registreren',
+    '/wachtwoord-vergeten',
+    '/wachtwoord-herstellen',
+    '/e-mail-bevestigen',
+    '/account',
+    '/account/projectlijsten',
+    '/account/projectlijsten/{id}',
+    '/account/offertes',
+    '/account/offertes/{id}',
+    '/bestellingen',
+];
+foreach ($accountPaths as $accountPath) {
+    Route::get('/test'.$accountPath, AccountPageController::class)->where('id', $segments['slug']);
+    Route::get($accountPath, LiveAccountPageController::class)->where('id', $segments['slug']);
+}
+foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstellen', 'e-mail-bevestigen', 'account', 'bestellingen'] as $accountPrefix) {
+    Route::any('/'.$accountPrefix.'/{rest?}', OldShopPage::class)->where('rest', '.*');
+}
 // The cart page (Melding: TAK-0164): /test/winkelwagen/ always draws with SSR, /winkelwagen/ only while the switch
 // `shopVueCart` is on. Every other request under /winkelwagen/ (the forms, quote, project list, planner, other methods)
 // goes to the old storefront.

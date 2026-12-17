@@ -555,3 +555,44 @@ test('view model van de startpagina voor de Vue-pagina (TAK-0163): intern, kenme
   const preview = await admin.get('/__shop-vm/?voorbeeld=1', modelHeader);
   assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
 });
+
+test('view models van inloggen en Mijn account voor de Vue-pagina (TAK-0168): intern, zelfde redirects, persoonlijk niet in cache', async () => {
+  const { base, anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+  const stranger = createClient(base, { followRedirects: false });
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/inloggen/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  assert.match((await anonymous.get('/inloggen/')).type, /html/, 'de gewone pagina blijft HTML');
+
+  const login = await anonymous.get('/__shop-vm/inloggen/?volgende=afrekenen', modelHeader);
+  assert.strictEqual(login.status, 200);
+  assert.strictEqual(login.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(login.body.page.kind, 'login');
+  assert.strictEqual(login.body.canonical, false);
+  assert.ok(!login.body.head.canonicalPath, 'geen canonical: persoonlijke pagina');
+
+  const register = await anonymous.get('/__shop-vm/registreren/', modelHeader);
+  assert.strictEqual(register.body.page.kind, 'register');
+  assert.match(register.body.page.opened, /^\d+$/);
+
+  // Niet ingelogd: dezelfde redirect als de oude pagina, nooit persoonlijke gegevens.
+  for (const path of ['account/', 'bestellingen/', 'account/projectlijsten/', 'account/offertes/']) {
+    const page = await stranger.get(`/__shop-vm/${path}`, modelHeader);
+    const old = await stranger.get(`/${path}`);
+    assert.notStrictEqual(page.status, 200, `${path}: geen pagina zonder login`);
+    assert.strictEqual(page.status, old.status, `${path}: zelfde status`);
+    assert.strictEqual(page.location, old.location, `${path}: zelfde redirect`);
+    assert.strictEqual(page.headers.get('x-shop-view-model'), null, `${path}: geen view model zonder login`);
+  }
+
+  const account = await admin.get('/__shop-vm/account/', modelHeader);
+  assert.strictEqual(account.status, 200);
+  assert.strictEqual(account.body.page.kind, 'account');
+  assert.strictEqual(account.body.page.username, 'baas');
+  assert.strictEqual(account.headers.get('cache-control'), (await admin.get('/account/')).headers.get('cache-control'), 'zelfde cache-regel als de oude pagina');
+  assert.match(account.headers.get('cache-control') || '', /no-store/);
+
+  const preview = await admin.get('/__shop-vm/account/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+});
