@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.2',
+      date: '2026-12-17',
+      title: 'Homepage en kennisbank halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De homepage, Over ons, de kennisbank, de adviespagina\'s en eigen informatiepagina\'s van de webshop halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
       version: '1.96.1',
       date: '2026-12-17',
       title: 'Contactpagina haalt zijn gegevens uit de nieuwe app',
