@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.5',
+      date: '2026-12-17',
+      title: 'Webshopbestanden, formulieren en SEO-bestanden uit de nieuwe app',
+      items: [
+        { text: 'Afbeeldingen, lettertypen, stijl- en scriptbestanden van de webshop, artikelfoto\'s, PDF-downloads, robots.txt, de sitemap, llms.txt, de productfeed, de zoeksuggesties, het adres opzoeken bij postcode en de btw-nummercontrole komen nu uit de nieuwe app, niet meer uit de oude webshop. Ook alle formulieren van de webshop (inloggen, registreren, wachtwoord, e-mail bevestigen, zakelijk account, winkelwagen, Vaak samen besteld, voorraadmelding, offerte aanvragen, projectlijst opslaan, contact en de acties van het groothandelsvenster) worden nu door de nieuwe app afgehandeld. Voor klanten verandert er niets; het groothandelsvenster toont de uitkomst van een actie nu ook in de nieuwe pagina.' },
+      ],
+    },
+    {
+      version: '1.96.4',
+      date: '2026-12-17',
+      title: 'Productpagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De productpagina\'s van de webshop (met subartikelen, verpakkingen, levertijd, levermethodes, Past bij en Vaak samen besteld, downloads en "Lees meer") halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
       version: '1.96.3',
       date: '2026-12-17',
       title: 'Categoriepagina\'s halen hun gegevens uit de nieuwe app',

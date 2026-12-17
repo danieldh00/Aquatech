@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.96.5
+
+- Melding: TAK-0184. nginx serves the shop's static files from the web image (`shop-assets.mjs` copies them at build time, same Cache-Control as the storefront); Laravel serves artikelfoto, media, artikel-pdf, robots.txt, sitemap.xml, llms.txt, productfeed.xml, zoeken/suggesties, adres, btw and uitloggen (ShopFileController, ShopUtilityController, ShopSeoController, ShopLookupController, ShopGate).
+- Catalogue\ShopSearch is a port of the storefront search (stems, typo distance, tiers); Catalogue\ShopSeoFiles builds sitemap, llms.txt and the Merchant Center feed. Proven byte-equal to the old storefront on 30 generated cases and 180 searches (scripts/omzetting/pariteit/zoekenenseo.mjs + ZoekenEnSeoTest).
+- Same answers, limits (240/min, suggesties 120/min, adres 30/min, btw 10/min), 405/404 behaviour, weak ETag/304 and headers as the storefront. Deviations are listed in docs/stand/2026-12-17-shop-routes-zonder-oude-app.md.
+- Form POSTs of the shop are Laravel's (nginx 419 -> @shop_form): ShopAccountFormController, ShopCartFormController, ShopContactFormController, ShopWholesaleFormController, through the same API controllers in-process (ShopAccountApi). Vue WholesalePage shows the action outcome and keeps the pasted list.
+
+## 1.96.4
+
+- Melding: TAK-0183 (part 4). Laravel builds the view model of /product/<slug>/ and /product/<slug>/<verpakking>/ (also under /test/) itself: ProductPageModel (port of productRoute + productPageModel + relatedModelOf in API mode) and ShopProductFeed (detailsOf, leadInfoOf, relatedFromFeed, shippingSettingOf + the parts of sanitizeShipping the page reads). ShopModelSource caches the product parts of the feed next to the catalogue (cache key version 3). A visit counts in the funnel (step product), not for robots or staff.
+- Proven equal to the old storefront on 260 generated product cases (subartikelen, packaging pages incl. hidden and staff-only, descriptions, specifications, EAN, PDFs, delivery rules, lead times, related articles and bundle, stock alerts, VAT choice, odd addresses) (winkelmodellen.mjs -> winkelmodellen-producten.json, WinkelmodellenProductenTest).
+- Still from the old storefront: an unknown product or packaging (404 page) and a preview (?voorbeeld=1).
+
 ## 1.96.3
 
 - Melding: TAK-0183 (part 3). Laravel builds the view model of /groep/<slug>/ and /categorie/<slug>/ (also under /test/) itself: BrowsePageModel (port of groupRoute/categoryRoute + browsePageModel), ShopSpecFilters (applySpecFilters/specQuery), ShopListPackagings (packagingsForMany in API mode), ShopQuery + JsList + QueryObject (the address query exactly as Express/qs read it). The page remembers itself as last list (cookie aquatech_laatste_lijst) when ordering is on. ShopModelSource also caches the list-page parts of the feed (articles by code, specification attributes and filters).
