@@ -227,9 +227,9 @@ services:
       web:
         aliases: [hub-nginx]
       oud:
-        # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
-        # every service name is an alias too, and those belong to the old stack.
-        aliases: [hub-web]
+        # `hub-edge` reaches the origin by this alias. The tunnel no longer points here: it points at `hub-edge`
+        # (alias hub-web), so replacing this container never leaves the tunnel without an origin (ADR 0155).
+        aliases: [hub-origin]
     mem_limit: 128m
     healthcheck:
       # /up goes through nginx and PHP-FPM into Laravel: healthy means the whole chain works.
@@ -241,8 +241,41 @@ services:
     depends_on:
       app: { condition: service_started }
 
+  # The tunnel's origin (ADR 0155): plain reverse proxy in front of `web`. Own pinned image, config through `configs`:
+  # a release changes `web`, `app` and the rest but never this service, so the tunnel always reaches something. While
+  # the origin is being replaced it answers a maintenance page (503 + Retry-After) instead of Cloudflare's 502.
+  # No depends_on on purpose: it must start, and stay up, whatever `web` does. The service name is also an alias in the
+  # shared network of the old stack, so it carries the stack's prefix.
+  hub-edge:
+    <<: *defaults
+    image: mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
+    user: '101:101'
+    entrypoint: ['nginx', '-c', '/etc/edge/nginx.conf', '-g', 'daemon off;']
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    configs:
+      - { source: edge_nginx, target: /etc/edge/nginx.conf }
+      - { source: edge_onderhoud, target: /etc/edge/onderhoud.html }
+    networks:
+      oud:
+        # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
+        # every service name is an alias too, and those belong to the old stack.
+        aliases: [hub-web]
+    mem_limit: 32m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/edge-healthz']
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
 volumes:
   storage:
+
+configs:
+  edge_nginx: { file: ./docker/edge/nginx.conf }
+  edge_onderhoud: { file: ./docker/edge/onderhoud.html }
 
 # SECRETS_DIR is the stack's secrets/ directory on the host (dir 0700, files 0444; see ops/README.md).
 secrets:

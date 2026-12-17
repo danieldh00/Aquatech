@@ -4,6 +4,7 @@
 #   - the chain web (nginx) -> app (PHP-FPM) -> db: /up and /api/status
 #   - the strangler bridge: SPA screen paths give the SPA, everything else reaches the old-app upstream untouched
 #   - security headers and noindex on SPA answers, cache headers per kind of file
+#   - the edge in front of web (ADR 0155): forwards unchanged, and gives a 503 maintenance page (HTML or JSON) while web is gone
 #   - the database roles and Laravel's own schema
 #   - the way out (ADR 0059): allowlist in egress.conf = aliases of `uitgang` = every host the backend calls,
 #     allowed hosts work through `uitgang`, other names and other SNI names do not
@@ -60,7 +61,7 @@ if grep -Eq '^(wsshipper\.dpd\.nl|.*vismaonline\.com)$' <<<"$proef_hosts"; then 
 ok "allowlist proefomgeving: subset of production, no DPD live and no Visma"
 
 compose up -d --wait --wait-timeout 180
-ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web)"
+ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web, hub-edge)"
 
 # get <path> [wget options]: response headers and body in one text (headers first).
 get() { local path="$1"; shift; compose exec -T web wget -S -qO- "$@" "http://127.0.0.1:8080$path" 2>&1; }
@@ -73,6 +74,28 @@ out="$(get /api/status)" || fail "/api/status"
 has "$out" '"status":"ok"' || fail "/api/status body: $out"
 has "$out" 'x-robots-tag: noindex' || fail "noindex missing on the API"
 ok "/api/status from Laravel, with noindex"
+
+# The edge (ADR 0155): the tunnel's origin. It forwards to web unchanged, and while web is gone it answers 503 with a
+# maintenance page (never a 502), as JSON for API calls. It must also stay healthy and start without web.
+edge_get() { local path="$1"; shift; compose exec -T hub-edge wget -S -qO- "$@" "http://127.0.0.1:8080$path" 2>&1; }
+out="$(edge_get /api/status)" || fail "/api/status through the edge"
+has "$out" '"status":"ok"' || fail "edge does not forward to web: $out"
+has "$out" 'x-robots-tag: noindex' || fail "edge changed or dropped a header of web"
+ok "edge forwards to web unchanged"
+compose stop web >/dev/null
+out="$(edge_get /app/inloggen)" && fail "edge answered 200 while web is stopped: $out"
+has "$out" ' 503 ' || fail "edge must answer 503 while web is down: $out"
+has "$out" 'retry-after: 30' || fail "Retry-After missing on the maintenance page"
+has "$out" 'cache-control: no-store' || fail "maintenance page must not be cached"
+has "$out" 'x-robots-tag: noindex' || fail "maintenance page must be noindex"
+has "$out" 'We zijn zo terug' || fail "maintenance page body missing"
+out="$(edge_get /api/status --header 'Accept: application/json')" && fail "edge answered 200 for an API call while web is stopped"
+has "$out" '"maintenance":true' || fail "API call must get the JSON maintenance answer: $out"
+[ "$(compose ps --format '{{.Health}}' hub-edge)" = healthy ] || fail "edge is not healthy while web is down"
+compose start web >/dev/null
+for _ in $(seq 1 30); do edge_get /api/status >/dev/null 2>&1 && break; sleep 2; done
+out="$(edge_get /api/status)" || fail "edge does not recover after web is back"
+ok "edge: 503 maintenance page (HTML and JSON, no-store, noindex, Retry-After) while web is down, recovers by itself"
 
 CSP="content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F' \

@@ -49,6 +49,14 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
   (`immutable`), lettertypes 30 dagen, de twee vaste css-bestanden 5 minuten, `index.html` nooit.
 - De SPA moet gebouwd zijn met base `/app/` en assets in `spa-assets/`; de bouw van het web-image stopt anders.
 
+### De edge (`hub-edge`, ADR 0155)
+
+De tunnel wijst naar `hub-edge` (alias `hub-web`, :8080), niet rechtstreeks naar `web`. De edge is een kleine nginx die
+`web` (alias `hub-origin`) doorstuurt en die een update nooit herstart. Is `web` er even niet, dan krijgt de bezoeker een
+onderhoudspagina met status 503 (`Retry-After`, `noindex`, niet gecachet) en API-aanroepen dezelfde 503 als JSON, in
+plaats van Cloudflare's 502. Config: `docker/edge/` (via compose `configs`). Een wijziging daar herstart de edge bij de
+volgende update even: houd die bestanden stabiel.
+
 ### Database
 
 Dezelfde PostgreSQL-server en database als de oude app, maar een **eigen schema** voor Laravel (`hub`,
