@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.92.2
+
+Melding: TAK-0150. `PwaApp.vue`: `.app-main` is een flex-kolom met `min-height: 100dvh`, `.pwa-content` en `.pwa-start` vullen met `flex: 1 0 auto` in plaats van een calc() die de safe-area één keer te weinig aftrok. `PwaActionBar.vue`: zonder acties alleen een ronde terugknop (`pwa-actionbar--bare`). Tests: `e2e/pwa-shell.spec.ts`, `src/pwa/__tests__/pwa-shell-css.spec.ts`.
+
 ## 1.92.1
 
 - Categorieën tot vijf niveaus (Melding: TAK-0140): `Category::MAX_LEVEL` = 5, check `item_categories_level_check` 1-5; artikelfilter neemt alle onderliggende niveaus mee, Excel-import nieuwe artikelen accepteert een dieper pad in "Categorie".

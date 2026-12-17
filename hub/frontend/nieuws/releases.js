@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.2',
+      date: '2026-12-17',
+      title: 'Mobiele app scrolt niet meer onnodig en heeft een nettere terugknop',
+      items: [
+        { text: 'Het startscherm van de mobiele app scrolt niet meer als alles al op het scherm past.' },
+        { text: 'Op schermen zonder knoppen is de terugbalk nu alleen een kleine ronde terugknop in plaats van een brede witte balk.' },
+      ],
+    },
+    {
       version: '1.92.1',
       date: '2026-12-17',
       title: 'Categorieën in vijf niveaus, gelijk aan de webshop',
