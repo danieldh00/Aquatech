@@ -31,6 +31,9 @@ use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\OrderPageController;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Storefront\Routes\ShopFileController;
+use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Domains\Webshop\Storefront\SearchPageController;
 use App\Domains\Webshop\Storefront\WholesalePageController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +43,20 @@ use Illuminate\Support\Facades\Route;
  * cookies of our own, no CSRF. The old storefront keeps the visitor's state; these routes only render.
  */
 $segments = ['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Za-z0-9._~-]*'];
+
+// Files and small routes the old storefront answered (Melding: TAK-0184): pictures from Beheer, article pictures and
+// PDFs, the VAT display switch, signing out and robots.txt. Live for everyone; another method gets the storefront's 405.
+Route::get('/media/{id}', [ShopFileController::class, 'media']);
+Route::get('/artikelfoto/{id}', [ShopFileController::class, 'articlePicture']);
+Route::get('/artikelfoto/{id}/klein', [ShopFileController::class, 'articlePicture']);
+Route::get('/artikel-pdf/{id}/{name}', [ShopFileController::class, 'articleDocument']);
+Route::get('/btw/{keuze}', [ShopUtilityController::class, 'vatChoice']);
+Route::get('/robots.txt', [ShopUtilityController::class, 'robots']);
+Route::post('/uitloggen', [ShopUtilityController::class, 'logout']);
+Route::match(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], '/uitloggen', [ShopGate::class, 'unknown']);
+foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt'] as $filePath) {
+    Route::match(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], $filePath, [ShopGate::class, 'notAllowed']);
+}
 
 // Test address next to the real page (Melding: TAK-0151): always drawn with SSR.
 Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)->where($segments);

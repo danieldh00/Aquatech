@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Domains\Webshop\Storefront\Routes;
+
+use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Storefront\Forms\ShopFormInput;
+use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
+use App\Domains\Webshop\Storefront\Models\ShopPageState;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * What the old storefront router did before every route (storefront.js, the router.use steps at the top): the shop
+ * headers, the 404 while the shop is off and the limit per visitor (Melding: TAK-0184). The non-page routes that moved
+ * from the old storefront to Laravel go through here, so they answer exactly as before.
+ */
+final class ShopGate
+{
+    /** The general limit of the storefront per visitor per minute (createRateLimiter in storefront.js). */
+    public const int VISITOR_MAX_PER_MINUTE = 240;
+
+    /** The own limit of article pictures per visitor per minute: a category shows every product with its picture. */
+    public const int PICTURE_MAX_PER_MINUTE = 1200;
+
+    /**
+     * The answer while the module "Webshop" is off (the storefront setting): 404 "Niet gevonden.", else null.
+     *
+     * @return Response|null The refusal, or null when the shop is on.
+     */
+    public static function shopOff(): ?Response
+    {
+        if (app(Modules::class)->isOn('webshop')) {
+            return null;
+        }
+
+        return self::withHeaders(response('Niet gevonden.', 404, ['Content-Type' => 'text/plain; charset=utf-8']));
+    }
+
+    /**
+     * Counts this request against the visitor's limit; past it the old limiter's 429 answer.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $scope  The limit's own name ('winkel' = the shared general limit, 'artikelfoto' = pictures).
+     * @param  int  $max  How many requests a minute.
+     * @return Response|null The 429 answer, or null within the limit.
+     */
+    public static function limited(Request $request, string $scope, int $max): ?Response
+    {
+        $key = 'shop-route:'.$scope.':'.ShopFormInput::clientKey((string) $request->ip());
+        if (RateLimiter::tooManyAttempts($key, $max)) {
+            return self::withHeaders(response()->json(['error' => 'rate_limited', 'message' => 'Te veel verzoeken, probeer het zo opnieuw.'], 429, [
+                'Retry-After' => (string) max(1, RateLimiter::availableIn($key)),
+            ]));
+        }
+        RateLimiter::hit($key, 60);
+
+        return null;
+    }
+
+    /**
+     * The shop off, then the general limit: what every moved route checks first.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $scope  The limit (see limited).
+     * @param  int  $max  How many requests a minute.
+     * @return Response|null The refusal, or null to go on.
+     */
+    public static function refused(Request $request, string $scope = 'winkel', int $max = self::VISITOR_MAX_PER_MINUTE): ?Response
+    {
+        return self::shopOff() ?? self::limited($request, $scope, $max);
+    }
+
+    /**
+     * Puts the headers every answer of the old server and its storefront router carried on the response: nosniff,
+     * Referrer-Policy, the shop CSP, frame and origin policies and HSTS over https (server.js and the first router.use
+     * in storefront.js). An answer that sets its own CSP keeps it.
+     *
+     * @param  Response  $response  The answer.
+     * @return Response The same answer.
+     */
+    public static function withHeaders(Response $response): Response
+    {
+        $headers = $response->headers;
+        $headers->set('X-Content-Type-Options', 'nosniff');
+        if (! $headers->has('Content-Security-Policy')) {
+            $headers->set('Content-Security-Policy', ShopPageState::csp('', ''));
+        }
+        $headers->set('Referrer-Policy', 'same-origin');
+        $headers->set('X-Frame-Options', 'DENY');
+        $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+        $headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+        $headers->set('Permissions-Policy', 'geolocation=(), microphone=(), camera=(self), payment=(), usb=()');
+        if (request()->headers->get('x-forwarded-proto') === 'https') {
+            $headers->set('Strict-Transport-Security', 'max-age=31536000');
+        }
+
+        return $response;
+    }
+
+    /**
+     * The old storefront's empty 404 (`res.status(404).end()`), with the shop headers.
+     *
+     * @return Response The answer.
+     */
+    public static function notFound(): Response
+    {
+        return self::withHeaders(response('', 404));
+    }
+
+    /**
+     * The storefront's answer to a method it does not take on an address (405, Allow: GET, HEAD), before every other check.
+     *
+     * @return Response The answer.
+     */
+    public static function notAllowed(): Response
+    {
+        return self::withHeaders(response('', 405, ['Allow' => 'GET, HEAD']));
+    }
+
+    /**
+     * An address the storefront had no route for with this method: its not-found page for GET and HEAD (with the
+     * relative way back to the home page), 405 for every other method.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @return Response The answer.
+     */
+    public static function unknown(Request $request): Response
+    {
+        if (! in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
+            return self::notAllowed();
+        }
+        $path = (string) parse_url($request->getRequestUri(), PHP_URL_PATH);
+        $segments = count(array_filter(explode('/', $path), static fn (string $part): bool => $part !== ''));
+        $depth = str_ends_with($path, '/') ? $segments : max($segments - 1, 0);
+
+        return self::shopOff() ?? self::withHeaders(app(ShopFormPages::class)->notFound($request, str_repeat('../', $depth)));
+    }
+}

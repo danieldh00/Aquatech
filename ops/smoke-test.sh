@@ -384,6 +384,32 @@ has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /winkelwagen/planner/ got
 if has "$out" 'method=POST'; then fail "POST /winkelwagen/planner/ went to the old app with its body: $out"; fi
 ok "planner sign-up page with the switch off is the old page; its forms stay in Laravel"
 
+# Shop files and small shop routes leave the old app (Melding: TAK-0184): nginx serves the storefront's static files with
+# the storefront's headers; pictures, PDFs, media, the VAT choice, robots.txt and sign-out are Laravel's.
+out="$(get '/assets/winkel.css?v=1' -O /dev/null)" || fail "/assets/winkel.css"
+has "$out" 'content-type: text/css' || fail "shop css has the wrong content type: $out"
+has "$out" 'cache-control: public, max-age=31536000, immutable' || fail "versioned shop css must be immutable: $out"
+has "$out" 'x-frame-options: DENY' || fail "shop css lacks the storefront headers: $out"
+if has "$out" 'nep-oude-app'; then fail "/assets/winkel.css reached the old app"; fi
+out="$(get /assets/winkel.css -O /dev/null)" || fail "/assets/winkel.css without version"
+has "$out" 'cache-control: public, max-age=300' || fail "unversioned shop css must be cached briefly: $out"
+out="$(get /assets/bestaat-niet.css -O /dev/null)" || true
+has "$out" 'HTTP/1.[01] 404' || fail "unknown shop asset must be 404: $out"
+if has "$out" 'nep-oude-app'; then fail "unknown shop asset reached the old app"; fi
+out="$(get /assets/winkel.css --post-data=x -O /dev/null)" || true
+has "$out" 'HTTP/1.[01] 405' || fail "POST to a shop asset must be 405: $out"
+font="$(compose exec -T web sh -c 'ls /srv/shop-assets/fonts/*.woff2 | head -n1')"
+out="$(get "/assets/fonts/${font##*/}" -O /dev/null)" || fail "shop font ${font##*/}"
+has "$out" 'content-type: font/woff2' || fail "shop font has the wrong content type: $out"
+for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /robots.txt /uitloggen/; do
+  out="$(get "$path" -O /dev/null)" || true
+  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
+  if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
+done
+out="$(get /uitloggen/ --post-data=x -O /dev/null)" || true
+if has "$out" 'nep-oude-app'; then fail "POST /uitloggen/ reached the old app"; fi
+ok "shop static files from nginx; pictures, PDFs, media, VAT choice, robots.txt and sign-out never reach the old app"
+
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||
