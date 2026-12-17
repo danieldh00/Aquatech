@@ -47,7 +47,7 @@ final class SubItemLinks
     private function inUse(Article $group, string $attribute, string $value): bool
     {
         foreach (Article::query()->select(['id', 'sub_values'])->where('group_id', $group->id)->get() as $sub) {
-            if (($sub->sub_values[$attribute] ?? null) === $value) {
+            if (Str::lower((string) ($sub->sub_values[$attribute] ?? '')) === Str::lower($value)) {
                 return true;
             }
         }
