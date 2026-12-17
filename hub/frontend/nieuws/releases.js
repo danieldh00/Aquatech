@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.91.7',
+      date: '2026-12-17',
+      title: 'Nieuw subartikel via het artikelscherm',
+      items: [
+        { text: '"+ Nieuw subartikel" bij een hoofdproduct opent nu het scherm Nieuw artikel: hoofdproduct, categorie, soort en leveranciers staan al ingevuld, je vult alleen de waarden (bijvoorbeeld diameter) en de prijzen in. De code volgt dezelfde regel als altijd.', for: ['voorraad'] },
+        { text: 'Het losse formulier "Subartikel toevoegen" onderaan het hoofdproduct is weg.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.91.6',
       date: '2026-12-17',
       title: 'Mobiele app: knoppen binnen handbereik',

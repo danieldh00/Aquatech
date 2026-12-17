@@ -270,27 +270,32 @@ onBeforeUnmount(() => {
         {{ failure }}
       </UiAlert>
 
-      <UiField
-        v-slot="{ id: fieldId }"
-        label="Gesprek"
-        hint="Deel een WhatsApp-bericht naar AquaTech, plak het of typ wat er gezegd is."
+      <UiCard
+        title="Gesprek"
+        start-open
       >
-        <UiTextarea
-          :id="fieldId"
-          v-model="text"
-          :maxlength="MAX_BODY"
-          :rows="5"
-          @update:model-value="onTextChange"
-        />
-      </UiField>
-      <div
-        v-if="canPaste"
-        class="pwa-actions"
-      >
-        <UiButton @click="paste">
-          Plakken
-        </UiButton>
-      </div>
+        <UiField
+          v-slot="{ id: fieldId }"
+          label="Gesprek"
+          hint="Deel een WhatsApp-bericht naar AquaTech, plak het of typ wat er gezegd is."
+        >
+          <UiTextarea
+            :id="fieldId"
+            v-model="text"
+            :maxlength="MAX_BODY"
+            :rows="5"
+            @update:model-value="onTextChange"
+          />
+        </UiField>
+        <div
+          v-if="canPaste"
+          class="pwa-actions"
+        >
+          <UiButton @click="paste">
+            Plakken
+          </UiButton>
+        </div>
+      </UiCard>
 
       <UiCard
         title="Leverancier"
@@ -422,37 +427,42 @@ onBeforeUnmount(() => {
         </div>
       </UiCard>
 
-      <div class="pwa-form">
-        <UiField
-          v-slot="{ id: fieldId }"
-          label="Soort"
-        >
-          <UiSelect
-            :id="fieldId"
-            v-model="topic"
-            :options="topicOptions"
-            @update:model-value="topicTouched = true"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id: fieldId }"
-          label="Wanneer gesproken"
-        >
-          <UiInput
-            :id="fieldId"
-            v-model="occurredAt"
-            type="datetime-local"
-          />
-        </UiField>
-        <UiButton
-          variant="primary"
-          :busy="saving"
-          :disabled="!canSave"
-          @click="save"
-        >
-          Opslaan
-        </UiButton>
-      </div>
+      <UiCard
+        title="Vastleggen"
+        start-open
+      >
+        <div class="pwa-form">
+          <UiField
+            v-slot="{ id: fieldId }"
+            label="Soort"
+          >
+            <UiSelect
+              :id="fieldId"
+              v-model="topic"
+              :options="topicOptions"
+              @update:model-value="topicTouched = true"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id: fieldId }"
+            label="Wanneer gesproken"
+          >
+            <UiInput
+              :id="fieldId"
+              v-model="occurredAt"
+              type="datetime-local"
+            />
+          </UiField>
+          <UiButton
+            variant="primary"
+            :busy="saving"
+            :disabled="!canSave"
+            @click="save"
+          >
+            Opslaan
+          </UiButton>
+        </div>
+      </UiCard>
     </template>
   </div>
 </template>
@@ -461,13 +471,7 @@ onBeforeUnmount(() => {
 .pwa-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-
-.pwa-title {
-  margin: 0;
-  font-size: 20px;
+  gap: 16px;
 }
 
 .pwa-actions {

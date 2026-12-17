@@ -13,6 +13,7 @@ use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
+use App\Domains\Push\AttentionPush;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
@@ -146,6 +147,10 @@ Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.
 Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)
     ->hourly()->name('inkoop-bestelvoorstellen')->withoutOverlapping(60);
+
+// Push notifications (Melding: TAK-0146): new items of "Aandacht nodig" (purchasing) go to the phones every 5 minutes.
+Schedule::call(fn () => app(AttentionPush::class)->run())
+    ->everyFiveMinutes()->name('push-aandacht')->withoutOverlapping(10);
 
 // Retention of personal data in logs (AVG, as the hourly upkeep of the old app): IP addresses after ipRetentionDays,
 // audit log entries and AI usage after auditRetentionDays.

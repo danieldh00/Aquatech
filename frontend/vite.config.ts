@@ -49,7 +49,11 @@ export default defineConfig({
       output: {
         // The base components travel as one chunk with one stylesheet: as separate files every screen waited for
         // some 26 small requests (measured 2026-12-12, ADR 0014). They stay out of the main bundle.
-        codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'ui', test: /src[\\/]components[\\/]ui[\\/]/ }] },
+        codeSplitting: { includeDependenciesRecursively: false, groups: [
+            { name: 'ui', test: /src[\\/]components[\\/]ui[\\/]/ },
+            // Vue's core travels as one file: split in two it gzips about 1 KB worse (main bundle budget).
+            { name: 'vue-core', test: /node_modules[\\/]@vue[\\/](runtime-core|reactivity|shared)[\\/]/ },
+          ] },
       },
     },
   },

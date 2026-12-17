@@ -6,6 +6,7 @@ import { fetchArticle, type Article } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import { formatDate } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
@@ -70,8 +71,12 @@ onMounted(() => {
     </UiAlert>
     <template v-else-if="article && incoming">
       <header class="pwa-head">
-        <h1>{{ article.code }}</h1>
-        <p>{{ article.name }}</p>
+        <h1 class="pwa-title">
+          {{ article.code }}
+        </h1>
+        <p class="pwa-muted">
+          {{ article.name }}
+        </p>
       </header>
 
       <section
@@ -99,35 +104,46 @@ onMounted(() => {
         </div>
       </section>
 
-      <dl class="pwa-facts">
-        <dt>Verkoopprijs (excl. btw)</dt>
-        <dd>{{ formatCents(article.sale_price_cents) }}</dd>
-        <dt>Inkoopprijs</dt>
-        <dd>{{ formatCents(article.cost_price_cents) }}</dd>
-        <dt>Leverancier</dt>
-        <dd>{{ preferred?.supplier_name ?? '–' }}</dd>
-        <dt>Locatie</dt>
-        <dd>{{ article.stock?.location || '–' }}</dd>
-        <template v-if="article.stock && Number(article.stock.reserved) > 0">
-          <dt>Gereserveerd</dt>
-          <dd>{{ quantity(article.stock.reserved) }}</dd>
-        </template>
-      </dl>
+      <UiCard title="Gegevens">
+        <dl class="pwa-details">
+          <dt>Verkoopprijs (excl. btw)</dt>
+          <dd>{{ formatCents(article.sale_price_cents) }}</dd>
+          <dt>Inkoopprijs</dt>
+          <dd>{{ formatCents(article.cost_price_cents) }}</dd>
+          <dt>Leverancier</dt>
+          <dd>{{ preferred?.supplier_name ?? '–' }}</dd>
+          <dt>Locatie</dt>
+          <dd>{{ article.stock?.location || '–' }}</dd>
+          <template v-if="article.stock && Number(article.stock.reserved) > 0">
+            <dt>Gereserveerd</dt>
+            <dd>{{ quantity(article.stock.reserved) }}</dd>
+          </template>
+        </dl>
+      </UiCard>
 
-      <ul
+      <UiCard
         v-if="incoming.orders.length > 1"
-        class="pwa-incoming"
-        aria-label="Onderweg per inkooporder"
+        title="Onderweg"
       >
-        <li
-          v-for="order in incoming.orders"
-          :key="order.id"
+        <ul
+          class="pwa-incoming"
+          aria-label="Onderweg per inkooporder"
         >
-          {{ order.number }} · {{ quantity(order.open) }}<template v-if="order.expected_on"> · verwacht {{ formatDate(order.expected_on) }}</template>
-        </li>
-      </ul>
-
+          <li
+            v-for="order in incoming.orders"
+            :key="order.id"
+          >
+            {{ order.number }} · {{ quantity(order.open) }}<template v-if="order.expected_on"> · verwacht {{ formatDate(order.expected_on) }}</template>
+          </li>
+        </ul>
+      </UiCard>
     </template>
+    <p
+      v-else
+      class="pwa-muted"
+    >
+      Laden…
+    </p>
   </div>
 </template>
 
@@ -135,20 +151,23 @@ onMounted(() => {
 .pwa-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
-.pwa-head h1 {
-  margin: 0;
-  font-size: 20px;
+.pwa-head {
+  min-width: 0;
 }
 
 .pwa-head p {
-  margin: 2px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.pwa-figures,
+.pwa-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
 
 .pwa-figure {
   display: flex;
@@ -176,18 +195,18 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 
-.pwa-facts {
+.pwa-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 16px;
+  gap: 8px 16px;
   margin: 0;
 }
 
-.pwa-facts dt {
+.pwa-details dt {
   color: var(--color-text-muted);
 }
 
-.pwa-facts dd {
+.pwa-details dd {
   margin: 0;
   font-weight: 600;
   text-align: right;
@@ -195,10 +214,9 @@ onMounted(() => {
 }
 
 .pwa-incoming {
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding-left: 18px;
-  font-size: 13px;
 }
-
-
 </style>

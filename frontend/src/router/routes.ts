@@ -1,7 +1,17 @@
+import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
-import { loadBeheerScreens, screens } from './screens'
+import { loadBeheerScreens, loadScreens } from './screens-lazy'
+import type { ScreenName } from './screens'
 import type { BeheerScreenName } from './screens-beheer'
+
+/**
+ * Loader of a screen's code. The table of screens (a long list of lazy imports with their preload map) is a chunk of its
+ * own, so the main bundle only holds the paths; it loads next to the session check, before the screen is needed.
+ */
+function screenLoader(name: ScreenName): () => Promise<{ default: Component }> {
+  return () => loadScreens().then((all) => all[name].load())
+}
 
 /** Meta of the screens that need the beheer right. */
 const beheerMeta = { right: 'beheer' } as const
@@ -74,7 +84,7 @@ const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
 })
 
 /** Voorraad screens as [path, route name, screen key], or [path, name] when the screen key equals the name. */
-const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof typeof screens])[] = [
+const voorraadScreens: ([string, ScreenName] | [string, string, ScreenName])[] = [
   ['/artikelen/overzicht', 'articles'],
   ['/artikelen/artikel/:id', 'article'],
   ['/artikelen/indeling', 'classification'],
@@ -96,13 +106,13 @@ const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof 
   ['/zendingen/:id', 'shipment'],
   ['/bestelvoorstel', 'purchase-proposal'],
 ]
-const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path: entry[0], name: entry[1], component: screens[entry.length === 3 ? entry[2] : entry[1]].load, meta: voorraadMeta }))
+const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path: entry[0], name: entry[1], component: screenLoader(entry.length === 3 ? entry[2] : entry[1]), meta: voorraadMeta }))
 
 /**
  * Screens behind one right as [path, route name, screen key, right], or [path, name, right] when the screen key equals
  * the name. The router ranks paths itself, so the order is free.
  */
-const rightScreens: ([string, keyof typeof screens, string] | [string, string, keyof typeof screens, string])[] = [
+const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName, string])[] = [
   ['/klanten', 'customers', 'klanten'],
   ['/klanten/importeren', 'customer-import', 'customerImport', 'klanten'],
   ['/klanten/:id', 'customer', 'klanten'],
@@ -132,23 +142,23 @@ const rightScreens: ([string, keyof typeof screens, string] | [string, string, k
 ]
 const rightRoutes: RouteRecordRaw[] = rightScreens.map((entry) => {
   const screen = entry.length === 4 ? entry[2] : entry[1]
-  return { path: entry[0], name: entry[1], component: screens[screen].load, meta: { right: entry.length === 4 ? entry[3] : entry[2] } }
+  return { path: entry[0], name: entry[1], component: screenLoader(screen), meta: { right: entry.length === 4 ? entry[3] : entry[2] } }
 })
 
 /** All routes of the app, apart from the router itself so the planner page can resolve paths without the guards. */
 export const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'home', component: screens.home.load },
-  { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
-  { path: '/eerste-start', name: 'first-start', component: screens.firstStart.load, meta: { public: true } },
+  { path: '/', name: 'home', component: screenLoader('home') },
+  { path: '/inloggen', name: 'login', component: screenLoader('login'), meta: { public: true } },
+  { path: '/eerste-start', name: 'first-start', component: screenLoader('firstStart'), meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
-  { path: '/beveiliging', name: 'security', component: screens.security.load },
+  { path: '/beveiliging', name: 'security', component: screenLoader('security') },
   { path: '/profiel', redirect: { name: 'security' } },
-  { path: '/nieuws', name: 'news', component: screens.news.load },
-  { path: '/offerte', name: 'public-quote', component: screens.publicQuote.load, meta: { public: true, anyone: true } },
+  { path: '/nieuws', name: 'news', component: screenLoader('news') },
+  { path: '/offerte', name: 'public-quote', component: screenLoader('publicQuote'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
-  { path: '/afspraak', name: 'appointment', component: screens.appointment.load, meta: { public: true, anyone: true } },
+  { path: '/afspraak', name: 'appointment', component: screenLoader('appointment'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0081): same token in the fragment, new page.
   { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
   // Old app opens these as windows over Mijn portaal: the former pages redirect to that window.
@@ -159,13 +169,13 @@ export const routes: RouteRecordRaw[] = [
   ...beheerRoutes,
   ...rightRoutes,
   { path: '/meldingen/:id', name: 'melding', redirect: (to) => ({ name: 'meldingen', hash: `#melding=${String(to.params.id)}` }), meta: werkordersMeta },
-  { path: '/facturen/visma', name: 'visma', component: screens.visma.load, props: { view: 'status' }, meta: facturenMeta },
-  { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screens.visma.load, props: { view: 'settings' }, meta: facturenMeta },
-  { path: '/koppelen', name: 'connect', component: screens.connect.load },
+  { path: '/facturen/visma', name: 'visma', component: screenLoader('visma'), props: { view: 'status' }, meta: facturenMeta },
+  { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screenLoader('visma'), props: { view: 'settings' }, meta: facturenMeta },
+  { path: '/koppelen', name: 'connect', component: screenLoader('connect') },
   // Under Beheer > Koppelingen like the old app (AI-koppeling (MCP)); the old address keeps working.
-  { path: '/beheer/koppelingen/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
+  { path: '/beheer/koppelingen/ai-koppeling', name: 'ai-connector', component: screenLoader('aiConnector') },
   { path: '/ai-koppeling', redirect: { name: 'ai-connector' } },
-  { path: '/ai-rapport/:token', name: 'ai-report', component: screens.aiReport.load },
+  { path: '/ai-rapport/:token', name: 'ai-report', component: screenLoader('aiReport') },
   ...voorraadRoutes,
-  { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
+  { path: '/wachtwoord-instellen', name: 'set-password', component: screenLoader('setPassword'), meta: { public: true, anyone: true } },
 ]

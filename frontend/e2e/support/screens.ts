@@ -127,6 +127,9 @@ export const screens: Screen[] = [
   { name: 'pwa-quote', path: '/pwa/offerte', view: 'src/pwa/views/PwaQuoteView.vue', visitor: 'app-user' },
   { name: 'pwa-notes', path: '/pwa/notities', view: 'src/pwa/views/PwaNotesView.vue', visitor: 'app-user' },
   { name: 'pwa-invoices', path: '/pwa/facturen', view: 'src/pwa/views/PwaInvoicesView.vue', visitor: 'app-user' },
+  { name: 'pwa-push', path: '/pwa/meldingen', view: 'src/pwa/views/PwaPushView.vue', visitor: 'app-user' },
+  { name: 'pwa-conversation', path: '/pwa/gesprek', view: 'src/pwa/views/PwaConversationView.vue', visitor: 'app-user' },
+  { name: 'pwa-article', path: '/pwa/artikelen/0193a1c2-7d4e-7f00-8a00-0000000e0006', view: 'src/pwa/views/PwaArticleView.vue', visitor: 'app-user' },
 ]
 
 /** Files outside `src/views/` that can change how every screen looks or is tested. */

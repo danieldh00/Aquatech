@@ -2,7 +2,6 @@ import type { RouteLocationNormalizedLoaded, RouteLocationNormalized, RouteLocat
 
 import type { AuthFailure } from '@/api/http'
 
-import { moduleOfRoute } from '@/navigation'
 import { can, moduleOn, primeSession, session } from '@/session'
 
 /**
@@ -41,7 +40,8 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
     return { name: 'home' }
   }
   const name = typeof to.name === 'string' ? to.name : null
-  let screenModule = moduleOfRoute(name, to.path)
+  // The menu table is its own chunk (not in the main bundle); it loads in parallel with the session (router/index.ts).
+  let screenModule = (await import('@/navigation')).moduleOfRoute(name, to.path)
   if (screenModule === null && name !== null) {
     screenModule = (await import('@/beheer-modules')).moduleOfBeheerScreen(name)
   }
