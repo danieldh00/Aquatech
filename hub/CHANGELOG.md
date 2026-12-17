@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.94.8
+
+- Checkout `/afrekenen/`, order page `/bestelling/<id>/` and planner sign-up `/planner/` drawn with Vue + Inertia SSR (Melding: TAK-0179): setting `shopVueCheckout` (default on), planner follows `shopVueAccount`; previews under `/test/`. The checkout, guest-account, return, return-withdraw, packing slip upload and planner forms go through Laravel to the old handler at `/__shop-vm/<address>` byte for byte; a re-render comes back as view model, everything else passes through. nginx `@shop_form` has no error interception, so a POST is never re-sent; a failure is a 502 page. The payment redirect `betalen/` and the invoice PDF go the same way (no fallback).
+- Checkout at 375 px no longer 460-530 px wide: `.address-lookup` grid columns `minmax(0, 1fr)` (Melding: TAK-0180).
+
+## 1.94.7
+
+Melding: TAK-0177. `storefront.css`: `.cart-actions form.inline` is een flexrij met label, tekstveld (zelfde padding, rand en radius als `.button`) en knop; onder 720 px staat het onder elkaar. Edge en web nginx: `keepalive_timeout` 120 s (langer dan de 90 s idle-timeout van cloudflared), tegen af en toe hangende assetverzoeken die de rooktests lieten falen (issue 1099).
+
 ## 1.94.6
 
 - Shop quote request form `/winkelwagen/offerte/` in Vue (Melding: TAK-0176): `accountRoute` with view model `quoteFormModel` (storefront-vue-account-model.js), Vue component `AccountQuoteForm.vue`, Laravel route under switch `shopVueAccount`, test address `/test/winkelwagen/offerte/`, nginx exact locations (GET/HEAD to Laravel, the form POST stays with the old storefront). DOM equality in `account-page.test.ts`, routing in `ShopAccountPageTest`, inventory rows proven.
