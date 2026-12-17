@@ -222,7 +222,8 @@ function checkMailPage({ email = '' } = {}, groups = []) {
 function accountPage(viewer, groups = [], { ordering = false, projectLists = false, shopQuotes = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
   const orders = ordering ? `<a class="button" href="${ROOT}bestellingen/">Mijn bestellingen</a>` : '';
   // Customers have no access to the app (Melding: TAK-0170): the planner and profile buttons are for staff only.
-  const appLinks = viewer.isCustomer ? '' : `<a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>
+  // Customers have their profile in the shop itself (Melding: TAK-0172, built in the new stack at account/profiel/).
+  const appLinks = viewer.isCustomer ? '<a class="button secondary" href="profiel/">Mijn profiel</a>' : `<a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>
 <a class="button secondary" href="${APP_ROOT}profiel/">Mijn profiel</a>`;
   const body = `<section class="account-card"><h1>Mijn account</h1>
 <p>Ingelogd als <strong>${escapeHtml(viewer.displayName)}</strong> (${escapeHtml(viewer.username)}${viewer.email ? `, ${escapeHtml(viewer.email)}` : ''}).</p>

@@ -50,6 +50,8 @@ final class MailTemplateCatalog
         'account_verify' => ['Webshop: account', 'E-mailadres bevestigen'],
         'account_reset' => ['Webshop: account', 'Nieuw wachtwoord kiezen'],
         'account_invite' => ['Webshop: account', 'Klantaccount uitnodiging'],
+        'account_email_change' => ['Webshop: account', 'Nieuw e-mailadres bevestigen'],
+        'account_email_change_notice' => ['Webshop: account', 'Melding e-mailadres gewijzigd (oude adres)'],
         'confirmation_paid' => ['Webshop: bestelling', 'Orderbevestiging (online betaald)'],
         'confirmation_account' => ['Webshop: bestelling', 'Orderbevestiging (op rekening)'],
         'reminder_open' => ['Webshop: bestelling', 'Betalingsherinnering (nog niet betaald)'],
@@ -71,7 +73,7 @@ final class MailTemplateCatalog
 
     /** The fields that must stay in the text, or the mail is useless. */
     private const array REQUIRED = [
-        'account_verify' => ['link'], 'account_reset' => ['link'], 'account_invite' => ['link'],
+        'account_verify' => ['link'], 'account_reset' => ['link'], 'account_invite' => ['link'], 'account_email_change' => ['link'],
         'reminder_open' => ['link'], 'reminder_failed' => ['link'],
     ];
 
