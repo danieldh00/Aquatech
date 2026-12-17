@@ -14,9 +14,11 @@ describe('mobile app shell sizing', () => {
     expect(start).toMatch(/\.pwa-start \{[^}]*flex: 1 0 auto/)
   })
 
-  it('the shell is a full-height flex column', () => {
+  it('the shell is a flex column that scrolls inside, between header and tab bar', () => {
     const app = readFileSync(resolve(process.cwd(), 'src/pwa/PwaApp.vue'), 'utf8')
-    expect(app).toMatch(/min-height: 100dvh/)
+    expect(app).toMatch(/body\.pwa \.app-main \{[^}]*position: fixed/)
+    expect(app).toMatch(/body\.pwa \.app-main \{[^}]*inset: var\(--pwa-bar-h/)
+    expect(app).toMatch(/body\.pwa \{\s*overflow: hidden/)
     expect(app).toMatch(/flex: 1 0 auto/)
   })
 })

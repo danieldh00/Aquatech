@@ -246,21 +246,30 @@ body.pwa .topbar {
     left: 0;
   }
 
-  /* The screen fills the phone exactly (no calc with safe-area): short screens never scroll, Start sits at the bottom. */
+  /* The page itself never scrolls: only the screen between header and tab bar does. */
+  body.pwa {
+    overflow: hidden;
+  }
+
+  /*
+   * The screen is its own scroller, strictly between the header and the tab bar: text never slides under either, and
+   * the page behind it never moves (no bounce, no sideways drift). A long list scrolls inside (Melding: TAK-0150).
+   */
   body.pwa .app-main {
+    position: fixed;
+    inset: var(--pwa-bar-h, calc(60px + env(safe-area-inset-top))) 0 calc(76px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    min-height: 100dvh;
-    padding-top: var(--pwa-bar-h, calc(60px + env(safe-area-inset-top)));
-
-    /* Room for the floating tab bar. */
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    overflow: hidden auto;
+    overscroll-behavior: none;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
 
-  /* And for the action bar above it on every screen but Start. */
+  /* The action bar above the tab bar is part of the bottom edge on every screen but Start. */
   body.pwa .app-main.has-actionbar {
-    padding-bottom: calc(140px + env(safe-area-inset-bottom));
+    bottom: calc(140px + env(safe-area-inset-bottom));
   }
 }
 </style>
