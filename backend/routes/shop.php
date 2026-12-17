@@ -1,13 +1,20 @@
 <?php
 
+use App\Domains\Webshop\Storefront\LiveProductPageController;
+use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use Illuminate\Support\Facades\Route;
 
 /*
  * Shop pages drawn by Vue with Inertia SSR (ADR 0154). Loaded without the `web` and `api` groups: no session, no
  * cookies of our own, no CSRF. The old storefront keeps the visitor's state; these routes only render.
- * /test/product/... is the test address next to the real /product/ page (Melding: TAK-0151): removing this
- * route (and its nginx location) undoes the test.
  */
-Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)
-    ->where(['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Za-z0-9._~-]*']);
+$segments = ['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Za-z0-9._~-]*'];
+
+// Test address next to the real page (Melding: TAK-0151): always drawn with SSR.
+Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)->where($segments);
+
+// The real product page (Melding: TAK-0154): SSR while the switch `shopVueProduct` is on, else the old storefront.
+// Every other request under /product/ (other methods, other paths) goes to the old storefront unchanged.
+Route::get('/product/{slug}/{pack?}', LiveProductPageController::class)->where($segments);
+Route::any('/product/{rest?}', OldShopPage::class)->where('rest', '.*');

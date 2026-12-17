@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.7',
+      date: '2026-12-17',
+      title: 'Productpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de productpagina aan via de nieuwe app. Hij ziet er precies hetzelfde uit. Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.6',
+      date: '2026-12-17',
+      title: 'Prijs met komma op de testpagina van de webshop',
+      items: [
+        { text: 'Webshop: de testpagina onder /test/product/<naam>/ toont prijzen weer met een komma (€ 0,36), net als de gewone productpagina.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.5',
       date: '2026-12-17',
       title: 'Testpagina webshop in de nieuwe techniek',

@@ -35,6 +35,12 @@ const allSections: SettingsSection[] = [
     ],
   },
   {
+    title: 'Webshop: nieuwe techniek',
+    fields: [
+      { key: 'shopVueProduct', label: 'Productpagina via nieuwe techniek', hint: 'Aan: de productpagina komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/product/<naam>/.' },
+    ],
+  },
+  {
     title: 'Webshop: offerte aanvragen',
     fields: [
       { key: 'shopQuoteRequestMinEuro', label: 'Vanaf bedrag (euro excl. btw)', hint: 'Zakelijke klanten zien de knop Offerte aanvragen vanaf dit bedrag. Aan/uit staat bij Modules.' },
@@ -51,6 +57,7 @@ const allSections: SettingsSection[] = [
 /** Sections of a module (Beheer > Modules), by title: hidden while that module is off. */
 const sectionModules: Record<string, string> = {
   'Webshop: online betalen': 'webshop',
+  'Webshop: nieuwe techniek': 'webshop',
   'Webshop: offerte aanvragen': 'webshop-offerte',
   'Mobiele app': 'pwa',
 }
