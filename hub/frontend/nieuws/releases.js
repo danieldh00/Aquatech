@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.0',
+      date: '2026-12-17',
+      title: 'Zoekpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de zoekpagina aan via de nieuwe app. Ze ziet er precies hetzelfde uit en werkt hetzelfde. Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/zoeken/?q=slang.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.9',
       date: '2026-12-17',
       title: 'Categoriepagina\'s van de webshop via de nieuwe techniek (schakelaar)',

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.93.0
+
+- Real `/zoeken/` page behind setting `shopVueSearch` (default off, ADR 0154 addendum, Melding: TAK-0158): nginx `location = /zoeken/` to Laravel, `LiveSearchPageController` draws with SSR (`Shop/SearchPage`) when on, otherwise (and on failure, other methods, other paths such as the suggestions, an address without trailing slash) `X-Accel-Redirect: @old_shop`. View model `searchPageModel` on the internal `/__shop-vm/zoeken/`; `/test/zoeken/` sends `X-Shop-Test` so test visits are not recorded as searches without result. `ShopPageRenderer` answers `Server-Timing`. The "Alles / Alleen op voorraad" line is now the shared component `StockFilter`.
+
 ## 1.92.9
 
 - Real `/groep/<name>/` and `/categorie/<name>/` pages behind setting `shopVueBrowse` (default off, ADR 0154 addendum, Melding: TAK-0155): nginx location to Laravel, `LiveBrowsePageController` draws with SSR (`Shop/BrowsePage`) when on, otherwise (and on failure, other methods, other paths, an address without trailing slash) `X-Accel-Redirect: @old_shop` serves the old storefront. View model `browsePageModel` on the internal `/__shop-vm/groep|categorie/`. `ShopPageRenderer` is shared with the product page; product cards in lists get the Verpakking choice as a Vue component. The product page switch now also hands an address without trailing slash to the old storefront (it redirects). Inventory of the old shop (`docs/shop-ssr/`) with a guard test.
