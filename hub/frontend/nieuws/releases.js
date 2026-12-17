@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.5',
+      date: '2026-12-17',
+      title: 'Technische specificaties per artikel en filters erop in de webshop',
+      items: [
+        { text: 'Artikelen: nieuw scherm Beheer > Specificaties. Leg per productcategorie de kenmerken vast (zoals Vermogen in kW, Spanning, Aansluiting) en kies welke als filter in de webshop komen. Subcategorieën nemen de kenmerken van de bovenliggende categorie over.', for: ['beheer'] },
+        { text: 'Artikelen: op het artikelscherm staat het blok Specificaties. Bij een artikelgroep vul je per variant in, of één keer bij "Gelijk voor alle varianten". Een blok uit Excel plakken werkt, en pk wordt uit kW berekend als het leeg is.', for: ['voorraad'] },
+        { text: 'Artikelen: bij Import en export download je de specificaties van een categorie naar Excel, vult ze aan en leest ze weer in. Eerst zie je wat er verandert, daarna voer je het door.', for: ['voorraad'] },
+        { text: 'Webshop: in de nieuwe webshop filter je categorie- en zoekpagina\'s op deze specificaties, met aantallen per keuze. Bij een product met varianten blijven alleen de passende varianten over.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.93.4',
       date: '2026-12-17',
       title: 'Startpagina van de webshop via de nieuwe techniek (schakelaar)',

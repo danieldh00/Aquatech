@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.93.5
+
+- Migration 0642: `spec_attributes`, `category_spec_attributes` (required, filter, filter order, filter mode range/steps), `article_spec_values` (Melding: TAK-0160). API under `/api/articles`: `spec-attributes`, `categories/{id}/specs`, `{article}/specs`, `specs/export`, `specs/import` (preview, then apply).
+- Shop catalogue feed: structured rows in `specifications`, `spec_values`, `spec_category_id` per article and `specs` (attributes, filters per category). `XlsxWriter` sheets can carry drop-down lists.
+- New shop only (Melding: TAK-0162): `storefront-spec-filters.js`, `specFilters` in the browse and search view models, `SpecFilters.vue`/`SpecFilterChips.vue`; `api-storefront-data.js` gets `specsOf` (owner approval in the thread).
+
 ## 1.93.4
 
 - Home page behind setting `shopVueHome` (default off, ADR 0154 addendum, Melding: TAK-0163): nginx `location = /` and `= /test/` to Laravel, `LiveHomePageController` draws `Shop/HomePage` with SSR when on, otherwise (and on failure, other methods) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-home-model.js` on `/__shop-vm/`; the old `/` route became `cmsRoute('/')`. Check `shop-ssr-snelheid` also times the home page.
