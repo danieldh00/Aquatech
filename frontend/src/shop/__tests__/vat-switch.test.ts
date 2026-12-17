@@ -84,6 +84,26 @@ describe('btw-wissel.js', () => {
     expect(document.querySelectorAll('.stock')).toHaveLength(1)
   })
 
+  it('leaves the checkout to the link, because its summary depends on the form', async () => {
+    const fetchMock = install([])
+    document.body.insertAdjacentHTML('beforeend', '<form><div class="checkout-summary">totaal</div></form>')
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(click)
+    await settle()
+    expect(click.defaultPrevented).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores a second click while a switch is running', async () => {
+    const here = window.location.href
+    const fetchMock = install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true)}</html>` }])
+    const link = document.querySelectorAll('.vat-switch a')[1] as HTMLElement
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    await settle()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('adds new parts, removes vanished VAT parts and keeps other nodes', async () => {
     const here = window.location.href
     install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, '<p class="price-vat">excl. btw</p>')}</html>` }])

@@ -1,22 +1,23 @@
 /**
- * Wisselen tussen prijzen incl. en excl. btw zonder de pagina opnieuw te laden (alleen de nieuwe shop).
- * Zonder script blijft de knop een gewone link naar btw/incl/ of btw/excl/. Met script slaat dit de keuze op via diezelfde
- * link (de cookie blijft dus de enige bron), haalt de huidige pagina opnieuw op en past alleen de verschillen toe op de
- * getoonde pagina, zodat de rest (scroll, invoer, menu, scripts) blijft staan. Gaat iets mis, dan volgt gewoon de link.
+ * Switches prices between incl. and excl. VAT without reloading the page (new shop only).
+ * Without script the button stays a plain link to btw/incl/ or btw/excl/. With script the choice is stored through that same
+ * link (the cookie stays the only source), the current page is fetched again and only the differences are applied to the
+ * shown page, so the rest (scroll, input, menu, scripts) stays. On any problem the plain link is followed.
+ * Pages whose content depends on form input (the checkout) are left to the link, because a plain GET cannot rebuild them.
  */
 // @ts-check
 (function () {
   'use strict';
 
-  /** Attributen die de bezoeker zelf verandert en die dus nooit worden overschreven. */
+  /** Attributes the visitor changes himself; they are never overwritten. */
   var KEEP_ATTRIBUTES = { value: true, checked: true, selected: true, open: true };
-  /** Elementen waarvan de inhoud nooit wordt vergeleken. */
+  /** Elements whose content is never compared. */
   var SKIP_TAGS = { SCRIPT: true, STYLE: true, TEXTAREA: true, INPUT: true };
 
   /**
-   * Zet de attributen van een element gelijk aan die van de nieuwe versie, behalve die de bezoeker zelf wijzigt.
-   * @param {Element} current Het element op de pagina.
-   * @param {Element} next Hetzelfde element uit de nieuwe pagina.
+   * Makes the attributes of an element equal to the new version, except those the visitor changes himself.
+   * @param {Element} current The element on the page.
+   * @param {Element} next The same element from the new page.
    * @returns {void}
    */
   function syncAttributes(current, next) {
@@ -32,14 +33,14 @@
     }
   }
 
-  /** Wat een element dat bij de btw-keuze hoort aan klassen heeft: alleen zulke elementen mogen verdwijnen als de nieuwe pagina ze niet meer heeft. */
+  /** Classes of elements that belong to the VAT choice: only such elements may vanish when the new page no longer has them. */
   var PRICE_CLASS = /(^|\s)(price-|badge-promo|vat-)/;
 
   /**
-   * De sleutel waarmee een deel van de live pagina aan een deel van de nieuwe pagina wordt gekoppeld: soort, id en de eerste
-   * klasse. Alleen de eerste klasse, omdat andere scripts later klassen wisselen (drop-left, fly-left, stock in/out).
-   * @param {Node} node Het deel.
-   * @returns {string} De sleutel; tekst heeft één gezamenlijke sleutel.
+   * The key that pairs a part of the live page with a part of the new page: kind, id and the first class. Only the first
+   * class, because other scripts change classes later (drop-left, fly-left, stock in/out).
+   * @param {Node} node The part.
+   * @returns {string} The key; all text shares one key.
    */
   function keyOf(node) {
     if (node.nodeType !== 1) return '#' + node.nodeType;
@@ -48,9 +49,9 @@
   }
 
   /**
-   * Mag dit deel van de live pagina verdwijnen als de nieuwe pagina het niet heeft? Alleen leeg tekstdeel en btw-elementen.
-   * @param {Node} node Het deel op de pagina.
-   * @returns {boolean} True als het weg mag.
+   * May this part of the live page vanish when the new page does not have it? Only blank text and VAT elements.
+   * @param {Node} node The part on the page.
+   * @returns {boolean} True when it may go.
    */
   function removable(node) {
     if (node.nodeType === 3) return !node.nodeValue.trim();
@@ -58,10 +59,10 @@
   }
 
   /**
-   * Koppelt de kinderen van de live pagina aan die van de nieuwe pagina (langste gemeenschappelijke volgorde van sleutels).
-   * @param {Node[]} live De kinderen op de pagina.
-   * @param {Node[]} fresh De kinderen uit de nieuwe pagina.
-   * @returns {number[]} Per nieuw kind de plaats van het gekoppelde live kind, of -1 als er geen is.
+   * Pairs the children of the live page with those of the new page (longest common sequence of keys).
+   * @param {Node[]} live The children on the page.
+   * @param {Node[]} fresh The children from the new page.
+   * @returns {number[]} For each new child the index of the paired live child, or -1 when there is none.
    */
   function align(live, fresh) {
     var rows = live.length + 1;
@@ -87,11 +88,11 @@
   }
 
   /**
-   * Past een deel van de pagina aan de nieuwe versie aan. Tekst en attributen worden ter plekke bijgewerkt, nieuwe delen worden
-   * toegevoegd en btw-delen die vervallen weggehaald. Delen die andere scripts toevoegden (cookiemelding, suggesties, knoppen)
-   * blijven staan, net als ieder ander deel dat de nieuwe pagina niet meer heeft.
-   * @param {Node} current Het deel op de pagina.
-   * @param {Node} next Hetzelfde deel uit de nieuwe pagina.
+   * Brings a part of the page in line with the new version. Text and attributes are updated in place, new parts are added and
+   * VAT parts that lapse are removed. Parts other scripts added (cookie notice, suggestions, buttons) stay, as does any other
+   * part the new page no longer has.
+   * @param {Node} current The part on the page.
+   * @param {Node} next The same part from the new page.
    * @returns {void}
    */
   function morph(current, next) {
@@ -125,7 +126,7 @@
   }
 
   /**
-   * Laat de scripts van de keuzelijsten opnieuw rekenen, omdat de prijs bij de gekozen optie veranderd kan zijn.
+   * Lets the choice-list scripts recompute, because the price of the chosen option may have changed.
    * @returns {void}
    */
   function refreshChoices() {
@@ -134,32 +135,35 @@
   }
 
   /**
-   * Het adres van de huidige pagina zonder #-deel (dat gaat niet naar de server en staat ook niet in het antwoord).
-   * @returns {string} Het adres.
+   * The address of the current page without the # part (which never goes to the server and is not in the answer).
+   * @returns {string} The address.
    */
   function pageAddress() {
     return window.location.href.split('#')[0];
   }
 
   /**
-   * Slaat de keuze op en laadt de prijzen van de huidige pagina opnieuw, zonder de pagina te vervangen.
-   * @param {string} href Het adres van de link (btw/incl/ of btw/excl/).
-   * @returns {Promise<void>} Klaar als de pagina is bijgewerkt; mislukt bij een fout.
+   * Stores the choice and loads the prices of the current page again, without replacing the page.
+   * @param {string} href The address of the link (btw/incl/ or btw/excl/).
+   * @returns {Promise<void>} Done when the page is updated; rejects on an error.
    */
   function switchPrices(href) {
     return fetch(href, { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' })
       .then(function () { return fetch(pageAddress(), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html' } }); })
       .then(function (response) {
-        if (!response.ok || response.url !== pageAddress()) throw new Error('andere pagina');
+        if (!response.ok || response.url !== pageAddress()) throw new Error('other page');
         return response.text();
       })
       .then(function (html) {
         var next = new DOMParser().parseFromString(html, 'text/html');
-        if (!next.body) throw new Error('geen pagina');
+        if (!next.body) throw new Error('no page');
         morph(document.body, next.body);
         refreshChoices();
       });
   }
+
+  /** True while a switch is running, so a second click cannot start another one. */
+  var busy = false;
 
   document.addEventListener('click', function (event) {
     var target = /** @type {Element | null} */ (event.target);
@@ -167,7 +171,13 @@
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.getAttribute('aria-current') === 'true') { event.preventDefault(); return; }
     if (!window.fetch || !window.DOMParser) return;
+    // The checkout summary depends on the form input (country, shipping method), which a plain GET cannot repeat: the link reloads.
+    if (document.querySelector('.checkout-summary, [data-shipping-options]')) return;
     event.preventDefault();
-    switchPrices(link.href).catch(function () { window.location.href = link.href; });
+    if (busy) return;
+    busy = true;
+    switchPrices(link.href)
+      .catch(function () { window.location.href = link.href; })
+      .then(function () { busy = false; });
   });
 }());
