@@ -9,6 +9,7 @@ inloggen, registreren, wachtwoord-vergeten, wachtwoord-herstellen, e-mail-bevest
 They call the same API controllers the storefront called in API mode, in-process (ShopAccountApi), with the same buckets.
 
 Deliberate deviations from the old storefront (old behaviour was not wrong, but these follow from the new stack):
+- Laravel's weak ETag hashes with SHA-256 (Express: SHA-1, flagged by Semgrep); same shape and 304 rules, tags differ from the old app once.
 - nginx static files carry ETag/Last-Modified/Accept-Ranges; shared CSS/JS are not minified in the web image; static files are served also when the shop is off and without the per-visitor limit.
 - Non-HTML answers use the base CSP of the new app.
 - Laravel route paths are case-sensitive (Express was not): `/BTW/` gives the new 404 page.

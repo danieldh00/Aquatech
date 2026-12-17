@@ -132,12 +132,13 @@ final class ShopGate
     }
 
     /**
-     * The weak ETag Express gives a body (etag package, weak: true). SHA-1 here only names a cache version (the
-     * browser compares it byte for byte with the old app's tag); it protects nothing.
+     * A weak ETag in the shape Express gives a body (etag package, weak: true): length in hex, then 27 base64
+     * characters of a digest. SHA-256 instead of Express's SHA-1, so the tag differs from the old app once and
+     * browsers fetch each answer one extra time after the switch; 304 behaviour is the same.
      */
     public static function etagOf(string $body): string
     {
-        return 'W/"'.dechex(strlen($body)).'-'.substr(base64_encode(hash('sha1', $body, true)), 0, 27).'"';
+        return 'W/"'.dechex(strlen($body)).'-'.substr(base64_encode(hash('sha256', $body, true)), 0, 27).'"';
     }
 
     /**

@@ -327,7 +327,7 @@ final class ShopFileRoutesTest extends TestCase
         $first = $this->shop('GET', '/zoeken/suggesties?q=xx')->assertOk();
         $etag = (string) $first->headers->get('ETag');
         $this->assertSame(ShopGate::etagOf('{"items":[]}'), $etag);
-        $this->assertSame('W/"c-'.substr(base64_encode(sha1('{"items":[]}', true)), 0, 27).'"', $etag);
+        $this->assertMatchesRegularExpression('#^W/"c-[A-Za-z0-9+/]{27}"$#', $etag);
         $this->shop('GET', '/zoeken/suggesties?q=xx', ['HTTP_IF_NONE_MATCH' => $etag])->assertStatus(304)->assertContent('');
         $this->shop('GET', '/zoeken/suggesties?q=xx', ['HTTP_IF_NONE_MATCH' => $etag, 'HTTP_CACHE_CONTROL' => 'no-cache'])->assertOk();
         for ($request = 3; $request < 120; $request++) {
