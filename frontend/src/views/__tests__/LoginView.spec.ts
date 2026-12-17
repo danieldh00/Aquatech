@@ -43,6 +43,14 @@ describe('LoginView', () => {
     document.body.innerHTML = ''
   })
 
+  it('starts with Ingelogd blijven ticked when coming from the mobile app, and unticked otherwise', async () => {
+    const fromApp = await mountAt('/inloggen?terug=%2Fpwa%2F', {})
+    expect(fromApp.wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(true)
+    fromApp.wrapper.unmount()
+    const plain = await mountAt('/inloggen?terug=%2Fprojecten', {})
+    expect(plain.wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
+  })
+
   it('confirms a password that was just set with an invitation', async () => {
     const { wrapper } = await mountAt('/inloggen?wachtwoord=ingesteld', {})
     expect(wrapper.get('[role="status"]').text()).toContain('Je wachtwoord is ingesteld.')
