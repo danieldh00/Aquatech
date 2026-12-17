@@ -365,7 +365,9 @@ body.pwa .topbar {
 .pwa-account-card {
   position: absolute;
   top: calc(var(--pwa-bar-h, 60px) + 4px);
-  right: 12px;
+
+  /* Under the avatar, which sits at the left of the bar. */
+  left: 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
