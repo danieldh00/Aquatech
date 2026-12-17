@@ -1,10 +1,12 @@
 // Proves that the Vue home page draws exactly the same document as homePage() in the Node storefront (ADR 0154,
 // Melding: TAK-0163): the same inputs go through the old renderer and through the view model, and both documents are
 // compared as normalized DOM; the view model carries every decision the old page makes.
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import HomePage from '../pages/HomePage.vue'
 import { homePageHead } from '../pages/home-head'
 import { shopDocument, stripVueMarkers } from '../render'
@@ -108,5 +110,29 @@ describe('Home page behaviour', () => {
   it('draws no planner promotion while the planner is off', async () => {
     expect(await newPage(scenarios['default site, consumer, tabs'] as HomeScenario)).toContain('planner-promo')
     expect(await newPage(scenarios['planner off'] as HomeScenario)).not.toContain('planner-promo')
+  })
+})
+
+describe('Price switch without reload on a whole page (Melding: TAK-0173)', () => {
+  it('morphs the incl. btw home page into exactly the excl. btw home page', async () => {
+    const base = scenarios['default site, consumer, tabs'] as HomeScenario
+    const incl = await newPage(base)
+    const excl = await newPage({ ...base, shop: { ...(base.shop as object), exclVat: true } })
+    expect(incl).not.toBe(excl)
+    document.body.replaceWith(document.adoptNode(new DOMParser().parseFromString(incl, 'text/html').body))
+    const here = window.location.href.split('#')[0] ?? ''
+    const answers = [{ ok: true, url: here, text: '' }, { ok: true, url: here, text: excl }]
+    vi.stubGlobal('fetch', vi.fn(() => {
+      const answer = answers.shift() ?? { ok: false, url: '', text: '' }
+      return Promise.resolve({ ok: answer.ok, url: answer.url, text: () => Promise.resolve(answer.text) })
+    }))
+    window.eval(readFileSync(resolve(__dirname, '../../../../hub/backend/src/webshop/storefront-vat-switch.js'), 'utf8'))
+    const menu = document.querySelector('nav')
+    ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    for (let round = 0; round < 10; round += 1) await new Promise((done) => setTimeout(done, 0))
+    vi.unstubAllGlobals()
+    expect(document.querySelector('nav')).toBe(menu)
+    const expected = new DOMParser().parseFromString(excl, 'text/html').body.outerHTML
+    expect(normalizeDocument(document.body.outerHTML)).toBe(normalizeDocument(expected))
   })
 })

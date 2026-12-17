@@ -93,6 +93,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
     ...(options.subItemScript ? ['subartikelen.js'] : []),
     ...(options.extraScript ? [options.extraScript] : []),
     'zoeksuggesties.js',
+    'btw-wissel.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),
     ...(shop.analytics || shop.clarity ? ['analytiek.js'] : []),
     ...(shop.captcha ? ['captcha.js'] : []),
