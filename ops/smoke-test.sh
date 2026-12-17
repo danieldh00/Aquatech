@@ -209,6 +209,15 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location \/product\/ \{
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/product/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/product/: error_page misses a status that must fall back"
 ok "/product/ with the switch off is the old page, unchanged"
+# The category pages (TAK-0155) follow the same pattern with their own switch.
+out="$(get '/categorie/x/?voorraad=1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/categorie/x/"
+has "$out" 'nep-oude-app uri=/categorie/x/?voorraad=1 host=hub.example.test proto=https ' || fail "/categorie/ with the switch off did not reach the old app unchanged: $out"
+out="$(get /groep/x/ --post-data 'q=1')" || fail "POST /groep/x/"
+has "$out" 'method=POST len=3' || fail "POST /groep/ lost its method or body on the way to the old app: $out"
+conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(groep\|categorie\)\/ \{/,/^        \}/')"
+has "$conf" 'fastcgi_intercept_errors on;' || fail "/groep/ and /categorie/: a Laravel 500 is not intercepted"
+has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/groep/ and /categorie/: error_page misses a status that must fall back"
+ok "/groep/ and /categorie/ with the switch off are the old page, unchanged"
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

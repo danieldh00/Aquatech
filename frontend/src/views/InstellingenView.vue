@@ -38,6 +38,7 @@ const allSections: SettingsSection[] = [
     title: 'Webshop: nieuwe techniek',
     fields: [
       { key: 'shopVueProduct', label: 'Productpagina via nieuwe techniek', hint: 'Aan: de productpagina komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/product/<naam>/.' },
+      { key: 'shopVueBrowse', label: 'Categoriepagina’s via nieuwe techniek', hint: 'Aan: de pagina’s van hoofdcategorieën en categorieën komen uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/groep/<naam>/ en /test/categorie/<naam>/.' },
     ],
   },
   {

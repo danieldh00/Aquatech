@@ -25,7 +25,8 @@ final class LiveProductPageController
      */
     public function __invoke(Request $request, string $slug, ?string $pack = null): Response
     {
-        if (! $this->settings->bool('shopVueProduct')) {
+        // Without trailing slash the old storefront redirects; drawing here would break the relative links of the page.
+        if (! $this->settings->bool('shopVueProduct') || ! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
             return OldShopPage::handOver();
         }
 

@@ -26,7 +26,7 @@ final class ProductPageController
      */
     public function __invoke(Request $request, string $slug, ?string $pack = null): Response
     {
-        $query = $request->getQueryString();
+        $query = ShopPageRenderer::rawQuery($request);
 
         return $this->renderer->render($request, $slug, $pack, self::ROOT_PREFIX)
             ?? redirect('/'.ProductPageRenderer::path($slug, $pack).($query !== null ? '?'.$query : ''), 302);

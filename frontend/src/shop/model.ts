@@ -34,9 +34,23 @@ export interface ShopItem {
   subItems?: ShopItem[]
 }
 
+/** A packaging in the Verpakking choice of a product card, with the price-per-unit line. */
+export interface CardPackaging {
+  packCode: string
+  cartCode: string
+  name: string
+  factor: number
+  price: number
+  inStock: boolean
+  staffOnly: boolean
+  note: { per: string; benefit: string }
+}
+
 /** A product card in a list: the product and, with analytics on, the GA4 item (JSON) for add_to_cart. */
 export interface CardItem extends ShopItem {
   analyticsItem: string
+  /** The packagings the visitor may choose (only for an article without subartikelen). */
+  packagings?: CardPackaging[]
 }
 
 /** One category in the menu tree. */
@@ -157,4 +171,38 @@ export interface ProductPageModel {
     bundle: { codes: string[]; names: string[]; total: number } | null
   } | null
   readMore: { path: string; title: string }[]
+}
+
+/** One category in the side tree of a browse page; subcategories only along the path to the current page. */
+export interface SideTreeItem {
+  slug: string
+  name: string
+  current: boolean
+  children: SideTreeItem[]
+}
+
+/** A main category or category page, resolved for one request (storefront-vue-model.js, browsePageModel). */
+export interface BrowsePageModel {
+  layout: LayoutModel
+  head: HeadModel
+  root: string
+  scripts: { subItems: boolean; productCards: boolean }
+  group: { slug: string; name: string }
+  chain: { slug: string; name: string }[]
+  hasCategory: boolean
+  subject: { name: string; intro: { heading: boolean; text: string }[] }
+  sideTree: SideTreeItem[]
+  plannerPromo: boolean
+  blocks: { slug: string; name: string; image: { kind: string; name: string } | null; countText: string }[]
+  priceForm: { min: string; max: string; hidden: { name: string; value: string }[]; clearHref: string } | null
+  list: {
+    resultText: string
+    onlyInStock: boolean
+    allHref: string
+    stockHref: string
+    sorts: { label: string; href: string; current: boolean }[]
+    empty: boolean
+    cards: CardItem[]
+    pages: { links: { number: number; href: string; current: boolean }[]; nextHref: string } | null
+  } | null
 }

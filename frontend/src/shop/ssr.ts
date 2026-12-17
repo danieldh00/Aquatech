@@ -5,10 +5,12 @@ import { createSSRApp, h, type DefineComponent } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createInertiaApp } from '@inertiajs/vue3'
 import createServer from '@inertiajs/vue3/server'
+import BrowsePage from './pages/BrowsePage.vue'
 import ProductPage from './pages/ProductPage.vue'
+import { browsePageHead } from './pages/browse-head'
 import { productPageHead } from './pages/product-head'
 import { unwrapInertiaBody } from './render'
-import type { ProductPageModel } from './model'
+import type { BrowsePageModel, ProductPageModel } from './model'
 
 /** The environment of the Node process (the app tsconfig has no Node types). */
 declare const process: { env: Record<string, string | undefined> }
@@ -16,15 +18,26 @@ declare const process: { env: Record<string, string | undefined> }
 /** The port the Laravel Inertia gateway calls (INERTIA_SSR_URL). */
 const PORT = Number(process.env.SHOP_SSR_PORT ?? 13714)
 
+/** The Vue page and the head builder of each page the shop draws on the server. */
+interface ShopPage {
+  component: unknown
+  head: (model: never, rootPrefix: string) => { head: string; bodyOpen: string }
+}
+const PAGES: Record<string, ShopPage> = {
+  'Shop/ProductPage': { component: ProductPage, head: productPageHead },
+  'Shop/BrowsePage': { component: BrowsePage, head: browsePageHead },
+}
+
 createServer(async (page) => {
-  if (page.component !== 'Shop/ProductPage') throw new Error(`Unknown shop page ${page.component}`)
-  const props = page.props as unknown as { model: ProductPageModel; rootPrefix?: string }
+  const entry = PAGES[page.component]
+  if (!entry) throw new Error(`Unknown shop page ${page.component}`)
+  const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel; rootPrefix?: string }
   const rendered: { head: string[]; body: string } = await createInertiaApp({
     page,
     render: renderToString,
-    resolve: () => ProductPage as unknown as DefineComponent,
+    resolve: () => entry.component as DefineComponent,
     setup: ({ App, props: appProps, plugin }) => createSSRApp({ render: () => h(App, appProps) }).use(plugin),
   })
-  const { head, bodyOpen } = productPageHead(props.model, props.rootPrefix ?? '')
+  const { head, bodyOpen } = entry.head(props.model as never, props.rootPrefix ?? '')
   return { head: [head], body: `${bodyOpen}\n${unwrapInertiaBody(rendered.body)}\n</body>` }
 }, { port: PORT, host: '0.0.0.0' })

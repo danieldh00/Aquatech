@@ -15,10 +15,12 @@ const slug = props.product.slug ?? ''
 const hrefOf = (subItem: ShopItem | null): string => `${root}product/${slug}/${subItem ? `?v=${encodeURIComponent(subItem.code)}` : ''}`
 const href = hrefOf(subItems.length ? selected : null)
 const businessExcl = layout.shop.business && layout.shop.exclVat
+// The Verpakking choice (list pages only; an article with subartikelen has none).
+const packagings = subItems.length ? [] : (props.product.packagings ?? [])
 </script>
 
 <template>
-  <article class="product-card" :data-sub-item-row="subItems.length ? '' : undefined">
+  <article class="product-card" :data-sub-item-row="subItems.length ? '' : undefined" :data-pack-row="packagings.length ? '' : undefined">
     <a class="product-image" :href="href" data-sub-item-link tabindex="-1" aria-hidden="true"><img v-if="product.image" :src="productImageSrc(root, product.image, true)" alt="" loading="lazy"><span v-else class="no-image" aria-hidden="true"></span></a>
     <a class="product-name" :href="href" data-sub-item-link :title="product.name">{{ product.name }}</a>
     <template v-if="subItems.length"><form class="sub-item-pick" method="get" :action="`${root}product/${slug}/`">
@@ -27,10 +29,15 @@ const businessExcl = layout.shop.business && layout.shop.exclVat
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>
     <p class="sub-item-meta">Artikelnr.: <span data-sub-item-code>{{ selected.code }}</span><span data-sub-item-meta>{{ selected.meta ? ` | ${selected.meta}` : '' }}</span></p></template>
+    <form v-else-if="packagings.length" class="sub-item-pick" method="get" :action="`${root}product/${slug}/`">
+    <label>Verpakking<select name="p" data-pack-select><option value="" :data-code="product.code" :data-price="formatPrice(shownPrice(layout.shop, product))" :data-stock="product.inStock ? 'in' : 'out'" selected>Per {{ product.unit }} – {{ formatPrice(shownPrice(layout.shop, product)) }}</option><option v-for="packaging in packagings" :key="packaging.packCode" :value="packaging.packCode" :data-code="packaging.cartCode" :data-price="formatPrice(packaging.price)" :data-per="packaging.note.per" :data-benefit="packaging.note.benefit" :data-stock="packaging.inStock ? 'in' : 'out'" :disabled="packaging.staffOnly">{{ packaging.name }} ({{ packaging.factor }} {{ product.unit }}) – {{ formatPrice(packaging.price) }}</option></select></label>
+    <button class="button secondary sub-item-go" type="submit">Kies</button>
+  </form>
     <p v-else class="card-sku">Artikelnr. {{ product.code }}</p>
     <p :class="`stock ${selected.inStock ? 'in' : 'out'}`" data-sub-item-stock>{{ selected.inStock ? 'Op voorraad' : 'Niet op voorraad' }}</p>
     <div class="product-foot">
       <p class="product-price"><strong data-sub-item-price data-pack-price>{{ formatPrice(shownPrice(layout.shop, selected)) }}</strong> <small><VatLabel :item="selected" /></small></p>
+      <p v-if="packagings.length" class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>
       <OrderForm :code="selected.code" :in-stock="selected.inStock" form-class="card-order" :item="product.analyticsItem" />
     </div>
   </article>

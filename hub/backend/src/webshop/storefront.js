@@ -19,7 +19,7 @@ const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
 const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
-const { productPageModel } = require('./storefront-vue-model');
+const { productPageModel, browsePageModel } = require('./storefront-vue-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
@@ -2081,14 +2081,41 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.type(file.mime).send(file.body);
   });
 
-  router.get('/groep/:slug', (req, res) => {
+  /**
+   * Answers a browse page (main category or category): as HTML, or as the view model for the Vue page (ADR 0154).
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @param {{ group: object, category?: ?object, products?: object[], catalog: object, options?: object }} page What the old groupPage/categoryPage get.
+   * @returns {void}
+   */
+  const sendBrowse = (req, res, asModel, { group, category = null, products = [], catalog, options = {} }) => {
+    if (!asModel) return sendPage(req, res, 200, () => (category ? categoryPage(category, products, catalog.groups, options) : groupPage(group, catalog.groups)));
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(browsePageModel({ group, category, products, groups: catalog.groups, options, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  /**
+   * The main category page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = view model.
+   * @returns {void}
+   */
+  const groupRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/`);
     const catalog = catalogOf(req);
     const group = catalog.groups.find((candidate) => candidate.slug === req.params.slug);
     if (!group) return sendPage(req, res, 404, () => notFoundPage('../../', catalog.groups));
     if (orderingOn()) rememberList(req, res, 'groep', group.slug);
-    sendPage(req, res, 200, () => groupPage(group, catalog.groups));
+    sendBrowse(req, res, asModel, { group, catalog });
+  };
+  router.get('/groep/:slug', (req, res) => groupRoute(req, res, false));
+  // Internal only, like /__shop-vm/product/: the browse pages as view model for Laravel (ADR 0154). A preview gets the normal page.
+  router.get('/__shop-vm/groep/:slug', (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    groupRoute(req, res, !isPreview(req));
   });
 
   // Suggesties tijdens het typen: een paar producten, met een eigen (ruimere) limiet omdat het script per paar toetsaanslagen vraagt.
@@ -2112,7 +2139,14 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, (codes) => packagingsForMany(req, codes, catalog)));
   });
 
-  router.get('/categorie/:slug', (req, res) => {
+  /**
+   * The category page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = view model.
+   * @returns {void}
+   */
+  const categoryRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -2133,7 +2167,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     };
     const inCategory = catalog.products.filter((product) => product.categorySlug === category.slug);
     if (orderingOn()) rememberList(req, res, 'categorie', category.slug);
-    sendPage(req, res, 200, () => categoryPage(category, inCategory, catalog.groups, { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) }));
+    const group = catalog.groups.find((candidate) => candidate.slug === category.groupSlug) || { slug: category.groupSlug, name: category.name, categories: [category], count: category.count };
+    sendBrowse(req, res, asModel, { group, category, products: inCategory, catalog, options: { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) } });
+  };
+  router.get('/categorie/:slug', (req, res) => categoryRoute(req, res, false));
+  router.get('/__shop-vm/categorie/:slug', (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    categoryRoute(req, res, !isPreview(req));
   });
 
   // Een verpakking heeft een eigen adres (product/<naam>/<verpakking>/); ?p=<verpakking> op het artikeladres blijft werken.
