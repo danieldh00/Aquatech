@@ -103,7 +103,7 @@ final class ShopGate
 
     /**
      * What Express's res.send did on top: a weak ETag over the body (the etag package: length in hex and the start of
-     * the SHA-1 in base64) and 304 Not Modified when the browser already has it (req.fresh). An empty body counts as
+     * the SHA-256 in base64) and 304 Not Modified when the browser already has it (req.fresh). An empty body counts as
      * res.end(), which sends no ETag; a file answer is left alone.
      *
      * @param  Request  $request  The visitor's request.
