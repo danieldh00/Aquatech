@@ -3,13 +3,16 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
+use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Spreadsheet\ZipReader;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -91,6 +94,43 @@ final class SpecificationsTest extends TestCase
         $this->getJson("/api/articles/{$missing}/specs")->assertNotFound();
         $this->getJson("/api/articles/categories/{$missing}/specs")->assertNotFound();
         $this->putJson("/api/articles/spec-attributes/{$missing}", ['name' => 'X', 'type' => 'tekst'])->assertNotFound();
+    }
+
+    public function test_ids_and_codes_of_another_organisation_are_invisible(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = static function ($model, array $values) use ($other) {
+            $model->forceFill(['tenant_id' => $other->id, ...$values])->save();
+
+            return $model;
+        };
+        $category = $foreign(new Category, ['name' => 'Vreemde categorie', 'level' => 1]);
+        $article = $foreign(new Article, ['code' => 'VREEMD-1', 'name' => 'Vreemd', 'unit' => 'st', 'vat_rate' => 21, 'category_id' => $category->id]);
+        $attribute = $foreign(new SpecAttribute, ['name' => 'Spanning', 'type' => SpecAttribute::TEXT, 'unit' => '', 'choices' => [], 'multiple' => false]);
+        $brand = $foreign(new Brand, ['code' => 'VR', 'name' => 'Vreemd merk']);
+        $supplier = $foreign(new Supplier, ['name' => 'Vreemde leverancier']);
+
+        $this->getJson("/api/articles/{$article->id}/specs")->assertNotFound();
+        $this->putJson("/api/articles/{$article->id}/specs", ['cells' => [$article->id => [$attribute->id => 'x']]])->assertNotFound();
+        $this->getJson("/api/articles/categories/{$category->id}/specs")->assertNotFound();
+        $this->putJson("/api/articles/categories/{$category->id}/specs", ['rows' => []])->assertNotFound();
+        $this->putJson("/api/articles/spec-attributes/{$attribute->id}", ['name' => 'X', 'type' => 'tekst'])->assertNotFound();
+        $this->deleteJson("/api/articles/spec-attributes/{$attribute->id}")->assertNotFound();
+        $this->getJson('/api/articles/spec-attributes')->assertOk()->assertJsonCount(0, 'attributes');
+        $this->getJson("/api/articles/specs/export?category_id={$category->id}")->assertUnprocessable()->assertJsonValidationErrors('category_id');
+
+        // A foreign attribute in a category set, and a foreign brand or supplier in the export filter, are refused.
+        $own = $this->category();
+        $this->putJson("/api/articles/categories/{$own->id}/specs", ['rows' => [['spec_attribute_id' => $attribute->id, 'position' => 0]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('rows.0.spec_attribute_id');
+        $this->getJson("/api/articles/specs/export?category_id={$own->id}&brand_id={$brand->id}")->assertUnprocessable()->assertJsonValidationErrors('brand_id');
+        $this->getJson("/api/articles/specs/export?category_id={$own->id}&supplier_id={$supplier->id}")->assertUnprocessable()->assertJsonValidationErrors('supplier_id');
+
+        // Import by code never finds the other organisation's article.
+        $file = UploadedFile::fake()->createWithContent('specificaties.xlsx', (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Naam', 'Fabrikantcode', 'Spanning'], 'rows' => [['VREEMD-1', 'Vreemd', '', '230 V']]]]));
+        $this->postJson('/api/articles/specs/import', ['file' => $file])->assertOk()->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
+        $this->assertSame(0, ArticleSpecValue::query()->withoutGlobalScopes()->count());
     }
 
     public function test_admin_manages_attributes_and_changes_are_guarded_once_in_use(): void
