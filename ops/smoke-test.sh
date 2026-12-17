@@ -204,6 +204,7 @@ if has "$out" 'x-accel-redirect'; then fail "/product/: X-Accel-Redirect leaked 
 if has "$out" 'x-robots-tag'; then fail "/product/: old-app answer got our X-Robots-Tag"; fi
 out="$(get /product/x/ --post-data 'q=1')" || fail "POST /product/x/"
 has "$out" 'nep-oude-app uri=/product/x/ ' || fail "POST /product/ did not go straight to the old app: $out"
+has "$out" 'method=POST len=3' || fail "POST /product/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location \/product\/ \{/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/product/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/product/: error_page misses a status that must fall back"
