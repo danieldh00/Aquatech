@@ -18,17 +18,20 @@ const root = `${props.rootPrefix ?? ''}${model.root}`
 provideShop({ layout: model.layout, root })
 const formAction = props.rootPrefix ? `${root}groothandel/` : './'
 const placeholder = 'SP-100\t50\nDR-16-25\t200'
+const notice = page.notice ?? null
+const noticeWarns = notice !== null && (notice.problems.length > 0 || notice.skipped.length > 0 || !notice.added)
 </script>
 
 <template>
   <ShopLayout>
     <section class="wholesale"><h1>Groothandel</h1>
       <p class="note">Je ziet je groothandelsprijzen, alle bedragen zijn exclusief btw.{{ page.discount > 0 ? ` Je hebt een vaste korting van ${page.discount}%; bij een staffelkorting geldt steeds de hoogste van de twee.` : '' }} Artikelen kunnen een verpakkingseenheid of minimale afname hebben: een aantal dat daar niet bij past, ronden we naar boven af.</p>
+      <div v-if="notice" :class="`wholesale-notice${noticeWarns ? ' warn' : ''}`" role="status"><p v-if="notice.added > 0"><strong>{{ notice.added }} {{ notice.added === 1 ? 'artikel' : 'artikelen' }} in je winkelwagen.</strong> <a :href="`${root}winkelwagen/`">Naar je winkelwagen</a></p><p v-else><strong>Er is niets aan je winkelwagen toegevoegd.</strong></p><template v-if="notice.adjusted.length"><p>Aantal aangepast aan de verpakkingseenheid of minimale afname:</p><ul><li v-for="entry in notice.adjusted" :key="entry.code">{{ entry.code }}: {{ entry.from }} → {{ entry.to }} ({{ entry.reason }})</li></ul></template><template v-if="notice.problems.length"><p>Niet toegevoegd:</p><ul><li v-for="(problem, index) in notice.problems" :key="index">{{ problem.text }}: {{ problem.message }}</li></ul></template><p v-if="notice.skipped.length">Je winkelwagen is vol; deze artikelen pasten er niet meer bij: {{ notice.skipped.join(', ') }}. Plaats eerst deze bestelling en bestel de rest daarna.</p></div>
       <section class="wholesale-block"><h2>Bestellen op artikelcode</h2>
         <form method="post" :action="formAction" class="wholesale-paste">
           <input type="hidden" name="action" value="plakken">
           <label for="wholesale-list">Plak een lijst met per regel een artikelcode en een aantal, bijvoorbeeld uit Excel (kolom A de code, kolom B het aantal).</label>
-          <textarea id="wholesale-list" name="lijst" rows="6" maxlength="20000" :placeholder="placeholder" required></textarea>
+          <textarea id="wholesale-list" name="lijst" rows="6" maxlength="20000" :placeholder="placeholder" required :value="page.pasted ?? ''"></textarea>
           <p><button class="button" type="submit">Toevoegen aan winkelwagen</button></p>
         </form></section>
       <section v-if="page.recent.length" class="wholesale-block"><h2>Eerder besteld</h2>
