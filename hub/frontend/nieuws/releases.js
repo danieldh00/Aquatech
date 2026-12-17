@@ -13,6 +13,26 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.0',
+      date: '2026-12-17',
+      title: 'Klanten alleen in de webshop, nieuw artikel compleet, prijsvoorstellen op kostprijs',
+      items: [
+        { text: 'Webshopklanten kunnen niet meer inloggen op het beheer (/app); hun account staat in de webshop.' },
+        { text: 'Bij een nieuw artikel of subartikel staan meteen alle blokken klaar, net als bij een bestaand artikel.', for: ['voorraad'] },
+        { text: 'Het artikel toont de kostprijs (inkoop + transport) en de marge daarop in % en per stuk. Prijsbepaling heet nu "Kostprijs × factor".', for: ['voorraad'] },
+        { text: 'Verandert de kostprijs of factor, dan verschijnt een prijsvoorstel met Overnemen of Negeren. De verkoopprijs verandert nooit vanzelf. Alle voorstellen staan onder Artikelen > Prijzen na te kijken.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.93.9',
+      date: '2026-12-17',
+      title: 'Mijn profiel in de webshop',
+      items: [
+        { text: 'Webshop: klanten hebben nu Mijn profiel in de webshop zelf (knop op Mijn account). Daar wijzig je je naam en telefoonnummer, je e-mailadres (met je huidige wachtwoord; je krijgt een bevestigingslink op het nieuwe adres en een melding op het oude) en je wachtwoord (je wordt dan op je andere apparaten uitgelogd).' },
+        { text: 'Webshop: de link *Mijn profiel* bij het afrekenen gaat nu naar Mijn profiel in de webshop.' },
+      ],
+    },
+    {
       version: '1.93.8',
       date: '2026-12-17',
       title: 'Inloggen en Mijn account van de webshop via de nieuwe techniek (schakelaar)',
