@@ -4181,20 +4181,6 @@
     },
     {
       "methode": "GET",
-      "pad": "/over-ons",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/pagina/:slug",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
       "pad": "/planner",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
