@@ -62,7 +62,12 @@ final class ProductPageController
         }
         $html = "<!doctype html>\n<html lang=\"nl\">\n<head>{$rendered->head}</head>\n{$rendered->body}\n</html>\n";
 
-        return $this->withStorefrontHeaders(response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']), $answer);
+        $response = $this->withStorefrontHeaders(response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']), $answer);
+        // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body.
+        $response->setEtag(sha1($html), true);
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**

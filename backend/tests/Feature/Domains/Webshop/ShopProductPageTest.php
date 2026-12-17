@@ -64,6 +64,21 @@ class ShopProductPageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/product/druppelslang-16/doos12/');
     }
 
+    public function test_an_unchanged_page_is_answered_with_not_modified(): void
+    {
+        Http::fake([
+            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'private, no-cache']),
+            'ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>']),
+        ]);
+
+        $etag = (string) $this->get('/test/product/druppelslang-16/')->assertOk()->headers->get('ETag');
+        $this->assertStringStartsWith('W/"', $etag);
+
+        $again = $this->get('/test/product/druppelslang-16/', ['If-None-Match' => $etag]);
+        $again->assertStatus(304);
+        $this->assertSame('', $again->getContent());
+    }
+
     public function test_passes_a_not_found_page_of_the_storefront_through(): void
     {
         Http::fake(['storefront.test:8081/*' => Http::response('<!doctype html><h1>Niet gevonden</h1>', 404, ['Content-Type' => 'text/html; charset=utf-8', 'X-Robots-Tag' => 'noindex'])]);
