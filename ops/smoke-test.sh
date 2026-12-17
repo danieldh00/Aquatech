@@ -292,8 +292,14 @@ ok "/groothandel/ with the switch off is the old page, unchanged"
 # The login and Mijn account pages (TAK-0168): with the switch off every page is the old one, the forms keep their body.
 out="$(get '/inloggen/?volgende=%2Faccount%2F' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/inloggen/"
 has "$out" 'nep-oude-app uri=/inloggen/?volgende=%2Faccount%2F host=hub.example.test proto=https ' || fail "/inloggen/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/account/offertes/abc/offerte.pdf')" || fail "/account/offertes/abc/offerte.pdf"
-has "$out" 'nep-oude-app uri=/account/offertes/abc/offerte.pdf ' || fail "offerte.pdf did not go to the old app: $out"
+# The account forms and PDFs (TAK-0176) are answered by Laravel itself, never by the old app (any status is fine here).
+for form_path in /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf; do
+  out="$(get "$form_path" || true)"
+  has "$out" 'HTTP/1.1 ' || fail "$form_path gave no answer: $out"
+  ! has "$out" 'nep-oude-app' || fail "$form_path went to the old app: $out"
+done
+out="$(get /bestelling/abc/opnieuw/ --post-data 'x=1' || true)"
+! has "$out" 'nep-oude-app' || fail "POST /bestelling/abc/opnieuw/ went to the old app: $out"
 out="$(get /inloggen/ --post-data 'login=a&password=b')" || fail "POST /inloggen/"
 has "$out" 'method=POST len=18' || fail "POST /inloggen/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(inloggen\|/,/^        \}/')"

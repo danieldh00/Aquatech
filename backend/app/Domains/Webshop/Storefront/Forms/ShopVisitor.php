@@ -80,9 +80,6 @@ final class ShopVisitor
     }
 
     /**
-     * Whether the request came over https (behind the tunnel: X-Forwarded-Proto), as the storefront decides its cookie names.
-     */
-    /**
      * The module switches, read fresh: the router keeps a controller (and so this visitor) between requests in a
      * long-running worker, and Settings caches what it read.
      */
@@ -91,6 +88,9 @@ final class ShopVisitor
         return app(Modules::class);
     }
 
+    /**
+     * Whether the request came over https (behind the tunnel: X-Forwarded-Proto), as the storefront decides its cookie names.
+     */
     public static function secure(Request $request): bool
     {
         return $request->headers->get('x-forwarded-proto') === 'https' || $request->isSecure();
