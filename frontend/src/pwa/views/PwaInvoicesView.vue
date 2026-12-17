@@ -17,10 +17,9 @@ import { screenAllowed } from '../pwa-screens'
 /*
  * Openstaande facturen in the mobile app (Melding: TAK-0036): final invoices that are not paid yet, overdue first, with
  * customer, due date and amount; the count and the total are those of the API. Reading only: paying, reminding and
- * crediting stay on the pc. A tap on the customer opens the customer when that part is on.
+ * crediting stay on the pc. A tap on an invoice opens it (PwaInvoiceView).
  */
 const allowed = computed(() => screenAllowed('/facturen', can, moduleOn))
-const customersOpen = computed(() => screenAllowed('/klanten', can, moduleOn))
 const invoices = ref<InvoiceListRow[]>([])
 const total = ref(0)
 const openCents = ref(0)
@@ -82,7 +81,7 @@ onMounted(async () => {
         >
           <PwaMaybeLink
             class="pwa-item"
-            :to="customersOpen && invoice.customer_id ? `/klanten/${invoice.customer_id}` : null"
+            :to="`/facturen/${invoice.id}`"
           >
             <span class="pwa-item-main">
               <strong>{{ invoice.customer_name }}</strong>

@@ -17,6 +17,7 @@ export const pwaRoutes = [
   { path: '/offerte', name: 'pwa-quote', component: () => import('./views/PwaQuoteView.vue') },
   { path: '/notities', name: 'pwa-notes', component: () => import('./views/PwaNotesView.vue') },
   { path: '/facturen', name: 'pwa-invoices', component: () => import('./views/PwaInvoicesView.vue') },
+  { path: '/facturen/:id', name: 'pwa-invoice', component: () => import('./views/PwaInvoiceView.vue'), props: true },
   { path: '/inkooporders', name: 'pwa-orders', component: () => import('./views/PwaOrdersView.vue') },
   // Also the share target of the installed app: Android "Delen" from WhatsApp opens /pwa/gesprek?text=….
   { path: '/gesprek', name: 'pwa-conversation', component: () => import('./views/PwaConversationView.vue') },

@@ -222,6 +222,9 @@ html:has(body.pwa),
 body.pwa {
   overscroll-behavior-y: none;
   overflow-x: clip;
+
+  /* Scroll and tap only: no pinch-zoom or double-tap zoom, like a native app. */
+  touch-action: pan-x pan-y;
 }
 
 /* Feels like an app, not a web page: no grey flash on a tap, and the bar and menu are not selectable text. */

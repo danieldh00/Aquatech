@@ -100,5 +100,6 @@ describe('PwaInvoicesView', () => {
     expect(wrapper.text()).toContain('F2026-0101')
     expect(wrapper.text()).toContain('Te laat')
     expect(wrapper.text()).toContain('121,00')
+    expect(wrapper.get('a').attributes('href')).toBe(`/facturen/${orderId}`)
   })
 })

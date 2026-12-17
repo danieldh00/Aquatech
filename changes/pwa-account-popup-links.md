@@ -1,9 +1,11 @@
 ---
-titel: Accountmenu van de mobiele app opent onder je initialen
+titel: Mobiele app: factuur openen, accountmenu onder je initialen, niet meer uitzoomen
 ---
 
 ## Nieuws
-- Het menu met Meldingen en Uitloggen in de mobiele app opent nu links, direct onder je initialen.
+- Een openstaande factuur in de mobiele app is nu aan te tikken: je ziet klant, regels, totalen en opent de pdf.
+- Het menu met Meldingen en Uitloggen opent links, direct onder je initialen.
+- Je kunt in de mobiele app niet meer in- of uitzoomen met twee vingers.
 
 ## Changelog
-Melding: TAK-0150 (vervolg). `PwaApp.vue`: `.pwa-account-card` links uitgelijnd in plaats van rechts, omdat de avatar links in de balk staat.
+Melding: TAK-0150 (vervolg). `PwaInvoiceView.vue` + route `/facturen/:id` (alleen lezen, `fetchInvoice`, pdf via `downloadInvoicePdf`); `PwaInvoicesView.vue` linkt elke rij naar de factuur. `PwaApp.vue`: `.pwa-account-card` links uitgelijnd, `touch-action: pan-x pan-y`. `main.ts` stopt de iOS `gesture*` events.
