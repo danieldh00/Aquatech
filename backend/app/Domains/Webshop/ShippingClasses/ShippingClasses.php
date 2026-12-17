@@ -9,10 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The shipping classes of the tenant (Melding: TAK-0080, ADR 0152): the list in order, the start set the first time
- * the list is opened, replacing the whole list from the screen, and the default class per article category.
+ * the list is opened, replacing the whole list from the screen, and the default class per article category. A class
+ * can have limits (weight, girth, length) for the automatic choice per article (TAK-0153, AutoClass).
  *
- * @phpstan-type ClassRow array{id: string, name: string, sort: int, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int}
- * @phpstan-type ClassInput array{id?: string|null, name: string, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int}
+ * @phpstan-type ClassRow array{id: string, name: string, sort: int, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int, max_weight_grams: int|null, max_girth_mm: int|null, max_length_mm: int|null}
+ * @phpstan-type ClassInput array{id?: string|null, name: string, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int, max_weight_grams?: int|null, max_girth_mm?: int|null, max_length_mm?: int|null}
  * @phpstan-type CategoryRow array{id: string, parent_id: string|null, level: int, name: string, shipping_class_id: string|null}
  */
 final class ShippingClasses
@@ -76,7 +77,7 @@ final class ShippingClasses
     public function rows(): array
     {
         return array_values(ShippingClass::query()->orderBy('sort')->orderBy('name')
-            ->get(['id', 'name', 'sort', 'rate_cents', 'free_private_cents', 'free_business_cents', 'free_wholesale_cents', 'pickup_only', 'island_rule', 'island_surcharge_cents'])
+            ->get(['id', 'name', 'sort', 'rate_cents', 'free_private_cents', 'free_business_cents', 'free_wholesale_cents', 'pickup_only', 'island_rule', 'island_surcharge_cents', 'max_weight_grams', 'max_girth_mm', 'max_length_mm'])
             ->map(static fn (ShippingClass $class): array => self::rowOf($class))->all());
     }
 
@@ -107,6 +108,9 @@ final class ShippingClasses
                     'pickup_only' => $input['pickup_only'],
                     'island_rule' => $input['island_rule'],
                     'island_surcharge_cents' => $input['island_rule'] === ShippingClass::ISLAND_SURCHARGE ? $input['island_surcharge_cents'] : 0,
+                    'max_weight_grams' => $input['max_weight_grams'] ?? null,
+                    'max_girth_mm' => $input['max_girth_mm'] ?? null,
+                    'max_length_mm' => $input['max_length_mm'] ?? null,
                 ])->save();
                 $kept[] = $class->id;
             }
@@ -207,6 +211,9 @@ final class ShippingClasses
             'pickup_only' => $class->pickup_only,
             'island_rule' => $class->island_rule,
             'island_surcharge_cents' => $class->island_surcharge_cents,
+            'max_weight_grams' => $class->max_weight_grams,
+            'max_girth_mm' => $class->max_girth_mm,
+            'max_length_mm' => $class->max_length_mm,
         ];
     }
 

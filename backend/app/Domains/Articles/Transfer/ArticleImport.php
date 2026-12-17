@@ -75,7 +75,7 @@ final class ArticleImport
             new TransferField('description', 'Omschrijving', ['beschrijving'], '', 'Vrije tekst.'),
             new TransferField('notes', 'Notities', ['interne notitie'], '', 'Intern, hoogstens 2000 tekens.'),
             new TransferField('keywords', 'Zoekwoorden', ['zoektermen'], 'drukschakelaar, presflo', 'Gescheiden door komma\'s, hoogstens 500 tekens. De webshopzoekbalk vindt het artikel erop; klanten zien ze nergens. Leeg = laten staan.'),
-            new TransferField('shipping_class', 'Verzendklasse', ['verzending'], 'Europallet', 'Naam van een klasse uit Beheer > Webshop > Verzenden; "volgt" = de klasse van de artikelgroep of categorie volgen. Leeg = laten staan.'),
+            new TransferField('shipping_class', 'Verzendklasse', ['verzending'], 'Europallet', 'Naam van een klasse uit Beheer > Webshop > Verzenden; "automatisch" = uit gewicht en maten; "volgt" = de klasse van de artikelgroep of categorie volgen. Leeg = laten staan.'),
         ];
     }
 
@@ -185,7 +185,7 @@ final class ArticleImport
             $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
         }
         if ($row['shipping_class'] !== null) {
-            Article::query()->whereKey($article->id)->update(['shipping_class_id' => $row['shipping_class']['id']]);
+            Article::query()->whereKey($article->id)->update(['shipping_class_id' => $row['shipping_class']['id'], 'shipping_class_auto' => $row['shipping_class']['auto']]);
         }
         if ($row['keywords'] !== null) {
             // One terms row per article; a new row starts unpublished like the article form's first save.
@@ -264,11 +264,12 @@ final class ArticleImport
     }
 
     /**
-     * The Verzendklasse cell: a class name, "volgt" (follow group or category) or empty (leave alone, null).
+     * The Verzendklasse cell: a class name, "automatisch" (from weight and measures, TAK-0153), "volgt" (follow group or
+     * category) or empty (leave alone, null).
      *
      * @param  array<string, string>  $classIds
      * @param  list<string>  $problems
-     * @return array{id: string|null}|null
+     * @return array{id: string|null, auto: bool}|null
      */
     private function parseShippingClass(string $cell, array $classIds, array &$problems): ?array
     {
@@ -277,10 +278,13 @@ final class ArticleImport
             return null;
         }
         if (isset($classIds[$name])) {
-            return ['id' => $classIds[$name]];
+            return ['id' => $classIds[$name], 'auto' => false];
         }
         if ($name === 'volgt') {
-            return ['id' => null];
+            return ['id' => null, 'auto' => false];
+        }
+        if ($name === 'automatisch') {
+            return ['id' => null, 'auto' => true];
         }
         $problems[] = ArticleText::get('import_shipping_class_unknown', ['value' => $cell]);
 
@@ -290,12 +294,13 @@ final class ArticleImport
     /**
      * The change line of the Verzendklasse column, or null when the article already has that class.
      *
-     * @param  array{id: string|null}|null  $wanted
+     * @param  array{id: string|null, auto: bool}|null  $wanted
      * @return array{field: string, label: string, from: string, to: string}|null
      */
     private function shippingClassChange(Article $article, ?array $wanted): ?array
     {
-        if ($wanted === null || $wanted['id'] === $article->shipping_class_id) {
+        $current = self::shippingClassCell($article->shipping_class_id, $article->shipping_class_auto, []);
+        if ($wanted === null || self::shippingClassCell($wanted['id'], $wanted['auto'], []) === $current && $wanted['id'] === $article->shipping_class_id) {
             return null;
         }
         $names = [];
@@ -303,7 +308,21 @@ final class ArticleImport
             $names[$class->id] = $class->name;
         }
 
-        return ['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => $names[$article->shipping_class_id ?? ''] ?? 'volgt', 'to' => $names[$wanted['id'] ?? ''] ?? 'volgt'];
+        return ['field' => 'shipping_class', 'label' => 'Verzendklasse', 'from' => self::shippingClassCell($article->shipping_class_id, $article->shipping_class_auto, $names), 'to' => self::shippingClassCell($wanted['id'], $wanted['auto'], $names)];
+    }
+
+    /**
+     * How a shipping class reads in the Excel column: the class name, "automatisch" or "volgt".
+     *
+     * @param  array<string, string>  $names  class id => name
+     */
+    public static function shippingClassCell(?string $classId, bool $auto, array $names): string
+    {
+        if ($classId !== null) {
+            return $names[$classId] ?? $classId;
+        }
+
+        return $auto ? 'automatisch' : 'volgt';
     }
 
     /**

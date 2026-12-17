@@ -49,6 +49,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $lead_days_min
  * @property int|null $lead_days_max
  * @property list<array<string, mixed>> $shipping_specs
+ * @property bool $shipping_class_auto
  * @property CarbonImmutable|null $specs_looked_up_at
  * @property CarbonImmutable|null $related_looked_up_at
  * @property CarbonImmutable|null $archived_at
@@ -105,6 +106,7 @@ final class Article extends Model
             'specifications' => 'array',
             'delivery_rules' => 'array',
             'shipping_specs' => 'array',
+            'shipping_class_auto' => 'boolean',
             'lead_days_min' => 'integer',
             'lead_days_max' => 'integer',
             'specs_looked_up_at' => 'immutable_datetime',

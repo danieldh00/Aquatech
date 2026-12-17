@@ -23,8 +23,9 @@ import { useSubmit } from '@/composables/useSubmit'
 /**
  * Shipping classes on Beheer > Webshop > Verzenden (Melding: TAK-0080, ADR 0152): per class a rate and a free-shipping
  * threshold per customer type (excl. VAT; empty = never free), pickup only and the Wadden Islands rule; the order
- * (drag, or the arrow buttons) is the weight. Below: the island postcodes and the default class per category. One
- * save button for all three.
+ * (drag, or the arrow buttons) is the weight. Per class optional limits (max weight, girth, length) for the automatic
+ * class of an article (TAK-0153); every amount shows "(Ex. BTW)". Below: the island postcodes and the default class per
+ * category. One save button for all three.
  */
 
 interface ClassRow {
@@ -38,6 +39,9 @@ interface ClassRow {
   pickupOnly: boolean
   islandRule: IslandRule
   surcharge: string
+  maxKg: string
+  maxGirthCm: string
+  maxLengthCm: string
 }
 interface IslandRow {
   key: number
@@ -65,6 +69,19 @@ const categoryOptions = computed(() => [
   ...rows.value.filter((row) => row.id !== null).map((row) => ({ value: row.id as string, label: row.name })),
 ])
 
+/** A stored limit (grams or mm) as typed kg or cm; empty for null (= no limit). */
+function limitText(value: number | null, divisor: number): string {
+  return value === null ? '' : String(value / divisor).replace('.', ',')
+}
+
+/** A typed limit (kg or cm, comma allowed) in grams or mm: null for empty, undefined for unreadable. */
+function limitValue(text: string, factor: number): number | null | undefined {
+  const trimmed = text.trim().replace(',', '.')
+  if (trimmed === '') return null
+  const value = Number(trimmed)
+  return Number.isFinite(value) && value > 0 ? Math.round(value * factor) : undefined
+}
+
 /** Cents as typed euros; empty for null (= never free). */
 function euros(cents: number | null): string {
   return cents === null ? '' : centsToEuros(cents)
@@ -82,6 +99,9 @@ function fill(settings: ShippingClassSettings): void {
     pickupOnly: shippingClass.pickup_only,
     islandRule: shippingClass.island_rule,
     surcharge: shippingClass.island_surcharge_cents === 0 ? '' : centsToEuros(shippingClass.island_surcharge_cents),
+    maxKg: limitText(shippingClass.max_weight_grams, 1000),
+    maxGirthCm: limitText(shippingClass.max_girth_mm, 10),
+    maxLengthCm: limitText(shippingClass.max_length_mm, 10),
   }))
   islands.value = settings.islands.map((island) => ({ key: nextKey++, name: island.name, from: String(island.from), to: String(island.to) }))
   categories.value = settings.categories
@@ -98,7 +118,7 @@ onMounted(async () => {
 })
 
 function addClass(): void {
-  rows.value.push({ key: nextKey++, id: null, name: '', rate: '0,00', freePrivate: '', freeBusiness: '', freeWholesale: '', pickupOnly: false, islandRule: 'normaal', surcharge: '' })
+  rows.value.push({ key: nextKey++, id: null, name: '', rate: '0,00', freePrivate: '', freeBusiness: '', freeWholesale: '', pickupOnly: false, islandRule: 'normaal', surcharge: '', maxKg: '', maxGirthCm: '', maxLengthCm: '' })
 }
 
 function removeClass(index: number): void {
@@ -146,6 +166,13 @@ async function save(): Promise<void> {
       localError.value = `Vul bij ${row.name.trim() || 'de nieuwe klasse'} een naam, een tarief en geldige bedragen in (bijvoorbeeld 7,40; leeg = nooit gratis).`
       return
     }
+    const maxWeight = limitValue(row.maxKg, 1000)
+    const maxGirth = limitValue(row.maxGirthCm, 10)
+    const maxLength = limitValue(row.maxLengthCm, 10)
+    if (maxWeight === undefined || maxGirth === undefined || maxLength === undefined) {
+      localError.value = `Vul bij ${row.name.trim()} bij Max gewicht, Max gordelmaat en Max lengte een getal groter dan 0 in, of laat het leeg (geen grens).`
+      return
+    }
     classes.push({
       id: row.id,
       name: row.name.trim(),
@@ -156,6 +183,9 @@ async function save(): Promise<void> {
       pickup_only: row.pickupOnly,
       island_rule: row.islandRule,
       island_surcharge_cents: surcharge,
+      max_weight_grams: maxWeight,
+      max_girth_mm: maxGirth,
+      max_length_mm: maxLength,
     })
   }
   const ranges: IslandRange[] = []
@@ -221,7 +251,15 @@ async function save(): Promise<void> {
         een winkelwagen bepaalt de klasse die het laagst in de lijst staat het tarief en de drempel, één keer gerekend. Afhalen is altijd gratis. Volgorde: slepen of met de
         pijlen. Geldt alleen voor bezorgen in Nederland; artikelen zonder klasse volgen de tarieven hieronder.
       </p>
-      <div class="table-wrap">
+      <p class="muted">
+        Max gewicht, Max gordelmaat (lengte + 2 × breedte + 2 × hoogte) en Max lengte: een artikel of verpakking op
+        Automatisch krijgt de eerste klasse van boven waar het binnen alle ingevulde grenzen past. Leeg = geen grens; een
+        klasse zonder grenzen (zoals Alleen afhalen) wordt nooit automatisch gekozen.
+      </p>
+      <div
+        class="table-wrap"
+        data-layout-scroll-x
+      >
         <table class="classes">
           <thead>
             <tr>
@@ -242,6 +280,15 @@ async function save(): Promise<void> {
               </th>
               <th scope="col">
                 Gratis vanaf groothandel
+              </th>
+              <th scope="col">
+                Max gewicht (kg)
+              </th>
+              <th scope="col">
+                Max gordelmaat (cm)
+              </th>
+              <th scope="col">
+                Max lengte (cm)
               </th>
               <th scope="col">
                 Alleen afhalen
@@ -278,23 +325,63 @@ async function save(): Promise<void> {
               <td>
                 <UiInput
                   v-model="row.name"
+                  class="name"
                   :aria-label="`Naam klasse ${index + 1}`"
                   autocomplete="off"
                 />
               </td>
               <td>
-                <UiInput
-                  v-model="row.rate"
-                  :aria-label="`Tarief ${row.name}`"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  :disabled="row.pickupOnly"
-                />
+                <span class="money">
+                  <UiInput
+                    v-model="row.rate"
+                    :aria-label="`Tarief ${row.name}`"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    :disabled="row.pickupOnly"
+                  />
+                  <span class="vat">(Ex. BTW)</span>
+                </span>
+              </td>
+              <td>
+                <span class="money">
+                  <UiInput
+                    v-model="row.freePrivate"
+                    :aria-label="`Gratis vanaf particulier ${row.name}`"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="—"
+                  />
+                  <span class="vat">(Ex. BTW)</span>
+                </span>
+              </td>
+              <td>
+                <span class="money">
+                  <UiInput
+                    v-model="row.freeBusiness"
+                    :aria-label="`Gratis vanaf zakelijk ${row.name}`"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="—"
+                  />
+                  <span class="vat">(Ex. BTW)</span>
+                </span>
+              </td>
+              <td>
+                <span class="money">
+                  <UiInput
+                    v-model="row.freeWholesale"
+                    :aria-label="`Gratis vanaf groothandel ${row.name}`"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="—"
+                  />
+                  <span class="vat">(Ex. BTW)</span>
+                </span>
               </td>
               <td>
                 <UiInput
-                  v-model="row.freePrivate"
-                  :aria-label="`Gratis vanaf particulier ${row.name}`"
+                  v-model="row.maxKg"
+                  :aria-label="`Max gewicht in kg ${row.name}`"
                   inputmode="decimal"
                   autocomplete="off"
                   placeholder="—"
@@ -302,8 +389,8 @@ async function save(): Promise<void> {
               </td>
               <td>
                 <UiInput
-                  v-model="row.freeBusiness"
-                  :aria-label="`Gratis vanaf zakelijk ${row.name}`"
+                  v-model="row.maxGirthCm"
+                  :aria-label="`Max gordelmaat in cm ${row.name}`"
                   inputmode="decimal"
                   autocomplete="off"
                   placeholder="—"
@@ -311,8 +398,8 @@ async function save(): Promise<void> {
               </td>
               <td>
                 <UiInput
-                  v-model="row.freeWholesale"
-                  :aria-label="`Gratis vanaf groothandel ${row.name}`"
+                  v-model="row.maxLengthCm"
+                  :aria-label="`Max lengte in cm ${row.name}`"
                   inputmode="decimal"
                   autocomplete="off"
                   placeholder="—"
@@ -334,13 +421,18 @@ async function save(): Promise<void> {
                 />
               </td>
               <td>
-                <UiInput
+                <span
                   v-if="row.islandRule === 'toeslag'"
-                  v-model="row.surcharge"
-                  :aria-label="`Toeslag Waddeneilanden ${row.name}`"
-                  inputmode="decimal"
-                  autocomplete="off"
-                />
+                  class="money"
+                >
+                  <UiInput
+                    v-model="row.surcharge"
+                    :aria-label="`Toeslag Waddeneilanden ${row.name}`"
+                    inputmode="decimal"
+                    autocomplete="off"
+                  />
+                  <span class="vat">(Ex. BTW)</span>
+                </span>
               </td>
               <td class="row-actions">
                 <UiButton
@@ -460,6 +552,7 @@ async function save(): Promise<void> {
 }
 
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -485,7 +578,24 @@ async function save(): Promise<void> {
   min-width: 7ch;
 }
 
+.classes td :deep(.ui-input.name) {
+  min-width: 16ch;
+}
+
 .order {
+  white-space: nowrap;
+}
+
+/* The amount with its fixed "(Ex. BTW)" right behind it (TAK-0153). */
+.money {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.vat {
+  color: var(--color-text-muted);
+  font-size: 0.85em;
   white-space: nowrap;
 }
 

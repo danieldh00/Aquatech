@@ -16,3 +16,6 @@ Melding TAK-0080: de webshop kan nu alleen per verzendmethode, land en gewicht r
 ## Gevolgen
 - Deel 1 (deze ADR): beheer, toewijzing en de rekenkern. Volgt: winkelwagen en afrekenen (de API rekent, de shop toont), verzendregel op offertes en handmatige bestellingen, bulk bewerken en Excel.
 - Een klasse verwijderen maakt verwijzingen leeg (artikel, aantalgrens, verpakking, categorie); het artikel volgt dan weer zijn categorie.
+
+## Aanvulling 2026-12-17 (TAK-0153)
+A class can have limits (weight, girth, length). Without a class by hand an article or packaging is automatic by default: the first class from the top whose limits fit its shipping data (TAK-0035), worked out on every request instead of stored, so nothing has to be recalculated. Missing data falls back to group/category and is flagged.

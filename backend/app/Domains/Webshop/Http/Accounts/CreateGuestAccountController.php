@@ -56,8 +56,8 @@ final class CreateGuestAccountController
                 return 'order_not_found';
             }
             $user = $customers->register($input, ! $pending);
-            if ($user === null) {
-                return 'email_taken';
+            if (is_string($user)) {
+                return $user;
             }
             $customerId = $customers->ofUser($user->id)['id'] ?? throw new LogicException('A registered shop account has no customer.');
             // An order has a customer or a guest token, never both (web_orders_owner_check): the token stops working.
@@ -69,7 +69,7 @@ final class CreateGuestAccountController
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'order_not_found'], 404);
         }
         if (is_string($user)) {
-            return new JsonResponse(['message' => __('webshop.email_taken'), 'code' => 'email_taken'], 409);
+            return new JsonResponse(['message' => __('webshop.'.$user), 'code' => $user], 409);
         }
         $audit->record('webshop.guest_account', $user->id, ['order' => $found->number]);
 

@@ -13,11 +13,11 @@ use PHPUnit\Framework\TestCase;
 final class ClassShippingTest extends TestCase
 {
     /**
-     * @return array{id: string, name: string, sort: int, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int}
+     * @return array{id: string, name: string, sort: int, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int, max_weight_grams: int|null, max_girth_mm: int|null, max_length_mm: int|null}
      */
     private static function shippingClass(string $name, int $sort, int $rate, ?int $private, ?int $business, ?int $wholesale, string $island = 'normaal', int $surcharge = 0, bool $pickup = false): array
     {
-        return ['id' => 'id-'.$sort, 'name' => $name, 'sort' => $sort, 'rate_cents' => $rate, 'free_private_cents' => $private, 'free_business_cents' => $business, 'free_wholesale_cents' => $wholesale, 'pickup_only' => $pickup, 'island_rule' => $island, 'island_surcharge_cents' => $surcharge];
+        return ['id' => 'id-'.$sort, 'name' => $name, 'sort' => $sort, 'rate_cents' => $rate, 'free_private_cents' => $private, 'free_business_cents' => $business, 'free_wholesale_cents' => $wholesale, 'pickup_only' => $pickup, 'island_rule' => $island, 'island_surcharge_cents' => $surcharge, 'max_weight_grams' => null, 'max_girth_mm' => null, 'max_length_mm' => null];
     }
 
     public function test_the_heaviest_class_is_charged_once_with_the_threshold_of_the_customer_type(): void

@@ -282,7 +282,8 @@ final class ArticleTransferTest extends TestCase
             $byCode[$row['cells'][0]] = $row['cells'][$column] ?? '';
         }
         $this->assertSame('Europallet', $byCode['SC.1']);
-        $this->assertSame('', $byCode['SC.2']);
+        // TAK-0153: an article without a class is automatic by default.
+        $this->assertSame('automatisch', $byCode['SC.2']);
 
         // The file reads back without the column being reported as unknown or changing anything.
         $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
@@ -304,6 +305,9 @@ final class ArticleTransferTest extends TestCase
         $this->assertSame($classes['Blokpallet'], Article::query()->where('code', 'SC.1')->value('shipping_class_id'));
         $this->assertSame($classes['Europallet'], Article::query()->where('code', 'SC.2')->value('shipping_class_id'));
         $this->assertNull(Article::query()->where('code', 'SC.3')->value('shipping_class_id'));
+        $this->assertFalse(Article::query()->where('code', 'SC.3')->firstOrFail()->shipping_class_auto);
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'SC.3', 'Verzendklasse' => 'Automatisch']]), 'apply' => true])->assertOk();
+        $this->assertTrue(Article::query()->where('code', 'SC.3')->firstOrFail()->shipping_class_auto);
 
         $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'SC.1', 'Verzendklasse' => 'Bestaat niet']])])
             ->assertOk()->assertJsonPath('counts.fout', 1);

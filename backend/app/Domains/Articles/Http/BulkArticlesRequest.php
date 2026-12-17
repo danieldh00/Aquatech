@@ -15,7 +15,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * A bulk action on a selection of articles from the list (Melding: TAK-0009, TAK-0014, TAK-0080): archive, bring back or set
- * category, unit, whether stock is kept and the shipping class (`shipping_class_clear` = follows group or category). No prices: those need their own preview and are not part of this action.
+ * category, unit, whether stock is kept and the shipping class (`shipping_class_clear` = follows group or category, `shipping_class_auto` = automatic from
+ * weight and measures, TAK-0153). No prices: those need their own preview and are not part of this action.
  */
 final class BulkArticlesRequest extends FormRequest
 {
@@ -51,6 +52,7 @@ final class BulkArticlesRequest extends FormRequest
             'promo_clear' => ['nullable', 'boolean'],
             'shipping_class_id' => ['nullable', 'uuid'],
             'shipping_class_clear' => ['nullable', 'boolean'],
+            'shipping_class_auto' => ['nullable', 'boolean'],
             'preview' => ['nullable', 'boolean'],
         ];
     }
@@ -169,8 +171,12 @@ final class BulkArticlesRequest extends FormRequest
             $changes['supplier_delivers'] = $this->boolean('supplier_delivers');
         }
 
-        if ($this->boolean('shipping_class_clear')) {
+        if ($this->boolean('shipping_class_auto')) {
             $changes['shipping_class_id'] = null;
+            $changes['shipping_class_auto'] = true;
+        } elseif ($this->boolean('shipping_class_clear')) {
+            $changes['shipping_class_id'] = null;
+            $changes['shipping_class_auto'] = false;
         } elseif ($this->filled('shipping_class_id')) {
             $changes['shipping_class_id'] = $this->string('shipping_class_id')->toString();
         }

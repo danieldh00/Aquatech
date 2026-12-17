@@ -6,8 +6,8 @@ import { stubFetch } from '@/__tests__/fake-api'
 import ShippingClassesCard from '../ShippingClassesCard.vue'
 
 const route = '/api/webshop/shipping-classes'
-const box = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Doos/rol (DPD)', sort: 0, rate_cents: 740, free_private_cents: 15000, free_business_cents: 30000, free_wholesale_cents: 75000, pickup_only: false, island_rule: 'toeslag', island_surcharge_cents: 1000 }
-const pallet = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0002', name: 'Europallet', sort: 1, rate_cents: 6500, free_private_cents: null, free_business_cents: 150000, free_wholesale_cents: 150000, pickup_only: false, island_rule: 'niet', island_surcharge_cents: 0 }
+const box = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Doos/rol (DPD)', sort: 0, rate_cents: 740, free_private_cents: 15000, free_business_cents: 30000, free_wholesale_cents: 75000, pickup_only: false, island_rule: 'toeslag', island_surcharge_cents: 1000, max_weight_grams: 31500, max_girth_mm: 3000, max_length_mm: null }
+const pallet = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0002', name: 'Europallet', sort: 1, rate_cents: 6500, free_private_cents: null, free_business_cents: 150000, free_wholesale_cents: 150000, pickup_only: false, island_rule: 'niet', island_surcharge_cents: 0, max_weight_grams: null, max_girth_mm: null, max_length_mm: null }
 const category = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0010', parent_id: null, level: 1, name: 'Pompen', shipping_class_id: null }
 const settings = { data: { classes: [box, pallet], islands: [{ name: 'Texel', from: 1791, to: 1797 }], categories: [category] } }
 
@@ -49,7 +49,37 @@ describe('ShippingClassesCard', () => {
     expect(body.classes[1]?.island_surcharge_cents).toBe(1000)
     expect(body.categories[0]?.shipping_class_id).toBe(pallet.id)
     expect(body.islands).toEqual([{ name: 'Texel', from: 1791, to: 1797 }])
+    expect(body.classes[1]).toMatchObject({ max_weight_grams: 31500, max_girth_mm: 3000, max_length_mm: null })
     expect(wrapper.text()).toContain('De verzendklassen zijn opgeslagen.')
+  })
+
+  it('shows the limits in kg and cm, every amount with (Ex. BTW), and saves a typed limit in grams', async () => {
+    stubFetch({ [`GET ${route}`]: [200, settings], [`PUT ${route}`]: [200, settings] })
+    const bodies = recordBodies()
+    const wrapper = mount(ShippingClassesCard, { attachTo: document.body })
+    await flushPromises()
+
+    expect((wrapper.find('input[aria-label="Max gewicht in kg Doos/rol (DPD)"]').element as HTMLInputElement).value).toBe('31,5')
+    expect((wrapper.find('input[aria-label="Max gordelmaat in cm Doos/rol (DPD)"]').element as HTMLInputElement).value).toBe('300')
+    // Rate, three thresholds and the surcharge of the first class; rate and thresholds of the second.
+    expect(wrapper.findAll('.vat').map((suffix) => suffix.text())).toEqual(Array(9).fill('(Ex. BTW)'))
+
+    await wrapper.find('input[aria-label="Max lengte in cm Europallet"]').setValue('120')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const body = bodies[0] as { classes: { max_length_mm: number | null }[] }
+    expect(body.classes[1]?.max_length_mm).toBe(1200)
+  })
+
+  it('refuses an unreadable limit before sending', async () => {
+    const calls = stubFetch({ [`GET ${route}`]: [200, settings] })
+    const wrapper = mount(ShippingClassesCard, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.find('input[aria-label="Max gewicht in kg Europallet"]').setValue('zwaar')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Max gewicht, Max gordelmaat en Max lengte')
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
   })
 
   it('refuses an unreadable amount before sending', async () => {

@@ -4,6 +4,7 @@ namespace App\Domains\Klanten;
 
 use App\Domains\Team\RoleLookup;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,54 +22,105 @@ final class ShopCustomers
 
     /**
      * Makes the account and its customer in one transaction. A business registration stays private until an
-     * administrator approves it (business_requested_at). Null when the address already has an account or the role is
-     * missing.
+     * administrator approves it (business_requested_at). A customer that staff made or imported before (same address,
+     * no account yet) gets the account linked instead of a second customer (TAK-0152): only when the address still has
+     * to be confirmed, so nobody reaches a customer's data without owning the mailbox. Returns the account, or a
+     * refusal code: `email_taken` (the address already has an account, or the role is missing) or `customer_exists`
+     * (a customer with this address exists but cannot be linked here).
      *
      * @param  array{name: string, email: string, password: string, phone: string|null, company_name: string|null, kvk_number: string|null, vat_number: string|null}  $input
      */
-    public function register(array $input, bool $verified): ?User
+    public function register(array $input, bool $verified): User|string
     {
         $roleId = $this->roles->idByKey(self::CUSTOMER_ROLE);
         if ($roleId === null || User::query()->where('email', $input['email'])->exists()) {
-            return null;
+            return 'email_taken';
         }
 
-        $user = DB::transaction(function () use ($input, $roleId, $verified): User {
-            $user = new User;
-            $user->forceFill([
-                'name' => $input['name'],
-                'email' => $input['email'],
-                'phone' => $input['phone'],
-                'role_id' => $roleId,
-                'password' => $input['password'],
-                'must_change_password' => false,
-                'email_verified_at' => $verified ? now() : null,
-            ])->save();
+        try {
+            $outcome = DB::transaction(function () use ($input, $roleId, $verified): User|string {
+                $existing = Customer::query()
+                    ->whereRaw('lower(email) = ?', [$input['email']])
+                    ->lockForUpdate()
+                    ->first();
+                if ($existing !== null && ($verified || $existing->user_id !== null || $existing->archived_at !== null || $existing->anonymized_at !== null)) {
+                    return $existing->user_id !== null ? 'email_taken' : 'customer_exists';
+                }
 
-            $business = $input['company_name'] !== null;
-            $customer = new Customer;
-            $customer->forceFill([
-                'name' => $input['name'],
-                'company_name' => $input['company_name'],
-                'email' => $input['email'],
-                'phone' => $input['phone'],
-                'kvk_number' => $business ? $input['kvk_number'] : null,
-                'vat_number' => $business ? $input['vat_number'] : null,
-                'business_requested_at' => $business ? now() : null,
-                'user_id' => $user->id,
-            ])->save();
+                $user = new User;
+                $user->forceFill([
+                    'name' => $input['name'],
+                    'email' => $input['email'],
+                    'phone' => $input['phone'],
+                    'role_id' => $roleId,
+                    'password' => $input['password'],
+                    'must_change_password' => false,
+                    'email_verified_at' => $verified ? now() : null,
+                ])->save();
 
-            return $user;
-        });
+                $business = $input['company_name'] !== null;
+                if ($existing !== null) {
+                    $this->linkExisting($existing, $user, $input);
+
+                    return $user;
+                }
+                $customer = new Customer;
+                $customer->forceFill([
+                    'name' => $input['name'],
+                    'company_name' => $input['company_name'],
+                    'email' => $input['email'],
+                    'phone' => $input['phone'],
+                    'kvk_number' => $business ? $input['kvk_number'] : null,
+                    'vat_number' => $business ? $input['vat_number'] : null,
+                    'business_requested_at' => $business ? now() : null,
+                    'user_id' => $user->id,
+                ])->save();
+
+                return $user;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two registrations with the same address at once: the first one keeps it.
+            return 'email_taken';
+        }
+        if (is_string($outcome)) {
+            return $outcome;
+        }
         // A business sign-up with a VAT number: Prijsafspraken checks it with VIES (ADR 0150).
         if ($input['company_name'] !== null && $input['vat_number'] !== null) {
-            $customerId = Customer::query()->where('user_id', $user->id)->value('id');
+            $customerId = Customer::query()->where('user_id', $outcome->id)->value('id');
             if (is_string($customerId)) {
                 BusinessRequested::dispatch($customerId);
             }
         }
 
-        return $user;
+        return $outcome;
+    }
+
+    /**
+     * Links a new account to an existing customer with the same address. Data staff entered stays; empty fields get the
+     * registration's values. A business registration of a customer that is not business yet becomes a request, as
+     * requestBusiness does.
+     *
+     * @param  array{name: string, email: string, password: string, phone: string|null, company_name: string|null, kvk_number: string|null, vat_number: string|null}  $input
+     */
+    private function linkExisting(Customer $customer, User $user, array $input): void
+    {
+        $fields = ['user_id' => $user->id];
+        if ($customer->phone === null && $input['phone'] !== null) {
+            $fields['phone'] = $input['phone'];
+        }
+        if ($input['company_name'] !== null && $customer->customer_group !== Customer::BUSINESS) {
+            $fields += [
+                'company_name' => $input['company_name'],
+                'kvk_number' => $input['kvk_number'],
+                'vat_number' => $input['vat_number'],
+                'vat_status' => null,
+                'vat_checked_at' => null,
+                'vat_name' => null,
+                'business_requested_at' => now(),
+            ];
+        }
+        $customer->forceFill($fields)->save();
     }
 
     /**
