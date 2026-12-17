@@ -51,15 +51,27 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   return true
 }
 
+/** The webshop account page: where a customer account goes, because the app refuses it (TAK-0170). */
+export const SHOP_ACCOUNT_PATH = '/account/'
+
 /**
- * Where to go when the API refuses a request mid-session (expired session, 2FA required).
- * Keeps the UI consistent with the server. Returns null when the current page is already right.
+ * Where to go when the API refuses a request mid-session (expired session, 2FA required, customer account).
+ * Keeps the UI consistent with the server. Returns null when the current page is already right; for a customer account
+ * it leaves the app for the webshop account page and returns null.
  */
 export function onAuthFailure(
   reason: AuthFailure,
   current: Pick<RouteLocationNormalizedLoaded, 'name' | 'fullPath'>,
-  session: { forget: () => void; markTwoFactorMissing: () => void },
+  session: { forget: () => void; markTwoFactorMissing: () => void; leave?: (path: string) => void },
 ): RouteLocationRaw | null {
+  if (reason === 'customer-account') {
+    session.forget()
+    const leave = session.leave ?? ((path: string) => {
+      window.location.replace(path)
+    })
+    leave(SHOP_ACCOUNT_PATH)
+    return null
+  }
   if (reason === 'two-factor-required') {
     session.markTwoFactorMissing()
     return current.name === 'security' ? null : { name: 'security' }

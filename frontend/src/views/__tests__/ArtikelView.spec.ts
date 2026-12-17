@@ -253,7 +253,7 @@ describe('ArtikelView', () => {
         [`PUT /api/articles/${newId}`]: [200, draft],
         [`POST /api/articles/${newId}/restore`]: [200, draft],
       }, 'nieuw')
-      expect(wrapper.text()).not.toContain('Verpakkingen')
+      expect(wrapper.findAll('[data-testid="article-pending"]').length).toBeGreaterThan(0)
       const code = wrapper.findAll('input').find((input) => input.attributes('autocomplete') === 'off')
       await code?.setValue('ABC')
       const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
@@ -264,10 +264,35 @@ describe('ArtikelView', () => {
       expect(calls).toContain('POST /api/articles')
       expect(calls).toContain(`POST /api/articles/${newId}/archive`)
       for (const title of ['Verpakkingen', 'Leveranciers', 'Oude nummers']) expect(wrapper.text()).toContain(title)
+      expect(wrapper.findAll('[data-testid="article-pending"]')).toHaveLength(0)
       await wrapper.findAll('form')[0]?.trigger('submit')
       await flushPromises()
       expect(calls).toContain(`PUT /api/articles/${newId}`)
       expect(calls).toContain(`POST /api/articles/${newId}/restore`)
+    })
+
+    it('shows every block of an existing article at once on "+ Artikel", before the name is typed (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({}, 'nieuw')
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Specificaties', 'Webshop',
+        'Levermethode en levertijd', 'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Inkoopprijs en voorraadlagen (FIFO)', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      expect(wrapper.text()).toContain('Vul eerst de naam in')
+      expect(titles).not.toContain('Mutatie boeken')
+    })
+
+    it('shows the blocks of an existing sub-article at once on "+ Nieuw subartikel" and says which value is missing (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, 'nieuw', { groep: groupId })
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Webshop', 'Levermethode en levertijd',
+        'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      // A sub-article inherits these from its group, as on an existing sub-article.
+      expect(titles).not.toContain('Specificaties')
+      expect(titles).not.toContain('Subartikelen')
+      expect(wrapper.text()).toContain('Vul eerst')
     })
 
     it('makes the draft again when the kind changes after it exists', async () => {

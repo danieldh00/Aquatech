@@ -70,7 +70,9 @@ final class ArticlePriceEntryTest extends TestCase
 
         $changed = Article::query()->findOrFail($article);
         $this->assertSame(1200, $changed->cost_price_cents);
-        $this->assertSame(2400, $changed->sale_price_cents);
+        // The sale price waits for Overnemen (Melding: TAK-0165).
+        $this->assertSame(2000, $changed->sale_price_cents);
+        $this->getJson("/api/articles/{$article}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 2400);
         $this->getJson("/api/purchasing/articles/{$article}/price-history")->assertOk()
             ->assertJsonCount(0, 'pending')
             ->assertJsonPath('history.0.source', 'handmatig')
@@ -108,7 +110,8 @@ final class ArticlePriceEntryTest extends TestCase
 
         $changed = Article::query()->findOrFail($article);
         $this->assertSame(1600, $changed->cost_price_cents);
-        $this->assertSame(3200, $changed->sale_price_cents);
+        $this->assertSame(2000, $changed->sale_price_cents);
+        $this->getJson("/api/articles/{$article}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 3200);
         $this->getJson("/api/purchasing/articles/{$article}/price-history")->assertOk()
             ->assertJsonCount(0, 'pending')
             ->assertJsonCount(1, 'history')

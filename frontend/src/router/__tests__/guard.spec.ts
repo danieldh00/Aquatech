@@ -115,4 +115,19 @@ describe('onAuthFailure', () => {
     expect(session.forget).not.toHaveBeenCalled()
     expect(onAuthFailure('two-factor-required', current('security', '/beveiliging'), session)).toBeNull()
   })
+
+  it('sends a webshop customer out of the app to the webshop account page (TAK-0170)', () => {
+    const session = { ...fakeSession(), leave: vi.fn() }
+    expect(onAuthFailure('customer-account', current('home', '/'), session)).toBeNull()
+    expect(session.forget).toHaveBeenCalledOnce()
+    expect(session.leave).toHaveBeenCalledWith('/account/')
+  })
+
+  it('leaves through window.location without an own leave function', () => {
+    const replace = vi.fn()
+    vi.stubGlobal('window', { location: { replace } })
+    expect(onAuthFailure('customer-account', current('home', '/'), fakeSession())).toBeNull()
+    expect(replace).toHaveBeenCalledWith('/account/')
+    vi.unstubAllGlobals()
+  })
 })

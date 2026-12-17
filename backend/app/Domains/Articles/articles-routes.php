@@ -29,6 +29,7 @@ use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
 use App\Domains\Articles\Http\PriceOverviewController;
+use App\Domains\Articles\Http\PriceProposalsController;
 use App\Domains\Articles\Http\RegroupSubItemController;
 use App\Domains\Articles\Http\ReorderSubItemsController;
 use App\Domains\Articles\Http\RestoreArticleController;
@@ -166,6 +167,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
     Route::get('/price-overview', PriceOverviewController::class)->name('articles.price-overview');
     Route::get('/price-overview/export', ExportPriceOverviewController::class)->name('articles.price-overview.export');
+});
+
+// Price proposals (TAK-0165): the list "Prijzen na te kijken" and Overnemen/Negeren for one article or a selection.
+Route::middleware(['auth:sanctum', 'throttle:30,1,price-proposals', 'right:voorraad'])->prefix('articles/price-proposals')->group(function (): void {
+    Route::get('/', [PriceProposalsController::class, 'index'])->name('articles.price-proposals.index');
+    Route::post('/accept', [PriceProposalsController::class, 'accept'])->name('articles.price-proposals.accept');
+    Route::post('/dismiss', [PriceProposalsController::class, 'dismiss'])->name('articles.price-proposals.dismiss');
 });
 
 // Uploads are heavier than other calls and get a lower limit.

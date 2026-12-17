@@ -75,7 +75,7 @@ final class PriceFactorTest extends TestCase
         $this->assertCount(2, $table['rows']);
     }
 
-    public function test_the_most_specific_factor_wins_and_prices_follow_at_once(): void
+    public function test_the_most_specific_factor_wins_and_a_changed_price_waits_as_a_proposal(): void
     {
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
@@ -85,14 +85,21 @@ final class PriceFactorTest extends TestCase
         $plain = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'P', 'price_mode' => 'factor', 'cost_price_cents' => 1000, 'category_id' => $category->id])));
         $own = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'O', 'price_mode' => 'factor', 'cost_price_cents' => 1000, 'price_factor' => 3])));
         $fixed = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F', 'cost_price_cents' => 1000, 'sale_price_cents' => 1234])));
+        // A new article gets its price from the factor at once.
         $this->assertSame(3000, Article::query()->findOrFail($own)->sale_price_cents);
 
+        // Settings change no price by themselves (TAK-0165): O gets a proposal (P already is at 19.95); Overnemen applies it.
         $this->putJson('/api/articles/price-settings', $this->settings(['rounding_mode' => 'x.95']))->assertOk()->assertJsonPath('factor_articles', 2);
+        $this->assertSame(3000, Article::query()->findOrFail($own)->sale_price_cents);
+        $this->getJson('/api/articles/price-proposals')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.code', 'O');
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => [$plain, $own, $fixed]])->assertOk()->assertJsonPath('changed', 1);
         $this->assertSame(1995, Article::query()->findOrFail($plain)->sale_price_cents);
         $this->assertSame(2995, Article::query()->findOrFail($own)->sale_price_cents);
         $this->assertSame(1234, Article::query()->findOrFail($fixed)->sale_price_cents);
 
         $this->putJson('/api/articles/price-settings', $this->settings(['categories' => [['id' => $category->id, 'factor' => 2.5]]]))->assertOk();
+        $this->getJson("/api/articles/{$plain}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 2500)->assertJsonPath('price.proposal.current_cents', 1995);
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => [$plain]])->assertOk()->assertJsonPath('changed', 1);
         $this->assertSame(2500, Article::query()->findOrFail($plain)->sale_price_cents);
 
         // The preferred supplier comes before the category.
@@ -101,11 +108,53 @@ final class PriceFactorTest extends TestCase
             'suppliers' => [['id' => $supplier->id, 'factor' => 1.5]],
         ]))->assertOk();
         $this->putJson("/api/articles/{$plain}/suppliers", ['suppliers' => [['supplier_id' => $supplier->id, 'preferred' => true]]])
-            ->assertOk()->assertJsonPath('sale_price_cents', 1500)->assertJsonPath('price.source', 'leverancier');
+            ->assertOk()->assertJsonPath('sale_price_cents', 2500)->assertJsonPath('price.source', 'leverancier')->assertJsonPath('price.proposal.proposed_cents', 1500);
 
-        // A new cost price is followed at once.
-        $this->putJson("/api/articles/{$plain}", $this->articleInput(['code' => 'P', 'price_mode' => 'factor', 'cost_price_cents' => 2000, 'category_id' => $category->id]))
-            ->assertOk()->assertJsonPath('sale_price_cents', 3000);
+        // A new cost price only proposes; Negeren keeps the price and hides that proposal; an own factor chosen on the article applies at once.
+        $this->putJson("/api/articles/{$plain}", $this->articleInput(['code' => 'P', 'price_mode' => 'factor', 'cost_price_cents' => 2000, 'sale_price_cents' => 2500, 'category_id' => $category->id]))
+            ->assertOk()->assertJsonPath('sale_price_cents', 2500)->assertJsonPath('price.proposal.proposed_cents', 3000);
+        $this->postJson('/api/articles/price-proposals/dismiss', ['ids' => [$plain]])->assertOk()->assertJsonPath('changed', 1);
+        $this->getJson("/api/articles/{$plain}")->assertOk()->assertJsonPath('sale_price_cents', 2500)->assertJsonPath('price.proposal', null);
+        $this->getJson('/api/articles/price-proposals')->assertOk()->assertJsonMissing(['id' => $plain]);
+        $this->assertTrue(AuditEntry::query()->where('event', 'articles.price_proposal_dismissed')->where('context->article', 'P')->exists());
+        $this->putJson("/api/articles/{$plain}", $this->articleInput(['code' => 'P', 'price_mode' => 'factor', 'cost_price_cents' => 2000, 'price_factor' => 2, 'category_id' => $category->id]))
+            ->assertOk()->assertJsonPath('sale_price_cents', 4000)->assertJsonPath('price.proposal', null);
         $this->assertTrue(AuditEntry::query()->where('event', 'articles.price_automatic')->where('context->article', 'P')->exists());
+    }
+
+    public function test_the_kostprijs_adds_the_inbound_transport_and_the_margin_uses_it(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/articles/price-settings', $this->settings(['default_factor' => 4, 'rounding_mode' => 'cent']))->assertOk();
+        // ATN.PF230V13A from the melding: purchase 20.73, factor 4, price 82.92 before transport.
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ATN', 'price_mode' => 'factor', 'cost_price_cents' => 2073])));
+        $this->getJson("/api/articles/{$id}")->assertOk()->assertJsonPath('sale_price_cents', 8292)->assertJsonPath('price.cost_cents', 2073)->assertJsonPath('price.proposal', null);
+
+        // Transport 0.62 per unit: Kostprijs 21.35, proposal 85.40 while the price stays 82.92; margin on 21.35.
+        Article::query()->whereKey($id)->update(['transport_cost_cents' => 62]);
+        $this->getJson("/api/articles/{$id}")->assertOk()
+            ->assertJsonPath('sale_price_cents', 8292)
+            ->assertJsonPath('price.cost_cents', 2135)
+            ->assertJsonPath('price.margin_cents', 6157)
+            ->assertJsonPath('price.margin_pct', 74.3)
+            ->assertJsonPath('price.proposal.proposed_cents', 8540)
+            ->assertJsonPath('price.proposal.current_cents', 8292);
+        $list = $this->getJson('/api/articles/price-proposals')->assertOk()->assertJsonPath('data.0.code', 'ATN')->assertJsonPath('data.0.cost_cents', 2135);
+        $this->assertEqualsWithDelta(3.0, $list->json('data.0.difference_pct'), 0.001);
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => [$id]])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame(8540, Article::query()->findOrFail($id)->sale_price_cents);
+    }
+
+    public function test_price_proposals_need_a_session_the_right_and_valid_ids(): void
+    {
+        $this->getJson('/api/articles/price-proposals')->assertUnauthorized();
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => []])->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/price-proposals')->assertForbidden();
+        $this->postJson('/api/articles/price-proposals/dismiss', ['ids' => ['0193a1c2-7d4e-7f00-8a00-000000000001']])->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => ['geen-id']])->assertUnprocessable()->assertJsonValidationErrors('ids.0');
+        // An unknown id (or one of another organisation) changes nothing.
+        $this->postJson('/api/articles/price-proposals/accept', ['ids' => ['0193a1c2-7d4e-7f00-8a00-000000000001']])->assertOk()->assertJsonPath('changed', 0);
     }
 }

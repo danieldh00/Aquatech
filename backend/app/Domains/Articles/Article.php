@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $revenue_group
  * @property int|null $cost_price_cents
  * @property int|null $transport_cost_cents
+ * @property int|null $price_proposal_dismissed_cents proposed price the user chose to ignore (Negeren, TAK-0165)
  * @property bool $supplier_delivers
  * @property int $sub_sort order of a sub-article in its group, set by dragging (0 = not set)
  * @property string $stock_display
@@ -67,6 +68,16 @@ final class Article extends Model
     /** VAT rates an article can have. */
     public const array VAT_RATES = [21, 9, 0];
 
+    /**
+     * The Kostprijs per unit (Melding: TAK-0165): the most recent net purchase price plus the inbound transport per unit
+     * from the last delivery. Without transport it is the purchase price; without a purchase price there is none. The
+     * price factor and the margin work on this; stock value and cost of goods sold keep the FIFO layer cost.
+     */
+    public static function landedCost(?int $costCents, ?int $transportCents): ?int
+    {
+        return $costCents === null ? null : $costCents + max(0, $transportCents ?? 0);
+    }
+
     /** How the stock shows in the shop; `auto` follows the stock and shows the quantity (a sub-article then follows its group); met_aantal and samengesteld were removed (TAK-0156). */
     public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'nalevering', 'niet_leverbaar'];
 
@@ -93,6 +104,7 @@ final class Article extends Model
             'vat_rate' => 'integer',
             'cost_price_cents' => 'integer',
             'transport_cost_cents' => 'integer',
+            'price_proposal_dismissed_cents' => 'integer',
             'stock_display_days' => 'integer',
             'sub_sort' => 'integer',
             'sale_price_cents' => 'integer',

@@ -53,11 +53,13 @@ final class BulkPricesTest extends TestCase
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
 
         $this->postJson('/api/articles/bulk-prices/preview', ['ids' => [$id], 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '50']])
-            ->assertOk()->assertJsonPath('rows.0.after.cost', 1500)->assertJsonPath('rows.0.after.sale', 3000);
+            ->assertOk()->assertJsonPath('rows.0.after.cost', 1500)->assertJsonPath('rows.0.after.sale', 2000);
         $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '50']])->assertOk()->assertJsonPath('done', 1);
         $article = Article::query()->findOrFail($id);
         $this->assertSame(1500, $article->cost_price_cents);
-        $this->assertSame(3000, $article->sale_price_cents);
+        // A new purchase price only proposes the factor price (Melding: TAK-0165).
+        $this->assertSame(2000, $article->sale_price_cents);
+        $this->getJson("/api/articles/{$id}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 3000);
     }
 
     public function test_factor_change_puts_the_article_on_the_factor(): void
@@ -112,7 +114,8 @@ final class BulkPricesTest extends TestCase
         $this->assertSame(1, app(ArticleCostChanges::class)->applyDue($date));
         $article = Article::query()->findOrFail($id);
         $this->assertSame(1500, $article->cost_price_cents);
-        $this->assertSame(3000, $article->sale_price_cents);
+        $this->assertSame(2000, $article->sale_price_cents);
+        $this->getJson("/api/articles/{$id}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 3000);
         $this->assertSame(0, ArticleCostChange::query()->count());
     }
 

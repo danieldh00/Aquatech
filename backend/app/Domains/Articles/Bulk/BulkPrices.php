@@ -38,7 +38,7 @@ final class BulkPrices
     public function plan(array $ids, array $changes): array
     {
         $articles = Article::query()
-            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
+            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
             ->whereIn('id', $ids)->get()->keyBy('id');
         $current = $this->factors->forArticles($articles->all());
 
@@ -96,7 +96,10 @@ final class BulkPrices
                     Article::query()->whereKey($plan['article']->id)->update($patch);
                 }
             }
-            $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $changed));
+            // A factor chosen in bulk is a direct choice: its price follows now. A changed purchase price only gives a
+            // proposal ("Prijzen na te kijken", TAK-0165).
+            $factorChosen = array_values(array_filter($changed, static fn (array $plan): bool => array_key_exists('price_factor', $plan['patch']) || array_key_exists('price_mode', $plan['patch'])));
+            $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $factorChosen), direct: true);
         });
 
         return count($changed);
@@ -188,11 +191,11 @@ final class BulkPrices
             $plan['after']['factor'] = $next;
             $resolvedFactor = $next;
         }
-        // The sale price of an article on a factor follows the new cost price or factor.
-        $onFactor = ($plan['patch']['price_mode'] ?? $article->price_mode) === Article::PRICE_FACTOR;
-        if ($onFactor && $plan['patch'] !== [] && $resolvedFactor !== null) {
+        // A factor chosen in bulk sets the sale price at once (Kostprijs × factor). A changed purchase price alone
+        // leaves the sale price as it is: that becomes a price proposal (Melding: TAK-0165).
+        if (isset($plan['patch']['price_factor']) && $resolvedFactor !== null) {
             $settings = PriceSettings::current();
-            $price = PriceRounding::priceFrom($cost, $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
+            $price = PriceRounding::priceFrom(Article::landedCost($cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
             if ($price !== null) {
                 $plan['after']['sale'] = $price;
             }
