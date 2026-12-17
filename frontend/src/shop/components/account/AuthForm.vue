@@ -25,7 +25,7 @@ const { root } = useShop()
         <CaptchaFields action="login" />
         <button class="button" type="submit">Inloggen</button>
       </form>
-      <p class="account-aside"><a :href="`${root}wachtwoord-vergeten/`">Wachtwoord vergeten?</a> Nog geen account? <a :href="`${root}registreren/`">Registreer je</a>. Je account werkt ook in de planner en het klantportaal.</p>
+      <p class="account-aside"><a :href="`${root}wachtwoord-vergeten/`">Wachtwoord vergeten?</a> Nog geen account? <a :href="`${root}registreren/`">Registreer je</a>.</p>
     </template>
     <template v-else-if="page.kind === 'register'">
       <p v-if="page.error" class="form-error" role="alert">{{ page.error }}</p>

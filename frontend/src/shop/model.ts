@@ -362,7 +362,8 @@ export type AccountPageContent =
       orders: boolean
       projectLists: boolean
       shopQuotes: boolean
-      portal: boolean
+      /** Staff only: the buttons to the planner and the profile in the app (customers have no app access, TAK-0170). */
+      appLinks: boolean
     }
   | {
       kind: 'orders'

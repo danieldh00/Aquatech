@@ -142,7 +142,7 @@ function accountModel({ viewer, ordering = false, projectLists = false, shopQuot
       displayName: String(viewer.displayName || ''), username: String(viewer.username || ''), email: String(viewer.email || ''),
       verification: verificationOf(viewer, verification),
       business: businessOf(viewer, profile, { error, values, requested, viesName }),
-      orders: Boolean(ordering), projectLists: Boolean(projectLists), shopQuotes: Boolean(shopQuotes), portal: Boolean(viewer.isCustomer),
+      orders: Boolean(ordering), projectLists: Boolean(projectLists), shopQuotes: Boolean(shopQuotes), appLinks: !viewer.isCustomer,
     },
   };
 }

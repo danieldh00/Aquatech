@@ -133,6 +133,15 @@ describe('Account pages in Vue equal the old pages', () => {
     expect(html).toContain('action="../../uitloggen/"')
   })
 
+  it('a customer gets no buttons into the app (TAK-0170), staff keep planner and profile', async () => {
+    const customer = await newPage(scenarioOf('account consumer'))
+    expect(customer).not.toMatch(/app\/(beregening|portaal|profiel)\//)
+    const staff = await newPage(scenarioOf('account no email, staff, nothing on'))
+    expect(staff).toContain('href="../app/beregening/"')
+    expect(staff).toContain('href="../app/profiel/"')
+    expect(staff).not.toContain('app/portaal/')
+  })
+
   it('a link field is escaped, never raw HTML', async () => {
     const html = await newPage(scenarioOf('reset with API link'))
     expect(html).toContain('value="tok&quot;en"')
