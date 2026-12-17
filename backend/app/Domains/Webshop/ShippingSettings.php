@@ -85,7 +85,8 @@ final class ShippingSettings
     }
 
     /**
-     * The standard values (as in the old app): DPD within the Netherlands, pallet and own transport off, pickup on.
+     * The standard values (as in the old app): DPD within the Netherlands, pallet and own transport off,
+     * pickup off: delivery is leading, pickup is possible only once switched on in Beheer > Webshop > Verzenden.
      *
      * @return Shipping
      */
@@ -106,7 +107,7 @@ final class ShippingSettings
         ]];
 
         return [
-            'pickup' => ['enabled' => true, 'label' => 'Afhalen in Nunspeet', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => 'calendar'],
+            'pickup' => ['enabled' => false, 'label' => 'Afhalen in Nunspeet', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => 'calendar'],
             'default_weight_grams' => 1000,
             'carriers' => $carriers,
         ];
@@ -126,7 +127,7 @@ final class ShippingSettings
         $weight = $input['default_weight_grams'] ?? null;
         $config = [
             'pickup' => [
-                'enabled' => ($pickup['enabled'] ?? true) !== false,
+                'enabled' => ($pickup['enabled'] ?? false) === true,
                 'label' => self::text($pickup['label'] ?? null, 60) ?: $standard['pickup']['label'],
                 'note' => self::text($pickup['note'] ?? null, 300),
                 ...self::leadOf($pickup, $standard['pickup']),

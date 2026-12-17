@@ -4,10 +4,7 @@ namespace App\Domains\Webshop\Http;
 
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
-use App\Domains\Webshop\DeliveryTerms;
-use App\Domains\Webshop\QuoteRequests\QuoteRequests;
-use App\Domains\Webshop\ShippingClasses\CartShipping;
-use App\Domains\Webshop\ShopPricer;
+use App\Domains\Webshop\CartPrices;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -19,7 +16,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class PriceCartController
 {
-    public function __invoke(PriceCartRequest $request, ShopPricer $pricer, CustomerDirectory $customers, DeliveryTerms $delivery, QuoteRequests $quoteRequests, CartShipping $classShipping): JsonResponse
+    public function __invoke(PriceCartRequest $request, CustomerDirectory $customers, CartPrices $prices): JsonResponse
     {
         $buyer = Buyer::guest();
         $customerId = $request->customerId();
@@ -31,17 +28,6 @@ final class PriceCartController
             $buyer = Buyer::fromProfile($profile);
         }
 
-        $cart = $pricer->price($request->lines(), $buyer);
-        $terms = $delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => $line['article_id'], $cart['lines']))));
-        $lines = [];
-        foreach ($cart['lines'] as $line) {
-            $lines[] = [...$line, 'delivery_rules' => $terms[$line['article_id']]['rules'] ?? []];
-        }
-
-        return new JsonResponse([...$cart, 'lines' => $lines, 'customer_group' => $buyer->group, 'wholesale' => $buyer->wholesale,
-            // Whether the cart may become a quote request (ADR 0094): business, orderable, from the minimum amount.
-            'quote_request' => $quoteRequests->offered($cart, $buyer),
-            // The shipping-class quote (Melding: TAK-0080, ADR 0152); inactive = the shop keeps its own shipping cost.
-            'shipping_class' => $classShipping->quote($cart['lines'], CartShipping::typeOf($buyer), $cart['totals']['excl_cents'], $request->country(), $request->postcode())]);
+        return new JsonResponse(CartPrices::answer($prices->priced($request->lines(), $buyer, $request->country(), $request->postcode()), $buyer));
     }
 }

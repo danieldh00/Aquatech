@@ -39,7 +39,9 @@ final class ShopShippingSettingsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/webshop/shipping')->assertOk()->assertJsonPath('shipping.carriers.dpd.zones.0.tiers.0.price_cents', 695)
-            ->assertJsonPath('shipping.carriers.pallet.enabled', false)->assertJsonPath('shipping.pickup.label', 'Afhalen in Nunspeet');
+            ->assertJsonPath('shipping.carriers.pallet.enabled', false)->assertJsonPath('shipping.pickup.label', 'Afhalen in Nunspeet')
+            // Delivery is leading: pickup is off until switched on.
+            ->assertJsonPath('shipping.pickup.enabled', false);
 
         $bad = $valid;
         $bad['carriers']['dpd']['zones'][0]['tiers'][0]['price_cents'] = -1;

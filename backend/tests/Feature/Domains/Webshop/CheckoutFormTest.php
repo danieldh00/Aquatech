@@ -12,6 +12,7 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -299,6 +300,10 @@ final class CheckoutFormTest extends TestCase
 
     public function test_a_signed_in_customer_orders_on_account_with_the_account_email(): void
     {
+        // Pickup is off until switched on in Beheer > Webshop > Verzenden.
+        $shipping = ShippingSettings::defaults();
+        $shipping['pickup']['enabled'] = true;
+        app(ShippingSettings::class)->save($shipping);
         $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
         $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl']);
         $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);

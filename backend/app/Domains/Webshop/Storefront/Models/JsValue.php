@@ -42,6 +42,12 @@ final class JsValue
         return ! ($value === null || $value === false || $value === '' || $value === 0 || $value === 0.0 || (is_float($value) && is_nan($value)));
     }
 
+    /** text.length: the number of UTF-16 code units, as JavaScript counts a string. */
+    public static function length(string $text): int
+    {
+        return intdiv(strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
+    }
+
     /** String.prototype.trim. */
     public static function trim(string $text): string
     {

@@ -3,8 +3,13 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
+use App\Domains\Webshop\Storefront\Forms\ShopCart;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
@@ -175,6 +180,44 @@ final class NativeShopPages
         return $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
     }
 
+    /**
+     * The cart page /winkelwagen/ (cartHandler in storefront.js): the cart cookie priced for this visitor as the price
+     * API does it, the notices of the address, the shipping hint and the actions. A visit with lines counts in the funnel
+     * (step "cart"), not on the test address and not for bots and staff.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @param  bool  $test  Whether this is the test address /test/winkelwagen/.
+     * @return Response|null The page; null with ordering off (the old storefront's 404 page) or when it could not be drawn.
+     */
+    public function cart(Request $request, string $rootPrefix, bool $test): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        if (! $input['shop']['ordering']) {
+            return null;
+        }
+        $visitor = app(ShopVisitor::class);
+        $user = $visitor->user($request);
+        $customer = $user === null ? null : $visitor->customer($user);
+        $buyer = $customer['buyer'] ?? Buyer::guest();
+        $priced = app(CartPrices::class)->priced(ShopCart::read($request), $buyer, null, null);
+        // A business customer gets the project lists and, from the minimum amount, the quote request (on the API).
+        $businessCustomer = $customer !== null && $buyer->isBusiness();
+        $model = CartPageModel::of($priced, app(ShippingSettings::class)->config(), ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'paymentOptions' => CheckoutPage::paymentOptions($buyer->isBusiness()),
+            'quoteRequest' => $businessCustomer && $priced['quote_request'],
+            'projectList' => $businessCustomer,
+            'continuePath' => CartPageModel::lastListPath(ShopVisitor::cookie($request, 'aquatech_laatste_lijst')),
+        ]);
+        $response = $this->draw($request, $model, 'Shop/CartPage', $rootPrefix, $input['shop'], 'no-store', $started);
+        if ($response !== null && ! $test && $priced['cart']['lines'] !== [] && ! $input['shop']['staff'] && ! self::looksLikeBot($request)) {
+            app(ShopFunnel::class)->count('cart');
+        }
+
+        return $response;
+    }
+
     /** Whether the visitor is a robot by its user agent, or has none (looksLikeBot in funnel.js). */
     public static function looksLikeBot(Request $request): bool
     {
@@ -194,7 +237,7 @@ final class NativeShopPages
      */
     public static function lastListCookie(Request $request, string $kind, string $slug): ?string
     {
-        if ($slug === '' || mb_strlen($slug, 'UTF-16LE') > 80) {
+        if ($slug === '' || JsValue::length($slug) > 80) {
             return null;
         }
         $encoded = rtrim(strtr(base64_encode(JsValue::stringify([$kind, $slug])), '+/', '-_'), '=');

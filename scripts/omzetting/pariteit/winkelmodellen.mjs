@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import vm from 'node:vm';
 
 /** The frozen moment of every case (a summer morning in Amsterdam). */
 const NOW = Date.parse('2026-06-15T08:00:00Z');
@@ -58,6 +59,10 @@ const { applySpecFilters } = require(path.join(shop, 'storefront-spec-filters.js
 const { visibleFor: packagingVisibleFor } = require(path.join(root, 'hub/backend/src/artikelen/packagings.js'));
 const VatDisplay = require(path.join(shop, 'vat-display.js'));
 const qs = require(path.join(root, 'hub/backend/node_modules/qs'));
+const { createApiOrders } = require(path.join(shop, 'api-web-orders.js'));
+const { shippingHint } = require(path.join(shop, 'storefront-order-pages.js'));
+const { cartPageModel } = require(path.join(shop, 'storefront-vue-cart-model.js'));
+const { lastListPath } = require(path.join(shop, 'storefront-cart.js'));
 
 /** What the shop version is written as. */
 const VERSION_MARK = '9.9.9';
@@ -78,6 +83,9 @@ const BROWSE_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmod
 const PRODUCT_FEEDS = 8;
 const PRODUCT_CASES = 260;
 const PRODUCT_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-producten.json');
+/** Cart page cases (a fourth file: each case carries its priced cart and shipping setting). */
+const CART_CASES = 240;
+const CART_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-winkelwagen.json');
 
 /**
  * Seeded pseudo-random generator (mulberry32), so every run makes the same cases.
@@ -773,6 +781,221 @@ for (let index = 0; index < PRODUCT_CASES; index++) {
   productCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, relatedOn, alertsFeature, slug, pack, query: raw, model: oldProductModel({ slug, pack, raw, data, catalog, content, shop, plannerOn, vatCookie, relatedOn, alertsFeature }) });
 }
 
+// ---- Cart page (Melding: TAK-0183) ----------------------------------------------------------------------------------
+// web-orders.js needs the database: its shippingQuote is read from the source text and run here as it is (as in
+// afrekenen.mjs), and the API mode wraps it (createApiOrders with a fake API that answers the random priced cart).
+
+/**
+ * The source text of one nested function of a file, from `function name(` to its closing brace.
+ * @param {string} source The file.
+ * @param {string} name The function name.
+ * @returns {string} The function.
+ */
+function functionText(source, name) {
+  const start = source.search(new RegExp(`\\n\\s*function ${name}\\(`));
+  if (start < 0) throw new Error(`function ${name} not found`);
+  const open = source.indexOf('{', source.indexOf(')', start));
+  let depth = 0;
+  for (let index = open; index < source.length; index++) {
+    if (source[index] === '{') depth++;
+    if (source[index] === '}' && --depth === 0) return source.slice(start, index + 1).trim();
+  }
+  throw new Error(`function ${name} not closed`);
+}
+const cartSandbox = { Shipping, DeliveryTimes, Math, Number, Boolean, String, Map, Object, Array };
+vm.createContext(cartSandbox);
+vm.runInContext(`${functionText(readFileSync(path.join(shop, 'web-orders.js'), 'utf8'), 'shippingQuote')}\nthis.shippingQuote = shippingQuote;`, cartSandbox);
+
+/**
+ * A lead time or null (unknown).
+ * @returns {?{ min: number, max: number }} The range.
+ */
+function cartLead() {
+  if (chance(0.15)) return null;
+  const min = between(0, 6);
+  return { min, max: min + between(0, 6) };
+}
+
+/**
+ * A shipping setting in the PHP shape (ShippingSettings), as afrekenen.mjs makes it.
+ * @returns {object} The setting.
+ */
+function cartShippingConfig() {
+  const carriers = {};
+  for (const carrier of Shipping.CARRIERS) {
+    const countries = ['NL', 'BE', 'DE'].filter(() => chance(0.6));
+    carriers[carrier] = {
+      enabled: carrier === 'dpd' ? chance(0.85) : chance(0.4), label: CARRIER_NAMES[carrier], lead_days: cartLead(), day_type: pick(['calendar', 'working']),
+      zones: countries.map((country) => {
+        const tiers = [];
+        let grams = 0;
+        for (let index = between(0, 4); index > 0; index--) {
+          grams += between(1, 15) * 1000;
+          tiers.push({ up_to_grams: grams, price_cents: between(300, 6000) });
+        }
+        const qtyTiers = [];
+        let quantity = 0;
+        if (carrier !== 'dpd' && chance(0.4)) {
+          for (let index = between(1, 3); index > 0; index--) {
+            quantity += between(1, 30);
+            qtyTiers.push({ up_to_qty: quantity, price_cents: between(2000, 20000) });
+          }
+        }
+        return { country, name: `Land ${country}`, free_from_cents: chance(0.5) ? pick([5000, 10000, 15000, 25000]) : 0, tiers, qty_tiers: qtyTiers };
+      }),
+    };
+  }
+  return { pickup: { enabled: chance(0.8), label: 'Afhalen in Nunspeet', note: '', lead_days: cartLead(), day_type: pick(['calendar', 'working']) }, default_weight_grams: pick([0, 500, 1000]), carriers };
+}
+
+/**
+ * The PHP shipping setting as the old storefront kept it (shipping.js, euros and camelCase).
+ * @param {object} config The PHP setting.
+ * @returns {object} The old setting.
+ */
+function oldShippingConfig(config) {
+  const lead = (value) => (value === null ? null : { min: value.min, max: value.max });
+  const old = { pickup: { enabled: config.pickup.enabled, label: config.pickup.label, note: config.pickup.note, leadDays: lead(config.pickup.lead_days), dayType: config.pickup.day_type }, defaultWeightGrams: config.default_weight_grams };
+  for (const carrier of Shipping.CARRIERS) {
+    const part = config.carriers[carrier];
+    old[carrier] = {
+      enabled: part.enabled, label: part.label, leadDays: lead(part.lead_days), dayType: part.day_type,
+      zones: part.zones.map((zone) => ({
+        country: zone.country, name: zone.name, freeFrom: zone.free_from_cents / 100, tiers: zone.tiers.map((tier) => ({ upToGrams: tier.up_to_grams, price: tier.price_cents / 100 })),
+        ...(carrier === 'dpd' ? {} : { qtyTiers: zone.qty_tiers.map((tier) => ({ upToQty: tier.up_to_qty, price: tier.price_cents / 100 })) }),
+      })),
+    };
+  }
+  return old;
+}
+
+/**
+ * A random answer of the price API (CartPrices::answer): lines, missing codes, totals, quote offer and shipping class.
+ * @returns {object} The body.
+ */
+function cartPrices() {
+  const business = chance(0.35);
+  const wholesale = business && chance(0.5);
+  const lines = [];
+  const missing = chance(0.15) ? ['ONBEKEND-1', 'OUD.2'].slice(0, between(1, 2)) : [];
+  const count = chance(0.12) ? 0 : between(1, 6);
+  for (let index = 0; index < count; index++) {
+    const qty = between(1, 40);
+    const rate = pick([21, 21, 9, 0]);
+    const unitExcl = between(5, 60000);
+    const unitIncl = Math.round(unitExcl * (100 + rate) / 100);
+    const available = chance(0.3) ? null : between(0, 60);
+    const enough = available === null || available >= qty ? chance(0.95) : false;
+    const pack = chance(0.2) ? { code: pick(['DOOS', 'PAL']), name: pick(['Doos', 'Pallet']), factor: between(2, 50) } : null;
+    const discountBp = wholesale && chance(0.6) ? pick([500, 1000, 1250, 333, 0]) : 0;
+    lines.push({
+      article_id: uuid(), code: `${pick(['ART', 'UD.KBI', 'X'])}-${index}${pack ? `@${pack.code}` : ''}`, base_code: `ART-${index}`, name: `${pick(WORDS)} ${pick(['<b>', '&', '20 mm', 'Ëxtra', ''])}`.trim(),
+      unit: pick(UNITS), qty, vat_rate: rate, unit_excl_cents: unitExcl, unit_incl_cents: unitIncl, line_excl_cents: unitExcl * qty, line_incl_cents: business ? Math.round(unitExcl * qty * (100 + rate) / 100) : unitIncl * qty,
+      list_excl_cents: unitExcl, discount_bp: discountBp, discount_source: discountBp ? pick(['staffel', 'klant', 'categorie', 'raar']) : null, promo: null, packaging: pack, available, enough,
+      weight_grams: between(0, 9000),
+      wholesale: wholesale ? { pack_size: pick([1, 5, 10]), minimum: pick([0, 10]), problem: chance(0.2) ? 'Bestel per 5 stuks.' : null } : null,
+      delivery_rules: chance(0.2) ? [{ method: pick(['dpd', 'pallet', 'eigen']), min_qty: between(1, 5), max_qty: chance(0.5) ? between(5, 30) : null }] : [],
+    });
+  }
+  const rates = new Map();
+  for (const line of lines) {
+    const row = rates.get(line.vat_rate) || { rate: line.vat_rate, excl_cents: 0, vat_cents: 0, incl_cents: 0 };
+    row.excl_cents += line.line_excl_cents;
+    row.incl_cents += line.line_incl_cents;
+    row.vat_cents = row.incl_cents - row.excl_cents;
+    rates.set(line.vat_rate, row);
+  }
+  const byRate = [...rates.values()].sort((left, right) => right.rate - left.rate);
+  const sum = (key) => byRate.reduce((total, row) => total + row[key], 0);
+  const ok = lines.length > 0 && lines.every((line) => line.enough && !(line.wholesale && line.wholesale.problem));
+  const active = chance(0.3);
+  const freeFrom = chance(0.6) ? between(5000, 40000) : null;
+  return {
+    lines, missing, totals: { prices_excl: business, by_rate: byRate, excl_cents: sum('excl_cents'), vat_cents: sum('vat_cents'), incl_cents: sum('incl_cents') }, ok,
+    customer_group: business ? 'zakelijk' : 'particulier', wholesale, quote_request: business && ok && chance(0.6),
+    shipping_class: {
+      active, class: active ? { id: uuid(), name: pick(['Pakket', 'Pallet']) } : null, rate_cents: between(0, 5000), free_from_cents: freeFrom, free: active && chance(0.3),
+      remaining_cents: freeFrom === null ? null : between(0, 20000), shipping_excl_cents: between(0, 5000), island: null, island_surcharge_cents: 0, total_excl_cents: between(0, 9000),
+      delivery_possible: chance(0.85), blocked_reason: pick([null, 'eiland', 'afhalen']), blocked_articles: chance(0.5) ? ['Pomp', 'Slang'] : [],
+    },
+  };
+}
+
+/** An empty answer, as the API gives it for an empty cart. */
+const EMPTY_PRICES = { lines: [], missing: [], totals: { prices_excl: false, by_rate: [], excl_cents: 0, vat_cents: 0, incl_cents: 0 }, ok: true, customer_group: 'particulier', wholesale: false, quote_request: false, shipping_class: { active: false, class: null, rate_cents: 0, free_from_cents: null, free: false, remaining_cents: null, shipping_excl_cents: 0, island: null, island_surcharge_cents: 0, total_excl_cents: 0, delivery_possible: true, blocked_reason: null, blocked_articles: [] } };
+
+/**
+ * A random query of the cart address: the planner, reorder, project list and quote notices, the full-cart notice.
+ * @returns {string} The query string.
+ */
+function cartQuery() {
+  const parts = [];
+  const codes = () => pick(['A1,B-2', 'X<y>,  ,Z.3', encodeURIComponent('ÄB,C D'), 'Q'.repeat(70), Array.from({ length: 65 }, (_, index) => `C${index}`).join(','), '']);
+  if (chance(0.3)) parts.push(`plan=${pick(['3', '0', '-2', '2.7', 'abc', '', '1e3', '12'])}`);
+  if (chance(0.05)) parts.push(pick(['plan[]=4', 'plan[]=4&plan[]=5', 'plan[a]=1', 'plan']));
+  if (chance(0.3)) parts.push(`niet=${codes()}`);
+  if (chance(0.05)) parts.push(pick(['niet[]=A&niet[]=B', 'niet[x]=A']));
+  if (chance(0.2)) parts.push(`eenheid=${codes()}`);
+  if (chance(0.2)) parts.push(`opnieuw=${pick(['2', '0', 'x', ''])}`);
+  if (chance(0.2)) parts.push(`vol=${pick(['1', '0', ''])}`);
+  if (chance(0.05)) parts.push('vol[]=1');
+  if (chance(0.25)) parts.push(`projectlijst=${pick(['opgeslagen', 'verwijderd', 'limiet', 'ongeldig', 'leeg', 'fout', 'toegevoegd', 'x', ''])}`);
+  if (chance(0.25)) parts.push(`offerte=${pick(['ja', 'niet', 'limiet', 'fout', 'x'])}`);
+  if (chance(0.03)) parts.push('offerte[]=ja');
+  return parts.join('&');
+}
+
+/**
+ * A random value of the cookie with the last list page.
+ * @returns {string} The cookie value ('' = none).
+ */
+function lastListCookie() {
+  const encode = (value) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+  return pick(['', '', encode(['categorie', 'pompen']), encode(['groep', 'beregening']), encode(['groep', 'Beregening']), encode(['x', 'pompen']), encode(['categorie', '']),
+    encode(['categorie', 'a'.repeat(81)]), encode('categorie'), 'nietbase64!!', encode(['categorie', 'druppel-slang', 'extra']), encode(['categorie', 5]), 'a'.repeat(201)]);
+}
+
+const cartFeed = browseFeeds[0];
+const cartCases = [];
+for (let index = 0; index < CART_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const data = createApiStorefrontData({ api: { request: async () => ({ status: 200, data: cartFeed }) }, treeOf: () => content.tree });
+  await data.warm('t');
+  const catalog = data.catalogOf('t');
+  const shop = randomFlags();
+  shop.ordering = true;
+  const plannerOn = chance(0.5);
+  const body = chance(0.1) ? EMPTY_PRICES : cartPrices();
+  const wanted = [...body.lines.map((line) => ({ code: line.code, qty: line.qty })), ...body.missing.map((code) => ({ code, qty: 1 }))];
+  const config = cartShippingConfig();
+  const paymentOptions = pick([['rekening'], ['online'], ['rekening', 'online'], []]);
+  const businessCustomer = body.customer_group === 'zakelijk' && chance(0.8);
+  const raw = cartQuery();
+  const cookie = lastListCookie();
+  const orders = createApiOrders({ api: { request: async () => ({ status: 200, data: body }) }, local: { shippingQuote: cartSandbox.shippingQuote } });
+  const cart = await orders.priceCart('t', wanted, {});
+  const oldConfig = oldShippingConfig(config);
+  const countries = Shipping.countriesOf(oldConfig);
+  const first = countries.length ? countries[0] : { code: 'NL', name: 'Nederland' };
+  const query = qs.parse(raw, { allowPrototypes: true });
+  const req = { query, headers: { cookie: cookie ? `aquatech_laatste_lijst=${cookie}` : '' } };
+  // cartHandler in storefront.js, API mode.
+  const codesOf = (value) => String(value || '').split(',').map((code) => code.replace(/[^A-Za-z0-9._\- ]/g, '').trim().slice(0, 60)).filter(Boolean).slice(0, 60);
+  const fromPlan = query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(query.plan)) || 0), notOrderable: codesOf(query.niet), otherUnit: codesOf(query.eenheid) };
+  const continuePath = lastListPath(req);
+  const shipping = cart.lines.length ? shippingHint(orders.shippingQuote(cart, oldConfig, first.code), cart, first.name) : null;
+  const notice = query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '';
+  const extras = {
+    shipping, paymentOptions, continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: businessCustomer && cart.quoteRequest, projectList: businessCustomer,
+    projectListNotice: String(query.projectlijst || ''), quoteSent: query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(query.offerte) ? query.offerte : '', quoteForm: businessCustomer,
+    reordered: query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(query.opnieuw)) || 0), notOrderable: codesOf(query.niet) },
+  };
+  const model = JSON.parse(JSON.stringify(cartPageModel({ cart, groups: catalog.groups, notice, fromPlan, extras, continuePath: continuePath || '', content, shop, plannerOn })));
+  cartCases.push({ api, menu, shop, plannerOn, body, config, paymentOptions, businessCustomer, query: raw, cookie, model });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -790,7 +1013,8 @@ const lines = (list) => list.map((entry) => JSON.stringify(entry).replaceAll(VER
 const text = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"menus": [\n${lines(menus)}\n],\n"trees": [\n${lines(trees)}\n],\n"catalogues": [\n${lines(catalogues)}\n],\n"pages": [\n${lines(pages)}\n],\n"cmsFeeds": [\n${lines(cmsFeeds)}\n],\n"cmsCases": [\n${lines(cmsCases)}\n]\n}\n`;
 const browseText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(browseFeeds)}\n],\n"cases": [\n${lines(browseCases)}\n],\n"queries": [\n${lines(queryCases)}\n]\n}\n`;
 const productText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(productFeeds)}\n],\n"cases": [\n${lines(productCases)}\n]\n}\n`;
-const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText]];
+const cartText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feed": ${JSON.stringify(cartFeed)},\n"cases": [\n${lines(cartCases)}\n]\n}\n`;
+const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText]];
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const [file, content] of outputs) {
