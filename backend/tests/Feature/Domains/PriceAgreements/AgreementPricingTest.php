@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\PriceAgreements;
 
 use App\Domains\Articles\Article;
+use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\CustomerPriceAgreement;
 use App\Domains\PriceAgreements\PriceGroup;
 use App\Domains\PriceAgreements\PriceGroupRule;
@@ -56,7 +57,7 @@ final class AgreementPricingTest extends TestCase
      */
     private function prices(string $customerId, array $lines): array
     {
-        $response = $this->postJson('/api/shop/prices', ['customer_id' => $customerId, 'lines' => $lines], $this->shopHeaders())->assertOk();
+        $response = $this->postJson('/api/shop/prices', ['customer_id' => $customerId, 'lines' => $lines], $this->customerSession(Customer::query()->findOrFail($customerId)))->assertOk();
         $byCode = [];
         foreach ((array) $response->json('lines') as $line) {
             $this->assertIsArray($line);

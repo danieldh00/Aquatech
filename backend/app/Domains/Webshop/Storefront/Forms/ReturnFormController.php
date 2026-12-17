@@ -8,6 +8,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Returns\ReturnRefused;
 use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Storefront\LiveOrderPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
@@ -217,7 +218,7 @@ final class ReturnFormController
         // The page is read with GET: the form never goes to the storefront.
         $page = $request->duplicate();
         $page->setMethod('GET');
-        $response = $this->renderer->render($page, 'bestelling/'.rawurlencode($id).'/', 'Shop/OrderPage', '', false, $transform);
+        $response = LiveOrderPageController::orderPage($this->renderer, $page, $id, '', false, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

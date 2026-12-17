@@ -23,7 +23,7 @@ use Tests\TestCase;
  */
 final class ShopBrowsePageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../../', 'subject' => ['name' => 'Druppelslangen']];
@@ -149,17 +149,17 @@ final class ShopBrowsePageTest extends TestCase
             ->assertOk()->assertHeaderMissing('Set-Cookie');
     }
 
-    public function test_an_unknown_category_and_a_preview_still_come_from_the_storefront(): void
+    public function test_an_unknown_category_gets_the_404_page_here_and_a_preview_still_comes_from_the_storefront(): void
     {
         app(Settings::class)->set('shopPhpModels', true);
         app(Settings::class)->set('shopVueBrowse', true);
         $this->cacheFeed();
         $this->fakeStorefront();
 
-        $this->getRaw('/categorie/bestaat-niet/')->assertOk();
+        self::answeredHere($this->getRaw('/categorie/bestaat-niet/'), 404);
         $this->getRaw('/test/categorie/unidelta-t-stuk-binnendraad/?voorbeeld=1')->assertOk();
 
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/categorie/bestaat-niet/');
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/categorie/bestaat-niet/'));
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/categorie/unidelta-t-stuk-binnendraad/?voorbeeld=1');
     }
 
@@ -200,7 +200,7 @@ final class ShopBrowsePageTest extends TestCase
         Http::fake();
 
         foreach (['/categorie/druppelslangen/?voorraad=1', '/groep/beregening/'] as $address) {
-            $response = $this->get($address);
+            $response = $this->getRaw($address);
             $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
             $this->assertSame('', $response->getContent());
         }
@@ -229,12 +229,12 @@ final class ShopBrowsePageTest extends TestCase
         $this->getRaw('/categorie/bestaat-niet/')->assertNotFound()->assertHeader('X-Robots-Tag', 'noindex')->assertSee('niet gevonden', false);
     }
 
-    public function test_an_address_without_trailing_slash_goes_to_the_old_storefront_which_redirects_it(): void
+    public function test_an_address_without_trailing_slash_is_redirected_here(): void
     {
         app(Settings::class)->set('shopVueBrowse', true);
         Http::fake();
 
-        $this->get('/categorie/druppelslangen')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/categorie/druppelslangen?pagina=2'), 302)->assertHeader('Location', 'druppelslangen/?pagina=2');
         Http::assertNothingSent();
     }
 
@@ -251,15 +251,14 @@ final class ShopBrowsePageTest extends TestCase
         $this->getRaw('/groep/beregening/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_other_methods_and_addresses_go_to_the_old_storefront(): void
+    public function test_other_methods_and_addresses_get_the_404_page_here(): void
     {
         app(Settings::class)->set('shopVueBrowse', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->post('/categorie/druppelslangen/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/groep/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/categorie/a%20b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/categorie/a/b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->post('/categorie/druppelslangen/'), 404);
+        self::answeredHere($this->getRaw('/groep/'), 404);
+        self::answeredHere($this->getRaw('/categorie/a%20b/'), 404);
+        self::answeredHere($this->getRaw('/categorie/a/b/'), 404);
     }
 }

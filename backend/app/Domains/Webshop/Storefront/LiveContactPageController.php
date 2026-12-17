@@ -24,14 +24,20 @@ final class LiveContactPageController
      */
     public function __invoke(Request $request): Response
     {
-        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on('shopVueContact')) {
+        // Without trailing slash: the address with slash, as the old storefront redirected it (Melding: TAK-0183).
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+            return ShopFallback::answer($request);
+        }
+        // Only the emergency switches still send a page back to the old storefront.
+        if (! $this->switch->on('shopVueContact')) {
             return OldShopPage::handOver();
         }
+        if (! $this->native->handles($request)) {
+            return $this->renderer->render($request, ContactPageController::PATH, 'Shop/ContactPage', '') ?? OldShopPage::handOver();
+        }
 
-        $page = $this->native->handles($request)
-            ? $this->native->contact($request, '')
-            : $this->renderer->render($request, ContactPageController::PATH, 'Shop/ContactPage', '');
-
-        return $page ?? OldShopPage::handOver();
+        // The page is built and drawn here (Melding: TAK-0183): a page that does not exist gets the shop's 404 page,
+        // and a page the SSR server could not draw a short 503, never the old storefront.
+        return $this->native->contact($request, '') ?? ShopFallback::unavailable();
     }
 }

@@ -20,7 +20,7 @@ use Tests\TestCase;
  */
 final class ShopAccountPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'login']];
@@ -120,15 +120,17 @@ final class ShopAccountPageTest extends TestCase
     }
 
     // The project list, quote PDF and accept forms are answered by Laravel itself (ShopFormsTest).
-    public function test_with_the_switch_on_forms_deeper_paths_and_addresses_without_slash_stay_with_the_old_storefront(): void
+    public function test_with_the_switch_on_deeper_paths_and_addresses_without_slash_are_answered_here(): void
     {
         app(Settings::class)->set('shopVueAccount', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        foreach ([['/account/projectlijsten/x/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
-            $this->sendRaw($uri, $method)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        // Without slash: the address with slash, without the query (withSlash in storefront.js, Melding: TAK-0183).
+        foreach (['/inloggen?next=x' => 'inloggen/', '/bestellingen' => 'bestellingen/', '/winkelwagen/offerte' => 'offerte/'] as $uri => $location) {
+            self::answeredHere($this->sendRaw($uri), 302)->assertHeader('Location', $location);
         }
-        Http::assertNothingSent();
+        // Another method on a page address: the shop's 404 page.
+        self::answeredHere($this->sendRaw('/account/projectlijsten/x/', 'POST'), 404);
         // The account forms and the quote request are Laravel's since TAK-0184 (ShopAccountFormsTest, ShopFormsTest).
     }
 

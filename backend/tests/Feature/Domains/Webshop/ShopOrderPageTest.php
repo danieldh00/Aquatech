@@ -20,7 +20,7 @@ use Tests\TestCase;
  */
 final class ShopOrderPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'checkout']];
@@ -50,6 +50,8 @@ final class ShopOrderPageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
+        app(Settings::class)->set('shopPhpModels', false);
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
@@ -115,16 +117,16 @@ final class ShopOrderPageTest extends TestCase
         Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 
-    public function test_a_failure_of_the_page_hands_it_to_the_old_storefront(): void
+    public function test_a_failure_of_the_page_answers_a_short_503_never_the_old_page(): void
     {
         Http::fake([
             'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
         ]);
-        $this->sendRaw('GET', '/afrekenen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/afrekenen/'), 503);
 
         Http::fake(fn () => throw new ConnectionException('weg'));
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/'), 503);
     }
 
     public function test_an_unreachable_storefront_never_logs_a_guests_access_token(): void
@@ -132,27 +134,27 @@ final class ShopOrderPageTest extends TestCase
         Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'geheim-token-123'));
         Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect for http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/?k=geheim-token-123 after 3 ms'));
 
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/?k=geheim-token-123')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/?k=geheim-token-123'), 503);
     }
 
-    public function test_addresses_without_slash_and_the_other_order_addresses_go_to_the_old_storefront(): void
+    public function test_addresses_without_slash_and_the_other_order_addresses_are_answered_here(): void
     {
-        Http::fake();
+        $this->withoutOldShop();
 
-        foreach (['/afrekenen', '/bestelling/'.self::ORDER, '/bestelling/'.self::ORDER.'/onbekend/', '/afrekenen/iets/'] as $uri) {
-            $this->sendRaw('GET', $uri)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/afrekenen?gast=1'), 302)->assertHeader('Location', 'afrekenen/');
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER), 302)->assertHeader('Location', self::ORDER.'/');
+        foreach (['/bestelling/'.self::ORDER.'/onbekend/', '/afrekenen/iets/'] as $uri) {
+            self::answeredHere($this->sendRaw('GET', $uri), 404);
         }
-        $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
+        self::answeredHere($this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1'), 404);
     }
 
-    public function test_other_methods_on_the_form_addresses_go_to_the_old_storefront(): void
+    public function test_other_methods_on_the_form_addresses_get_the_404_page_here(): void
     {
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->sendRaw('PUT', '/afrekenen/', 'a=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/account/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
+        self::answeredHere($this->sendRaw('PUT', '/afrekenen/', 'a=1'), 404);
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/account/'), 404);
     }
 
     public function test_the_planner_sign_up_page_is_an_account_page_with_the_account_switch(): void
@@ -174,7 +176,7 @@ final class ShopOrderPageTest extends TestCase
         Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => '../app/beregening/'])]);
 
         $this->sendRaw('GET', '/planner/?account=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->sendRaw('GET', '/planner')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/planner'), 302)->assertHeader('Location', 'planner/');
         // The sign-up form is handled by Laravel itself (Melding: TAK-0181): nothing goes to the storefront, also with the
         // switch off (ShopPlannerFormsTest covers the form itself).
         $this->sendRaw('POST', '/planner/', 'displayName=Jan&email=jan%40example.test', ['Content-Type' => 'application/x-www-form-urlencoded']);

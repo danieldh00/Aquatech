@@ -1,5 +1,0 @@
-# Bewaking: snelheid oude en nieuwe webshoppagina
-Beheer > Systeem > Bewaking has the check "Snelheid webshop: oude en nieuwe pagina": every hour it times one page per kind (product, category, main category, search, Over ons, Kennisbank, Advies, Inlogpagina) on the server itself, once as the old storefront page and once as the new Vue + SSR page, and shows the medians per page (and whether its switch is on) next to the check.
-Where: backend/app/Domains/Monitoring/MonitoringChecks.php (shopSsrSpeed), backend/app/Domains/Webshop/Storefront/ShopSsrTiming.php, frontend/src/views/BewakingView.vue (the line below the check; a passing check may carry information).
-ADR: 0154 (addendum, step 5)
-The new time is view model plus Inertia SSR render, the old time the storefront's HTML answer, both without nginx and network, so it is the cost the new path adds. It warns when a new page is more than 100 ms slower than the old one. Nothing to run by hand: no loose commands, the numbers are always on the screen. Test: backend/tests/Feature/Domains/Webshop/ShopSsrSpeedCheckTest.php.

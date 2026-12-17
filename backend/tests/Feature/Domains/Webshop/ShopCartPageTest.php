@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 final class ShopCartPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'cart']];
@@ -115,16 +115,15 @@ final class ShopCartPageTest extends TestCase
         $this->getRaw('/winkelwagen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_an_address_without_trailing_slash_and_other_methods_go_to_the_old_storefront(): void
+    public function test_an_address_without_trailing_slash_and_other_methods_are_answered_here(): void
     {
         app(Settings::class)->set('shopVueCart', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->getRaw('/winkelwagen')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        // The cart actions (POST) are Laravel's since TAK-0184 (ShopCartFormsTest); another method stays old.
-        $this->put('/winkelwagen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        // /winkelwagen/offerte/ is an account page now (TAK-0176); another deeper path stays old.
-        $this->getRaw('/winkelwagen/samen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->getRaw('/winkelwagen?x=1'), 302)->assertHeader('Location', 'winkelwagen/');
+        // The cart actions (POST) are Laravel's since TAK-0184 (ShopCartFormsTest); another method gets the 404 page.
+        self::answeredHere($this->put('/winkelwagen/'), 404);
+        // /winkelwagen/offerte/ is an account page now (TAK-0176); another deeper path gets the 404 page.
+        self::answeredHere($this->getRaw('/winkelwagen/samen/'), 404);
     }
 }

@@ -26,7 +26,7 @@ use Tests\TestCase;
  */
 final class ShopContactPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'contact']];
@@ -162,12 +162,12 @@ final class ShopContactPageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/contact/?voorbeeld=1');
     }
 
-    public function test_when_drawing_the_model_built_here_fails_the_old_page_answers(): void
+    public function test_when_drawing_the_model_built_here_fails_a_short_503_answers_never_the_old_page(): void
     {
         app(Settings::class)->set('shopPhpModels', true);
         Http::fake(['ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500)]);
 
-        $this->getRaw('/contact/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/contact/'), 503)->assertHeader('Retry-After', '60')->assertHeader('X-Robots-Tag', 'noindex');
         $this->getRaw('/test/contact/')->assertRedirect('/contact/');
     }
 
@@ -244,15 +244,14 @@ final class ShopContactPageTest extends TestCase
         $this->getRaw('/contact/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_an_address_without_trailing_slash_and_deeper_paths_go_to_the_old_storefront(): void
+    public function test_an_address_without_trailing_slash_and_deeper_paths_are_answered_here(): void
     {
         app(Settings::class)->set('shopVueContact', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->getRaw('/contact')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/contact?verstuurd=1'), 302)->assertHeader('Location', 'contact/?verstuurd=1');
         // The form itself is Laravel's (Melding: TAK-0184): a POST never goes to the old storefront.
         $this->post('/contact/')->assertHeaderMissing('X-Accel-Redirect');
-        $this->getRaw('/contact/extra/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->getRaw('/contact/extra/'), 404);
     }
 }

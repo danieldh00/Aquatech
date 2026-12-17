@@ -26,7 +26,7 @@ use Tests\TestCase;
  */
 final class ShopCartNativePageTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopTestHelpers;
 
     protected function setUp(): void
     {
@@ -151,17 +151,12 @@ final class ShopCartNativePageTest extends TestCase
         $this->assertSame(['business' => true, 'subtotal' => 20, 'byRate' => [['rate' => 21, 'excl' => 20, 'vat' => 4.2, 'incl' => 24.2]], 'total' => 24.2], $page['totals']);
     }
 
-    public function test_with_ordering_off_the_storefront_still_answers(): void
+    public function test_with_ordering_off_the_404_page_is_drawn_here(): void
     {
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(['root' => '../'], 404, ['X-Shop-View-Model' => '1']),
-            'ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>']),
-        ]);
+        $this->withoutOldShop();
 
-        $this->visit('/winkelwagen/');
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/winkelwagen/');
+        self::answeredHere($this->visit('/winkelwagen/'), 404);
     }
 
     public function test_the_last_list_cookie_counts_lengths_as_javascript(): void

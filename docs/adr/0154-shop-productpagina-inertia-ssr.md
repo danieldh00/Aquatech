@@ -128,3 +128,8 @@ The owner approved the test page and asked for a stepwise rollout.
 - **Settings**: read from this app's Beheer, no longer from the old storefront's own copy.
 - **Emergency off**: setting `shopPhpModels` (default on); off = fetch the storefront's model as before. A preview (`?voorbeeld=1`) keeps the storefront path.
 - **Catalogue**: the menu groups are built from `CatalogueFeed::build` and kept 30 seconds in the file cache, as the storefront kept its catalogue.
+
+## Addendum 2026-12-17: no shop request reaches the old storefront any more (Melding: TAK-0183, part 6)
+- **Decision**: checkout, the order page, the planner sign-up page and the default legal pages get their view models from Laravel too. Every other shop address (unknown addresses, addresses without slash, other methods on page addresses, old app addresses, `/sw.js`, `/manifest.json`) goes to the nginx named location `@shop_fallback` (Laravel `/__shop-fallback`, original address in the FastCGI parameter `SHOP_ORIGINAL_URI`), which answers as the old app did. `/api/health` is Laravel's.
+- **No 5xx fallback**: the shop locations no longer intercept Laravel errors to the old storefront (the owner's rule: the Vue pages must work on their own). A page that cannot be drawn gives a short 503.
+- **What still uses the old storefront**: only the emergency switches and the staff preview (`X-Accel-Redirect: @old_shop`). nginx mirrors those requests to Laravel; the Bewaking check `oude-winkel-verkeer` counts them. It replaces `shop-ssr-snelheid` (no old page left to compare with).

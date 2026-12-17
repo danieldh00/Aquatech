@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 final class ShopHomePageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'home']];
@@ -107,13 +107,13 @@ final class ShopHomePageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/?voorbeeld=1');
     }
 
-    public function test_when_drawing_the_home_model_built_here_fails_the_old_page_answers(): void
+    public function test_when_drawing_the_home_model_built_here_fails_a_short_503_answers_never_the_old_page(): void
     {
         app(Settings::class)->set('shopPhpModels', true);
         app(Settings::class)->set('shopVueHome', true);
         Http::fake(['ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500)]);
 
-        $this->getRaw('/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/'), 503);
     }
 
     /**

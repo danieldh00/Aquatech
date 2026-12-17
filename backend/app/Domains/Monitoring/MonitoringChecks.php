@@ -10,7 +10,7 @@ use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
-use App\Domains\Webshop\Storefront\ShopSsrTiming;
+use App\Domains\Webshop\Storefront\OldShopTraffic;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -37,9 +37,6 @@ final class MonitoringChecks
     private const int VISMA_WINDOW_HOURS = 24;
 
     private const int VISMA_REPEATED = 3;
-
-    /** A new shop page that takes this many milliseconds more than the old one is reported. */
-    private const int SSR_SLOWER_MS = 100;
 
     /** The check of the Drive copy runs weekly; older than this it is overdue. */
     private const int DRIVE_CHECK_MAX_DAYS = 9;
@@ -74,7 +71,7 @@ final class MonitoringChecks
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
-            ['key' => 'shop-ssr-snelheid', 'title' => 'Snelheid webshop: oude en nieuwe pagina', 'interval' => 60, 'run' => $this->shopSsrSpeed(...)],
+            ['key' => 'oude-winkel-verkeer', 'title' => 'Verkeer naar de oude winkel-app', 'interval' => 15, 'run' => $this->oldShopTraffic(...)],
         ];
     }
 
@@ -441,38 +438,30 @@ final class MonitoringChecks
     }
 
     /**
-     * Speed of the new shop pages (Vue + SSR) against the old ones on this server (ADR 0154, TAK-0161): the median time of
-     * both for one page per kind. The numbers are the information of the check; it warns when a new page is much slower.
+     * Requests that still reached the old Node storefront in the last day (Melding: TAK-0183): the goal is none. Only
+     * the emergency switches (shopVue*, "Paginagegevens uit de nieuwe app" off) and the staff preview (?voorbeeld=1)
+     * still use it.
      *
      * @return Result
      */
-    private function shopSsrSpeed(): array
+    private function oldShopTraffic(): array
     {
-        $timings = app(ShopSsrTiming::class)->measure();
-        if ($timings === null || $timings === []) {
-            return self::skip();
+        $summary = app(OldShopTraffic::class)->summary();
+        if ($summary['count'] === 0) {
+            return ['ok' => true, 'info' => 'Geen verzoeken naar de oude winkel-app in de laatste '.OldShopTraffic::HOURS.' uur.'];
         }
-        $slow = [];
-        $lines = [];
-        foreach ($timings as $timing) {
-            $extra = $timing['newMs'] - $timing['oldMs'];
-            $lines[] = sprintf('%s: oud %s ms, nieuw %s ms (%s%s ms)%s', $timing['label'], self::ms($timing['oldMs']), self::ms($timing['newMs']), $extra >= 0 ? '+' : '', self::ms($extra), $timing['switchOn'] ? ', staat aan' : '');
-            if ($extra > self::SSR_SLOWER_MS) {
-                $slow[] = $timing['label'];
-            }
-        }
-        $text = implode('. ', $lines).'.';
-        if ($slow !== []) {
-            return self::problem('waarschuwing', 'De nieuwe pagina is meer dan '.self::SSR_SLOWER_MS.' ms trager dan de oude: '.implode(', ', $slow).'. '.$text);
-        }
+        $recent = array_map(
+            fn (array $entry): string => $entry['path'].' ('.CarbonImmutable::parse($entry['at'])->setTimezone('Europe/Amsterdam')->format('d-m H:i').')',
+            $summary['recent'],
+        );
 
-        return ['ok' => true, 'info' => $text];
-    }
-
-    /** A time in milliseconds as short text. */
-    private static function ms(float $value): string
-    {
-        return number_format($value, 1, ',', '');
+        return self::problem('waarschuwing', sprintf(
+            '%d %s in de laatste %d uur nog naar de oude winkel-app (noodschakelaar of voorbeeldweergave).%s',
+            $summary['count'],
+            $summary['count'] === 1 ? 'verzoek ging' : 'verzoeken gingen',
+            OldShopTraffic::HOURS,
+            $recent === [] ? '' : ' Laatste: '.implode(', ', $recent).'.',
+        ));
     }
 
     /**

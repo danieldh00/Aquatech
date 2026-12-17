@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Storefront;
 
 use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,16 +38,62 @@ final class LiveOrderPageController
      */
     public function show(Request $request): Response
     {
-        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on(self::switchOf($request))) {
+        // Without trailing slash: the address with slash, as the old storefront redirected it (Melding: TAK-0183).
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+            return ShopFallback::answer($request);
+        }
+        // Only the emergency switches still send a page back to the old storefront.
+        if (! $this->switch->on(self::switchOf($request))) {
             return OldShopPage::handOver();
         }
 
         $path = CmsPageController::pathOf($request, false);
         if ($path === CheckoutPage::PATH) {
-            return app(CheckoutPage::class)->show($request, '', false) ?? OldShopPage::handOver();
+            return app(CheckoutPage::class)->show($request, '', false) ?? ShopFallback::unavailable();
+        }
+
+        $id = self::orderIdOf($path);
+        if ($id !== null) {
+            return self::orderPage($this->renderer, $request, $id, '', false) ?? ShopFallback::unavailable();
+        }
+
+        // The planner sign-up page (an account page) is built here too, unless the emergency switch is off.
+        $native = app(NativeShopPages::class);
+        if ($native->handles($request)) {
+            return $native->account($request, $path, '') ?? ShopFallback::unavailable();
         }
 
         return $this->renderer->render($request, $path, self::componentOf($request), '', false, null, true, self::captchaOf($request)) ?? OldShopPage::handOver();
+    }
+
+    /**
+     * The order id of an order page path (bestelling/<id>/), or null for another page.
+     */
+    public static function orderIdOf(string $path): ?string
+    {
+        return preg_match('#^bestelling/([^/]+)/$#', $path, $match) === 1 ? rawurldecode($match[1]) : null;
+    }
+
+    /**
+     * The order page: built in this app (NativeShopPages::order), or with the switch `shopPhpModels` off or on a
+     * preview from the storefront's view model as before.
+     *
+     * @param  ShopPageRenderer  $renderer  The renderer of the storefront path.
+     * @param  Request  $request  The visitor's request (always read as GET).
+     * @param  string  $id  The order id.
+     * @param  string  $rootPrefix  '../' on the test address, '' on the real one.
+     * @param  bool  $test  Whether this is the test address.
+     * @param  (callable(array<mixed>): array<mixed>)|null  $transform  Changes the model before it is drawn.
+     * @return Response|null The page; null when it could not be drawn.
+     */
+    public static function orderPage(ShopPageRenderer $renderer, Request $request, string $id, string $rootPrefix, bool $test, ?callable $transform = null): ?Response
+    {
+        $native = app(NativeShopPages::class);
+        if ($native->handles($request)) {
+            return $native->order($request, $id, $rootPrefix, $transform);
+        }
+
+        return $renderer->render($request, 'bestelling/'.rawurlencode($id).'/', self::COMPONENT, $rootPrefix, $test, $transform, true, app(ShopCaptcha::class));
     }
 
     /**

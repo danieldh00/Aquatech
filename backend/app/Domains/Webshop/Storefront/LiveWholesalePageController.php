@@ -23,14 +23,20 @@ final class LiveWholesalePageController
      */
     public function __invoke(Request $request): Response
     {
-        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on('shopVueWholesale')) {
+        // Without trailing slash: the address with slash, as the old storefront redirected it (Melding: TAK-0183).
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+            return ShopFallback::answer($request);
+        }
+        // Only the emergency switches still send a page back to the old storefront.
+        if (! $this->switch->on('shopVueWholesale')) {
             return OldShopPage::handOver();
         }
+        if (! $this->native->handles($request)) {
+            return $this->renderer->render($request, WholesalePageController::PATH, 'Shop/WholesalePage', '') ?? OldShopPage::handOver();
+        }
 
-        // The page data is built here (Melding: TAK-0183) unless the emergency switch sends it back to the old storefront.
-        $page = $this->native->handles($request) ? $this->native->wholesale($request, '') : null;
-        $page ??= $this->renderer->render($request, WholesalePageController::PATH, 'Shop/WholesalePage', '');
-
-        return $page ?? OldShopPage::handOver();
+        // The page is built and drawn here (Melding: TAK-0183): a page that does not exist gets the shop's 404 page,
+        // and a page the SSR server could not draw a short 503, never the old storefront.
+        return $this->native->wholesale($request, '') ?? ShopFallback::unavailable();
     }
 }

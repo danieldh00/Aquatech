@@ -109,6 +109,18 @@ final class AccountPageModel
     }
 
     /**
+     * The planner sign-up page (plannerModel, Melding: TAK-0179): a free account and straight on to the planner.
+     *
+     * @param  Input  $input  The page inputs.
+     * @param  string  $opened  Date.now() as text: the start of the fill time.
+     * @return array<string, mixed>
+     */
+    public static function planner(array $input, string $opened): array
+    {
+        return self::form($input, 'Planner', 'Naar de planner', ['kind' => 'planner', 'error' => '', 'displayName' => '', 'email' => '', 'opened' => $opened]);
+    }
+
+    /**
      * The forgotten password page (forgotModel).
      *
      * @param  Input  $input  The page inputs.

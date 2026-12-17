@@ -48,6 +48,7 @@ const CmsModels = require(path.join(shop, 'storefront-vue-cms-model.js'));
 const { homePageModel } = require(path.join(shop, 'storefront-vue-home-model.js'));
 const Knowledge = require(path.join(shop, 'storefront-knowledge-core.js'));
 const { DEFAULT_SITE } = require(path.join(shop, 'shop-content.js'));
+const { legalDefaults, LEGAL_SLUGS } = require(path.join(shop, 'legal-pages.js'));
 const DEFAULT_TREE = require(path.join(shop, 'category-tree.json'));
 const { version: VERSION } = require(path.join(root, 'hub/backend/package.json'));
 const { createApiStorefrontData } = require(path.join(shop, 'api-storefront-data.js'));
@@ -67,6 +68,14 @@ const { lastListPath } = require(path.join(shop, 'storefront-cart.js'));
 const { wholesalePageModel } = require(path.join(shop, 'storefront-vue-wholesale-model.js'));
 const AccountModels = require(path.join(shop, 'storefront-vue-account-model.js'));
 const { STATUSES: ORDER_STATUSES } = require(path.join(shop, 'web-orders.js'));
+const OrderModels = require(path.join(shop, 'storefront-vue-order-model.js'));
+const Vat = require(path.join(shop, 'vat.js'));
+const { orderFromApi } = require(path.join(shop, 'api-web-orders.js'));
+const { createApiReturns } = require(path.join(shop, 'api-returns.js'));
+const { createApiOrderInvoices } = require(path.join(shop, 'api-order-invoices.js'));
+const { createOrderEdit } = require(path.join(shop, 'storefront-order-edit.js'));
+/** The viewer of a guest checkout (GUEST_VIEWER in storefront.js). */
+const GUEST = Object.freeze({ id: null, displayName: '', email: '', customerGroup: '', wholesale: false, wholesaleDiscount: 0, profile: null, isGuest: true });
 
 /** What the shop version is written as. */
 const VERSION_MARK = '9.9.9';
@@ -1228,6 +1237,263 @@ for (let index = 0; index < SEARCH_CASES; index++) {
   searchCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, query: raw, model: JSON.parse(JSON.stringify(oldSearchModel({ raw, data, catalog, content, shop, plannerOn, vatCookie }))) });
 }
 
+// Checkout and order pages (TAK-0183, part 4): the money of the checkout is CheckoutView's (AfrekenenTest), here the
+// whole page model, from the price API's answer to the model, and the order page from the order API's answers.
+const checkoutSandbox = { Shipping, DeliveryTimes, Vat, Math, Number, Boolean, String, Map, Object, Array };
+vm.createContext(checkoutSandbox);
+{
+  const webOrdersSource = readFileSync(path.join(shop, 'web-orders.js'), 'utf8');
+  vm.runInContext([
+    'const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;',
+    functionText(webOrdersSource, 'totalsOf'),
+    functionText(webOrdersSource, 'shippingQuote'),
+    functionText(webOrdersSource, 'orderTotals'),
+    'this.local = { shippingQuote, orderTotals };',
+  ].join('\n'), checkoutSandbox);
+}
+const OldLocal = checkoutSandbox.local;
+const nodeCrypto = require('crypto');
+const realRandomUuid = nodeCrypto.randomUUID;
+
+/**
+ * checkoutChoice in storefront.js: the country, method and totals the checkout page shows.
+ * @param {object} orders The API orders (createApiOrders).
+ * @param {object} cart The priced cart.
+ * @param {object} config The old shipping setting.
+ * @param {Record<string, any>} input The country, method and VAT number (query or form).
+ * @param {string} approvedVatNumber The approved VAT number of a business account.
+ * @returns {object} The choice.
+ */
+function oldCheckoutChoice(orders, cart, config, input, approvedVatNumber) {
+  const countries = Shipping.countriesOf(config);
+  const asked = String(input.country || input.land || '').toUpperCase();
+  const country = countries.some((entry) => entry.code === asked) ? asked : countries.length ? countries[0].code : 'NL';
+  const quote = orders.shippingQuote(cart, config, country);
+  const asking = String(input.shippingMethod || '');
+  const available = quote.options.filter((option) => option.available);
+  const method = Shipping.defaultMethod(quote.options, asking);
+  const chosen = available.find((option) => option.method === method);
+  const group = cart.pricesExcl ? 'zakelijk' : '';
+  const vatNumber = Vat.normalizeVatNumber(input.vatNumber);
+  const summaries = {};
+  for (const option of available) summaries[option.method] = orders.orderTotals(cart, option, { group, country, vatNumber, approvedVatNumber });
+  return { quote, country, method, summary: chosen ? summaries[method] : null, summaries };
+}
+
+/**
+ * Random values of a checkout form as the browser posts them (all text).
+ * @param {boolean} business Whether the cart is business.
+ * @returns {Record<string, string>} The values.
+ */
+function checkoutValues(business) {
+  const values = {};
+  const maybe = (key, options) => { if (chance(0.6)) values[key] = pick(options); };
+  maybe('name', ['Jan', '', 'Ünïcode <b>']);
+  maybe('company', ['', 'Tuin BV']);
+  maybe('email', ['jan@x.nl', '']);
+  maybe('phone', ['0612345678', '']);
+  maybe('vatNumber', ['', 'NL001234567B01', 'BE0123456789', 'DE123456789', 'xx']);
+  maybe('country', ['NL', 'BE', 'DE', 'nl', 'FR', '']);
+  maybe('shippingMethod', ['dpd', 'pallet', 'eigen', 'ophalen', 'raar', '']);
+  maybe('postcode', ['1234 AB', '']);
+  maybe('street', ['Dorpsstraat 1', '']);
+  maybe('city', ['Nunspeet', '']);
+  maybe('addressManual', ['ja', '', 'nee']);
+  maybe('billingCountry', ['NL', 'BE', '']);
+  maybe('deliveryForm', ['1', '']);
+  maybe('deliverySame', ['ja', '', 'nee']);
+  maybe('deliveryPostcode', ['8071 AA', '']);
+  maybe('deliveryStreet', ['Kerkweg 2', '']);
+  maybe('deliveryCity', ['Elspeet', '']);
+  maybe('deliveryAddressManual', ['ja', '']);
+  maybe('note', ['Achterom', '']);
+  if (business) maybe('dropshipping', ['ja', '']);
+  maybe('dropshipProofEmail', ['bewijs@x.nl', '']);
+  maybe('paymentMethod', ['online', 'rekening', 'raar', '']);
+  maybe('terms', ['ja', '']);
+  maybe('orderKey', ['5f2b8c1e-1234-4abc-9def-0123456789ab', 'geen-sleutel', '']);
+  maybe('guest', ['ja', '']);
+  return values;
+}
+
+const CHECKOUT_CASES = 200;
+const ORDER_CASES = 240;
+const ORDER_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-bestelling.json');
+const checkoutCases = [];
+for (let index = 0; index < CHECKOUT_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const catalogue = between(0, catalogues.length - 1);
+  const { groups } = catalogues[catalogue].catalogue;
+  const shop = randomFlags();
+  shop.ordering = true;
+  const plannerOn = chance(0.5);
+  let body = cartPrices();
+  while (!body.ok || !body.lines.length) body = cartPrices();
+  const config = cartShippingConfig();
+  const oldConfig = oldShippingConfig(config);
+  const wanted = body.lines.map((line) => ({ code: line.code, qty: line.qty }));
+  const orders = createApiOrders({ api: { request: async () => ({ status: 200, data: body }) }, local: OldLocal });
+  const cart = await orders.priceCart('t', wanted, {});
+  const kind = pick(['login', 'guest', 'account', 'account', 'form']);
+  const business = Boolean(cart.pricesExcl);
+  const viewer = kind === 'account' || (kind === 'form' && chance(0.7))
+    ? { displayName: pick(['Jan', 'Ünïcode & Co', '']), email: pick(['jan@x.nl', '']), profile: business ? { companyName: pick(['', 'Tuin BV']), vatNumber: pick(['', 'NL001234567B01', 'BE0123456789']) } : null }
+    : null;
+  const guest = viewer === null && kind !== 'login';
+  const paymentOptions = guest ? ['online'] : pick([['rekening'], ['online'], ['rekening', 'online'], ['online', 'rekening']]);
+  const query = chance(0.5) ? {} : { country: pick(['BE', 'DE', 'NL', 'fr']), ...(chance(0.5) ? { shippingMethod: pick(['pallet', 'eigen', 'ophalen', 'dpd']) } : {}) };
+  const approved = viewer && viewer.profile ? viewer.profile.vatNumber : '';
+  const form = kind === 'form' ? { values: checkoutValues(business), error: pick(['', 'Je adres is niet gevonden.', 'Niet genoeg voorraad.', 'Het totaal is bijgewerkt.', 'Btw-nummer ongeldig.', 'Accepteer de voorwaarden.', 'Iets anders']) } : null;
+  const input = form ? form.values : { vatNumber: approved, ...query };
+  const orderKey = uuid();
+  nodeCrypto.randomUUID = () => orderKey;
+  const state = { content, shop, groups, plannerOn };
+  let model;
+  if (kind === 'login') {
+    model = OrderModels.checkoutLoginModel({ ...state, cart, guestAllowed: chance(0.5) });
+  } else {
+    const choice = oldCheckoutChoice(orders, cart, oldConfig, input, approved);
+    model = OrderModels.checkoutModel({ ...state, cart, viewer: viewer || GUEST, guest, paymentOptions, ...(form ? { values: form.values, error: form.error } : {}), ...choice });
+  }
+  nodeCrypto.randomUUID = realRandomUuid;
+  checkoutCases.push({
+    api, menu, catalogue, shop, plannerOn, body, config, kind, guestAllowed: kind === 'login' ? model.page.guestAllowed : false,
+    viewer: viewer ? { displayName: viewer.displayName, email: viewer.email, companyName: viewer.profile ? viewer.profile.companyName : '', vatNumber: approved } : null,
+    paymentOptions, input, form, orderKey, model: JSON.parse(JSON.stringify(model)),
+  });
+}
+
+/**
+ * A random order as the order API answers it (OrderData::full with fulfilment and edit).
+ * @returns {object} The order.
+ */
+function apiOrder() {
+  const business = chance(0.4);
+  const online = chance(0.5);
+  const lines = Array.from({ length: between(0, 5) }, (_, index) => {
+    const qty = pick([1, 2, 3, 12, '4', 2.5]);
+    const rate = pick([21, 21, 9, 0]);
+    const unitExcl = between(5, 60000);
+    return {
+      id: chance(0.9) ? uuid() : null, article_id: uuid(), code: `ART-${index}`, name: `${pick(WORDS)} ${pick(['<b>', '&', '20 mm', ''])}`.trim(), unit: pick(UNITS), qty, vat_rate: rate,
+      unit_excl_cents: unitExcl, unit_incl_cents: Math.round(unitExcl * (100 + rate) / 100), line_excl_cents: apiCents(), line_incl_cents: pick([apiCents(), unitExcl * 2]),
+    };
+  });
+  const address = () => ({ street: apiText(['Dorpsstraat']), house_number: apiText(['1', '12a']), postcode: apiText(['1234 AB']), city: apiText(['Nunspeet']), country: apiText(['NL', 'BE']), company: apiText(['Tuin BV']) });
+  const own = address();
+  const status = pick(['nieuw', 'nieuw', 'verzonden', 'afgerond', 'geannuleerd', 'raar']);
+  return {
+    id: uuid(), number: `W2026-${between(1, 9999)}`, customer_id: chance(0.6) ? uuid() : null, status, name: apiText(['Jan Jansen']), email: pick(['jan@x.nl', 'a&b@c.nl']), phone: apiText(['0612']),
+    created_at: pick(['2026-03-31T22:30:00.000Z', '2026-10-25T00:59:00Z', '2026-06-15T08:00:00+00:00', null, 'geen datum']), lines,
+    customer_group: business ? 'zakelijk' : pick(['particulier', '', null]), address: chance(0.9) ? own : null,
+    billing_address: chance(0.5) ? null : chance(0.3) ? { ...own } : address(),
+    shipping_method: pick(['dpd', 'pallet', 'eigen', 'ophalen']), shipping_excl_cents: pick([0, 595, 1250, '700', null]), shipping_vat_cents: pick([0, 125, 263, null]), total_incl_cents: apiCents(),
+    vat_shifted: business ? pick([true, false, 1, 0]) : false, vat_number: business ? apiText(['NL001234567B01']) : null,
+    payment_method: online ? 'online' : 'rekening', pay_status: online ? pick(['open', 'betaald', 'mislukt', 'verlopen', null]) : null, paid_at: pick([null, '2026-06-14T10:00:00Z']),
+    guest: chance(0.3),
+    dropshipping: chance(0.2) ? { proof_email: apiText(['bewijs@x.nl']), slip: chance(0.5) ? null : { name: apiText(['pakbon.pdf']), pages: pick([1, 3, 0, null, '2']), printed_at: pick([null, '', '2026-06-14T10:00:00Z']) } } : null,
+    eta: chance(0.3) ? null : { text: pick(['1-2 dagen', ' 3-5 werkdagen ', '']), min: pick([0, 1, null]), max: pick([0, 2, 5, null]), day_type: 'calendar' },
+    fulfilment: chance(0.4) ? null : {
+      has_backorder: chance(0.4),
+      lines: Array.from({ length: between(0, 3) }, () => ({ code: 'UD.1', name: 'Sproeier', unit: apiText(['stuk']), ordered: pick([1, 4, '3']), delivered: pick([0, 1, 4]), backorder: pick([0, 0, 2, 3]), status: pick(['geleverd', 'open', '']), expected_on: pick([null, '', '2026-07-01']) })),
+      shipments: Array.from({ length: between(0, 2) }, () => ({ number: pick([1, 2, 'Z-1']), carrier: 'dpd', tracking_code: apiText(['0534']), shipped_at: pick([null, '2026-06-10T09:00:00Z']) })),
+    },
+    edit: chance(0.4) ? null : { allowed: pick([true, false]), paid: pick([true, false]), full: pick([true, false]) },
+  };
+}
+
+/**
+ * A random returns overview of the order API (eligibility and returns).
+ * @returns {object} The overview.
+ */
+function apiReturns() {
+  const line = () => ({ line_id: uuid(), code: 'UD.1', name: pick(['Sproeier', 'Pomp']), unit: apiText(['stuk']), returnable: pick([1, 2, '3', 0]) });
+  return {
+    eligibility: chance(0.2) ? {} : { shipped: pick([true, false]), open: pick([true, false]), until: pick([null, '2026-06-29T10:00:00Z', '']), lines: Array.from({ length: between(0, 3) }, line) },
+    returns: Array.from({ length: between(0, 3) }, () => ({
+      id: uuid(), order_id: uuid(), number: `R2026-${between(1, 99)}`, status: pick(['aangevraagd', 'goedgekeurd', 'afgewezen', 'ingetrokken', 'afgerond', 'raar']), created_at: pick(['2026-06-12T10:00:00Z', null]),
+      reason: pick(['niet_nodig', 'defect', null]), note: apiText(['n']), decision_note: apiText(['Akkoord']),
+      lines: Array.from({ length: between(1, 3) }, (_, index) => ({ code: `UD.${index}`, name: 'Sproeier', unit: apiText(['stuk']), requested_qty: pick([1, 2, 4, '3']), qty: pick([null, undefined, 0, 1, 2, 4]) })),
+    })),
+  };
+}
+
+const ORDER_QUERIES = ['', 'bedankt=1', 'betaald=1', 'bedankt=1&betalen=1', 'betalen=1', 'betaalfout=1', 'betaalfout=2&betalen=1', 'account=1', 'wijziging=ok', 'wijziging=lines_locked', 'wijziging=Order_Paid!', 'wijziging=onzin'];
+const orderCases = [];
+for (let index = 0; index < ORDER_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const catalogue = between(0, catalogues.length - 1);
+  const { groups } = catalogues[catalogue].catalogue;
+  const shop = randomFlags();
+  const plannerOn = chance(0.5);
+  const state = { content, shop, groups, plannerOn };
+  const kind = pick(['order', 'order', 'order', 'order', 'noAccess', 'linkInvalid']);
+  if (kind !== 'order') {
+    const model = kind === 'noAccess' ? OrderModels.guestNoAccessModel(state) : OrderModels.guestLinkInvalidModel(state);
+    orderCases.push({ api, menu, catalogue, shop, plannerOn, kind, model: JSON.parse(JSON.stringify(model)) });
+    continue;
+  }
+  const apiAnswer = apiOrder();
+  const overview = chance(0.15) ? null : apiReturns();
+  const invoice = chance(0.4) ? null : { number: `F2026-${between(1, 99)}`, date: '2026-06-14', status: pick(['definitief', 'betaald', 'concept']), total_cents: apiCents() };
+  const viewerSignedIn = chance(0.6);
+  const guestAccess = !viewerSignedIn;
+  const raw = pick(ORDER_QUERIES);
+  const query = qs.parse(raw);
+  // orderHandler in storefront.js, API mode: the order with access, the invoice, the returns and the edit block.
+  let order = { ...orderFromApi(apiAnswer), apiAccess: guestAccess ? { guestToken: 'x' } : { customerId: apiAnswer.customer_id || 'c' } };
+  const returns = createApiReturns({ api: { request: async () => (overview === null ? { status: 500, data: {} } : { status: 200, data: overview }) } });
+  const invoices = createApiOrderInvoices({ api: { request: async () => (invoice === null ? { status: 404, data: {} } : { status: 200, data: { invoice } }) } });
+  const edit = createOrderEdit({ api: { request: async () => ({ status: 200, data: { order: apiAnswer } }) } });
+  const oldInvoice = await invoices.invoiceFor('t', order.id, order);
+  const payError = query.betaalfout === '1' ? 'De betaalpagina is nu niet bereikbaar. Probeer het zo opnieuw met de knop hieronder.'
+    : query.betaalfout === '2' ? 'Je bestelling stond te lang open en een of meer artikelen zijn intussen niet meer op voorraad. Betalen kan daarom nu niet. Plaats een nieuwe bestelling of neem contact met ons op.' : '';
+  const paidOrder = order.payment === 'online' && order.pay && order.pay.status === 'betaald';
+  const accountOffer = guestAccess && !order.userId && order.status !== 'geannuleerd' && paidOrder ? {} : null;
+  const returnsView = { items: await returns.listForOrder('t', order.id, order), eligibility: await returns.eligibility('t', order) };
+  const editDetails = !guestAccess ? await edit.details({}, order.id, { id: 'c' }) : null;
+  if (editDetails) order = { ...order, edit: editDetails.edit, lines: order.lines.map((line, lineIndex) => ({ ...line, lineId: editDetails.lineIds[lineIndex] })) };
+  const options = {
+    thanks: query.bedankt === '1' || Boolean(query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: oldInvoice && oldInvoice.status !== 'concept' ? oldInvoice : null, payError, autoPay: query.betalen === '1',
+    guest: guestAccess && !order.userId, accountOffer, accountCreated: query.account === '1', editNotice: String(query.wijziging || '').replace(/[^a-z_]/g, '').slice(0, 40),
+  };
+  const model = OrderModels.orderModel({ ...state, order, ...options, returns: returnsView });
+  orderCases.push({ api, menu, catalogue, shop, plannerOn, kind, order: apiAnswer, overview, invoice, guestAccess, query: raw, model: JSON.parse(JSON.stringify(model)) });
+}
+
+// --- Default legal pages (Melding: TAK-0183): /pagina/<legal slug>/ without an own page shows the default text, with the
+// company facts and only the services the shop uses (cookieServicesOf in storefront.js). An own page with the slug wins.
+const LEGAL_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-juridisch.json');
+const LEGAL_CASES = 120;
+const legalCases = [];
+for (let index = 0; index < LEGAL_CASES; index += 1) {
+  const menu = between(0, MENUS - 1);
+  const feedIndex = between(0, CMS_FEEDS - 1);
+  const feed = cmsFeeds[feedIndex];
+  const codes = [...feed.articles.map((article) => article.code), ...feed.groups.map((group) => group.code)];
+  const probe = catalogFromFeed(feed, trees[menu]);
+  const api = richContent(codes, probe.categories.map((category) => category.slug), probe.groups.map((group) => group.slug));
+  api.site = { ...api.site, contact: { phone: pick(['', '06 47212019', 'bel <ons> & "snel"']), email: pick(['', 'info@aquatechshop.nl', "o'brien@example.nl"]), kvk: pick(['', '88438252']), address: pick(['', 'Oenenburgweg 218, 8072 GP Nunspeet', 'Straat 1 <b>']) } };
+  // Sometimes Beheer has an own page with a legal slug: that one goes first.
+  if (chance(0.2) && Array.isArray(api.pages)) api.pages = [...api.pages, { slug: pick(LEGAL_SLUGS), title: 'Eigen tekst', type: 'informatie', status: 'gepubliceerd', blocks: [{ type: 'tekst', html: '<p>Eigen</p>' }] }];
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const catalog = catalogFromFeed(feed, content.tree);
+  const shop = randomFlags();
+  const plannerOn = chance(0.5);
+  const services = { analytics: Boolean(shop.analytics), clarity: Boolean(shop.clarity), captcha: Boolean(shop.captcha), guestOrders: chance(0.5), onlinePayment: chance(0.5) };
+  const slug = chance(0.9) ? pick(LEGAL_SLUGS) : pick(['bestaat-niet', 'privacy']);
+  const route = `pagina/${slug}/`;
+  const own = content.pages.find((candidate) => candidate.slug === slug && Knowledge.typeOf(candidate) === 'informatie');
+  const page = own || legalDefaults(content.site.contact, services)[slug];
+  const state = { content, shop, plannerOn };
+  const model = page ? CmsModels.contentPageModel({ page, groups: catalog.groups, catalog, ...state }) : null;
+  legalCases.push({ api, menu, feed: feedIndex, shop, plannerOn, services, route, model: model && JSON.parse(JSON.stringify(model)) });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -1249,7 +1515,9 @@ const cartText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden
 const wholesaleText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(wholesaleFeeds)}\n],\n"cases": [\n${lines(wholesaleCases)}\n]\n}\n`;
 const accountText = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(accountCases)}\n]\n}\n`;
 const searchText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(searchCases)}\n]\n}\n`;
-const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText], [ACCOUNT_OUTPUT, accountText], [SEARCH_OUTPUT, searchText]];
+const orderText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"checkoutCases": [\n${lines(checkoutCases)}\n],\n"orderCases": [\n${lines(orderCases)}\n]\n}\n`;
+const legalText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(legalCases)}\n]\n}\n`;
+const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText], [ACCOUNT_OUTPUT, accountText], [SEARCH_OUTPUT, searchText], [ORDER_OUTPUT, orderText], [LEGAL_OUTPUT, legalText]];
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const [file, content] of outputs) {

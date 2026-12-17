@@ -6,6 +6,7 @@ use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\GuestAccounts;
 use App\Domains\Webshop\Http\Accounts\GuestAccountRequest;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Storefront\LiveOrderPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
@@ -139,7 +140,7 @@ final class GuestAccountFormController
 
             return $model;
         };
-        $response = $this->renderer->render($source['request'], 'bestelling/'.rawurlencode($source['id']).'/', 'Shop/OrderPage', '', false, $transform, true, app(ShopCaptcha::class));
+        $response = LiveOrderPageController::orderPage($this->renderer, $source['request'], $source['id'], '', false, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return self::unavailable();
         }

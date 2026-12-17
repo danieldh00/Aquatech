@@ -486,7 +486,7 @@ final class CheckoutFormController
      * The guest token cookie as the storefront sets it (api-web-orders.js rememberApiGrant): this order first, then the
      * other remembered orders, at most five.
      */
-    private static function guestCookie(Request $request, string $orderId, string $token): string
+    public static function guestCookie(Request $request, string $orderId, string $token): string
     {
         $secure = ShopVisitor::secure($request);
         $name = ($secure ? '__Host-' : '').self::GUEST_COOKIE;

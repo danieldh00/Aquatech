@@ -8,9 +8,11 @@ use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\PriceGroup;
 use App\Domains\PriceAgreements\PriceGroupRule;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
@@ -103,5 +105,22 @@ trait WebshopTestHelpers
         $customer->forceFill(['name' => 'Klant', 'customer_group' => $group, ...$fields])->save();
 
         return $customer;
+    }
+
+    /**
+     * The shop API headers with a session of this customer's account (made when the customer has none): only with it
+     * may POST /api/shop/prices price for the customer (Melding: TAK-0183).
+     *
+     * @return array<string, string>
+     */
+    private function customerSession(Customer $customer): array
+    {
+        if ($customer->user_id === null) {
+            $user = User::factory()->create(['email' => 'klant-'.Str::random(8).'@example.test']);
+            $customer->forceFill(['user_id' => $user->id])->save();
+        }
+        $user = User::query()->findOrFail($customer->user_id);
+
+        return ['Authorization' => 'Bearer '.$this->shopToken(), ShopSessions::HEADER => app(ShopSessions::class)->start($user)];
     }
 }
