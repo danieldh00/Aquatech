@@ -53,6 +53,25 @@ export interface CardItem extends ShopItem {
   analyticsItem: string
   /** The packagings the visitor may choose (only for an article without subartikelen). */
   packagings?: CardPackaging[]
+  /** With specification filters: how many subartikelen the artikelgroep has in all (`subItems` holds the fitting ones). */
+  subItemsTotal?: number
+}
+
+/** One block of the specification filters in the side bar (TAK-0162): a van–tot range or a list of checkboxes. */
+export type SpecFilterGroup =
+  | { key: string; name: string; unit: string; kind: 'range'; fromName: string; toName: string; from: string; to: string; min: string; max: string }
+  | { key: string; name: string; unit: string; kind: 'list'; fieldName: string; options: { value: string; label: string; count: number; checked: boolean }[] }
+
+/** The specification filters of a category or search page (storefront-vue-model.js, specFiltersModelOf); new shop only. */
+export interface SpecFiltersModel {
+  groups: SpecFilterGroup[]
+  /** The other filters (stock, price, sorting, search term) the form keeps. */
+  hidden: { name: string; value: string }[]
+  /** The chosen specification filters as address pairs (f-<key>, f-<key>-van, f-<key>-tot). */
+  params: { name: string; value: string }[]
+  chips: { label: string; href: string }[]
+  clearHref: string
+  resultCount: number
 }
 
 /** One category in the menu tree. */
@@ -197,6 +216,8 @@ export interface BrowsePageModel {
   plannerPromo: boolean
   blocks: { slug: string; name: string; image: { kind: string; name: string } | null; countText: string }[]
   priceForm: { min: string; max: string; hidden: { name: string; value: string }[]; clearHref: string } | null
+  /** Absent on an older model. */
+  specFilters?: SpecFiltersModel | null
   list: {
     resultText: string
     onlyInStock: boolean
@@ -219,6 +240,8 @@ export interface SearchPageModel {
   summary: { countText: string; truncated: number } | null
   widened: boolean
   stockFilter: { onlyInStock: boolean; allHref: string; stockHref: string } | null
+  /** Absent on an older model. */
+  specFilters?: SpecFiltersModel | null
   noResults: { groups: { slug: string; name: string }[]; phone: string; phoneHref: string } | null
   cards: CardItem[]
 }

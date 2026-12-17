@@ -15,6 +15,7 @@ const PackPrice = require('./pack-price');
 const Seo = require('./seo');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
+const { specQuery } = require('./storefront-spec-filters');
 const { formatPrice, MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, stockLabelOf } = require('./storefront-pages');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
@@ -282,7 +283,7 @@ function productPageModel({ product, groups, chosenCode, details, options, conte
  * @returns {Record<string, any>} The card model (cardModelOf plus `packagings`).
  */
 function listCardOf(entry, shop, packagings) {
-  const card = cardModelOf(entry, shop);
+  const card = entry.subItemsTotal ? { ...cardModelOf(entry, shop), subItemsTotal: entry.subItemsTotal } : cardModelOf(entry, shop);
   if (!packagings.length) return card;
   return {
     ...card,
@@ -319,6 +320,25 @@ function imageRefOf(reference) {
 }
 
 /**
+ * The specification filters as the Vue page shows them (TAK-0162): the blocks for the side bar, the chips of the active
+ * filters with their remove links, "Wis filters" and the result count for the mobile button.
+ * @param {{ params: [string, string][], model: Record<string, any> }} spec The outcome of applySpecFilters.
+ * @param {(changes: Record<string, any>, withoutSpecs?: [string, string][]) => string} link The link builder of the page.
+ * @param {{ name: string, value: string }[]} hidden The other filters to keep when the form is sent.
+ * @returns {Record<string, any>} The model (frontend/shop/model.ts, SpecFiltersModel).
+ */
+function specFiltersModelOf(spec, link, hidden) {
+  return {
+    groups: spec.model.groups,
+    hidden,
+    params: spec.params.map(([name, value]) => ({ name, value })),
+    chips: spec.model.chips.map((/** @type {any} */ chip) => ({ label: chip.label, href: link({}, chip.remove) })),
+    clearHref: spec.params.length ? link({}, spec.params) : '',
+    resultCount: spec.model.resultCount,
+  };
+}
+
+/**
  * The view model of a main category or category page: what browsePage() in storefront-pages.js shows for this request,
  * resolved (filter, sort, paging, links, side tree, head and analytics events).
  * @param {{ group: Record<string, any>, category?: ?Record<string, any>, products?: Record<string, any>[], groups: Record<string, any>[], options?: Record<string, any>, content: { site: Record<string, any>, pages: Record<string, any>[] }, shop: Record<string, any>, plannerOn: boolean }} input The inputs of the old page (options as in browsePage, with packagingsForMany).
@@ -330,17 +350,21 @@ function browsePageModel({ group, category = null, products = [], groups, option
   const children = (category ? category.children : group.categories).filter((/** @type {any} */ child) => !child.hidden);
   const chain = category ? chainTo(group.categories, category.slug) || [category] : [];
   const open = new Set(chain.map((/** @type {any} */ item) => item.slug));
+  const narrowed = products.filter((product) => (!onlyInStock || product.inStock) && (min == null || shownPriceOf(shop, product) >= min) && (max == null || shownPriceOf(shop, product) <= max));
+  // Filters on specifications (TAK-0162), new shop only: storefront.js passes them for the view model, never for the old page.
+  const spec = options.specFilter ? options.specFilter(narrowed) : { products: narrowed, params: [], model: null };
   /**
    * The address with the chosen filters, with some changes.
    * @param {Record<string, ?(string|number)>} changes Values that differ from now (empty or null = left out).
+   * @param {[string, string][]} [withoutSpecs] Specification filter pairs to leave out.
    * @returns {string} A relative address, "./" without filters.
    */
-  const link = (changes) => {
+  const link = (changes, withoutSpecs = []) => {
     const values = { voorraad: onlyInStock ? '1' : '', min: min ?? '', max: max ?? '', sorteer: sort, pagina: '', voorbeeld: preview ? '1' : '', ...changes };
-    const query = Object.entries(values).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+    const query = [Object.entries(values).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&'), specQuery(spec.params, withoutSpecs)].filter(Boolean).join('&');
     return `./${query ? `?${query}` : ''}`;
   };
-  const filtered = products.filter((product) => (!onlyInStock || product.inStock) && (min == null || shownPriceOf(shop, product) >= min) && (max == null || shownPriceOf(shop, product) <= max));
+  const filtered = spec.products;
   const ordered = sort === 'prijs-laag' ? [...filtered].sort((left, right) => shownPriceOf(shop, left) - shownPriceOf(shop, right))
     : sort === 'prijs-hoog' ? [...filtered].sort((left, right) => shownPriceOf(shop, right) - shownPriceOf(shop, left)) : filtered;
   const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
@@ -366,7 +390,8 @@ function browsePageModel({ group, category = null, products = [], groups, option
     sideTree: sideTreeOf(group.categories, open, category ? category.slug : ''),
     plannerPromo: isIrrigationGroup(group),
     blocks: children.map((/** @type {any} */ child) => ({ slug: child.slug, name: child.name, image: imageRefOf(child.image), countText: productCount(child.count) })),
-    priceForm: products.length ? { min: min == null ? '' : String(min), max: max == null ? '' : String(max), hidden: [...(onlyInStock ? [{ name: 'voorraad', value: '1' }] : []), ...(sort ? [{ name: 'sorteer', value: sort }] : []), ...(preview ? [{ name: 'voorbeeld', value: '1' }] : [])], clearHref: min != null || max != null ? link({ min: '', max: '' }) : '' } : null,
+    priceForm: products.length ? { min: min == null ? '' : String(min), max: max == null ? '' : String(max), hidden: [...(onlyInStock ? [{ name: 'voorraad', value: '1' }] : []), ...(sort ? [{ name: 'sorteer', value: sort }] : []), ...(preview ? [{ name: 'voorbeeld', value: '1' }] : []), ...spec.params.map(([name, value]) => ({ name, value }))], clearHref: min != null || max != null ? link({ min: '', max: '' }) : '' } : null,
+    specFilters: spec.model ? specFiltersModelOf(spec, link, [...(onlyInStock ? [{ name: 'voorraad', value: '1' }] : []), ...(min != null ? [{ name: 'min', value: String(min) }] : []), ...(max != null ? [{ name: 'max', value: String(max) }] : []), ...(sort ? [{ name: 'sorteer', value: sort }] : []), ...(preview ? [{ name: 'voorbeeld', value: '1' }] : [])]) : null,
     list: products.length ? {
       resultText: ordered.length ? `Resultaat ${(page - 1) * PAGE_SIZE + 1}\u2013${(page - 1) * PAGE_SIZE + shown.length} van de ${ordered.length} ${ordered.length === 1 ? 'resultaat' : 'resultaten'}` : 'Geen resultaten',
       onlyInStock: Boolean(onlyInStock),
@@ -383,14 +408,18 @@ function browsePageModel({ group, category = null, products = [], groups, option
 /**
  * The view model of the search page: what searchPage() in storefront-pages.js shows for this request, resolved
  * (result line, stock filter links, no-results block, head and analytics events).
- * @param {{ query: string, products: Record<string, any>[], groups: Record<string, any>[], onlyInStock?: boolean, preview?: boolean, widened?: boolean, packagingsForMany?: ?Function, content: { site: Record<string, any>, pages: Record<string, any>[] }, shop: Record<string, any>, plannerOn: boolean }} input The inputs of the old searchPage (products = the matches).
+ * @param {{ query: string, products: Record<string, any>[], groups: Record<string, any>[], onlyInStock?: boolean, preview?: boolean, widened?: boolean, packagingsForMany?: ?Function, specFilter?: ?Function, content: { site: Record<string, any>, pages: Record<string, any>[] }, shop: Record<string, any>, plannerOn: boolean }} input The inputs of the old searchPage (products = the matches).
  * @returns {Record<string, any>} The view model (frontend/shop/model.ts, SearchPageModel).
  */
-function searchPageModel({ query, products, groups, onlyInStock = false, preview = false, widened = false, packagingsForMany = null, content, shop, plannerOn }) {
+function searchPageModel({ query, products: found, groups, onlyInStock = false, preview = false, widened = false, packagingsForMany = null, specFilter = null, content, shop, plannerOn }) {
+  // Filters on specifications (TAK-0162), new shop only: storefront.js passes them for the view model.
+  const spec = specFilter && query ? specFilter(found) : { products: found, params: [], model: null };
+  const products = spec.products;
   const shown = products.slice(0, MAX_SEARCH_RESULTS);
   const packagingsOf = packagingsOfShown(packagingsForMany, shown);
   const encoded = encodeURIComponent(query);
   const previewQuery = preview ? '&voorbeeld=1' : '';
+  const specPart = spec.params.length ? `&${specQuery(spec.params)}` : '';
   const phone = String(content.site.contact.phone || '');
   const items = shown.map((product, index) => Analytics.itemOfProduct(product, analyticsPriceOf(shop, (product.subItems && product.subItems[0]) || product), /** @type {any} */ ({ listName: 'Zoekresultaten', index: index + 1 })));
   const events = shop.analytics && query ? Analytics.eventsJson(Analytics.listEvents(/** @type {any} */ ({ listName: 'Zoekresultaten', items, searchTerm: query, resultCount: products.length }))) : '';
@@ -402,8 +431,17 @@ function searchPageModel({ query, products, groups, onlyInStock = false, preview
     query,
     summary: query ? { countText: productCount(products.length), truncated: products.length > shown.length ? shown.length : 0 } : null,
     widened: Boolean(query && widened && products.length),
-    stockFilter: query ? { onlyInStock: Boolean(onlyInStock), allHref: `./?q=${encoded}${previewQuery}`, stockHref: `./?q=${encoded}&voorraad=1${previewQuery}` } : null,
-    noResults: query && !products.length ? { groups: groups.map((group) => ({ slug: group.slug, name: group.name })), phone, phoneHref: phone ? phoneLink(phone) : '' } : null,
+    stockFilter: query ? { onlyInStock: Boolean(onlyInStock), allHref: `./?q=${encoded}${previewQuery}${specPart}`, stockHref: `./?q=${encoded}&voorraad=1${previewQuery}${specPart}` } : null,
+    specFilters: spec.model ? specFiltersModelOf(spec, /**
+     * The search address with the chosen filters, minus some specification filters.
+     * @param {Record<string, any>} _ Unused (the search page has no other changes).
+     * @param {[string, string][]} [withoutSpecs] Specification filter pairs to leave out.
+     * @returns {string} The relative address.
+     */ (_, withoutSpecs = []) => {
+      const rest = specQuery(spec.params, withoutSpecs);
+      return `./?q=${encoded}${onlyInStock ? '&voorraad=1' : ''}${previewQuery}${rest ? `&${rest}` : ''}`;
+    }, [{ name: 'q', value: query }, ...(onlyInStock ? [{ name: 'voorraad', value: '1' }] : []), ...(preview ? [{ name: 'voorbeeld', value: '1' }] : [])]) : null,
+    noResults: query && !found.length ? { groups: groups.map((group) => ({ slug: group.slug, name: group.name })), phone, phoneHref: phone ? phoneLink(phone) : '' } : null,
     cards: shown.map((product) => listCardOf(product, shop, packagingsOf.get(product.code) || [])),
   };
 }

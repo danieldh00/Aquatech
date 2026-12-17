@@ -549,6 +549,12 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .pager a { padding: 6px 12px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 6px; text-decoration: none; }
 .pager a[aria-current] { background: var(--at-shop-navy); border-color: var(--at-shop-navy); color: var(--at-white); }
 @media (max-width: 860px) { .browse { grid-template-columns: minmax(0, 1fr); gap: 16px; } .browse-side { order: 2; } }
+/* Specification filters (TAK-0162, new shop only): checkbox rows in the price-filter block; the jump link to the filters
+   only where the side bar sits below the list. */
+.spec-filter .spec-option { display: flex; gap: 8px; align-items: center; color: var(--at-ink); }
+.browse .spec-filter .spec-option input { width: auto; height: auto; padding: 0; }
+.stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: none; }
+@media (max-width: 860px) { .stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: inline-block; } }
 
 /* Toestemmingsbalk en instellingenvenster (storefront-analytics.js): Accepteren en Weigeren zijn even groot en even duidelijk. */
 .consent-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 20px max(16px, calc((100% - 1168px) / 2)); background: var(--at-white); border-top: 4px solid var(--at-shop-teal); box-shadow: 0 -4px 20px rgba(20, 42, 82, 0.18); }

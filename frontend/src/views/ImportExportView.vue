@@ -15,6 +15,7 @@ import ArticleRelatedRunCard from '@/components/articles/ArticleRelatedRunCard.v
 import ArticleSpecRunCard from '@/components/articles/ArticleSpecRunCard.vue'
 import ArticleThumbsCard from '@/components/articles/ArticleThumbsCard.vue'
 import NewArticleImportCard from '@/components/articles/NewArticleImportCard.vue'
+import SpecTransferCard from '@/components/articles/SpecTransferCard.vue'
 import CountImportCard from '@/components/articles/CountImportCard.vue'
 import PriceListImportCard from '@/components/purchasing/PriceListImportCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -283,6 +284,8 @@ function apply(): Promise<void> | undefined {
     </UiCard>
 
     <NewArticleImportCard />
+
+    <SpecTransferCard />
 
     <CountImportCard />
 

@@ -20,6 +20,7 @@ const { createStorefrontData } = require('./storefront-data');
 const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
+const { applySpecFilters } = require('./storefront-spec-filters');
 const { homePageModel } = require('./storefront-vue-home-model');
 const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
 const { DEFAULT_SITE } = require('./shop-content');
@@ -2116,6 +2117,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
 
   /**
+   * The specification filters of a request for the Vue pages (TAK-0162; new shop only, the old pages have none): a function
+   * that narrows a product list by the f-* parameters, or null when the data layer has no specifications.
+   * @param {object} req The request.
+   * @returns {?(products: object[]) => { products: object[], params: [string, string][], model: ?object }} The filter.
+   */
+  const specFilterOf = (req) => {
+    if (!data.specsOf || !data.articleOf) return null;
+    const specs = data.specsOf(tenantId);
+    if (!specs.attributes.length) return null;
+    return (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query });
+  };
+  /**
    * Answers a browse page (main category or category): as HTML, or as the view model for the Vue page (ADR 0154).
    * @param {object} req The request.
    * @param {object} res The response.
@@ -2127,7 +2140,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     if (!asModel) return sendPage(req, res, 200, () => (category ? categoryPage(category, products, catalog.groups, options) : groupPage(group, catalog.groups)));
     const { flags } = pageStateOf(req, res, 200);
     res.setHeader('X-Shop-View-Model', '1');
-    res.json(browsePageModel({ group, category, products, groups: catalog.groups, options, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+    res.json(browsePageModel({ group, category, products, groups: catalog.groups, options: { ...options, specFilter: specFilterOf(req) }, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
   };
   /**
    * The main category page, as HTML or as view model for the Vue page.
@@ -2187,7 +2200,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     if (!asModel) return sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, packagingsForCodes));
     const { flags } = pageStateOf(req, res, 200);
     res.setHeader('X-Shop-View-Model', '1');
-    res.json(searchPageModel({ query, products: found, groups: catalog.groups, onlyInStock, preview: isPreview(req), widened, packagingsForMany: packagingsForCodes, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+    res.json(searchPageModel({ query, products: found, groups: catalog.groups, onlyInStock, preview: isPreview(req), widened, packagingsForMany: packagingsForCodes, specFilter: specFilterOf(req), content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
   };
   router.get('/zoeken', searchLimiter, (req, res) => searchRoute(req, res, false));
   // Internal only, like /__shop-vm/product/: the search page as view model for Laravel (ADR 0154). A preview gets the normal page.

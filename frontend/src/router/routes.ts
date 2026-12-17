@@ -67,6 +67,7 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/beheer/webshop/zakelijke-kortingen', 'webshop-category-discounts'],
   ['/beheer/prijsafspraken', 'price-agreements'],
   ['/beheer/locaties', 'warehouse-locations'],
+  ['/beheer/specificaties', 'spec-attributes'],
   ['/klanten/aanmeldingen', 'customer-sign-ups'],
   ['/beheer/webshop/verzenden', 'webshop-shipping'],
   ['/beheer/webshop/betalen', 'webshop-payment'],
