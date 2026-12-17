@@ -158,7 +158,8 @@ final class BackupRestoreController
             return new JsonResponse(['message' => 'Een stuk is leeg of te groot.'], 422);
         }
         // Check the offset and append under one exclusive lock: a retried piece can never be written twice.
-        $handle = fopen($path, 'ab');
+        // r+b never creates: a piece that arrives after the upload was removed cannot bring the file back.
+        $handle = @fopen($path, 'r+b');
         if ($handle === false) {
             return new JsonResponse(['message' => 'Deze upload bestaat niet (meer).'], 404);
         }
@@ -180,6 +181,7 @@ final class BackupRestoreController
 
                 return new JsonResponse(['message' => 'Een back-up mag hoogstens 4 GB zijn.'], 413);
             }
+            fseek($handle, 0, SEEK_END);
             fwrite($handle, $body);
             fflush($handle);
         } finally {
