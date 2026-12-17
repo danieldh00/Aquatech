@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.6',
+      date: '2026-12-17',
+      title: 'Winkelwagen van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de winkelwagen aan via de nieuwe app. Hij ziet er precies hetzelfde uit en werkt hetzelfde: aantallen wijzigen, verwijderen, offerte, projectlijst en verzendkosten. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/winkelwagen/.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.93.5',
       date: '2026-12-17',
       title: 'Technische specificaties per artikel en filters erop in de webshop',
