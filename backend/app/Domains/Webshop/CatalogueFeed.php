@@ -123,6 +123,8 @@ final class CatalogueFeed
                 'seo_description' => $terms->seo_description,
                 'specifications' => $specs['rows'][$article['id']] ?? $article['specifications'],
                 'spec_values' => (object) ($specs['values'][$article['id']] ?? []),
+                // The category whose filter settings apply: the article's own, for a sub-article its artikelgroep's.
+                'spec_category_id' => isset($groups[$article['group_id'] ?? '']) ? $groups[$article['group_id']]['category_id'] : $article['category_id'],
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 'image' => $media[$article['id']]['image'] ?? null,
                 'documents' => $media[$article['id']]['documents'] ?? [],

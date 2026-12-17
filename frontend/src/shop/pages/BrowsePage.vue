@@ -9,6 +9,7 @@ import PlannerPromo from '../components/PlannerPromo.vue'
 import PriceFilter from '../components/PriceFilter.vue'
 import ShopLayout from '../components/ShopLayout.vue'
 import SideTree from '../components/SideTree.vue'
+import SpecFilters from '../components/SpecFilters.vue'
 import type { BrowsePageModel } from '../model'
 import { provideShop } from '../context'
 
@@ -25,13 +26,13 @@ provideShop({ layout: page.layout, root: `${props.rootPrefix ?? ''}${page.root}`
   <ShopLayout wide>
     <BrowseCrumbs :group="page.group" :chain="page.chain" :has-category="page.hasCategory" />
     <div class="wrap browse">
-      <aside class="browse-side"><h2>Categorie</h2><SideTree :items="page.sideTree" /><template v-if="page.priceForm"><h2>Prijs</h2><PriceFilter :form="page.priceForm" /></template></aside>
+      <aside class="browse-side"><h2>Categorie</h2><SideTree :items="page.sideTree" /><template v-if="page.priceForm"><h2>Prijs</h2><PriceFilter :form="page.priceForm" /></template><SpecFilters v-if="page.specFilters" :filters="page.specFilters" /></aside>
       <section class="browse-main">
         <h1>{{ page.subject.name }}</h1>
         <div class="browse-intro"><template v-for="(part, position) in page.subject.intro" :key="position"><h2 v-if="part.heading">{{ part.text }}</h2><p v-else>{{ part.text }}</p></template></div>
         <PlannerPromo v-if="page.plannerPromo" />
         <CategoryBlocks :blocks="page.blocks" />
-        <BrowseList v-if="page.list" :list="page.list" />
+        <BrowseList v-if="page.list" :list="page.list" :spec-filters="page.specFilters ?? null" />
       </section>
     </div>
   </ShopLayout>

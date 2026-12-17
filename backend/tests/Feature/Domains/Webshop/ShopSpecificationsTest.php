@@ -87,6 +87,8 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Kleur', 'value' => 'rood']], self::field($byCode, 'OTHER', 'specifications'));
         $this->assertSame(['spanning' => ['230 V'], 'vermogen-kw' => ['0.55'], 'vermogen-pk' => ['0.75'], 'pomptype' => ['Beregeningspomp', 'Centrifugaalpomp'], 'max-pompcapaciteit' => ['7200']], self::field($byCode, '835', 'spec_values'));
         $this->assertSame([], self::field($byCode, 'OTHER', 'spec_values'));
+        // The filter settings of a sub-article come from its artikelgroep's category.
+        $this->assertSame($motors->id, self::field($byCode, '835', 'spec_category_id'));
 
         /** @var list<array{key: string, mode: string, step: float|null}> $filters */
         $filters = (array) $feed->json('specs.filters.'.$motors->id);

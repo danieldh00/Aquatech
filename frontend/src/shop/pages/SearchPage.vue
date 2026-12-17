@@ -4,6 +4,8 @@
 import ProductCard from '../components/ProductCard.vue'
 import SearchNoResults from '../components/SearchNoResults.vue'
 import ShopLayout from '../components/ShopLayout.vue'
+import SpecFilterChips from '../components/SpecFilterChips.vue'
+import SpecFilters from '../components/SpecFilters.vue'
 import StockFilter from '../components/StockFilter.vue'
 import type { SearchPageModel } from '../model'
 import { provideShop } from '../context'
@@ -25,7 +27,17 @@ provideShop({ layout: page.layout, root: `${props.rootPrefix ?? ''}${page.root}`
     <p v-if="page.widened" class="muted search-widened">Geen exacte treffers: we zochten ook op verwante woorden en andere schrijfwijzen.</p>
     <StockFilter v-if="page.stockFilter" :all-href="page.stockFilter.allHref" :stock-href="page.stockFilter.stockHref" :only-in-stock="page.stockFilter.onlyInStock" />
     <SearchNoResults v-if="page.noResults" :block="page.noResults" />
-    <div class="product-grid">
+    <div v-if="page.specFilters" class="browse search-browse">
+      <aside class="browse-side"><SpecFilters :filters="page.specFilters" /></aside>
+      <section class="browse-main">
+        <SpecFilterChips :filters="page.specFilters" />
+        <p v-if="!page.cards.length" class="muted">Geen producten gevonden met deze filters.</p>
+        <div class="product-grid">
+          <ProductCard v-for="card in page.cards" :key="card.code" :product="card" />
+        </div>
+      </section>
+    </div>
+    <div v-else class="product-grid">
       <ProductCard v-for="card in page.cards" :key="card.code" :product="card" />
     </div>
   </ShopLayout>

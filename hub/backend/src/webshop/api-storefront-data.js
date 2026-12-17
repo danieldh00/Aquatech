@@ -348,6 +348,15 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
       return entryOf(tenantId).byCode.get(String(code)) || null;
     },
     /**
+     * The specification attributes and the webshop filter settings per category from the API (Melding: TAK-0162).
+     * @param {string} tenantId The environment.
+     * @returns {{ attributes: object[], filters: Record<string, object[]> }} Empty without a feed or on an older API.
+     */
+    specsOf(tenantId) {
+      const specs = entryOf(tenantId).feed.specs;
+      return specs && Array.isArray(specs.attributes) ? { attributes: specs.attributes, filters: specs.filters || {} } : { attributes: [], filters: {} };
+    },
+    /**
      * Omschrijving, specificaties en openbare PDF's per artikelcode (een subartikel valt terug op zijn artikelgroep).
      * @param {string} tenantId De omgeving.
      * @param {string[]|null} [codes] Alleen deze codes; null = alles (de feed).
