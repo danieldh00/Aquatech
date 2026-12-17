@@ -409,13 +409,17 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .cart-qty input, .product-order input { width: 64px; font: inherit; padding: 8px; border: 1px solid var(--at-line); border-radius: 6px; }
 .cart-actions { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 16px; }
 form.inline { display: inline-block; margin-right: 8px; }
+.cart-actions form.inline { display: flex; align-items: stretch; gap: 8px; margin-right: 0; }
+.cart-actions form.inline label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.cart-actions form.inline input[type="text"] { box-sizing: border-box; min-width: 14em; padding: 12px 14px; border: 1px solid var(--at-line); border-radius: 8px; font: inherit; font-weight: 400; line-height: inherit; background: var(--at-white); }
+.cart-actions form.inline .button { box-sizing: border-box; line-height: inherit; }
 .product-order { display: flex; gap: 8px; margin: 12px 0; }
 .checkout-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; align-items: start; }
 .checkout-summary { padding: 16px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }
 .checkout-summary ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .checkout-summary li, .checkout-total { display: flex; justify-content: space-between; gap: 12px; }
 .form-field textarea { padding: 10px 12px; border: 1px solid var(--at-line); border-radius: 8px; font: inherit; font-weight: 400; }
-@media (max-width: 720px) { .checkout-grid { grid-template-columns: 1fr; } .cart-actions { flex-direction: column; align-items: stretch; } }
+@media (max-width: 720px) { .checkout-grid { grid-template-columns: 1fr; } .cart-actions { flex-direction: column; align-items: stretch; } .cart-actions form.inline { flex-direction: column; } .cart-actions form.inline label { flex-direction: column; align-items: stretch; } .cart-actions form.inline input[type="text"] { min-width: 0; width: 100%; } }
 
 
 /* Formulier Retourneren: invoervelden in de stijl van de rest van de shop. */
