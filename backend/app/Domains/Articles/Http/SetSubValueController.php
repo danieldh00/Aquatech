@@ -25,6 +25,8 @@ final class SetSubValueController
         $group = DB::transaction(function () use ($article, $request, $links): Article {
             // Re-read the group under a lock, so two edits at once keep each other's values.
             $locked = Article::query()->lockForUpdate()->findOrFail($article->group_id);
+            // The sub-article too: a second edit must start from the value the first one saved.
+            $article = Article::query()->findOrFail($article->id);
             // The request checked this too, but before the lock: two edits at once must not both win.
             $attribute = (string) (array_key_first((array) $article->sub_values) ?? SubItemLinks::attributeOf($locked));
             if ($links->valueTaken($locked, $attribute, $request->value(), $article->id)) {

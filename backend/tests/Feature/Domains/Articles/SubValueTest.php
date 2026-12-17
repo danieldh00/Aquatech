@@ -41,6 +41,18 @@ final class SubValueTest extends TestCase
         $this->assertSame(['10 meter', '4 x 1,5 x 30 meter'], $values);
     }
 
+    public function test_a_case_only_edit_replaces_the_old_spelling(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        ['group' => $group, 'second' => $second] = $this->groupWithTwo();
+
+        $this->putJson("/api/articles/{$second->id}/sub-value", ['value' => '4 X 1,5 X 30 METER'])->assertOk();
+
+        $values = Article::query()->findOrFail($group)->options[0]['values'];
+        $this->assertNotContains('4 x 1,5 x 30 meter', $values);
+        $this->assertContains('4 X 1,5 X 30 METER', $values);
+    }
+
     public function test_an_empty_too_long_or_double_value_is_refused_in_dutch(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

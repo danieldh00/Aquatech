@@ -36,7 +36,9 @@ final class SubItemLinks
         $sub->forceFill(['sub_values' => [$attribute => $value]])->save();
         $this->addValue($group, $attribute, $value);
         foreach ($old as $name => $oldValue) {
-            if (! $this->inUse($group, (string) $name, (string) $oldValue)) {
+            // A case-only edit ("x" to "X") also drops the old spelling: the saved sub-article itself matches case-insensitively.
+            $caseOnly = (string) $oldValue !== $value && Str::lower((string) $oldValue) === Str::lower($value);
+            if ($caseOnly || ! $this->inUse($group, (string) $name, (string) $oldValue)) {
                 $this->removeValue($group, (string) $name, (string) $oldValue);
             }
         }
