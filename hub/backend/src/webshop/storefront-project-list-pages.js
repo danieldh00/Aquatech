@@ -127,4 +127,4 @@ ${lists.length ? `<label>Projectlijst <select name="project_list_id"><option val
   return layout({ root: '../../', title: 'Offerte aanvragen – Aquatechshop.nl', description: 'Vraag een offerte aan bij Aquatechshop.nl.', body, groups });
 }
 
-module.exports = { projectListsPage, projectListPage, saveFormHtml, quoteFormPage, noticeHtml, NOTICES };
+module.exports = { projectListsPage, projectListPage, saveFormHtml, quoteFormPage, noticeHtml, NOTICES, QUOTE_FORM_ERRORS };

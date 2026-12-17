@@ -35,6 +35,8 @@ const accountRanges = [
   rangeOf(/const sendAccount = /, /router\.get\('\/planner'/),
   rangeOf(/const listsRoot = /, /router\.post\('\/bestelling\/:id\/opnieuw'/),
   rangeOf(/accountRoute\('\/bestellingen'/, /^  \/\/ Contact \(ADR 0124\)/),
+  // The quote request form below the cart (Melding: TAK-0176); its POST stays with the old storefront.
+  rangeOf(/accountRoute\('\/winkelwagen\/offerte'/, /Een zakelijke klant vraagt een offerte aan voor zijn winkelwagen/),
 ]
 const [middlewareFrom] = rangeOf(/^  router\.use\(\(req, res, next\) => \{$/, /router\.get\('\/assets\/:name'/)
 const [middlewareTo] = rangeOf(/router\.get\('\/assets\/:name'/, /^$/)
@@ -172,7 +174,7 @@ const summary = [
   '',
   'Why the rows hold: the Vue pages never decide anything themselves. The old storefront handler resolves the request (access, prices per customer type, stock, filters, sorting, paging, redirects, 404, cookies, tracking) and answers it as a view model; Laravel hands the same visitor headers to it and copies the answer headers back. The Vue components only draw that model, proven equal to the old markup by `frontend/src/shop/__tests__/*-page.test.ts`.',
   '',
-  'Pages and switches: product page = `shopVueProduct`, main category and category pages = `shopVueBrowse`, search page = `shopVueSearch`, Over ons, fixed pages, knowledge base and advice = `shopVueCms`, home page = `shopVueHome`, account pages (log in, register, password, e-mail, Mijn account, orders, project lists, quotes) = `shopVueAccount` (Beheer > Instellingen > Webshop: nieuwe techniek). Before a page is switched on in production, the matching rows above must be `proven`; the test `inventory.test.ts` guards that every row of a switched page has a proof.',
+  'Pages and switches: product page = `shopVueProduct`, main category and category pages = `shopVueBrowse`, search page = `shopVueSearch`, Over ons, fixed pages, knowledge base and advice = `shopVueCms`, home page = `shopVueHome`, account pages (log in, register, password, e-mail, Mijn account, orders, project lists, quotes, the quote request form) = `shopVueAccount` (Beheer > Instellingen > Webshop: nieuwe techniek). Before a page is switched on in production, the matching rows above must be `proven`; the test `inventory.test.ts` guards that every row of a switched page has a proof.',
   '',
 ]
 writeFileSync(join(OUT, 'inventaris.md'), summary.join('\n'))

@@ -25,7 +25,7 @@ final class ShopAccountPageTest extends TestCase
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'login']];
 
     /** Every real account page address with trailing slash. */
-    private const PAGES = ['inloggen/', 'registreren/', 'wachtwoord-vergeten/', 'wachtwoord-herstellen/', 'e-mail-bevestigen/', 'account/', 'account/projectlijsten/', 'account/projectlijsten/a1b2c3d4-0000-4000-8000-000000000001/', 'account/offertes/', 'account/offertes/q-7/', 'bestellingen/'];
+    private const PAGES = ['inloggen/', 'registreren/', 'wachtwoord-vergeten/', 'wachtwoord-herstellen/', 'e-mail-bevestigen/', 'account/', 'account/projectlijsten/', 'account/projectlijsten/a1b2c3d4-0000-4000-8000-000000000001/', 'account/offertes/', 'account/offertes/q-7/', 'bestellingen/', 'winkelwagen/offerte/'];
 
     /**
      * A request that keeps the trailing slash: the test client trims it from the URI, nginx never does.
@@ -120,7 +120,7 @@ final class ShopAccountPageTest extends TestCase
         app(Settings::class)->set('shopVueAccount', true);
         Http::fake();
 
-        foreach ([['/inloggen/', 'POST'], ['/account/zakelijk/', 'POST'], ['/account/offertes/q-7/offerte.pdf', 'GET'], ['/account/projectlijsten/x/verwijderen/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET']] as [$uri, $method]) {
+        foreach ([['/inloggen/', 'POST'], ['/account/zakelijk/', 'POST'], ['/account/offertes/q-7/offerte.pdf', 'GET'], ['/account/projectlijsten/x/verwijderen/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte/', 'POST'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
             $this->sendRaw($uri, $method)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         }
         Http::assertNothingSent();

@@ -1,7 +1,7 @@
 // View models of the shop's account pages for the Vue pages in the new stack (ADR 0154, Melding: TAK-0168): log in,
 // register, forgotten password, new password, confirm e-mail address, Mijn account, Mijn bestellingen, the project
 // lists and the quotes. Resolves exactly what the renderers in storefront-account-pages.js, storefront-order-pages.js,
-// storefront-project-list-pages.js and storefront-shop-quote-pages.js decide for one request (which blocks, which
+// storefront-project-list-pages.js (with the quote request form) and storefront-shop-quote-pages.js decide for one request (which blocks, which
 // buttons, which notice, formatted prices and dates) and returns it as plain JSON. These pages never have a canonical
 // address (noindex) and are personal. The contract is frontend/shop/model.ts (AccountPageModel).
 
@@ -255,4 +255,29 @@ function shopQuoteModel({ quote, notice = '', ...state }) {
   };
 }
 
-module.exports = { loginModel, registerModel, forgotModel, resetModel, verifyModel, accountModel, ordersModel, projectListsModel, projectListModel, shopQuotesModel, shopQuoteModel };
+/**
+ * The quote request form below the cart (quoteFormPage, /winkelwagen/offerte/): project fields, the customer's project
+ * lists to choose from and the error by its fixed code. Only reached by a logged-in business customer (the route decides).
+ * @param {PageState & { lists?: Record<string, any>[], values?: Record<string, string>, error?: string }} input The shared inputs, the project lists, the filled-in values and the error code.
+ * @returns {Record<string, any>} The view model.
+ */
+function quoteFormModel({ lists = [], values = {}, error = '', ...state }) {
+  const errors = /** @type {Record<string, string>} */ (ProjectListPages.QUOTE_FORM_ERRORS);
+  /**
+   * A filled-in value as text, empty when there was none.
+   * @param {string} name The field name.
+   * @returns {string} The value.
+   */
+  const value = (name) => String(values[name] || '');
+  return {
+    ...baseOf(state, { root: '../../', title: `Offerte aanvragen \u2013 ${shopName}`, description: `Vraag een offerte aan bij ${shopName}.` }),
+    page: {
+      kind: 'quote-form',
+      error: Object.hasOwn(errors, error) ? errors[error] : '',
+      values: { name: value('name'), wishDate: value('wish_date'), address: value('address'), contactName: value('contact_name'), contactPhone: value('contact_phone'), ofaNumber: value('ofa_number'), remark: value('remark') },
+      lists: lists.map((list) => ({ id: String(list.id), name: String(list.name), selected: values.project_list_id === list.id })),
+    },
+  };
+}
+
+module.exports = { loginModel, registerModel, forgotModel, resetModel, verifyModel, accountModel, ordersModel, projectListsModel, projectListModel, shopQuotesModel, shopQuoteModel, quoteFormModel };

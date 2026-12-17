@@ -1056,8 +1056,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         }
         return out;
       };
-      // Het formulier om een offerte aan te vragen met projectgegevens (alleen zakelijk en op de webshop-API; anders gaat de knop direct).
-      router.get('/winkelwagen/offerte', async (req, res, next) => {
+      // The form to request a quote with project details (business only and on the webshop API; otherwise the button posts directly).
+      // An account page (Melding: TAK-0176): the internal /__shop-vm/ address answers its view model for the Vue page.
+      accountRoute('/winkelwagen/offerte', async (req, res, asModel, next) => {
         try {
           if (withSlash(req, res)) return;
           if (!orderingOn()) return orderingOff(req, res);
@@ -1068,7 +1069,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const overview = await projectLists.overview(req);
           const listId = String(req.query.lijst || '');
           res.setHeader('Cache-Control', 'no-store');
-          sendWithGroups(req, res, 200, (groups) => quoteFormPage({ lists: overview.lists || [], values: listId ? { project_list_id: listId } : {} }, groups));
+          const values = listId ? { project_list_id: listId } : {};
+          sendAccount(req, res, asModel, (groups) => quoteFormPage({ lists: overview.lists || [], values }, groups), (state) => AccountModels.quoteFormModel({ ...state, lists: overview.lists || [], values }));
         } catch (error) { next(error); }
       });
       // Een zakelijke klant vraagt een offerte aan voor zijn winkelwagen: dat maakt een concept in Offertes (nooit verstuurd) en meldt het aan het bedrijf.

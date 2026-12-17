@@ -99,6 +99,8 @@ $accountPaths = [
     '/account/offertes',
     '/account/offertes/{id}',
     '/bestellingen',
+    // The quote request form below the cart (Melding: TAK-0176): an account page, before the /winkelwagen/ catch-all.
+    '/winkelwagen/offerte',
 ];
 foreach ($accountPaths as $accountPath) {
     Route::get('/test'.$accountPath, AccountPageController::class)->where('id', $segments['slug']);

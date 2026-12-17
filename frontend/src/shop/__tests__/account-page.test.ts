@@ -71,6 +71,7 @@ function oldBody(kind: AccountKind, state: Record<string, unknown>): string {
     case 'projectLists': return rendererOf(ListPages, 'projectListsPage')(state.result, GROUPS, notice)
     case 'projectList': return rendererOf(ListPages, 'projectListPage')(state.list, GROUPS, notice)
     case 'shopQuotes': return rendererOf(QuotePages, 'shopQuotesPage')(state.result, GROUPS, notice)
+    case 'quoteForm': return rendererOf(ListPages, 'quoteFormPage')(state, GROUPS)
     default: return rendererOf(QuotePages, 'shopQuotePage')(state.quote, GROUPS, notice)
   }
 }
