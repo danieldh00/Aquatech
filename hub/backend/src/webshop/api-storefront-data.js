@@ -111,7 +111,7 @@ function rowsOf(feed) {
   }));
   const articles = (feed.articles || []).map((article) => ({
     id: article.id, code: article.code, name: article.name, unit: article.unit || 'st', is_group: 0, group_id: article.group_id || null,
-    sub_values: JSON.stringify(article.sub_values || {}), stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
+    sub_values: JSON.stringify(article.sub_values || {}), sub_sort: Number(article.sub_sort) || 0, stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
     sale_price: euros(article.price.excl_cents), business_price: null, promo_kind: null, promo_value: null, promo_from: null, promo_until: null, vat_rate: article.vat_rate,
     image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: tiersJson(article.wholesale),
     stock_display: article.stock && article.stock.display ? article.stock.display : 'auto', stock_display_days: article.stock && article.stock.display_days != null ? article.stock.display_days : null, updated_at: '', categories: categoryNamesJson(categories, article.category_id, article.legacy_category_names), aliases: (article.aliases || []).join(' '),
@@ -204,12 +204,14 @@ function deliveryInfoOf(delivery) {
 /**
  * Zet de gerelateerde artikelen uit de catalogus van de API om naar code → { fits, together } (artikelcodes):
  * fits = Past bij (eigen lijst plus de artikelen die dit artikel in hun lijst hebben), together = Vaak samen besteld.
- * @param {{ articles?: Array<object> }} feed De catalogus van de API (artikelen met id, related, fitted_by, bought_together).
+ * @param {{ articles?: Array<object>, groups?: Array<object> }} feed De catalogus van de API (artikelen en artikelgroepen met id, related, fitted_by, bought_together).
  * @returns {Map<string, { fits: string[], together: string[] }>} Per artikelcode de codes; leeg als niets gerelateerd is.
  */
 function relatedFromFeed(feed) {
   const articles = Array.isArray(feed.articles) ? feed.articles : [];
-  const codeById = new Map(articles.map((article) => [String(article.id), String(article.code)]));
+  const groups = Array.isArray(feed.groups) ? feed.groups : [];
+  // A link may point at a main product (artikelgroep): its id resolves to the group code, which the shop knows as the product code (TAK-0169).
+  const codeById = new Map([...articles, ...groups].map((entry) => [String(entry.id), String(entry.code)]));
   /**
    * De artikelcodes bij een lijst artikel-ids, zonder dubbelen en zonder onbekende ids.
    * @param {unknown} ids De ids uit de feed.
@@ -224,7 +226,7 @@ function relatedFromFeed(feed) {
     return codes;
   };
   const result = new Map();
-  for (const article of articles) {
+  for (const article of [...articles, ...groups]) {
     const fits = [...new Set([...codesOf(article.related), ...codesOf(article.fitted_by)])];
     const together = codesOf(article.bought_together);
     if (fits.length > 0 || together.length > 0) result.set(String(article.code), { fits, together });

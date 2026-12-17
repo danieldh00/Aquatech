@@ -410,6 +410,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
     const articleGroup = row.group_id ? groupRows.get(row.group_id) : null;
     if (!articleGroup) { applyCategoryDiscount(product); standalone.push(product); continue; }
     product.values = subItemValuesOf(row.sub_values);
+    product.subSort = Number(row.sub_sort) || 0;
     product.groupName = decodeHtmlEntities(articleGroup.name);
     subItemProducts.push(product);
     subItemsOfGroup.set(articleGroup.id, [...(subItemsOfGroup.get(articleGroup.id) || []), product]);
@@ -417,7 +418,12 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
   const listing = [...standalone];
   for (const [groupId, subItems] of subItemsOfGroup) {
     const articleGroup = groupRows.get(groupId);
-    subItems.sort((left, right) => Object.values(left.values).join(' ').localeCompare(Object.values(right.values).join(' '), 'nl', { numeric: true }) || compareByName(left, right));
+    // The order set in Artikelen (sub_sort, drag or arrows) wins; sub-articles without one follow, by their values (TAK-0167).
+    subItems.sort((left, right) => {
+      if (left.subSort && right.subSort) return left.subSort - right.subSort;
+      if (Boolean(left.subSort) !== Boolean(right.subSort)) return left.subSort ? -1 : 1;
+      return Object.values(left.values).join(' ').localeCompare(Object.values(right.values).join(' '), 'nl', { numeric: true }) || compareByName(left, right);
+    });
     const placement = articleGroup.categories ? placementOf(articleGroup.categories) : { categoryKey: subItems[0].categoryKey, categoryName: subItems[0].categoryName, groupSlug: subItems[0].groupSlug, treeSlug: subItems[0].treeSlug };
     // Een subartikel ligt in de categorie van zijn artikelgroep: pas daarmee de categoriekorting toe, vóór de laagste prijs wordt bepaald.
     for (const subItem of subItems) { subItem.treeSlug = placement.treeSlug; applyCategoryDiscount(subItem); }
