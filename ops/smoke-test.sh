@@ -178,6 +178,10 @@ out="$(get /pwa/icon-192.png -O /dev/null)" || fail "/pwa/icon-192.png"
 has "$out" 'content-type: image/png' || fail "icon is not a png"
 ok "mobile app page, manifest, service worker and icons"
 
+# The shop pages in Vue are on by default (Daniël 2026-12-17); the hand-over checks below need them off, so switch them
+# off in the test database and wait until the switch cache (5 s) has expired.
+compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); foreach (["Product", "Browse", "Search", "Cart", "Contact", "Wholesale", "Cms", "Home", "Account"] as $page) { app(App\Domains\Settings\Settings::class)->set("shopVue".$page, false); } echo "switches off";' 2>&1 | grep -q 'switches off' || fail "could not switch the shop pages off for the hand-over checks"
+sleep 7
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
 for path in / /app/beheer/ /app/beheer/beheer.js /app/hoofdbeheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"

@@ -39,8 +39,9 @@ final class LiveShopProductPageTest extends TestCase
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_the_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueProduct', false);
         Http::fake();
 
         $response = $this->getRaw('/product/druppelslang-16/?v=DS.16');

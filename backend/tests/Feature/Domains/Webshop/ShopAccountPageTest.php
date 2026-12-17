@@ -79,8 +79,9 @@ final class ShopAccountPageTest extends TestCase
         $this->sendRaw('/test/wachtwoord-herstellen/?token=x&email=a')->assertRedirect('/wachtwoord-herstellen/?token=x&email=a');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_every_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_every_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueAccount', false);
         Http::fake();
 
         foreach (self::PAGES as $page) {

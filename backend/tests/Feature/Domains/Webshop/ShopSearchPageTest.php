@@ -76,8 +76,9 @@ final class ShopSearchPageTest extends TestCase
         $this->get('/test/zoeken/?q=slang')->assertRedirect('/zoeken/?q=slang');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_the_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueSearch', false);
         Http::fake();
 
         $response = $this->getRaw('/zoeken/?q=slang');

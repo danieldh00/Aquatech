@@ -68,8 +68,9 @@ final class ShopContactPageTest extends TestCase
         $this->getRaw('/test/contact/?verstuurd=1')->assertRedirect('/contact/?verstuurd=1');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_the_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueContact', false);
         Http::fake();
 
         $response = $this->getRaw('/contact/');
