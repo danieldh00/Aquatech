@@ -5,6 +5,8 @@ namespace App\Domains\Webshop\Storefront\Models;
 use App\Domains\Webshop\CatalogueFeed;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -44,8 +46,35 @@ final class ShopModelSource
     {
         $tree = $this->content()['tree'];
         $key = 'shop-model-groups:'.hash('xxh128', (string) json_encode($tree));
-        /** @var list<array<string, mixed>> $groups */
-        $groups = Cache::store('file')->remember($key, self::CACHE_SECONDS, static fn (): array => ShopCatalogue::build(app(CatalogueFeed::class)->build(), $tree)['groups']);
+        $cache = Cache::store('file');
+        $cached = $cache->get($key);
+        if (is_array($cached)) {
+            /** @var list<array<string, mixed>> $cached */
+            return $cached;
+        }
+        $build = static function () use ($cache, $key, $tree): array {
+            // Another request may have built it while this one waited for the lock.
+            $fresh = $cache->get($key);
+            if (is_array($fresh)) {
+                /** @var list<array<string, mixed>> $fresh */
+                return $fresh;
+            }
+            $groups = ShopCatalogue::build(app(CatalogueFeed::class)->build(), $tree)['groups'];
+            $cache->put($key, $groups, self::CACHE_SECONDS);
+
+            return $groups;
+        };
+        // Only one request rebuilds the catalogue after it expires; the others wait for it (at most a few seconds).
+        $store = $cache->getStore();
+        if (! $store instanceof LockProvider) {
+            return $build();
+        }
+        try {
+            /** @var list<array<string, mixed>> $groups */
+            $groups = $store->lock($key.':bouwen', 15)->block(5, $build);
+        } catch (LockTimeoutException) {
+            $groups = $build();
+        }
 
         return $groups;
     }

@@ -45,10 +45,15 @@ final class AppStaffSession
         if (! is_string($id) || $id === '') {
             return null;
         }
-        $store = $this->sessions->driver();
-        if (! $store instanceof Store || ! $store->isValidId($id)) {
+        $shared = $this->sessions->driver();
+        if (! $shared instanceof Store || ! $shared->isValidId($id)) {
             return null;
         }
+        // A throwaway copy (same handler, serialization and encryption), emptied first: the shared store merges loaded
+        // attributes into what an earlier request left there, so a session without login could inherit the login of
+        // someone served before in the same worker.
+        $store = clone $shared;
+        $store->flush();
         $store->setId($id);
         $store->start();
         $userId = $store->get('login_web_'.sha1(SessionGuard::class));
