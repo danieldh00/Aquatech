@@ -559,7 +559,19 @@ export interface WholesalePageModel {
     categories: { slug: string; name: string }[]
     recent: { id: string; number: string; date: string; total: number }[]
     rows: WholesaleRow[]
+    /** The outcome of an action of the window (Melding: TAK-0184); absent on a plain visit. */
+    notice?: WholesaleNotice | null
+    /** The pasted list that stays in the paste box after a problem; absent or empty otherwise. */
+    pasted?: string
   }
+}
+
+/** The outcome of an action of the wholesale window (noticeBlock in storefront-wholesale-pages.js). */
+export interface WholesaleNotice {
+  added: number
+  adjusted: { code: string; from: number; to: number; reason: string }[]
+  problems: { text: string; message: string }[]
+  skipped: string[]
 }
 
 /** One address block of the checkout form: postcode, street, city and the "not found" box. */

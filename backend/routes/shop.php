@@ -15,7 +15,11 @@ use App\Domains\Webshop\Storefront\Forms\PlannerCartController;
 use App\Domains\Webshop\Storefront\Forms\PlannerSignupController;
 use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
 use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopCartFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopContactFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopWholesaleFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
@@ -31,6 +35,11 @@ use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\OrderPageController;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Storefront\Routes\ShopFileController;
+use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
+use App\Domains\Webshop\Storefront\Routes\ShopSeoController;
+use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Domains\Webshop\Storefront\SearchPageController;
 use App\Domains\Webshop\Storefront\WholesalePageController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +49,26 @@ use Illuminate\Support\Facades\Route;
  * cookies of our own, no CSRF. The old storefront keeps the visitor's state; these routes only render.
  */
 $segments = ['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Za-z0-9._~-]*'];
+
+// Files and small routes the old storefront answered (Melding: TAK-0184): pictures from Beheer, article pictures and
+// PDFs, the VAT display switch, signing out and robots.txt. Live for everyone; another method gets the storefront's 405.
+Route::get('/media/{id}', [ShopFileController::class, 'media']);
+Route::get('/artikelfoto/{id}', [ShopFileController::class, 'articlePicture']);
+Route::get('/artikelfoto/{id}/klein', [ShopFileController::class, 'articlePicture']);
+Route::get('/artikel-pdf/{id}/{name}', [ShopFileController::class, 'articleDocument']);
+Route::get('/btw/{keuze}', [ShopUtilityController::class, 'vatChoice']);
+Route::get('/robots.txt', [ShopUtilityController::class, 'robots']);
+Route::get('/sitemap.xml', [ShopSeoController::class, 'sitemap']);
+Route::get('/llms.txt', [ShopSeoController::class, 'llms']);
+Route::get('/productfeed.xml', [ShopSeoController::class, 'productFeed']);
+Route::get('/zoeken/suggesties', [ShopSeoController::class, 'suggestions']);
+Route::get('/adres', [ShopLookupController::class, 'address']);
+Route::get('/btw', [ShopLookupController::class, 'vat']);
+Route::post('/uitloggen', [ShopUtilityController::class, 'logout']);
+Route::match(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], '/uitloggen', [ShopGate::class, 'unknown']);
+foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt', '/sitemap.xml', '/llms.txt', '/productfeed.xml', '/zoeken/suggesties', '/adres', '/btw'] as $filePath) {
+    Route::match(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], $filePath, [ShopGate::class, 'notAllowed']);
+}
 
 // Test address next to the real page (Melding: TAK-0151): always drawn with SSR.
 Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)->where($segments);
@@ -121,6 +150,14 @@ foreach (['', '/test'] as $formPrefix) {
     Route::post($formPrefix.'/account/projectlijsten/{id}/verwijderen', [ProjectListFormController::class, 'delete'])->where('id', $segments['slug']);
     Route::get($formPrefix.'/account/offertes/{id}/offerte.pdf', [ShopQuoteFormController::class, 'pdf'])->where('id', $segments['slug']);
     Route::post($formPrefix.'/account/offertes/{id}/akkoord', [ShopQuoteFormController::class, 'accept'])->where('id', $segments['slug']);
+    // The account forms (Melding: TAK-0184): log in, register, password, e-mail confirmation, business request.
+    Route::post($formPrefix.'/inloggen', [ShopAccountFormController::class, 'login']);
+    Route::post($formPrefix.'/registreren', [ShopAccountFormController::class, 'register']);
+    Route::post($formPrefix.'/wachtwoord-vergeten', [ShopAccountFormController::class, 'forgot']);
+    Route::post($formPrefix.'/wachtwoord-herstellen', [ShopAccountFormController::class, 'reset']);
+    Route::post($formPrefix.'/e-mail-bevestigen', [ShopAccountFormController::class, 'verify']);
+    Route::post($formPrefix.'/account/bevestigen', [ShopAccountFormController::class, 'resendVerification']);
+    Route::post($formPrefix.'/account/zakelijk', [ShopAccountFormController::class, 'business']);
 }
 Route::post('/bestelling/{id}/opnieuw', [OrderFormController::class, 'again'])->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/wijzigen', [OrderFormController::class, 'change'])->where('id', $segments['slug']);
@@ -137,6 +174,16 @@ foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstell
 // goes to the old storefront.
 // "Alles in winkelwagen" from the planner (Melding: TAK-0181): handled by Laravel itself, before the catch-all below.
 Route::post('/winkelwagen/planner', PlannerCartController::class);
+// The cart actions, Vaak samen besteld and the stock alert (Melding: TAK-0184): Laravel's, also under /test/.
+foreach (['', '/test'] as $formPrefix) {
+    Route::post($formPrefix.'/winkelwagen', [ShopCartFormController::class, 'cart']);
+    Route::post($formPrefix.'/winkelwagen/samen', [ShopCartFormController::class, 'together']);
+    Route::post($formPrefix.'/voorraadmelding', [ShopCartFormController::class, 'stockAlert']);
+    Route::post($formPrefix.'/winkelwagen/offerte', [ShopCartFormController::class, 'quote']);
+    Route::post($formPrefix.'/winkelwagen/projectlijst', [ShopCartFormController::class, 'projectList']);
+    Route::post($formPrefix.'/contact', ShopContactFormController::class);
+    Route::post($formPrefix.'/groothandel', ShopWholesaleFormController::class);
+}
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);
 Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');

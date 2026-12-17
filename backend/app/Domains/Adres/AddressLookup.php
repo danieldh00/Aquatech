@@ -78,6 +78,28 @@ final class AddressLookup
         return $found;
     }
 
+    /**
+     * Every BAG address of a postcode and house number, as PDOK gives them (cleaned, remembered like findMany): for a
+     * caller that chooses itself, such as the shop's address field that tells an unknown addition apart.
+     *
+     * @return list<array<string, string>>
+     *
+     * @throws AddressUnavailable
+     */
+    public function docs(string $postcode, string $houseNumber): array
+    {
+        $key = $this->key($postcode, $houseNumber);
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            /** @var list<array<string, string>> $cached */
+            return $cached;
+        }
+        $docs = $this->fetch([$key => ['postcode' => $postcode, 'house_number' => $houseNumber, 'suffix' => '']])[$key] ?? [];
+        Cache::put($key, $docs, $docs === [] ? self::CACHE_EMPTY_SECONDS : self::CACHE_SECONDS);
+
+        return $docs;
+    }
+
     private function key(string $postcode, string $houseNumber): string
     {
         return 'pdok:'.$postcode.'|'.$houseNumber;

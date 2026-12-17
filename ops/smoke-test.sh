@@ -255,11 +255,12 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(groep\
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/groep/ and /categorie/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/groep/ and /categorie/: error_page misses a status that must fall back"
 ok "/groep/ and /categorie/ with the switch off are the old page, unchanged"
-# The search page (TAK-0158): the page itself falls back like the others, the suggestions never go to Laravel.
+# The search page (TAK-0158): the page itself falls back like the others; the suggestions are Laravel's (TAK-0184).
 out="$(get '/zoeken/?q=slang' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/zoeken/"
 has "$out" 'nep-oude-app uri=/zoeken/?q=slang host=hub.example.test proto=https ' || fail "/zoeken/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/zoeken/suggesties/?q=sl')" || fail "/zoeken/suggesties/"
-has "$out" 'nep-oude-app uri=/zoeken/suggesties/?q=sl ' || fail "/zoeken/suggesties/ did not go to the old app: $out"
+out="$(get '/zoeken/suggesties/?q=sl')" || true
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "/zoeken/suggesties/ got no answer: $out"
+if has "$out" 'nep-oude-app'; then fail "/zoeken/suggesties/ reached the old app"; fi
 out="$(get /zoeken/ --post-data 'q=1')" || fail "POST /zoeken/"
 has "$out" 'method=POST len=3' || fail "POST /zoeken/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/zoeken\/ \{/,/^        \}/')"
@@ -270,8 +271,13 @@ out="$(get '/winkelwagen/' --header 'Host: hub.example.test' --header 'X-Forward
 has "$out" 'nep-oude-app uri=/winkelwagen/ host=hub.example.test proto=https ' || fail "/winkelwagen/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/winkelwagen/offerte/')" || fail "/winkelwagen/offerte/"
 has "$out" 'nep-oude-app uri=/winkelwagen/offerte/ ' || fail "/winkelwagen/offerte/ did not go to the old app: $out"
-out="$(get /winkelwagen/ --post-data 'action=add&code=X&qty=1')" || fail "POST /winkelwagen/"
-has "$out" 'method=POST len=' || fail "POST /winkelwagen/ lost its method or body on the way to the old app: $out"
+# The cart actions, Vaak samen besteld, the stock alert, the quote request, the project list and the contact form are
+# Laravel's (TAK-0184), with and without slash.
+for form_path in /winkelwagen/ /winkelwagen /winkelwagen/samen/ /voorraadmelding/ /winkelwagen/offerte/ /winkelwagen/offerte /winkelwagen/projectlijst/ /contact/ /contact /groothandel/ /groothandel; do
+  out="$(get "$form_path" --post-data 'action=add&code=X&qty=1' || true)"
+  has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
+  ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
+done
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/winkelwagen\/ \{/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/winkelwagen/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/winkelwagen/: error_page misses a status that must fall back"
@@ -280,8 +286,6 @@ out="$(get '/contact/' --header 'Host: hub.example.test' --header 'X-Forwarded-P
 has "$out" 'nep-oude-app uri=/contact/ host=hub.example.test proto=https ' || fail "/contact/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/contact')" || fail "/contact"
 has "$out" 'nep-oude-app uri=/contact ' || fail "/contact without slash did not reach the old app: $out"
-out="$(get /contact/ --post-data 'name=X&message=hallo hallo')" || fail "POST /contact/"
-has "$out" 'method=POST len=' || fail "POST /contact/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/contact\/ \{/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/contact/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/contact/: error_page misses a status that must fall back"
@@ -290,8 +294,6 @@ out="$(get '/groothandel/' --header 'Host: hub.example.test' --header 'X-Forward
 has "$out" 'nep-oude-app uri=/groothandel/ host=hub.example.test proto=https ' || fail "/groothandel/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/groothandel')" || fail "/groothandel"
 has "$out" 'nep-oude-app uri=/groothandel ' || fail "/groothandel without slash did not reach the old app: $out"
-out="$(get /groothandel/ --post-data 'name=X&message=hallo hallo')" || fail "POST /groothandel/"
-has "$out" 'method=POST len=' || fail "POST /groothandel/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/groothandel\/ \{/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/groothandel/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/groothandel/: error_page misses a status that must fall back"
@@ -307,8 +309,12 @@ for form_path in /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf; d
 done
 out="$(get /bestelling/abc/opnieuw/ --post-data 'x=1' || true)"
 ! has "$out" 'nep-oude-app' || fail "POST /bestelling/abc/opnieuw/ went to the old app: $out"
-out="$(get /inloggen/ --post-data 'login=a&password=b')" || fail "POST /inloggen/"
-has "$out" 'method=POST len=18' || fail "POST /inloggen/ lost its method or body on the way to the old app: $out"
+# The account forms are Laravel's too (TAK-0184): with and without slash, never the old app.
+for form_path in /inloggen/ /inloggen /registreren/ /wachtwoord-vergeten/ /wachtwoord-herstellen/ /e-mail-bevestigen/ /account/bevestigen/ /account/zakelijk/; do
+  out="$(get "$form_path" --post-data 'login=a&password=b' || true)"
+  has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
+  ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
+done
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(inloggen\|/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/inloggen/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/inloggen/: error_page misses a status that must fall back"
@@ -383,6 +389,32 @@ out="$(get /winkelwagen/planner/ --post-data 'q%3AABC=1' || true)"
 has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /winkelwagen/planner/ got no answer: $out"
 if has "$out" 'method=POST'; then fail "POST /winkelwagen/planner/ went to the old app with its body: $out"; fi
 ok "planner sign-up page with the switch off is the old page; its forms stay in Laravel"
+
+# Shop files and small shop routes leave the old app (Melding: TAK-0184): nginx serves the storefront's static files with
+# the storefront's headers; pictures, PDFs, media, the VAT choice, robots.txt and sign-out are Laravel's.
+out="$(get '/assets/winkel.css?v=1' -O /dev/null)" || fail "/assets/winkel.css"
+has "$out" 'content-type: text/css' || fail "shop css has the wrong content type: $out"
+has "$out" 'cache-control: public, max-age=31536000, immutable' || fail "versioned shop css must be immutable: $out"
+has "$out" 'x-frame-options: DENY' || fail "shop css lacks the storefront headers: $out"
+if has "$out" 'nep-oude-app'; then fail "/assets/winkel.css reached the old app"; fi
+out="$(get /assets/winkel.css -O /dev/null)" || fail "/assets/winkel.css without version"
+has "$out" 'cache-control: public, max-age=300' || fail "unversioned shop css must be cached briefly: $out"
+out="$(get /assets/bestaat-niet.css -O /dev/null)" || true
+has "$out" 'HTTP/1.[01] 404' || fail "unknown shop asset must be 404: $out"
+if has "$out" 'nep-oude-app'; then fail "unknown shop asset reached the old app"; fi
+out="$(get /assets/winkel.css --post-data=x -O /dev/null)" || true
+has "$out" 'HTTP/1.[01] 405' || fail "POST to a shop asset must be 405: $out"
+font="$(compose exec -T web sh -c 'ls /srv/shop-assets/fonts/*.woff2 | head -n1')"
+out="$(get "/assets/fonts/${font##*/}" -O /dev/null)" || fail "shop font ${font##*/}"
+has "$out" 'content-type: font/woff2' || fail "shop font has the wrong content type: $out"
+for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /btw/ /adres/ /robots.txt /sitemap.xml /llms.txt /productfeed.xml /zoeken/suggesties /uitloggen/; do
+  out="$(get "$path" -O /dev/null)" || true
+  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
+  if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
+done
+out="$(get /uitloggen/ --post-data=x -O /dev/null)" || true
+if has "$out" 'nep-oude-app'; then fail "POST /uitloggen/ reached the old app"; fi
+ok "shop static files from nginx; pictures, PDFs, media, VAT choice, search-engine files, suggestions and sign-out never reach the old app"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

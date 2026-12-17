@@ -231,10 +231,11 @@ final class ProfilePageController
      * @param  bool  $exactDescription  Use the description as it is, without the shop name after it.
      * @param  ShopCaptcha|null  $captcha  For a page whose form Laravel checks with a captcha (Melding: TAK-0181): its site key
      *                                     and Content-Security-Policy come from this captcha instead of the storefront's.
+     * @param  string  $script  An extra page script from the shop assets (e.g. account-link.js), as the storefront's model names it.
      */
-    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false, ?ShopCaptcha $captcha = null): Response
+    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false, ?ShopCaptcha $captcha = null, string $script = ''): Response
     {
-        $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription, $captcha): array {
+        $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription, $captcha, $script): array {
             if ($captcha !== null) {
                 $model = $captcha->withKey($model);
             }
@@ -246,7 +247,7 @@ final class ProfilePageController
                 'head' => array_merge($head, ['title' => $title.' – '.$shopName, 'description' => $exactDescription ? $description : $description.' '.$shopName.'.', 'noindex' => true, 'seo' => null]),
                 'canonical' => false,
                 'root' => $root,
-                'scripts' => ['page' => ''],
+                'scripts' => ['page' => $script],
                 'page' => $content,
             ]);
         };
