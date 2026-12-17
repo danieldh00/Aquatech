@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront;
 
 use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,7 +39,10 @@ final class OrderPageController
             return LiveOrderPageController::orderPage($this->renderer, $request, $id, self::ROOT_PREFIX, true) ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
         }
 
-        return $this->renderer->render($request, $path, LiveOrderPageController::componentOf($request), self::ROOT_PREFIX, true, null, true, LiveOrderPageController::captchaOf($request))
+        $native = app(NativeShopPages::class);
+        $page = $native->handles($request) ? $native->account($request, $path, self::ROOT_PREFIX) : null;
+
+        return $page ?? $this->renderer->render($request, $path, LiveOrderPageController::componentOf($request), self::ROOT_PREFIX, true, null, true, LiveOrderPageController::captchaOf($request))
             ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
     }
 }

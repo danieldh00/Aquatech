@@ -50,7 +50,7 @@ final class ShopPlannerFormsTest extends TestCase
             'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store', 'Content-Security-Policy' => "default-src 'self'; script-src 'self'"]),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>'.Arr::string($request->data(), 'props.model.head.title').'</title>'],
-                'body' => '<body>'.json_encode(['captcha' => data_get($request->data(), 'props.model.shop.captcha'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
+                'body' => '<body>'.json_encode(['captcha' => data_get($request->data(), 'props.model.layout.shop.captcha') ?? data_get($request->data(), 'props.model.shop.captcha'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
             ]),
         ]);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-planner' => true]);

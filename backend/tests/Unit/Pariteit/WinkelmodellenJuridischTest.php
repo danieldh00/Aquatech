@@ -66,13 +66,15 @@ final class WinkelmodellenJuridischTest extends TestCase
                 continue;
             }
             $this->assertNotNull($model, $label);
-            $expected = $this->expected->cases[$index]->model ?? null;
+            $cases = $this->expected->cases ?? null;
+            $expected = is_array($cases) && ($cases[$index] ?? null) instanceof \stdClass ? ($cases[$index]->model ?? null) : null;
             $this->assertInstanceOf(\stdClass::class, $expected, $label);
             foreach ((array) $expected as $key => $value) {
                 $this->assertSame(self::canonical($value), self::canonical($model[$key] ?? null), "{$label} {$key}");
             }
             $this->assertSame(array_keys($case['model']), array_keys($model), "{$label} keys");
-            $defaults += ($case['model']['page']['title'] ?? null) !== 'Eigen tekst' ? 1 : 0;
+            $page = $model['page'] ?? null;
+            $defaults += is_array($page) && ($page['title'] ?? null) !== 'Eigen tekst' ? 1 : 0;
         }
         $this->assertGreaterThan(80, $defaults);
     }

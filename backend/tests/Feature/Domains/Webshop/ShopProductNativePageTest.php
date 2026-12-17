@@ -24,7 +24,7 @@ use Tests\TestCase;
  */
 final class ShopProductNativePageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The code and packaging of the product the tests visit (set by cacheFeed). */
     private string $code = '';
@@ -159,19 +159,13 @@ final class ShopProductNativePageTest extends TestCase
         $this->assertSame($this->packCode, data_get($drawn['model'], 'pack.packCode'));
     }
 
-    public function test_an_unknown_product_or_packaging_still_comes_from_the_storefront(): void
+    public function test_an_unknown_product_or_packaging_gets_the_404_page_here(): void
     {
         $slug = $this->cacheFeed();
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(['root' => '../../'], 404, ['X-Shop-View-Model' => '1']),
-            'ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>']),
-        ]);
+        $this->withoutOldShop();
 
-        $this->getRaw('/product/bestaat-niet/');
-        $this->getRaw('/product/'.$slug.'/geen-verpakking/');
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/product/bestaat-niet/');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/product/'.$slug.'/geen-verpakking/');
+        self::answeredHere($this->getRaw('/product/bestaat-niet/'), 404);
+        self::answeredHere($this->getRaw('/product/'.$slug.'/geen-verpakking/'), 404);
         $this->assertSame(0, self::funnelHits());
     }
 }

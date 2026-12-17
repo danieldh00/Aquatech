@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 final class ShopWholesalePageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'wholesale']];
@@ -115,15 +115,14 @@ final class ShopWholesalePageTest extends TestCase
         $this->getRaw('/groothandel/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_an_address_without_trailing_slash_and_deeper_paths_go_to_the_old_storefront(): void
+    public function test_an_address_without_trailing_slash_and_deeper_paths_are_answered_here(): void
     {
         app(Settings::class)->set('shopVueWholesale', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->getRaw('/groothandel')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/groothandel?x=1'), 302)->assertHeader('Location', 'groothandel/');
         // The actions of the window are Laravel's (Melding: TAK-0184): a POST never goes to the old storefront.
         $this->post('/groothandel/')->assertHeaderMissing('X-Accel-Redirect');
-        $this->getRaw('/groothandel/extra/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->getRaw('/groothandel/extra/'), 404);
     }
 }

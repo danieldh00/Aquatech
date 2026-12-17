@@ -38,18 +38,29 @@ final class LiveOrderPageController
      */
     public function show(Request $request): Response
     {
-        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on(self::switchOf($request))) {
+        // Without trailing slash: the address with slash, as the old storefront redirected it (Melding: TAK-0183).
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+            return ShopFallback::answer($request);
+        }
+        // Only the emergency switches still send a page back to the old storefront.
+        if (! $this->switch->on(self::switchOf($request))) {
             return OldShopPage::handOver();
         }
 
         $path = CmsPageController::pathOf($request, false);
         if ($path === CheckoutPage::PATH) {
-            return app(CheckoutPage::class)->show($request, '', false) ?? OldShopPage::handOver();
+            return app(CheckoutPage::class)->show($request, '', false) ?? ShopFallback::unavailable();
         }
 
         $id = self::orderIdOf($path);
         if ($id !== null) {
-            return self::orderPage($this->renderer, $request, $id, '', false) ?? OldShopPage::handOver();
+            return self::orderPage($this->renderer, $request, $id, '', false) ?? ShopFallback::unavailable();
+        }
+
+        // The planner sign-up page (an account page) is built here too, unless the emergency switch is off.
+        $native = app(NativeShopPages::class);
+        if ($native->handles($request)) {
+            return $native->account($request, $path, '') ?? ShopFallback::unavailable();
         }
 
         return $this->renderer->render($request, $path, self::componentOf($request), '', false, null, true, self::captchaOf($request)) ?? OldShopPage::handOver();

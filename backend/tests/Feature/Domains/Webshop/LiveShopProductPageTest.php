@@ -18,7 +18,7 @@ use Tests\TestCase;
  */
 final class LiveShopProductPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../../', 'product' => ['code' => 'DS.16']];
@@ -82,25 +82,22 @@ final class LiveShopProductPageTest extends TestCase
         $this->getRaw('/product/druppelslang-16/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_other_methods_and_addresses_under_product_go_to_the_old_storefront(): void
+    public function test_other_methods_and_addresses_under_product_get_the_404_page_here(): void
     {
         app(Settings::class)->set('shopVueProduct', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->post('/product/druppelslang-16/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/product/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/product/a%20b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/product/%2E%2E/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/product/a/b/c/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->post('/product/druppelslang-16/'), 404);
+        self::answeredHere($this->getRaw('/product/'), 404);
+        self::answeredHere($this->getRaw('/product/a/b/c/'), 404);
     }
 
-    public function test_an_address_without_trailing_slash_goes_to_the_old_storefront_which_redirects_it(): void
+    public function test_an_address_without_trailing_slash_is_redirected_here(): void
     {
         app(Settings::class)->set('shopVueProduct', true);
         Http::fake();
 
-        $this->get('/product/druppelslang-16')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->get('/product/druppelslang-16'), 302)->assertHeader('Location', 'druppelslang-16/');
         Http::assertNothingSent();
     }
 }

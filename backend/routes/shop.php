@@ -41,6 +41,7 @@ use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
 use App\Domains\Webshop\Storefront\Routes\ShopSeoController;
 use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Domains\Webshop\Storefront\SearchPageController;
+use App\Domains\Webshop\Storefront\ShopFallbackController;
 use App\Domains\Webshop\Storefront\WholesalePageController;
 use Illuminate\Support\Facades\Route;
 
@@ -230,3 +231,9 @@ Route::get('/test/planner', OrderPageController::class)->defaults('component', '
 Route::get('/planner', [LiveOrderPageController::class, 'show'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount')->defaults('captcha', 'own');
 Route::post('/planner', PlannerSignupController::class);
 Route::any('/planner/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// Every other shop address (Melding: TAK-0183): nginx hands it over here with the original address in the FastCGI
+// parameter SHOP_ORIGINAL_URI. Answered as the old app answered it (redirects of old addresses, /sw.js, the address
+// with slash, or the shop's 404 page), so no shop request reaches the old storefront. The catch-alls above
+// (OldShopPage) answer the same way.
+Route::any('/__shop-fallback', ShopFallbackController::class);

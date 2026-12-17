@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 final class ShopCmsPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'page' => ['kind' => 'content']];
@@ -97,15 +97,13 @@ final class ShopCmsPageTest extends TestCase
         Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
     }
 
-    public function test_a_page_this_app_cannot_build_still_comes_from_the_storefront(): void
+    public function test_a_default_legal_page_and_a_missing_page_are_answered_here(): void
     {
-        app(Settings::class)->set('shopPhpModels', true);
         app(Settings::class)->set('shopVueCms', true);
-        $this->fakeStorefront();
+        $this->withoutOldShop();
 
-        $this->getRaw('/pagina/algemene-voorwaarden/')->assertOk();
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/pagina/algemene-voorwaarden/');
+        self::answeredHere($this->getRaw('/pagina/algemene-voorwaarden/'), 200);
+        self::answeredHere($this->getRaw('/pagina/bestaat-niet/'), 404);
     }
 
     public function test_a_cms_preview_keeps_the_storefront_model(): void
@@ -185,13 +183,13 @@ final class ShopCmsPageTest extends TestCase
         $this->getRaw('/kennisbank/tips/bestaat-niet/')->assertStatus(404)->assertSee('Pagina niet gevonden', false);
     }
 
-    public function test_an_address_without_trailing_slash_goes_to_the_old_storefront_which_redirects_it(): void
+    public function test_an_address_without_trailing_slash_is_redirected_here(): void
     {
         app(Settings::class)->set('shopVueCms', true);
         Http::fake();
 
-        $this->get('/kennisbank')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->get('/over-ons')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->get('/kennisbank'), 302)->assertHeader('Location', 'kennisbank/');
+        self::answeredHere($this->getRaw('/over-ons?a=1'), 302)->assertHeader('Location', 'over-ons/?a=1');
         Http::assertNothingSent();
     }
 
@@ -208,14 +206,13 @@ final class ShopCmsPageTest extends TestCase
         $this->getRaw('/advies/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_other_methods_and_deeper_addresses_go_to_the_old_storefront(): void
+    public function test_other_methods_and_deeper_addresses_get_the_404_page_here(): void
     {
         app(Settings::class)->set('shopVueCms', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->post('/pagina/verzenden/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/kennisbank/tips/a/b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/over-ons/extra/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->post('/pagina/verzenden/'), 404);
+        self::answeredHere($this->getRaw('/kennisbank/tips/a/b/'), 404);
+        self::answeredHere($this->getRaw('/over-ons/extra/'), 404);
     }
 }

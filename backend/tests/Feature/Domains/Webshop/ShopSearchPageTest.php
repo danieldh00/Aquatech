@@ -20,7 +20,7 @@ use Tests\TestCase;
  */
 final class ShopSearchPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
     /** The view model the storefront returns for a page (its content does not matter here). */
     private const MODEL = ['root' => '../', 'query' => 'druppel'];
@@ -112,12 +112,12 @@ final class ShopSearchPageTest extends TestCase
         $this->getRaw('/zoeken/?q=a')->assertStatus(429)->assertHeader('Retry-After', '30');
     }
 
-    public function test_an_address_without_trailing_slash_goes_to_the_old_storefront_which_redirects_it(): void
+    public function test_an_address_without_trailing_slash_is_redirected_here(): void
     {
         app(Settings::class)->set('shopVueSearch', true);
         Http::fake();
 
-        $this->get('/zoeken?q=slang')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->getRaw('/zoeken?q=slang'), 302)->assertHeader('Location', 'zoeken/?q=slang');
         Http::assertNothingSent();
     }
 
@@ -134,13 +134,12 @@ final class ShopSearchPageTest extends TestCase
         $this->getRaw('/zoeken/?q=a')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_other_methods_and_addresses_go_to_the_old_storefront(): void
+    public function test_other_methods_and_addresses_get_the_404_page_here(): void
     {
         app(Settings::class)->set('shopVueSearch', true);
-        Http::fake();
+        $this->withoutOldShop();
 
-        $this->post('/zoeken/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/zoeken/a/b/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        self::answeredHere($this->post('/zoeken/'), 404);
+        self::answeredHere($this->getRaw('/zoeken/a/b/'), 404);
     }
 }

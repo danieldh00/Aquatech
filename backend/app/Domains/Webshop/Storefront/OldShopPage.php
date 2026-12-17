@@ -2,10 +2,12 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Hands a shop request back to the old Node storefront (ADR 0154, Melding: TAK-0154). nginx answers the header
+ * Hands a shop request back to the old Node storefront (ADR 0154, Melding: TAK-0154), since TAK-0183 only while an
+ * emergency switch (shopVue*, shopPhpModels) is off or for a staff preview (?voorbeeld=1). nginx answers the header
  * X-Accel-Redirect with its named location @old_shop, which proxies the same request (address, query, method,
  * headers) to the old app; nothing of this answer reaches the visitor. Should nginx ever be bypassed, the answer
  * itself is a 503 that is never cached or indexed, not an empty page.
@@ -26,12 +28,14 @@ final class OldShopPage
     }
 
     /**
-     * Route action for every other address under /product/ (other methods, deeper paths): always the old storefront.
+     * Route action for every other address under a shop page prefix (other methods, deeper paths): answered here as the
+     * old storefront answered it (Melding: TAK-0183): a redirect to the address with slash or the shop's 404 page.
      *
-     * @return Response The hand-over answer.
+     * @param  Request  $request  The visitor's request.
+     * @return Response The answer.
      */
-    public function __invoke(): Response
+    public function __invoke(Request $request): Response
     {
-        return self::handOver();
+        return ShopFallback::answer($request);
     }
 }

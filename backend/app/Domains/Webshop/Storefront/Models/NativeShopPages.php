@@ -39,6 +39,7 @@ use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\ShopFallback;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\JsonResponse;
@@ -149,7 +150,7 @@ final class NativeShopPages
         $query = $request->query('q');
         $model = self::cmsModel($path, is_string($query) ? $query : '', $input, self::cookieServices($input['shop']));
         if ($model === null) {
-            return null;
+            return self::missing($request);
         }
 
         return $this->draw($request, $model, 'Shop/CmsPage', $rootPrefix, $input['shop'], null, $started);
@@ -177,7 +178,7 @@ final class NativeShopPages
             'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
         ]);
         if ($model === null) {
-            return null;
+            return self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/BrowsePage', $rootPrefix, $input['shop'], null, $started);
         if ($response !== null && $input['shop']['ordering']) {
@@ -244,7 +245,7 @@ final class NativeShopPages
             'utcToday' => gmdate('Y-m-d'),
         ], ['related' => $modules->isOn('gerelateerde-artikelen'), 'alerts' => $modules->isOn('webshop-voorraadmelding')]);
         if ($model === null) {
-            return null;
+            return self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
         // Counted once the page is there: a page that could not be drawn is answered by the fallback, which counts it.
@@ -270,7 +271,7 @@ final class NativeShopPages
         $started = hrtime(true);
         $input = $this->input($request);
         if (! $input['shop']['ordering']) {
-            return null;
+            return self::missing($request);
         }
         $visitor = app(ShopVisitor::class);
         $user = $visitor->user($request);
@@ -581,7 +582,7 @@ final class NativeShopPages
         $segments = explode('/', trim($path, '/'));
         $id = $segments[2] ?? null;
         if ($id !== null && (count($segments) !== 3 || ! in_array($segments[1], ['projectlijsten', 'offertes'], true))) {
-            return null;
+            return self::missing($request);
         }
         $page = $id === null ? trim($path, '/') : $segments[0].'/'.$segments[1].'/:id';
         $cache = 'no-store';
@@ -600,6 +601,21 @@ final class NativeShopPages
                 break;
             case 'wachtwoord-vergeten':
                 $model = AccountPageModel::forgot($this->input($request), $opened);
+                break;
+            case 'planner':
+                // The planner link (accountRoute('/planner') in storefront.js): with an account straight into the
+                // planner, without ?account straight into drawing; the sign-up form only with ?account.
+                if (! app(ShopPageState::class)->plannerOn()) {
+                    return $pages->notFound($request, '../');
+                }
+                if ($user !== null) {
+                    return ProfilePageController::relative('../app/beregening/', 302);
+                }
+                parse_str(ShopPageRenderer::rawQuery($request) ?? '', $raw);
+                if (! array_key_exists('account', $raw)) {
+                    return ProfilePageController::relative('../app/beregening/?tekenen', 302);
+                }
+                $model = AccountPageModel::planner($this->input($request), $opened);
                 break;
             case 'wachtwoord-herstellen':
                 $noReferrer = true;
@@ -671,7 +687,7 @@ final class NativeShopPages
                 };
                 break;
             default:
-                return null;
+                return self::missing($request);
         }
         if ($transform !== null) {
             /** @var array<string, mixed> $model */
@@ -908,6 +924,20 @@ final class NativeShopPages
         }
 
         return null;
+    }
+
+    /**
+     * The shop's 404 page for an address of a page that does not exist (the old storefront's notFoundPage), with links
+     * back as many steps as the address is deep.
+     *
+     * @param  Request  $request  The visitor's request.
+     */
+    private static function missing(Request $request): Response
+    {
+        $uri = $request->getRequestUri();
+        $question = strpos($uri, '?');
+
+        return ShopFallback::notFound($request, $uri, $question === false ? $uri : substr($uri, 0, $question));
     }
 
     /**
