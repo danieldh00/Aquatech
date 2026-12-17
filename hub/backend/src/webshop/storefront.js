@@ -1993,7 +1993,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   const contactHandler = (internal) => (req, res) => {
     if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
     const pathname = req.originalUrl.split('?')[0];
-    if (!internal && !pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+    // A constant target (never built from the request), keeping only the one known query parameter.
+    if (!internal && !pathname.endsWith('/')) return res.redirect(302, req.query.verstuurd === '1' ? 'contact/?verstuurd=1' : 'contact/');
     const state = { sent: req.query.verstuurd === '1' };
     if (!internal || isPreview(req)) return sendContact(req, res, 200, state);
     res.setHeader('Cache-Control', 'no-store');
@@ -2057,7 +2058,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const handler = (internal) => (req, res) => {
       if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
       const pathname = req.originalUrl.split('?')[0];
-      if (!internal && !pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+      // A constant target (never built from the request).
+      if (!internal && !pathname.endsWith('/')) return res.redirect(302, 'groothandel/');
       return handle(req, res, internal && !isPreview(req), Knowledge.todayOf());
     };
     router.get(pattern, handler(false));

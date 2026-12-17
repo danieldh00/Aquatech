@@ -13,6 +13,10 @@ import { normalizeDocument } from './dom-normalize'
 import { CONSUMER } from './product-fixtures'
 
 const require = createRequire(import.meta.url)
+// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
+const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
+const originalLoad = Module._load
+Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
 const WEBSHOP = '../../../../hub/backend/src/webshop/'
 const Pages = require(`${WEBSHOP}storefront-pages.js`) as { renderWith: (content: unknown, render: () => string, shop: unknown) => string }
 const Old = require(`${WEBSHOP}storefront-wholesale-pages.js`) as { wholesalePage: (input: unknown, groups: unknown) => string }
