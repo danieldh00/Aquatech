@@ -1,0 +1,32 @@
+# Restore test (servertaak 0007, ADR 0156): the whole new stack brought up bare from a backup, as a separate compose
+# project next to production. Use together with compose.yaml, compose.db.yaml and compose.smoke.yaml (a fake old app on
+# network `oud`, so `web` starts without the real one). Every network is internal: nothing can reach the internet, so no
+# mail, payment, carrier, accounting or Google call can leave; mail goes to the log on top of that. No host ports, no
+# restart, no tunnel origin. The project and its volumes are removed after the test.
+services:
+  db:
+    restart: 'no'
+    mem_limit: 768m
+  migrate:
+    restart: 'no'
+  app:
+    restart: 'no'
+  ssr:
+    restart: 'no'
+  queue:
+    restart: 'no'
+  scheduler:
+    restart: 'no'
+  uitgang:
+    restart: 'no'
+  web:
+    restart: 'no'
+  oude-app:
+    restart: 'no'
+  # The tunnel's origin is not part of the test: it would only add a second nginx.
+  hub-edge:
+    profiles: [nooit]
+
+networks:
+  # The one network with a way out in production; closed here.
+  egress: { internal: true }
