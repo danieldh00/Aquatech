@@ -11,9 +11,11 @@ const { root } = useShop()
 </script>
 
 <template>
-  <section class="account-card"><h1>Mijn profiel</h1>
+  <section class="account-card profile-card"><h1>Mijn profiel</h1>
     <p v-if="page.notice" class="form-info" role="status">{{ page.notice }}</p>
 
+    <div class="profile-grid">
+    <div class="profile-block">
     <h2>Gegevens</h2>
     <p v-if="page.form === 'gegevens' && page.error" class="form-error" role="alert">{{ page.error }}</p>
     <form method="post" action="./" class="account-form">
@@ -23,6 +25,8 @@ const { root } = useShop()
       <button class="button" type="submit">Gegevens opslaan</button>
     </form>
 
+    </div>
+    <div class="profile-block">
     <h2>E-mailadres</h2>
     <p>Je huidige e-mailadres is <strong>{{ page.email }}</strong>{{ page.emailVerified ? '' : ' (nog niet bevestigd)' }}. Hiermee log je in en hierheen sturen we je bestellingen en facturen.</p>
     <p v-if="page.form === 'e-mail' && page.error" class="form-error" role="alert">{{ page.error }}</p>
@@ -33,6 +37,8 @@ const { root } = useShop()
       <button class="button" type="submit">E-mailadres wijzigen</button>
     </form>
 
+    </div>
+    <div class="profile-block">
     <h2>Wachtwoord</h2>
     <p v-if="page.form === 'wachtwoord' && page.error" class="form-error" role="alert">{{ page.error }}</p>
     <form method="post" action="./" class="account-form">
@@ -42,6 +48,9 @@ const { root } = useShop()
       <AccountField name="wachtwoord2" label="Nieuw wachtwoord herhalen" type="password" autocomplete="new-password" />
       <button class="button" type="submit">Wachtwoord wijzigen</button>
     </form>
+
+    </div>
+    </div>
 
     <p class="account-aside"><a :href="`${root}account/`">Terug naar mijn account</a></p>
   </section>

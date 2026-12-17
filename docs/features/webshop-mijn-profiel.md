@@ -6,3 +6,5 @@ How: the page reads the shop session from the storefront's own httpOnly cookie (
 - E-mail: current password, unique; a signed link (HMAC over account, old and new address, 24 h) goes to the new address and a notice to the old one (mail templates `account_email_change`, `account_email_change_notice`). Opening the link changes nothing; the button (POST) changes the address and marks it confirmed. Without mail or shop web address the address changes directly and counts as not confirmed. Audit `webshop.email_change_requested`, `webshop.email_changed` (domain only).
 - Password: current password, rules of ADR 0013, not the current one; every other shop session of the account ends and "Ingelogd blijven" resets; this session stays. Audit `webshop.password_changed`.
 Pages are noindex, `no-store`, never cached. Tests: backend/tests/Feature/Domains/Webshop/ShopProfilePageTest.php, frontend/src/shop/__tests__/profile-page.test.ts.
+
+Layout (2026-12-17): Mijn profiel = 3 cards side by side from 900 px (`.profile-grid`); order page = lines card + side cards (`.order-layout`).
