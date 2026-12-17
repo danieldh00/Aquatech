@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.6',
+      date: '2026-12-17',
+      title: 'Prijs met komma op de testpagina van de webshop',
+      items: [
+        { text: 'Webshop: de testpagina onder /test/product/<naam>/ toont prijzen weer met een komma (€ 0,36), net als de gewone productpagina.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.5',
       date: '2026-12-17',
       title: 'Testpagina webshop in de nieuwe techniek',
