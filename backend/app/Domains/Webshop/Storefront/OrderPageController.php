@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,6 +29,9 @@ final class OrderPageController
     {
         $path = CmsPageController::pathOf($request, true);
         $query = ShopPageRenderer::rawQuery($request);
+        if ($path === CheckoutPage::PATH) {
+            return app(CheckoutPage::class)->show($request, self::ROOT_PREFIX, true) ?? redirect('/'.CheckoutPage::PATH.($query !== null ? '?'.$query : ''), 302);
+        }
 
         return $this->renderer->render($request, $path, LiveOrderPageController::componentOf($request), self::ROOT_PREFIX, true, null, true, LiveOrderPageController::captchaOf($request))
             ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
