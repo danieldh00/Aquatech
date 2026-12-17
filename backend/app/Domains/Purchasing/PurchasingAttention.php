@@ -152,7 +152,7 @@ final class PurchasingAttention
     private function unconfirmed(CarbonImmutable $today): array
     {
         $orders = $this->placed()->whereNull('confirmed_on')->whereNull('milestone')
-            ->where('ordered_at', '<=', $today->subDays($this->days())->endOfDay())
+            ->where('ordered_at', '<=', $today->subDays($this->days())->endOfDay()->utc())
             ->orderBy('ordered_at')->limit(self::LIMIT)
             ->get(['id', 'number', 'supplier_id', 'ordered_at']);
         $suppliers = $this->supplierNames($orders->pluck('supplier_id')->all());
