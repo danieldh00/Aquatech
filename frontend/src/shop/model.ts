@@ -321,3 +321,56 @@ export interface HomePageModel {
     business?: { image: HomeImage | null; title: string; text: string; button: string; href: string; form: { sent: string } | null } | null
   }
 }
+
+/** The notice about the plan material above the cart (from the planner). */
+export interface CartPlanInfo {
+  added: number
+  notOrderable: string[]
+  otherUnit: string[]
+}
+
+/** One line of the cart table, with prices as the visitor sees them (incl. or excl. VAT). */
+export interface CartRow {
+  code: string
+  name: string
+  problem: boolean
+  stockNote: string
+  packProblem: string
+  unit: number
+  discount: { pct: string; label: string } | null
+  qty: number
+  total: number
+}
+
+/** The cart page (Melding: TAK-0164), resolved for one request. */
+export interface CartPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  canonical: boolean
+  root: string
+  scripts: { subItems: boolean; productCards: boolean; extra?: string }
+  page: {
+    kind: 'cart'
+    empty: boolean
+    plan: CartPlanInfo | null
+    /** Root-less path behind Verder winkelen (empty = the start page). */
+    continuePath: string
+    notices?: {
+      reordered: { added: number; notOrderable: string[] } | null
+      projectList: { kind: string; text: string } | null
+      quoteSent: boolean
+      quoteError: string
+      full: string
+      missing: string[]
+    }
+    suffix?: string
+    rows?: CartRow[]
+    totals?: { business: boolean; subtotal: number; byRate: { rate: number; excl: number; vat: number }[]; total: number }
+    shipping?: { countryName: string; label: string; free: boolean; price: number; excl: boolean; leadText: string; bar: { kind: 'remaining'; remaining: number; max: number; value: number } | { kind: 'free' } | { kind: 'none' } } | null
+    note?: { business: boolean; showExcl: boolean; payment: string }
+    projectList?: boolean
+    quote?: '' | 'link' | 'form'
+    canCheckout?: boolean
+    trust?: { leadText: string; freeFrom: number; business: boolean; online: boolean }
+  }
+}

@@ -1,9 +1,11 @@
 <?php
 
 use App\Domains\Webshop\Storefront\BrowsePageController;
+use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
+use App\Domains\Webshop\Storefront\LiveCartPageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
 use App\Domains\Webshop\Storefront\LiveHomePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
@@ -65,3 +67,10 @@ foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
 // the exact address / goes to Laravel (nginx `location = /`); every other address stays with the old storefront.
 Route::get('/test', HomePageController::class);
 Route::get('/', LiveHomePageController::class);
+
+// The cart page (Melding: TAK-0164): /test/winkelwagen/ always draws with SSR, /winkelwagen/ only while the switch
+// `shopVueCart` is on. Every other request under /winkelwagen/ (the forms, quote, project list, planner, other methods)
+// goes to the old storefront.
+Route::get('/test/winkelwagen', CartPageController::class);
+Route::get('/winkelwagen', LiveCartPageController::class);
+Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');

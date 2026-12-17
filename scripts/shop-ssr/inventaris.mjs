@@ -24,6 +24,7 @@ const [groupFrom, groupTo] = rangeOf(/const sendBrowse = /, /router\.get\('\/gro
 const [categoryFrom, categoryTo] = rangeOf(/const categoryRoute = /, /router\.get\('\/categorie\/:slug'/)
 const [searchFrom, searchTo] = rangeOf(/const searchRoute = /, /router\.get\('\/categorie\/:slug'/)
 const [cmsFrom, cmsTo] = rangeOf(/const sendCms = /, /router\.get\('\/media\/:id'/)
+const [cartFrom, cartTo] = rangeOf(/const cartHandler = /, /Het materiaal uit de stuklijst van de planner/)
 const homeLine = storefront.findIndex((line) => /^\s*cmsRoute\('\/', /.test(line)) + 1
 const [middlewareFrom] = rangeOf(/^  router\.use\(\(req, res, next\) => \{$/, /router\.get\('\/assets\/:name'/)
 const [middlewareTo] = rangeOf(/router\.get\('\/assets\/:name'/, /^$/)
@@ -38,6 +39,7 @@ function pagesOf(line) {
   if ((line >= groupFrom && line <= groupTo) || (line >= categoryFrom && line <= categoryTo)) return ['browse']
   if (line >= searchFrom && line <= searchTo) return ['search']
   if (line === homeLine) return ['home']
+  if (line >= cartFrom && line < cartTo) return ['cart']
   if (line >= cmsFrom && line < cmsTo) return ['cms']
   if (line >= middlewareFrom && line < middlewareTo) return ['all']
   return ['other']
@@ -110,6 +112,7 @@ const PROOF = {
   search: { default: 'Same handler as the old page: the view model is built by searchRoute, so the query handling (trim, 80 characters, voorraad), search ranking, miss recording, rate limit, header, cookie or status is the old code itself; compared in search-page.test.ts (DOM, truncation, widened note, filter links, analytics events) and ShopSearchPageTest (Laravel passes status, headers, cookies, the raw query and X-Shop-Test through)' },
   cms: { default: 'Same handler as the old page: the view model is built by the CMS route (cmsRoute/sendCms), so the redirect without trailing slash, which pages exist (published, type, rubriek, publication date), the 404s, the search in the knowledge base, header, cookie or status is the old code itself; compared in cms-page.test.ts (DOM of 22 variants: blocks, FAQ data, canonical/noindex, products, table of contents, overviews) and ShopCmsPageTest (Laravel passes status, headers, cookies and the raw query through)' },
   home: { default: 'Same handler as the old page: the view model is built by the home route (cmsRoute/sendCms with homePageModel), so the catalog, the content blocks, the business form state, header, cookie or status is the old code itself; compared in home-page.test.ts (DOM of 22 variants: tabs, blocks, empty catalog, business form, ordering off, analytics, captcha) and ShopHomePageTest (Laravel passes status, headers, cookies and the raw query through)' },
+  cart: { default: 'Same handler as the old page: the view model is built by the cart route (cartHandler with cartPageModel), so the ordering-off 404, the redirect without trailing slash, the cart read from the cookie, pricing, funnel tracking, shipping hint, payment options, quote and project list offers, header (no-store), cookie or status is the old code itself; compared in cart-page.test.ts (DOM of 43 variants: consumer, business, discounts, problems, missing items, plan and reorder notices, shipping hint, payment, quote, project list, analytics) and ShopCartPageTest (Laravel passes status, headers, cookies and the raw query through; the cart forms and POST stay with the old storefront)' },
   all: { default: 'Middleware of the same router runs for the view model request too (same cookies, same client key via Cf-Connecting-Ip); ShopBrowsePageTest and ShopProductPageTest assert the forwarded cookie and client address' },
   assets: { default: 'Same files served from /assets/ with the same ?v= address; the head loads the same scripts and the DOM carries the same data- hooks (DOM equality tests in product-page.test.ts and browse-page.test.ts)' },
   other: { default: 'n.v.t.: page is not drawn by Vue yet; the old storefront still serves it unchanged' },
@@ -145,9 +148,9 @@ const summary = [
   '',
   `Rows: ${String(unique.length)}; proven for switched pages: ${String(count((row) => row.status === 'proven'))}; not applicable (page not in Vue yet): ${String(count((row) => row.status === 'not-applicable'))}.`,
   '',
-  '| kind | product | browse | search | cms | home | all pages | client scripts | other (not in Vue) |',
-  '|---|---|---|---|---|---|---|---|---|',
-  ...[...new Set(unique.map((row) => row.kind))].map((kind) => `| ${kind} | ${['product', 'browse', 'search', 'cms', 'home', 'all', 'assets', 'other'].map((page) => String(count((row) => row.kind === kind && row.pages[0] === page))).join(' | ')} |`),
+  '| kind | product | browse | search | cms | home | cart | all pages | client scripts | other (not in Vue) |',
+  '|---|---|---|---|---|---|---|---|---|---|',
+  ...[...new Set(unique.map((row) => row.kind))].map((kind) => `| ${kind} | ${['product', 'browse', 'search', 'cms', 'home', 'cart', 'all', 'assets', 'other'].map((page) => String(count((row) => row.kind === kind && row.pages[0] === page))).join(' | ')} |`),
   '',
   'Why the rows hold: the Vue pages never decide anything themselves. The old storefront handler resolves the request (access, prices per customer type, stock, filters, sorting, paging, redirects, 404, cookies, tracking) and answers it as a view model; Laravel hands the same visitor headers to it and copies the answer headers back. The Vue components only draw that model, proven equal to the old markup by `frontend/src/shop/__tests__/*-page.test.ts`.',
   '',

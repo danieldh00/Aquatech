@@ -108,3 +108,26 @@ test('een onbekende keuze zet niets en een vreemde herkomst keert terug naar de 
   assert.strictEqual(odd.headers.get('location'), '/');
   assert.deepStrictEqual(odd.headers.getSetCookie().filter((header) => header.startsWith('aquatech_shop_btw=')), []);
 });
+
+test('view model van de winkelwagen voor de Vue-pagina (TAK-0164): intern, regels en totalen zoals de bezoeker ze ziet, /test/ telt niet als stap', async () => {
+  const { base } = await setup();
+  const client = createClient(base);
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+  assert.strictEqual((await client.get('/__shop-vm/winkelwagen/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const empty = await client.get('/__shop-vm/winkelwagen/', modelHeader);
+  assert.strictEqual(empty.body.page.empty, true);
+  assert.strictEqual(empty.body.head.noindex, true, 'de winkelwagen is nooit indexeerbaar');
+  await postForm(base, client, '/winkelwagen/', { action: 'add', code: 'BTW.PROEF', qty: '2' });
+  const incl = await client.get('/__shop-vm/winkelwagen/', modelHeader);
+  assert.strictEqual(incl.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(incl.headers.get('cache-control'), 'no-store');
+  assert.strictEqual(incl.body.page.rows[0].unit, 12.1);
+  assert.strictEqual(incl.body.page.rows[0].total, 24.2);
+  assert.strictEqual(incl.body.page.totals.total, 24.2);
+  client.jar.set('aquatech_shop_btw', 'excl');
+  const excl = await client.get('/__shop-vm/winkelwagen/', modelHeader);
+  assert.strictEqual(excl.body.page.rows[0].total, 20, 'regel excl. btw');
+  assert.strictEqual(excl.body.page.totals.total, 24.2, 'het te betalen totaal verandert nooit');
+  assert.strictEqual(excl.body.page.suffix, ' excl. btw');
+  assert.match((await client.get('/winkelwagen/')).type, /html/, 'de gewone winkelwagen blijft HTML');
+});
