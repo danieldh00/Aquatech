@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.9',
+      date: '2026-12-17',
+      title: 'Planner-aanmelding, Alles in winkelwagen en retouren in de nieuwe webshop',
+      items: [
+        { text: 'Aanmelden voor de planner, "Alles in winkelwagen" vanuit de planner en een retour aanvragen of intrekken werken nu volledig in de nieuwe webshop. Voor klanten verandert er niets.' },
+        { text: 'De onzichtbare captcha van deze webshopformulieren volgt nu Beheer > Toegang & beveiliging.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.94.8',
       date: '2026-12-17',
       title: 'Afrekenen, bestelpagina en planner-aanmelding in de nieuwe techniek',
