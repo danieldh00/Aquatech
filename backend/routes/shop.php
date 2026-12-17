@@ -16,6 +16,7 @@ use App\Domains\Webshop\Storefront\Forms\PlannerSignupController;
 use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
 use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopCartFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
@@ -171,6 +172,12 @@ foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstell
 // goes to the old storefront.
 // "Alles in winkelwagen" from the planner (Melding: TAK-0181): handled by Laravel itself, before the catch-all below.
 Route::post('/winkelwagen/planner', PlannerCartController::class);
+// The cart actions, Vaak samen besteld and the stock alert (Melding: TAK-0184): Laravel's, also under /test/.
+foreach (['', '/test'] as $formPrefix) {
+    Route::post($formPrefix.'/winkelwagen', [ShopCartFormController::class, 'cart']);
+    Route::post($formPrefix.'/winkelwagen/samen', [ShopCartFormController::class, 'together']);
+    Route::post($formPrefix.'/voorraadmelding', [ShopCartFormController::class, 'stockAlert']);
+}
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);
 Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');
