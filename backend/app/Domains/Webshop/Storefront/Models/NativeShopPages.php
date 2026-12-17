@@ -44,6 +44,7 @@ use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -62,6 +63,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class NativeShopPages
 {
+    /** How long an order page waits before it asks the payment provider again for the same order. */
+    private const int PAY_SYNC_SECONDS = 5;
+
     /** The switch setting. */
     public const string SWITCH = 'shopPhpModels';
 
@@ -410,7 +414,9 @@ final class NativeShopPages
         }
         $api = self::orderApiRequest($request, $access);
         $order = $access['order'];
-        if ($order->payment_method === 'online' && $order->pay_status === WebOrder::PAY_OPEN) {
+        // At most one provider lookup per order every few seconds: reloading the page must not call the provider each time.
+        if ($order->payment_method === 'online' && $order->pay_status === WebOrder::PAY_OPEN
+            && Cache::add('order-page-pay-sync:'.$order->id, 1, self::PAY_SYNC_SECONDS)) {
             // Back from the payment page (or an open payment): the outcome first from the provider, the webhook can still be on its way.
             try {
                 app(SyncPaymentController::class)($api, app(OrderPayments::class), $order->id);

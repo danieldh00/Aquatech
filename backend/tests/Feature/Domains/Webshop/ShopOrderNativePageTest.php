@@ -41,9 +41,13 @@ final class ShopOrderNativePageTest extends TestCase
 
     private const string CODE = 'SPR-1';
 
+    /** How often the fake payment provider was asked. */
+    private static int $fetches = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
+        self::$fetches = 0;
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
         $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
@@ -60,6 +64,8 @@ final class ShopOrderNativePageTest extends TestCase
 
             public function fetch(string $providerId): ?ProviderPayment
             {
+                ShopOrderNativePageTest::countFetch();
+
                 return null;
             }
         });
@@ -270,5 +276,28 @@ final class ShopOrderNativePageTest extends TestCase
         $this->assertSame('Je bestelling is gewijzigd. We hebben je een nieuwe bevestiging gestuurd.', data_get($page, 'edit.message.text'));
         $this->assertSame(2, data_get($page, 'edit.lines.0.qty'));
         $this->assertNull($page['accountOffer']);
+    }
+
+    /** Counts one lookup at the fake payment provider. */
+    public static function countFetch(): void
+    {
+        self::$fetches++;
+    }
+
+    public function test_reloading_an_open_online_order_asks_the_provider_at_most_once_in_a_few_seconds(): void
+    {
+        [$id, $token] = $this->guestOrder();
+        $order = WebOrder::query()->findOrFail($id);
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => WebOrder::PAY_OPEN]);
+        DB::table('web_order_payments')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $order->tenant_id, 'web_order_id' => $id, 'provider_id' => 'tr_open1', 'status' => 'open', 'amount_cents' => $order->total_incl_cents, 'created_at' => now(), 'updated_at' => now()]);
+        $cookie = ["aquatech_shopgast={$id}.{$token}"];
+
+        $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
+        $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
+        $this->assertSame(1, self::$fetches);
+
+        $this->travel(6)->seconds();
+        $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
+        $this->assertSame(2, self::$fetches);
     }
 }
