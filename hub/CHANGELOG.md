@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.92.4
+
+Melding: TAK-0150 (vervolg). `PwaInvoiceView.vue` + route `/facturen/:id` (alleen lezen, `fetchInvoice`, pdf via `downloadInvoicePdf`); `PwaInvoicesView.vue` linkt elke rij naar de factuur. `PwaApp.vue`: `.pwa-account-card` links uitgelijnd, `touch-action: pan-x pan-y`. `main.ts` stopt de iOS `gesture*` events.
+ `LoginView.vue`: `Ingelogd blijven` standaard aan als `terug` met `/pwa` begint.
+
+## 1.92.3
+
+Melding: TAK-0135. `packagingsForMany` in storefront.js prijst voor een medewerker (shopaccount of app-sessie) de verpakkingen met doelgroep zakelijk apart als zakelijke klant en voegt ze met label toe aan de keuzes; de weergave voor gasten en klanten blijft gelijk.
+
 ## 1.92.2
 
 Melding: TAK-0150. `PwaApp.vue`: `.app-main` is een flex-kolom met `min-height: 100dvh`, `.pwa-content` en `.pwa-start` vullen met `flex: 1 0 auto` in plaats van een calc() die de safe-area één keer te weinig aftrok. `PwaActionBar.vue`: zonder acties alleen een ronde terugknop (`pwa-actionbar--bare`). Tests: `e2e/pwa-shell.spec.ts`, `src/pwa/__tests__/pwa-shell-css.spec.ts`.

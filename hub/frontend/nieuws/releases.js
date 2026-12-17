@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.4',
+      date: '2026-12-17',
+      title: 'Mobiele app: factuur openen, accountmenu onder je initialen, niet meer uitzoomen',
+      items: [
+        { text: 'Een openstaande factuur in de mobiele app is nu aan te tikken: je ziet klant, regels, totalen en opent de pdf.' },
+        { text: 'Het menu met Meldingen en Uitloggen opent links, direct onder je initialen.' },
+        { text: 'Log je in vanuit de mobiele app, dan staat "Ingelogd blijven" al aangevinkt (30 dagen), zodat je niet steeds opnieuw hoeft in te loggen.' },
+        { text: 'Je kunt in de mobiele app niet meer in- of uitzoomen met twee vingers.' },
+      ],
+    },
+    {
+      version: '1.92.3',
+      date: '2026-12-17',
+      title: 'Medewerkers zien in de webshop ook verpakkingen voor zakelijke klanten',
+      items: [
+        { text: 'Ben je als medewerker ingelogd en kijk je in de webshop, dan zie je in de keuzelijst Verpakking ook de verpakkingen die alleen voor zakelijke klanten zijn, met "(alleen zakelijk)" en de zakelijke prijs erbij. Gasten zien ze nog steeds niet.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.2',
       date: '2026-12-17',
       title: 'Mobiele app scrolt niet meer onnodig en heeft een nettere terugknop',
