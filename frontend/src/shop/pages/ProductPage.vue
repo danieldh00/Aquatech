@@ -46,7 +46,7 @@ const hrefOf = (href: string): string => `${props.rootPrefix ?? ''}${href}`
           <button class="button secondary sub-item-go" type="submit">Kies</button>
         </form>
         <p class="sku">Artikelnummer: {{ shown.code }}{{ chosen && chosen.meta ? ` | ${chosen.meta}` : '' }}</p>
-        <p v-if="shop.canStock && shown.itemId" class="product-edit"><a class="button secondary" :href="`${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}`" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>
+        <p v-if="page.layout.can.stock && shown.itemId" class="product-edit"><a class="button secondary" :href="`${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}`" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>
         <form v-if="page.packagings.length" class="sub-item-pick" method="get" action="">
           <input v-if="chosen" type="hidden" name="v" :value="chosen.code">
           <label>Verpakking<select name="p" data-autosubmit><option value="" :data-href="hrefOf(page.unitHref)">Per {{ product.unit }} – {{ formatPrice(shownPrice(shop, shown)) }}</option><option v-for="packaging in page.packagings" :key="packaging.packCode" :value="packaging.packCode" :data-href="hrefOf(packaging.href)" :selected="pack !== null && packaging.packCode === pack.packCode" :disabled="packaging.staffOnly">{{ packaging.name }} ({{ packaging.factor }} {{ product.unit }}) – {{ formatPrice(packaging.price) }}</option></select></label>

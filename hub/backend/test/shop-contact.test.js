@@ -136,3 +136,32 @@ test('contactformulier via de API: stuurt de velden en de invultijd, en geeft de
   assert.deepStrictEqual(await createApiContact({ api: apiWith(429) }).send('t', contact, {}, 5000), { error: 'Te veel pogingen.', status: 429 });
   assert.strictEqual((await createApiContact({ api: apiWith(500) }).send('t', contact, {}, 5000)).status, 502);
 });
+
+test('view model van de contactpagina voor de Vue-pagina (TAK-0171): intern, tegels, formulier en uitkomst van een verzending', async () => {
+  const { base } = await setup();
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+  assert.strictEqual((await fetch(`${base}/__shop-vm/contact/`)).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const response = await fetch(`${base}/__shop-vm/contact/`, { headers: modelHeader });
+  const model = await response.json();
+  assert.strictEqual(response.status, 200);
+  assert.strictEqual(response.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(response.headers.get('cache-control'), 'no-store');
+  assert.strictEqual(model.page.formOn, true);
+  assert.strictEqual(model.page.sent, false);
+  assert.ok(model.page.phone.link.startsWith('tel:'));
+  assert.strictEqual(model.page.subjects.length > 0, true);
+  assert.ok(Number.isInteger(model.page.openedAt) && model.page.openedAt <= Date.now(), 'het invulmoment komt van de server');
+  const sent = await (await fetch(`${base}/__shop-vm/contact/?verstuurd=1`, { headers: modelHeader })).json();
+  assert.strictEqual(sent.page.sent, true);
+  const noMail = await setup({ companyEmail: '' });
+  assert.match((await fetch(`${noMail.base}/contact/`)).headers.get('content-type'), /html/, 'de gewone pagina blijft HTML');
+});
+
+test('zonder slash volgt een redirect naar het eigen adres met slash (contact en andere pagina\'s)', async () => {
+  const { base } = await setup();
+  for (const [from, to] of [['/contact', 'contact/'], ['/contact?verstuurd=1', 'contact/?verstuurd=1'], ['/over-ons', 'over-ons/']]) {
+    const response = await fetch(`${base}${from}`, { redirect: 'manual' });
+    assert.strictEqual(response.status, 302, from);
+    assert.strictEqual(response.headers.get('location'), to, from);
+  }
+});

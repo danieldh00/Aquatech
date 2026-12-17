@@ -705,6 +705,17 @@ test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de s
   assert.ok(!/aquatech_/.test(last.headers.get('cookie')), 'de cookies van de shop zelf gaan niet mee');
 });
 
+test('shop-API: een klant die in de shop is ingelogd krijgt de knop Beheer niet, ook niet met een medewerkerssessie van de app in dezelfde browser (TAK-0170)', async () => {
+  const { base } = await setup();
+  const adminLink = /<a class="shop-action shop-admin" href="app\/" title="Naar het beheer">/;
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  const shopCookie = [...shopper.jar.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
+  assert.ok(shopCookie.includes('aquatech_shopsessie'), 'de klant is ingelogd in de shop');
+  const html = await fetch(`${base}/`, { headers: { cookie: `${shopCookie}; XSRF-TOKEN=abc; app-sessie=medewerker` } }).then((response) => response.text());
+  assert.doesNotMatch(html, adminLink, 'shopklant met een medewerkerssessie in dezelfde browser: geen knop');
+});
+
 test('shop-API: registreren, wachtwoord vergeten en gastafrekenen sturen lokveld en invultijd naar de API (TAK-0063)', async () => {
   const { base, api } = await setup();
   const shopper = createClient(base);
