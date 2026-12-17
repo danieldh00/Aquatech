@@ -184,6 +184,8 @@ ok "old MCP/OAuth addresses reach Laravel, old module addresses redirect, old se
 out="$(get /__shop-vm/product/x/ --header 'X-Shop-View-Model: 1')" || true
 has "$out" '404 Not Found' || fail "/__shop-vm/ must be 404 on :8080: $out"
 if has "$out" 'nep-oude-app'; then fail "/__shop-vm/ on :8080 reached the old app"; fi
+out="$(get /__SHOP-VM/product/x/ --header 'X-Shop-View-Model: 1')" || true
+has "$out" '404 Not Found' || fail "/__SHOP-VM/ (other case) must be 404 on :8080: $out"
 out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/__shop-vm/product/x/ 2>&1)" || true
 has "$out" 'nep-oude-app' || fail ":8082 /__shop-vm/ must reach the old app: $out"
 out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/app/ 2>&1)" || true
