@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.6',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek: offerte aanvragen en accountformulieren',
+      items: [
+        { text: 'Webshop (nieuwe techniek): het formulier *Offerte aanvragen* onder de winkelwagen (zakelijke klanten) is nu ook in de nieuwe techniek gebouwd en gaat mee met de schakelaar voor inloggen en Mijn account.' },
+        { text: 'Webshop (nieuwe techniek): projectlijst in de winkelwagen zetten of verwijderen, offerte als PDF downloaden en akkoord geven, een bestelling opnieuw in de winkelwagen zetten, een bestelling wijzigen en de eigen pakbon bekijken werken nu in de nieuwe techniek. Ze werken meteen, zonder schakelaar.' },
+      ],
+    },
+    {
       version: '1.94.5',
       date: '2026-12-17',
       title: 'Webshop in nieuwe techniek staat standaard aan, aantalveld niet meer dubbel',
