@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.93.6
+
+- Cart page behind setting `shopVueCart` (default off, ADR 0154 addendum, Melding: TAK-0164): nginx `location = /winkelwagen/` and `= /test/winkelwagen/` to Laravel, `LiveCartPageController` draws `Shop/CartPage` with SSR when on, otherwise (and on failure, POST, every other path below `/winkelwagen/`) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-cart-model.js` on `/__shop-vm/winkelwagen/`; the old GET route became `cartHandler`. Forms on the `/test/` page post to the real cart. The cart has no timing sample in `shop-ssr-snelheid` (it needs a visitor's cookie).
+
 ## 1.93.5
 
 - Migration 0642: `spec_attributes`, `category_spec_attributes` (required, filter, filter order, filter mode range/steps), `article_spec_values` (Melding: TAK-0160). API under `/api/articles`: `spec-attributes`, `categories/{id}/specs`, `{article}/specs`, `specs/export`, `specs/import` (preview, then apply).
