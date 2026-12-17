@@ -156,3 +156,12 @@ test('view model van de contactpagina voor de Vue-pagina (TAK-0171): intern, teg
   const noMail = await setup({ companyEmail: '' });
   assert.match((await fetch(`${noMail.base}/contact/`)).headers.get('content-type'), /html/, 'de gewone pagina blijft HTML');
 });
+
+test('zonder slash volgt een redirect naar het eigen adres met slash (contact en andere pagina\'s)', async () => {
+  const { base } = await setup();
+  for (const [from, to] of [['/contact', 'contact/'], ['/contact?verstuurd=1', 'contact/?verstuurd=1'], ['/over-ons', 'over-ons/']]) {
+    const response = await fetch(`${base}${from}`, { redirect: 'manual' });
+    assert.strictEqual(response.status, 302, from);
+    assert.strictEqual(response.headers.get('location'), to, from);
+  }
+});
