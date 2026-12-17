@@ -511,3 +511,29 @@ test('view model van de zoekpagina voor de Vue-pagina (TAK-0158): intern, result
   assert.strictEqual((await anonymous.get('/__shop-vm/zoeken?q=buis', modelHeader)).status, 200, 'zonder slash volgt de redirect van de oude pagina');
   assert.ok(db, 'db beschikbaar');
 });
+
+test('view models van de CMS-pagina\'s voor de Vue-pagina (TAK-0161): intern, standaard Over ons, kennisbank, juridische pagina, 404', async () => {
+  const { anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/over-ons/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const about = await anonymous.get('/__shop-vm/over-ons/', modelHeader);
+  assert.strictEqual(about.status, 200);
+  assert.strictEqual(about.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(about.body.page.kind, 'about');
+  assert.strictEqual(about.body.head.title, 'Over ons \u2013 Aquatechshop.nl');
+
+  const index = await anonymous.get('/__shop-vm/kennisbank/?q=slang', modelHeader);
+  assert.strictEqual(index.body.page.kind, 'knowledge-index');
+  assert.strictEqual(index.body.canonical, false, 'een zoekopdracht in de kennisbank heeft geen canonical');
+  assert.strictEqual((await anonymous.get('/__shop-vm/advies/', modelHeader)).body.page.kind, 'advice-index');
+  assert.strictEqual((await anonymous.get('/__shop-vm/pagina/privacyverklaring/', modelHeader)).body.page.kind, 'content');
+
+  const missing = await anonymous.get('/__shop-vm/kennisbank/tips/bestaat-niet/', modelHeader);
+  assert.strictEqual(missing.status, 404);
+  assert.match(missing.type, /html/, 'een onbekende pagina komt als de oude 404-pagina terug');
+  assert.strictEqual((await anonymous.get('/__shop-vm/kennisbank/onzin/', modelHeader)).status, 404, 'onbekende rubriek');
+  const preview = await admin.get('/__shop-vm/over-ons/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+});

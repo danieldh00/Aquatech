@@ -10,6 +10,7 @@ use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Storefront\ShopSsrTiming;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -26,7 +27,7 @@ use Throwable;
  *
  * @phpstan-import-type MonitoringConfig from MonitoringSettings
  *
- * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string}
+ * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string, info?: string}
  * @phpstan-type Check array{key: string, title: string, interval: int, run: Closure(MonitoringConfig): Result}
  */
 final class MonitoringChecks
@@ -36,6 +37,9 @@ final class MonitoringChecks
     private const int VISMA_WINDOW_HOURS = 24;
 
     private const int VISMA_REPEATED = 3;
+
+    /** A new shop page that takes this many milliseconds more than the old one is reported. */
+    private const int SSR_SLOWER_MS = 100;
 
     /** The check of the Drive copy runs weekly; older than this it is overdue. */
     private const int DRIVE_CHECK_MAX_DAYS = 9;
@@ -70,6 +74,7 @@ final class MonitoringChecks
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
+            ['key' => 'shop-ssr-snelheid', 'title' => 'Snelheid webshop: oude en nieuwe pagina', 'interval' => 60, 'run' => $this->shopSsrSpeed(...)],
         ];
     }
 
@@ -430,6 +435,41 @@ final class MonitoringChecks
         $more = count($rows) > 10 ? ' en meer' : '';
 
         return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');
+    }
+
+    /**
+     * Speed of the new shop pages (Vue + SSR) against the old ones on this server (ADR 0154, TAK-0161): the median time of
+     * both for one page per kind. The numbers are the information of the check; it warns when a new page is much slower.
+     *
+     * @return Result
+     */
+    private function shopSsrSpeed(): array
+    {
+        $timings = app(ShopSsrTiming::class)->measure();
+        if ($timings === null || $timings === []) {
+            return self::skip();
+        }
+        $slow = [];
+        $lines = [];
+        foreach ($timings as $timing) {
+            $extra = $timing['newMs'] - $timing['oldMs'];
+            $lines[] = sprintf('%s: oud %s ms, nieuw %s ms (%s%s ms)%s', $timing['label'], self::ms($timing['oldMs']), self::ms($timing['newMs']), $extra >= 0 ? '+' : '', self::ms($extra), $timing['switchOn'] ? ', staat aan' : '');
+            if ($extra > self::SSR_SLOWER_MS) {
+                $slow[] = $timing['label'];
+            }
+        }
+        $text = implode('. ', $lines).'.';
+        if ($slow !== []) {
+            return self::problem('waarschuwing', 'De nieuwe pagina is meer dan '.self::SSR_SLOWER_MS.' ms trager dan de oude: '.implode(', ', $slow).'. '.$text);
+        }
+
+        return ['ok' => true, 'info' => $text];
+    }
+
+    /** A time in milliseconds as short text. */
+    private static function ms(float $value): string
+    {
+        return number_format($value, 1, ',', '');
     }
 
     /**

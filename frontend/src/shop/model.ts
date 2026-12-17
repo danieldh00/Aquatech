@@ -222,3 +222,48 @@ export interface SearchPageModel {
   noResults: { groups: { slug: string; name: string }[]; phone: string; phoneHref: string } | null
   cards: CardItem[]
 }
+
+/** A block of a CMS page (storefront-vue-cms-model.js, blockModelsOf). Paths are below the shop root, without relative prefix. */
+export type CmsBlock =
+  | { type: 'text'; html: string }
+  | { type: 'image'; src: string; alt: string; link: string; caption: string }
+  | { type: 'products'; title: string; cards: CardItem[] }
+  | { type: 'faq'; title: string; items: { question: string; paragraphs: string[][] }[] }
+  | { type: 'cta'; title: string; text: string; link: string; button: string }
+
+/** A card of the knowledge base overview. */
+export interface KnowledgeCard {
+  path: string
+  cover: string
+  meta: string
+  title: string
+  intro: string
+}
+
+/** What differs per CMS page kind (the content of the main part of the page). */
+export type CmsPageContent =
+  | { kind: 'content'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
+  | { kind: 'about-own'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
+  | { kind: 'about'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
+  | { kind: 'knowledge-index'; title: string; rubriek: string; query: string; maxQuery: number; chips: { key: string; label: string; path: string; current: boolean }[]; cards: KnowledgeCard[] }
+  | { kind: 'advice-index'; title: string; cards: KnowledgeCard[] }
+  | { kind: 'article'; title: string; rubriek: string; rubriekTitle: string; meta: string; cover: string; intro: string; blocks: CmsBlock[]; headings: { id: string; text: string }[]; products: CardItem[] }
+  | { kind: 'landing'; title: string; intro: string; blocks: CmsBlock[]; products: CardItem[]; reads: { path: string; title: string }[] }
+
+/** A company fact on the Over ons page. */
+export interface AboutFact {
+  label: string
+  text: string
+  href: string
+}
+
+/** A CMS page (Over ons, Vaste pagina, Kennisbank, Advies), resolved for one request. */
+export interface CmsPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  /** Whether the page has a canonical path (false = text is masked for Clarity). */
+  canonical: boolean
+  root: string
+  scripts: { subItems: boolean; productCards: boolean }
+  page: CmsPageContent
+}

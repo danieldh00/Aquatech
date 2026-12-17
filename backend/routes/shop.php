@@ -1,7 +1,9 @@
 <?php
 
 use App\Domains\Webshop\Storefront\BrowsePageController;
+use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
+use App\Domains\Webshop\Storefront\LiveCmsPageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
@@ -36,3 +38,23 @@ foreach (['groep', 'categorie'] as $kind) {
 Route::get('/test/zoeken', SearchPageController::class);
 Route::get('/zoeken', LiveSearchPageController::class);
 Route::any('/zoeken/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// The CMS pages (Melding: TAK-0161): Over ons, fixed pages, the knowledge base and advice. The test addresses always draw
+// with SSR; the real addresses only while the switch `shopVueCms` is on. Every other request under these prefixes
+// (other methods, deeper paths) goes to the old storefront.
+$cmsPaths = [
+    '/over-ons',
+    '/pagina/{slug}',
+    '/kennisbank',
+    '/kennisbank/{rubriek}',
+    '/kennisbank/{rubriek}/{slug}',
+    '/advies',
+    '/advies/{slug}',
+];
+foreach ($cmsPaths as $cmsPath) {
+    Route::get('/test'.$cmsPath, CmsPageController::class)->where($segments + ['rubriek' => $segments['slug']]);
+    Route::get($cmsPath, LiveCmsPageController::class)->where($segments + ['rubriek' => $segments['slug']]);
+}
+foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
+    Route::any('/'.$cmsPrefix.'/{rest?}', OldShopPage::class)->where('rest', '.*');
+}
