@@ -945,3 +945,4 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .order-side { display: grid; gap: 16px; min-width: 0; }
 .status-pill { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--at-shop-green-soft); color: var(--at-shop-green-dark); }
 @media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
+.orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }

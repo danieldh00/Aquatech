@@ -9,7 +9,7 @@ const { root } = useShop()
 </script>
 
 <template>
-  <section class="cart"><h1>Mijn bestellingen</h1>
+  <section class="cart orders-page"><h1>Mijn bestellingen</h1>
     <template v-if="page.backorders.length">
       <h2 id="backorders">Openstaande backorders</h2>
       <p class="note">Deze artikelen zijn nog niet geleverd. De verwachte datum is indicatief.</p>
