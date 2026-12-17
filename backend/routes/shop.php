@@ -3,8 +3,10 @@
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
+use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\ProductPageController;
+use App\Domains\Webshop\Storefront\SearchPageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -28,3 +30,9 @@ foreach (['groep', 'categorie'] as $kind) {
     Route::get('/'.$kind.'/{slug}', LiveBrowsePageController::class)->where($segments)->defaults('kind', $kind);
     Route::any('/'.$kind.'/{rest?}', OldShopPage::class)->where('rest', '.*');
 }
+
+// The search page (Melding: TAK-0158): /test/zoeken/ always with SSR, /zoeken/ only while the switch `shopVueSearch` is
+// on. Every other request under /zoeken/ (the suggestions at /zoeken/suggesties/, other methods) goes to the old storefront.
+Route::get('/test/zoeken', SearchPageController::class);
+Route::get('/zoeken', LiveSearchPageController::class);
+Route::any('/zoeken/{rest?}', OldShopPage::class)->where('rest', '.*');

@@ -7,10 +7,12 @@ import { createInertiaApp } from '@inertiajs/vue3'
 import createServer from '@inertiajs/vue3/server'
 import BrowsePage from './pages/BrowsePage.vue'
 import ProductPage from './pages/ProductPage.vue'
+import SearchPage from './pages/SearchPage.vue'
 import { browsePageHead } from './pages/browse-head'
 import { productPageHead } from './pages/product-head'
+import { searchPageHead } from './pages/search-head'
 import { unwrapInertiaBody } from './render'
-import type { BrowsePageModel, ProductPageModel } from './model'
+import type { BrowsePageModel, ProductPageModel, SearchPageModel } from './model'
 
 /** The environment of the Node process (the app tsconfig has no Node types). */
 declare const process: { env: Record<string, string | undefined> }
@@ -26,12 +28,13 @@ interface ShopPage {
 const PAGES: Record<string, ShopPage> = {
   'Shop/ProductPage': { component: ProductPage, head: productPageHead },
   'Shop/BrowsePage': { component: BrowsePage, head: browsePageHead },
+  'Shop/SearchPage': { component: SearchPage, head: searchPageHead },
 }
 
 createServer(async (page) => {
   const entry = PAGES[page.component]
   if (!entry) throw new Error(`Unknown shop page ${page.component}`)
-  const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel; rootPrefix?: string }
+  const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel | SearchPageModel; rootPrefix?: string }
   const rendered: { head: string[]; body: string } = await createInertiaApp({
     page,
     render: renderToString,

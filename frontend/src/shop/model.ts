@@ -206,3 +206,17 @@ export interface BrowsePageModel {
     pages: { links: { number: number; href: string; current: boolean }[]; nextHref: string } | null
   } | null
 }
+
+/** The search page, resolved for one request (storefront-vue-model.js, searchPageModel). */
+export interface SearchPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  root: string
+  scripts: { subItems: boolean; productCards: boolean }
+  query: string
+  summary: { countText: string; truncated: number } | null
+  widened: boolean
+  stockFilter: { onlyInStock: boolean; allHref: string; stockHref: string } | null
+  noResults: { groups: { slug: string; name: string }[]; phone: string; phoneHref: string } | null
+  cards: CardItem[]
+}
