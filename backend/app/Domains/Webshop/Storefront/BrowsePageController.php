@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,7 +16,7 @@ final class BrowsePageController
     /** The test page is one folder deeper than the real address: relative links get one extra step up. */
     private const ROOT_PREFIX = '../';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -30,8 +31,11 @@ final class BrowsePageController
         $path = self::path($kind, $slug);
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, $path, 'Shop/BrowsePage', self::ROOT_PREFIX)
-            ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
+        // A category that does not exist (the 404 page) still comes from the old storefront.
+        $page = $this->native->handles($request) ? $this->native->browse($request, $kind, $slug, self::ROOT_PREFIX) : null;
+        $page ??= $this->renderer->render($request, $path, 'Shop/BrowsePage', self::ROOT_PREFIX);
+
+        return $page ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
     }
 
     /**

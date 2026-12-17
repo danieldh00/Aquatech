@@ -49,6 +49,12 @@ const Knowledge = require(path.join(shop, 'storefront-knowledge-core.js'));
 const { DEFAULT_SITE } = require(path.join(shop, 'shop-content.js'));
 const DEFAULT_TREE = require(path.join(shop, 'category-tree.json'));
 const { version: VERSION } = require(path.join(root, 'hub/backend/package.json'));
+const { createApiStorefrontData } = require(path.join(shop, 'api-storefront-data.js'));
+const { browsePageModel } = require(path.join(shop, 'storefront-vue-model.js'));
+const { applySpecFilters } = require(path.join(shop, 'storefront-spec-filters.js'));
+const { visibleFor: packagingVisibleFor } = require(path.join(root, 'hub/backend/src/artikelen/packagings.js'));
+const VatDisplay = require(path.join(shop, 'vat-display.js'));
+const qs = require(path.join(root, 'hub/backend/node_modules/qs'));
 
 /** What the shop version is written as. */
 const VERSION_MARK = '9.9.9';
@@ -60,6 +66,11 @@ const CMS_FEEDS = 6;
 const CMS_CASES = 160;
 /** How many published menus the cases share (the menu is large, so it is written once per variant). */
 const MENUS = 4;
+/** Feeds of the category pages (with packagings and specifications) and the number of those cases. */
+const BROWSE_FEEDS = 8;
+const BROWSE_CASES = 220;
+/** The category page cases are written to their own file, so the main fixture stays readable. */
+const BROWSE_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-lijsten.json');
 
 /**
  * Seeded pseudo-random generator (mulberry32), so every run makes the same cases.
@@ -409,6 +420,211 @@ const cmsCases = Array.from({ length: CMS_CASES }, () => {
   return { api, menu, feed: feedIndex, shop, plannerOn, route, query, model };
 });
 
+
+/** Specification attributes the browse feeds draw from (shape of CatalogueFeed specs.attributes). */
+const ATTRIBUTES = [
+  { key: 'debiet', name: 'Debiet', type: 'getal', unit: 'l/u', choices: [] },
+  { key: 'druk', name: 'Druk', type: 'getal', unit: 'bar', choices: [] },
+  { key: 'vermogen', name: 'Vermogen', type: 'getal', unit: '', choices: [] },
+  { key: 'rvs', name: 'RVS', type: 'janee', unit: '', choices: [] },
+  { key: 'kleur', name: 'Kleur', type: 'keuze', unit: '', choices: ['Zwart', 'Groen', 'Blauw'] },
+  { key: 'merk', name: 'Merk', type: 'tekst', unit: '', choices: [] },
+  { key: 'aansluiting', name: 'Äansluiting', type: 'keuze', unit: '', choices: ['1/2"', '3/4"'] },
+];
+
+/**
+ * A stored value of an attribute, sometimes one the filters cannot read.
+ * @param {object} attribute The attribute.
+ * @returns {string} The value.
+ */
+function specValue(attribute) {
+  if (attribute.type === 'getal') return pick(['0.37', '0.5', '1', '1.25', '2', '7200', '12', '0', '-1', 'abc', '3,5', '0.00001']);
+  if (attribute.type === 'janee') return pick(['ja', 'nee', 'ja', 'misschien']);
+  if (attribute.type === 'keuze') return pick([...attribute.choices, 'Rood', 'zwart']);
+  return pick(['Rain Bird', 'Hunter', 'Gardena', 'Écht']);
+}
+
+/**
+ * A feed for the category pages: a random feed with packagings, specification values and filter settings.
+ * @param {boolean} big Whether to add many articles to one category.
+ * @returns {object} The feed.
+ */
+function browseFeed(big) {
+  const feed = randomFeed();
+  // A big feed puts many articles in one category, so the page gets more than one page of results.
+  if (big && feed.categories.length) {
+    const category = pick(feed.categories);
+    for (let index = 0; index < between(30, 60); index++) feed.articles.push({ id: uuid(), code: `GROOT.${index}`, name: `${pick(WORDS)} groot ${index}`, unit: pick(UNITS), group_id: null, ...articleRest(), category_id: category.id, legacy_category_names: [] });
+  }
+  const attributes = ATTRIBUTES.filter(() => chance(0.6));
+  for (const article of feed.articles) {
+    article.packagings = [];
+    for (let index = 0; index < (chance(0.5) ? between(1, 3) : 0); index++) {
+      const factor = pick([2, 5, 10, 12, 25, 100]);
+      const price = (cents) => (chance(0.1) ? null : { excl_cents: cents, incl_cents: Math.round(cents * 1.21) });
+      const base = article.price.excl_cents * factor;
+      article.packagings.push({ code: pick(['DOOS', 'PAL', 'ROL', 'doos', 'BAAL']) + (index ? index : ''), name: pick(['Doos', 'Pallet', 'Rol', 'Baal 12 st']), factor, audience: pick(['iedereen', 'iedereen', 'zakelijk', 'groothandel']), price: price(Math.round(base * 0.9)), business: price(Math.round(base * 0.8)) });
+    }
+    article.spec_values = {};
+    for (const attribute of attributes) if (chance(0.7)) article.spec_values[attribute.key] = Array.from({ length: between(1, 2) }, () => specValue(attribute));
+    const group = feed.groups.find((candidate) => candidate.id === article.group_id);
+    article.spec_category_id = (group ? group.category_id : null) ?? article.category_id;
+  }
+  const filters = {};
+  for (const category of feed.categories) {
+    if (!chance(0.7)) continue;
+    filters[category.id] = attributes.filter(() => chance(0.7)).map((attribute) => ({ key: attribute.key, mode: pick(['range', 'steps', 'list']), step: pick([0, 0.5, 2, 1000, -1]), position: between(0, 3) }));
+  }
+  feed.specs = { attributes: chance(0.15) ? [] : attributes, filters };
+  return feed;
+}
+
+/**
+ * A random raw query string of a category page, also with odd forms (repeats, brackets, bad encodings).
+ * @param {object} feed The feed (for the specification values).
+ * @returns {string} The query string without the question mark.
+ */
+function browseQuery(feed) {
+  const parts = [];
+  const add = (key, value) => parts.push(value === null ? key : `${key}=${value}`);
+  if (chance(0.3)) add(pick(['voorraad', 'voorraad', 'voorraad[]']), pick(['1', '0', '', '1']));
+  if (chance(0.3)) add(pick(['min', 'min', 'min[]', 'min[a]']), pick(['5', '5,5', '0', 'abc', '-1', '0x10', '1e3', '%207%20', '', 'Infinity', '12.345', '1e21', '0.0000001', '+3']));
+  if (chance(0.3)) add('max', pick(['50', '10,25', '1000000', 'x', '-0', '25', '.5']));
+  if (chance(0.3)) add(pick(['sorteer', 'sorteer', 'sorteer[]']), pick(['prijs-laag', 'prijs-hoog', 'naam', '']));
+  if (chance(0.3)) add('pagina', pick(['2', '0', '-3', 'abc', '99', '2abc', ' 3', '1.9']));
+  const keys = [...new Set((feed.specs.attributes || []).map((attribute) => attribute.key))];
+  for (let index = 0; index < (keys.length && chance(0.6) ? between(1, 3) : 0); index++) {
+    const key = pick(keys);
+    const attribute = feed.specs.attributes.find((candidate) => candidate.key === key);
+    const form = between(0, 5);
+    if (form <= 2) add(`f-${key}${chance(0.15) ? '[]' : ''}`, encodeURIComponent(pick([specValue(attribute), '0.5', '2', '0', '1000', 'ja', 'Zwart'])).replace(/%20/g, pick(['%20', '+'])));
+    if (form === 3) add(`f-${key}-van`, pick(['0,3', '1', 'x', '', '-2']));
+    if (form === 4) add(`f-${key}-tot`, pick(['2', '7200', '0,4', '']));
+    if (form === 5) add(`f-${key}[x]`, '1');
+  }
+  if (chance(0.1)) add(pick(['%ZZ', 'f-%E2%82%AC', 'pagina']), pick(['%ZZ', '%E2%82%AC', null]));
+  for (let index = parts.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [parts[index], parts[other]] = [parts[other], parts[index]];
+  }
+  return parts.join('&');
+}
+
+/**
+ * The browse route of the old storefront for one request (groupRoute/categoryRoute, sendBrowse, specFilterOf and
+ * packagingsForMany in storefront.js, API mode), with the real data layer, spec filters and model.
+ * @param {{ kind: string, slug: string, raw: string, data: object, catalog: object, content: object, shop: object, plannerOn: boolean, vatCookie: string }} input The request.
+ * @returns {?object} The model, or null where the storefront answers 404.
+ */
+function oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, plannerOn, vatCookie }) {
+  const tenantId = 't';
+  const query = qs.parse(raw, { allowPrototypes: true });
+  const req = { query, headers: { cookie: vatCookie ? `aquatech_shop_btw=${vatCookie}` : '' } };
+  const specs = data.specsOf(tenantId);
+  const specFilter = specs.attributes.length ? (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query }) : null;
+  const packagingsForMany = (itemCodes) => {
+    const result = new Map();
+    if (!shop.ordering || !itemCodes.length) return result;
+    const group = shop.business ? 'zakelijk' : '';
+    const wholesale = shop.wholesale ? { discountPct: 0 } : null;
+    const all = data.packagingsOf(tenantId, itemCodes);
+    const staff = group !== 'zakelijk' && shop.staff;
+    const visibleOf = new Map();
+    const staffOnlyOf = new Map();
+    for (const itemCode of itemCodes) {
+      const packagings = all.get(itemCode) || [];
+      const visible = packagings.filter((packaging) => packagingVisibleFor(packaging.audience, { group, wholesale: Boolean(wholesale) }));
+      if (visible.length) visibleOf.set(itemCode, visible);
+      const staffOnly = staff ? packagings.filter((packaging) => !visible.includes(packaging) && packagingVisibleFor(packaging.audience, { group: 'zakelijk' })) : [];
+      if (staffOnly.length) staffOnlyOf.set(itemCode, staffOnly);
+    }
+    if (!visibleOf.size && !staffOnlyOf.size) return result;
+    const priceSet = (packagingsByCode, priceGroup) => {
+      const wanted = [];
+      for (const [itemCode, packagings] of packagingsByCode) wanted.push({ code: itemCode, qty: 1 }, ...packagings.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
+      return data.packagingPricesOf(tenantId, wanted, { group: priceGroup });
+    };
+    const addChoices = (packagingsByCode, priced, label) => {
+      const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
+      const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
+      for (const [itemCode, packagings] of packagingsByCode) {
+        const baseLine = lineOf.get(itemCode.toUpperCase());
+        const choices = packagings.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
+          const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
+          return { packCode: packaging.code, cartCode: line.code, name: label ? `${packaging.name} ${label}` : packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1, staffOnly: Boolean(label) };
+        });
+        if (choices.length) result.set(itemCode, [...(result.get(itemCode) || []), ...choices].sort((left, right) => left.factor - right.factor));
+      }
+    };
+    if (visibleOf.size) addChoices(visibleOf, priceSet(visibleOf, group), '');
+    if (staffOnlyOf.size) addChoices(staffOnlyOf, priceSet(staffOnlyOf, 'zakelijk'), '(alleen zakelijk)');
+    return result;
+  };
+  const state = { groups: catalog.groups, content, shop, plannerOn };
+  if (kind === 'groep') {
+    const group = catalog.groups.find((candidate) => candidate.slug === slug);
+    if (!group) return null;
+    return browsePageModel({ group, ...state, options: { specFilter } });
+  }
+  const category = catalog.categories.find((candidate) => candidate.slug === slug);
+  if (!category) return null;
+  const priceLimit = (value) => {
+    const amount = typeof value === 'string' && value.trim() ? Number(value.replace(',', '.')) : NaN;
+    return Number.isFinite(amount) && amount >= 0 ? amount : null;
+  };
+  const options = {
+    onlyInStock: req.query.voorraad === '1', min: priceLimit(req.query.min), max: priceLimit(req.query.max),
+    sort: ['prijs-laag', 'prijs-hoog'].includes(req.query.sorteer) ? req.query.sorteer : '', page: Number.parseInt(req.query.pagina, 10) || 1, preview: false,
+  };
+  const inCategory = catalog.products.filter((product) => product.categorySlug === category.slug);
+  const group = catalog.groups.find((candidate) => candidate.slug === category.groupSlug) || { slug: category.groupSlug, name: category.name, categories: [category], count: category.count };
+  return browsePageModel({ group, category, products: inCategory, ...state, options: { ...options, packagingsForMany, specFilter } });
+}
+
+/**
+ * A random raw query string in odd forms, for the parity of the query parser itself (qs as Express 4 uses it).
+ * @returns {string} The query string.
+ */
+function oddQuery() {
+  const keys = ['a', 'f-x', 'min', 'b', '1', '0', '__proto__', 'toString', ''];
+  const suffixes = ['', '', '', '[]', '[0]', '[1]', '[3]', '[19]', '[20]', '[25]', '[x]', '[x][y]', '[][]', '[0][x]', '[', ']', '[a[b]]', '[1][2][3][4][5][6]', '%5B%5D', '%5bq%5d'];
+  const values = ['1', '', 'x y', 'a+b', '%20', '%E2%82%AC', '%ZZ', '%', '%C0%80', '=', 'p=q', '%5B'];
+  const parts = [];
+  for (let index = 0; index < between(1, chance(0.1) ? 30 : 6); index++) {
+    const key = pick(keys) + pick(suffixes);
+    parts.push(chance(0.1) ? key : `${key}=${pick(values)}`);
+  }
+  if (chance(0.1)) parts.push('');
+  return parts.join('&');
+}
+const queryCases = Array.from({ length: 1500 }, () => {
+  const raw = oddQuery();
+  return { raw, parsed: qs.parse(raw, { allowPrototypes: true }) };
+});
+
+const browseFeeds = Array.from({ length: BROWSE_FEEDS }, (_, index) => browseFeed(index < 3));
+const browseCases = [];
+for (let index = 0; index < BROWSE_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const feedIndex = between(0, BROWSE_FEEDS - 1);
+  const feed = browseFeeds[feedIndex];
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const data = createApiStorefrontData({ api: { request: async () => ({ status: 200, data: feed }) }, treeOf: () => content.tree });
+  await data.warm('t');
+  const catalog = data.catalogOf('t');
+  const shop = randomFlags();
+  const vatCookie = pick(['', '', 'incl', 'excl', 'raar']);
+  shop.exclVat = vatCookie === 'incl' || vatCookie === 'excl' ? vatCookie === 'excl' : shop.business;
+  if (shop.business) shop.staff = false;
+  const plannerOn = chance(0.5);
+  const kind = chance(0.3) ? 'groep' : 'categorie';
+  const slugs = kind === 'groep' ? catalog.groups.map((group) => group.slug) : catalog.categories.map((category) => category.slug);
+  const slug = slugs.length && chance(0.92) ? pick(slugs) : pick(['bestaat-niet', 'Beregening']);
+  const raw = browseQuery(feed);
+  browseCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, kind, slug, query: raw, model: oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, plannerOn, vatCookie }) });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -424,13 +640,15 @@ const golden = {
 const lines = (list) => list.map((entry) => JSON.stringify(entry).replaceAll(VERSION, VERSION_MARK)).join(',\n');
 // The shop version changes with every release: it is written as a fixed marker, so the file does not go stale on a release.
 const text = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"menus": [\n${lines(menus)}\n],\n"trees": [\n${lines(trees)}\n],\n"catalogues": [\n${lines(catalogues)}\n],\n"pages": [\n${lines(pages)}\n],\n"cmsFeeds": [\n${lines(cmsFeeds)}\n],\n"cmsCases": [\n${lines(cmsCases)}\n]\n}\n`;
+const browseText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(browseFeeds)}\n],\n"cases": [\n${lines(browseCases)}\n],\n"queries": [\n${lines(queryCases)}\n]\n}\n`;
 if (process.argv.includes('--check')) {
-  if (readFileSync(OUTPUT, 'utf8') !== text) {
-    console.error('winkelmodellen.json is stale: run node scripts/omzetting/pariteit/winkelmodellen.mjs');
+  if (readFileSync(OUTPUT, 'utf8') !== text || readFileSync(BROWSE_OUTPUT, 'utf8') !== browseText) {
+    console.error('winkelmodellen.json or winkelmodellen-lijsten.json is stale: run node scripts/omzetting/pariteit/winkelmodellen.mjs');
     process.exit(1);
   }
-  console.log('winkelmodellen.json up to date');
+  console.log('winkelmodellen.json and winkelmodellen-lijsten.json up to date');
 } else {
   writeFileSync(OUTPUT, text);
-  console.log(`written ${OUTPUT}`);
+  writeFileSync(BROWSE_OUTPUT, browseText);
+  console.log(`written ${OUTPUT} and ${BROWSE_OUTPUT}`);
 }

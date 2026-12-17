@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveBrowsePageController
 {
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the page, or hands the request to the old storefront.
@@ -29,6 +30,10 @@ final class LiveBrowsePageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, BrowsePageController::path($kind, $slug), 'Shop/BrowsePage', '') ?? OldShopPage::handOver();
+        // A category that does not exist (the 404 page) still comes from the old storefront.
+        $page = $this->native->handles($request) ? $this->native->browse($request, $kind, $slug, '') : null;
+        $page ??= $this->renderer->render($request, BrowsePageController::path($kind, $slug), 'Shop/BrowsePage', '');
+
+        return $page ?? OldShopPage::handOver();
     }
 }

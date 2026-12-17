@@ -25,8 +25,11 @@ final class ShopModelSource
     /** @var Content|null */
     private ?array $content = null;
 
-    /** @var array<string, mixed>|null */
-    private ?array $catalogue = null;
+    /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>}|null */
+    private ?array $built = null;
+
+    /** The feed fields of an article that the list pages read (packagings, specification values, stock, prices). */
+    private const array LIST_FIELDS = ['code', 'category_id', 'spec_category_id', 'spec_values', 'packagings', 'stock', 'price', 'business'];
 
     private static ?string $version = null;
 
@@ -59,42 +62,100 @@ final class ShopModelSource
      */
     public function catalogue(): array
     {
-        if ($this->catalogue !== null) {
-            return $this->catalogue;
+        return $this->built()['catalogue'];
+    }
+
+    /**
+     * What the list pages read from the same feed: the articles by code (only the fields they need: packagings,
+     * specification values, stock, prices; a later article with the same code wins, as the storefront's map) and the
+     * specification attributes and filters, objects as arrays.
+     *
+     * @return array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>}
+     */
+    public function listFeed(): array
+    {
+        $built = $this->built();
+
+        return ['articles' => $built['articles'], 'specs' => $built['specs']];
+    }
+
+    /**
+     * The catalogue with the list-page feed: once per request, built at most every 30 seconds (file cache).
+     *
+     * @return array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>}
+     */
+    private function built(): array
+    {
+        if ($this->built !== null) {
+            return $this->built;
         }
         $tree = $this->content()['tree'];
-        $key = 'shop-model-catalogue:'.hash('xxh128', (string) json_encode($tree));
+        $key = self::cacheKey($tree);
         $cache = Cache::store('file');
         $cached = $cache->get($key);
         if (is_array($cached)) {
-            /** @var array<string, mixed> $cached */
-            return $this->catalogue = $cached;
+            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $cached */
+            return $this->built = $cached;
         }
         $build = static function () use ($cache, $key, $tree): array {
             // Another request may have built it while this one waited for the lock.
             $fresh = $cache->get($key);
             if (is_array($fresh)) {
-                /** @var array<string, mixed> $fresh */
+                /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $fresh */
                 return $fresh;
             }
-            $catalogue = ShopCatalogue::build(app(CatalogueFeed::class)->build(), $tree);
-            $cache->put($key, $catalogue, self::CACHE_SECONDS);
+            $feed = app(CatalogueFeed::class)->build();
+            $built = ['catalogue' => ShopCatalogue::build($feed, $tree), ...self::listParts($feed)];
+            $cache->put($key, $built, self::CACHE_SECONDS);
 
-            return $catalogue;
+            return $built;
         };
         // Only one request rebuilds the catalogue after it expires; the others wait for it (at most a few seconds).
         $store = $cache->getStore();
         if (! $store instanceof LockProvider) {
-            return $this->catalogue = $build();
+            return $this->built = $build();
         }
         try {
-            /** @var array<string, mixed> $catalogue */
-            $catalogue = $store->lock($key.':bouwen', 15)->block(5, $build);
+            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>} $built */
+            $built = $store->lock($key.':bouwen', 15)->block(5, $build);
         } catch (LockTimeoutException) {
-            $catalogue = $build();
+            $built = $build();
         }
 
-        return $this->catalogue = $catalogue;
+        return $this->built = $built;
+    }
+
+    /**
+     * The file cache key of the catalogue built for a menu tree.
+     *
+     * @param  array<mixed>  $tree  The published menu tree.
+     */
+    public static function cacheKey(array $tree): string
+    {
+        return 'shop-model-catalogue-2:'.hash('xxh128', (string) json_encode($tree));
+    }
+
+    /**
+     * The list-page parts of a feed, as plain arrays (the feed carries objects: a JSON round trip, as the storefront
+     * read the feed).
+     *
+     * @param  array<string, mixed>  $feed  The catalogue feed.
+     * @return array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>}
+     */
+    private static function listParts(array $feed): array
+    {
+        $plain = json_decode((string) json_encode(['articles' => $feed['articles'] ?? [], 'specs' => $feed['specs'] ?? []]), true);
+        $plain = is_array($plain) ? $plain : [];
+        $articles = [];
+        foreach (is_array($plain['articles'] ?? null) ? $plain['articles'] : [] as $article) {
+            if (is_array($article) && is_string($article['code'] ?? null)) {
+                $articles[$article['code']] = array_intersect_key($article, array_flip(self::LIST_FIELDS));
+            }
+        }
+        $specs = is_array($plain['specs'] ?? null) ? $plain['specs'] : [];
+
+        /** @var array<string, mixed> $specs */
+        return ['articles' => $articles, 'specs' => $specs];
     }
 
     /**
