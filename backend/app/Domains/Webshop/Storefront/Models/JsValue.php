@@ -24,7 +24,7 @@ final class JsValue
             $value === null => 'null',
             is_bool($value) => $value ? 'true' : 'false',
             is_int($value) => (string) $value,
-            is_float($value) => floor($value) === $value && abs($value) < 1e15 ? (string) (int) $value : (string) $value,
+            is_float($value) => self::numberString($value),
             is_array($value) => implode(',', array_map(self::string(...), $value)),
             default => '',
         };
@@ -127,5 +127,97 @@ final class JsValue
     public static function escape(mixed $value): string
     {
         return strtr($value === null ? '' : self::string($value), ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '"' => '&quot;', "'" => '&#39;']);
+    }
+
+    /** String(number): the shortest digits that read back as the same number, with an exponent from 1e21 and below 1e-6. */
+    public static function numberString(int|float $value): string
+    {
+        if (is_int($value)) {
+            return (string) $value;
+        }
+        if (is_nan($value)) {
+            return 'NaN';
+        }
+        if (is_infinite($value)) {
+            return $value > 0 ? 'Infinity' : '-Infinity';
+        }
+        if ($value == 0) {
+            return '0';
+        }
+        $sign = $value < 0 ? '-' : '';
+        // PHP's own shortest form (serialize_precision -1), taken apart into digits and the place of the decimal point.
+        $text = strtolower(var_export(abs($value), true));
+        [$mantissa, $exponent] = str_contains($text, 'e') ? explode('e', $text) : [$text, '0'];
+        [$whole, $fraction] = str_contains($mantissa, '.') ? explode('.', $mantissa) : [$mantissa, ''];
+        $digits = ltrim($whole.$fraction, '0');
+        $point = strlen($whole) + (int) $exponent - (strlen($whole.$fraction) - strlen(ltrim($whole.$fraction, '0')));
+        $digits = rtrim($digits, '0');
+        $count = strlen($digits);
+        if ($point >= $count && $point <= 21) {
+            return $sign.$digits.str_repeat('0', $point - $count);
+        }
+        if ($point > 0 && $point <= 21) {
+            return $sign.substr($digits, 0, $point).'.'.substr($digits, $point);
+        }
+        if ($point > -6 && $point <= 0) {
+            return $sign.'0.'.str_repeat('0', -$point).$digits;
+        }
+        $power = $point - 1;
+
+        return $sign.$digits[0].($count > 1 ? '.'.substr($digits, 1) : '').'e'.($power < 0 ? '-' : '+').abs($power);
+    }
+
+    /** Number(text) of a string: white space around it ignored, decimals and exponents, 0x/0o/0b, Infinity; NaN otherwise. */
+    public static function number(string $text): float
+    {
+        $clean = self::trim($text);
+        if ($clean === '') {
+            return 0.0;
+        }
+        if (preg_match('/^0([xob])([0-9a-f]+)$/i', $clean, $match) === 1) {
+            $base = ['x' => 16, 'o' => 8, 'b' => 2][strtolower($match[1])];
+            $allowed = ['x' => '/^[0-9a-f]+$/i', 'o' => '/^[0-7]+$/', 'b' => '/^[01]+$/'][strtolower($match[1])];
+
+            return preg_match($allowed, $match[2]) === 1 ? (float) base_convert(strtolower($match[2]), $base, 10) : NAN;
+        }
+        if (preg_match('/^[+-]?Infinity$/', $clean) === 1) {
+            return str_starts_with($clean, '-') ? -INF : INF;
+        }
+        if (preg_match('/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i', $clean) === 1) {
+            return (float) $clean;
+        }
+
+        return NAN;
+    }
+
+    /** Number.parseInt(String(value), 10): the leading whole number, NaN without one. */
+    public static function parseInt(mixed $value): float
+    {
+        $text = self::trim(is_array($value) && ! array_is_list($value) ? '[object Object]' : self::string($value));
+
+        return preg_match('/^[+-]?\d+/', $text, $match) === 1 ? (float) $match[0] : NAN;
+    }
+
+    /** encodeURIComponent: everything except letters, digits and - _ . ! ~ * ' ( ) percent-encoded as UTF-8. */
+    public static function encode(string $text): string
+    {
+        return strtr(rawurlencode($text), ['%21' => '!', '%2A' => '*', '%27' => "'", '%28' => '(', '%29' => ')']);
+    }
+
+    /** Math.round: the nearest whole number, halves up. */
+    public static function round(float $value): float
+    {
+        return floor($value + 0.5);
+    }
+
+    /** decodeURIComponent: %-escapes as UTF-8; null where JavaScript throws (a broken escape or bytes that are no UTF-8). */
+    public static function decodeComponent(string $text): ?string
+    {
+        if (preg_match('/%(?![0-9a-f]{2})/i', $text) === 1) {
+            return null;
+        }
+        $decoded = rawurldecode($text);
+
+        return mb_check_encoding($decoded, 'UTF-8') ? $decoded : null;
     }
 }

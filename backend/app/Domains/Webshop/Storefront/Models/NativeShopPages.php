@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
+use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\Request;
@@ -101,6 +102,67 @@ final class NativeShopPages
         }
 
         return $this->draw($request, $model, 'Shop/CmsPage', $rootPrefix, $input['shop'], null, $started);
+    }
+
+    /**
+     * A main category page /groep/<slug>/ or a category page /categorie/<slug>/ (groupRoute/categoryRoute in
+     * storefront.js): the category, its products after the filters of the address, the packagings and the
+     * specification filters. With ordering on the page remembers itself as the last list (the cart's "verder winkelen").
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $kind  'groep' or 'categorie'.
+     * @param  string  $slug  The slug from the address.
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @return Response|null The page; null for a category that does not exist (the old storefront's 404 page) or when
+     *                       it could not be drawn.
+     */
+    public function browse(Request $request, string $kind, string $slug, string $rootPrefix): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $feed = app(ShopModelSource::class)->listFeed();
+        $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
+        $model = BrowsePageModel::of($kind, $slug, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+        ]);
+        if ($model === null) {
+            return null;
+        }
+        $response = $this->draw($request, $model, 'Shop/BrowsePage', $rootPrefix, $input['shop'], null, $started);
+        if ($response !== null && $input['shop']['ordering']) {
+            $cookie = self::lastListCookie($request, $kind, $slug);
+            if ($cookie !== null) {
+                $response->headers->set('Set-Cookie', $cookie, false);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * The cookie that remembers the last list page (rememberList in storefront-cart.js), or null when the browser
+     * already has it or the slug is too long.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $kind  'groep' or 'categorie'.
+     * @param  string  $slug  The slug of the page.
+     * @return string|null The Set-Cookie value.
+     */
+    public static function lastListCookie(Request $request, string $kind, string $slug): ?string
+    {
+        if ($slug === '' || mb_strlen($slug, 'UTF-16LE') > 80) {
+            return null;
+        }
+        $encoded = rtrim(strtr(base64_encode(JsValue::stringify([$kind, $slug])), '+/', '-_'), '=');
+        if (ShopVisitor::cookie($request, 'aquatech_laatste_lijst') === $encoded) {
+            return null;
+        }
+        $attributes = ['aquatech_laatste_lijst='.$encoded, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+        if ($request->headers->get('x-forwarded-proto') === 'https') {
+            $attributes[] = 'Secure';
+        }
+
+        return implode('; ', $attributes);
     }
 
     /**
