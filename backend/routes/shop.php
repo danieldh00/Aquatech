@@ -10,4 +10,4 @@ use Illuminate\Support\Facades\Route;
  * route (and its nginx location) undoes the test.
  */
 Route::get('/test/product/{slug}/{pack?}', ProductPageController::class)
-    ->where(['slug' => '[A-Za-z0-9._~-]+', 'pack' => '[A-Za-z0-9._~-]+']);
+    ->where(['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Za-z0-9._~-]*']);

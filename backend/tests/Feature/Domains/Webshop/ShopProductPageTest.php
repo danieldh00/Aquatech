@@ -120,6 +120,9 @@ class ShopProductPageTest extends TestCase
         Http::fake();
 
         $this->get('/test/product/a%20b/')->assertNotFound();
+        // Dot segments never become a path step on the storefront.
+        $this->get('/test/product/%2E%2E/')->assertNotFound();
+        $this->get('/test/product/druppelslang-16/%2E%2E/')->assertNotFound();
         Http::assertNothingSent();
     }
 }
