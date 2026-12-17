@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.96.2
+
+- Melding: TAK-0183 (part 2). Laravel builds the view models of the home page (HomePageModel) and the CMS pages (CmsPageModel: over-ons, kennisbank index/rubriek/artikel, advies index/landing, pagina/<slug> of kind informatie) itself, with shared helpers JsValue, ShopImages, ShopCards, ShopKnowledge and ShopPrices; ShopModelSource now caches the whole catalogue (30 s).
+- Proven equal to the old storefront on 160 generated home and CMS cases (winkelmodellen.mjs cmsCases + WinkelmodellenTest).
+- Still from the old storefront: default legal pages without own page (pagina/algemene-voorwaarden etc.), previews and 404 pages.
+
 ## 1.96.1
 
 - Melding: TAK-0183 (part 1). Laravel builds the view model of the contact page itself (NativeShopPages, Storefront/Models) instead of fetching it from the old storefront's /__shop-vm/: catalogue from the API feed (ShopCatalogue, port of catalogFromFeed/buildCatalog/placeIn), published content (ShopPublicContent), layout and head (ShopLayout), visitor flags and page headers (ShopPageState, AppStaffSession).
