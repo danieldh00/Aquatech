@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 /**
  * Counts the requests that still reach the old Node storefront (Melding: TAK-0183), for the monitoring check
  * `oude-winkel-verkeer` in Beheer > Systeem > Bewaking. nginx mirrors every such request (the emergency hand-over
+ *
  * @old_shop and the view models on :8082) to /__old-shop-seen; this keeps a count per hour for a day and the last
  * few addresses (path only, never the query: it can hold a guest token).
  */
