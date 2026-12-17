@@ -24,6 +24,7 @@ import { browsePageHead } from './pages/browse-head'
 import { productPageHead } from './pages/product-head'
 import { searchPageHead } from './pages/search-head'
 import { unwrapInertiaBody } from './render'
+import { guardRender, type RenderGuard } from './render-guard'
 import type { AccountPageModel, BrowsePageModel, CartPageModel, CmsPageModel, ContactPageModel, HomePageModel, ProductPageModel, SearchPageModel, WholesalePageModel } from './model'
 
 /** The environment of the Node process (the app tsconfig has no Node types). */
@@ -53,12 +54,19 @@ createServer(async (page) => {
   const entry = PAGES[page.component]
   if (!entry) throw new Error(`Unknown shop page ${page.component}`)
   const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel | SearchPageModel | CmsPageModel | HomePageModel | CartPageModel | ContactPageModel | WholesalePageModel | AccountPageModel; rootPrefix?: string }
+  let guard: RenderGuard | undefined
   const rendered: { head: string[]; body: string } = await createInertiaApp({
     page,
     render: renderToString,
     resolve: () => entry.component as DefineComponent,
-    setup: ({ App, props: appProps, plugin }) => createSSRApp({ render: () => h(App, appProps) }).use(plugin),
+    setup: ({ App, props: appProps, plugin }) => {
+      const app = createSSRApp({ render: () => h(App, appProps) }).use(plugin)
+      guard = guardRender(app)
+      return app
+    },
   })
+  // A component error would leave a cut-off page: fail instead, so Laravel hands over to the old storefront.
+  guard?.assertClean()
   const { head, bodyOpen } = entry.head(props.model as never, props.rootPrefix ?? '')
   return { head: [head], body: `${bodyOpen}\n${unwrapInertiaBody(rendered.body)}\n</body>` }
 }, { port: PORT, host: '0.0.0.0' })
