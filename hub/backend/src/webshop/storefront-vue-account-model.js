@@ -102,7 +102,7 @@ function verifyModel({ error = '', done = false, link = null, ...state }) {
 
 /**
  * The business block of Mijn account (businessSection): what the customer sees.
- * @param {{ isCustomer: boolean }} viewer The logged-in user.
+ * @param {Record<string, any>} viewer The logged-in user.
  * @param {Record<string, any>} profile Customer group and company data.
  * @param {{ error: string, values: Record<string, any>, requested: boolean, viesName: string }} form The state of the request form.
  * @returns {Record<string, any>} { kind: 'none' | 'business' | 'pending' | 'form', ... }.
@@ -118,7 +118,7 @@ function businessOf(viewer, profile, { error, values, requested, viesName }) {
 
 /**
  * The e-mail block of Mijn account (verificationSection).
- * @param {{ email: string, emailVerified: boolean }} viewer The logged-in user.
+ * @param {Record<string, any>} viewer The logged-in user.
  * @param {{ available?: boolean, sent?: string, verified?: boolean }} verification Whether mail can go, the outcome of resending and whether it was just confirmed.
  * @returns {Record<string, any>} { kind: 'none' | 'verified' | 'resend', ... }.
  */

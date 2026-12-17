@@ -21,7 +21,7 @@ export const GROUPS = [
 const CUSTOMER = { displayName: 'Jan <de Vries>', username: 'jan', email: 'jan@example.nl', emailVerified: true, isCustomer: true }
 const BUSINESS = { ...CONSUMER, business: true, exclVat: true }
 const CAPTCHA = { ...CONSUMER, captcha: 'site-key', analytics: 'G-ABCDEF12', clarity: 'abc123', staff: true }
-const ORDER = (index: number): Record<string, unknown> => ({ id: `0000000${index}-aaaa-4bbb-8ccc-dddddddddddd`, number: `W2026-000${index}`, statusLabel: index % 2 ? 'Nieuw' : 'Verzonden', total: 12.5 * index, createdAt: `2026-12-0${index}T23:30:00Z` })
+const ORDER = (index: number): Record<string, unknown> => ({ id: `0000000${String(index)}-aaaa-4bbb-8ccc-dddddddddddd`, number: `W2026-000${String(index)}`, statusLabel: index % 2 ? 'Nieuw' : 'Verzonden', total: 12.5 * index, createdAt: `2026-12-0${String(index)}T23:30:00Z` })
 const BACKORDERS = [
   { orderId: '00000001-aaaa-4bbb-8ccc-dddddddddddd', orderNumber: 'W2026-0001', name: 'Druppelslang "16" <mm>', code: 'DS.16', unit: 'm', backorder: 25, expectedOn: '2026-12-24' },
   { orderId: '00000002-aaaa-4bbb-8ccc-dddddddddddd', orderNumber: 'W2026-0002', name: 'Koppeling', code: 'KP.1', unit: '', backorder: 2, expectedOn: null },

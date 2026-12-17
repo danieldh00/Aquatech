@@ -403,6 +403,8 @@ export interface AccountPageModel {
   /** page: an extra script from the assets (account-link.js), empty without. */
   scripts: { page: string }
   page: AccountPageContent
+}
+
 /** The notice about the plan material above the cart (from the planner). */
 export interface CartPlanInfo {
   added: number

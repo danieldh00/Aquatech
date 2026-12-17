@@ -30,25 +30,48 @@ const { DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as { DEFAULT_SITE:
 const CONTENT = { site: { ...DEFAULT_SITE, contact: { phone: '0341 25 22 11', kvk: '12345678', address: 'Straat 1', email: 'info@example.nl' } }, pages: [] }
 
 /**
+ * A renderer of an old page module; fails the test when the module no longer has it.
+ * @param pages The loaded module.
+ * @param name The exported function.
+ * @returns The renderer.
+ */
+function rendererOf(pages: Record<string, Renderer>, name: string): Renderer {
+  const renderer = pages[name]
+  if (!renderer) throw new Error(`${name} is missing`)
+  return renderer
+}
+
+/**
+ * One named scenario; fails the test when it does not exist.
+ * @param name The scenario name.
+ * @returns The scenario.
+ */
+function scenarioOf(name: string): AccountScenario {
+  const scenario = accountScenarios()[name]
+  if (!scenario) throw new Error(`${name} is missing`)
+  return scenario
+}
+
+/**
  * The old page body of a scenario, as the route in storefront.js calls the renderer.
  * @param kind The page.
  * @param state The state of the route.
  * @returns The HTML page.
  */
 function oldBody(kind: AccountKind, state: Record<string, unknown>): string {
-  const notice = String(state.notice ?? '')
+  const notice = typeof state.notice === 'string' ? state.notice : ''
   switch (kind) {
-    case 'login': return AccountPages.loginPage!(state, GROUPS)
-    case 'register': return AccountPages.registerPage!(state, GROUPS)
-    case 'forgot': return AccountPages.forgotPage!(state, GROUPS)
-    case 'reset': return AccountPages.resetPage!(state, GROUPS)
-    case 'verify': return AccountPages.verifyPage!(state, GROUPS)
-    case 'account': { const { viewer, ...options } = state; return AccountPages.accountPage!(viewer, GROUPS, options) }
-    case 'orders': return OrderPages.ordersPage!(state.list, GROUPS, { page: state.page ?? 1, pageSize: state.pageSize ?? 25, backorders: state.backorders ?? [] })
-    case 'projectLists': return ListPages.projectListsPage!(state.result, GROUPS, notice)
-    case 'projectList': return ListPages.projectListPage!(state.list, GROUPS, notice)
-    case 'shopQuotes': return QuotePages.shopQuotesPage!(state.result, GROUPS, notice)
-    default: return QuotePages.shopQuotePage!(state.quote, GROUPS, notice)
+    case 'login': return rendererOf(AccountPages, 'loginPage')(state, GROUPS)
+    case 'register': return rendererOf(AccountPages, 'registerPage')(state, GROUPS)
+    case 'forgot': return rendererOf(AccountPages, 'forgotPage')(state, GROUPS)
+    case 'reset': return rendererOf(AccountPages, 'resetPage')(state, GROUPS)
+    case 'verify': return rendererOf(AccountPages, 'verifyPage')(state, GROUPS)
+    case 'account': { const { viewer, ...options } = state; return rendererOf(AccountPages, 'accountPage')(viewer, GROUPS, options) }
+    case 'orders': return rendererOf(OrderPages, 'ordersPage')(state.list, GROUPS, { page: state.page ?? 1, pageSize: state.pageSize ?? 25, backorders: state.backorders ?? [] })
+    case 'projectLists': return rendererOf(ListPages, 'projectListsPage')(state.result, GROUPS, notice)
+    case 'projectList': return rendererOf(ListPages, 'projectListPage')(state.list, GROUPS, notice)
+    case 'shopQuotes': return rendererOf(QuotePages, 'shopQuotesPage')(state.result, GROUPS, notice)
+    default: return rendererOf(QuotePages, 'shopQuotePage')(state.quote, GROUPS, notice)
   }
 }
 
@@ -105,13 +128,13 @@ describe('Account pages in Vue equal the old pages', () => {
   })
 
   it('the /test/ address only adds one step to the relative root', async () => {
-    const html = await newPage(accountScenarios()['account consumer']!, '../')
+    const html = await newPage(scenarioOf('account consumer'), '../')
     expect(html).toContain('href="../../bestellingen/"')
     expect(html).toContain('action="../../uitloggen/"')
   })
 
   it('a link field is escaped, never raw HTML', async () => {
-    const html = await newPage(accountScenarios()['reset with API link']!)
+    const html = await newPage(scenarioOf('reset with API link'))
     expect(html).toContain('value="tok&quot;en"')
   })
 })
