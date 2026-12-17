@@ -61,7 +61,7 @@ final class QuoteRequestTest extends TestCase
         [$headers, $customer] = $this->account('zakelijk');
         $lines = ['lines' => [['code' => 'SPR-1', 'qty' => 2]]];
 
-        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, ...$lines], $this->shopHeaders())->assertOk()->assertJsonPath('quote_request', true);
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, ...$lines], $this->customerSession($customer))->assertOk()->assertJsonPath('quote_request', true);
         $made = $this->postJson('/api/shop/account/quote-requests', $lines, $headers)->assertCreated()->assertJsonPath('duplicate', false);
         $quoteId = $made->json('quote.id');
 
@@ -150,7 +150,7 @@ final class QuoteRequestTest extends TestCase
         [$headers, $customer] = $this->account('zakelijk');
         $this->postJson('/api/shop/account/quote-requests', ['lines' => []], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines');
         // Below 500 euro excl. VAT, or an unknown code: not offered.
-        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'KLEIN', 'qty' => 2]]], $this->shopHeaders())->assertJsonPath('quote_request', false);
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'KLEIN', 'qty' => 2]]], $this->customerSession($customer))->assertJsonPath('quote_request', false);
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'KLEIN', 'qty' => 2]]], $headers)
             ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'NOPE', 'qty' => 1]]], $headers)
@@ -161,7 +161,7 @@ final class QuoteRequestTest extends TestCase
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => true]);
         // A private customer: never (and no quote for a guest cart without an account).
         $customer->forceFill(['customer_group' => 'particulier'])->save();
-        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'SPR-1', 'qty' => 2]]], $this->shopHeaders())->assertJsonPath('quote_request', false);
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'SPR-1', 'qty' => 2]]], $this->customerSession($customer))->assertJsonPath('quote_request', false);
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
         $this->assertSame(0, DB::table('quotes')->count());
         Mail::assertNothingQueued();

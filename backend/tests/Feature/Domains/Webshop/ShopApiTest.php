@@ -136,7 +136,7 @@ final class ShopApiTest extends TestCase
 
         // A business customer gets the discount of its price group (Prijsafspraken, ADR 0150).
         $business = $this->customer('zakelijk', ['price_group_id' => $this->priceGroup('Testgroep', [$category->id => -1000])]);
-        $this->postJson('/api/shop/prices', ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 3]]], $this->shopHeaders())
+        $this->postJson('/api/shop/prices', ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 3]]], $this->customerSession($business))
             ->assertOk()
             ->assertJsonPath('customer_group', 'zakelijk')
             ->assertJsonPath('lines.0.unit_excl_cents', 900)
@@ -155,7 +155,8 @@ final class ShopApiTest extends TestCase
         // As converted by migration 0551: the highest of the fixed wholesale discount and the category discount.
         $group = $this->priceGroup('Groothandel 12%', [$category->id => -1200]);
         $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 1200, 'price_group_id' => $group]);
-        $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], $this->shopHeaders());
+        $wholesaleHeaders = $this->customerSession($wholesale);
+        $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], $wholesaleHeaders);
 
         $prices(10)->assertOk()->assertJsonPath('wholesale', true)
             ->assertJsonPath('lines.0.discount_bp', 1200)->assertJsonPath('lines.0.discount_source', 'categorie')
@@ -166,7 +167,7 @@ final class ShopApiTest extends TestCase
 
         // A private customer in the wholesale list is never a wholesale customer.
         $private = $this->customer('particulier', ['wholesale' => true, 'wholesale_discount_bp' => 1200, 'email' => 'p@example.com']);
-        $this->postJson('/api/shop/prices', ['customer_id' => $private->id, 'lines' => [['code' => 'W', 'qty' => 7]]], $this->shopHeaders())
+        $this->postJson('/api/shop/prices', ['customer_id' => $private->id, 'lines' => [['code' => 'W', 'qty' => 7]]], $this->customerSession($private))
             ->assertJsonPath('wholesale', false)->assertJsonPath('lines.0.unit_incl_cents', 1210)->assertJsonPath('ok', true);
     }
 
@@ -212,11 +213,32 @@ final class ShopApiTest extends TestCase
         $this->postJson('/api/shop/prices', ['lines' => [['code' => 'A', 'qty' => 0]]], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines.0.qty');
         $this->postJson('/api/shop/prices', ['customer_id' => 'x', 'lines' => []], $headers)->assertUnprocessable()->assertJsonValidationErrors('customer_id');
         $this->postJson('/api/shop/prices', [], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines');
-        $this->postJson('/api/shop/prices', ['customer_id' => '019b0000-0000-7000-8000-000000000000', 'lines' => []], $headers)->assertNotFound();
+        $own = $this->customer('zakelijk');
+        $session = $this->customerSession($own);
+        $this->postJson('/api/shop/prices', ['customer_id' => '019b0000-0000-7000-8000-000000000000', 'lines' => []], $session)->assertNotFound();
 
         // A customer of another organisation is unknown here.
         $foreign = $this->customer('zakelijk');
         DB::table('customers')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
-        $this->postJson('/api/shop/prices', ['customer_id' => $foreign->id, 'lines' => []], $headers)->assertNotFound()->assertJsonPath('code', 'customer_not_found');
+        $this->postJson('/api/shop/prices', ['customer_id' => $foreign->id, 'lines' => []], $session)->assertNotFound()->assertJsonPath('code', 'customer_not_found');
+    }
+
+    public function test_prices_for_a_customer_need_that_customers_shop_session(): void
+    {
+        $this->shopArticle('A', 10000);
+        $business = $this->customer('zakelijk');
+        $other = $this->customer('zakelijk');
+        $lines = ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 1]]];
+
+        // Without a session a shop client cannot name a customer (it would read that customer's business prices).
+        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders())->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
+        // A session that does not open an account is no session.
+        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders() + ['X-Shop-Session' => 'nep'])->assertUnauthorized();
+        // Another customer's session answers as an unknown customer.
+        $this->postJson('/api/shop/prices', $lines, $this->customerSession($other))->assertNotFound()->assertJsonPath('code', 'customer_not_found');
+        // The customer's own session prices with the business terms.
+        $this->postJson('/api/shop/prices', $lines, $this->customerSession($business))->assertOk()->assertJsonPath('totals.prices_excl', true);
+        // Without customer_id the cart is priced as a guest, with or without a session.
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'A', 'qty' => 1]]], $this->shopHeaders())->assertOk()->assertJsonPath('totals.prices_excl', false);
     }
 }

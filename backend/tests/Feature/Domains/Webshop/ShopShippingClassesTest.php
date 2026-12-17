@@ -53,7 +53,8 @@ final class ShopShippingClassesTest extends TestCase
 
     public function test_the_price_answer_carries_the_heaviest_class_once(): void
     {
-        $prices = $this->postJson('/api/shop/prices', ['customer_id' => $this->customer('zakelijk')->id, 'lines' => [['code' => 'POMP', 'qty' => 1], ['code' => 'SLANG', 'qty' => 1]]], $this->shopHeaders())->assertOk();
+        $business = $this->customer('zakelijk');
+        $prices = $this->postJson('/api/shop/prices', ['customer_id' => $business->id, 'lines' => [['code' => 'POMP', 'qty' => 1], ['code' => 'SLANG', 'qty' => 1]]], $this->customerSession($business))->assertOk();
         $this->assertTrue($prices->json('shipping_class.active'));
         $this->assertSame('Losse bulk', $prices->json('shipping_class.class.name'));
         $this->assertSame(3500, $prices->json('shipping_class.shipping_excl_cents'));

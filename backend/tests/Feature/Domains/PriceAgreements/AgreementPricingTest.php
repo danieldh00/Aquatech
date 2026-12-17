@@ -56,7 +56,7 @@ final class AgreementPricingTest extends TestCase
      */
     private function prices(string $customerId, array $lines): array
     {
-        $response = $this->postJson('/api/shop/prices', ['customer_id' => $customerId, 'lines' => $lines], $this->shopHeaders())->assertOk();
+        $response = $this->postJson('/api/shop/prices', ['customer_id' => $customerId, 'lines' => $lines], $this->customerSession(\App\Domains\Klanten\Customer::query()->findOrFail($customerId)))->assertOk();
         $byCode = [];
         foreach ((array) $response->json('lines') as $line) {
             $this->assertIsArray($line);

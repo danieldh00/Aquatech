@@ -104,4 +104,21 @@ trait WebshopTestHelpers
 
         return $customer;
     }
+
+    /**
+     * The shop API headers with a session of this customer's account (made when the customer has none): only with it
+     * may POST /api/shop/prices price for the customer (Melding: TAK-0183).
+     *
+     * @return array<string, string>
+     */
+    private function customerSession(Customer $customer): array
+    {
+        if ($customer->user_id === null) {
+            $user = \App\Models\User::factory()->create(['email' => 'klant-'.Str::random(8).'@example.test']);
+            $customer->forceFill(['user_id' => $user->id])->save();
+        }
+        $user = \App\Models\User::query()->findOrFail($customer->user_id);
+
+        return ['Authorization' => 'Bearer '.$this->shopToken(), \App\Domains\Webshop\Accounts\ShopSessions::HEADER => app(\App\Domains\Webshop\Accounts\ShopSessions::class)->start($user)];
+    }
 }
