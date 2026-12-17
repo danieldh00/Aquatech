@@ -63,6 +63,7 @@ return [
     'login_two_factor' => 'Dit account gebruikt tweestapsverificatie. Log in via de app; daar vul je ook de code in.',
     'email_unverified' => 'Bevestig eerst je e-mailadres. We hebben je een nieuwe bevestigingslink gestuurd; open die en log daarna opnieuw in.',
     'email_taken' => 'Er is al een account met dit e-mailadres. Log in of vraag een nieuw wachtwoord aan.',
+    'customer_invited' => 'Je bent al klant bij ons. We hebben je een e-mail gestuurd om je wachtwoord in te stellen; daarna kun je inloggen.',
     'customer_exists' => 'Je bent al klant bij ons met dit e-mailadres. Neem contact met ons op, dan zetten we je account klaar.',
     'server_error' => 'Er ging iets mis aan onze kant. Probeer het later opnieuw of neem contact met ons op.',
     'register_unavailable' => 'Registreren is nu niet mogelijk. Neem contact met ons op.',

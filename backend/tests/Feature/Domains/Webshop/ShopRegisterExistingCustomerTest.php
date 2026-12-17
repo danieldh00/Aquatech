@@ -5,12 +5,14 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\AccountMail;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
@@ -19,8 +21,8 @@ use Tests\TestCase;
 
 /**
  * Melding: TAK-0152. Registering in the shop with the address of a customer staff made or imported earlier gave
- * "Server Error": the second customer broke the unique address of customers. Now the account is linked to that customer
- * (only when the address still has to be confirmed), otherwise a Dutch refusal; a shop error is never a bare "Server Error".
+ * "Server Error": the second customer broke the unique address of customers. Now that customer gets its own set-password
+ * mail (never the registrant's account or password), otherwise a Dutch refusal; a shop error is never a bare "Server Error".
  */
 final class ShopRegisterExistingCustomerTest extends TestCase
 {
@@ -78,24 +80,30 @@ final class ShopRegisterExistingCustomerTest extends TestCase
         $this->assertSame(2, Customer::query()->whereNotNull('user_id')->count());
     }
 
-    public function test_with_confirmation_the_account_is_linked_to_the_existing_customer(): void
+    public function test_with_mail_the_existing_customer_gets_its_own_set_password_mail(): void
     {
         $this->withMail();
         $customer = $this->existingCustomer();
 
-        $this->postJson('/api/shop/account/register', $this->businessRegistration(), $this->shopHeaders())->assertCreated()
-            ->assertJsonPath('pending_verification', true)->assertJsonPath('session', null);
+        $this->postJson('/api/shop/account/register', $this->businessRegistration(), $this->shopHeaders())->assertConflict()
+            ->assertJsonPath('code', 'customer_invited')->assertJsonPath('message', __('webshop.customer_invited'));
 
         $customer->refresh();
         $user = User::query()->where('email', 'info@tuinen.example')->firstOrFail();
         $this->assertSame($user->id, $customer->user_id);
         $this->assertSame(1, Customer::query()->count());
-        // Staff data stays; the business request is added.
-        $this->assertSame('P. Tuin', $customer->name);
-        $this->assertSame('Tuinen BV', $customer->company_name);
-        $this->assertSame('42078800', $customer->kvk_number);
-        $this->assertNotNull($customer->business_requested_at);
-        $this->assertNull($user->email_verified_at);
+        // The registrant's password and details are discarded: only the owner of the mailbox can set a password.
+        $this->assertFalse(Hash::check(self::PASSWORD, $user->password));
+        $this->assertTrue($user->must_change_password);
+        $this->assertSame('P. Tuin', $user->name);
+        $this->assertNull($customer->company_name);
+        $this->assertNull($customer->business_requested_at);
+        Mail::assertQueued(AccountMail::class, static fn (AccountMail $mail): bool => $mail->hasTo('info@tuinen.example'));
+
+        // A second attempt finds the account: no new mail, the usual refusal.
+        $this->postJson('/api/shop/account/register', $this->businessRegistration(), $this->shopHeaders())->assertConflict()
+            ->assertJsonPath('code', 'email_taken');
+        Mail::assertQueuedCount(1);
     }
 
     public function test_without_confirmation_the_existing_customer_is_never_linked(): void
