@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.94.3
+
+- New shop script `btw-wissel.js` (Melding: TAK-0173): a click on the VAT switch stores the choice through the same `btw/incl|excl/` link (cookie stays the only source, `redirect: manual`), fetches the current page again and morphs only the differences into the page (new parts are added, vanished VAT parts removed, nodes added by other scripts stay), so scroll, typed input and the other scripts stay. The sub-article and packaging selects get a `change` event to recompute. Without script, with a modified click or on any error the link works as before. Only the new shop head loads it; the DOM comparison tests ignore this one script tag. Test `vat-switch.test.ts`.
+
 ## 1.94.2
 
 Layout only. `AccountProfile.vue`: three `.profile-block` cards in `.profile-grid` (3 columns from 900 px). `orderPage()` in `storefront-order-pages.js`: `.order-layout` with the lines card and an aside (Aflevering, Betaling en status, dropshipping); status shown as pill. New CSS at the end of `storefront.css`. Same content and forms as before.

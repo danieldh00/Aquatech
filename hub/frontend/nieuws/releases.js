@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.3',
+      date: '2026-12-17',
+      title: 'Prijzen incl. of excl. btw wisselen in de webshop zonder de pagina te herladen',
+      items: [
+        { text: 'Webshop (nieuwe techniek): klik je op Incl. of Excl. btw, dan veranderen de prijzen meteen en laadt de pagina niet meer opnieuw. Je keuze wordt nog steeds onthouden voor de volgende pagina.' },
+      ],
+    },
+    {
       version: '1.94.2',
       date: '2026-12-17',
       title: 'Mijn profiel en Mijn bestelling netter ingedeeld',
