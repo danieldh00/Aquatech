@@ -86,10 +86,10 @@ final class CheckoutFormController
         'shipping_class_blocked' => 'Bezorgen kan niet voor een of meer artikelen in je winkelwagen (alleen afhalen, of niet naar de Waddeneilanden). Kies Afhalen of pas je winkelwagen aan.',
     ];
 
-    /** The guest token cookie of the new shop (api-web-orders.js GUEST_COOKIE), kept 180 days. */
     /** The storefront parsed the checkout form with a 4 KB limit; a larger body never reaches the order logic. */
     private const int MAX_BODY_BYTES = 4 * 1024;
 
+    /** The guest token cookie of the new shop (api-web-orders.js GUEST_COOKIE), kept 180 days. */
     private const string GUEST_COOKIE = 'aquatech_shopgast';
 
     private const int GUEST_COOKIE_MAX_AGE = 180 * 24 * 60 * 60;

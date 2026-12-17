@@ -350,9 +350,11 @@ for order_path in /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
   if has "$out" "uri=/__shop-vm$order_path"; then fail "$order_path went to the storefront's handler: $out"; fi
   if has "$out" "nep-oude-app uri=$order_path "; then fail "$order_path went to the old app: $out"; fi
 done
-out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test')" || fail "POST /afrekenen/"
-has "$out" 'nep-oude-app uri=/__shop-vm/afrekenen/ ' || fail "POST /afrekenen/ did not reach the storefront through Laravel: $out"
-has "$out" 'method=POST len=33' || fail "POST /afrekenen/ lost its method or body on the way to the storefront: $out"
+# The checkout form is handled by Laravel itself (TAK-0181): it reaches Laravel (any answer) and never the storefront
+# or the old app with its body.
+out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test' || true)"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /afrekenen/ got no answer: $out"
+if has "$out" 'method=POST'; then fail "POST /afrekenen/ went to the storefront or the old app with its body: $out"; fi
 # The return form and the packing slip upload are handled by Laravel itself (TAK-0181): they reach Laravel (any answer)
 # and never the storefront with their body; their GET stays with the old app.
 out="$(get /bestelling/abc/retour --post-data 'q=1' || true)"
@@ -368,7 +370,7 @@ has "$conf" 'fastcgi_intercept_errors on;' || fail "/afrekenen/: a Laravel 500 i
 has "$conf" 'error_page 419 = @shop_form;' || fail "/afrekenen/: the form does not go to Laravel without fallback"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location @shop_form \{/,/^        \}/')"
 if has "$conf" 'fastcgi_intercept_errors'; then fail "@shop_form intercepts errors: a failed form could be sent twice"; fi
-ok "checkout and order page with the switch off are the old pages; the checkout form keeps its body, the order forms, payment redirect and invoice stay in Laravel"
+ok "checkout and order page with the switch off are the old pages; the checkout form, the order forms, payment redirect and invoice stay in Laravel"
 out="$(get '/planner/?account=1')" || fail "/planner/"
 has "$out" 'nep-oude-app uri=/planner/?account=1 ' || fail "/planner/ with the account switch off did not reach the old app: $out"
 # The sign-up form and "Alles in winkelwagen" are handled by Laravel itself (TAK-0181): never the storefront with a body.
