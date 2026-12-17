@@ -4,6 +4,13 @@
 !ops/docker/app
 # The planner core (ADR 0075): same JavaScript as the planner screen, run by Node for the AI-koppeling.
 !frontend/src/planner/kern
+# The shop pages and the build files of their SSR server (ADR 0154).
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/vite.shop.config.ts
+!frontend/tsconfig*.json
+!frontend/env.d.ts
+!frontend/src/shop
 # The release notes file for the version log of Nieuws.
 !hub/frontend/nieuws/releases.js
 backend/vendor

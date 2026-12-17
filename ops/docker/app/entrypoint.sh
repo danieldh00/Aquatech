@@ -3,6 +3,7 @@
 #   app        PHP-FPM (default)
 #   queue      queue worker (database queue)
 #   scheduler  Laravel scheduler
+#   ssr        Inertia SSR server of the shop pages (Node, ADR 0154); needs no database or Laravel caches
 #   migrate    run migrations once, take the old app's settings over (first start) and exit (migration role, see ops/docker/db/)
 #   <other>    executed as-is (e.g. `php artisan about`)
 # Secrets can be passed as files: <NAME>_FILE=/run/secrets/... sets <NAME> from that file.
@@ -24,6 +25,10 @@ if [ "${1:-app}" = migrate ] && [ -n "${DB_MIGRATE_USERNAME:-}" ]; then
     DB_PASSWORD="$(cat "$DB_MIGRATE_PASSWORD_FILE")"
     export DB_PASSWORD
   fi
+fi
+
+if [ "${1:-app}" = ssr ]; then
+  exec node /var/www/html/resources/shop-ssr/ssr.mjs
 fi
 
 # Caches are built at start because they depend on the runtime environment.

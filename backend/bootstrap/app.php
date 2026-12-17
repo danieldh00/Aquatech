@@ -15,16 +15,22 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Route;
 
 /*
  * The backend is a pure JSON API for the Vue SPA in ../frontend (ADR 0010).
  * There are no web routes: the SPA is served by the web container, which proxies /api and /sanctum here.
+ * The one exception is the shop test page in routes/shop.php (HTML via Inertia SSR, ADR 0154).
  */
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Shop pages rendered with Inertia SSR (ADR 0154): no session or API middleware.
+        then: function (): void {
+            Route::group([], __DIR__.'/../routes/shop.php');
+        },
     )
     ->withCommands([__DIR__.'/../app/Domains/AiConnector/Console', __DIR__.'/../app/Domains/Articles/Console', __DIR__.'/../app/Domains/Auth/Console', __DIR__.'/../app/Domains/Invoices/Console', __DIR__.'/../app/Domains/Klanten/Console', __DIR__.'/../app/Domains/Mail/Console', __DIR__.'/../app/Domains/News/Console', __DIR__.'/../app/Domains/Planner/Console', __DIR__.'/../app/Domains/Purchasing/Console', __DIR__.'/../app/Domains/Quotes/Console', __DIR__.'/../app/Domains/ServiceRequests/Console', __DIR__.'/../app/Domains/Settings/Console', __DIR__.'/../app/Domains/Stock/Console', __DIR__.'/../app/Domains/Webshop/Console', __DIR__.'/../app/Domains/WorkOrders/Console'])
     // Listeners live in their domain (app/Domains/<Onderwerp>/Listeners) and are found by event discovery.

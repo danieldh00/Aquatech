@@ -1,0 +1,160 @@
+// Contract of the view model the old Node storefront serves for the shop pages that Vue renders (ADR 0154,
+// Melding: TAK-0151). Source: hub/backend/src/webshop/storefront-vue-model.js; a field added there goes here too.
+// Money and stock rules are resolved in that model (ADR 0016); the Vue components only choose and format.
+
+/** An aanbieding (temporary lower price) of an item, for the struck-through price and the badge. */
+export interface Promo {
+  percent: number
+  regularIncl: number
+  regularExcl: number
+  saveIncl: number
+  saveExcl: number
+}
+
+/** A catalog product or subartikel with the fields a page or a product card reads. */
+export interface ShopItem {
+  code: string
+  name: string
+  label?: string
+  meta?: string
+  slug?: string
+  unit?: string
+  image?: string
+  inStock: boolean
+  priceIncl: number
+  priceExcl: number
+  priceBusiness: number
+  priceBusinessIncl: number
+  vatRate?: number
+  promo?: Promo | null
+  itemId?: string
+  categoryName?: string
+  categorySlug?: string
+  attributeName?: string
+  subItems?: ShopItem[]
+}
+
+/** A product card in a list: the product and, with analytics on, the GA4 item (JSON) for add_to_cart. */
+export interface CardItem extends ShopItem {
+  analyticsItem: string
+}
+
+/** One category in the menu tree. */
+export interface MenuCategory {
+  slug: string
+  name: string
+  hidden: boolean
+  children: MenuCategory[]
+}
+
+/** A link in a footer column or in the menu. */
+export interface FooterLink {
+  path: string
+  label: string
+}
+
+/** The flags of this visitor that change how a page looks. */
+export interface ShopFlags {
+  ordering: boolean
+  cartCount: number
+  business: boolean
+  exclVat: boolean
+  staff: boolean
+  canStock: boolean
+  wholesale: boolean
+  analytics: string
+  clarity: string
+  captcha: string
+}
+
+/** Header, menu and footer of every shop page. */
+export interface LayoutModel {
+  version: string
+  year: number
+  plannerOn: boolean
+  shop: ShopFlags
+  payments: { key: string; name: string }[] | null
+  site: {
+    notice: { enabled: boolean; text: string; color: string }
+    contact: { phone: string; kvk: string; address: string; email: string }
+    footer: { about: string }
+  }
+  menuPages: { slug: string; title: string }[]
+  footerColumns: Record<'kennisbank' | 'klantenservice' | 'account' | 'over-ons', FooterLink[]>
+  legalLinks: { slug: string; title: string }[]
+  groups: { slug: string; name: string; categories: MenuCategory[] }[]
+}
+
+/** The head of a page: title, description, noindex and (shop open for search engines) canonical, OpenGraph and JSON-LD. */
+export interface HeadModel {
+  title: string
+  description: string
+  noindex: boolean
+  seo: { url: string; ogType: string; image: string; twitterCard: string; jsonLd: string } | null
+  /** The analytics events of the page as JSON, empty without analytics. */
+  events: string
+}
+
+/** A packaging the visitor can choose on the product page. */
+export interface PackagingChoice {
+  packCode: string
+  name: string
+  factor: number
+  price: number
+  staffOnly: boolean
+  href: string
+}
+
+/** The product page, resolved for one request. */
+export interface ProductPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  root: string
+  product: {
+    code: string
+    name: string
+    slug: string
+    unit: string
+    attributeName: string
+    categoryName: string
+    categorySlug: string
+    articleGroupSlug: string
+    parentName: string
+  }
+  group: { slug: string; name: string } | null
+  image: string
+  shownName: string
+  subItems: { code: string; label: string }[]
+  chosen: { code: string; meta: string } | null
+  shown: ShopItem
+  stockQty: number | null
+  packagings: PackagingChoice[]
+  unitHref: string
+  pack: {
+    packCode: string
+    cartCode: string
+    name: string
+    factor: number
+    price: number
+    priceIncl: number
+    inStock: boolean
+  } | null
+  packNote: { per: string; benefit: string } | null
+  ownStock: { text: string; available: boolean; ownLead: boolean } | null
+  leadText: string
+  deliveryNote: string
+  viewedItem: string
+  trust: { freeFrom: number; online: boolean }
+  stockAlert: { status: string } | null
+  details: {
+    description: string
+    specifications: { name: string; value: string }[]
+    documents: { id: string; name: string; size: number }[]
+  }
+  related: {
+    fits: CardItem[]
+    together: CardItem[]
+    bundle: { codes: string[]; names: string[]; total: number } | null
+  } | null
+  readMore: { path: string; title: string }[]
+}

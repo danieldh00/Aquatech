@@ -1,0 +1,61 @@
+# ADR 0154: Shop product page rendered by Vue with Inertia SSR (test page)
+
+**Status:** accepted · **Date:** 2026-12-17 · **Extends:** ADR 0010 (Laravel + Vue), ADR 0015 (webshop stays), ADR 0060 (shop on the new API) · Melding: TAK-0151
+
+## Context
+The webshop storefront still runs in the old Node app (`hub/backend/src/webshop/storefront*.js`), which builds every page
+as HTML strings. Daniël asked (2026-12-17, "als test") to convert ONE shop page fully to Vue with Inertia and server-side
+rendering in the new stack, with hard conditions: pixel for pixel identical ("er mag absoluut niets veranderen"), built
+from reusable components, and no loss on SEO or performance. He also asked to put it behind a test address so it is easy
+to revert. The product page (`/product/<slug>/`, `/product/<slug>/<verpakking>/`) was chosen: it is the most
+representative page (prices per customer type, subartikelen, packagings, stock, delivery time, related items, SEO).
+
+## Decision
+- **Test address next to the old page.** The Vue page answers on `/test/product/<slug>/[<verpakking>/]`; the old
+  `/product/...` is not touched. The test page keeps the old page's canonical address (so it never competes in search
+  results) and is `noindex` (nginx `laravel.conf` adds `X-Robots-Tag: noindex` to everything Laravel serves). Revert =
+  remove the route in `backend/routes/shop.php` and the `location /test/product/` in `ops/docker/web/nginx.conf`.
+- **Resolved view model from the storefront.** The storefront serves an internal JSON route
+  `GET /__shop-vm/product/:slug[/:pack]` (header `X-Shop-View-Model: 1`, `storefront-vue-model.js`) with the page state
+  already worked out by the existing shop code: prices per customer type, stock text, delivery time, packagings, related
+  items, GA4 items, SEO head (title, description, canonical, JSON-LD as text). Money, stock and SEO rules therefore stay
+  in one place (ADR 0016); the Vue side only presents. A non-standard outcome (404, redirect, preview) is answered as the
+  old route would, and Laravel passes it on unchanged. nginx serves `/__shop-vm/` only on an internal port `:8082`
+  (alias `hub-nginx` on the stack network `web`); on `:8080`, where the tunnel points, it is a 404.
+- **Laravel answers with Inertia** (`inertiajs/inertia-laravel`): `ProductPageController` in
+  `backend/app/Domains/Webshop/Storefront/`, route in `routes/shop.php`, loaded without the `web` middleware group (no
+  session, no cookie encryption: the shop's own cookies pass unchanged, no new cookie). It forwards the visitor's cookies
+  and address headers to the storefront, renders `Shop/ProductPage` through the SSR gateway and copies the storefront's
+  response headers (CSP, Cache-Control, X-Robots-Tag, Set-Cookie). If the storefront or the SSR server fails, it
+  redirects (302) to the old page.
+- **SSR in its own container** `ssr` (same app image, Node is already in it; `node resources/shop-ssr/ssr.mjs`, port
+  13714, only on the internal network `web` as `hub-ssr`, `mem_limit 128m`, read-only, no secrets, no database). The
+  bundle is built in the app image with `vite build --config vite.shop.config.ts` (everything bundled, no
+  `node_modules` at runtime).
+- **No hydration, no new script.** The old page is static HTML plus the shop's own scripts (menu, subartikelen, search
+  suggestions, analytics, captcha); these stay exactly as they are. The SSR answer drops Inertia's wrapper div and
+  `<script data-page>` (which would also publish view-model fields the page never shows). Head and `<body …>` attributes
+  come from `frontend/src/shop/head.ts`. Hydration comes when a page gets real Vue interactivity, with a trimmed model.
+- **Reusable components** in `frontend/src/shop/components/` (header, menu, footer, VAT switch, order form, price/VAT
+  label, trust strip, product card and grid, related sections, details, description, crumbs, stock alert, captcha
+  fields, read-more) and formatting in `frontend/src/shop/format.ts` / `description.ts`. Templates compile with Vue's
+  `condense` whitespace.
+- **Proof of equality:** a Vitest test (`frontend/src/shop/__tests__/product-page.test.ts`) renders the old
+  `productPage()` and the Vue page from the same fixtures and compares the normalized DOM for six variants (plain,
+  subartikel, packaging page, business excl. btw with analytics, not in stock with stock alert, indexing on with
+  JSON-LD). Before the PR the real pages were compared end to end (old app, nginx, Laravel, SSR server) at 1440 and
+  375 px: zero differing pixels and an identical DOM for a product, its packaging page and an out-of-stock product.
+- **No throttle on the route:** it does no work of its own beyond what the old page does (Cloudflare in front, the old
+  route has none); a Laravel limiter would add a database write per view.
+- **Rollout** via servertaak 031 (`deploy/apps01/pve/servertaken.sh`): puts the servertaken of hub-prod on the fixed
+  commit (new compose file with `ssr`) and restarts the stack with the same images.
+
+## Consequences
+- Two renderers of the product page exist while this test runs; a change to the old `productPage()` must also go into
+  the Vue page (the equality test fails otherwise).
+- One extra hop per view (nginx → Laravel → storefront JSON → SSR). Measured locally (PHP with opcache and cached
+  config): server time 3.9 ms old vs 10.2 ms new (median of 40). Lighthouse scores and byte weight are equal (details
+  in the PR). Whether the page replaces `/product/` is a later decision on these numbers.
+- The GA4 item of the product page passes `subItem` where the analytics helper expects `subartikel`; kept identical
+  to the old page on purpose (both lose the subartikel name). Fix in both at the same time later.
+- `bootstrap/app.php` loads `routes/shop.php` (core file).

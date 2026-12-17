@@ -60,7 +60,7 @@ if grep -Eq '^(wsshipper\.dpd\.nl|.*vismaonline\.com)$' <<<"$proef_hosts"; then 
 ok "allowlist proefomgeving: subset of production, no DPD live and no Visma"
 
 compose up -d --wait --wait-timeout 180
-ok "stack is up and healthy (migrate done, app, queue, scheduler, web)"
+ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web)"
 
 # get <path> [wget options]: response headers and body in one text (headers first).
 get() { local path="$1"; shift; compose exec -T web wget -S -qO- "$@" "http://127.0.0.1:8080$path" 2>&1; }
@@ -179,6 +179,21 @@ out="$(get /app/sw.js)" || fail "/app/sw.js"
 has "$out" 'registration.unregister' || fail "/app/sw.js is not the retiring worker"
 has "$out" 'cache-control: no-cache' || fail "/app/sw.js must be no-cache"
 ok "old MCP/OAuth addresses reach Laravel, old module addresses redirect, old service worker retires"
+
+# Shop pages in Vue (ADR 0154): view models only on the internal :8082, the SSR renderer answers on `web`.
+out="$(get /__shop-vm/product/x/ --header 'X-Shop-View-Model: 1')" || true
+has "$out" '404 Not Found' || fail "/__shop-vm/ must be 404 on :8080: $out"
+if has "$out" 'nep-oude-app'; then fail "/__shop-vm/ on :8080 reached the old app"; fi
+out="$(get /__SHOP-VM/product/x/ --header 'X-Shop-View-Model: 1')" || true
+has "$out" '404 Not Found' || fail "/__SHOP-VM/ (other case) must be 404 on :8080: $out"
+out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/__shop-vm/product/x/ 2>&1)" || true
+has "$out" 'nep-oude-app' || fail ":8082 /__shop-vm/ must reach the old app: $out"
+out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/app/ 2>&1)" || true
+has "$out" '404 Not Found' || fail ":8082 must serve /__shop-vm/ only: $out"
+out="$(compose exec -T app php -r 'echo @file_get_contents("http://hub-ssr:13714/health");' 2>&1)" || fail "SSR server not reachable from app: $out"
+has "$out" 'OK' || fail "SSR server health from app: $out"
+if compose exec -T web wget -qO- -T 3 http://hub-ssr:13714/health >/dev/null 2>&1; then fail "web must not reach the SSR server"; fi
+ok "shop view models internal only (:8082), SSR server reachable from app only (hub-ssr)"
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

@@ -19,6 +19,7 @@ const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
 const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
+const { productPageModel } = require('./storefront-vue-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
@@ -198,14 +199,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   };
 
   /**
-   * Bouwt een HTML-pagina op met de inhoud uit Beheer en stuurt hem met de kopjes van de shop.
-   * @param {object} req Het verzoek.
-   * @param {object} res Het antwoord.
-   * @param {number} status De statuscode.
-   * @param {Function} render Functie zonder argumenten die de pagina (HTML) opbouwt.
-   * @returns {void}
+   * Sets the page headers (X-Robots-Tag, Cache-Control) and gives the shop flags of this visitor for renderWith.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {number} status The HTTP status.
+   * @returns {{ preview: boolean, flags: object }} Whether this is a preview and the flags (see renderWith in storefront-pages.js).
    */
-  const sendPage = (req, res, status, render) => {
+  const pageStateOf = (req, res, status) => {
     const preview = isPreview(req);
     const ordering = orderingOn();
     res.status(status);
@@ -219,7 +219,20 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     // Een medewerker of beheerder krijgt de knop naar het beheer; die pagina's zijn persoonlijk en worden niet gedeeld.
     const staff = (Boolean(viewer) && viewer.isStaff) || Boolean(accounts && accounts.appStaff && accounts.appStaff(req));
     if (business || (staff && !preview)) res.setHeader('Cache-Control', 'private, no-store');
-    const html = renderWith(contentOf(req), render, { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: Boolean(viewer) && viewer.isStaff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' });
+    const flags = { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: Boolean(viewer) && viewer.isStaff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' };
+    return { preview, flags };
+  };
+  /**
+   * Builds an HTML page with the content from Beheer and sends it with the shop headers.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {number} status The HTTP status.
+   * @param {Function} render Function without arguments that builds the page (HTML).
+   * @returns {void}
+   */
+  const sendPage = (req, res, status, render) => {
+    const { preview, flags } = pageStateOf(req, res, status);
+    const html = renderWith(contentOf(req), render, flags);
     const plannerWith = html.replace(/<!--planner:([^>]*)-->/g, (_, root) => (plannerOn() ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''));
     // De plannerpromotie (startpagina en beregeningscategorieën) verschijnt alleen als de planner aan staat.
     const withPlanner = plannerWith.replace(/<!--planner-promo:([^>]*)-->/g, (_, root) => (plannerOn() ? `<section class="planner-promo"><div class="wrap"><div class="planner-promo-card"><div class="planner-promo-top"><div><h2>Ontwerp je beregening gratis</h2><p>Teken je tuin in onze planner en bestel de complete materiaallijst in één keer.</p></div><a class="button" href="${root}planner/">Naar de planner <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div><ol class="planner-promo-steps"><li><span class="planner-promo-num">1</span><div><b>Teken je tuin</b><span>Upload een foto of plattegrond, of teken zelf.</span></div></li><li><span class="planner-promo-num">2</span><div><b>Sproeiers plaatsen</b><span>De planner rekent druk, debiet en zones uit.</span></div></li><li><span class="planner-promo-num">3</span><div><b>Bestel alles in één keer</b><span>Complete materiaallijst direct in je winkelwagen.</span></div></li></ol></div></div></section>` : ''));
@@ -2124,7 +2137,14 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
 
   // Een verpakking heeft een eigen adres (product/<naam>/<verpakking>/); ?p=<verpakking> op het artikeladres blijft werken.
-  router.get(['/product/:slug', '/product/:slug/:pack'], (req, res) => {
+  /**
+   * The product page (also for a packaging: product/<naam>/<verpakking>/), as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @returns {void}
+   */
+  const productRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -2187,7 +2207,20 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const relatedParts = relatedAll ? [...new Set([mainCode, product.code, subItem ? subItem.code : ''])].map((code) => relatedAll.get(code)).filter(Boolean) : [];
     const relatedEntry = relatedParts.length ? { fits: [...new Set(relatedParts.flatMap((part) => part.fits))], together: [...new Set(relatedParts.flatMap((part) => part.together))] } : null;
     const related = relatedEntry && (relatedEntry.fits.length || relatedEntry.together.length) ? { catalog, fits: relatedEntry.fits, together: relatedEntry.together, mainCode } : null;
-    sendPage(req, res, 200, () => productPage(product, catalog.groups, chosenCode || (subItem ? subItem.code : ''), details, { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null }));
+    const pageChosenCode = chosenCode || (subItem ? subItem.code : '');
+    const options = { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null };
+    if (!asModel) return sendPage(req, res, 200, () => productPage(product, catalog.groups, pageChosenCode, details, options));
+    // The view model for the Vue page (ADR 0154): the same inputs, with the same page headers, as JSON.
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(productPageModel({ product, groups: catalog.groups, chosenCode: pageChosenCode, details, options, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  router.get(['/product/:slug', '/product/:slug/:pack'], (req, res) => productRoute(req, res, false));
+  // Internal only (nginx answers 404 on this address from outside): the product page as view model for Laravel, which
+  // renders it with Vue (ADR 0154). A preview or a request without trailing slash gets the normal page or redirect.
+  router.get(['/__shop-vm/product/:slug', '/__shop-vm/product/:slug/:pack'], (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    productRoute(req, res, !isPreview(req));
   });
 
   router.use((req, res) => {
