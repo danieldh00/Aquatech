@@ -362,10 +362,10 @@ onBeforeUnmount(() => {
 .pwa-start {
   display: flex;
   flex-direction: column;
+  flex: 1 0 auto;
   gap: 16px;
 
-  /* Fill the screen between the top bar and the tab bar, so the reach block sits at the bottom. */
-  min-height: calc(100dvh - var(--pwa-bar-h, 60px) - 124px - env(safe-area-inset-bottom));
+  /* Fills the space the shell leaves (flex, no calc), so the reach block sits at the bottom without overflow. */
 }
 
 .pwa-start-read {

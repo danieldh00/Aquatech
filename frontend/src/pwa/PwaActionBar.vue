@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { pwaActions } from './in-pwa'
@@ -9,6 +10,8 @@ import { pwaActions } from './in-pwa'
  * (in-pwa.ts); the start screen has no bar.
  */
 const router = useRouter()
+/** A screen without actions gets only a small round back button, not a wide empty bar. */
+const bare = computed(() => pwaActions.value.length === 0)
 
 /** Back to the previous screen, or to the start screen when the app was opened straight on this one. */
 function goBack(): void {
@@ -20,6 +23,7 @@ function goBack(): void {
 <template>
   <div
     class="pwa-actionbar"
+    :class="{ 'pwa-actionbar--bare': bare }"
     role="toolbar"
     aria-label="Acties"
   >
@@ -80,6 +84,29 @@ function goBack(): void {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 26px;
+  box-shadow: 0 6px 20px var(--color-popup-shadow);
+}
+
+/* No actions: no pill, only the round back button floating bottom left; the row itself lets taps through. */
+.pwa-actionbar--bare {
+  right: auto;
+  left: 12px;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.pwa-actionbar--bare .pwa-actionbar-slot {
+  display: none;
+}
+
+.pwa-actionbar--bare .pwa-actionbar-back {
+  pointer-events: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   box-shadow: 0 6px 20px var(--color-popup-shadow);
 }
 
