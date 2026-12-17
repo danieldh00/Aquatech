@@ -223,17 +223,18 @@ final class ShopApiTest extends TestCase
         $this->postJson('/api/shop/prices', ['customer_id' => $foreign->id, 'lines' => []], $session)->assertNotFound()->assertJsonPath('code', 'customer_not_found');
     }
 
-    public function test_prices_for_a_customer_need_that_customers_shop_session(): void
+    public function test_prices_with_a_session_are_only_for_that_sessions_customer(): void
     {
         $this->shopArticle('A', 10000);
         $business = $this->customer('zakelijk');
         $other = $this->customer('zakelijk');
         $lines = ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 1]]];
 
-        // Without a session a shop client cannot name a customer (it would read that customer's business prices).
-        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders())->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
-        // A session that does not open an account is no session.
-        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders() + ['X-Shop-Session' => 'nep'])->assertUnauthorized();
+        // The old storefront's call shape: the shop server names the signed-in customer without sending the session
+        // (api-web-orders.js priceCart); it keeps the customer's prices, trusted through the shop client token.
+        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders())->assertOk()->assertJsonPath('totals.prices_excl', true);
+        // A session that does not open an account is refused.
+        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders() + ['X-Shop-Session' => 'nep'])->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
         // Another customer's session answers as an unknown customer.
         $this->postJson('/api/shop/prices', $lines, $this->customerSession($other))->assertNotFound()->assertJsonPath('code', 'customer_not_found');
         // The customer's own session prices with the business terms.
