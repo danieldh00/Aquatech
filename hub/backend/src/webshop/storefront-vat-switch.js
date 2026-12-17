@@ -31,31 +31,94 @@
     }
   }
 
+  /** Wat een element dat bij de btw-keuze hoort aan klassen heeft: alleen zulke elementen mogen verdwijnen als de nieuwe pagina ze niet meer heeft. */
+  var PRICE_CLASS = /(^|\s)(price-|badge-promo|vat-)/;
+
   /**
-   * Past een deel van de pagina aan de nieuwe versie aan: gelijke bouw wordt ter plekke bijgewerkt, een andere bouw vervangen.
+   * De sleutel waarmee een deel van de live pagina aan een deel van de nieuwe pagina wordt gekoppeld (soort, id en klassen).
+   * @param {Node} node Het deel.
+   * @returns {string} De sleutel; tekst heeft één gezamenlijke sleutel.
+   */
+  function keyOf(node) {
+    if (node.nodeType !== 1) return '#' + node.nodeType;
+    return node.nodeName + '#' + node.id + '.' + (node.getAttribute('class') || '');
+  }
+
+  /**
+   * Mag dit deel van de live pagina verdwijnen als de nieuwe pagina het niet heeft? Alleen leeg tekstdeel en btw-elementen.
+   * @param {Node} node Het deel op de pagina.
+   * @returns {boolean} True als het weg mag.
+   */
+  function removable(node) {
+    if (node.nodeType === 3) return !node.nodeValue.trim();
+    return node.nodeType === 1 && PRICE_CLASS.test(node.getAttribute('class') || '');
+  }
+
+  /**
+   * Koppelt de kinderen van de live pagina aan die van de nieuwe pagina (langste gemeenschappelijke volgorde van sleutels).
+   * @param {Node[]} live De kinderen op de pagina.
+   * @param {Node[]} fresh De kinderen uit de nieuwe pagina.
+   * @returns {number[]} Per nieuw kind de plaats van het gekoppelde live kind, of -1 als er geen is.
+   */
+  function align(live, fresh) {
+    var rows = live.length + 1;
+    var cols = fresh.length + 1;
+    var table = [];
+    var left;
+    var right;
+    for (left = 0; left < rows; left += 1) table.push(new Array(cols).fill(0));
+    for (left = live.length - 1; left >= 0; left -= 1) {
+      for (right = fresh.length - 1; right >= 0; right -= 1) {
+        table[left][right] = keyOf(live[left]) === keyOf(fresh[right]) ? table[left + 1][right + 1] + 1 : Math.max(table[left + 1][right], table[left][right + 1]);
+      }
+    }
+    var pairs = fresh.map(function () { return -1; });
+    left = 0;
+    right = 0;
+    while (left < live.length && right < fresh.length) {
+      if (keyOf(live[left]) === keyOf(fresh[right])) { pairs[right] = left; left += 1; right += 1; }
+      else if (table[left + 1][right] >= table[left][right + 1]) left += 1;
+      else right += 1;
+    }
+    return pairs;
+  }
+
+  /**
+   * Past een deel van de pagina aan de nieuwe versie aan. Tekst en attributen worden ter plekke bijgewerkt, nieuwe delen worden
+   * toegevoegd en btw-delen die vervallen weggehaald. Delen die andere scripts toevoegden (cookiemelding, suggesties, knoppen)
+   * blijven staan, net als ieder ander deel dat de nieuwe pagina niet meer heeft.
    * @param {Node} current Het deel op de pagina.
    * @param {Node} next Hetzelfde deel uit de nieuwe pagina.
    * @returns {void}
    */
   function morph(current, next) {
-    var index;
-    if (current.nodeType === 3 || next.nodeType === 3) {
+    if (current.nodeType === 3) {
       if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
       return;
     }
     syncAttributes(current, next);
     if (SKIP_TAGS[current.tagName]) return;
-    if (current.childNodes.length !== next.childNodes.length) {
-      while (current.firstChild) current.removeChild(current.firstChild);
-      while (next.firstChild) current.appendChild(document.adoptNode(next.firstChild));
-      return;
-    }
-    for (index = 0; index < current.childNodes.length; index += 1) {
-      var left = current.childNodes[index];
-      var right = next.childNodes[index];
-      if (left.nodeType === right.nodeType && left.nodeName === right.nodeName) morph(left, right);
-      else current.replaceChild(document.adoptNode(right), left);
-    }
+    var live = Array.prototype.slice.call(current.childNodes);
+    var fresh = Array.prototype.slice.call(next.childNodes);
+    var pairs = align(live, fresh);
+    var used = {};
+    pairs.forEach(function (place) { if (place >= 0) used[place] = true; });
+    live.forEach(function (node, place) {
+      if (used[place]) return;
+      if (!removable(node)) return;
+      current.removeChild(node);
+    });
+    var after = null;
+    fresh.forEach(function (node, index) {
+      if (pairs[index] >= 0) {
+        after = live[pairs[index]];
+        morph(after, node);
+      } else {
+        var added = document.adoptNode(node);
+        current.insertBefore(added, after ? after.nextSibling : current.firstChild);
+        after = added;
+      }
+    });
   }
 
   /**

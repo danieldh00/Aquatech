@@ -56,12 +56,38 @@ describe('btw-wissel.js', () => {
     expect(changed).toBe(1)
   })
 
-  it('replaces a part whose structure differs', async () => {
+  it('keeps nodes that other scripts added and their listeners', async () => {
     const here = window.location.href
-    install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, '<p class="extra">btw-regel</p>')}</html>` }])
+    install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true)}</html>` }])
+    const banner = document.createElement('div')
+    banner.className = 'cookie-banner'
+    let clicked = 0
+    banner.addEventListener('click', () => { clicked += 1 })
+    document.body.insertBefore(banner, document.body.firstChild)
+    document.body.appendChild(document.createElement('script'))
     ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
     await settle()
-    expect(document.querySelector('.extra')?.textContent).toBe('btw-regel')
+    banner.click()
+    expect(document.body.firstChild).toBe(banner)
+    expect(clicked).toBe(1)
+    expect(document.querySelector('.price')?.textContent).toBe('10,00')
+  })
+
+  it('adds new parts, removes vanished VAT parts and keeps other nodes', async () => {
+    const here = window.location.href
+    install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, '<p class="price-vat">excl. btw</p>')}</html>` }])
+    const note = document.createElement('p')
+    note.className = 'price-incl'
+    note.textContent = 'incl. btw 12,10'
+    document.querySelector('main')?.appendChild(note)
+    const foreign = document.createElement('div')
+    foreign.className = 'injected'
+    document.querySelector('main')?.appendChild(foreign)
+    ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    await settle()
+    expect(document.querySelector('.price-vat')?.textContent).toBe('excl. btw')
+    expect(document.querySelector('.price-incl')).toBeNull()
+    expect(document.querySelector('.injected')).toBe(foreign)
   })
 
   it('does nothing on the choice that is already active and leaves modified clicks to the browser', async () => {
