@@ -7,7 +7,10 @@ use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\EmailChangePageController;
 use App\Domains\Webshop\Storefront\Forms\OrderFormController;
+use App\Domains\Webshop\Storefront\Forms\PlannerCartController;
+use App\Domains\Webshop\Storefront\Forms\PlannerSignupController;
 use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
+use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
@@ -128,6 +131,8 @@ foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstell
 // The cart page (Melding: TAK-0164): /test/winkelwagen/ always draws with SSR, /winkelwagen/ only while the switch
 // `shopVueCart` is on. Every other request under /winkelwagen/ (the forms, quote, project list, planner, other methods)
 // goes to the old storefront.
+// "Alles in winkelwagen" from the planner (Melding: TAK-0181): handled by Laravel itself, before the catch-all below.
+Route::post('/winkelwagen/planner', PlannerCartController::class);
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);
 Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');
@@ -158,8 +163,9 @@ Route::get('/bestelling/{id}', [LiveOrderPageController::class, 'show'])->where(
 Route::post('/bestelling/{id}/account', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
 // The return form, withdrawing a return and the packing slip upload of an order page (Melding: TAK-0179): handed on the
 // same way. The storefront keeps every check (access, limits, the PDF rebuild before storing) and its answers.
-Route::post('/bestelling/{id}/retour', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
-Route::post('/bestelling/{id}/retour/{returnId}/intrekken', [LiveOrderPageController::class, 'submit'])->where(['id' => $segments['slug'], 'returnId' => $segments['slug']]);
+// The return forms are handled by Laravel itself (Melding: TAK-0181).
+Route::post('/bestelling/{id}/retour', [ReturnFormController::class, 'request'])->where('id', $segments['slug']);
+Route::post('/bestelling/{id}/retour/{returnId}/intrekken', [ReturnFormController::class, 'withdraw'])->where(['id' => $segments['slug'], 'returnId' => $segments['slug']]);
 Route::post('/bestelling/{id}/pakbon', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
 // The payment redirect (betalen/: to the payment provider, or back with a notice) and the invoice PDF: handed on the same
 // way and passed back as they are. Never handed over to nginx a second time: a retried visit could start a second payment.
@@ -169,9 +175,9 @@ Route::any('/afrekenen/{rest?}', OldShopPage::class)->where('rest', '.*');
 Route::any('/bestelling/{rest?}', OldShopPage::class)->where('rest', '.*');
 
 // The planner link (Melding: TAK-0179): its sign-up page (/planner/?account=1; without it the storefront redirects into the
-// planner) is an account page: Vue page Shop/AccountPage, switch `shopVueAccount`. The sign-up form (POST) is handed on
-// to the storefront like the checkout form. Everything else under /planner/ goes to the old storefront.
-Route::get('/test/planner', OrderPageController::class)->defaults('component', 'Shop/AccountPage');
-Route::get('/planner', [LiveOrderPageController::class, 'show'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount');
-Route::post('/planner', [LiveOrderPageController::class, 'submit'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount');
+// planner) is an account page: Vue page Shop/AccountPage, switch `shopVueAccount`. The sign-up form (POST) is handled by
+// Laravel itself (Melding: TAK-0181). Everything else under /planner/ goes to the old storefront.
+Route::get('/test/planner', OrderPageController::class)->defaults('component', 'Shop/AccountPage')->defaults('captcha', 'own');
+Route::get('/planner', [LiveOrderPageController::class, 'show'])->defaults('component', 'Shop/AccountPage')->defaults('switch', 'shopVueAccount')->defaults('captcha', 'own');
+Route::post('/planner', PlannerSignupController::class);
 Route::any('/planner/{rest?}', OldShopPage::class)->where('rest', '.*');

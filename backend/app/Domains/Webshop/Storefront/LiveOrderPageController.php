@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -42,7 +43,7 @@ final class LiveOrderPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, CmsPageController::pathOf($request, false), self::componentOf($request), '') ?? OldShopPage::handOver();
+        return $this->renderer->render($request, CmsPageController::pathOf($request, false), self::componentOf($request), '', false, null, true, self::captchaOf($request)) ?? OldShopPage::handOver();
     }
 
     /**
@@ -70,6 +71,17 @@ final class LiveOrderPageController
         $component = $request->route('component');
 
         return is_string($component) ? $component : self::COMPONENT;
+    }
+
+    /**
+     * The captcha whose site key the page's form carries: the new stack's for a page whose form Laravel handles itself
+     * (route default `captcha` = own, Melding: TAK-0181), else null (the storefront's, which checks its own forms).
+     *
+     * @param  Request  $request  The visitor's request.
+     */
+    public static function captchaOf(Request $request): ?ShopCaptcha
+    {
+        return $request->route('captcha') === 'own' ? app(ShopCaptcha::class) : null;
     }
 
     /**

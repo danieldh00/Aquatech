@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Storefront;
 
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\ShopProfile;
+use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -228,10 +229,15 @@ final class ProfilePageController
      * @param  string  $description  Start of the description; the shop name follows.
      * @param  array<string, mixed>  $content  The page part of the view model.
      * @param  bool  $exactDescription  Use the description as it is, without the shop name after it.
+     * @param  ShopCaptcha|null  $captcha  For a page whose form Laravel checks with a captcha (Melding: TAK-0181): its site key
+     *                                     and Content-Security-Policy come from this captcha instead of the storefront's.
      */
-    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false): Response
+    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false, ?ShopCaptcha $captcha = null): Response
     {
-        $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription): array {
+        $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription, $captcha): array {
+            if ($captcha !== null) {
+                $model = $captcha->withKey($model);
+            }
             $head = is_array($model['head'] ?? null) ? $model['head'] : [];
             $current = is_string($head['title'] ?? null) ? $head['title'] : '';
             $shopName = str_contains($current, ' – ') ? substr($current, strrpos($current, ' – ') + strlen(' – ')) : 'de webshop';
@@ -244,11 +250,16 @@ final class ProfilePageController
                 'page' => $content,
             ]);
         };
-        $response = $renderer->render($request, self::VIEW_MODEL_PATH, 'Shop/AccountPage', '', false, $transform);
+        // The layout is always read with GET: the storefront has no form behind this address, and a form's body (passwords)
+        // must never go to it. Cookies and headers stay, so the header shows the same visitor.
+        $layout = $request->duplicate();
+        $layout->setMethod('GET');
+        $response = $renderer->render($layout, self::VIEW_MODEL_PATH, 'Shop/AccountPage', '', false, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }
         $response->setStatusCode($status);
+        $captcha?->allowScript($response);
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->set('X-Robots-Tag', 'noindex');
         // The forms post to this page: with `same-origin` the browser sends the Origin header that crossSite() checks.

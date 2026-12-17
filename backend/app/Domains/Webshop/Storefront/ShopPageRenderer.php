@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
@@ -49,9 +50,11 @@ final class ShopPageRenderer
      *                                                                  query of such a page is its own: it never goes to the storefront.
      * @param  bool  $model  False: ask the storefront for its old HTML answer instead of the view model (a form posted while the
      *                       page's switch is off). Only a form (POST) uses it.
+     * @param  ShopCaptcha|null  $captcha  For a page whose form Laravel handles itself with a captcha (Melding: TAK-0181): the
+     *                                     site key and Content-Security-Policy follow this captcha instead of the storefront's.
      * @return Response|null The page or the storefront's own answer; null when the page could not be drawn.
      */
-    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null, bool $model = true): ?Response
+    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null, bool $model = true, ?ShopCaptcha $captcha = null): ?Response
     {
         $query = $transform === null ? self::rawQuery($request) : null;
         $started = hrtime(true);
@@ -71,6 +74,9 @@ final class ShopPageRenderer
         if ($transform !== null) {
             $model = $transform($model);
         }
+        if ($captcha !== null) {
+            $model = $captcha->withKey($model);
+        }
         $page = ['component' => $component, 'props' => ['model' => $model, 'rootPrefix' => $rootPrefix], 'url' => $request->getRequestUri(), 'version' => ''];
         $rendered = $this->ssr->dispatch($page);
         if ($rendered === null) {
@@ -80,6 +86,7 @@ final class ShopPageRenderer
 
         // The storefront's status: a form shown again after an error keeps its 4xx (Melding: TAK-0179); a page is 200.
         $response = $this->withStorefrontHeaders(response($html, $answer->status(), ['Content-Type' => 'text/html; charset=utf-8']), $answer);
+        $captcha?->allowScript($response);
         // Server-Timing (milliseconds): what the view model and the SSR render cost, so the new path can be compared
         // with the old one on the live server (curl -w '%{time_starttransfer}' or the browser's network panel).
         $done = hrtime(true);
