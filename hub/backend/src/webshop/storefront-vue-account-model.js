@@ -74,6 +74,15 @@ function registerModel({ error = '', displayName = '', email = '', next = '', bu
 }
 
 /**
+ * The planner sign-up page (plannerPage, Melding: TAK-0179): a free account and straight on to the planner.
+ * @param {PageState & { error?: string, displayName?: string, email?: string }} input The shared inputs, error and filled-in values.
+ * @returns {Record<string, any>} The view model.
+ */
+function plannerModel({ error = '', displayName = '', email = '', ...state }) {
+  return formPageModel(state, 'Planner', 'Naar de planner', { kind: 'planner', error, displayName, email, opened: String(Date.now()) });
+}
+
+/**
  * The forgotten password page (forgotPage).
  * @param {PageState & { error?: string, email?: string, sent?: boolean }} input The shared inputs, error, filled-in address and whether the mail went.
  * @returns {Record<string, any>} The view model.
@@ -280,4 +289,4 @@ function quoteFormModel({ lists = [], values = {}, error = '', ...state }) {
   };
 }
 
-module.exports = { loginModel, registerModel, forgotModel, resetModel, verifyModel, accountModel, ordersModel, projectListsModel, projectListModel, shopQuotesModel, shopQuoteModel, quoteFormModel };
+module.exports = { loginModel, registerModel, plannerModel, forgotModel, resetModel, verifyModel, accountModel, ordersModel, projectListsModel, projectListModel, shopQuotesModel, shopQuoteModel, quoteFormModel };

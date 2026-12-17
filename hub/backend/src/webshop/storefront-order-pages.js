@@ -202,7 +202,18 @@ function addressLookupRow() {
  * @returns {string} Attributen voor het keuzerondje, of leeg.
  */
 function summaryData(option, summary, business) {
-  if (!summary) return '';
+  return Object.entries(summaryAttributes(option, summary, business)).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
+}
+
+/**
+ * The data attributes of summaryData() as name/value pairs (also used by the view model of the Vue checkout page).
+ * @param {{ label: string, price: number }} option The shipping option.
+ * @param {?object} summary The totals for this option, or nothing when the option is not available.
+ * @param {boolean} business true for a business customer (amounts excl. VAT).
+ * @returns {Record<string, string>} The attributes, empty without totals.
+ */
+function summaryAttributes(option, summary, business) {
+  if (!summary) return {};
   const shown = business ? summary.shipping.priceExcl : summary.shipping.price;
   const charged = option.price > 0;
   const attributes = {
@@ -213,7 +224,7 @@ function summaryData(option, summary, business) {
     'data-total-caption': totalCaption(business, summary.shifted),
     'data-note': vatNoteText(business, summary.shifted, summary.otherNumber),
   };
-  return Object.entries(attributes).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
+  return attributes;
 }
 
 /**
@@ -686,4 +697,4 @@ ${list.items.length ? `<div class="tablewrap"><table class="cart-table"><thead><
   return layout({ root: ROOT, title: 'Mijn bestellingen – Aquatechshop.nl', description: 'Je bestellingen bij Aquatechshop.nl.', body, groups });
 }
 
-module.exports = { QUOTE_ERRORS, DISCOUNT_LABELS, paymentNote, vatSuffix, shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage, formatDate, expectedText };
+module.exports = { ORDER_KEY_PATTERN, STATUS_LABELS, PAYMENT_METHODS, EDIT_ERRORS, summaryAttributes, totalCaption, vatNoteText, shippingCaption, leadPhrase, analyticsItems, QUOTE_ERRORS, DISCOUNT_LABELS, paymentNote, vatSuffix, shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage, formatDate, expectedText };

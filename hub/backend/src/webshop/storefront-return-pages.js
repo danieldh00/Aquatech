@@ -71,4 +71,4 @@ function returnsBlock({ items, eligibility, values = {}, error = '' }) {
   return `<h2>Retourneren</h2>${failure}${earlier}${request}`;
 }
 
-module.exports = { returnsBlock };
+module.exports = { returnsBlock, formatDateTime };

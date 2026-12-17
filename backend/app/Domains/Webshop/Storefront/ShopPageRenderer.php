@@ -28,6 +28,12 @@ final class ShopPageRenderer
     /** Request headers handed to the storefront, so it sees the same visitor (session, cart, VAT choice, address). */
     private const FORWARDED_HEADERS = ['cookie', 'user-agent', 'accept-language'];
 
+    /**
+     * Extra request headers handed on with a form (POST): the storefront refuses a form from another site on
+     * Sec-Fetch-Site, and reads the body by its Content-Type.
+     */
+    private const FORWARDED_FORM_HEADERS = ['sec-fetch-site', 'origin', 'referer'];
+
     public function __construct(private readonly Gateway $ssr) {}
 
     /**
@@ -41,16 +47,19 @@ final class ShopPageRenderer
      * @param  (callable(array<mixed>): array<mixed>)|null  $transform  Changes the view model before drawing (a page of the new stack that
      *                                                                  borrows the layout of a storefront page, e.g. Mijn profiel). The
      *                                                                  query of such a page is its own: it never goes to the storefront.
+     * @param  bool  $model  False: ask the storefront for its old HTML answer instead of the view model (a form posted while the
+     *                       page's switch is off). Only a form (POST) uses it.
      * @return Response|null The page or the storefront's own answer; null when the page could not be drawn.
      */
-    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null): ?Response
+    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null, bool $model = true): ?Response
     {
         $query = $transform === null ? self::rawQuery($request) : null;
         $started = hrtime(true);
         try {
-            $answer = $this->viewModel($request, $path, $query, $test);
+            $answer = $this->viewModel($request, $path, $query, $test, $model);
         } catch (ConnectionException $error) {
-            Log::warning('Shop view model not reachable', ['error' => $error->getMessage()]);
+            // Never the query: a guest's order link carries its access token (?k=), and the message holds the full URL.
+            Log::warning('Shop view model not reachable', ['path' => $path, 'error' => (string) preg_replace('/\?\S*/', '?…', $error->getMessage())]);
 
             return null;
         }
@@ -69,14 +78,18 @@ final class ShopPageRenderer
         }
         $html = "<!doctype html>\n<html lang=\"nl\">\n<head>{$rendered->head}</head>\n{$rendered->body}\n</html>\n";
 
-        $response = $this->withStorefrontHeaders(response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']), $answer);
+        // The storefront's status: a form shown again after an error keeps its 4xx (Melding: TAK-0179); a page is 200.
+        $response = $this->withStorefrontHeaders(response($html, $answer->status(), ['Content-Type' => 'text/html; charset=utf-8']), $answer);
         // Server-Timing (milliseconds): what the view model and the SSR render cost, so the new path can be compared
         // with the old one on the live server (curl -w '%{time_starttransfer}' or the browser's network panel).
         $done = hrtime(true);
         $response->headers->set('Server-Timing', sprintf('model;dur=%.1f, ssr;dur=%.1f', ($modelDone - $started) / 1e6, ($done - $modelDone) / 1e6));
-        // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body.
-        $response->setEtag(hash('xxh128', $html), true);
-        $response->isNotModified($request);
+        // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body. Not for the
+        // answer to a form: that is never a revisit.
+        if ($request->isMethodCacheable() && $answer->status() === 200) {
+            $response->setEtag(hash('xxh128', $html), true);
+            $response->isNotModified($request);
+        }
 
         return $response;
     }
@@ -102,13 +115,14 @@ final class ShopPageRenderer
      * @param  string  $path  The page path below the shop root.
      * @param  string|null  $query  The query string of the request.
      * @param  bool  $test  Whether the request is for a test address (header X-Shop-Test).
+     * @param  bool  $model  False: the old HTML answer instead of the view model (header X-Shop-View-Model: html).
      * @return ClientResponse The storefront's answer.
      *
      * @throws ConnectionException When the storefront cannot be reached.
      */
-    private function viewModel(Request $request, string $path, ?string $query, bool $test): ClientResponse
+    private function viewModel(Request $request, string $path, ?string $query, bool $test, bool $model = true): ClientResponse
     {
-        $headers = ['X-Shop-View-Model' => '1', 'Accept' => 'application/json', 'Host' => $request->getHttpHost(), 'X-Forwarded-Proto' => $request->getScheme(), 'X-Forwarded-Host' => $request->getHttpHost(), 'Cf-Connecting-Ip' => (string) $request->ip()];
+        $headers = ['X-Shop-View-Model' => $model ? '1' : 'html', 'Accept' => 'application/json', 'Host' => $request->getHttpHost(), 'X-Forwarded-Proto' => $request->getScheme(), 'X-Forwarded-Host' => $request->getHttpHost(), 'Cf-Connecting-Ip' => (string) $request->ip()];
         if ($test) {
             $headers['X-Shop-Test'] = '1';
         }
@@ -119,9 +133,23 @@ final class ShopPageRenderer
             }
         }
         $base = rtrim(config()->string('services.storefront.url'), '/');
+        $url = $base.'/__shop-vm/'.$path.($query !== null ? '?'.$query : '');
+        if ($request->isMethod('POST')) {
+            // A form (Melding: TAK-0179): the body goes on byte for byte, with the headers the storefront checks.
+            foreach (self::FORWARDED_FORM_HEADERS as $name) {
+                $value = $request->headers->get($name);
+                if ($value !== null) {
+                    $headers[$name] = $value;
+                }
+            }
 
-        return Http::withHeaders($headers)->withOptions(['allow_redirects' => false])->timeout(10)
-            ->get($base.'/__shop-vm/'.$path.($query !== null ? '?'.$query : ''));
+            // Placing an order waits for the API and the payment provider: more time than a page.
+            return Http::withHeaders($headers)->withOptions(['allow_redirects' => false])->timeout(60)
+                ->withBody($request->getContent(), (string) ($request->headers->get('Content-Type') ?? 'application/x-www-form-urlencoded'))
+                ->post($url);
+        }
+
+        return Http::withHeaders($headers)->withOptions(['allow_redirects' => false])->timeout(10)->get($url);
     }
 
     /**

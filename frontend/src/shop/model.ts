@@ -356,6 +356,7 @@ export type AccountPageContent =
   | { kind: 'login'; heading: string; error: string; login: string; next: string }
   | { kind: 'register'; heading: string; error: string; displayName: string; email: string; next: string; business: boolean; values: BusinessValues; opened: string }
   | { kind: 'forgot'; heading: string; error: string; email: string; sent: boolean; opened: string }
+  | { kind: 'planner'; heading: string; error: string; displayName: string; email: string; opened: string }
   | { kind: 'reset'; heading: string; error: string; done: boolean; expired: boolean; link: LinkField[] | null }
   | { kind: 'verify'; heading: string; error: string; done: boolean; link: LinkField[] | null }
   | {
@@ -557,4 +558,136 @@ export interface WholesalePageModel {
     recent: { id: string; number: string; date: string; total: number }[]
     rows: WholesaleRow[]
   }
+}
+
+/** One address block of the checkout form: postcode, street, city and the "not found" box. */
+export interface CheckoutAddress {
+  postcode: string
+  street: string
+  city: string
+  manual: boolean
+}
+
+/** One shipping method on the checkout form; `data` are the attributes afrekenen.js reads to update the summary. */
+export interface CheckoutShippingOption {
+  method: string
+  label: string
+  available: boolean
+  checked: boolean
+  price: string
+  lead: string
+  reason: string
+  note: string
+  data: Record<string, string>
+}
+
+/** The checkout form (Melding: TAK-0179), with every value as the old checkoutPage() resolves it. */
+export interface CheckoutContent {
+  kind: 'checkout'
+  error: string
+  expectedTotal: string
+  orderKey: string
+  guest: boolean
+  business: boolean
+  name: string
+  company: string
+  /** Which VAT number field: 'private' (optional, checked with VIES), 'business', or none. */
+  vat: '' | 'private' | 'business'
+  vatNumber: string
+  /** The e-mail address of the account (read-only field), empty for a guest or an account without address. */
+  accountEmail: string
+  email: string
+  phone: string
+  shipping: { countries: { code: string; name: string }[] | null; country: string; options: CheckoutShippingOption[]; chosenNote: string }
+  deliverySame: boolean
+  billing: CheckoutAddress & { countries: { code: string; name: string }[] | null; country: string }
+  delivery: CheckoutAddress
+  note: string
+  dropship: { on: boolean; proofEmail: string } | null
+  payment: { options: string[]; selected: string }
+  terms: boolean
+  opened: string
+  submit: string
+  summary: {
+    items: { text: string; price: string }[]
+    ship: { label: string; price: string } | null
+    totalCaption: string
+    total: string
+    vatNote: string
+    trust: { leadText: string; freeFrom: number; business: boolean; online: boolean }
+  }
+}
+
+/** One earlier return of an order. */
+export interface OrderReturn {
+  id: string
+  number: string
+  status: string
+  statusLabel: string
+  date: string
+  lines: { kind: '' | 'ok' | 'no'; text: string }[]
+  decisionNote: string
+  credit: string
+  rejected: boolean
+  withdraw: boolean
+}
+
+/** The order page: thank-you page and order detail (Melding: TAK-0179). Prices and dates come formatted. */
+export interface OrderContent {
+  kind: 'order'
+  /** The order id: the /test/ preview links its forms and files to the real order address. */
+  id: string
+  number: string
+  thanks: boolean
+  thanksText: string
+  placedText: string
+  business: boolean
+  rows: { name: string; code: string; unit: string; qty: number; total: string }[]
+  shipping: { caption: string; price: string } | null
+  totals: { subtotal: string; byRate: { rate: number; excl: string; vat: string }[]; total: string; caption: string }
+  vatNote: string
+  delivery: { pickup: true } | { pickup: false; address: string[]; billing: string[] | null; eta: string; tracking: { url: string; code: string } | null }
+  payment:
+    | { state: 'paid'; paidOn: string; method: string }
+    | { state: 'closed'; cancelled: boolean }
+    | { state: 'open' | 'failed'; error: string }
+    | null
+  statusLabel: string
+  invoice: string
+  fulfilment: { lines: { name: string; code: string; ordered: number; delivered: number; backorder: number; label: string; expected: string }[]; shipments: string } | null
+  history: string
+  dropship: { proofEmail: string; slip: { name: string; pages: number } | null; open: boolean } | null
+  thanksSlip: boolean
+  edit: { allowed: false; message: { kind: 'info' | 'error'; text: string } | null } | { allowed: true; message: { kind: 'info' | 'error'; text: string } | null; hint: string; lines: { lineId: string; name: string; code: string; qty: number; min: number }[] } | null
+  returns: {
+    error: string
+    earlier: OrderReturn[]
+    form: { lines: { code: string; name: string; qty: number; value: string }[]; reasons: { key: string; label: string; selected: boolean }[]; note: string; until: string } | null
+    closedNote: string
+  } | null
+  guest: boolean
+  accountCreated: boolean
+  accountOffer: { email: string; error: string } | null
+  reorder: boolean
+}
+
+/** The page part of a checkout or order page. */
+export type OrderPageContent =
+  | CheckoutContent
+  | { kind: 'checkout-login'; guestAllowed: boolean }
+  | OrderContent
+  | { kind: 'guest-no-access' }
+  | { kind: 'guest-link-invalid' }
+
+/** View model of the checkout and order pages (Melding: TAK-0179): always noindex, personal. */
+export interface OrderPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  canonical: boolean
+  root: string
+  /** Page scripts from the assets, in order (adres.js and afrekenen.js on the checkout form, pakbon.js on a dropship order). */
+  scripts: string[]
+  /** Address of an automatic redirect (meta refresh), relative to the page; empty without. */
+  refresh: string
+  page: OrderPageContent
 }

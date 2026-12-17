@@ -46,6 +46,7 @@ const allSections: SettingsSection[] = [
       { key: 'shopVueCms', label: "Kennisbank, adviespagina's en vaste pagina's via nieuwe techniek", hint: "Aan: Over ons, vaste pagina's, kennisbank en advies komen uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina's. Proefversie altijd op /test/ voor het gewone adres, bijvoorbeeld /test/kennisbank/." },
       { key: 'shopVueHome', label: 'Startpagina via nieuwe techniek', hint: 'Aan: de startpagina van de webshop komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/.' },
       { key: 'shopVueAccount', label: 'Inloggen en Mijn account via nieuwe techniek', hint: 'Aan: inloggen, registreren, wachtwoord vergeten, e-mail bevestigen, Mijn account, Mijn bestellingen, projectlijsten en offertes komen uit de nieuwe app (zelfde uiterlijk). Formulieren blijven door de oude shop verwerkt. Uit: de oude pagina\'s. Proefversie altijd op /test/ voor het gewone adres, bijvoorbeeld /test/inloggen/.' },
+      { key: 'shopVueCheckout', label: 'Afrekenen en bestelpagina via nieuwe techniek', hint: 'Staat standaard aan: afrekenen (ook na een foutmelding), de bedankpagina en de pagina van een bestelling komen uit de nieuwe app (zelfde uiterlijk). Alleen uitzetten bij een storing: dan tonen de oude pagina\'s. Proefversie altijd op /test/afrekenen/.' },
     ],
   },
   {
