@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.6',
+      date: '2026-12-17',
+      title: 'Winkelwagen, zoeken, groothandel en accountpagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De winkelwagen, de zoekpagina, het groothandelsvenster en de accountpagina\'s van de webshop (inloggen, registreren, wachtwoord, e-mailadres bevestigen, Mijn account, Mijn bestellingen, projectlijsten en offertes) halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+        { text: 'Afhalen staat standaard uit. Het kan nog steeds aan in Beheer > Webshop > Verzenden.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.96.5',
       date: '2026-12-17',
       title: 'Webshopbestanden, formulieren en SEO-bestanden uit de nieuwe app',

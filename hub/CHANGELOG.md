@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.96.6
+
+- Melding: TAK-0183 (part 5). Laravel builds the view models of /winkelwagen/, /zoeken/, /groothandel/ and the account pages (also under /test/) itself: CartPageModel, SearchPageModel (+ NativeShopPages::search with the 40/min limit and search-miss recording) (+ CartPrices, CheckoutCarts::fromPriced), WholesalePageModel and AccountPageModel; NativeShopPages::cart, ::wholesale, ::account and ::frame. Refused wholesale, account and quote forms and the account login wall redraw from these models, without the old storefront.
+- Proven equal to the old storefront on generated cases: 240 cart, 200 search, 120 wholesale and 240 account cases (winkelmodellen.mjs -> winkelmodellen-winkelwagen.json, -zoeken.json, -groothandel.json, -account.json).
+- Fix: the last-list cookie length counts UTF-16 units like the storefront did. Pickup is off by default (ShippingSettings).
+
 ## 1.96.5
 
 - Melding: TAK-0184. nginx serves the shop's static files from the web image (`shop-assets.mjs` copies them at build time, same Cache-Control as the storefront); Laravel serves artikelfoto, media, artikel-pdf, robots.txt, sitemap.xml, llms.txt, productfeed.xml, zoeken/suggesties, adres, btw and uitloggen (ShopFileController, ShopUtilityController, ShopSeoController, ShopLookupController, ShopGate).
