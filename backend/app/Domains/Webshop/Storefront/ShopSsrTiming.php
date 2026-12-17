@@ -22,6 +22,7 @@ final class ShopSsrTiming
 
     /** @var array<string, array{label: string, switch: string, component: string}> Per page kind: name, switch and Vue page. */
     private const array KINDS = [
+        'home' => ['label' => 'Startpagina', 'switch' => 'shopVueHome', 'component' => 'Shop/HomePage'],
         'product' => ['label' => 'Productpagina', 'switch' => 'shopVueProduct', 'component' => 'Shop/ProductPage'],
         'categorie' => ['label' => 'Categoriepagina', 'switch' => 'shopVueBrowse', 'component' => 'Shop/BrowsePage'],
         'groep' => ['label' => 'Hoofdcategoriepagina', 'switch' => 'shopVueBrowse', 'component' => 'Shop/BrowsePage'],
@@ -81,7 +82,7 @@ final class ShopSsrTiming
         if ($answer->status() !== 200 || ! is_array($model)) {
             return null;
         }
-        $paths = ['zoeken' => 'zoeken/?q='.self::SEARCH, 'over-ons' => 'over-ons/', 'kennisbank' => 'kennisbank/', 'advies' => 'advies/'];
+        $paths = ['home' => '', 'zoeken' => 'zoeken/?q='.self::SEARCH, 'over-ons' => 'over-ons/', 'kennisbank' => 'kennisbank/', 'advies' => 'advies/'];
         $card = is_array($model['cards'] ?? null) && is_array($model['cards'][0] ?? null) ? $model['cards'][0] : [];
         $layout = is_array($model['layout'] ?? null) ? $model['layout'] : [];
         $group = is_array($layout['groups'] ?? null) && is_array($layout['groups'][0] ?? null) ? $layout['groups'][0] : [];

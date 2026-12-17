@@ -2,8 +2,10 @@
 
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
+use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
+use App\Domains\Webshop\Storefront\LiveHomePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
@@ -58,3 +60,8 @@ foreach ($cmsPaths as $cmsPath) {
 foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
     Route::any('/'.$cmsPrefix.'/{rest?}', OldShopPage::class)->where('rest', '.*');
 }
+
+// The home page (Melding: TAK-0163): /test/ always draws with SSR, / only while the switch `shopVueHome` is on. Only
+// the exact address / goes to Laravel (nginx `location = /`); every other address stays with the old storefront.
+Route::get('/test', HomePageController::class);
+Route::get('/', LiveHomePageController::class);

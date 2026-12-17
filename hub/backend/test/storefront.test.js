@@ -537,3 +537,21 @@ test('view models van de CMS-pagina\'s voor de Vue-pagina (TAK-0161): intern, st
   const preview = await admin.get('/__shop-vm/over-ons/?voorbeeld=1', modelHeader);
   assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
 });
+
+test('view model van de startpagina voor de Vue-pagina (TAK-0163): intern, kenmerk vereist, home-model, voorbeeld als HTML', async () => {
+  const { anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  const plain = await anonymous.get('/');
+  assert.strictEqual(plain.status, 200);
+  assert.match(plain.type, /html/, 'de gewone startpagina blijft HTML');
+  assert.strictEqual((await anonymous.get('/__shop-vm/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const home = await anonymous.get('/__shop-vm/', modelHeader);
+  assert.strictEqual(home.status, 200);
+  assert.strictEqual(home.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(home.body.page.kind, 'home');
+  assert.strictEqual(home.body.canonical, true);
+  const preview = await admin.get('/__shop-vm/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+});

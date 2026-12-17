@@ -144,6 +144,32 @@ function imageHtml(root, reference, { attributes = '', sizes = '100vw' } = {}) {
 const IMAGE_WIDTHS = { 'hero-tuin': [720, 1440], 'banner-druppelslang': [600, 1000], 'banner-pomp': [600, 1000] };
 
 /**
+ * The parts of imageHtml() for the Vue pages (Melding: TAK-0163): the same choice between a plain image and a WebP picture, as data
+ * with root-less addresses (the page adds its relative root).
+ * @param {string} reference 'asset:<file>' or 'media:<id>' (see imageSrc).
+ * @returns {?{ src: string, webp: ?{ sources: { src: string, width: number }[], withSizes: boolean } }} The image, or null without image; webp is set when the picture has a WebP source (one source without width, or two with their widths).
+ */
+function imageParts(reference) {
+  const marker = '\u0000';
+  const source = imageSrc(marker, reference);
+  if (!source) return null;
+  /**
+   * Removes the marker from an address.
+   * @param {string} address The address with the marker as root.
+   * @returns {string} The root-less address.
+   */
+  const strip = (/** @type {string} */ address) => address.slice(marker.length);
+  const [kind, name] = String(reference || '').split(':');
+  const stem = kind === 'asset' ? /^([a-z0-9-]+)\.(?:jpg|png)$/i.exec(name || '') : null;
+  if (!stem || !ASSET_NAMES.has(`${stem[1]}.webp`)) return { src: strip(source), webp: null };
+  const large = strip(assetUrl(marker, `${stem[1]}.webp`));
+  const small = ASSET_NAMES.has(`${stem[1]}-klein.webp`) ? strip(assetUrl(marker, `${stem[1]}-klein.webp`)) : '';
+  const widths = IMAGE_WIDTHS[stem[1]] || [];
+  const two = Boolean(small) && widths.length === 2;
+  return { src: strip(source), webp: { sources: two ? [{ src: small, width: widths[0] }, { src: large, width: widths[1] }] : [{ src: large, width: 0 }], withSizes: two } };
+}
+
+/**
  * Het adres van een productafbeelding: een eigen afbeelding ('own:<id>') komt van
  * de shop zelf, anders is het het https-adres van het webshopproduct.
  * @param {string} root Relatief pad naar de shop-startpagina.
@@ -1385,4 +1411,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { MAX_SEARCH_RESULTS, faqEntriesOfPage, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, stockLabelOf, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { MAX_SEARCH_RESULTS, faqEntriesOfPage, imageParts, groupShowcase, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, stockLabelOf, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
