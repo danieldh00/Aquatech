@@ -79,6 +79,14 @@ export const articleSchema = z.extend(articleSummarySchema, {
     source: z.nullable(z.string()),
     factor_price_cents: z.nullable(z.int()),
     margin_pct: z.nullable(z.number()),
+    /** Kostprijs = purchase price + inbound transport per unit; the margin is on it (Melding: TAK-0165). */
+    margin_cents: z.optional(z.nullable(z.int())),
+    cost_cents: z.optional(z.nullable(z.int())),
+    /** Freight source of the last delivery: geschat, handmatig, factuur or beginstand, and when it came in. */
+    transport_source: z.optional(z.nullable(z.string())),
+    transport_at: z.optional(z.nullable(z.string())),
+    /** Open price proposal: Kostprijs × factor differs from the sale price and waits for Overnemen or Negeren. */
+    proposal: z.optional(z.nullable(z.object({ proposed_cents: z.int(), current_cents: z.nullable(z.int()) }))),
   }),
   group: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
   aliases: z.array(z.object({ alias: z.string(), kind: z.string(), created_at: z.optional(z.nullable(z.string())), by: z.optional(z.nullable(z.string())) })),
@@ -668,4 +676,32 @@ export async function fetchPriceOverview(client: ApiClient = api): Promise<Price
 /** The same overview as an Excel file. */
 export function downloadPriceOverview(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/articles/price-overview/export')
+}
+
+const priceProposalRowSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  cost_cents: z.nullable(z.number()),
+  current_cents: z.nullable(z.number()),
+  proposed_cents: z.number(),
+  difference_pct: z.nullable(z.number()),
+})
+export type PriceProposalRow = z.infer<typeof priceProposalRowSchema>
+
+/** "Prijzen na te kijken": factor articles whose Kostprijs × factor differs from the sale price; `truncated` when rows were left out (Melding: TAK-0165). */
+export function fetchPriceProposals(client: ApiClient = api): Promise<{ data: PriceProposalRow[]; truncated: boolean }> {
+  return client.request('/api/articles/price-proposals', { schema: z.object({ data: z.array(priceProposalRowSchema), truncated: z.boolean() }) })
+}
+
+/** Overnemen: the proposed price becomes the sale price of these articles; answers how many changed. */
+export async function acceptPriceProposals(ids: readonly string[], client: ApiClient = api): Promise<number> {
+  const result = await client.request('/api/articles/price-proposals/accept', { method: 'POST', body: { ids }, schema: z.object({ changed: z.int() }) })
+  return result.changed
+}
+
+/** Negeren: the sale price stays and this proposal is hidden until the Kostprijs or factor changes again. */
+export async function dismissPriceProposals(ids: readonly string[], client: ApiClient = api): Promise<number> {
+  const result = await client.request('/api/articles/price-proposals/dismiss', { method: 'POST', body: { ids }, schema: z.object({ changed: z.int() }) })
+  return result.changed
 }

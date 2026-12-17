@@ -103,8 +103,9 @@ final class OAuthServerTest extends TestCase
         $this->getJson("/api/ai-connector/requests/{$id}")->assertUnauthorized();
         $this->postJson("/api/ai-connector/requests/{$id}", ['decision' => 'allow'])->assertUnauthorized();
 
+        // A customer never reaches the app API at all (TAK-0170).
         $this->actingAs(User::factory()->withRole('klant')->create());
-        $this->getJson("/api/ai-connector/requests/{$id}")->assertForbidden()->assertJsonPath('code', 'connector_not_allowed');
+        $this->getJson("/api/ai-connector/requests/{$id}")->assertForbidden()->assertJsonPath('code', 'customer_account');
 
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson("/api/ai-connector/requests/{$id}")->assertForbidden()->assertJsonPath('code', 'no_scopes');

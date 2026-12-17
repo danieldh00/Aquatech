@@ -54,7 +54,7 @@ final class CopySubItemController
             $copy->save();
             $this->copyRelated($article, $copy);
             ArticleCostHistory::note($copy->id, null, $copy->cost_price_cents, 'artikel', $actor->id);
-            $prices->reprice($actor->id, 'artikel', [$copy->id]);
+            $prices->reprice($actor->id, 'artikel', [$copy->id], direct: true);
             $links->placeAfter($group, $copy, $article);
         });
 

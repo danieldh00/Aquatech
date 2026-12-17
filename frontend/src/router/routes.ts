@@ -93,6 +93,7 @@ const voorraadScreens: ([string, ScreenName] | [string, string, ScreenName])[] =
   ['/artikelen/samenvoegen', 'merge-articles', 'mergeArticles'],
   ['/artikelen/omzetten', 'convert-codes', 'convertCodes'],
   ['/artikelen/prijsfactor', 'price-factor'],
+  ['/artikelen/prijzen-na-te-kijken', 'price-proposals'],
   ['/inkoop/vracht', 'freight'],
   ['/artikelen/voorraad', 'stock'],
   ['/artikelen/mutaties', 'stock-movements'],

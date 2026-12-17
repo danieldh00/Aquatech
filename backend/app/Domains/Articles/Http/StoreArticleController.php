@@ -36,7 +36,7 @@ final class StoreArticleController
             if (! $article->is_group) {
                 ArticleCostHistory::note($article->id, null, $article->cost_price_cents, 'artikel', $actor->id);
             }
-            $prices->reprice($actor->id, 'artikel', [$article->id]);
+            $prices->reprice($actor->id, 'artikel', [$article->id], direct: true);
         });
 
         $audit->record('articles.created', $actor->id, ['article' => $article->code, 'group' => $article->is_group]);

@@ -39,7 +39,7 @@ final class LegacyPriceFactorImportTest extends TestCase
         ];
     }
 
-    public function test_the_old_factors_are_taken_over_and_the_prices_follow(): void
+    public function test_the_old_factors_are_taken_over_and_the_prices_wait_as_proposals(): void
     {
         $category = $this->category('Beregening', 'Sproeiers');
         $supplier = $this->supplier('Bosta');
@@ -48,15 +48,16 @@ final class LegacyPriceFactorImportTest extends TestCase
 
         $counts = app(LegacyPriceFactorImport::class)->run($this->old($supplier->id), LegacyMenuCategories::withMenu([]));
 
-        $this->assertSame(['default' => 1, 'rounding' => 1, 'suppliers' => 1, 'suppliers_skipped' => 1, 'categories' => 1, 'categories_skipped' => 1, 'already_set' => 0, 'repriced' => 1], $counts);
+        $this->assertSame(['default' => 1, 'rounding' => 1, 'suppliers' => 1, 'suppliers_skipped' => 1, 'categories' => 1, 'categories_skipped' => 1, 'already_set' => 0, 'repriced' => 0], $counts);
         $settings = PriceSettings::current();
         $this->assertSame('1.8000', $settings->default_factor);
         $this->assertSame('x.95', $settings->rounding_mode);
         $this->assertSame('omhoog', $settings->rounding_direction);
         $this->assertSame('2.5000', Category::query()->findOrFail($category->id)->price_factor);
         $this->assertSame('1.5000', Supplier::query()->findOrFail($supplier->id)->price_factor);
-        // 1000 cents x 2.5 = 2500, up to ,95.
-        $this->assertSame(2595, Article::query()->findOrFail($id)->sale_price_cents);
+        // 1000 cents x 2.5 = 2500, up to ,95: a proposal, the sale price stays until Overnemen (Melding: TAK-0165).
+        $this->assertSame(1995, Article::query()->findOrFail($id)->sale_price_cents);
+        $this->getJson("/api/articles/{$id}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 2595);
         $this->assertTrue(AuditEntry::query()->where('event', 'articles.price_settings_imported')->exists());
     }
 

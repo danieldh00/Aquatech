@@ -38,11 +38,14 @@ final class ShopPageRenderer
      * @param  string  $component  The Vue page, e.g. Shop/ProductPage.
      * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
      * @param  bool  $test  True on a test address: the storefront then skips side effects of a real visit (search misses).
+     * @param  (callable(array<mixed>): array<mixed>)|null  $transform  Changes the view model before drawing (a page of the new stack that
+     *                                                                  borrows the layout of a storefront page, e.g. Mijn profiel). The
+     *                                                                  query of such a page is its own: it never goes to the storefront.
      * @return Response|null The page or the storefront's own answer; null when the page could not be drawn.
      */
-    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false): ?Response
+    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null): ?Response
     {
-        $query = self::rawQuery($request);
+        $query = $transform === null ? self::rawQuery($request) : null;
         $started = hrtime(true);
         try {
             $answer = $this->viewModel($request, $path, $query, $test);
@@ -55,7 +58,11 @@ final class ShopPageRenderer
             return $this->passThrough($answer);
         }
         $modelDone = hrtime(true);
-        $page = ['component' => $component, 'props' => ['model' => $answer->json(), 'rootPrefix' => $rootPrefix], 'url' => $request->getRequestUri(), 'version' => ''];
+        $model = $answer->json();
+        if ($transform !== null) {
+            $model = $transform($model);
+        }
+        $page = ['component' => $component, 'props' => ['model' => $model, 'rootPrefix' => $rootPrefix], 'url' => $request->getRequestUri(), 'version' => ''];
         $rendered = $this->ssr->dispatch($page);
         if ($rendered === null) {
             return null;

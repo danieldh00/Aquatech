@@ -7,6 +7,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanHistory;
 use App\Domains\Planner\SprinklerEntry;
+use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Role;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -140,6 +141,8 @@ final class PlanApiTest extends TestCase
 
     public function test_review_flow_and_a_changed_approved_plan_goes_back_for_review(): void
     {
+        // The customer part of this code is dormant since TAK-0170 (customers never use the app API); it keeps its test.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         $customer = User::factory()->withRole('klant')->create();
         $this->actingAs($customer);
         $id = $this->newPlan();
@@ -164,6 +167,8 @@ final class PlanApiTest extends TestCase
 
     public function test_a_customer_opens_saves_and_offers_a_plan_of_his_customer_card(): void
     {
+        // The customer part of this code is dormant since TAK-0170 (customers never use the app API); it keeps its test.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         // TAK-0121: a plan taken over from the old app belongs to the customer card (customer_id), not to an owner.
         $account = User::factory()->withRole('klant')->create();
         $card = new Customer;

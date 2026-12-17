@@ -221,8 +221,6 @@ final class ShopCustomers
     /** Whether the account has a role of the kind klant (else it is staff). */
     public function isCustomerAccount(User $user): bool
     {
-        $user->loadMissing('role');
-
-        return $user->role !== null && $user->role->kind === 'klant';
+        return $user->isCustomer();
     }
 }

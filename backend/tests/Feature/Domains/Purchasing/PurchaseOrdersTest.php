@@ -146,10 +146,11 @@ final class PurchaseOrdersTest extends TestCase
         $this->assertSame('inkoop:'.$number, $stock->receipts[0]['source']);
         $this->assertSame([['article_id' => $article, 'quantity' => '4', 'unit_cost_cents' => 1100]], $stock->receipts[0]['lines']);
 
-        // The preferred supplier's price becomes the article cost price and the sale price follows the factor.
+        // The preferred supplier's price becomes the article cost price; the factor price waits as a proposal (Melding: TAK-0165).
         $fresh = Article::query()->findOrFail($article);
         $this->assertSame(1100, $fresh->cost_price_cents);
-        $this->assertSame(2200, $fresh->sale_price_cents);
+        $this->assertSame(2000, $fresh->sale_price_cents);
+        $this->getJson("/api/articles/{$article}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 2200);
     }
 
     public function test_a_backup_supplier_never_changes_article_prices(): void

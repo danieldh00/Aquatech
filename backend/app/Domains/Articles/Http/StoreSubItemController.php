@@ -50,7 +50,7 @@ final class StoreSubItemController
             $sub->save();
             // Picture and webshop text of the group are copied (TAK-0159).
             $inheritance->apply($article, $sub);
-            $prices->reprice($actor->id, 'artikel', [$sub->id]);
+            $prices->reprice($actor->id, 'artikel', [$sub->id], direct: true);
         });
 
         $audit->record('articles.sub_item_created', $actor->id, ['article' => $sub->code, 'group' => $article->code]);

@@ -8,8 +8,11 @@ use App\Domains\Suppliers\SupplierDirectory;
 /**
  * The price factor of an article and the sale price that follows from it (ADR 0023). Order:
  * own factor of the article > preferred supplier > deepest category with a factor > default; then the rounding.
- * Only articles with price mode `factor` follow; their sale price changes automatically, without approval, and every
- * change is written to the audit log with old, new and the source.
+ * The base is the Kostprijs (purchase price + inbound transport, Article::landedCost, Melding: TAK-0165).
+ * Only articles with price mode `factor` follow. Since TAK-0165 (Daniël 2026-12-17) a changed Kostprijs, factor or
+ * setting never changes a sale price by itself: the difference shows as a proposal (`proposal`, list "Prijzen na te
+ * kijken") until Overnemen or Negeren. Only a direct choice on the article (new article, changed price mode or own
+ * factor) and Overnemen write the price; every change is written to the audit log with old, new and the source.
  */
 final class PriceFactors
 {
@@ -69,7 +72,7 @@ final class PriceFactors
         return [
             'factor' => $found['factor'],
             'source' => $found['source'],
-            'price_cents' => PriceRounding::priceFrom($article->cost_price_cents, $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction),
+            'price_cents' => PriceRounding::priceFrom(Article::landedCost($article->cost_price_cents, $article->transport_cost_cents), $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction),
         ];
     }
 
@@ -98,22 +101,29 @@ final class PriceFactors
             $found = self::resolve($article->price_factor, $preferred[$article->id] ?? null, $article->category_id, $context['categories'], $context['suppliers'], $context['settings']->default_factor);
             $answers[$article->id] = $found === null
                 ? ['factor' => null, 'source' => null, 'price_cents' => null]
-                : ['factor' => $found['factor'], 'source' => $found['source'], 'price_cents' => PriceRounding::priceFrom($article->cost_price_cents, $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction)];
+                : ['factor' => $found['factor'], 'source' => $found['source'], 'price_cents' => PriceRounding::priceFrom(Article::landedCost($article->cost_price_cents, $article->transport_cost_cents), $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction)];
         }
 
         return $answers;
     }
 
     /**
-     * Puts the sale price of every article in price mode `factor` (or of the given ones) right. A fixed amount of
-     * queries for the whole organisation; only changed prices are written. Returns the number of changed articles.
+     * Puts the sale price of the given articles in price mode `factor` right, but only for a direct choice on the
+     * article itself (a new article, a changed price mode or own factor) or for Overnemen. Every other change of the
+     * Kostprijs, factor or settings (purchase, delivery, price list, bulk, import, Prijsfactor) leaves the price alone
+     * and shows a proposal instead (TAK-0165); those callers can keep calling this, it then writes nothing.
+     * A fixed amount of queries; only changed prices are written. Returns the number of changed articles.
      *
      * @param  list<string>|null  $articleIds  null = all articles
+     * @param  bool  $direct  true = the user chose this price on the article itself (or took over the proposal)
      */
-    public function reprice(?string $actorId, string $source, ?array $articleIds = null): int
+    public function reprice(?string $actorId, string $source, ?array $articleIds = null, bool $direct = false): int
     {
+        if (! $direct) {
+            return 0;
+        }
         $query = Article::query()
-            ->select(['id', 'code', 'category_id', 'cost_price_cents', 'sale_price_cents', 'price_factor'])
+            ->select(['id', 'code', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_factor'])
             ->where('price_mode', Article::PRICE_FACTOR)
             ->where('is_group', false)
             ->whereNull('archived_at');
@@ -140,12 +150,12 @@ final class PriceFactors
             if ($found === null) {
                 continue;
             }
-            $price = PriceRounding::priceFrom($article->cost_price_cents, $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction);
+            $price = PriceRounding::priceFrom(Article::landedCost($article->cost_price_cents, $article->transport_cost_cents), $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction);
             if ($price === null || $price === $article->sale_price_cents) {
                 continue;
             }
             $old = $article->sale_price_cents;
-            Article::query()->whereKey($article->id)->update(['sale_price_cents' => $price]);
+            Article::query()->whereKey($article->id)->update(['sale_price_cents' => $price, 'price_proposal_dismissed_cents' => null]);
             $this->audit->record('articles.price_automatic', $actorId, [
                 'article' => $article->code, 'old_cents' => $old, 'new_cents' => $price, 'source' => $source, 'factor_from' => $found['source'],
             ]);

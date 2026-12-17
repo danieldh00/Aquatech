@@ -15,6 +15,8 @@ import {
   fetchArticle,
   fetchCatalogue,
   FACTOR_SOURCES,
+  acceptPriceProposals,
+  dismissPriceProposals,
   restoreArticle,
   updateArticle,
   updateArticleSuppliers,
@@ -29,6 +31,7 @@ import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
+import ArticlePendingCard from '@/components/articles/ArticlePendingCard.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
@@ -130,8 +133,25 @@ const confirmingDelete = ref(false)
 
 const PRICE_MODES = [
   { value: 'vast', label: 'Vaste verkoopprijs' },
-  { value: 'factor', label: 'Volgt de factor' },
+  { value: 'factor', label: 'Kostprijs × factor' },
 ]
+
+/** How the transport cost per unit of the last delivery was found (freight source of the stock layer, Melding: TAK-0165). */
+const TRANSPORT_SOURCES: Record<string, string> = { geschat: 'geschat', handmatig: 'handmatig', factuur: 'werkelijk', beginstand: 'beginstand' }
+
+/**
+ * The origin of the transport cost, e.g. "werkelijk, levering 12-12-2026"; null without a delivery with freight.
+ *
+ * @param source freight source of the last delivery
+ * @param at when that delivery came in
+ */
+function transportOrigin(source: string | null | undefined, at: string | null | undefined): string | null {
+  if (source === null || source === undefined) return null
+  const label = TRANSPORT_SOURCES[source] ?? source
+  if (at === null || at === undefined || at === '') return label
+  const day = new Date(at)
+  return Number.isNaN(day.getTime()) ? label : `${label}, levering ${day.toLocaleDateString('nl-NL')}`
+}
 
 /** `/artikelen/artikel/nieuw` is this same screen with an empty article (TAK-0138): one component, so new and existing never drift apart. */
 const isNew = computed(() => String(route.params.id) === 'nieuw')
@@ -143,6 +163,16 @@ const newMeta = ref<{ isGroup: boolean; kind: string; diameter: string; thread: 
 const parentGroup = ref<Article | null>(null)
 const proposal = ref<CodeProposal | null>(null)
 const isGroup = computed(() => (isNew.value && !hasId.value ? newMeta.value.isGroup : article.value?.is_group === true))
+/** A new article that does not exist on the server yet: its id blocks show as a placeholder with the same title (TAK-0166). */
+const pending = computed(() => isNew.value && !hasId.value)
+/** A new sub-article (`?groep=`): the blocks a sub-article inherits from its group stay away, as on an existing sub-article. */
+const isSub = computed(() => (pending.value ? parentGroup.value !== null : (article.value?.group_id ?? null) !== null))
+/** What to fill in before the placeholder blocks open: the name, and for a sub-article the value of every option. */
+const pendingMessage = computed(() => {
+  const missing = Object.entries(newMeta.value.values).filter(([, value]) => value.trim() === '').map(([name]) => name)
+  if (parentGroup.value !== null && missing.length > 0) return `Vul eerst ${missing.join(', ')} in; daarna kun je dit blok meteen invullen.`
+  return 'Vul eerst de naam in; daarna kun je dit blok meteen invullen.'
+})
 
 /** The empty article shown before anything is saved; every field is the default of a new article. */
 function blankArticle(unit: string): Article {
@@ -243,6 +273,12 @@ async function loadStock(source: Article): Promise<void> {
     if (mine === stockRequest) stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
   }
 }
+
+/** Help text under Transportkosten inkoop: where the amount of the last delivery comes from. */
+const transportHint = computed(() => {
+  const origin = transportOrigin(article.value?.price.transport_source, article.value?.price.transport_at)
+  return origin === null ? '€ per eenheid, alleen intern. Volgt de vracht van de laatste levering.' : `€ per eenheid, alleen intern: ${origin}.`
+})
 
 async function load(id: string, first: boolean): Promise<void> {
   loadError.value = null
@@ -561,6 +597,24 @@ async function cancelNew(): Promise<void> {
 async function onCategoryCreated(id: string): Promise<void> {
   catalogue.value = await fetchCatalogue()
   form.value.categoryId = id
+}
+
+/**
+ * Overnemen (take) or Negeren of the open price proposal of this article (Melding: TAK-0165).
+ *
+ * @param take true sets the proposed price as the sale price; false keeps the price and hides the proposal
+ */
+async function decideProposal(take: boolean): Promise<void> {
+  const current = article.value
+  if (current === null) return
+  const result: { article: Article | null } = { article: null }
+  const ok = await acting.run(async () => {
+    await (take ? acceptPriceProposals([current.id]) : dismissPriceProposals([current.id]))
+    result.article = await fetchArticle(current.id)
+  })
+  if (ok && result.article !== null) {
+    replaceFromBlock(result.article, take ? 'De voorgestelde verkoopprijs is overgenomen.' : 'Het prijsvoorstel is genegeerd; de verkoopprijs blijft.')
+  }
 }
 
 async function toggleArchive(): Promise<void> {
@@ -1014,6 +1068,11 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             v-if="hasId && !isGroup && article.stock_managed && can('voorraad')"
             :article-id="article.id"
           />
+          <ArticlePendingCard
+            v-else-if="pending && !isGroup && form.stockManaged && can('voorraad')"
+            title="Voorraad en locatie"
+            :message="pendingMessage"
+          />
         </div>
         <div class="detail-col">
           <form
@@ -1022,10 +1081,41 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           >
             <UiCard title="Prijzen en prijsbepaling">
               <template v-if="!isGroup">
+                <UiAlert
+                  v-if="article.price.proposal"
+                  tone="warning"
+                  class="proposal"
+                  data-testid="price-proposal"
+                >
+                  <p>
+                    Kostprijs of factor gewijzigd: verkoopprijs volgens factor wordt
+                    <strong>{{ formatCents(article.price.proposal.proposed_cents) }}</strong>
+                    (nu {{ formatCents(article.price.proposal.current_cents) }}).
+                  </p>
+                  <div class="form-actions">
+                    <UiButton
+                      type="button"
+                      variant="primary"
+                      :disabled="acting.busy.value"
+                      @click="decideProposal(true)"
+                    >
+                      Overnemen
+                    </UiButton>
+                    <UiButton
+                      type="button"
+                      variant="secondary"
+                      :disabled="acting.busy.value"
+                      @click="decideProposal(false)"
+                    >
+                      Negeren
+                    </UiButton>
+                  </div>
+                </UiAlert>
                 <UiFormGrid :columns="3">
                   <UiField
                     v-slot="{ id, describedBy, invalid }"
                     label="Inkoopprijs"
+                    hint="Meest recent, netto."
                     :error="priceErrors.cost ?? saving.fieldError('cost_price_cents')"
                   >
                     <UiInput
@@ -1039,7 +1129,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                   <UiField
                     v-slot="{ id, describedBy, invalid }"
                     label="Transportkosten inkoop"
-                    hint="€ per eenheid, alleen intern. Volgt de vracht van de laatste levering."
+                    :hint="transportHint"
                     :error="priceErrors.transport ?? saving.fieldError('transport_cost_cents')"
                   >
                     <UiInput
@@ -1122,6 +1212,13 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 </UiFormGrid>
                 <dl class="facts">
                   <div>
+                    <dt>Kostprijs</dt>
+                    <dd data-testid="cost-price">
+                      {{ formatCents(article.price.cost_cents ?? null) }}
+                      <span class="muted">(inkoop + transport)</span>
+                    </dd>
+                  </div>
+                  <div>
                     <dt>Geldende factor</dt>
                     <dd>
                       {{ formatFactor(article.price.factor) }}
@@ -1136,8 +1233,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                     <dd>{{ formatCents(article.price.factor_price_cents) }}</dd>
                   </div>
                   <div>
-                    <dt>Marge</dt>
-                    <dd>{{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct)}%` }}</dd>
+                    <dt>Brutomarge</dt>
+                    <dd data-testid="margin">
+                      {{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct).replace('.', ',')}%` }}
+                      <span
+                        v-if="article.price.margin_cents !== null && article.price.margin_cents !== undefined"
+                        class="muted"
+                      >· {{ formatCents(article.price.margin_cents) }} per {{ article.unit }}</span>
+                    </dd>
                   </div>
                 </dl>
               </template>
@@ -1172,12 +1275,22 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             :specifications="article.specifications"
             @specifications="article = { ...article, specifications: $event }"
           />
+          <ArticlePendingCard
+            v-else-if="pending"
+            title="Afbeelding en PDF's"
+            :message="pendingMessage"
+          />
         </div>
       </div>
       <ArticlePackagings
         v-if="hasId && !isGroup"
         :article="article"
         @saved="replaceFromBlock($event, 'De verpakkingen zijn opgeslagen.')"
+      />
+      <ArticlePendingCard
+        v-else-if="pending && !isGroup"
+        title="Verpakkingen"
+        :message="pendingMessage"
       />
       <form
         novalidate
@@ -1243,28 +1356,58 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :key="`${article.id}-${article.category_id ?? ''}`"
         :article-id="article.id"
       />
+      <ArticlePendingCard
+        v-else-if="pending && !isSub"
+        title="Specificaties"
+        :message="pendingMessage"
+      />
       <ArticleShopTerms
         v-if="hasId && !isGroup"
         :article-id="article.id"
+      />
+      <ArticlePendingCard
+        v-else-if="pending && !isGroup"
+        title="Webshop"
+        :message="pendingMessage"
       />
       <ArticleDelivery
         v-if="hasId"
         :article-id="article.id"
         :inherits-from-group="article.group_id !== null"
       />
+      <ArticlePendingCard
+        v-else-if="pending"
+        title="Levermethode en levertijd"
+        :message="pendingMessage"
+      />
       <ArticleShippingClass
         v-if="hasId"
         :article-id="article.id"
       />
+      <ArticlePendingCard
+        v-else-if="pending"
+        title="Verzending (webshop)"
+        :message="pendingMessage"
+      />
       <ArticleShipping
         v-if="hasId"
         :article-id="article.id"
+      />
+      <ArticlePendingCard
+        v-else-if="pending"
+        title="Verzendgegevens"
+        :message="pendingMessage"
       />
       <ArticleSuppliers
         v-if="hasId && !isGroup"
         :article="article"
         :catalogue="catalogue"
         @saved="replaceFromBlock($event, 'De leveranciers zijn opgeslagen.')"
+      />
+      <ArticlePendingCard
+        v-else-if="pending && !isGroup"
+        title="Leveranciers"
+        :message="pendingMessage"
       />
       <ArticlePriceHistory
         v-if="hasId && !isGroup && article.suppliers.length > 0"
@@ -1276,28 +1419,58 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :stock="stockLine"
         @saved="loadStock(article)"
       />
+      <ArticlePendingCard
+        v-else-if="pending && !isGroup"
+        title="Inkoopprijs en voorraadlagen (FIFO)"
+        :message="pendingMessage"
+      />
       <ArticleAliases
         v-if="hasId"
         :article="article"
         @saved="replaceFromBlock($event, 'De oude nummers zijn opgeslagen.')"
       />
+      <ArticlePendingCard
+        v-else-if="pending"
+        title="Oude nummers"
+        :message="pendingMessage"
+      />
       <ArticleRelated
         v-if="hasId && article.group_id === null && moduleOn('gerelateerde-artikelen')"
         :article-id="article.id"
       />
+      <ArticlePendingCard
+        v-else-if="pending && !isSub && moduleOn('gerelateerde-artikelen')"
+        title="Past bij"
+        :message="pendingMessage"
+      />
       <ArticleLabels
         v-if="hasId && !isGroup && moduleOn('etiketten')"
         :article="article"
+      />
+      <ArticlePendingCard
+        v-else-if="pending && !isGroup && moduleOn('etiketten')"
+        title="Etiketten"
+        :message="pendingMessage"
       />
       <FreightRuleCard
         v-if="hasId"
         subject="articles"
         :subject-id="article.id"
       />
+      <ArticlePendingCard
+        v-else-if="pending"
+        title="Vracht"
+        :message="pendingMessage"
+      />
       <ArticleSubItems
         v-if="hasId && isGroup"
         :group="article"
         @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
+      />
+      <ArticlePendingCard
+        v-else-if="pending && isGroup"
+        title="Subartikelen"
+        :message="pendingMessage"
       />
     </div>
   </template>
@@ -1351,6 +1524,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
   align-items: center;
   gap: 8px;
   min-height: var(--target-min);
+}
+
+.proposal {
+  margin-bottom: 16px;
+}
+
+.proposal p {
+  margin: 0 0 8px;
 }
 
 .facts {

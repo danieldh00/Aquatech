@@ -91,13 +91,13 @@ describe('PrijsfactorView', () => {
     expect(wrapper.findAll('select')[0]?.findAll('option').map((option) => option.text())).toEqual(['Op de cent', 'Op x,95'])
   })
 
-  it('saves only filled factors and reports the repriced count', async () => {
+  it('saves only filled factors and points to the price proposals', async () => {
     const { wrapper, calls } = await mountWith({ 'PUT /api/articles/price-settings': [200, { ...settings, repriced: 4 }] })
     await wrapper.get('input[aria-label="Factor voor Leverancier A"]').setValue('1,5')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(calls).toContain('PUT /api/articles/price-settings')
-    expect(wrapper.text()).toContain('Opgeslagen. 4 verkoopprijzen bijgewerkt.')
+    expect(wrapper.text()).toContain('Gewijzigde factorprijzen staan als voorstel bij Prijzen na te kijken.')
   })
 
   it('shows a refused default factor at the field', async () => {

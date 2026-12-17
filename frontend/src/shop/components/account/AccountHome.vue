@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Mijn account (accountPage() in storefront-account-pages.js): who is logged in, the e-mail and business blocks and
-// the buttons to orders, project lists, quotes, and, for staff only, the planner and the profile in the app.
+// the buttons to orders, project lists, quotes and Mijn profiel (customers: in the shop, TAK-0172; staff: the planner and
+// the profile in the app).
 import BusinessFields from './BusinessFields.vue'
 import type { AccountPageContent } from '../../model'
 import { useShop } from '../../context'
@@ -36,6 +37,7 @@ const { root } = useShop()
         <a class="button" :href="`${root}app/beregening/`">Naar de planner</a>
         <a class="button secondary" :href="`${root}app/profiel/`">Mijn profiel</a>
       </template>
+      <a v-else class="button secondary" href="profiel/">Mijn profiel</a>
     </div>
     <form method="post" :action="`${root}uitloggen/`"><button class="button secondary" type="submit">Uitloggen</button></form>
   </section>
