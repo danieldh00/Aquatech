@@ -34,6 +34,7 @@ final class RouteRightsTest extends TestCase
         'api/ai-connector/connections/{grant}' => 'own connection; another only with beheer (checked in the controller)',
         'api/ai-connector/requests/{pendingId}' => 'consent screen of the account itself (ConsentGate)',
         'api/mcp-download/{token}' => 'download tied to the account and organisation that made it',
+        'api/document-chain' => 'asking needs the right of the document kind; each part checks its own right (Quotes\DocumentChain)',
     ];
 
     public function test_every_signed_in_route_checks_a_right_or_is_on_the_list(): void

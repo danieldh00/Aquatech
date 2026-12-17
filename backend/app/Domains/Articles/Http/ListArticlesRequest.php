@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Query of the article list: search text (code, name, EAN, old number), category, supplier, kind, status, stock and the page.
+ * Query of the article list: search text (code, name, EAN, old number), category, supplier, kind, status, stock, supplier delivers and the page.
  */
 final class ListArticlesRequest extends FormRequest
 {
@@ -23,6 +23,12 @@ final class ListArticlesRequest extends FormRequest
     /** "Toon" choice: only articles whose available stock is below the minimum (ADR 0030). */
     public const string BELOW_MINIMUM = 'onder-minimum';
 
+    /** "Laten leveren" choice: only articles the supplier delivers to the customer (TAK-0145). */
+    public const string DELIVERS_ON = 'aan';
+
+    /** "Laten leveren" choice: only articles we deliver ourselves (TAK-0145). */
+    public const string DELIVERS_OFF = 'uit';
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -38,6 +44,8 @@ final class ListArticlesRequest extends FormRequest
             'without_category' => ['nullable', 'boolean'],
             'concept' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
+            'supplier_delivers' => ['nullable', 'string', Rule::in([self::DELIVERS_ON, self::DELIVERS_OFF])],
+            'grouped' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -81,6 +89,21 @@ final class ListArticlesRequest extends FormRequest
     public function stock(): string
     {
         return $this->string('stock')->toString();
+    }
+
+    /** DELIVERS_ON, DELIVERS_OFF or '' (no filter on "Laten leveren door leverancier"). */
+    public function supplierDelivers(): string
+    {
+        return $this->string('supplier_delivers')->toString();
+    }
+
+    /**
+     * The article list itself (TAK-0081, TAK-0143): a search shows the group of a matching sub-article instead of the
+     * sub-article as a loose row. Pickers leave it off, they choose sub-articles.
+     */
+    public function grouped(): bool
+    {
+        return $this->boolean('grouped');
     }
 
     public function pageNumber(): int

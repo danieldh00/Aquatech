@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -48,6 +48,8 @@ import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import AddressLookupFields from '@/components/AddressLookupFields.vue'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -1018,6 +1020,12 @@ async function send(): Promise<void> {
       </details>
     </template>
   </UiPageHeader>
+
+  <DocumentChain
+    v-if="quote && !isNew"
+    :id="quote.id"
+    kind="quote"
+  />
 
   <div class="qt-stack">
     <UiAlert

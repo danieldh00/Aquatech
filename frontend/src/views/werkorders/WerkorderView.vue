@@ -43,6 +43,8 @@ import {
   type WorkOrderInput,
   type WorkOrderStep,
 } from '@/api/workorders'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -907,6 +909,12 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       </ul>
     </div>
   </div>
+
+  <DocumentChain
+    v-if="workOrder && !isNew"
+    :id="workOrder.id"
+    kind="work_order"
+  />
 
   <div class="wo-stack">
     <UiAlert

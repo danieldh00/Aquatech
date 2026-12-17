@@ -123,6 +123,21 @@ final class BulkArticlesTest extends TestCase
             ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $unknown);
     }
 
+    public function test_a_group_never_gets_supplier_delivers_in_bulk(): void
+    {
+        // Melding: TAK-0145. The article form never sets it on a group; the bulk edit must not either.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group], 'supplier_delivers' => true])
+            ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $group);
+        $this->assertTrue((bool) Article::query()->findOrFail($article)->supplier_delivers);
+        $this->assertFalse((bool) Article::query()->findOrFail($group)->supplier_delivers);
+        // Switching it off may include a group: nothing to refuse.
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group], 'supplier_delivers' => false])->assertOk()->assertJsonPath('done', 2);
+    }
+
     public function test_set_stock_status_dropship_brand_and_offer_in_one_go(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

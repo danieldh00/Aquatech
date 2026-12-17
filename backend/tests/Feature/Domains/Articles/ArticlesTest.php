@@ -244,6 +244,53 @@ final class ArticlesTest extends TestCase
         $this->getJson('/api/articles?concept=ja')->assertUnprocessable();
     }
 
+    public function test_a_grouped_search_shows_the_group_of_a_found_sub_article_and_pickers_still_get_the_sub_article(): void
+    {
+        // Melding: TAK-0143 (point 4a of TAK-0081): the article list never shows a sub-article as a loose row.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2', 'name' => 'Koppeling'])));
+        $sub = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2.32', 'name' => 'Koppeling 32 mm'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-32', 'name' => 'Los 32 mm']))->assertCreated();
+        DB::table('articles')->where('id', $group)->update(['is_group' => true]);
+        DB::table('articles')->where('id', $sub)->update(['group_id' => $group]);
+
+        $grouped = $this->getJson('/api/articles?q=32&grouped=1')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($grouped);
+        $this->assertEqualsCanonicalizing(['GRP-2', 'LOS-32'], array_column($grouped, 'code'));
+        $picker = $this->getJson('/api/articles?q=32')->assertOk()->json('data');
+        $this->assertIsArray($picker);
+        $this->assertEqualsCanonicalizing(['GRP-2.32', 'LOS-32'], array_column($picker, 'code'));
+        $this->getJson('/api/articles?q=32&grouped=iets')->assertUnprocessable();
+    }
+
+    public function test_the_supplier_delivers_filter_lists_exactly_the_articles_with_the_option_on_also_sub_articles(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'DROP-1'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'OWN-1']))->assertCreated();
+        $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-1'])));
+        $sub = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-1.20'])));
+        DB::table('articles')->where('id', $group)->update(['is_group' => true]);
+        DB::table('articles')->where('id', $sub)->update(['group_id' => $group]);
+        DB::table('articles')->whereIn('id', [$loose, $sub])->update(['supplier_delivers' => true]);
+
+        // The sub-article is listed itself (the group never carries the option), so bulk edit can switch it off.
+        $on = $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($on);
+        $this->assertEqualsCanonicalizing(['DROP-1', 'GRP-1.20'], array_column($on, 'code'));
+        $ids = $this->getJson('/api/articles/ids?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($ids);
+        $this->assertEqualsCanonicalizing([$loose, $sub], array_column($ids, 'id'));
+        $off = $this->getJson('/api/articles?supplier_delivers=uit')->assertOk()->json('data');
+        $this->assertIsArray($off);
+        $this->assertEqualsCanonicalizing(['GRP-1', 'OWN-1'], array_column($off, 'code'));
+        $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson('/api/articles?supplier_delivers=ja')->assertUnprocessable();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$loose, $sub], 'supplier_delivers' => false])->assertOk();
+        $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 0);
+    }
+
     public function test_catalogue_gives_the_lists_and_kpis(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

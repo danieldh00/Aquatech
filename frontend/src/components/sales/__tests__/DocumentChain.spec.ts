@@ -1,0 +1,76 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { stubFetch } from '@/__tests__/fake-api'
+
+import DocumentChain from '../DocumentChain.vue'
+
+/** TAK-0144: quote, order, work order, invoice and shipment link to each other. */
+
+const quoteId = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+const orderId = '0193a1c2-7d4e-7f00-8a00-0000000f0201'
+const invoiceId = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
+const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000d0001'
+
+/** A router with the names the chain links to. */
+function router() {
+  const blank = { template: '<div />' }
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: blank },
+      { path: '/offertes/:id', name: 'quote', component: blank },
+      { path: '/bestellingen/:id', name: 'order', component: blank },
+      { path: '/werkorders/:id', name: 'workOrder', component: blank },
+      { path: '/facturen/:id', name: 'invoice', component: blank },
+      { path: '/zendingen/:id', name: 'shipment', component: blank },
+    ],
+  })
+}
+
+describe('DocumentChain', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('links the other documents and shows the current one without a link', async () => {
+    const calls = stubFetch({
+      [`GET /api/document-chain?kind=order&id=${orderId}`]: [200, {
+        items: [
+          { kind: 'quote', id: quoteId, number: 'OF2026-0003', status: 'akkoord', label: 'Offerte' },
+          { kind: 'order', id: orderId, number: 'VO2026-0007', status: 'nieuw', label: 'Verkooporder' },
+          { kind: 'invoice', id: invoiceId, number: 'F2026-0010', status: 'definitief', label: 'Aanbetalingsfactuur' },
+          { kind: 'shipment', id: shipmentId, number: 'VZ2026-0001', status: 'verzonden', label: 'Zending' },
+        ],
+      }],
+    })
+    const wrapper = mount(DocumentChain, { props: { kind: 'order', id: orderId }, global: { plugins: [router()] } })
+    await flushPromises()
+
+    expect(calls.length).toBe(1)
+    const links = wrapper.findAll('a').map((link) => [link.text(), link.attributes('href')])
+    expect(links).toEqual([
+      ['Offerte OF2026-0003', `/offertes/${quoteId}`],
+      ['Aanbetalingsfactuur F2026-0010', `/facturen/${invoiceId}`],
+      ['Zending VZ2026-0001', `/zendingen/${shipmentId}?soort=verkoop`],
+    ])
+    expect(wrapper.find('[aria-current="page"]').text()).toBe('Verkooporder VO2026-0007')
+  })
+
+  it('stays hidden when the document stands alone or the chain cannot load', async () => {
+    stubFetch({
+      [`GET /api/document-chain?kind=quote&id=${quoteId}`]: [200, {
+        items: [{ kind: 'quote', id: quoteId, number: 'OF2026-0003', status: 'concept', label: 'Offerte' }],
+      }],
+    })
+    const alone = mount(DocumentChain, { props: { kind: 'quote', id: quoteId }, global: { plugins: [router()] } })
+    await flushPromises()
+    expect(alone.find('nav').exists()).toBe(false)
+
+    stubFetch({ [`GET /api/document-chain?kind=invoice&id=${invoiceId}`]: [403, { message: 'Geen toegang.' }] })
+    const refused = mount(DocumentChain, { props: { kind: 'invoice', id: invoiceId }, global: { plugins: [router()] } })
+    await flushPromises()
+    expect(refused.find('nav').exists()).toBe(false)
+  })
+})

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -23,6 +23,8 @@ import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } 
 import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -308,6 +310,12 @@ async function confirmRefund(): Promise<void> {
       </UiPill>
     </template>
   </UiPageHeader>
+
+  <DocumentChain
+    v-if="order"
+    :id="order.id"
+    kind="order"
+  />
 
   <UiAlert
     v-if="loadError"

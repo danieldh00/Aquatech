@@ -6,15 +6,20 @@ use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSender;
+use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Orders\QuoteOrderPlacer;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Invoices from an accepted quote (ADR 0070), through the invoice service of ADR 0050 (InvoiceBook::create with
  * `links`): the deposit invoice (the deposit incl. VAT spread over the VAT rates of the quote) and the final invoice
- * (the counting lines of the quote, minus every deposit invoice that is not credited, per VAT rate).
+ * (the counting lines of the quote, minus the deposit that no other invoice deducted yet, per VAT rate). When sales
+ * orders were made from the quote (TAK-0144), the final invoice leaves their material out: the orders invoice it, and
+ * the open material is not invoiced until it is ordered.
  *
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
@@ -30,6 +35,8 @@ final class QuoteInvoicer
         private readonly InvoiceSender $sender,
         private readonly QuoteSettings $settings,
         private readonly Modules $modules,
+        private readonly QuoteOrderPlacer $orders,
+        private readonly QuoteDeposits $deposits,
     ) {}
 
     /**
@@ -46,7 +53,7 @@ final class QuoteInvoicer
             }
             $existing = $this->quoteInvoices->forQuote($locked->id);
             self::refuseSecondFinal($existing);
-            $final = $this->finalDraft($this->book->fresh($locked->id), $existing);
+            $final = $this->finalDraft($this->book->fresh($locked->id));
 
             return $this->invoices->create($final['draft'], $final['links'], $userId)->id;
         });
@@ -74,7 +81,7 @@ final class QuoteInvoicer
         $existing = $this->quoteInvoices->forQuote($quote->id);
         self::refuseSecondFinal($existing);
 
-        return $this->finalDraft($this->book->fresh($quote->id), $existing);
+        return $this->finalDraft($this->book->fresh($quote->id));
     }
 
     /**
@@ -94,43 +101,49 @@ final class QuoteInvoicer
     }
 
     /**
-     * The counting lines of the quote, minus every final deposit invoice that is not credited (per VAT rate).
+     * The counting lines of the quote, minus the open deposit (per VAT rate). With sales orders of the quote only the
+     * labour is left, minus what an order took over, and the quote discount went to the order (a discounted quote
+     * converts as a whole).
      *
-     * @param  list<QuoteInvoice>  $existing
      * @return array{draft: Draft, links: Links}
      */
-    private function finalDraft(Quote $full, array $existing): array
+    private function finalDraft(Quote $full): array
     {
         $english = $full->language === 'en';
+        $withOrders = $this->orders->hasLiveOrder($full->id);
+        $converted = $withOrders ? $this->orders->converted($full->id) : [];
         $lines = [];
+        $base = [];
         foreach ($full->lines as $line) {
-            if (! $line->counts()) {
+            if (! $line->counts() || ($withOrders && $line->section !== 'arbeid')) {
+                continue;
+            }
+            $quantity = $line->quantity_hundredths - ($converted[$line->id]['hundredths'] ?? 0);
+            if ($withOrders && $quantity <= 0) {
                 continue;
             }
             $lines[] = [
                 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
-                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
+                'quantity_hundredths' => $withOrders ? $quantity : $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
                 'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
             ];
+            $base[$line->vat_rate] = ($base[$line->vat_rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
         }
-        foreach ($existing as $invoice) {
-            if (! $invoice['deposit'] || $invoice['credited'] || $invoice['kind'] !== 'factuur' || $invoice['status'] === 'concept') {
-                continue;
-            }
-            foreach ($invoice['lines'] as $depositLine) {
-                $lines[] = [
-                    'description' => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $depositLine['vat_rate']]),
-                    'quantity_hundredths' => 100, 'unit_price_cents' => -$depositLine['amount_cents'], 'vat_rate' => $depositLine['vat_rate'],
-                    // Revenue group overig, as in the old app (invoice-core fromWorkOrder): the ledger account of the deposit.
-                    'revenue_group' => 'overig', 'is_deposit' => true,
-                ];
-            }
-        }
+        // A quote without orders deducts every open deposit as before; next to orders never more than this invoice holds.
+        $open = $this->deposits->open($full->id);
+        $deductions = QuoteDeposits::lines(
+            $open,
+            $withOrders ? $base : array_fill_keys(array_column($open, 'rate'), PHP_INT_MAX),
+            false,
+            static fn (int $rate): string => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $rate]),
+        );
+        $discount = $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
+            : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
 
         return ['draft' => [
             ...$this->head($full),
-            'discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents,
-            'discount_note' => $full->discount_note, 'lines' => $lines,
+            ...$discount,
+            'lines' => [...$lines, ...$deductions],
         ], 'links' => ['source' => 'offerte', 'quote_id' => $full->id]];
     }
 

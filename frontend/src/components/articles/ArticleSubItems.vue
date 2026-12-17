@@ -152,7 +152,10 @@ function valuesText(values: Record<string, string>): string {
           aria-label="Subartikelen van deze artikelgroep"
         >
           <thead>
-            <tr>
+            <tr
+              @dragover="order.enterSlot(0, $event)"
+              @drop="order.dropSlot(0, $event)"
+            >
               <th />
               <th>#</th>
               <th>Code</th>
@@ -174,7 +177,7 @@ function valuesText(values: Record<string, string>): string {
             <tr
               v-for="(row, index) in rows"
               :key="row.id"
-              :class="{ over: order.over.value === index }"
+              :class="order.markOf(index)"
               @dragover="order.enter(index, $event)"
               @drop="order.drop(index, $event)"
             >
@@ -322,8 +325,12 @@ function valuesText(values: Record<string, string>): string {
   user-select: none;
 }
 
-.over {
-  outline: 2px solid var(--color-accent);
+.drop-before > td {
+  box-shadow: inset 0 3px 0 var(--color-accent);
+}
+
+.drop-after > td {
+  box-shadow: inset 0 -3px 0 var(--color-accent);
 }
 
 .num {

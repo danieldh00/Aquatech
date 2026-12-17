@@ -67,6 +67,19 @@ describe('ArticleSubItems', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
+  it('moves the second of two sub-articles to the top by dropping it on the header (TAK-0143)', async () => {
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    const rows = wrapper.findAll('tbody tr')
+    await rows[1]?.find('[draggable="true"]').trigger('dragstart')
+    const header = wrapper.get('thead tr')
+    await header.trigger('dragover')
+    await header.trigger('drop')
+    await flushPromises()
+    expect(requests[0]).toMatchObject({ method: 'PUT', path: `/api/articles/${ids.group}/sub-items/order` })
+    expect(JSON.stringify(requests[0])).toContain(`${ids.packaging}","${ids.article}`)
+  })
+
   it('shows an error when saving the order fails', async () => {
     recordFetch(500, { message: 'Stuk' })
     const wrapper = await mountIt()

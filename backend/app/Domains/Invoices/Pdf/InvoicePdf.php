@@ -7,8 +7,10 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
 use App\Domains\Klanten\Debtor;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Pdf\PdfDocument;
 
@@ -106,6 +108,12 @@ final class InvoicePdf
         $workOrderNumber = $invoice->work_order_id === null ? null : WorkOrder::query()->whereKey($invoice->work_order_id)->value('number');
         if (is_string($workOrderNumber) && $workOrderNumber !== '') {
             $info[] = [$this->t('work_order'), $workOrderNumber];
+        }
+        // "Uw offerte: OF-…" on an invoice of a quote, its work order or a sales order made from it (TAK-0144).
+        $quoteId = $invoice->quote_id ?? ($invoice->web_order_id === null ? null : WebOrder::query()->whereKey($invoice->web_order_id)->value('quote_id'));
+        $quoteNumber = is_string($quoteId) ? Quote::query()->whereKey($quoteId)->value('number') : null;
+        if (is_string($quoteNumber) && $quoteNumber !== '') {
+            $info[] = [$this->t('your_quote'), $quoteNumber];
         }
         if ($invoice->reference !== null) {
             $info[] = [$this->t('about'), $invoice->reference];

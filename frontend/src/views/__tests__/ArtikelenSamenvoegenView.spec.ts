@@ -66,4 +66,47 @@ describe('ArtikelenSamenvoegenView', () => {
     expect(wrapper.text()).toContain('Kies minstens twee artikelen')
     expect(calls).not.toContain('POST /api/articles/merge')
   })
+
+  it('puts a group together by hand from searched loose articles (TAK-0081, TAK-0143)', async () => {
+    const loose = (id: string, code: string, name: string) => ({
+      id, code, name, unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null, sub_items_count: 0,
+      cost_price_cents: 100, sale_price_cents: 250, price_mode: 'vast', archived: false,
+    })
+    const bodies: unknown[] = []
+    const calls = stubFetch({
+      'GET /api/articles/merge-suggestions': [200, { data: [], max_group_size: 30 }],
+      'GET /api/articles?q=druppel&page=1&per_page=25': [200, { data: [loose(firstId, 'DR-1', 'Druppelaar 1 l'), loose(secondId, 'DR-2', 'Druppelaar 2 l')], total: 2, page: 1, per_page: 25 }],
+      'POST /api/articles/merge': [201, { id: groupId, code: 'DR' }],
+    })
+    const fetchStub = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') bodies.push(JSON.parse(init.body as string))
+      return fetchStub(input, init)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/artikelen/artikel/:id', name: 'article', component: { template: '<div />' } }] })
+    await router.push('/')
+    const wrapper = mount(ArtikelenSamenvoegenView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Zelf samenstellen')
+    expect(wrapper.findAll('button').some((candidate) => candidate.text() === 'Samenvoegen')).toBe(false)
+
+    for (const code of ['DR-1', 'DR-2']) {
+      await wrapper.find('.picker input').setValue('druppel')
+      await wrapper.findAll('button').find((candidate) => candidate.text() === 'Zoeken')?.trigger('click')
+      await flushPromises()
+      await wrapper.findAll('.picker__results button').find((candidate) => candidate.text().includes(code))?.trigger('click')
+      await flushPromises()
+    }
+    const inputs = wrapper.findAll('.row input')
+    await inputs[0]?.setValue('DR')
+    await inputs[1]?.setValue('Druppelaar')
+    await wrapper.find('input[aria-label="Waarde van DR-1"]').setValue('1 l')
+    await wrapper.find('input[aria-label="Waarde van DR-2"]').setValue('2 l')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Samenvoegen')?.trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain('POST /api/articles/merge')
+    expect(bodies).toEqual([{ ids: [firstId, secondId], code: 'DR', name: 'Druppelaar', attribute_name: 'Maat', values: { [firstId]: '1 l', [secondId]: '2 l' } }])
+    expect(wrapper.text()).toContain('Samengevoegd tot artikelgroep')
+  })
 })

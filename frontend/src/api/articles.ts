@@ -209,8 +209,12 @@ export interface ArticleQuery {
   withoutCategory?: boolean
   /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
   concept?: boolean
+  /** "Laten leveren": only articles the supplier delivers (aan) or not (uit); empty = all (TAK-0145). */
+  supplierDelivers?: string
   /** List the sub-articles of this article group. */
   group?: string
+  /** The article list: a search shows the group of a matching sub-article, never the sub-article as a loose row. */
+  grouped?: boolean
   page?: number
   perPage?: number
 }
@@ -232,7 +236,9 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
   if (query.concept === true) params.set('concept', '1')
+  if (query.supplierDelivers === 'aan' || query.supplierDelivers === 'uit') params.set('supplier_delivers', query.supplierDelivers)
   if (query.group !== undefined && query.group !== '') params.set('group', query.group)
+  if (query.grouped === true && search !== '') params.set('grouped', '1')
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
