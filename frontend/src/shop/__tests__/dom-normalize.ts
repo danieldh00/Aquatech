@@ -33,5 +33,9 @@ function linesOf(node: Node, depth: number): string[] {
  */
 export function normalizeDocument(html: string): string {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
+  // btw-wissel.js exists only in the new shop (price switch without reload); the old page has no such script.
+  parsed.querySelectorAll('script[src*="btw-wissel.js"]').forEach((script) => {
+    script.remove()
+  })
   return linesOf(parsed.documentElement, 0).join('\n')
 }
