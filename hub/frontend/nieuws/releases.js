@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.1',
+      date: '2026-12-17',
+      title: 'Categorieën in vijf niveaus, gelijk aan de webshop',
+      items: [
+        { text: 'Categorieën kunnen nu vijf niveaus diep, net als het menu van de webshop. Indeling toont de categorieën als boom, in de volgorde van het menu.', for: ['voorraad'] },
+        { text: 'De volledige categorieboom van de webshop staat nu in Indeling, met dezelfde namen en volgorde. Bestaande categorieën met dezelfde naam zijn samengevoegd en op de goede plek gezet.', for: ['voorraad'] },
+        { text: 'Artikelen zonder categorie staan nu in de categorie waar de webshop ze toont. Producten in "Overig" en artikelen die niet in de webshop staan, houden geen categorie: die vind je met het filter "Alleen zonder categorie".', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.92.0',
       date: '2026-12-17',
       title: 'Omzetrapport telt verkopen vlak na middernacht op de juiste dag',

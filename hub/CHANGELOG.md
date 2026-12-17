@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.92.1
+
+- Categorieën tot vijf niveaus (Melding: TAK-0140): `Category::MAX_LEVEL` = 5, check `item_categories_level_check` 1-5; artikelfilter neemt alle onderliggende niveaus mee, Excel-import nieuwe artikelen accepteert een dieper pad in "Categorie".
+- Migratie 0640 bouwt per organisatie met webshopgegevens de categorieboom uit het gepubliceerde webshopmenu (anders het standaardmenu), voegt bestaande categorieën met dezelfde naam samen en plaatst artikelen zonder categorie op de diepste passende menuplek (`ShopCategoryTree`). Wat er veranderde staat in `category_tree_imports`; `down()` zet alles exact terug.
+- Indeling toont de boom in diepte-eerst volgorde (`categoryTreeOrder`), ook in het categoriefilter van de artikellijst.
+
 ## 1.92.0
 
 Melding: TAK-0148. Dagen in `SalesReport`, `KpiValues` en de datumfilters van Logboek, Archief en Inkoop-aandacht werden als Amsterdamse klokstring aan UTC-kolommen gebonden (1-2 uur verschoven). Grenzen gaan nu als UTC-moment mee. Test met vaste klok om 23:30 UTC.
