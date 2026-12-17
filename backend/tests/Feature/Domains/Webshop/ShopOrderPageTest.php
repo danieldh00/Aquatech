@@ -140,7 +140,7 @@ final class ShopOrderPageTest extends TestCase
     {
         Http::fake();
 
-        foreach (['/afrekenen', '/bestelling/'.self::ORDER, '/bestelling/'.self::ORDER.'/betalen/', '/bestelling/'.self::ORDER.'/factuur.pdf', '/afrekenen/iets/'] as $uri) {
+        foreach (['/afrekenen', '/bestelling/'.self::ORDER, '/bestelling/'.self::ORDER.'/onbekend/', '/afrekenen/iets/'] as $uri) {
             $this->sendRaw('GET', $uri)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         }
         $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
@@ -224,6 +224,30 @@ final class ShopOrderPageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/pakbon/'
             && $request->body() === $pdf && $request->header('Content-Type') === ['application/pdf'] && $request->header('Cookie') === ['aquatech_sessie=abc']);
         Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/'));
+    }
+
+    public function test_the_payment_redirect_and_the_invoice_pdf_come_from_the_storefront_as_they_are(): void
+    {
+        Http::fake([
+            'storefront.test:8081/__shop-vm/bestelling/*/betalen/*' => Http::response('', 302, ['Location' => 'https://www.mollie.com/checkout/test', 'Cache-Control' => 'no-store']),
+            'storefront.test:8081/__shop-vm/bestelling/*/factuur.pdf/' => Http::response("%PDF-1.7\n\x00\xff", 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="F2026-0001.pdf"']),
+        ]);
+
+        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/?k=x', '', ['Cookie' => 'aquatech_gastbestelling=abc'])
+            ->assertStatus(302)->assertHeader('Location', 'https://www.mollie.com/checkout/test')->assertHeaderMissing('X-Accel-Redirect');
+        $pdf = $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/factuur.pdf');
+
+        $pdf->assertStatus(200)->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'attachment; filename="F2026-0001.pdf"');
+        $this->assertSame("%PDF-1.7\n\x00\xff", $pdf->getContent());
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/betalen/?k=x' && $request->header('Cookie') === ['aquatech_gastbestelling=abc']);
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/'));
+    }
+
+    public function test_an_unreachable_storefront_on_the_payment_redirect_is_an_error_page_and_never_a_second_visit(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('weg'));
+
+        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/')->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect');
     }
 
     public function test_a_failed_form_is_an_error_page_and_never_a_hand_over(): void

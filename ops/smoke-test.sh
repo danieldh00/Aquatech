@@ -338,9 +338,14 @@ out="$(get '/afrekenen/?gast=1' --header 'Host: hub.example.test' --header 'X-Fo
 has "$out" 'nep-oude-app uri=/afrekenen/?gast=1 host=hub.example.test proto=https ' || fail "/afrekenen/ with the switch off did not reach the old app unchanged: $out"
 out="$(get '/bestelling/abc/?betaald=1')" || fail "/bestelling/abc/"
 has "$out" 'nep-oude-app uri=/bestelling/abc/?betaald=1 ' || fail "/bestelling/abc/ with the switch off did not reach the old app: $out"
-for order_path in /afrekenen /bestelling/abc /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
+for order_path in /afrekenen /bestelling/abc /bestelling/abc/betalen; do
   out="$(get "$order_path")" || fail "$order_path"
   has "$out" "nep-oude-app uri=$order_path " || fail "$order_path did not reach the old app: $out"
+done
+# The payment redirect and the invoice PDF go through Laravel (no fallback) to the storefront's internal address.
+for order_path in /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
+  out="$(get "$order_path")" || fail "$order_path"
+  has "$out" "nep-oude-app uri=/__shop-vm$order_path" || fail "$order_path did not reach the storefront through Laravel: $out"
 done
 out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test')" || fail "POST /afrekenen/"
 has "$out" 'nep-oude-app uri=/__shop-vm/afrekenen/ ' || fail "POST /afrekenen/ did not reach the storefront through Laravel: $out"

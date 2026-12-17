@@ -1843,8 +1843,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           return refused;
         };
         // Naar de betaalpagina van Mollie: de lopende betaling, of een nieuwe als de vorige mislukte.
-        router.get('/bestelling/:id/betalen', async (req, res, next) => {
+        // Also on the internal address: Laravel hands the visit on unchanged and passes the redirect back (Melding: TAK-0179).
+        router.get(['/bestelling/:id/betalen', '/__shop-vm/bestelling/:id/betalen'], async (req, res, next) => {
           try {
+            if (internalOf(req, res).refused) return;
             if (withSlash(req, res)) return;
             if (!orderingOn()) return orderingOff(req, res);
             res.setHeader('Cache-Control', 'no-store');
@@ -2092,7 +2094,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         });
       }
       // De factuur van een eigen bestelling als PDF (alleen als hij definitief is).
-      router.get('/bestelling/:id/factuur.pdf', async (req, res) => {
+      // Also on the internal address, which Laravel passes on unchanged (Melding: TAK-0179).
+      router.get(['/bestelling/:id/factuur.pdf', '/__shop-vm/bestelling/:id/factuur.pdf'], async (req, res) => {
+        if (internalOf(req, res).refused) return;
         if (!orderingOn() || !orderInvoices) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
         const access = await orderAccessOf(req, req.params.id);

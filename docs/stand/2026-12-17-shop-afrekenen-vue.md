@@ -5,4 +5,4 @@
 - Found, not changed (old page has it too): the customer checkout form is 460 px wide at 375 px (horizontal scroll on a phone).
 - Tests: 51 DOM-equality scenarios + behaviour tests (vitest), 5 hub tests on the internal addresses, 17 Laravel feature tests, smoke checks.
 - Inventory: 586 rows; checkout, order and planner rows proven.
-- Still old: paying (redirect to Mollie), invoice PDF, POST /winkelwagen/planner.
+- Also via Laravel: payment redirect betalen/ and factuur.pdf (no fallback). Still old: POST /winkelwagen/planner. The handler logic of all forms still lives in the old storefront (Laravel forwards).

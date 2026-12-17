@@ -328,6 +328,26 @@ test('retour als gast: aanvragen en intrekken met de eigen toegang, niet met die
   assert.strictEqual(world.db.prepare('SELECT status FROM web_returns WHERE id = ?').get(record.id).status, 'ingetrokken');
 });
 
+test('betalen en factuur via het interne adres (Melding: TAK-0179): alleen met de kop, dezelfde toegang', async () => {
+  const world = await setup({ mollie: true });
+  const { id, guest } = await placeGuest(world);
+  const MODEL = { 'X-Shop-View-Model': '1' };
+  const own = createClient(world.base, { jar: guest.client.jar, followRedirects: false });
+  assert.strictEqual((await own.get(`/__shop-vm/bestelling/${id}/betalen/`)).status, 404, 'zonder de kop bestaat het adres niet');
+  const pay = await own.get(`/__shop-vm/bestelling/${id}/betalen/`, MODEL);
+  assert.strictEqual(pay.status, 302);
+  assert.match(pay.location, /^https:\/\//, 'naar de betaalpagina');
+  const stranger = await createClient(world.base, { followRedirects: false }).get(`/__shop-vm/bestelling/${id}/betalen/`, MODEL);
+  assert.strictEqual(stranger.status, 200, 'zonder toegang de neutrale pagina, geen betaling');
+  assert.ok(!stranger.location);
+  assert.doesNotMatch(stranger.text, new RegExp(PERSON.email.replace('.', '\\.')));
+  assert.strictEqual((await own.get(`/__shop-vm/bestelling/${id}/factuur.pdf`)).status, 404, 'zonder de kop bestaat het adres niet');
+  const invoice = await own.get(`/__shop-vm/bestelling/${id}/factuur.pdf`, MODEL);
+  assert.ok([200, 404].includes(invoice.status), `de eigen factuur of geen: ${invoice.status}`);
+  const strangerInvoice = await createClient(world.base, { followRedirects: false }).get(`/__shop-vm/bestelling/${id}/factuur.pdf`, MODEL);
+  assert.strictEqual(strangerInvoice.status, 404, 'een ander krijgt geen factuur');
+});
+
 test('retour via het interne adres (Vue-bestelpagina, Melding: TAK-0179): fout als model, aanvragen en intrekken', async () => {
   const world = await setup({ mollie: true });
   const { id, guest } = await placeGuest(world);

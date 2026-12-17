@@ -2818,8 +2818,8 @@
  {
   "id": "S0257",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:1846",
-  "detail": "GET '/bestelling/:id/betalen'",
+  "source": "hub/backend/src/webshop/storefront.js:1847",
+  "detail": "GET ['/bestelling/:id/betalen', '/__shop-vm/bestelling/:id/betalen']",
   "pages": [
    "account"
   ],
@@ -2829,7 +2829,7 @@
  {
   "id": "S0258",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:1850",
+  "source": "hub/backend/src/webshop/storefront.js:1852",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -2840,7 +2840,7 @@
  {
   "id": "S0259",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1854",
+  "source": "hub/backend/src/webshop/storefront.js:1856",
   "detail": "status 429",
   "pages": [
    "account"
@@ -2851,7 +2851,7 @@
  {
   "id": "S0260",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1856",
+  "source": "hub/backend/src/webshop/storefront.js:1858",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -2862,7 +2862,7 @@
  {
   "id": "S0261",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1857",
+  "source": "hub/backend/src/webshop/storefront.js:1859",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -2873,7 +2873,7 @@
  {
   "id": "S0262",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1858",
+  "source": "hub/backend/src/webshop/storefront.js:1860",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -2884,7 +2884,7 @@
  {
   "id": "S0263",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1859",
+  "source": "hub/backend/src/webshop/storefront.js:1861",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -2895,7 +2895,7 @@
  {
   "id": "S0264",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1860",
+  "source": "hub/backend/src/webshop/storefront.js:1862",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -2906,7 +2906,7 @@
  {
   "id": "S0265",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:1865",
+  "source": "hub/backend/src/webshop/storefront.js:1867",
   "detail": "POST '/mollie/webhook/:orderId'",
   "pages": [
    "account"
@@ -2917,7 +2917,7 @@
  {
   "id": "S0266",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1866",
+  "source": "hub/backend/src/webshop/storefront.js:1868",
   "detail": "status 429",
   "pages": [
    "account"
@@ -2928,7 +2928,7 @@
  {
   "id": "S0267",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1868",
+  "source": "hub/backend/src/webshop/storefront.js:1870",
   "detail": "status 200",
   "pages": [
    "account"
@@ -2939,7 +2939,7 @@
  {
   "id": "S0268",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1873",
+  "source": "hub/backend/src/webshop/storefront.js:1875",
   "detail": "status 502",
   "pages": [
    "account"
@@ -2950,7 +2950,7 @@
  {
   "id": "S0269",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1875",
+  "source": "hub/backend/src/webshop/storefront.js:1877",
   "detail": "status 200",
   "pages": [
    "account"
@@ -2961,7 +2961,7 @@
  {
   "id": "S0270",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:1887",
+  "source": "hub/backend/src/webshop/storefront.js:1889",
   "detail": "POST ['/bestelling/:id/account', '/__shop-vm/bestelling/:id/account']",
   "pages": [
    "account"
@@ -2972,7 +2972,7 @@
  {
   "id": "S0271",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1892",
+  "source": "hub/backend/src/webshop/storefront.js:1894",
   "detail": "status 403",
   "pages": [
    "account"
@@ -2983,7 +2983,7 @@
  {
   "id": "S0272",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:1894",
+  "source": "hub/backend/src/webshop/storefront.js:1896",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -2994,7 +2994,7 @@
  {
   "id": "S0273",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1898",
+  "source": "hub/backend/src/webshop/storefront.js:1900",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3005,7 +3005,7 @@
  {
   "id": "S0274",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1906",
+  "source": "hub/backend/src/webshop/storefront.js:1908",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3016,7 +3016,7 @@
  {
   "id": "S0275",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1919",
+  "source": "hub/backend/src/webshop/storefront.js:1921",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3027,7 +3027,7 @@
  {
   "id": "S0276",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:1956",
+  "source": "hub/backend/src/webshop/storefront.js:1958",
   "detail": "POST ['/bestelling/:id/retour', '/__shop-vm/bestelling/:id/retour']",
   "pages": [
    "account"
@@ -3038,7 +3038,7 @@
  {
   "id": "S0277",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1960",
+  "source": "hub/backend/src/webshop/storefront.js:1962",
   "detail": "status 403",
   "pages": [
    "account"
@@ -3049,7 +3049,7 @@
  {
   "id": "S0278",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1963",
+  "source": "hub/backend/src/webshop/storefront.js:1965",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3060,7 +3060,7 @@
  {
   "id": "S0279",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1964",
+  "source": "hub/backend/src/webshop/storefront.js:1966",
   "detail": "status 429",
   "pages": [
    "account"
@@ -3071,7 +3071,7 @@
  {
   "id": "S0280",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:1965",
+  "source": "hub/backend/src/webshop/storefront.js:1967",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3082,7 +3082,7 @@
  {
   "id": "S0281",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1980",
+  "source": "hub/backend/src/webshop/storefront.js:1982",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3093,7 +3093,7 @@
  {
   "id": "S0282",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:1984",
+  "source": "hub/backend/src/webshop/storefront.js:1986",
   "detail": "POST ['/bestelling/:id/retour/:returnId/intrekken', '/__shop-vm/bestelling/:id/retour/:returnId/intrekken']",
   "pages": [
    "account"
@@ -3104,7 +3104,7 @@
  {
   "id": "S0283",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:1987",
+  "source": "hub/backend/src/webshop/storefront.js:1989",
   "detail": "status 403",
   "pages": [
    "account"
@@ -3115,7 +3115,7 @@
  {
   "id": "S0284",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1990",
+  "source": "hub/backend/src/webshop/storefront.js:1992",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3126,7 +3126,7 @@
  {
   "id": "S0285",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:1998",
+  "source": "hub/backend/src/webshop/storefront.js:2000",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3137,7 +3137,7 @@
  {
   "id": "S0286",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2052",
+  "source": "hub/backend/src/webshop/storefront.js:2054",
   "detail": "status 403",
   "pages": [
    "account"
@@ -3148,7 +3148,7 @@
  {
   "id": "S0287",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2053",
+  "source": "hub/backend/src/webshop/storefront.js:2055",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3159,7 +3159,7 @@
  {
   "id": "S0288",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2054",
+  "source": "hub/backend/src/webshop/storefront.js:2056",
   "detail": "status 401",
   "pages": [
    "account"
@@ -3170,7 +3170,7 @@
  {
   "id": "S0289",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2055",
+  "source": "hub/backend/src/webshop/storefront.js:2057",
   "detail": "status 429",
   "pages": [
    "account"
@@ -3181,7 +3181,7 @@
  {
   "id": "S0290",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2056",
+  "source": "hub/backend/src/webshop/storefront.js:2058",
   "detail": "status 429",
   "pages": [
    "account"
@@ -3192,7 +3192,7 @@
  {
   "id": "S0291",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2060",
+  "source": "hub/backend/src/webshop/storefront.js:2062",
   "detail": "POST ['/bestelling/:id/pakbon', '/__shop-vm/bestelling/:id/pakbon']",
   "pages": [
    "account"
@@ -3203,7 +3203,7 @@
  {
   "id": "S0292",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2063",
+  "source": "hub/backend/src/webshop/storefront.js:2065",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3214,7 +3214,7 @@
  {
   "id": "S0293",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2066",
+  "source": "hub/backend/src/webshop/storefront.js:2068",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3225,7 +3225,7 @@
  {
   "id": "S0294",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2067",
+  "source": "hub/backend/src/webshop/storefront.js:2069",
   "detail": "status 409",
   "pages": [
    "account"
@@ -3236,7 +3236,7 @@
  {
   "id": "S0295",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2068",
+  "source": "hub/backend/src/webshop/storefront.js:2070",
   "detail": "status 409",
   "pages": [
    "account"
@@ -3247,7 +3247,7 @@
  {
   "id": "S0296",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2069",
+  "source": "hub/backend/src/webshop/storefront.js:2071",
   "detail": "status 415",
   "pages": [
    "account"
@@ -3258,7 +3258,7 @@
  {
   "id": "S0297",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2071",
+  "source": "hub/backend/src/webshop/storefront.js:2073",
   "detail": "response header Retry-After",
   "pages": [
    "account"
@@ -3269,7 +3269,7 @@
  {
   "id": "S0298",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2071",
+  "source": "hub/backend/src/webshop/storefront.js:2073",
   "detail": "status 429",
   "pages": [
    "account"
@@ -3280,7 +3280,7 @@
  {
   "id": "S0299",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2072",
+  "source": "hub/backend/src/webshop/storefront.js:2074",
   "detail": "status 400",
   "pages": [
    "account"
@@ -3291,7 +3291,7 @@
  {
   "id": "S0300",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2080",
+  "source": "hub/backend/src/webshop/storefront.js:2082",
   "detail": "GET '/bestelling/:id/pakbon.pdf'",
   "pages": [
    "account"
@@ -3302,7 +3302,7 @@
  {
   "id": "S0301",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2083",
+  "source": "hub/backend/src/webshop/storefront.js:2085",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3313,7 +3313,7 @@
  {
   "id": "S0302",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2085",
+  "source": "hub/backend/src/webshop/storefront.js:2087",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -3324,7 +3324,7 @@
  {
   "id": "S0303",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2088",
+  "source": "hub/backend/src/webshop/storefront.js:2090",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3335,7 +3335,7 @@
  {
   "id": "S0304",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2089",
+  "source": "hub/backend/src/webshop/storefront.js:2091",
   "detail": "response header Content-Disposition",
   "pages": [
    "account"
@@ -3346,8 +3346,8 @@
  {
   "id": "S0305",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2095",
-  "detail": "GET '/bestelling/:id/factuur.pdf'",
+  "source": "hub/backend/src/webshop/storefront.js:2098",
+  "detail": "GET ['/bestelling/:id/factuur.pdf', '/__shop-vm/bestelling/:id/factuur.pdf']",
   "pages": [
    "account"
   ],
@@ -3357,7 +3357,7 @@
  {
   "id": "S0306",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2097",
+  "source": "hub/backend/src/webshop/storefront.js:2101",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3368,7 +3368,7 @@
  {
   "id": "S0307",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2099",
+  "source": "hub/backend/src/webshop/storefront.js:2103",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -3379,7 +3379,7 @@
  {
   "id": "S0308",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2101",
+  "source": "hub/backend/src/webshop/storefront.js:2105",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3390,7 +3390,7 @@
  {
   "id": "S0309",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2102",
+  "source": "hub/backend/src/webshop/storefront.js:2106",
   "detail": "response header Content-Disposition",
   "pages": [
    "account"
@@ -3401,7 +3401,7 @@
  {
   "id": "S0310",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2106",
+  "source": "hub/backend/src/webshop/storefront.js:2110",
   "detail": "GET '/bestellingen'",
   "pages": [
    "account"
@@ -3412,7 +3412,7 @@
  {
   "id": "S0311",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2109",
+  "source": "hub/backend/src/webshop/storefront.js:2113",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3423,7 +3423,7 @@
  {
   "id": "S0312",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2111",
+  "source": "hub/backend/src/webshop/storefront.js:2115",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -3434,7 +3434,7 @@
  {
   "id": "S0313",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2112",
+  "source": "hub/backend/src/webshop/storefront.js:2116",
   "detail": "query parameter pagina",
   "pages": [
    "account"
@@ -3445,7 +3445,7 @@
  {
   "id": "S0314",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2133",
+  "source": "hub/backend/src/webshop/storefront.js:2137",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3456,7 +3456,7 @@
  {
   "id": "S0315",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2143",
+  "source": "hub/backend/src/webshop/storefront.js:2147",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3467,7 +3467,7 @@
  {
   "id": "S0316",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2146",
+  "source": "hub/backend/src/webshop/storefront.js:2150",
   "detail": "query parameter verstuurd",
   "pages": [
    "account"
@@ -3478,7 +3478,7 @@
  {
   "id": "S0317",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2146",
+  "source": "hub/backend/src/webshop/storefront.js:2150",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -3489,7 +3489,7 @@
  {
   "id": "S0318",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2147",
+  "source": "hub/backend/src/webshop/storefront.js:2151",
   "detail": "query parameter verstuurd",
   "pages": [
    "account"
@@ -3500,7 +3500,7 @@
  {
   "id": "S0319",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2149",
+  "source": "hub/backend/src/webshop/storefront.js:2153",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3511,7 +3511,7 @@
  {
   "id": "S0320",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2152",
+  "source": "hub/backend/src/webshop/storefront.js:2156",
   "detail": "GET '/contact'",
   "pages": [
    "account"
@@ -3522,7 +3522,7 @@
  {
   "id": "S0321",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2153",
+  "source": "hub/backend/src/webshop/storefront.js:2157",
   "detail": "GET '/__shop-vm/contact'",
   "pages": [
    "account"
@@ -3533,7 +3533,7 @@
  {
   "id": "S0322",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2154",
+  "source": "hub/backend/src/webshop/storefront.js:2158",
   "detail": "POST '/contact'",
   "pages": [
    "account"
@@ -3544,7 +3544,7 @@
  {
   "id": "S0323",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2155",
+  "source": "hub/backend/src/webshop/storefront.js:2159",
   "detail": "status 403",
   "pages": [
    "account"
@@ -3555,7 +3555,7 @@
  {
   "id": "S0324",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2162",
+  "source": "hub/backend/src/webshop/storefront.js:2166",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3566,7 +3566,7 @@
  {
   "id": "S0325",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2174",
+  "source": "hub/backend/src/webshop/storefront.js:2178",
   "detail": "redirect 303",
   "pages": [
    "account"
@@ -3577,7 +3577,7 @@
  {
   "id": "S0326",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2191",
+  "source": "hub/backend/src/webshop/storefront.js:2195",
   "detail": "response header X-Shop-View-Model",
   "pages": [
    "account"
@@ -3588,7 +3588,7 @@
  {
   "id": "S0327",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2208",
+  "source": "hub/backend/src/webshop/storefront.js:2212",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3599,7 +3599,7 @@
  {
   "id": "S0328",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2210",
+  "source": "hub/backend/src/webshop/storefront.js:2214",
   "detail": "redirect 302",
   "pages": [
    "account"
@@ -3610,7 +3610,7 @@
  {
   "id": "S0329",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2218",
+  "source": "hub/backend/src/webshop/storefront.js:2222",
   "detail": "GET '/'",
   "pages": [
    "home"
@@ -3621,7 +3621,7 @@
  {
   "id": "S0330",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2221",
+  "source": "hub/backend/src/webshop/storefront.js:2225",
   "detail": "GET '/over-ons'",
   "pages": [
    "account"
@@ -3632,7 +3632,7 @@
  {
   "id": "S0331",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2237",
+  "source": "hub/backend/src/webshop/storefront.js:2241",
   "detail": "GET '/kennisbank'",
   "pages": [
    "account"
@@ -3643,7 +3643,7 @@
  {
   "id": "S0332",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2238",
+  "source": "hub/backend/src/webshop/storefront.js:2242",
   "detail": "query parameter q",
   "pages": [
    "account"
@@ -3654,7 +3654,7 @@
  {
   "id": "S0333",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2242",
+  "source": "hub/backend/src/webshop/storefront.js:2246",
   "detail": "GET '/kennisbank/:rubriek'",
   "pages": [
    "account"
@@ -3665,7 +3665,7 @@
  {
   "id": "S0334",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2244",
+  "source": "hub/backend/src/webshop/storefront.js:2248",
   "detail": "query parameter q",
   "pages": [
    "account"
@@ -3676,7 +3676,7 @@
  {
   "id": "S0335",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2248",
+  "source": "hub/backend/src/webshop/storefront.js:2252",
   "detail": "GET '/kennisbank/:rubriek/:slug'",
   "pages": [
    "account"
@@ -3687,7 +3687,7 @@
  {
   "id": "S0336",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2254",
+  "source": "hub/backend/src/webshop/storefront.js:2258",
   "detail": "GET '/advies'",
   "pages": [
    "account"
@@ -3698,7 +3698,7 @@
  {
   "id": "S0337",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2258",
+  "source": "hub/backend/src/webshop/storefront.js:2262",
   "detail": "GET '/advies/:slug'",
   "pages": [
    "account"
@@ -3709,7 +3709,7 @@
  {
   "id": "S0338",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2266",
+  "source": "hub/backend/src/webshop/storefront.js:2270",
   "detail": "GET '/pagina/:slug'",
   "pages": [
    "account"
@@ -3720,7 +3720,7 @@
  {
   "id": "S0339",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2275",
+  "source": "hub/backend/src/webshop/storefront.js:2279",
   "detail": "GET '/media/:id'",
   "pages": [
    "account"
@@ -3731,7 +3731,7 @@
  {
   "id": "S0340",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2277",
+  "source": "hub/backend/src/webshop/storefront.js:2281",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3742,7 +3742,7 @@
  {
   "id": "S0341",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2278",
+  "source": "hub/backend/src/webshop/storefront.js:2282",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3753,7 +3753,7 @@
  {
   "id": "S0342",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2283",
+  "source": "hub/backend/src/webshop/storefront.js:2287",
   "detail": "GET '/artikelfoto/:id'",
   "pages": [
    "account"
@@ -3764,7 +3764,7 @@
  {
   "id": "S0343",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2285",
+  "source": "hub/backend/src/webshop/storefront.js:2289",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3775,7 +3775,7 @@
  {
   "id": "S0344",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2286",
+  "source": "hub/backend/src/webshop/storefront.js:2290",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3786,7 +3786,7 @@
  {
   "id": "S0345",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2291",
+  "source": "hub/backend/src/webshop/storefront.js:2295",
   "detail": "GET '/artikel-pdf/:id/:name'",
   "pages": [
    "account"
@@ -3797,7 +3797,7 @@
  {
   "id": "S0346",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2293",
+  "source": "hub/backend/src/webshop/storefront.js:2297",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3808,7 +3808,7 @@
  {
   "id": "S0347",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2294",
+  "source": "hub/backend/src/webshop/storefront.js:2298",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3819,7 +3819,7 @@
  {
   "id": "S0348",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2295",
+  "source": "hub/backend/src/webshop/storefront.js:2299",
   "detail": "response header X-Content-Type-Options",
   "pages": [
    "account"
@@ -3830,7 +3830,7 @@
  {
   "id": "S0349",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2296",
+  "source": "hub/backend/src/webshop/storefront.js:2300",
   "detail": "response header Content-Security-Policy",
   "pages": [
    "account"
@@ -3841,7 +3841,7 @@
  {
   "id": "S0350",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2297",
+  "source": "hub/backend/src/webshop/storefront.js:2301",
   "detail": "response header Content-Disposition",
   "pages": [
    "account"
@@ -3852,7 +3852,7 @@
  {
   "id": "S0351",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2302",
+  "source": "hub/backend/src/webshop/storefront.js:2306",
   "detail": "GET '/artikelfoto/:id/klein'",
   "pages": [
    "account"
@@ -3863,7 +3863,7 @@
  {
   "id": "S0352",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2304",
+  "source": "hub/backend/src/webshop/storefront.js:2308",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3874,7 +3874,7 @@
  {
   "id": "S0353",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2306",
+  "source": "hub/backend/src/webshop/storefront.js:2310",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3885,7 +3885,7 @@
  {
   "id": "S0354",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2333",
+  "source": "hub/backend/src/webshop/storefront.js:2337",
   "detail": "response header X-Shop-View-Model",
   "pages": [
    "browse"
@@ -3896,7 +3896,7 @@
  {
   "id": "S0355",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2345",
+  "source": "hub/backend/src/webshop/storefront.js:2349",
   "detail": "redirect 302",
   "pages": [
    "browse"
@@ -3907,7 +3907,7 @@
  {
   "id": "S0356",
   "kind": "tracking",
-  "source": "hub/backend/src/webshop/storefront.js:2349",
+  "source": "hub/backend/src/webshop/storefront.js:2353",
   "detail": "remember the last list (cookie) for the back link",
   "pages": [
    "browse"
@@ -3918,7 +3918,7 @@
  {
   "id": "S0357",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2352",
+  "source": "hub/backend/src/webshop/storefront.js:2356",
   "detail": "GET '/groep/:slug'",
   "pages": [
    "account"
@@ -3929,7 +3929,7 @@
  {
   "id": "S0358",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2354",
+  "source": "hub/backend/src/webshop/storefront.js:2358",
   "detail": "GET '/__shop-vm/groep/:slug'",
   "pages": [
    "account"
@@ -3940,7 +3940,7 @@
  {
   "id": "S0359",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2355",
+  "source": "hub/backend/src/webshop/storefront.js:2359",
   "detail": "status 404",
   "pages": [
    "account"
@@ -3951,7 +3951,7 @@
  {
   "id": "S0360",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2361",
+  "source": "hub/backend/src/webshop/storefront.js:2365",
   "detail": "GET '/zoeken/suggesties'",
   "pages": [
    "account"
@@ -3962,7 +3962,7 @@
  {
   "id": "S0361",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2362",
+  "source": "hub/backend/src/webshop/storefront.js:2366",
   "detail": "query parameter q",
   "pages": [
    "account"
@@ -3973,7 +3973,7 @@
  {
   "id": "S0362",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2364",
+  "source": "hub/backend/src/webshop/storefront.js:2368",
   "detail": "response header Cache-Control",
   "pages": [
    "account"
@@ -3984,7 +3984,7 @@
  {
   "id": "S0363",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2377",
+  "source": "hub/backend/src/webshop/storefront.js:2381",
   "detail": "redirect 302",
   "pages": [
    "search"
@@ -3995,7 +3995,7 @@
  {
   "id": "S0364",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2379",
+  "source": "hub/backend/src/webshop/storefront.js:2383",
   "detail": "query parameter q",
   "pages": [
    "search"
@@ -4006,7 +4006,7 @@
  {
   "id": "S0365",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2380",
+  "source": "hub/backend/src/webshop/storefront.js:2384",
   "detail": "query parameter voorraad",
   "pages": [
    "search"
@@ -4017,7 +4017,7 @@
  {
   "id": "S0366",
   "kind": "tracking",
-  "source": "hub/backend/src/webshop/storefront.js:2384",
+  "source": "hub/backend/src/webshop/storefront.js:2388",
   "detail": "if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req) && req.get('X-Shop-Test') !== '1') searchMisses.record(tenantI",
   "pages": [
    "search"
@@ -4028,7 +4028,7 @@
  {
   "id": "S0367",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2393",
+  "source": "hub/backend/src/webshop/storefront.js:2397",
   "detail": "response header X-Shop-View-Model",
   "pages": [
    "search"
@@ -4039,7 +4039,7 @@
  {
   "id": "S0368",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2396",
+  "source": "hub/backend/src/webshop/storefront.js:2400",
   "detail": "GET '/zoeken'",
   "pages": [
    "search"
@@ -4050,7 +4050,7 @@
  {
   "id": "S0369",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2398",
+  "source": "hub/backend/src/webshop/storefront.js:2402",
   "detail": "GET '/__shop-vm/zoeken'",
   "pages": [
    "search"
@@ -4061,7 +4061,7 @@
  {
   "id": "S0370",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2399",
+  "source": "hub/backend/src/webshop/storefront.js:2403",
   "detail": "status 404",
   "pages": [
    "search"
@@ -4072,7 +4072,7 @@
  {
   "id": "S0371",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2412",
+  "source": "hub/backend/src/webshop/storefront.js:2416",
   "detail": "redirect 302",
   "pages": [
    "browse"
@@ -4083,7 +4083,7 @@
  {
   "id": "S0372",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2426",
+  "source": "hub/backend/src/webshop/storefront.js:2430",
   "detail": "query parameter voorraad",
   "pages": [
    "browse"
@@ -4094,7 +4094,7 @@
  {
   "id": "S0373",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2426",
+  "source": "hub/backend/src/webshop/storefront.js:2430",
   "detail": "query parameter min",
   "pages": [
    "browse"
@@ -4105,7 +4105,7 @@
  {
   "id": "S0374",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2426",
+  "source": "hub/backend/src/webshop/storefront.js:2430",
   "detail": "query parameter max",
   "pages": [
    "browse"
@@ -4116,7 +4116,7 @@
  {
   "id": "S0375",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2427",
+  "source": "hub/backend/src/webshop/storefront.js:2431",
   "detail": "query parameter sorteer",
   "pages": [
    "browse"
@@ -4127,7 +4127,7 @@
  {
   "id": "S0376",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2427",
+  "source": "hub/backend/src/webshop/storefront.js:2431",
   "detail": "query parameter pagina",
   "pages": [
    "browse"
@@ -4138,7 +4138,7 @@
  {
   "id": "S0377",
   "kind": "tracking",
-  "source": "hub/backend/src/webshop/storefront.js:2430",
+  "source": "hub/backend/src/webshop/storefront.js:2434",
   "detail": "remember the last list (cookie) for the back link",
   "pages": [
    "browse"
@@ -4149,7 +4149,7 @@
  {
   "id": "S0378",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2434",
+  "source": "hub/backend/src/webshop/storefront.js:2438",
   "detail": "GET '/categorie/:slug'",
   "pages": [
    "account"
@@ -4160,7 +4160,7 @@
  {
   "id": "S0379",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2435",
+  "source": "hub/backend/src/webshop/storefront.js:2439",
   "detail": "GET '/__shop-vm/categorie/:slug'",
   "pages": [
    "account"
@@ -4171,7 +4171,7 @@
  {
   "id": "S0380",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2436",
+  "source": "hub/backend/src/webshop/storefront.js:2440",
   "detail": "status 404",
   "pages": [
    "account"
@@ -4182,7 +4182,7 @@
  {
   "id": "S0381",
   "kind": "redirect",
-  "source": "hub/backend/src/webshop/storefront.js:2450",
+  "source": "hub/backend/src/webshop/storefront.js:2454",
   "detail": "redirect 302",
   "pages": [
    "product"
@@ -4193,7 +4193,7 @@
  {
   "id": "S0382",
   "kind": "tracking",
-  "source": "hub/backend/src/webshop/storefront.js:2459",
+  "source": "hub/backend/src/webshop/storefront.js:2463",
   "detail": "track(req, 'product');",
   "pages": [
    "product"
@@ -4204,7 +4204,7 @@
  {
   "id": "S0383",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2460",
+  "source": "hub/backend/src/webshop/storefront.js:2464",
   "detail": "query parameter v",
   "pages": [
    "product"
@@ -4215,7 +4215,7 @@
  {
   "id": "S0384",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2468",
+  "source": "hub/backend/src/webshop/storefront.js:2472",
   "detail": "query parameter p",
   "pages": [
    "product"
@@ -4226,7 +4226,7 @@
  {
   "id": "S0385",
   "kind": "query",
-  "source": "hub/backend/src/webshop/storefront.js:2512",
+  "source": "hub/backend/src/webshop/storefront.js:2516",
   "detail": "query parameter melding",
   "pages": [
    "product"
@@ -4237,7 +4237,7 @@
  {
   "id": "S0386",
   "kind": "header",
-  "source": "hub/backend/src/webshop/storefront.js:2516",
+  "source": "hub/backend/src/webshop/storefront.js:2520",
   "detail": "response header X-Shop-View-Model",
   "pages": [
    "product"
@@ -4248,7 +4248,7 @@
  {
   "id": "S0387",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2519",
+  "source": "hub/backend/src/webshop/storefront.js:2523",
   "detail": "GET ['/product/:slug', '/product/:slug/:pack']",
   "pages": [
    "account"
@@ -4259,7 +4259,7 @@
  {
   "id": "S0388",
   "kind": "route",
-  "source": "hub/backend/src/webshop/storefront.js:2522",
+  "source": "hub/backend/src/webshop/storefront.js:2526",
   "detail": "GET ['/__shop-vm/product/:slug', '/__shop-vm/product/:slug/:pack']",
   "pages": [
    "account"
@@ -4270,7 +4270,7 @@
  {
   "id": "S0389",
   "kind": "status",
-  "source": "hub/backend/src/webshop/storefront.js:2523",
+  "source": "hub/backend/src/webshop/storefront.js:2527",
   "detail": "status 404",
   "pages": [
    "account"

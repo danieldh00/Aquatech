@@ -148,7 +148,7 @@ Route::any('/groothandel/{rest?}', OldShopPage::class)->where('rest', '.*');
 // Checkout and the order page (Melding: TAK-0179): /test/afrekenen/ and /test/bestelling/<id>/ always draw with SSR;
 // the real pages while the switch `shopVueCheckout` is on (default on, emergency stop only). The checkout form and a
 // guest's account form (POST) are handed on to the storefront by Laravel and their re-render is drawn with Vue. Every
-// other request under these prefixes (the payment redirect betalen/, factuur.pdf, other methods) goes to
+// other request under these prefixes (other methods, addresses without slash) goes to
 // the old storefront unchanged. The storefront decides who may see an order (account, guest link or cookie).
 Route::get('/test/afrekenen', OrderPageController::class);
 Route::get('/test/bestelling/{id}', OrderPageController::class)->where('id', $segments['slug']);
@@ -161,6 +161,10 @@ Route::post('/bestelling/{id}/account', [LiveOrderPageController::class, 'submit
 Route::post('/bestelling/{id}/retour', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/retour/{returnId}/intrekken', [LiveOrderPageController::class, 'submit'])->where(['id' => $segments['slug'], 'returnId' => $segments['slug']]);
 Route::post('/bestelling/{id}/pakbon', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
+// The payment redirect (betalen/: to the payment provider, or back with a notice) and the invoice PDF: handed on the same
+// way and passed back as they are. Never handed over to nginx a second time: a retried visit could start a second payment.
+Route::get('/bestelling/{id}/betalen', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
+Route::get('/bestelling/{id}/factuur.pdf', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
 Route::any('/afrekenen/{rest?}', OldShopPage::class)->where('rest', '.*');
 Route::any('/bestelling/{rest?}', OldShopPage::class)->where('rest', '.*');
 
