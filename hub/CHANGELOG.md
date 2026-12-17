@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.94.2
+
+Layout only. `AccountProfile.vue`: three `.profile-block` cards in `.profile-grid` (3 columns from 900 px). `orderPage()` in `storefront-order-pages.js`: `.order-layout` with the lines card and an aside (Aflevering, Betaling en status, dropshipping); status shown as pill. New CSS at the end of `storefront.css`. Same content and forms as before.
+
+## 1.94.1
+
+- Contact and wholesale pages behind settings `shopVueContact` and `shopVueWholesale` (default off, ADR 0154 addendum, Melding: TAK-0171): nginx exact locations to Laravel, `Live*PageController` draws `Shop/ContactPage`/`Shop/WholesalePage` with SSR when on, otherwise (and on failure, POST, other paths) `X-Accel-Redirect: @old_shop`. View models on `/__shop-vm/contact/` and `/__shop-vm/groothandel/`; the old GET routes became `contactHandler`/`wholesaleHandler`.
+- Rights in the new shop (Melding: TAK-0171): the view model layout carries a server-computed `can` map (`beheer`, `stock`, `businessPrices`, `wholesale`); Vue pages hide by it (Beheer button, article edit link, wholesale menu item). Business price fields (`priceBusiness`, `priceBusinessIncl`) are left out of every item for visitors who are not business customers. Test `shop-vm-rechten.test.js` proves per role (visitor, private, business, staff) the model content and that personal answers are `private, no-store`.
+
 ## 1.94.0
 
 - Melding: TAK-0170. `RejectCustomerAccount` middleware (403 `customer_account` on the api group for klant-role users, except `api/shop/*`, `api/public/*`); Fortify login refuses klant-role users; SPA forwards to `/account/`.
