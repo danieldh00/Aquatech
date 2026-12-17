@@ -440,8 +440,10 @@ form.inline { display: inline-block; margin-right: 8px; }
 .status-afgewezen { background: var(--at-badge-bad-bg); color: var(--at-stock-out); }
 .status-ingetrokken { background: var(--at-line); color: var(--at-muted); }
 
-/* Afrekenen: huisnummer en toevoeging naast elkaar onder de postcode (alleen met script). */
-.address-lookup { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+/* Checkout: house number and addition side by side under the postcode (only with script). minmax(0, 1fr): a plain 1fr
+   column never shrinks below the input's own width, which made the whole form 460-530 px wide on a phone (Melding: TAK-0180). */
+.address-lookup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.address-lookup input { min-width: 0; }
 .address-lookup[hidden] { display: none; }
 .address-block[hidden], [data-billing-country][hidden] { display: none; }
 /* Zonder script kan het vinkje niets openen: dan blijft het afleveradres zichtbaar. */
