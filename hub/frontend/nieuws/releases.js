@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.94.8',
+      date: '2026-12-17',
+      title: 'Afrekenen, bestelpagina en planner-aanmelding in de nieuwe techniek',
+      items: [
+        { text: 'Webshop: afrekenen, de pagina van een bestelling en de aanmeldpagina van de planner werken nu ook in de nieuwe techniek. Ze zien er precies hetzelfde uit en werken hetzelfde. Dit staat meteen aan; uitzetten kan alleen bij een storing in Beheer > Instellingen > Webshop: nieuwe techniek.', for: ['beheer'] },
+        { text: 'Webshop: het afrekenformulier past nu op een telefoon; je hoeft niet meer opzij te scrollen.' },
+      ],
+    },
+    {
+      version: '1.94.7',
+      date: '2026-12-17',
+      title: 'Projectveld in de winkelwagen sluit aan op de knoppen',
+      items: [
+        { text: 'Het veld voor de naam van een projectlijst in de winkelwagen heeft nu dezelfde hoogte en stijl als de knoppen ernaast.' },
+      ],
+    },
+    {
       version: '1.94.6',
       date: '2026-12-17',
       title: 'Webshop in nieuwe techniek: offerte aanvragen en accountformulieren',
