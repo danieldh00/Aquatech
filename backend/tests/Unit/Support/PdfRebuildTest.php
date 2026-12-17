@@ -86,6 +86,21 @@ final class PdfRebuildTest extends TestCase
         $this->assertFalse(PdfRebuild::streamsWithinLimits("stream\nzonder einde"));
     }
 
+    public function test_deeply_nested_objects_are_refused_without_exhausting_the_stack(): void
+    {
+        // A page that nests arrays and dictionaries far past the reader's depth limit cannot be read.
+        $deep = str_repeat('[', 5000).str_repeat(']', 5000);
+        $this->assertArrayHasKey('error', self::check(self::pdf(extra: "/X {$deep}")));
+        $dicts = str_repeat('<< /A ', 5000).'1'.str_repeat(' >>', 5000);
+        $this->assertArrayHasKey('error', self::check(self::pdf(extra: "/X {$dicts}")));
+        // Nesting within the limit stays readable.
+        $shallow = str_repeat('[', 60).str_repeat(']', 60);
+        $this->assertSame(1, self::check(self::pdf(extra: "/X {$shallow}"))['pages'] ?? null);
+        // A deep object that no page uses is skipped; the rest of the file still counts.
+        $pdf = str_replace('trailer', "9 0 obj {$deep} endobj\ntrailer", self::pdf());
+        $this->assertSame(1, self::check($pdf)['pages'] ?? null);
+    }
+
     public function test_the_too_large_message_follows_the_limit(): void
     {
         $this->assertSame('Het document is te groot (hoogstens 10 MB).', PdfRebuild::tooLarge('Het document', 10 * 1024 * 1024));

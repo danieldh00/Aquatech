@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,11 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * stop). The page itself (GET) with the switch off, an address without trailing slash (the old storefront redirects it)
  * or a failure goes to the old storefront for the same request (OldShopPage).
  *
- * The checkout POST comes here too (the other order forms are handled in PHP by Storefront/Forms, Melding: TAK-0181).
- * It is handed on unchanged to the storefront, which places the order and decides everything; a re-render after an error comes back as
- * view model and is drawn with Vue, every other answer (redirect to the order or the payment page, refusal) goes to the
- * visitor as it is. With the switch off the storefront answers its old page instead. A form is never handed over to
- * nginx a second time: that could submit it twice.
+ * The checkout page gets its money (shipping options, totals, payment methods) from PHP (Forms\CheckoutPage) and its
+ * form is handled by Forms\CheckoutFormController (Melding: TAK-0181), like the other order forms in Storefront/Forms.
  *
  * The planner sign-up page /planner/ and its form use the same flow as an account page: their routes pass the Vue page
  * and the switch (`shopVueAccount`) as route defaults `component` and `switch`.
@@ -43,21 +41,12 @@ final class LiveOrderPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, CmsPageController::pathOf($request, false), self::componentOf($request), '', false, null, true, self::captchaOf($request)) ?? OldShopPage::handOver();
-    }
+        $path = CmsPageController::pathOf($request, false);
+        if ($path === CheckoutPage::PATH) {
+            return app(CheckoutPage::class)->show($request, '', false) ?? OldShopPage::handOver();
+        }
 
-    /**
-     * Hands a form on to the storefront and draws its re-render with Vue, or passes its answer on.
-     *
-     * @param  Request  $request  The visitor's form.
-     * @return Response The re-rendered page, the storefront's answer, or a short error page when nothing could be drawn.
-     */
-    public function submit(Request $request): Response
-    {
-        $model = $this->switch->on(self::switchOf($request));
-
-        return $this->renderer->render($request, CmsPageController::pathOf($request, false), self::componentOf($request), '', false, null, $model)
-            ?? response($request->isMethod('POST') ? self::FAILED_PAGE : self::FAILED_VISIT, 502, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
+        return $this->renderer->render($request, $path, self::componentOf($request), '', false, null, true, self::captchaOf($request)) ?? OldShopPage::handOver();
     }
 
     /**
@@ -96,10 +85,4 @@ final class LiveOrderPageController
 
         return is_string($switch) ? $switch : self::SWITCH;
     }
-
-    /** The answer to a visit (the payment redirect, the invoice PDF) that could not be handed on: nothing was sent, so no warning about ordering twice. */
-    private const FAILED_VISIT = "<!doctype html>\n<html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Even niet bereikbaar – Aquatechshop.nl</title></head><body><h1>Even niet bereikbaar</h1><p>Deze pagina kon nu niet worden geladen. Probeer het over een paar minuten opnieuw.</p></body></html>\n";
-
-    /** The answer when the storefront could not be reached or the page could not be drawn (never a second submit). */
-    private const FAILED_PAGE = "<!doctype html>\n<html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Even niet bereikbaar – Aquatechshop.nl</title></head><body><h1>Even niet bereikbaar</h1><p>Je gegevens konden nu niet worden verwerkt. Ga terug en probeer het over een paar minuten opnieuw. Controleer bij een bestelling eerst je e-mail of <a href=\"/bestellingen/\">Mijn bestellingen</a>, zodat je niet twee keer bestelt.</p></body></html>\n";
 }

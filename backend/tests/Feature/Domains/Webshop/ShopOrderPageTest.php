@@ -16,8 +16,7 @@ use Tests\TestCase;
 /**
  * The checkout and order pages in Vue with Inertia SSR (ADR 0154, Melding: TAK-0179). The test addresses always draw
  * the new page; the real addresses /afrekenen/ and /bestelling/<id>/ while `shopVueCheckout` is on (the default).
- * The forms (POST /afrekenen/, POST /bestelling/<id>/account/) are handed on to the storefront with their body; they
- * are never handed back to nginx, so a failure is a short error page instead of a second submit.
+ * The checkout form itself is handled in PHP (CheckoutFormTest, Melding: TAK-0181).
  */
 final class ShopOrderPageTest extends TestCase
 {
@@ -145,71 +144,6 @@ final class ShopOrderPageTest extends TestCase
         }
         $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
-    }
-
-    public function test_the_checkout_form_goes_to_the_storefront_with_its_body_and_headers(): void
-    {
-        $this->fakeStorefront(400);
-        $body = 'name=Jan+de+Vries&email=jan%40example.test&shippingMethod=dpd&captchaToken=abc';
-
-        $response = $this->sendRaw('POST', '/afrekenen/?gast=1', $body, ['Content-Type' => 'application/x-www-form-urlencoded', 'Cookie' => 'aquatech_winkelwagen=abc', 'Sec-Fetch-Site' => 'same-origin', 'Origin' => 'https://localhost', 'Referer' => 'https://localhost/afrekenen/']);
-
-        // A form shown again after an error keeps the storefront's status, is drawn with Vue and is never cached.
-        $response->assertStatus(400)->assertHeader('Cache-Control', 'no-store, private')->assertHeaderMissing('ETag')->assertHeaderMissing('X-Accel-Redirect');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'POST'
-            && $request->url() === 'http://storefront.test:8081/__shop-vm/afrekenen/?gast=1'
-            && $request->body() === $body
-            && $request->header('Content-Type') === ['application/x-www-form-urlencoded']
-            && $request->header('X-Shop-View-Model') === ['1']
-            && $request->header('Cookie') === ['aquatech_winkelwagen=abc']
-            && $request->header('Sec-Fetch-Site') === ['same-origin']
-            && $request->header('Origin') === ['https://localhost']
-            && $request->header('Referer') === ['https://localhost/afrekenen/']);
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/OrderPage');
-    }
-
-    public function test_the_storefronts_answer_to_a_form_passes_through_unchanged(): void
-    {
-        Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => '../bestelling/'.self::ORDER.'/?bedankt=1', 'Set-Cookie' => ['aquatech_winkelwagen=; Path=/; Max-Age=0', 'aquatech_gastbestelling=x; Path=/']])]);
-
-        $response = $this->sendRaw('POST', '/afrekenen/', 'a=1', ['Content-Type' => 'application/x-www-form-urlencoded']);
-
-        $response->assertStatus(303)->assertHeader('Location', '../bestelling/'.self::ORDER.'/?bedankt=1');
-        $cookies = $response->headers->all('set-cookie');
-        $this->assertCount(2, $cookies);
-        $this->assertStringContainsString('aquatech_gastbestelling=x', implode("\n", $cookies));
-        Http::assertSentCount(1);
-    }
-
-    public function test_with_the_switch_off_a_form_still_goes_to_the_storefront_for_its_old_page(): void
-    {
-        app(Settings::class)->set('shopVueCheckout', false);
-        Http::fake(['storefront.test:8081/*' => Http::response('<!doctype html><p>oud</p>', 400, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store'])]);
-
-        $response = $this->sendRaw('POST', '/afrekenen/', 'a=1', ['Content-Type' => 'application/x-www-form-urlencoded']);
-
-        $response->assertStatus(400)->assertHeaderMissing('X-Accel-Redirect');
-        $this->assertSame('<!doctype html><p>oud</p>', $response->getContent());
-        Http::assertSent(fn (ClientRequest $request): bool => $request->header('X-Shop-View-Model') === ['html'] && $request->body() === 'a=1');
-    }
-
-    public function test_a_failed_form_is_an_error_page_and_never_a_hand_over(): void
-    {
-        Http::fake(fn () => throw new ConnectionException('weg'));
-        $response = $this->sendRaw('POST', '/afrekenen/', 'a=1', ['Content-Type' => 'application/x-www-form-urlencoded']);
-        $response->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect')->assertHeader('X-Robots-Tag', 'noindex');
-        $this->assertStringContainsString('Mijn bestellingen', (string) $response->getContent());
-        Http::assertSentCount(0);
-    }
-
-    public function test_a_form_whose_re_render_cannot_be_drawn_is_an_error_page_and_not_sent_again(): void
-    {
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, 400, ['X-Shop-View-Model' => '1']),
-            'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
-        ]);
-        $this->sendRaw('POST', '/afrekenen/', 'a=1', ['Content-Type' => 'application/x-www-form-urlencoded'])->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect');
-        $this->assertCount(1, Http::recorded(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/')));
     }
 
     public function test_other_methods_on_the_form_addresses_go_to_the_old_storefront(): void

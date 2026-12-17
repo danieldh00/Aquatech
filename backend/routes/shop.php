@@ -6,6 +6,7 @@ use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\EmailChangePageController;
+use App\Domains\Webshop\Storefront\Forms\CheckoutFormController;
 use App\Domains\Webshop\Storefront\Forms\GuestAccountFormController;
 use App\Domains\Webshop\Storefront\Forms\OrderFormController;
 use App\Domains\Webshop\Storefront\Forms\OrderPaymentFormController;
@@ -155,15 +156,16 @@ Route::any('/groothandel/{rest?}', OldShopPage::class)->where('rest', '.*');
 
 // Checkout and the order page (Melding: TAK-0179): /test/afrekenen/ and /test/bestelling/<id>/ always draw with SSR;
 // the real pages while the switch `shopVueCheckout` is on (default on, emergency stop only). The checkout form (POST) is
-// handed on to the storefront by Laravel and its re-render is drawn with Vue. Every other request under these prefixes
+// handled by Laravel itself (Melding: TAK-0181): shipping, totals and placing the order in PHP, the re-render drawn with
+// Vue; the checkout page carries the captcha of the new stack. Every other request under these prefixes
 // (other methods, addresses without slash) goes to the old storefront unchanged.
 // The forms and visits of an order page are handled by Laravel itself (Melding: TAK-0181): a guest's account, the
 // returns, the packing slip upload, the payment redirect (betalen/) and the invoice PDF. The order page carries the
 // captcha of the new stack (route default `captcha`), because Laravel checks the account form.
-Route::get('/test/afrekenen', OrderPageController::class);
+Route::get('/test/afrekenen', OrderPageController::class)->defaults('captcha', 'own');
 Route::get('/test/bestelling/{id}', OrderPageController::class)->where('id', $segments['slug'])->defaults('captcha', 'own');
-Route::get('/afrekenen', [LiveOrderPageController::class, 'show']);
-Route::post('/afrekenen', [LiveOrderPageController::class, 'submit']);
+Route::get('/afrekenen', [LiveOrderPageController::class, 'show'])->defaults('captcha', 'own');
+Route::post('/afrekenen', CheckoutFormController::class);
 Route::get('/bestelling/{id}', [LiveOrderPageController::class, 'show'])->where('id', $segments['slug'])->defaults('captcha', 'own');
 Route::post('/bestelling/{id}/account', GuestAccountFormController::class)->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/retour', [ReturnFormController::class, 'request'])->where('id', $segments['slug']);

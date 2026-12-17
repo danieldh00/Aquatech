@@ -52,11 +52,13 @@ final class ShopPageRenderer
      *                       page's switch is off). Only a form (POST) uses it.
      * @param  ShopCaptcha|null  $captcha  For a page whose form Laravel handles itself with a captcha (Melding: TAK-0181): the
      *                                     site key and Content-Security-Policy follow this captcha instead of the storefront's.
+     * @param  string|null  $storefrontQuery  With a transform: the query string the storefront gets after all (the checkout page
+     *                                        of the new stack chooses it, e.g. gast=1); without a transform the visitor's own.
      * @return Response|null The page or the storefront's own answer; null when the page could not be drawn.
      */
-    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null, bool $model = true, ?ShopCaptcha $captcha = null): ?Response
+    public function render(Request $request, string $path, string $component, string $rootPrefix, bool $test = false, ?callable $transform = null, bool $model = true, ?ShopCaptcha $captcha = null, ?string $storefrontQuery = null): ?Response
     {
-        $query = $transform === null ? self::rawQuery($request) : null;
+        $query = $transform === null ? self::rawQuery($request) : $storefrontQuery;
         $started = hrtime(true);
         try {
             $answer = $this->viewModel($request, $path, $query, $test, $model);
