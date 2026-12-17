@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +47,8 @@ final class ShopContactPageTest extends TestCase
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         // The storefront path; the tests of the model built here turn it back on.
         app(Settings::class)->set('shopPhpModels', false);
+        // The main categories are file-cached for 30 s: another test file must not leave its menu here.
+        Cache::store('file')->flush();
     }
 
     /**
