@@ -24,20 +24,27 @@ const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description
 const SHOP_NAME = 'Aquatechshop.nl';
 
 /** The fields of a catalog product or subartikel that a product card or the page reads. */
+/** Item fields that only a business customer may see. */
+const BUSINESS_FIELDS = ['priceBusiness', 'priceBusinessIncl'];
 const ITEM_FIELDS = ['code', 'name', 'label', 'meta', 'slug', 'unit', 'image', 'inStock', 'priceIncl', 'priceExcl', 'priceBusiness', 'priceBusinessIncl', 'vatRate', 'promo', 'itemId', 'categoryName', 'categorySlug', 'attributeName'];
 
 /**
  * Copies the fields of a catalog item that the page uses (a missing field stays missing).
+ * The business price fields only go along for a business customer: any other visitor never gets them in the model, so a page can never show or leak them.
  * @param {Record<string, any>} item A product or subartikel from the catalog.
+ * @param {boolean} business Whether the visitor is a business customer.
  * @returns {Record<string, any>} The item with only the page fields and its stockLabel (subItems included, one level deep).
  */
-function pickItem(item) {
+function pickItem(item, business) {
   /** @type {Record<string, any>} */
   const picked = {};
-  for (const field of ITEM_FIELDS) if (item[field] !== undefined) picked[field] = item[field];
+  for (const field of ITEM_FIELDS) {
+    if (!business && BUSINESS_FIELDS.includes(field)) continue;
+    if (item[field] !== undefined) picked[field] = item[field];
+  }
   // The stock line of a card (TAK-0156): resolved here like the old card does, so both show the same text.
   if (item.inStock !== undefined) picked.stockLabel = stockLabelOf(item);
-  if (Array.isArray(item.subItems)) picked.subItems = item.subItems.map((subItem) => pickItem(subItem));
+  if (Array.isArray(item.subItems)) picked.subItems = item.subItems.map((subItem) => pickItem(subItem, business));
   return picked;
 }
 
@@ -101,6 +108,8 @@ function layoutModelOf(content, shop, groups, plannerOn) {
     version: SHOP_VERSION,
     year: new Date().getFullYear(),
     plannerOn: Boolean(plannerOn),
+    // What this visitor may do or see, decided here from the session (never in the browser): pages only hide or show by these keys, and restricted data is never put in the model at all.
+    can: { beheer: Boolean(shop.staff), stock: Boolean(shop.canStock), businessPrices: Boolean(shop.business), wholesale: Boolean(shop.wholesale) },
     shop: {
       ordering: Boolean(shop.ordering), cartCount: Number(shop.cartCount) || 0, business: Boolean(shop.business),
       exclVat: Boolean(shop.exclVat), staff: Boolean(shop.staff), canStock: Boolean(shop.canStock), wholesale: Boolean(shop.wholesale),
@@ -148,7 +157,7 @@ function cardModelOf(entry, shop) {
   const selected = subItems.length ? (subItems.find((/** @type {any} */ subItem) => subItem.inStock) || subItems[0]) : entry;
   // `subItem` (not `subartikel`) is what the old page passes; kept so both pages send the same GA4 item.
   const item = Analytics.itemOfProduct({ code: selected.code, name: entry.name, categoryName: entry.categoryName }, analyticsPriceOf(shop, selected), /** @type {any} */ ({ subItem: subItems.length ? selected.label : '' }));
-  return { ...pickItem(entry), analyticsItem: shop.analytics ? JSON.stringify(item) : '' };
+  return { ...pickItem(entry, Boolean(shop.business)), analyticsItem: shop.analytics ? JSON.stringify(item) : '' };
 }
 
 /**
@@ -257,7 +266,7 @@ function productPageModel({ product, groups, chosenCode, details, options, conte
     shownName,
     subItems: subItems.map((/** @type {any} */ subItem) => ({ code: subItem.code, label: subItem.label })),
     chosen: chosen ? { code: chosen.code, meta: String(chosen.meta || '') } : null,
-    shown: pickItem({ ...shown, subItems: undefined }),
+    shown: pickItem({ ...shown, subItems: undefined }, Boolean(shop.business)),
     stockQty: shown.stockQty === undefined ? null : shown.stockQty,
     packagings: packagings.map((/** @type {any} */ packaging) => ({ packCode: packaging.packCode, name: packaging.name, factor: packaging.factor, price: packaging.price, staffOnly: Boolean(packaging.staffOnly), href: packHref(packaging) })),
     unitHref: packHref(null),

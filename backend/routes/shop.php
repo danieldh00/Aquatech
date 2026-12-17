@@ -3,16 +3,20 @@
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
+use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveCartPageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
+use App\Domains\Webshop\Storefront\LiveContactPageController;
 use App\Domains\Webshop\Storefront\LiveHomePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
 use App\Domains\Webshop\Storefront\LiveSearchPageController;
+use App\Domains\Webshop\Storefront\LiveWholesalePageController;
 use App\Domains\Webshop\Storefront\OldShopPage;
 use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\SearchPageController;
+use App\Domains\Webshop\Storefront\WholesalePageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -74,3 +78,16 @@ Route::get('/', LiveHomePageController::class);
 Route::get('/test/winkelwagen', CartPageController::class);
 Route::get('/winkelwagen', LiveCartPageController::class);
 Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// The contact page (Melding: TAK-0171): /test/contact/ always draws with SSR, /contact/ only while the switch
+// `shopVueContact` is on. The form POST and every other request under /contact/ go to the old storefront.
+Route::get('/test/contact', ContactPageController::class);
+Route::get('/contact', LiveContactPageController::class);
+Route::any('/contact/{rest?}', OldShopPage::class)->where('rest', '.*');
+
+// The wholesale window (Melding: TAK-0171): /test/groothandel/ always draws with SSR, /groothandel/ only while the
+// switch `shopVueWholesale` is on. The actions (POST) and every other request under /groothandel/ go to the old
+// storefront, which also decides who may see the page (login, wholesale customers only).
+Route::get('/test/groothandel', WholesalePageController::class);
+Route::get('/groothandel', LiveWholesalePageController::class);
+Route::any('/groothandel/{rest?}', OldShopPage::class)->where('rest', '.*');

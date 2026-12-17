@@ -100,3 +100,11 @@ The owner approved the test page and asked for a stepwise rollout.
 
 ## Addendum 2026-12-17: cart page (Melding: TAK-0164)
 - **Step 7 of the rollout**: the cart page follows the same pattern with its own switch `shopVueCart` (test address `/test/winkelwagen/`; nginx exact matches `= /winkelwagen/` and `= /test/winkelwagen/`; Laravel `LiveCartPageController`; Vue page `Shop/CartPage`). Only the GET goes through Laravel; every POST and deeper path (quote, project list, planner, re-order) stays with the old storefront, so cart state and cookies keep one owner. The `/test/` page posts its forms to the real cart. The cart needs the visitor's cookie, so the `shop-ssr-snelheid` check has no cart sample.
+
+## Addendum 2026-12-17: contact page and wholesale window (Melding: TAK-0171)
+- **Step 8 of the rollout**: contact (`/contact/`, switch `shopVueContact`, test `/test/contact/`, Vue `Shop/ContactPage`) and the wholesale window (`/groothandel/`, switch `shopVueWholesale`, test `/test/groothandel/`, Vue `Shop/WholesalePage`) follow the same pattern: exact nginx matches, `Live*PageController`, view models `storefront-vue-contact-model.js` and `storefront-vue-wholesale-model.js`. Both POSTs (contact form, quick order and paste list) stay with the old storefront. The wholesale model route keeps the old login redirect and 404 for non-wholesale accounts, so the access rule has one owner.
+- **`/btw/` is not a page**: `/btw/` is a VIES JSON endpoint and `/btw/:keuze/` a 303 redirect; both stay old.
+- **Measuring**: the first render of an origin in a fresh browser context paints select text 1 px differently; `pixel.js` now visits each address once before the screenshot so this cannot show as a false diff.
+
+## Addendum 2026-12-17: rights in view models (Melding: TAK-0171)
+- The old storefront decides per visitor from the session; Laravel and Vue only draw. The layout model has a `can` map computed there (`beheer`, `stock`, `businessPrices`, `wholesale`) and pages hide by `layout.can.*`. Restricted data is never put in the model (business prices only for business customers); SSR means hidden elements never reach the HTML. Personal answers (business, staff) are `private, no-store`, the internal `/__shop-vm/` address is not reachable from outside. Test: `hub/backend/test/shop-vm-rechten.test.js`.

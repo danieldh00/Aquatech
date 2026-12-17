@@ -15,7 +15,7 @@ describe('shop inventory', () => {
   })
 
   it('has a proof for every row of a page that Vue draws', () => {
-    const switched = rows.filter((row) => ['product', 'browse', 'search', 'cms', 'home', 'cart', 'all', 'assets'].includes(row.pages[0] ?? ''))
+    const switched = rows.filter((row) => ['product', 'browse', 'search', 'cms', 'home', 'cart', 'contact', 'wholesale', 'all', 'assets'].includes(row.pages[0] ?? ''))
     expect(switched.length).toBeGreaterThan(100)
     const unproven = switched.filter((row) => row.proof === '' || row.status !== 'proven').map((row) => row.id)
     expect(unproven).toEqual([])

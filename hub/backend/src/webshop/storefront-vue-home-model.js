@@ -100,7 +100,7 @@ function homePageModel({ catalog, content, shop, plannerOn }) {
     const items = column.codes.length
       ? column.codes.map((/** @type {string} */ code) => byCode.get(code)).filter((/** @type {any} */ product) => product && product.image)
       : group ? catalog.products.filter((/** @type {any} */ product) => product.groupSlug === group.slug && product.image).slice(0, 3) : [];
-    return { title: column.title, group: group ? group.slug : '', rows: items.map((/** @type {any} */ product) => pickItem(product)) };
+    return { title: column.title, group: group ? group.slug : '', rows: items.map((/** @type {any} */ product) => pickItem(product, Boolean(shop.business))) };
   }) : [];
   const benefits = benefitBlock.enabled && benefitBlock.items.length
     ? benefitBlock.items.map((/** @type {any} */ item) => ({ image: item.image ? pathOf(item.image) : '', title: item.title, text: item.text }))

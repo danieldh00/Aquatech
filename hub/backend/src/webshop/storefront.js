@@ -22,6 +22,8 @@ const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, ca
 const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
 const { applySpecFilters } = require('./storefront-spec-filters');
 const { cartPageModel } = require('./storefront-vue-cart-model');
+const { contactPageModel } = require('./storefront-vue-contact-model');
+const { wholesalePageModel } = require('./storefront-vue-wholesale-model');
 const { homePageModel } = require('./storefront-vue-home-model');
 const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
 const { DEFAULT_SITE } = require('./shop-content');
@@ -221,7 +223,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const viewer = accounts ? accounts.viewer(req) : null;
     const business = Boolean(viewer) && viewer.customerGroup === 'zakelijk';
     // Een medewerker of beheerder krijgt de knop naar het beheer; die pagina's zijn persoonlijk en worden niet gedeeld.
-    const staff = (Boolean(viewer) && viewer.isStaff) || Boolean(accounts && accounts.appStaff && accounts.appStaff(req));
+    // Someone signed in to the shop is judged by that account alone: a staff app session in the same browser never makes a shop customer staff (TAK-0170).
+    const staff = viewer ? viewer.isStaff : Boolean(accounts && accounts.appStaff && accounts.appStaff(req));
     if (business || (staff && !preview)) res.setHeader('Cache-Control', 'private, no-store');
     const flags = { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: Boolean(viewer) && viewer.isStaff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' };
     return { preview, flags };
@@ -351,7 +354,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const wholesale = viewer && viewer.wholesale ? { discountPct: viewer.wholesaleDiscount } : null;
     const all = data.packagingsOf(tenantId, itemCodes);
     // A staff member also sees what a business customer sees (TAK-0135); a guest's own view stays unchanged.
-    const staff = group !== 'zakelijk' && ((Boolean(viewer) && viewer.isStaff) || Boolean(accounts.appStaff && accounts.appStaff(req)));
+    const staff = group !== 'zakelijk' && (viewer ? viewer.isStaff : Boolean(accounts.appStaff && accounts.appStaff(req)));
     const visibleOf = new Map();
     const staffOnlyOf = new Map();
     for (const itemCode of itemCodes) {
@@ -1411,11 +1414,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const recent = (await orders.listForUser(tenantId, viewer.id, { limit: 5 })).items.filter((order) => order.status !== 'geannuleerd');
         sendWithGroups(req, res, 200, (groups) => wholesalePage({ catalog: catalogOf(req), viewer, recent, notice, pasted }, groups));
       };
-      router.get('/groothandel', async (req, res) => {
-        if (withSlash(req, res)) return;
+      /**
+       * The wholesale window is answered twice: as HTML (the old page) and, on the internal /__shop-vm/ address, as view model for the
+       * Vue page (ADR 0154, Melding: TAK-0171). The outcomes of an action (POST) stay HTML answers of the old storefront.
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object) => Promise<void>} The handler.
+       */
+      const wholesaleHandler = (internal) => async (req, res) => {
+        if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        if (!internal && withSlash(req, res)) return;
         const viewer = wholesaleViewer(req, res);
-        if (viewer) await showWholesale(req, res, viewer);
-      });
+        if (!viewer) return;
+        if (!internal || isPreview(req)) return showWholesale(req, res, viewer);
+        res.setHeader('Cache-Control', 'no-store');
+        const recent = (await orders.listForUser(tenantId, viewer.id, { limit: 5 })).items.filter((order) => order.status !== 'geannuleerd');
+        return sendCms(req, res, true, () => '', (state) => wholesalePageModel({ catalog: catalogOf(req), viewer, recent, groups: catalogOf(req).groups, ...state }));
+      };
+      router.get('/groothandel', wholesaleHandler(false));
+      router.get('/__shop-vm/groothandel', wholesaleHandler(true));
       // Eén adres voor alle acties van het venster (veld action), zodat de pagina na een actie op dezelfde plek blijft.
       router.post('/groothandel', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 3000 }), async (req, res) => {
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -1968,11 +1984,23 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.setHeader('Cache-Control', 'no-store');
     sendPage(req, res, status, () => contactPage({ formOn: Boolean(contact), openedAt: Date.now(), ...state }, catalogOf(req).groups));
   };
-  router.get('/contact', (req, res) => {
+  /**
+   * The contact page is answered twice: as HTML (the old page) and, on the internal /__shop-vm/ address, as view model for the
+   * Vue page (ADR 0154, Melding: TAK-0171). The outcomes of a send (POST) stay HTML answers of the old storefront.
+   * @param {boolean} internal Whether this is the view model address.
+   * @returns {(req: object, res: object) => void} The handler.
+   */
+  const contactHandler = (internal) => (req, res) => {
+    if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
     const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
-    sendContact(req, res, 200, { sent: req.query.verstuurd === '1' });
-  });
+    if (!internal && !pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+    const state = { sent: req.query.verstuurd === '1' };
+    if (!internal || isPreview(req)) return sendContact(req, res, 200, state);
+    res.setHeader('Cache-Control', 'no-store');
+    return sendCms(req, res, true, () => '', (input) => contactPageModel({ groups: catalogOf(req).groups, formOn: Boolean(contact), openedAt: Date.now(), ...state, ...input }));
+  };
+  router.get('/contact', contactHandler(false));
+  router.get('/__shop-vm/contact', contactHandler(true));
   router.post('/contact', (req, res, next) => {
     if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
     return next();

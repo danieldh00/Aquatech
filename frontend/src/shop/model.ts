@@ -23,6 +23,7 @@ export interface ShopItem {
   inStock: boolean
   priceIncl: number
   priceExcl: number
+  /** Only present for a business customer (the server leaves it out for everyone else). */
   priceBusiness: number
   priceBusinessIncl: number
   vatRate?: number
@@ -88,6 +89,14 @@ export interface FooterLink {
   label: string
 }
 
+/** What the visitor may do or see, computed by the server from the session (the single source for hiding elements). */
+export interface ShopCan {
+  beheer: boolean
+  stock: boolean
+  businessPrices: boolean
+  wholesale: boolean
+}
+
 /** The flags of this visitor that change how a page looks. */
 export interface ShopFlags {
   ordering: boolean
@@ -107,6 +116,7 @@ export interface LayoutModel {
   version: string
   year: number
   plannerOn: boolean
+  can: ShopCan
   shop: ShopFlags
   payments: { key: string; name: string }[] | null
   site: {
@@ -372,5 +382,62 @@ export interface CartPageModel {
     quote?: '' | 'link' | 'form'
     canCheckout?: boolean
     trust?: { leadText: string; freeFrom: number; business: boolean; online: boolean }
+  }
+}
+
+/** The view model of the contact page (ADR 0154, Melding: TAK-0171). */
+export interface ContactPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  canonical: boolean
+  root: string
+  scripts: { subItems: boolean; productCards: boolean }
+  page: {
+    kind: 'contact'
+    phone: { text: string; link: string } | null
+    email: string
+    faqSlug: string
+    /** Whether the contact form works (a mail server is set up). */
+    formOn: boolean
+    sent: boolean
+    error: string
+    values: Record<string, string>
+    /** Moment the page was made (ms); the server computes the fill time from it. */
+    openedAt: number
+    subjects: { key: string; label: string }[]
+  }
+}
+
+/** One line of the quick order list of the wholesale window. */
+export interface WholesaleRow {
+  code: string
+  name: string
+  meta: string
+  search: string
+  category: string
+  /** Unit price excl. VAT at the minimum quantity. */
+  price: number
+  unit: string
+  tiers: { minQty: number; price: number }[]
+  terms: string
+  inStock: boolean
+  packSize: number
+  minimum: number
+}
+
+/** The view model of the wholesale window (ADR 0154, Melding: TAK-0171). */
+export interface WholesalePageModel {
+  layout: LayoutModel
+  head: HeadModel
+  canonical: boolean
+  root: string
+  scripts: { subItems: boolean; productCards: boolean; extra?: string }
+  page: {
+    kind: 'wholesale'
+    /** Fixed discount (%) of the customer, 0 without. */
+    discount: number
+    categories: { slug: string; name: string }[]
+    recent: { id: string; number: string; date: string; total: number }[]
+    rows: WholesaleRow[]
   }
 }
