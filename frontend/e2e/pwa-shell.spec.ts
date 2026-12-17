@@ -17,8 +17,31 @@ test.describe('mobile app shell', () => {
     await page.setViewportSize({ width: 430, height: 1400 })
     await page.goto('/pwa/')
     await expect(page.getByRole('navigation', { name: 'Snelknoppen' })).toBeVisible()
-    const overflow = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
+    const overflow = await page.evaluate(() => {
+      const main = document.querySelector('.app-main')
+      return (main?.scrollHeight ?? 0) - (main?.clientHeight ?? 0)
+    })
     expect(overflow).toBeLessThanOrEqual(0)
+  })
+
+  test('the page behind a short screen never moves (no scroll, no sideways drift)', async ({ page }) => {
+    await mockApi(page, 'app-user')
+    await page.goto('/pwa/inkooporders')
+    await expect(page.getByRole('heading', { name: 'Inkooporders' })).toBeVisible()
+    const state = await page.evaluate(() => {
+      window.scrollTo(0, 500)
+      window.scrollTo(500, 0)
+      return {
+        bodyOverflow: getComputedStyle(document.body).overflow,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }
+    })
+    expect(state.bodyOverflow).toBe('hidden')
+    expect(state.scrollX).toBe(0)
+    expect(state.scrollY).toBe(0)
+    expect(state.wide).toBeLessThanOrEqual(0)
   })
 
   test('a screen without actions has only a small round back button', async ({ page }) => {

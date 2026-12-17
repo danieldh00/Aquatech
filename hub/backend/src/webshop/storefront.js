@@ -21,6 +21,7 @@ const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
 const { applySpecFilters } = require('./storefront-spec-filters');
+const { homePageModel } = require('./storefront-vue-home-model');
 const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
@@ -527,11 +528,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.redirect(303, VatDisplay.returnPathOf(req.get('referer')));
   });
 
-  router.get('/', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
-    sendPage(req, res, 200, () => homePage(catalogOf(req)));
-  });
+  // The start page (router.get('/') and its view model address) is registered below, next to cmsRoute.
 
   if (orderMail && orderMail.sendBusinessRequest) {
     const requestLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `zakelijk-aanvraag:${clientKey(req)}` });
@@ -2025,6 +2022,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     router.get(pattern, handler(false));
     router.get(`/__shop-vm${pattern}`, handler(true));
   };
+
+  // The start page (Melding: TAK-0163): the page itself and its view model (/__shop-vm/) for the Vue page.
+  cmsRoute('/', (req, res, asModel) => sendCms(req, res, asModel, () => homePage(catalogOf(req)), (state) => homePageModel({ catalog: catalogOf(req), ...state })));
 
   // Over ons: de standaardpagina, of een eigen versie uit Beheer (pagina "over-ons").
   cmsRoute('/over-ons', (req, res, asModel) => {

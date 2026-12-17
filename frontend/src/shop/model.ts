@@ -290,3 +290,34 @@ export interface CmsPageModel {
   scripts: { subItems: boolean; productCards: boolean }
   page: CmsPageContent
 }
+
+/** An image from Beheer: the plain address and, when a WebP version exists, its sources (root-less paths). */
+export interface HomeImage {
+  src: string
+  webp: { sources: { src: string; width: number }[]; withSizes: boolean } | null
+}
+
+/** A small product line in the columns of the home page. */
+export type HomeRow = ShopItem & { stockLabel: { text: string; state: 'in' | 'out' } }
+
+/** The home page (Melding: TAK-0163), resolved for one request. */
+export interface HomePageModel {
+  layout: LayoutModel
+  head: HeadModel
+  canonical: boolean
+  root: string
+  scripts: { subItems: boolean; productCards: boolean }
+  page: {
+    kind: 'home'
+    empty: boolean
+    hero: { image: HomeImage | null; defaultImage: boolean; title: string; text: string; button: string; href: string }
+    tiles?: { slug: string; name: string; image: string }[]
+    popular?: { mode: 'tabs' | 'single' | 'none'; best: CardItem[]; featured: CardItem[] }
+    banners?: { href: string; image: HomeImage | null; title: string; button: string }[]
+    columns?: { title: string; group: string; rows: HomeRow[] }[]
+    benefits?: { image: string; title: string; text: string }[]
+    brands?: { title: string; items: { image: string; name: string }[] } | null
+    quote?: { head: string; last: string } | null
+    business?: { image: HomeImage | null; title: string; text: string; button: string; href: string; form: { sent: string } | null } | null
+  }
+}

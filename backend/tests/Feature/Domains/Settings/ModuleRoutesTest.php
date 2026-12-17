@@ -23,12 +23,12 @@ final class ModuleRoutesTest extends TestCase
 
     public function test_every_rule_names_a_known_module_and_matches_a_route(): void
     {
-        $uris = array_map(static fn (RouteDefinition $route): string => $route->uri(), Route::getRoutes()->getRoutes());
+        $uris = array_map(static fn (RouteDefinition $route): string => ltrim($route->uri(), '/'), Route::getRoutes()->getRoutes());
         foreach (ModuleRoutes::RULES as $rule) {
             $this->assertNotNull(ModuleRegistry::find($rule['module']), $rule['module']);
             foreach ($rule['paths'] as $path) {
                 $request = Request::create('/'.str_replace('*', 'x', $path));
-                $matches = array_filter($uris, static fn (string $uri): bool => Request::create('/'.preg_replace('/\{[^}]+\}/', 'x', $uri))->is($path) || $request->is($uri));
+                $matches = array_filter($uris, static fn (string $uri): bool => Request::create('/'.preg_replace('/\{[^}]+\}/', 'x', $uri))->is($path) || $request->is($uri === '' ? '/' : $uri));
                 $this->assertNotEmpty($matches, "{$rule['module']}: {$path} matches no route");
             }
         }
