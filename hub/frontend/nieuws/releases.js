@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.2',
+      date: '2026-12-17',
+      title: 'Kennisbank, adviespagina\'s en vaste pagina\'s van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je Over ons, de vaste pagina\'s, de kennisbank en de adviespagina\'s aan via de nieuwe app. Ze zien er precies hetzelfde uit en werken hetzelfde. Uit (standaard) zijn het de oude pagina\'s; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/kennisbank/, /test/advies/, /test/over-ons/ en /test/pagina/<naam>/.', for: ['beheer'] },
+        { text: 'Bewaking: een nieuwe controle laat elk uur zien hoe snel de oude en de nieuwe webshoppagina\'s zijn.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.1',
+      date: '2026-12-17',
+      title: 'Voorraad met aantal in de webshop, optiewaarde per subartikel',
+      items: [
+        { text: 'Webshop: bij "Automatisch (volgens voorraad)" staat nu altijd het aantal bij het artikel, bijvoorbeeld "12 op voorraad", op de kaart en op de productpagina. De opties "Op voorraad met aantal" en "Wordt samengesteld" zijn weg; artikelen die erop stonden staan nu op Automatisch.', for: ['voorraad', 'beheer'] },
+        { text: 'Subartikelen: de tekst in de keuzelijst ("Optiewaarde in dropdown") pas je direct aan in het blok Subartikelen, met een voorbeeld van de keuzelijst eronder. Boven de keuzelijst in de webshop staat altijd "Variant".', for: ['voorraad', 'beheer'] },
+        { text: 'Een nieuw subartikel neemt de afbeelding en de webshoptekst van het hoofdproduct over.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
       version: '1.93.0',
       date: '2026-12-17',
       title: 'Zoekpagina van de webshop via de nieuwe techniek (schakelaar)',

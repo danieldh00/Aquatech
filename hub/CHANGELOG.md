@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.93.2
+
+- CMS pages behind setting `shopVueCms` (default off, ADR 0154 addendum, Melding: TAK-0161): nginx locations for `/over-ons/`, `/pagina/`, `/kennisbank/`, `/advies/` (and `/test/…`) to Laravel, `LiveCmsPageController` draws `Shop/CmsPage` with SSR when on, otherwise (and on failure, other methods, deeper addresses, no trailing slash) `X-Accel-Redirect: @old_shop`. View models in `storefront-vue-cms-model.js` on the internal `/__shop-vm/…`; the old routes became `cmsRoute`/`sendCms` (same redirect, 404 and visibility rules).
+- Monitoring check `shop-ssr-snelheid` (`ShopSsrTiming`): hourly median of the old and the new page per kind, shown on the Bewaking screen (a passing check can now carry an `info` line), warning above +100 ms.
+
+## 1.93.1
+
+- Melding: TAK-0156, TAK-0157, TAK-0159. Migration 0641 limits `articles.stock_display` to auto, op_voorraad, nalevering, niet_leverbaar (rows on met_aantal/samengesteld become auto). Shop: `stockText` without the cap of 5, `stockLabelOf` (card, product page, Vue model `stockLabel`, card option data attributes for the switch script), `shopStockDisplay` maps removed choices to auto; heading and meta of sub-article choices fixed to "Variant". Backend: `PUT /api/articles/{id}/sub-value`, optional `attribute_name` on link, regroup and merge, `SubItemInheritance` on a new sub-article and when linking. Frontend: inline edit and preview in `ArticleSubItems`, label "Optiewaarde in dropdown" with `UiField` info, no option-name field in the merge dialogs.
+
 ## 1.93.0
 
 - Real `/zoeken/` page behind setting `shopVueSearch` (default off, ADR 0154 addendum, Melding: TAK-0158): nginx `location = /zoeken/` to Laravel, `LiveSearchPageController` draws with SSR (`Shop/SearchPage`) when on, otherwise (and on failure, other methods, other paths such as the suggestions, an address without trailing slash) `X-Accel-Redirect: @old_shop`. View model `searchPageModel` on the internal `/__shop-vm/zoeken/`; `/test/zoeken/` sends `X-Shop-Test` so test visits are not recorded as searches without result. `ShopPageRenderer` answers `Server-Timing`. The "Alles / Alleen op voorraad" line is now the shared component `StockFilter`.
