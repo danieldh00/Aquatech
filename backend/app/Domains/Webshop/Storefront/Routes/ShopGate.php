@@ -43,10 +43,11 @@ final class ShopGate
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $scope  The limit's own name ('winkel' = the shared general limit, 'artikelfoto' = pictures).
-     * @param  int  $max  How many requests a minute.
+     * @param  int  $max  How many requests in the window.
+     * @param  int  $window  The window in seconds (a minute unless the old limiter had its own).
      * @return Response|null The 429 answer, or null within the limit.
      */
-    public static function limited(Request $request, string $scope, int $max): ?Response
+    public static function limited(Request $request, string $scope, int $max, int $window = 60): ?Response
     {
         $key = 'shop-route:'.$scope.':'.ShopFormInput::clientKey((string) $request->ip());
         if (RateLimiter::tooManyAttempts($key, $max)) {
@@ -54,7 +55,7 @@ final class ShopGate
                 'Retry-After' => (string) max(1, RateLimiter::availableIn($key)),
             ]));
         }
-        RateLimiter::hit($key, 60);
+        RateLimiter::hit($key, $window);
 
         return null;
     }

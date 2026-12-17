@@ -15,6 +15,7 @@ use App\Domains\Webshop\Storefront\Forms\PlannerCartController;
 use App\Domains\Webshop\Storefront\Forms\PlannerSignupController;
 use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
 use App\Domains\Webshop\Storefront\Forms\ReturnFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopAccountFormController;
 use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
@@ -146,6 +147,14 @@ foreach (['', '/test'] as $formPrefix) {
     Route::post($formPrefix.'/account/projectlijsten/{id}/verwijderen', [ProjectListFormController::class, 'delete'])->where('id', $segments['slug']);
     Route::get($formPrefix.'/account/offertes/{id}/offerte.pdf', [ShopQuoteFormController::class, 'pdf'])->where('id', $segments['slug']);
     Route::post($formPrefix.'/account/offertes/{id}/akkoord', [ShopQuoteFormController::class, 'accept'])->where('id', $segments['slug']);
+    // The account forms (Melding: TAK-0184): log in, register, password, e-mail confirmation, business request.
+    Route::post($formPrefix.'/inloggen', [ShopAccountFormController::class, 'login']);
+    Route::post($formPrefix.'/registreren', [ShopAccountFormController::class, 'register']);
+    Route::post($formPrefix.'/wachtwoord-vergeten', [ShopAccountFormController::class, 'forgot']);
+    Route::post($formPrefix.'/wachtwoord-herstellen', [ShopAccountFormController::class, 'reset']);
+    Route::post($formPrefix.'/e-mail-bevestigen', [ShopAccountFormController::class, 'verify']);
+    Route::post($formPrefix.'/account/bevestigen', [ShopAccountFormController::class, 'resendVerification']);
+    Route::post($formPrefix.'/account/zakelijk', [ShopAccountFormController::class, 'business']);
 }
 Route::post('/bestelling/{id}/opnieuw', [OrderFormController::class, 'again'])->where('id', $segments['slug']);
 Route::post('/bestelling/{id}/wijzigen', [OrderFormController::class, 'change'])->where('id', $segments['slug']);

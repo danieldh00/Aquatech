@@ -308,8 +308,12 @@ for form_path in /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf; d
 done
 out="$(get /bestelling/abc/opnieuw/ --post-data 'x=1' || true)"
 ! has "$out" 'nep-oude-app' || fail "POST /bestelling/abc/opnieuw/ went to the old app: $out"
-out="$(get /inloggen/ --post-data 'login=a&password=b')" || fail "POST /inloggen/"
-has "$out" 'method=POST len=18' || fail "POST /inloggen/ lost its method or body on the way to the old app: $out"
+# The account forms are Laravel's too (TAK-0184): with and without slash, never the old app.
+for form_path in /inloggen/ /inloggen /registreren/ /wachtwoord-vergeten/ /wachtwoord-herstellen/ /e-mail-bevestigen/ /account/bevestigen/ /account/zakelijk/; do
+  out="$(get "$form_path" --post-data 'login=a&password=b' || true)"
+  has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
+  ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
+done
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(inloggen\|/,/^        \}/')"
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/inloggen/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/inloggen/: error_page misses a status that must fall back"
