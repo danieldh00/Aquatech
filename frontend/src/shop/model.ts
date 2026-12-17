@@ -415,6 +415,9 @@ export type AccountPageContent =
       values: { name: string; wishDate: string; address: string; contactName: string; contactPhone: string; ofaNumber: string; remark: string }
       lists: { id: string; name: string; selected: boolean }[]
     }
+  /** Answers of a shop form handled by Laravel (TAK-0176): not found (404) and an order without access. */
+  | { kind: 'not-found'; home: string }
+  | { kind: 'no-order-access'; home: string }
   | { kind: 'quotes'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; quotes: { id: string; number: string; link: boolean; title: string; status: string; validUntil: string; amount: string }[] }
   | {
       kind: 'quote'

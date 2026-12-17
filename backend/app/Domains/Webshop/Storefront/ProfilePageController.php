@@ -227,16 +227,17 @@ final class ProfilePageController
      * @param  string  $title  First part of the page title.
      * @param  string  $description  Start of the description; the shop name follows.
      * @param  array<string, mixed>  $content  The page part of the view model.
+     * @param  bool  $exactDescription  Use the description as it is, without the shop name after it.
      */
-    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200): Response
+    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false): Response
     {
-        $transform = static function (array $model) use ($root, $title, $description, $content): array {
+        $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription): array {
             $head = is_array($model['head'] ?? null) ? $model['head'] : [];
             $current = is_string($head['title'] ?? null) ? $head['title'] : '';
             $shopName = str_contains($current, ' – ') ? substr($current, strrpos($current, ' – ') + strlen(' – ')) : 'de webshop';
 
             return array_merge($model, [
-                'head' => array_merge($head, ['title' => $title.' – '.$shopName, 'description' => $description.' '.$shopName.'.', 'noindex' => true, 'seo' => null]),
+                'head' => array_merge($head, ['title' => $title.' – '.$shopName, 'description' => $exactDescription ? $description : $description.' '.$shopName.'.', 'noindex' => true, 'seo' => null]),
                 'canonical' => false,
                 'root' => $root,
                 'scripts' => ['page' => ''],

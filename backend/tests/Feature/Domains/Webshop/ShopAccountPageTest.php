@@ -115,12 +115,13 @@ final class ShopAccountPageTest extends TestCase
         $this->sendRaw('/account/offertes/onbekend/')->assertStatus(404)->assertSee('Niet gevonden', false);
     }
 
+    // The project list, quote PDF and accept forms are answered by Laravel itself (ShopFormsTest).
     public function test_with_the_switch_on_forms_deeper_paths_and_addresses_without_slash_stay_with_the_old_storefront(): void
     {
         app(Settings::class)->set('shopVueAccount', true);
         Http::fake();
 
-        foreach ([['/inloggen/', 'POST'], ['/account/zakelijk/', 'POST'], ['/account/offertes/q-7/offerte.pdf', 'GET'], ['/account/projectlijsten/x/verwijderen/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte/', 'POST'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
+        foreach ([['/inloggen/', 'POST'], ['/account/zakelijk/', 'POST'], ['/account/projectlijsten/x/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte/', 'POST'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
             $this->sendRaw($uri, $method)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         }
         Http::assertNothingSent();
