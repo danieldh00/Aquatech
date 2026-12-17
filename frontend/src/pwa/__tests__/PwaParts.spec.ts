@@ -6,6 +6,7 @@ import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import { pwaRoutes } from '../router'
+import PwaInvoiceView from '../views/PwaInvoiceView.vue'
 import PwaInvoicesView from '../views/PwaInvoicesView.vue'
 import PwaNotesView from '../views/PwaNotesView.vue'
 import PwaPlanningView from '../views/PwaPlanningView.vue'
@@ -99,6 +100,28 @@ describe('PwaInvoicesView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('F2026-0101')
     expect(wrapper.text()).toContain('Te laat')
+    expect(wrapper.text()).toContain('121,00')
+    expect(wrapper.get('a').attributes('href')).toBe(`/facturen/${orderId}`)
+  })
+})
+
+describe('PwaInvoiceView', () => {
+  it('shows customer, lines and totals of one invoice', async () => {
+    const invoice = {
+      id: orderId, number: 'F2026-0101', status: 'definitief', status_label: 'Definitief', kind: 'factuur', kind_label: 'Factuur', credit_of_id: null, customer_id: null, debtor_id: null,
+      source: '', invoice_date: '2026-11-01', due_date: '2026-11-15', customer_name: 'Jansen', reference: null, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, overdue: false,
+      paid_at: null, credited_at: null, sent_at: null, exported_at: null, created_at: null, payment_days: 14, language: 'nl', customer: {}, intro: null, notes: null, prices_incl: false,
+      vat_reverse_charge: false, discount_type: null, discount_bp: 0, discount_cents: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, vat: [], paid_via: null,
+      sent_to: null, send_error: null, credit_of_number: null, credits: [],
+      lines: [{ id: noteId, article_id: null, code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false }],
+    }
+    const { router } = await signIn(['pwa', 'facturen', 'pwa.facturen'], {})
+    vi.stubGlobal('fetch', answer('/api/invoices/', invoice))
+    const wrapper = mount(PwaInvoiceView, { props: { id: orderId }, global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('F2026-0101')
+    expect(wrapper.text()).toContain('Jansen')
+    expect(wrapper.text()).toContain('Sproeier')
     expect(wrapper.text()).toContain('121,00')
   })
 })

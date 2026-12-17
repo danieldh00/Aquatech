@@ -29,4 +29,14 @@ test.describe('mobile app shell', () => {
     const box = await bar.boundingBox()
     expect(box?.width ?? 999).toBeLessThanOrEqual(48)
   })
+
+  test('the account popup opens under the avatar, on the same side', async ({ page }) => {
+    await mockApi(page, 'app-user')
+    await page.goto('/pwa/')
+    const avatar = page.locator('.pwa-avatar')
+    await avatar.click()
+    const avatarBox = await avatar.boundingBox()
+    const cardBox = await page.locator('.pwa-account-card').boundingBox()
+    expect(cardBox?.x ?? 999).toBeLessThan((avatarBox?.x ?? 0) + 30)
+  })
 })
