@@ -354,7 +354,7 @@ has "$out" 'method=POST len=33' || fail "POST /afrekenen/ lost its method or bod
 # The return form is handled by Laravel itself (TAK-0181): it reaches Laravel (any answer) and never the storefront with
 # its body. The packing slip upload goes through Laravel to the storefront (body unchanged); their GET stays with the old app.
 out="$(get /bestelling/abc/retour --post-data 'q=1' || true)"
-has "$out" 'HTTP/1.1 [345]0[0-9]' || fail "POST /bestelling/abc/retour got no answer: $out"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /bestelling/abc/retour got no answer: $out"
 if has "$out" 'method=POST'; then fail "POST /bestelling/abc/retour went to the old app with its body: $out"; fi
 out="$(get /bestelling/abc/pakbon --header 'Content-Type: application/pdf' --post-data '%PDF-1.7')" || fail "POST /bestelling/abc/pakbon"
 has "$out" 'nep-oude-app uri=/__shop-vm/bestelling/abc/pakbon/ ' || fail "POST /bestelling/abc/pakbon did not reach the storefront through Laravel: $out"
@@ -371,10 +371,10 @@ out="$(get '/planner/?account=1')" || fail "/planner/"
 has "$out" 'nep-oude-app uri=/planner/?account=1 ' || fail "/planner/ with the account switch off did not reach the old app: $out"
 # The sign-up form and "Alles in winkelwagen" are handled by Laravel itself (TAK-0181): never the storefront with a body.
 out="$(get /planner/ --post-data 'displayName=Jan' || true)"
-has "$out" 'HTTP/1.1 [345]0[0-9]' || fail "POST /planner/ got no answer: $out"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /planner/ got no answer: $out"
 if has "$out" 'method=POST'; then fail "POST /planner/ went to the old app with its body: $out"; fi
 out="$(get /winkelwagen/planner/ --post-data 'q%3AABC=1' || true)"
-has "$out" 'HTTP/1.1 [345]0[0-9]' || fail "POST /winkelwagen/planner/ got no answer: $out"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /winkelwagen/planner/ got no answer: $out"
 if has "$out" 'method=POST'; then fail "POST /winkelwagen/planner/ went to the old app with its body: $out"; fi
 ok "planner sign-up page with the switch off is the old page; its forms stay in Laravel"
 
