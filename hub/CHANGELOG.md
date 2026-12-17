@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.96.7
+
+- Melding: TAK-0183 (part 6). Laravel builds the view models of /afrekenen/ and /bestelling/<id>/ (OrderPageModel), the planner sign-up page (AccountPageModel::planner) and the default legal pages (ShopLegalPages, ShopCookieNotice), proven equal to the old storefront on 440 checkout/order and 120 legal page cases.
+- ShopFallback answers every other shop address like the old app: 404 page, no-slash redirects, old app addresses, /sw.js; /api/health from Laravel. nginx: @shop_fallback for location / and every 418, no more 5xx fallback to the old storefront.
+- Bewaking check oude-winkel-verkeer (nginx mirror of @old_shop and :8082 view models to /__old_shop_seen) replaces shop-ssr-snelheid.
+- Security: POST /api/shop/prices with a shop session (X-Shop-Session) prices only for that session's customer; without the header (the old storefront's server call) unchanged until that storefront is removed.
+- The product funnel counts a visit only after the page was drawn.
+
 ## 1.96.6
 
 - Melding: TAK-0183 (part 5). Laravel builds the view models of /winkelwagen/, /zoeken/, /groothandel/ and the account pages (also under /test/) itself: CartPageModel, SearchPageModel (+ NativeShopPages::search with the 40/min limit and search-miss recording) (+ CartPrices, CheckoutCarts::fromPriced), WholesalePageModel and AccountPageModel; NativeShopPages::cart, ::wholesale, ::account and ::frame. Refused wholesale, account and quote forms and the account login wall redraw from these models, without the old storefront.

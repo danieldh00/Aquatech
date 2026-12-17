@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.7',
+      date: '2026-12-17',
+      title: 'De webshop draait volledig in de nieuwe app',
+      items: [
+        { text: 'Afrekenen, de bestelpagina, de aanmeldpagina van de planner en de standaard juridische pagina\'s (algemene voorwaarden, privacy, herroeping, cookies) halen hun gegevens nu uit de nieuwe app. Ook onbekende adressen, oude adressen en adressen zonder slash beantwoordt de nieuwe app. Voor klanten verandert er niets.' },
+        { text: 'Nieuwe controle in Beheer > Systeem > Bewaking: "Verkeer naar de oude winkel-app" telt verzoeken die nog bij de oude webshop komen (alleen bij een noodschakelaar of voorbeeldweergave). De controle "Snelheid webshop: oude en nieuwe pagina" is vervallen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.96.6',
       date: '2026-12-17',
       title: 'Winkelwagen, zoeken, groothandel en accountpagina\'s halen hun gegevens uit de nieuwe app',
