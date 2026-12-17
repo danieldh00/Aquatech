@@ -82,14 +82,19 @@ out="$(edge_get /api/status)" || fail "/api/status through the edge"
 has "$out" '"status":"ok"' || fail "edge does not forward to web: $out"
 has "$out" 'x-robots-tag: noindex' || fail "edge changed or dropped a header of web"
 ok "edge forwards to web unchanged"
+# busybox wget stops at the status line of a non-200 answer and shows no headers, so the 503 is read raw with nc.
+edge_raw() { # <path> [extra header line]
+  compose exec -T hub-edge sh -c "printf 'GET $1 HTTP/1.0\\r\\nHost: smoke\\r\\n${2:-}\\r\\n' | nc -w 8 127.0.0.1 8080"
+}
 compose stop web >/dev/null
-out="$(edge_get /app/inloggen)" && fail "edge answered 200 while web is stopped: $out"
-has "$out" ' 503 ' || fail "edge must answer 503 while web is down: $out"
-has "$out" 'retry-after: 30' || fail "Retry-After missing on the maintenance page"
+out="$(edge_raw /app/inloggen)" || true
+has "$out" 'HTTP/1.[01] 503' || fail "edge must answer 503 while web is down: $out"
+has "$out" 'retry-after: 30' || fail "Retry-After missing on the maintenance page: $out"
 has "$out" 'cache-control: no-store' || fail "maintenance page must not be cached"
 has "$out" 'x-robots-tag: noindex' || fail "maintenance page must be noindex"
 has "$out" 'We zijn zo terug' || fail "maintenance page body missing"
-out="$(edge_get /api/status --header 'Accept: application/json')" && fail "edge answered 200 for an API call while web is stopped"
+out="$(edge_raw /api/status 'Accept: application/json\r\n')" || true
+has "$out" 'HTTP/1.[01] 503' || fail "API call must get a 503 while web is down: $out"
 has "$out" '"maintenance":true' || fail "API call must get the JSON maintenance answer: $out"
 has "$out" 'content-type: application/json' || fail "JSON maintenance answer must be application/json: $out"
 [ "$(compose ps --format '{{.Health}}' hub-edge)" = healthy ] || fail "edge is not healthy while web is down"
