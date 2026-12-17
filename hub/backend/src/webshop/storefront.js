@@ -2144,6 +2144,11 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     // Een zoekopdracht zonder enig resultaat (ook zonder voorraadfilter, en niet in het voorbeeld) telt mee voor het overzicht in Beheer.
     // The /test/ address of the Vue page asks with X-Shop-Test: its visits are no real searches.
     if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req) && req.get('X-Shop-Test') !== '1') searchMisses.record(tenantId, query);
+    /**
+     * The packagings the visitor may choose, for the products of this search.
+     * @param {string[]} codes The article codes shown.
+     * @returns {Map<string, object[]>} The packagings per article code.
+     */
     const packagingsForCodes = (codes) => packagingsForMany(req, codes, catalog);
     if (!asModel) return sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, packagingsForCodes));
     const { flags } = pageStateOf(req, res, 200);
