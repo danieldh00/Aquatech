@@ -18,6 +18,7 @@ use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -46,6 +47,8 @@ final class ShopFileRoutesTest extends TestCase
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         RateLimiter::clear('shop-route:winkel:203.0.113.9');
+        // The shop keeps its catalogue 30 seconds in the file cache: every test starts with its own articles.
+        Cache::store('file')->flush();
     }
 
     /**
@@ -292,5 +295,69 @@ final class ShopFileRoutesTest extends TestCase
         $this->assertSame('document.pdf', ShopFileController::documentName('""'));
         $this->assertSame('ab.pdf', ShopFileController::documentName("a\"b\n.pdf"));
         $this->assertSame("a!*'()%20%C3%A9~-_.", ShopFileController::uriComponent("a!*'() é~-_."));
+    }
+
+    public function test_suggestions_give_a_few_products_with_their_page_and_no_cache(): void
+    {
+        $this->shopArticle('SPR-1', 1000, ['name' => 'Sproeier rond']);
+        $this->shopArticle('SPR-2', 1000, ['name' => 'Sproeier kwart']);
+        $this->shopArticle('POMP-1', 1000, ['name' => 'Pomp'], [], false);
+
+        $answer = $this->shop('GET', '/zoeken/suggesties?q=%20sproeier%20')->assertOk()
+            ->assertHeader('Content-Type', 'application/json; charset=utf-8')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        self::assertShopHeaders($answer);
+        $items = $answer->json('items');
+        $this->assertIsArray($items);
+        $this->assertSame(['SPR-2', 'SPR-1'], array_column($items, 'code'));
+        $this->assertSame(['name' => 'Sproeier kwart', 'code' => 'SPR-2', 'category' => 'Overig', 'url' => 'product/sproeier-kwart-spr-2/'], $items[0]);
+
+        // Under two characters, repeated or as a list: nothing (Express read q=a&q=b as a list).
+        $this->shop('GET', '/zoeken/suggesties?q=s')->assertExactJson(['items' => []]);
+        $this->shop('GET', '/zoeken/suggesties?q=sproeier&q=sproeier')->assertExactJson(['items' => []]);
+        $this->shop('GET', '/zoeken/suggesties?q[]=sproeier')->assertExactJson(['items' => []]);
+        $this->shop('POST', '/zoeken/suggesties')->assertStatus(405)->assertHeader('Allow', 'GET, HEAD');
+    }
+
+    public function test_suggestions_have_their_own_limit_and_send_an_etag(): void
+    {
+        RateLimiter::clear('shop-route:suggesties:203.0.113.9');
+        $first = $this->shop('GET', '/zoeken/suggesties?q=xx')->assertOk();
+        $etag = (string) $first->headers->get('ETag');
+        $this->assertSame(ShopGate::etagOf('{"items":[]}'), $etag);
+        $this->assertSame('W/"c-'.substr(base64_encode(sha1('{"items":[]}', true)), 0, 27).'"', $etag);
+        $this->shop('GET', '/zoeken/suggesties?q=xx', ['HTTP_IF_NONE_MATCH' => $etag])->assertStatus(304)->assertContent('');
+        $this->shop('GET', '/zoeken/suggesties?q=xx', ['HTTP_IF_NONE_MATCH' => $etag, 'HTTP_CACHE_CONTROL' => 'no-cache'])->assertOk();
+        for ($request = 3; $request < 120; $request++) {
+            $this->shop('GET', '/zoeken/suggesties?q=xx');
+        }
+        $this->shop('GET', '/zoeken/suggesties?q=xx')->assertStatus(429)->assertJson(['error' => 'rate_limited']);
+    }
+
+    public function test_sitemap_llms_and_feed_exist_only_once_the_shop_is_released(): void
+    {
+        $this->shopArticle('SPR-1', 1000, ['name' => 'Sproeier rond']);
+        foreach (['/sitemap.xml', '/llms.txt', '/productfeed.xml'] as $path) {
+            self::assertShopHeaders($this->shop('GET', $path)->assertNotFound()->assertContent(''));
+        }
+        app(SeoSettings::class)->save(true);
+        app(Settings::class)->set('shopPublicUrl', 'https://www.aquatechshop.nl');
+
+        $sitemap = $this->shop('GET', '/sitemap.xml')->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=utf-8')
+            ->assertHeader('Cache-Control', 'max-age=3600, public')
+            ->assertHeader('Vary', 'Host, X-Forwarded-Proto');
+        $this->assertStringContainsString('<url><loc>https://www.aquatechshop.nl/product/sproeier-rond-spr-1/</loc>', (string) $sitemap->getContent());
+        $this->assertStringContainsString('<url><loc>https://www.aquatechshop.nl/pagina/algemene-voorwaarden/</loc></url>', (string) $sitemap->getContent());
+        $llms = (string) $this->shop('GET', '/llms.txt')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8')->getContent();
+        $this->assertStringStartsWith("# Aquatechshop.nl\n\n> ", $llms);
+        $this->assertStringEndsWith("- [Productfeed](https://www.aquatechshop.nl/productfeed.xml)\n", $llms);
+        // Without a picture an article is not in the feed (Merchant Center requires one).
+        $feed = (string) $this->shop('GET', '/productfeed.xml')->assertOk()->getContent();
+        $this->assertStringContainsString('<title>Aquatechshop.nl</title>', $feed);
+        $this->assertStringNotContainsString('<item>', $feed);
+
+        app(Settings::class)->set('modules', ['webshop' => false]);
+        $this->shop('GET', '/sitemap.xml')->assertNotFound()->assertContent('Niet gevonden.');
     }
 }

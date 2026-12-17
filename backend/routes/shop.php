@@ -33,6 +33,7 @@ use App\Domains\Webshop\Storefront\ProductPageController;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopFileController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\Routes\ShopSeoController;
 use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Domains\Webshop\Storefront\SearchPageController;
 use App\Domains\Webshop\Storefront\WholesalePageController;
@@ -52,9 +53,13 @@ Route::get('/artikelfoto/{id}/klein', [ShopFileController::class, 'articlePictur
 Route::get('/artikel-pdf/{id}/{name}', [ShopFileController::class, 'articleDocument']);
 Route::get('/btw/{keuze}', [ShopUtilityController::class, 'vatChoice']);
 Route::get('/robots.txt', [ShopUtilityController::class, 'robots']);
+Route::get('/sitemap.xml', [ShopSeoController::class, 'sitemap']);
+Route::get('/llms.txt', [ShopSeoController::class, 'llms']);
+Route::get('/productfeed.xml', [ShopSeoController::class, 'productFeed']);
+Route::get('/zoeken/suggesties', [ShopSeoController::class, 'suggestions']);
 Route::post('/uitloggen', [ShopUtilityController::class, 'logout']);
 Route::match(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], '/uitloggen', [ShopGate::class, 'unknown']);
-foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt'] as $filePath) {
+foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt', '/sitemap.xml', '/llms.txt', '/productfeed.xml', '/zoeken/suggesties'] as $filePath) {
     Route::match(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], $filePath, [ShopGate::class, 'notAllowed']);
 }
 

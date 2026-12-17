@@ -95,7 +95,73 @@ final class ShopGate
             $headers->set('Strict-Transport-Security', 'max-age=31536000');
         }
 
+        return self::withEtag(request(), $response);
+    }
+
+    /**
+     * What Express's res.send did on top: a weak ETag over the body (the etag package: length in hex and the start of
+     * the SHA-1 in base64) and 304 Not Modified when the browser already has it (req.fresh). An empty body counts as
+     * res.end(), which sends no ETag; a file answer is left alone.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  Response  $response  The answer.
+     * @return Response The same answer, or 304 without a body.
+     */
+    public static function withEtag(Request $request, Response $response): Response
+    {
+        $body = $response->getContent();
+        if (! is_string($body) || $body === '' || $response->isRedirection()) {
+            return $response;
+        }
+        if (! $response->headers->has('ETag')) {
+            $response->headers->set('ETag', self::etagOf($body));
+        }
+        if (! in_array($request->getMethod(), ['GET', 'HEAD'], true) || ! $response->isSuccessful() || ! self::fresh($request, (string) $response->headers->get('ETag'))) {
+            return $response;
+        }
+        $response->setStatusCode(304);
+        $response->setContent('');
+        $response->headers->remove('Content-Type');
+        $response->headers->remove('Content-Length');
+        $response->headers->remove('Transfer-Encoding');
+
         return $response;
+    }
+
+    /** The weak ETag Express gives a body (etag package, weak: true). */
+    public static function etagOf(string $body): string
+    {
+        return 'W/"'.dechex(strlen($body)).'-'.substr(base64_encode(sha1($body, true)), 0, 27).'"';
+    }
+
+    /**
+     * Whether the browser's copy is still good (the fresh package): only on If-None-Match, never with no-cache in the
+     * request; with an If-Modified-Since it is stale, the answers carry no Last-Modified.
+     */
+    private static function fresh(Request $request, string $etag): bool
+    {
+        $match = $request->headers->get('If-None-Match');
+        if ($match === null || $match === '') {
+            return false;
+        }
+        if (preg_match('/(?:^|,)\s*?no-cache\s*?(?:,|$)/', (string) $request->headers->get('Cache-Control')) === 1) {
+            return false;
+        }
+        // A date to compare with needs a Last-Modified, which these answers never have: then the copy counts as stale.
+        if ($request->headers->has('If-Modified-Since')) {
+            return false;
+        }
+        if (trim($match) === '*') {
+            return true;
+        }
+        $plain = static fn (string $tag): string => str_starts_with($tag, 'W/') ? substr($tag, 2) : $tag;
+        foreach (array_map('trim', explode(',', $match)) as $tag) {
+            if ($tag !== '' && $plain($tag) === $plain($etag)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

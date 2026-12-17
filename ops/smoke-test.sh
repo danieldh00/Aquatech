@@ -255,11 +255,12 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location ~ \^\/\(groep\
 has "$conf" 'fastcgi_intercept_errors on;' || fail "/groep/ and /categorie/: a Laravel 500 is not intercepted"
 has "$conf" 'error_page 418 500 502 503 504 = @old_shop;' || fail "/groep/ and /categorie/: error_page misses a status that must fall back"
 ok "/groep/ and /categorie/ with the switch off are the old page, unchanged"
-# The search page (TAK-0158): the page itself falls back like the others, the suggestions never go to Laravel.
+# The search page (TAK-0158): the page itself falls back like the others; the suggestions are Laravel's (TAK-0184).
 out="$(get '/zoeken/?q=slang' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/zoeken/"
 has "$out" 'nep-oude-app uri=/zoeken/?q=slang host=hub.example.test proto=https ' || fail "/zoeken/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/zoeken/suggesties/?q=sl')" || fail "/zoeken/suggesties/"
-has "$out" 'nep-oude-app uri=/zoeken/suggesties/?q=sl ' || fail "/zoeken/suggesties/ did not go to the old app: $out"
+out="$(get '/zoeken/suggesties/?q=sl')" || true
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "/zoeken/suggesties/ got no answer: $out"
+if has "$out" 'nep-oude-app'; then fail "/zoeken/suggesties/ reached the old app"; fi
 out="$(get /zoeken/ --post-data 'q=1')" || fail "POST /zoeken/"
 has "$out" 'method=POST len=3' || fail "POST /zoeken/ lost its method or body on the way to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/zoeken\/ \{/,/^        \}/')"
@@ -401,14 +402,14 @@ has "$out" 'HTTP/1.[01] 405' || fail "POST to a shop asset must be 405: $out"
 font="$(compose exec -T web sh -c 'ls /srv/shop-assets/fonts/*.woff2 | head -n1')"
 out="$(get "/assets/fonts/${font##*/}" -O /dev/null)" || fail "shop font ${font##*/}"
 has "$out" 'content-type: font/woff2' || fail "shop font has the wrong content type: $out"
-for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /robots.txt /uitloggen/; do
+for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /robots.txt /sitemap.xml /llms.txt /productfeed.xml /zoeken/suggesties /uitloggen/; do
   out="$(get "$path" -O /dev/null)" || true
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
   if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
 done
 out="$(get /uitloggen/ --post-data=x -O /dev/null)" || true
 if has "$out" 'nep-oude-app'; then fail "POST /uitloggen/ reached the old app"; fi
-ok "shop static files from nginx; pictures, PDFs, media, VAT choice, robots.txt and sign-out never reach the old app"
+ok "shop static files from nginx; pictures, PDFs, media, VAT choice, search-engine files, suggestions and sign-out never reach the old app"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
