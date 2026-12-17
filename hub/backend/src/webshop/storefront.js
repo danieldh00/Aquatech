@@ -21,6 +21,7 @@ const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
 const { applySpecFilters } = require('./storefront-spec-filters');
+const { cartPageModel } = require('./storefront-vue-cart-model');
 const { homePageModel } = require('./storefront-vue-home-model');
 const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
 const AccountModels = require('./storefront-vue-account-model');
@@ -1295,12 +1296,20 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           res.redirect(303, `../?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
         } catch (error) { next(error); }
       });
-      router.get('/winkelwagen', async (req, res) => {
-        if (withSlash(req, res)) return;
+      /**
+       * The cart page, answered twice like the CMS pages: as HTML (the old page) and, on the internal /__shop-vm/ address,
+       * as view model for the Vue page (ADR 0154, Melding: TAK-0164).
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object) => Promise<void>} The handler.
+       */
+      const cartHandler = (internal) => async (req, res) => {
+        if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        if (!internal && withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
         const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
-        if (cart.lines.length) track(req, 'cart');
+        // A visit to the /test/ preview is no funnel step (the real address records it).
+        if (cart.lines.length && !(internal && req.get('X-Shop-Test'))) track(req, 'cart');
         /**
          * Leest een lijst artikelcodes uit de zoekopdracht (alleen veilige tekens, hoogstens 60).
          * @param {*} value De waarde uit de zoekopdracht.
@@ -1310,8 +1319,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', quoteForm: projectListsOffered(req), reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
-      });
+        const notice = req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '';
+        const extras = { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', quoteForm: projectListsOffered(req), reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } };
+        sendCms(req, res, internal && !isPreview(req), () => cartPage(cart, catalogOf(req).groups, notice, fromPlan, extras), (state) => cartPageModel({ cart, groups: catalogOf(req).groups, notice, fromPlan, extras, continuePath: continuePath || '', ...state }));
+      };
+      router.get('/winkelwagen', cartHandler(false));
+      router.get('/__shop-vm/winkelwagen', cartHandler(true));
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.
       router.post('/winkelwagen/samen', express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 10 }), async (req, res) => {

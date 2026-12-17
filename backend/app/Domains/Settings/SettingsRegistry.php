@@ -51,6 +51,7 @@ final class SettingsRegistry
             'shopVueProduct' => SettingDefinition::bool(false),
             'shopVueBrowse' => SettingDefinition::bool(false),
             'shopVueSearch' => SettingDefinition::bool(false),
+            'shopVueCart' => SettingDefinition::bool(false),
             'shopVueCms' => SettingDefinition::bool(false),
             'shopVueHome' => SettingDefinition::bool(false),
             'shopVueAccount' => SettingDefinition::bool(false),

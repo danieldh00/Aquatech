@@ -2,10 +2,12 @@
 
 use App\Domains\Webshop\Storefront\AccountPageController;
 use App\Domains\Webshop\Storefront\BrowsePageController;
+use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
+use App\Domains\Webshop\Storefront\LiveCartPageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
 use App\Domains\Webshop\Storefront\LiveHomePageController;
 use App\Domains\Webshop\Storefront\LiveProductPageController;
@@ -92,3 +94,9 @@ foreach ($accountPaths as $accountPath) {
 foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstellen', 'e-mail-bevestigen', 'account', 'bestellingen'] as $accountPrefix) {
     Route::any('/'.$accountPrefix.'/{rest?}', OldShopPage::class)->where('rest', '.*');
 }
+// The cart page (Melding: TAK-0164): /test/winkelwagen/ always draws with SSR, /winkelwagen/ only while the switch
+// `shopVueCart` is on. Every other request under /winkelwagen/ (the forms, quote, project list, planner, other methods)
+// goes to the old storefront.
+Route::get('/test/winkelwagen', CartPageController::class);
+Route::get('/winkelwagen', LiveCartPageController::class);
+Route::any('/winkelwagen/{rest?}', OldShopPage::class)->where('rest', '.*');

@@ -14,6 +14,6 @@ export function accountPageHead(model: AccountPageModel, rootPrefix = ''): { hea
     subItemScript: false,
     productCards: false,
     canonical: model.canonical,
-    pageScript: model.scripts.page,
+    extraScript: model.scripts.page,
   })
 }
