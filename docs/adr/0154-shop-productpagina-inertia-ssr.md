@@ -59,3 +59,21 @@ representative page (prices per customer type, subartikelen, packagings, stock, 
 - The GA4 item of the product page passes `subItem` where the analytics helper expects `subartikel`; kept identical
   to the old page on purpose (both lose the subartikel name). Fix in both at the same time later.
 - `bootstrap/app.php` loads `routes/shop.php` (core file).
+
+## Addendum 2026-12-17: stepwise rollout (Melding: TAK-0154)
+The owner approved the test page and asked for a stepwise rollout.
+- **One switch per page in Beheer** (Beheer > Instellingen > "Webshop: nieuwe techniek"; setting per page, e.g.
+  `shopVueProduct`, default off). Rolling back is switching off: no servertaak, no release.
+- **Plumbing:** nginx sends the page's real address to Laravel (`location /product/`). With the switch off, on any
+  other method or address under it, or when drawing fails, Laravel answers `X-Accel-Redirect: @old_shop` and nginx
+  serves the same request (address, query, method, body, headers) from the old storefront. Nothing reaches the
+  visitor from that answer; the old page is unchanged. Cost on the switched-off path: PHP plus one settings query.
+- **Indexing:** shop locations include `laravel-fastcgi.conf` (no nginx `X-Robots-Tag`), so the storefront alone decides
+  noindex, also after go-live; `laravel.conf` keeps the app's noindex.
+- **Order of pages**, each one its own melding and PR, merged before the next starts: product page, category and
+  group listing (browsePage), search, CMS pages and kennisbank, home, then cart and checkout last (forms, money,
+  captcha). Each page first gets a `/test/<page>/` preview.
+- **Hard gates per page** before its switch is offered: 0 differing pixels at 1440 and 375 px, identical DOM and SEO
+  head (title, meta, canonical, JSON-LD, robots), Lighthouse no regression (performance, accessibility, best
+  practices, SEO), byte weight equal, server time measured and stated.
+- When every page is on and has run for a while, the switch and the old renderer go in a later cleanup (own melding).

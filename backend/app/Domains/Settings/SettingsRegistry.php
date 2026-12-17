@@ -47,6 +47,8 @@ final class SettingsRegistry
 
             // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
             'shopPublicUrl' => SettingDefinition::url(),
+            // Shop pages drawn by the new stack (Vue + SSR, ADR 0154), one switch per page; off = the old storefront page.
+            'shopVueProduct' => SettingDefinition::bool(false),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),

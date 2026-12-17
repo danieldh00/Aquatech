@@ -1,5 +1,5 @@
-# Webshop productpagina in Vue (test)
-Test copy of the shop product page, built from Vue components and rendered on the server (Inertia SSR), pixel-identical to the old page.
-Where: /test/product/<slug>/[<verpakking>/]; backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ProductPageController.php, frontend/src/shop/ (components, SSR server ssr.ts), hub/backend/src/webshop/storefront-vue-model.js (view model on /__shop-vm/, internal :8082 only)
-ADR: 0154
-Noindex, canonical points to the old /product/ address. Fallback: storefront or SSR down = 302 to the old page. Revert = remove the route and the nginx location /test/product/. The equality test frontend/src/shop/__tests__/product-page.test.ts compares the old and new DOM; a change to the old productPage() must also go into the Vue page.
+# Webshop productpagina in Vue
+The shop product page built from Vue components and rendered on the server (Inertia SSR), pixel-identical to the old page.
+Where: /product/<slug>/[<verpakking>/] while the switch "Productpagina via nieuwe techniek" (Beheer > Instellingen > Webshop: nieuwe techniek, setting shopVueProduct, default off) is on; always on the test address /test/product/<slug>/[<verpakking>/]. backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ (ProductPageRenderer, LiveProductPageController, ProductPageController for the test address, OldShopPage), frontend/src/shop/ (components, SSR server ssr.ts), hub/backend/src/webshop/storefront-vue-model.js (view model on /__shop-vm/, internal :8082 only), ops/docker/web/nginx.conf (location /product/, @old_shop).
+ADR: 0154 (with the rollout addendum)
+Switch off, other methods or addresses, or a failure: Laravel answers X-Accel-Redirect @old_shop and nginx serves the old page for the same request. The test address falls back with a 302 to the old page. Noindex follows the storefront. The equality test frontend/src/shop/__tests__/product-page.test.ts compares the old and new DOM; a change to the old productPage() must also go into the Vue page.
