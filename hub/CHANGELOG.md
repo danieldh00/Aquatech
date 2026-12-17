@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.93.4
+
+- Home page behind setting `shopVueHome` (default off, ADR 0154 addendum, Melding: TAK-0163): nginx `location = /` and `= /test/` to Laravel, `LiveHomePageController` draws `Shop/HomePage` with SSR when on, otherwise (and on failure, other methods) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-home-model.js` on `/__shop-vm/`; the old `/` route became `cmsRoute('/')`. Check `shop-ssr-snelheid` also times the home page.
+
+## 1.93.3
+
+Mobiele app: het scherm is zelf de scroller tussen de bovenbalk en de tabbalk, de pagina erachter beweegt niet (Melding: TAK-0150).
+
 ## 1.93.2
 
 - CMS pages behind setting `shopVueCms` (default off, ADR 0154 addendum, Melding: TAK-0161): nginx locations for `/over-ons/`, `/pagina/`, `/kennisbank/`, `/advies/` (and `/test/…`) to Laravel, `LiveCmsPageController` draws `Shop/CmsPage` with SSR when on, otherwise (and on failure, other methods, deeper addresses, no trailing slash) `X-Accel-Redirect: @old_shop`. View models in `storefront-vue-cms-model.js` on the internal `/__shop-vm/…`; the old routes became `cmsRoute`/`sendCms` (same redirect, 404 and visibility rules).

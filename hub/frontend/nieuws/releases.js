@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.4',
+      date: '2026-12-17',
+      title: 'Startpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de startpagina aan via de nieuwe app. Hij ziet er precies hetzelfde uit en werkt hetzelfde, ook het aanvraagformulier voor zakelijke klanten. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.3',
+      date: '2026-12-17',
+      title: 'Mobiele app: tekst verdwijnt niet meer achter de balken',
+      items: [
+        { text: 'In de mobiele app scrolt de tekst nu alleen tussen de bovenbalk en de onderbalk; hij verdwijnt niet meer achter de navigatiebalk en het scherm schuift niet meer zijwaarts of op en neer mee.' },
+      ],
+    },
+    {
       version: '1.93.2',
       date: '2026-12-17',
       title: 'Kennisbank, adviespagina\'s en vaste pagina\'s van de webshop via de nieuwe techniek (schakelaar)',
