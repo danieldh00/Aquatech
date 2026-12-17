@@ -243,7 +243,12 @@ body.pwa .topbar {
     left: 0;
   }
 
+  /* The screen fills the phone exactly (no calc with safe-area): short screens never scroll, Start sits at the bottom. */
   body.pwa .app-main {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 100dvh;
     padding-top: var(--pwa-bar-h, calc(60px + env(safe-area-inset-top)));
 
     /* Room for the floating tab bar. */
@@ -260,6 +265,7 @@ body.pwa .topbar {
 <style scoped>
 .pwa-content {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 16px;
   max-width: 720px;
