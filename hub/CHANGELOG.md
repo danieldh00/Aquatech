@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.96.1
+
+- Melding: TAK-0183 (part 1). Laravel builds the view model of the contact page itself (NativeShopPages, Storefront/Models) instead of fetching it from the old storefront's /__shop-vm/: catalogue from the API feed (ShopCatalogue, port of catalogFromFeed/buildCatalog/placeIn), published content (ShopPublicContent), layout and head (ShopLayout), visitor flags and page headers (ShopPageState, AppStaffSession).
+- Proven equal to the old storefront on generated feeds, menus, content and visitor flags (scripts/omzetting/pariteit/winkelmodellen.mjs + Pariteit/WinkelmodellenTest).
+- ShopPageRenderer::draw draws a model built here; new setting shopPhpModels (default on, emergency off); a preview (?voorbeeld=1) keeps the storefront path.
+
+## 1.96.0
+
+- Melding: TAK-0182. ADR 0156. Servertaak 0009 (schema, incrementele PostgreSQL 17-back-ups, volledig terugzetten, bronschema voor terugzetten per record) en 0007 herschreven (volledig systeem in een wegwerp-compose-project, tijden per stap, historie). Hosttaak 032 installeert beide.
+
 ## 1.95.1
 
 - Melding: TAK-0181 (part 3, last part). Laravel handles POST /afrekenen/ itself (CheckoutFormController) instead of forwarding it to the old storefront: same order of checks, texts, statuses, limits, redirects and cookies; placing goes through OrderPlacer with an idempotency key.

@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.1',
+      date: '2026-12-17',
+      title: 'Contactpagina haalt zijn gegevens uit de nieuwe app',
+      items: [
+        { text: 'De contactpagina van de webshop haalt zijn gegevens nu helemaal uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets. Dit is de eerste stap om de oude webshop helemaal uit te zetten.' },
+        { text: 'Nieuwe noodschakelaar in Beheer > Instellingen > Webshop: nieuwe techniek: "Paginagegevens uit de nieuwe app" (staat standaard aan). Alleen uitzetten bij een storing.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.0',
+      date: '2026-12-17',
+      title: 'Back-ups terugzetten en volledige hersteltest',
+      items: [
+        { text: 'Back-ups: elke dag een incrementele en elke week een volledige back-up. Het schema en de bewaartermijn stel je zelf in bij Beheer > Systeem > Back-ups.', for: ['beheer'] },
+        { text: 'Terugzetten kan nu vanuit de app: de hele database (met eerst automatisch een veiligheidsback-up) of losse records uit een back-up, met een overzicht van wat er verandert.', for: ['beheer'] },
+        { text: 'De wekelijkse hersteltest zet het hele systeem uit een back-up op in losse tijdelijke containers en meet hoe lang het duurt van leeg tot live. Uitslag, tijd per stap en de historie staan bij Back-ups en in het Excel-rapport; Bewaking waarschuwt bij een mislukte test.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.95.1',
       date: '2026-12-17',
       title: 'Afrekenen volledig in de nieuwe webshop',
