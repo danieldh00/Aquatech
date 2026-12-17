@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.92.5
+
+- Shop product page as Vue components with Inertia SSR on `/test/product/<slug>/` (ADR 0154, Melding: TAK-0151): storefront view model on internal `/__shop-vm/product/...` (`storefront-vue-model.js`, nginx `:8082` only), Laravel `ProductPageController` (no `web` middleware, headers of the storefront copied, 302 to the old page on failure), SSR container `ssr` (`hub-ssr:13714`), DOM equality test old vs new, servertaak 031 rolls out the compose change.
+
 ## 1.92.4
 
 Melding: TAK-0150 (vervolg). `PwaInvoiceView.vue` + route `/facturen/:id` (alleen lezen, `fetchInvoice`, pdf via `downloadInvoicePdf`); `PwaInvoicesView.vue` linkt elke rij naar de factuur. `PwaApp.vue`: `.pwa-account-card` links uitgelijnd, `touch-action: pan-x pan-y`. `main.ts` stopt de iOS `gesture*` events.

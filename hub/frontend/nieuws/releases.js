@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.92.5',
+      date: '2026-12-17',
+      title: 'Testpagina webshop in de nieuwe techniek',
+      items: [
+        { text: 'Webshop: onder /test/product/<naam>/ staat een testversie van de productpagina, gebouwd met de onderdelen van de nieuwe app. Hij ziet er precies hetzelfde uit als de gewone pagina, staat niet in zoekmachines en de gewone productpagina\'s blijven ongewijzigd.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.92.4',
       date: '2026-12-17',
       title: 'Mobiele app: factuur openen, accountmenu onder je initialen, niet meer uitzoomen',
