@@ -120,3 +120,11 @@ The owner approved the test page and asked for a stepwise rollout.
 - **Never twice**: a form POST must not be repeated by a fallback. nginx sends POST of these addresses through `@shop_form`, which has no `fastcgi_intercept_errors`, and Laravel never hands a form back to nginx; when the storefront or SSR fails it answers a short 502 page that tells the customer to check Mijn bestellingen before ordering again.
 - **Still old**: paying (`betalen/` redirects to Mollie), `factuur.pdf`, returns and withdraw, the packing slip upload and `POST /winkelwagen/planner`.
 
+
+## Addendum 2026-12-17: page data built in Laravel (Melding: TAK-0183)
+
+- **Decision**: the view models move from the old storefront (`/__shop-vm/`) into Laravel page by page (`backend/app/Domains/Webshop/Storefront/Models`), so the old storefront app can be removed. The model has the same shape (`frontend/shop/model.ts`), so the Vue pages do not change. First page: contact.
+- **Proof per page**: a generator in `scripts/omzetting/pariteit/winkelmodellen.mjs` runs the storefront's own model code on generated feeds, menus, content and visitor flags; `Pariteit/WinkelmodellenTest` requires the PHP model to be equal value for value. Feature tests cover the flags per role (business customer, staff, guest) and the page headers.
+- **Settings**: read from this app's Beheer, no longer from the old storefront's own copy.
+- **Emergency off**: setting `shopPhpModels` (default on); off = fetch the storefront's model as before. A preview (`?voorbeeld=1`) keeps the storefront path.
+- **Catalogue**: the menu groups are built from `CatalogueFeed::build` and kept 30 seconds in the file cache, as the storefront kept its catalogue.

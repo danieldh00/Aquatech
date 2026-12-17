@@ -1,0 +1,130 @@
+<?php
+
+namespace Tests\Unit\Pariteit;
+
+use App\Domains\Webshop\Storefront\Models\ContactPageModel;
+use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
+use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
+use Tests\TestCase;
+
+/**
+ * Parity of the shop page view models with the old storefront (Melding: TAK-0183): for generated catalogue feeds,
+ * published menus, content and visitor flags, the catalogue (products, subartikelen, categories, menu groups, prices,
+ * discounts), the published content (site, pages, menu tree) and the contact page model (layout, head, page) built by
+ * this app must be what the old storefront built, value for value. The golden file comes from the old code itself
+ * (scripts/omzetting/pariteit/winkelmodellen.mjs).
+ *
+ * Values are compared as canonical JSON (keys sorted): the order of keys does not reach the page, but every value, its
+ * type and every missing or extra field does.
+ *
+ * @phpstan-type Golden array{now: int, today: string, version: string, menus: list<array<string, mixed>|null>, trees: list<list<array<string, mixed>>>, catalogues: list<array{feed: array<string, mixed>, menu: int, catalogue: array<string, mixed>}>, pages: list<array{api: array<string, mixed>, menu: int, content: array<string, mixed>, groups: list<array<string, mixed>>, shop: array<string, mixed>, plannerOn: bool, sent: bool, model: array<string, mixed>}>}
+ */
+final class WinkelmodellenTest extends TestCase
+{
+    /** @var Golden */
+    private array $golden;
+
+    /** The same file with objects kept as objects: the expected values, so an empty object stays {} and an empty list []. */
+    private \stdClass $expected;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        /** @var Golden $decoded */
+        $decoded = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->golden = $decoded;
+        $expected = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen.json'), false, 512, JSON_THROW_ON_ERROR);
+        $this->assertInstanceOf(\stdClass::class, $expected);
+        $this->expected = $expected;
+    }
+
+    /**
+     * An expected value: a step of a string is a field, an int an element of a list.
+     */
+    private function expected(string|int ...$path): mixed
+    {
+        $value = $this->expected;
+        foreach ($path as $step) {
+            $value = match (true) {
+                is_string($step) && $value instanceof \stdClass => $value->{$step} ?? null,
+                is_int($step) && is_array($value) => $value[$step] ?? null,
+                default => null,
+            };
+        }
+
+        return $value;
+    }
+
+    /**
+     * Canonical JSON of a value: keys of objects sorted, lists in their order.
+     */
+    private static function canonical(mixed $value): string
+    {
+        $sort = static function (mixed $item) use (&$sort): mixed {
+            if (is_object($item)) {
+                $item = (array) $item;
+                if ($item === []) {
+                    return new \stdClass;
+                }
+            }
+            if (! is_array($item)) {
+                return $item;
+            }
+            $item = array_map($sort, $item);
+            if (! array_is_list($item)) {
+                ksort($item, SORT_STRING);
+            }
+
+            return $item;
+        };
+
+        return (string) json_encode($sort(json_decode((string) json_encode($value, JSON_THROW_ON_ERROR))), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    }
+
+    public function test_the_published_menu_tree_matches_the_old_shop(): void
+    {
+        foreach ($this->golden['menus'] as $index => $menu) {
+            $content = ShopPublicContent::from(['site' => null, 'menu' => $menu, 'pages' => []]);
+            $this->assertSame(self::canonical($this->expected('trees', $index)), self::canonical($content['tree']), "menu {$index}");
+        }
+    }
+
+    public function test_the_catalogue_matches_the_old_shop(): void
+    {
+        $this->assertCount(30, $this->golden['catalogues']);
+        foreach ($this->golden['catalogues'] as $index => $case) {
+            $catalogue = ShopCatalogue::build($case['feed'], $this->golden['trees'][$case['menu']]);
+            foreach ((array) $this->expected('catalogues', $index, 'catalogue') as $key => $expected) {
+                // The discounts are a map from code to percentage (a Map in the old shop): empty is an empty map.
+                $actual = $key === 'discountByCode' ? (object) $catalogue[$key] : $catalogue[$key] ?? null;
+                $this->assertSame(self::canonical($expected), self::canonical($actual), "case {$index} {$key}");
+            }
+        }
+    }
+
+    public function test_the_published_content_matches_the_old_shop(): void
+    {
+        foreach ($this->golden['pages'] as $index => $case) {
+            $content = ShopPublicContent::from([...$case['api'], 'menu' => $this->golden['menus'][$case['menu']]]);
+            $this->assertSame(self::canonical($this->expected('pages', $index, 'content', 'site')), self::canonical($content['site']), "case {$index} site");
+            $this->assertSame(self::canonical($this->expected('pages', $index, 'content', 'pages')), self::canonical($content['pages']), "case {$index} pages");
+        }
+    }
+
+    public function test_the_contact_page_model_matches_the_old_shop(): void
+    {
+        $this->assertCount(30, $this->golden['pages']);
+        foreach ($this->golden['pages'] as $index => $case) {
+            $content = ShopPublicContent::from([...$case['api'], 'menu' => $this->golden['menus'][$case['menu']]]);
+            /** @phpstan-ignore argument.type (the golden flags have the shape of ShopPageState::flags) */
+            $model = ContactPageModel::of($content, $case['shop'], $case['groups'], [
+                'plannerOn' => $case['plannerOn'], 'version' => $this->golden['version'], 'today' => $this->golden['today'],
+                'formOn' => true, 'sent' => $case['sent'], 'openedAt' => $this->golden['now'],
+            ]);
+            foreach ((array) $this->expected('pages', $index, 'model') as $key => $expected) {
+                $this->assertSame(self::canonical($expected), self::canonical($model[$key] ?? null), "case {$index} {$key}");
+            }
+            $this->assertSame(array_keys($case['model']), array_keys($model), "case {$index} keys");
+        }
+    }
+}
