@@ -33,5 +33,6 @@ that container did not exist the tunnel had no origin and Cloudflare showed a 50
 - **First rollout:** the release that adds `hub-edge` also recreates `web` once (its alias changes), so that one update can
   still show a 502. After it, `hub-edge` is never touched by an update.
 - A 504 that `web` itself produces (FastCGI read timeout on a very slow request) is also replaced, because Docker's DNS gives the edge a 504 for a stopped `web` and the two cannot be told apart. A client that retries a POST after such a timeout can double-submit; the old behaviour (a bare 504) had the same risk.
+- The edge logs errors only at `crit`: nginx puts the full request line (with `?k=` guest-order tokens) in every upstream error line, which happens exactly while `web` is down. The 5xx access log without query string remains.
 - Changing `ops/docker/edge/*` recreates `hub-edge` on the next update (a few seconds without origin): keep those files stable.
 - No servertaak: the edge starts with the normal update (0002). The Cloudflare tunnel stays on `http://hub-web:8080`.
