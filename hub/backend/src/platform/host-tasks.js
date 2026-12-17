@@ -209,6 +209,12 @@ const HOST_TASKS = [
     description: 'De schijf van de server raakte vol (minder dan 20% vrij stopt updates). Oorzaken: elke release liet een oud image van de nieuwe app achter (op digest opgehaald, dus niet dangling) en de back-upspiegel voor de app was een tweede kopie van alle dumps. Deze taak zet de servertaken van de nieuwe productiestack op de nieuwste versie, laat de spiegel voortaan als hard links werken (zelfde bewaartermijn, geen tweede kopie: ongeveer 10 GB terug), zet een dagelijkse schijfmeting aan (Beheer > Systeem > Back-ups toont de schijfruimte) en ruimt meteen de ongebruikte images van de nieuwe app op. Daarna ruimt elke update zelf op. Back-ups, WAL, databases en de oude app blijven ongemoeid.',
     addedAt: '2026-12-16',
   },
+  {
+    id: '031-webshop-testpagina-vue',
+    title: 'Webshop: testpagina in de nieuwe techniek',
+    description: 'Zet de servertaken van de nieuwe productiestack op de nieuwste versie en start hem opnieuw, zodat de testpagina van de webshop werkt: /test/product/<naam>/ toont dezelfde productpagina, maar gebouwd met de onderdelen van de nieuwe app (Vue, op de server opgebouwd). Er komt een kleine extra container bij die de pagina opbouwt. De gewone productpagina’s, de huidige app en de database blijven ongemoeid; de testpagina staat niet in zoekmachines.',
+    addedAt: '2026-12-17',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

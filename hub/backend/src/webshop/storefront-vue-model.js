@@ -92,7 +92,7 @@ function shortText(text, maxLength) {
  */
 function layoutModelOf(content, shop, groups, plannerOn) {
   const { site, pages } = content;
-  const names = new Map(FOOTER_METHODS);
+  const names = new Map(/** @type {[string, string][]} */ (FOOTER_METHODS));
   const keys = shop.footerMethods;
   return {
     version: SHOP_VERSION,
@@ -143,7 +143,8 @@ function headModelOf(shop, { title, description, canonicalPath, ogImage, ogType,
 function cardModelOf(entry, shop) {
   const subItems = entry.subItems || [];
   const selected = subItems.length ? (subItems.find((/** @type {any} */ subItem) => subItem.inStock) || subItems[0]) : entry;
-  const item = Analytics.itemOfProduct({ code: selected.code, name: entry.name, categoryName: entry.categoryName }, analyticsPriceOf(shop, selected), { subItem: subItems.length ? selected.label : '' });
+  // `subItem` (not `subartikel`) is what the old page passes; kept so both pages send the same GA4 item.
+  const item = Analytics.itemOfProduct({ code: selected.code, name: entry.name, categoryName: entry.categoryName }, analyticsPriceOf(shop, selected), /** @type {any} */ ({ subItem: subItems.length ? selected.label : '' }));
   return { ...pickItem(entry), analyticsItem: shop.analytics ? JSON.stringify(item) : '' };
 }
 
@@ -224,7 +225,8 @@ function productPageModel({ product, groups, chosenCode, details, options, conte
   const shownDetails = details.get(shown.code) || details.get(product.code) || { description: '', specifications: [], seoTitle: '', seoDescription: '', brand: '', ean: '' };
   const ownStock = pack ? null : StockDisplay.displayOf(shown.stockDisplay, shown.stockDisplayDays, shown.stockQty === undefined ? null : shown.stockQty);
   const inStock = Boolean(pack ? pack.inStock : shown.inStock);
-  const viewed = Analytics.itemOfProduct({ code: pack ? pack.cartCode : shown.code, name: product.name, categoryName: product.categoryName }, pack ? pack.price : analyticsPriceOf(shop, shown), { subItem: chosen ? chosen.label : '' });
+  // `subItem` (not `subartikel`) is what the old page passes; kept so both pages send the same GA4 item.
+  const viewed = Analytics.itemOfProduct({ code: pack ? pack.cartCode : shown.code, name: product.name, categoryName: product.categoryName }, pack ? pack.price : analyticsPriceOf(shop, shown), /** @type {any} */ ({ subItem: chosen ? chosen.label : '' }));
   const viewedItem = shop.analytics ? viewed : null;
   const leadText = ownStock && ownStock.ownLead ? '' : leadTextFor(shown.code, inStock) || '';
   const today = Knowledge.todayOf();

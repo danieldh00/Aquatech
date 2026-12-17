@@ -23,7 +23,7 @@ return [
 
     // The old Node storefront's internal address for shop view models (ADR 0154); nginx serves /__shop-vm/ only there.
     'storefront' => [
-        'url' => (string) env('SHOP_STOREFRONT_URL', 'http://hub-nginx:8081'),
+        'url' => (string) env('SHOP_STOREFRONT_URL', 'http://hub-nginx:8082'),
     ],
 
     'postmark' => [

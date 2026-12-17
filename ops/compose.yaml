@@ -48,6 +48,11 @@ x-laravel-env: &laravel-env
   MAIL_ALWAYS_TO: ${MAIL_ALWAYS_TO:-}
   GRAPH_TENANT_ID: ${GRAPH_TENANT_ID:-}
   GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
+  # Webshop pages in Vue (ADR 0154): the SSR renderer and the internal view-model address of the old storefront
+  # (served by `web` on :8082, never public). The SSR bundle lives in the `ssr` service, not next to Laravel.
+  INERTIA_SSR_URL: http://hub-ssr:13714
+  INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
+  SHOP_STOREFRONT_URL: http://hub-nginx:8082
 
 x-laravel: &laravel
   <<: *defaults
@@ -99,6 +104,26 @@ services:
       retries: 3
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # Server-side rendering of the Vue webshop pages (Inertia SSR, ADR 0154): Node renders HTML for Laravel only.
+  # Same image as `app`; no database, no secrets, no way out. Reached by its alias on `web`, never by service name.
+  ssr:
+    <<: *defaults
+    image: ${APP_IMAGE:?APP_IMAGE ontbreekt}
+    command: ['ssr']
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    networks:
+      web:
+        aliases: [hub-ssr]
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:13714/health").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))']
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   queue:
     <<: *laravel
@@ -195,7 +220,9 @@ services:
       OLD_APP_UPSTREAM: ${OLD_APP_UPSTREAM:-aquatech:3300}
       APP_UPSTREAM: hub-php:9000
     networks:
+      # Laravel fetches the storefront's view model through :8082 by this alias (ADR 0154).
       web:
+        aliases: [hub-nginx]
       oud:
         # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
         # every service name is an alias too, and those belong to the old stack.
