@@ -196,6 +196,15 @@ if compose exec -T web wget -qO- -T 3 http://hub-ssr:13714/health >/dev/null 2>&
 out="$(compose exec -T ssr node -e 'process.stdout.write((1234.5).toLocaleString("nl-NL", { minimumFractionDigits: 2 }))' 2>&1)" || fail "SSR node failed: $out"
 [ "$out" = "1.234,50" ] || fail "SSR node lacks Dutch ICU data (got '$out', want '1.234,50')"
 ok "shop view models internal only (:8082), SSR server reachable from app only (hub-ssr)"
+# The real product page goes through Laravel; with its switch off (default) nginx serves the old page for the same
+# request via X-Accel-Redirect @old_shop, unchanged and without our headers (ADR 0154 addendum).
+out="$(get '/product/x/?v=A1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/product/x/"
+has "$out" 'nep-oude-app uri=/product/x/?v=A1 host=hub.example.test proto=https ' || fail "/product/ with the switch off did not reach the old app unchanged: $out"
+if has "$out" 'x-accel-redirect'; then fail "/product/: X-Accel-Redirect leaked to the visitor"; fi
+if has "$out" 'x-robots-tag'; then fail "/product/: old-app answer got our X-Robots-Tag"; fi
+out="$(get /product/x/ --post-data 'q=1')" || fail "POST /product/x/"
+has "$out" 'nep-oude-app uri=/product/x/ ' || fail "POST /product/ did not go straight to the old app: $out"
+ok "/product/ with the switch off is the old page, unchanged"
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

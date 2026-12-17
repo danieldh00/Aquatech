@@ -67,7 +67,7 @@ The owner approved the test page and asked for a stepwise rollout.
 - **Plumbing:** nginx sends the page's real address to Laravel (`location /product/`). With the switch off, on any
   other method or address under it, or when drawing fails, Laravel answers `X-Accel-Redirect: @old_shop` and nginx
   serves the same request (address, query, method, body, headers) from the old storefront. Nothing reaches the
-  visitor from that answer; the old page is unchanged. Cost on the switched-off path: PHP plus one settings query.
+  visitor from that answer; the old page is unchanged. Cost on the switched-off path: PHP plus one settings query. Only GET/HEAD go to Laravel (other methods go straight to the old storefront), and when PHP-FPM is unreachable or slow (502/503/504) nginx serves the old page too, so the shop never depends on PHP for this address.
 - **Indexing:** shop locations include `laravel-fastcgi.conf` (no nginx `X-Robots-Tag`), so the storefront alone decides
   noindex, also after go-live; `laravel.conf` keeps the app's noindex.
 - **Order of pages**, each one its own melding and PR, merged before the next starts: product page, category and
