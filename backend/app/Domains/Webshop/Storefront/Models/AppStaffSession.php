@@ -56,7 +56,12 @@ final class AppStaffSession
         $store->flush();
         $store->setId($id);
         $store->start();
-        $userId = $store->get('login_web_'.sha1(SessionGuard::class));
+        // The guard names its own session key, so the key never has to be rebuilt here.
+        $guard = auth()->guard('web');
+        if (! $guard instanceof SessionGuard) {
+            return null;
+        }
+        $userId = $store->get($guard->getName());
         if (! is_string($userId) && ! is_int($userId)) {
             return null;
         }
