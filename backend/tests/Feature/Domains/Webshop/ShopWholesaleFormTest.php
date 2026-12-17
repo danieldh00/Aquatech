@@ -120,7 +120,7 @@ final class ShopWholesaleFormTest extends TestCase
             ->assertSee('"text":"Regel 5 (\\"\\" 5)","message":"Geen artikelcode gevonden."', false)
             ->assertSee('"from":60,"to":75', false);
         $this->assertSame([['SP-100', 5], ['DR-16', 75]], self::cartOf($pasted));
-        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), '/__shop-vm/groothandel/') && str_contains((string) $request->header('Cookie')[0], 'aquatech_winkelwagen='));
+        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), '/__shop-vm/groothandel/') && str_contains($request->toPsrRequest()->getHeaderLine('Cookie'), 'aquatech_winkelwagen='));
 
         $this->send('action=plakken&lijst=', [$login])->assertOk()->assertSee('Er staan geen artikelcodes in de lijst.', false);
     }

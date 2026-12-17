@@ -64,7 +64,7 @@ final class NativeShopPages
         ]);
         // A sent form that was refused (Melding: TAK-0184): its error and the values that may go back into the form.
         if ($form !== []) {
-            $model['page'] = [...$model['page'], 'error' => $form['error'] ?? '', 'values' => (object) ($form['values'] ?? [])];
+            $model['page'] = [...(is_array($model['page'] ?? null) ? $model['page'] : []), 'error' => $form['error'] ?? '', 'values' => (object) ($form['values'] ?? [])];
         }
 
         return $this->draw($request, $model, 'Shop/ContactPage', $rootPrefix, $flags, 'no-store', $started);

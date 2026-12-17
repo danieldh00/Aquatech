@@ -312,7 +312,7 @@ final class ShopCartFormController
                 $content['error'] = self::QUOTE_FORM_ERRORS[$error];
                 $content['values'] = ['name' => $value('name'), 'wishDate' => $value('wish_date'), 'address' => $value('address'), 'contactName' => $value('contact_name'), 'contactPhone' => $value('contact_phone'), 'ofaNumber' => $value('ofa_number'), 'remark' => $value('remark')];
                 $lists = is_array($content['lists'] ?? null) ? $content['lists'] : [];
-                $content['lists'] = array_map(static fn (array $list): array => [...$list, 'selected' => ($project['project_list_id'] ?? null) === ($list['id'] ?? null)], $lists);
+                $content['lists'] = array_map(static fn (mixed $list): mixed => is_array($list) ? [...$list, 'selected' => ($project['project_list_id'] ?? null) === ($list['id'] ?? null)] : $list, $lists);
             }
             $model['page'] = $content;
 

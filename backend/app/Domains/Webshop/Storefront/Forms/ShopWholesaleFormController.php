@@ -235,7 +235,8 @@ final class ShopWholesaleFormController
             }
             $rows[] = ['line' => $index + 1, 'code' => $code];
             if (array_key_exists($code, $positions)) {
-                $entries[$positions[$code]]['qty'] += $qty;
+                $entry = $entries[$positions[$code]];
+                $entries[$positions[$code]] = ['code' => $entry['code'], 'qty' => $entry['qty'] + $qty];
             } else {
                 $positions[$code] = count($entries);
                 $entries[] = ['code' => $code, 'qty' => $qty];
