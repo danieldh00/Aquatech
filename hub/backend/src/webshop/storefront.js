@@ -318,6 +318,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * De verpakkingen (doos, pallet) die deze bezoeker bij artikelen mag kiezen, met de prijs per verpakking en de stuksprijs uit de
    * winkelwagenberekening (dezelfde regels voor btw, klantgroep en kortingen). Alleen actieve verpakkingen die voor de klantgroep van de
    * bezoeker zichtbaar zijn. Eén prijsberekening voor alle artikelen samen; artikelen zonder zichtbare verpakking kosten niets extra.
+   * A staff member (owner's wish, TAK-0135) also sees the packagings for business customers, labelled "(alleen zakelijk)" and at the
+   * business price, so a packaging that is not for everyone is never invisible to the people who maintain it.
    * @param {object} req Het verzoek (voor de klantgroep van de bezoeker).
    * @param {string[]} itemCodes Artikelcodes (bij een artikelgroep: van het getoonde subartikel).
    * @param {?object} [catalog] De catalogus van de lijstpagina: de prijsberekening wordt zolang bewaard als die catalogus geldt (leeg = altijd opnieuw rekenen).
@@ -330,38 +332,65 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const group = viewer && viewer.customerGroup === 'zakelijk' ? 'zakelijk' : '';
     const wholesale = viewer && viewer.wholesale ? { discountPct: viewer.wholesaleDiscount } : null;
     const all = data.packagingsOf(tenantId, itemCodes);
+    // A staff member also sees what a business customer sees (TAK-0135); a guest's own view stays unchanged.
+    const staff = group !== 'zakelijk' && ((Boolean(viewer) && viewer.isStaff) || Boolean(accounts.appStaff && accounts.appStaff(req)));
     const visibleOf = new Map();
+    const staffOnlyOf = new Map();
     for (const itemCode of itemCodes) {
-      const visible = (all.get(itemCode) || []).filter((packaging) => packagingVisibleFor(packaging.audience, { group, wholesale: Boolean(wholesale) }));
+      const packagings = all.get(itemCode) || [];
+      const visible = packagings.filter((packaging) => packagingVisibleFor(packaging.audience, { group, wholesale: Boolean(wholesale) }));
       if (visible.length) visibleOf.set(itemCode, visible);
+      const staffOnly = staff ? packagings.filter((packaging) => !visible.includes(packaging) && packagingVisibleFor(packaging.audience, { group: 'zakelijk' })) : [];
+      if (staffOnly.length) staffOnlyOf.set(itemCode, staffOnly);
     }
-    if (!visibleOf.size) return result;
-    const wanted = [];
-    for (const [itemCode, visible] of visibleOf) wanted.push({ code: itemCode, qty: 1 }, ...visible.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
-    // Met de catalogus van de pagina (lijsten) blijft de prijsberekening bewaard zolang die catalogus geldt: een categorie- of zoekpagina
-    // rekent dan niet bij elk bezoek opnieuw, en een wijziging van prijzen of kortingen bouwt de catalogus (en dit) vanzelf opnieuw op.
-    const cacheKey = `${group}|${wholesale ? wholesale.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
-    const perCatalog = catalog ? (packagingPriceCache.get(catalog) || packagingPriceCache.set(catalog, new Map()).get(catalog)) : null;
-    let priced = perCatalog && perCatalog.get(cacheKey);
-    if (!priced) {
-      priced = data.packagingPricesOf ? data.packagingPricesOf(tenantId, wanted, { group }) : orders.priceCart(tenantId, wanted, { group, wholesale });
-      if (perCatalog && perCatalog.size < 200) perCatalog.set(cacheKey, priced);
-    }
-    const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
+    if (!visibleOf.size && !staffOnlyOf.size) return result;
     /**
-     * De getoonde stuksprijs van een regel: excl. of incl. btw naar de keuze van de bezoeker (zakelijk: standaard excl.).
-     * @param {object} line Een regel uit priceCart.
-     * @returns {number} De prijs.
+     * Prices a set of articles with their packagings for one customer group; the outcome is kept with the catalogue of the page.
+     * @param {Map<string, object[]>} packagingsByCode Per article code the packagings to price.
+     * @param {string} priceGroup The customer group ('zakelijk' or empty).
+     * @param {?{ discountPct: number }} wholesaleTerms The wholesale terms of the visitor, or null.
+     * @returns {{ lines: object[], pricesExcl: boolean }} The priced lines (see priceCart).
      */
-    const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
-    for (const [itemCode, visible] of visibleOf) {
-      const baseLine = lineOf.get(itemCode.toUpperCase());
-      const choices = visible.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
-        const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
-        return { packCode: packaging.code, cartCode: line.code, name: packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1 };
-      });
-      if (choices.length) result.set(itemCode, choices);
-    }
+    const priceSet = (packagingsByCode, priceGroup, wholesaleTerms) => {
+      const wanted = [];
+      for (const [itemCode, packagings] of packagingsByCode) wanted.push({ code: itemCode, qty: 1 }, ...packagings.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
+      // Met de catalogus van de pagina (lijsten) blijft de prijsberekening bewaard zolang die catalogus geldt: een categorie- of zoekpagina
+      // rekent dan niet bij elk bezoek opnieuw, en een wijziging van prijzen of kortingen bouwt de catalogus (en dit) vanzelf opnieuw op.
+      const cacheKey = `${priceGroup}|${wholesaleTerms ? wholesaleTerms.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
+      const perCatalog = catalog ? (packagingPriceCache.get(catalog) || packagingPriceCache.set(catalog, new Map()).get(catalog)) : null;
+      let priced = perCatalog && perCatalog.get(cacheKey);
+      if (!priced) {
+        priced = data.packagingPricesOf ? data.packagingPricesOf(tenantId, wanted, { group: priceGroup }) : orders.priceCart(tenantId, wanted, { group: priceGroup, wholesale: wholesaleTerms });
+        if (perCatalog && perCatalog.size < 200) perCatalog.set(cacheKey, priced);
+      }
+      return priced;
+    };
+    /**
+     * Turns priced packagings into the choices of the picker.
+     * @param {Map<string, object[]>} packagingsByCode Per article code the packagings.
+     * @param {{ lines: object[], pricesExcl: boolean }} priced The prices of those packagings (see priceSet).
+     * @param {string} label Text after the name of each choice (empty = none).
+     * @returns {void}
+     */
+    const addChoices = (packagingsByCode, priced, label) => {
+      const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
+      /**
+       * De getoonde stuksprijs van een regel: excl. of incl. btw naar de keuze van de bezoeker (zakelijk: standaard excl.).
+       * @param {object} line Een regel uit priceCart.
+       * @returns {number} De prijs.
+       */
+      const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
+      for (const [itemCode, packagings] of packagingsByCode) {
+        const baseLine = lineOf.get(itemCode.toUpperCase());
+        const choices = packagings.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
+          const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
+          return { packCode: packaging.code, cartCode: line.code, name: label ? `${packaging.name} ${label}` : packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1 };
+        });
+        if (choices.length) result.set(itemCode, [...(result.get(itemCode) || []), ...choices].sort((left, right) => left.factor - right.factor));
+      }
+    };
+    if (visibleOf.size) addChoices(visibleOf, priceSet(visibleOf, group, wholesale), '');
+    if (staffOnlyOf.size) addChoices(staffOnlyOf, priceSet(staffOnlyOf, 'zakelijk', null), '(alleen zakelijk)');
     return result;
   };
 

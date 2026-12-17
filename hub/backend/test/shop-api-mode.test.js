@@ -665,6 +665,19 @@ test('shop-API: lijst- en productpagina tonen de keuzelijst Verpakking uit de fe
   assert.match(product.text, /<label>Verpakking<select/, 'productpagina heeft de keuzelijst');
 });
 
+test('shop-API: a business-only packaging is hidden for a guest but shown to staff, labelled (TAK-0135)', async () => {
+  const { base, api } = await setup();
+  api.state.packagings = [{
+    code: 'DOOS', name: 'Doos', factor: 12, audience: 'zakelijk', ean: null, sale_price_cents: null, business_price_cents: null,
+    price: null, business: { excl_cents: 9000, incl_cents: 10890 },
+  }];
+  const guest = await fetch(`${base}/zoeken/?q=Sproeier`).then((response) => response.text());
+  assert.doesNotMatch(guest, /data-pack-select/, 'a guest does not see a business-only packaging');
+  const staff = await fetch(`${base}/zoeken/?q=Sproeier`, { headers: { cookie: 'XSRF-TOKEN=abc; app-sessie=medewerker' } }).then((response) => response.text());
+  assert.match(staff, /<label>Verpakking<select name="p" data-pack-select>/, 'staff sees the picker');
+  assert.match(staff, /Doos \(alleen zakelijk\) \(12 st\)/, 'the choice says it is for business customers only');
+});
+
 test('shop-API: medewerker die in de app is ingelogd ziet de knop Beheer in de shop, zonder shopaccount', async () => {
   const { base, api } = await setup();
   const adminLink = /<a class="shop-action shop-admin" href="app\/" title="Naar het beheer">/;
