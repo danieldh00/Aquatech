@@ -43,6 +43,10 @@ const shop = path.join(root, 'hub/backend/src/webshop');
 const { catalogFromFeed } = require(path.join(shop, 'api-storefront-data.js'));
 const { contentFrom } = require(path.join(shop, 'api-shop-content.js'));
 const { contactPageModel } = require(path.join(shop, 'storefront-vue-contact-model.js'));
+const CmsModels = require(path.join(shop, 'storefront-vue-cms-model.js'));
+const { homePageModel } = require(path.join(shop, 'storefront-vue-home-model.js'));
+const Knowledge = require(path.join(shop, 'storefront-knowledge-core.js'));
+const { DEFAULT_SITE } = require(path.join(shop, 'shop-content.js'));
 const DEFAULT_TREE = require(path.join(shop, 'category-tree.json'));
 const { version: VERSION } = require(path.join(root, 'hub/backend/package.json'));
 
@@ -51,6 +55,9 @@ const VERSION_MARK = '9.9.9';
 const OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen.json');
 const CATALOGUES = 30;
 const PAGES = 30;
+/** Feeds shared by the CMS and home cases, and the number of those cases. */
+const CMS_FEEDS = 6;
+const CMS_CASES = 160;
 /** How many published menus the cases share (the menu is large, so it is written once per variant). */
 const MENUS = 4;
 
@@ -265,6 +272,143 @@ const pages = Array.from({ length: PAGES }, () => {
   return { api, menu, content: { site: content.site, pages: content.pages }, groups, shop, plannerOn, sent, model };
 });
 
+
+const ASSETS = ['asset:hero-tuin.jpg', 'asset:banner-pomp.jpg', 'asset:banner-druppelslang.jpg', 'asset:zakelijk-achtergrond.jpg', 'asset:usp-bezorgd.png', 'asset:merk-dab.webp', 'asset:over-ons-hero.webp', 'asset:bestaat-niet.jpg'];
+const LINKS = ['', 'groep/beregening/', 'https://example.nl/x', 'kennisbank/tips/', 'fout link', 'registreren/'];
+/**
+ * An image reference: a default file, an uploaded image or nothing.
+ * @returns {string} The reference.
+ */
+const imageRef = () => pick([...ASSETS, `media:${uuid()}`, '', 'iets']);
+/**
+ * Random HTML of a text block, with headings (for "In dit artikel" and the FAQ page) and words for the reading time.
+ * @returns {string} The HTML.
+ */
+function randomHtml() {
+  const parts = [];
+  for (let index = 0; index < between(0, 4); index++) {
+    if (chance(0.5)) parts.push(pick(['<h2>Hoe werkt het?</h2>', '<h2>Kies <em>de juiste</em> slang</h2>', '<h3>Onderhoud &amp; zorg</h3>', '<h2></h2>']));
+    parts.push(`<p>${Array.from({ length: pick([3, 40, 150, 260]) }, () => pick(WORDS).toLowerCase()).join(' ')}</p>`);
+  }
+  return parts.join('') || '<p>Tekst</p>';
+}
+/**
+ * Random blocks of a page, with product blocks on codes and categories of the feed.
+ * @param {string[]} codes Article codes of the feed (and some unknown ones).
+ * @param {string[]} categories Category slugs of the catalogue.
+ * @returns {object[]} The blocks.
+ */
+function randomBlocks(codes, categories) {
+  const blocks = [];
+  for (let index = 0; index < between(0, 6); index++) {
+    const type = pick(['text', 'text', 'image', 'products', 'products', 'faq', 'cta', 'onbekend']);
+    if (type === 'text') blocks.push({ type, html: randomHtml() });
+    if (type === 'image') blocks.push({ type, image: imageRef(), alt: pick(['', 'Een tuin']), caption: pick(['', 'Onderschrift']), link: pick(LINKS) });
+    if (type === 'products') blocks.push(chance(0.5) ? { type, title: pick(['', 'Producten']), mode: 'codes', codes: Array.from({ length: between(0, 5) }, () => pick([...codes, 'ONBEKEND.1'])) } : { type, title: pick(['', 'Uit de categorie']), mode: 'category', category: pick([...categories, 'onbekend']), limit: pick([3, 6, 12, 20]) });
+    if (type === 'faq') blocks.push({ type, title: pick(['', 'Vragen']), items: Array.from({ length: between(0, 3) }, () => ({ question: pick(['Hoe lang?', 'Wat kost het?', '']), answer: pick(['Kort.', 'Regel een\nregel twee\n\nAlinea twee', '  ']) })) });
+    if (type === 'cta') blocks.push({ type, title: pick(['', 'Hulp nodig?']), text: pick(['', 'Bel ons']), button: pick(['', 'Contact']), link: pick(LINKS) });
+    if (type === 'onbekend') blocks.push({ type });
+  }
+  return blocks;
+}
+/**
+ * Rich random content for the CMS and home pages: the whole site (hero, banners, columns, benefits, brands, quote,
+ * business) and pages of every kind with blocks, covers, dates, codes and categories.
+ * @param {string[]} codes Article codes of the feed.
+ * @param {string[]} categories Category slugs of the catalogue.
+ * @param {string[]} groupSlugs Main category slugs.
+ * @returns {object} The content in the shape of GET /api/shop/content.
+ */
+function richContent(codes, categories, groupSlugs) {
+  const base = JSON.parse(JSON.stringify(DEFAULT_SITE));
+  const site = chance(0.15) ? null : {
+    ...base,
+    hero: { image: pick([...ASSETS, `media:${uuid()}`]), title: pick(['', 'Alles voor je tuin']), text: pick(['', 'Snel geleverd']), button: pick(['', 'Bekijk het']), link: pick(LINKS) },
+    banners: { enabled: chance(0.7), items: chance(0.2) ? [] : base.banners.items.map((item) => ({ ...item, image: imageRef(), link: pick(LINKS), title: pick([item.title, '']), button: pick([item.button, '']) })) },
+    columns: { enabled: chance(0.8), items: Array.from({ length: between(0, 3) }, () => ({ title: pick(['Beregening', 'Speciaal', 'Uitverkoop']), group: pick([...groupSlugs, '', 'onbekend']), codes: chance(0.5) ? Array.from({ length: between(0, 4) }, () => pick([...codes, 'X.1'])) : [] })) },
+    benefits: { enabled: chance(0.7), items: chance(0.2) ? [] : base.benefits.items.map((item) => ({ ...item, image: pick([item.image, '', imageRef()]) })) },
+    brands: { enabled: chance(0.7), title: pick(['', 'Merken']), items: chance(0.2) ? [] : base.brands.items },
+    quote: { enabled: chance(0.7), text: pick(['', 'Duurzaamheid door kwaliteit!', 'Een', '   ', 'twee  woorden ']) },
+    business: { ...base.business, enabled: chance(0.7), image: imageRef(), link: pick(LINKS), form: chance(0.5), text: pick(['', 'Tekst']), button: pick(['', 'Aanvragen']) },
+    contact: { phone: pick(['', '06 47212019', '0031 341 123456']), email: pick(['', 'info@aquatechshop.nl']), kvk: pick(['', '88438252']), address: pick(['', 'Oenenburgweg 218, 8072 GP Nunspeet', 'Ergens 1']) },
+    footer: { about: pick(['', 'Beregening voor tuin en bedrijf.']) },
+    notice: { enabled: chance(0.5), color: 'purple', text: 'Let op' },
+  };
+  const slugs = ['over-ons', 'retourbeleid', 'veelgestelde-vragen', 'algemene-voorwaarden', 'druppelslang-aanleggen', 'gazon-sproeien', 'pompen-kiezen', 'waterdruk-meten', 'nieuws-2026'];
+  const pages = [];
+  for (let index = 0; index < between(0, 9); index++) {
+    const type = pick(['informatie', 'artikel', 'artikel', 'landing', 'onbekend']);
+    pages.push({
+      slug: pick(slugs), title: pick(['Over ons', 'Retourbeleid', 'Tips voor je gazon', 'Ärger & zo', 'Pompen kiezen', 'Zebra', 'appel']), type, rubriek: pick(['tips', 'blog', 'installatiegidsen', 'onbekend']),
+      blocks: chance(0.15) ? undefined : randomBlocks(codes, categories), body: '<h2>Vraag?</h2><p>Antwoord hier.</p>', description: pick(['', 'Korte omschrijving']), seoTitle: pick(['', ' Eigen titel ']),
+      intro: pick(['', 'Een inleiding over water']), cover: chance(0.5) ? imageRef() : '', publishedOn: pick(['', '2026-01-01', '2026-06-15', '2026-06-16', '2025-12-31']),
+      codes: chance(0.5) ? Array.from({ length: between(0, 3) }, () => pick([...codes, 'X.1'])) : [], categories: chance(0.4) ? [pick([...categories, 'onbekend'])] : [],
+      footer: chance(0.7), column: pick([undefined, 'over-ons', 'kennisbank']), menu: chance(0.3), order: between(0, 200),
+    });
+  }
+  return { site, pages };
+}
+
+/**
+ * The model the old CMS routes of storefront.js give for a path, or null where they answer 404 (or a default legal page).
+ * @param {string} route The path below the shop root, with trailing slash ('' = home).
+ * @param {string} query The ?q= of the knowledge base.
+ * @param {{ content: object, catalog: object, shop: object, plannerOn: boolean }} context The inputs.
+ * @returns {?object} The model.
+ */
+function oldCmsModel(route, query, { content, catalog, shop, plannerOn }) {
+  const state = { content, shop, plannerOn };
+  const today = Knowledge.todayOf();
+  const groups = catalog.groups;
+  const segments = route.replace(/\/$/, '').split('/');
+  const pages = content.pages;
+  if (route === '') return homePageModel({ catalog, ...state });
+  if (segments[0] === 'over-ons' && segments.length === 1) {
+    const own = pages.find((page) => page.slug === 'over-ons');
+    return own ? CmsModels.contentPageModel({ page: own, groups, catalog, ...state }) : CmsModels.aboutPageModel({ groups, ...state });
+  }
+  if (segments[0] === 'kennisbank' && segments.length === 1) return CmsModels.knowledgeIndexModel({ pages, groups, query, today, ...state });
+  if (segments[0] === 'kennisbank' && segments.length === 2) return Object.hasOwn(Knowledge.RUBRIEK_TITLES, segments[1]) ? CmsModels.knowledgeIndexModel({ pages, groups, rubriek: segments[1], query, today, ...state }) : null;
+  if (segments[0] === 'kennisbank' && segments.length === 3) {
+    const page = pages.find((candidate) => candidate.slug === segments[2] && Knowledge.typeOf(candidate) === 'artikel' && candidate.rubriek === segments[1] && Knowledge.isShown(candidate, today));
+    return page ? CmsModels.articleModel({ page, groups, catalog, ...state }) : null;
+  }
+  if (segments[0] === 'advies' && segments.length === 1) return CmsModels.adviceIndexModel({ pages, groups, today, ...state });
+  if (segments[0] === 'advies' && segments.length === 2) {
+    const page = pages.find((candidate) => candidate.slug === segments[1] && Knowledge.typeOf(candidate) === 'landing' && Knowledge.isShown(candidate, today));
+    return page ? CmsModels.landingModel({ page, pages, groups, catalog, today, ...state }) : null;
+  }
+  if (segments[0] === 'pagina' && segments.length === 2) {
+    const page = pages.find((candidate) => candidate.slug === segments[1] && Knowledge.typeOf(candidate) === 'informatie');
+    return page ? CmsModels.contentPageModel({ page, groups, catalog, ...state }) : null;
+  }
+  return null;
+}
+
+const cmsFeeds = Array.from({ length: CMS_FEEDS }, () => randomFeed());
+// One feed without articles: the home page then shows only its hero.
+cmsFeeds[0] = { categories: [], groups: [], articles: [] };
+const cmsCases = Array.from({ length: CMS_CASES }, () => {
+  const menu = between(0, MENUS - 1);
+  const feedIndex = between(0, CMS_FEEDS - 1);
+  const feed = cmsFeeds[feedIndex];
+  const codes = [...feed.articles.map((article) => article.code), ...feed.groups.map((group) => group.code)];
+  const probe = catalogFromFeed(feed, trees[menu]);
+  const api = richContent(codes, probe.categories.map((category) => category.slug), probe.groups.map((group) => group.slug));
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const catalog = catalogFromFeed(feed, content.tree);
+  const shop = randomFlags();
+  shop.businessForm = chance(0.5);
+  const plannerOn = chance(0.5);
+  const routes = ['', 'over-ons/', 'kennisbank/', 'kennisbank/tips/', 'kennisbank/blog/', 'kennisbank/onbekend/', 'advies/', 'pagina/retourbeleid/', 'pagina/veelgestelde-vragen/', 'pagina/bestaat-niet/',
+    ...content.pages.map((page) => Knowledge.pagePathOf(page))];
+  const own = content.pages.map((page) => Knowledge.pagePathOf(page));
+  const route = chance(0.25) ? '' : own.length && chance(0.6) ? pick(own) : pick(routes);
+  const query = route.startsWith('kennisbank/') && chance(0.4) ? pick(['water', ' GAZON ', 'zzz', 'Tips']) : '';
+  const model = oldCmsModel(route, query, { content, catalog, shop, plannerOn });
+  return { api, menu, feed: feedIndex, shop, plannerOn, route, query, model };
+});
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -273,11 +417,13 @@ const golden = {
   trees,
   catalogues,
   pages,
+  cmsFeeds,
+  cmsCases,
 };
 // One case per line: a diff shows which case changed.
 const lines = (list) => list.map((entry) => JSON.stringify(entry).replaceAll(VERSION, VERSION_MARK)).join(',\n');
 // The shop version changes with every release: it is written as a fixed marker, so the file does not go stale on a release.
-const text = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"menus": [\n${lines(menus)}\n],\n"trees": [\n${lines(trees)}\n],\n"catalogues": [\n${lines(catalogues)}\n],\n"pages": [\n${lines(pages)}\n]\n}\n`;
+const text = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"menus": [\n${lines(menus)}\n],\n"trees": [\n${lines(trees)}\n],\n"catalogues": [\n${lines(catalogues)}\n],\n"pages": [\n${lines(pages)}\n],\n"cmsFeeds": [\n${lines(cmsFeeds)}\n],\n"cmsCases": [\n${lines(cmsCases)}\n]\n}\n`;
 if (process.argv.includes('--check')) {
   if (readFileSync(OUTPUT, 'utf8') !== text) {
     console.error('winkelmodellen.json is stale: run node scripts/omzetting/pariteit/winkelmodellen.mjs');

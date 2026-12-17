@@ -41,6 +41,81 @@ final class ShopCmsPageTest extends TestCase
     {
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        // The storefront path; the tests of the model built here turn it back on.
+        app(Settings::class)->set('shopPhpModels', false);
+    }
+
+    /**
+     * Fakes only the SSR server: the page model comes from this app.
+     */
+    private function fakeSsr(): void
+    {
+        Http::fake(['ssr.test:13714/*' => Http::response(['head' => ['<title>Pagina</title>'], 'body' => '<body></body>'])]);
+    }
+
+    /**
+     * The model the SSR server was asked to draw.
+     *
+     * @return array<string, mixed>
+     */
+    private static function drawnModel(): array
+    {
+        $model = null;
+        Http::assertSent(function (ClientRequest $request) use (&$model): bool {
+            $model = data_get($request->data(), 'props.model');
+
+            return str_starts_with($request->url(), 'http://ssr.test:13714/render');
+        });
+        self::assertIsArray($model);
+
+        /** @var array<string, mixed> $model */
+        return $model;
+    }
+
+    public function test_the_cms_page_models_are_built_here_without_asking_the_storefront(): void
+    {
+        app(Settings::class)->set('shopPhpModels', true);
+        app(Settings::class)->set('shopVueCms', true);
+        foreach (['over-ons/' => 'about', 'kennisbank/' => 'knowledge-index', 'advies/' => 'advice-index'] as $path => $kind) {
+            $this->fakeSsr();
+
+            $this->getRaw('/'.$path)->assertOk();
+
+            Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
+            $this->assertSame($kind, data_get(self::drawnModel(), 'page.kind'), $path);
+        }
+    }
+
+    public function test_the_cms_test_address_builds_the_model_here_with_one_step_up(): void
+    {
+        app(Settings::class)->set('shopPhpModels', true);
+        $this->fakeSsr();
+
+        $this->getRaw('/test/over-ons/')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && data_get($request->data(), 'props.rootPrefix') === '../' && $request['component'] === 'Shop/CmsPage');
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
+    }
+
+    public function test_a_page_this_app_cannot_build_still_comes_from_the_storefront(): void
+    {
+        app(Settings::class)->set('shopPhpModels', true);
+        app(Settings::class)->set('shopVueCms', true);
+        $this->fakeStorefront();
+
+        $this->getRaw('/pagina/algemene-voorwaarden/')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/pagina/algemene-voorwaarden/');
+    }
+
+    public function test_a_cms_preview_keeps_the_storefront_model(): void
+    {
+        app(Settings::class)->set('shopPhpModels', true);
+        $this->fakeStorefront();
+
+        $this->getRaw('/test/over-ons/?voorbeeld=1')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/over-ons/?voorbeeld=1');
     }
 
     /**

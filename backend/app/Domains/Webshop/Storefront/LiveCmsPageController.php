@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveCmsPageController
 {
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the page, or hands the request to the old storefront.
@@ -27,6 +28,11 @@ final class LiveCmsPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, CmsPageController::pathOf($request, false), 'Shop/CmsPage', '') ?? OldShopPage::handOver();
+        $path = CmsPageController::pathOf($request, false);
+        // A page this app does not draw itself (a missing page, a default legal page) still comes from the old storefront.
+        $page = $this->native->handles($request) ? $this->native->cms($request, $path, '') : null;
+        $page ??= $this->renderer->render($request, $path, 'Shop/CmsPage', '');
+
+        return $page ?? OldShopPage::handOver();
     }
 }
