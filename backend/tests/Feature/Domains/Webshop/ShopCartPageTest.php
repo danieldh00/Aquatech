@@ -121,7 +121,8 @@ final class ShopCartPageTest extends TestCase
         Http::fake();
 
         $this->getRaw('/winkelwagen')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->post('/winkelwagen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        // The cart actions (POST) are Laravel's since TAK-0184 (ShopCartFormsTest); another method stays old.
+        $this->put('/winkelwagen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         // /winkelwagen/offerte/ is an account page now (TAK-0176); another deeper path stays old.
         $this->getRaw('/winkelwagen/samen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();

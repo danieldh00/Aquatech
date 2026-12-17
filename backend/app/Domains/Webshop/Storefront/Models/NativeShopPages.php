@@ -51,9 +51,10 @@ final class NativeShopPages
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  array{error?: string, values?: array<string, string>}  $form  A refused send: its error and the filled-in values (empty = a plain visit).
      * @return Response|null The page; null when it could not be drawn.
      */
-    public function contact(Request $request, string $rootPrefix): ?Response
+    public function contact(Request $request, string $rootPrefix, array $form = []): ?Response
     {
         $started = hrtime(true);
         $state = app(ShopPageState::class);
@@ -69,6 +70,10 @@ final class NativeShopPages
             // The start of the fill time the form handler checks: never from a cache (Cache-Control no-store).
             'openedAt' => (int) floor(microtime(true) * 1000),
         ]);
+        // A sent form that was refused (Melding: TAK-0184): its error and the values that may go back into the form.
+        if ($form !== []) {
+            $model['page'] = [...(is_array($model['page'] ?? null) ? $model['page'] : []), 'error' => $form['error'] ?? '', 'values' => (object) ($form['values'] ?? [])];
+        }
 
         return $this->draw($request, $model, 'Shop/ContactPage', $rootPrefix, $flags, 'no-store', $started);
     }

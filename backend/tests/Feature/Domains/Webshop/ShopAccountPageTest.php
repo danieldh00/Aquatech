@@ -122,10 +122,11 @@ final class ShopAccountPageTest extends TestCase
         app(Settings::class)->set('shopVueAccount', true);
         Http::fake();
 
-        foreach ([['/inloggen/', 'POST'], ['/account/zakelijk/', 'POST'], ['/account/projectlijsten/x/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte/', 'POST'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
+        foreach ([['/account/projectlijsten/x/', 'POST'], ['/inloggen', 'GET'], ['/bestellingen', 'GET'], ['/winkelwagen/offerte', 'GET']] as [$uri, $method]) {
             $this->sendRaw($uri, $method)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         }
         Http::assertNothingSent();
+        // The account forms and the quote request are Laravel's since TAK-0184 (ShopAccountFormsTest, ShopFormsTest).
     }
 
     public function test_with_the_switch_on_a_failure_hands_the_page_to_the_old_storefront(): void

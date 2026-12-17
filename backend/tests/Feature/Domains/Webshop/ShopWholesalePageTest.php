@@ -113,13 +113,14 @@ final class ShopWholesalePageTest extends TestCase
         $this->getRaw('/groothandel/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_an_address_without_trailing_slash_and_other_methods_go_to_the_old_storefront(): void
+    public function test_an_address_without_trailing_slash_and_deeper_paths_go_to_the_old_storefront(): void
     {
         app(Settings::class)->set('shopVueWholesale', true);
         Http::fake();
 
         $this->getRaw('/groothandel')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->post('/groothandel/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        // The actions of the window are Laravel's (Melding: TAK-0184): a POST never goes to the old storefront.
+        $this->post('/groothandel/')->assertHeaderMissing('X-Accel-Redirect');
         $this->getRaw('/groothandel/extra/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();
     }

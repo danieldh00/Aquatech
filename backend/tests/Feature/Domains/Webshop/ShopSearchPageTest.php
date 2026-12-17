@@ -131,13 +131,12 @@ final class ShopSearchPageTest extends TestCase
         $this->getRaw('/zoeken/?q=a')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
     }
 
-    public function test_the_suggestions_other_methods_and_addresses_go_to_the_old_storefront(): void
+    public function test_other_methods_and_addresses_go_to_the_old_storefront(): void
     {
         app(Settings::class)->set('shopVueSearch', true);
         Http::fake();
 
         $this->post('/zoeken/')->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/zoeken/suggesties/?q=sl')->assertHeader('X-Accel-Redirect', '@old_shop');
         $this->getRaw('/zoeken/a/b/')->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();
     }

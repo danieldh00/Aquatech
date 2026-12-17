@@ -63,6 +63,9 @@ interface Scenario {
   recent: Record<string, unknown>[]
   shop: Record<string, unknown>
   plannerOn: boolean
+  /** The outcome of a POST and the pasted list (Melding: TAK-0184): Laravel puts them on the GET model. */
+  notice?: WholesalePageModel['page']['notice']
+  pasted?: string
 }
 const WHOLESALE = { ...CONSUMER, business: true, exclVat: true, wholesale: true }
 const base: Scenario = { catalog: CATALOG, viewer: { wholesaleDiscount: 0 }, recent: ORDERS, shop: WHOLESALE, plannerOn: true }
@@ -75,6 +78,9 @@ const scenarios: Record<string, Scenario> = {
   'indexing, analytics and captcha (page stays noindex)': { ...base, shop: { ...WHOLESALE, indexing: true, baseUrl: 'https://shop.example/', analytics: 'G-ABCDEF12', clarity: 'abc123def', captcha: 'site-key', footerMethods: ['ideal'] } },
   'planner off': { ...base, plannerOn: false },
   'ordering counter in the header': { ...base, shop: { ...WHOLESALE, cartCount: 5 } },
+  'after an action: all added': { ...base, notice: { added: 1, adjusted: [], problems: [], skipped: [] } },
+  'after an action: adjusted, problems, full cart and the pasted list kept': { ...base, pasted: 'SP-100\t50\n<ONBEKEND> 3', notice: { added: 3, adjusted: [{ code: 'DR-16', from: 10, to: 50, reason: 'Minimaal 50 stuks, en alleen per 25' }], problems: [{ text: 'Regel 2 (<ONBEKEND> 3)', message: 'Onbekende artikelcode, of niet meer te koop.' }], skipped: ['PO-1', 'SP-100'] } },
+  'after an action: nothing added': { ...base, notice: { added: 0, adjusted: [], problems: [{ text: 'Snelbestellijst', message: 'Vul bij minstens één artikel een aantal in.' }], skipped: [] } },
 }
 
 /**
@@ -84,7 +90,7 @@ const scenarios: Record<string, Scenario> = {
  */
 function oldPage(scenario: Scenario): string {
   const content = { site: DEFAULT_SITE, pages: [] }
-  const html = Pages.renderWith(content, () => Old.wholesalePage({ catalog: scenario.catalog, viewer: scenario.viewer, recent: scenario.recent, notice: null, pasted: '' }, GROUPS), scenario.shop)
+  const html = Pages.renderWith(content, () => Old.wholesalePage({ catalog: scenario.catalog, viewer: scenario.viewer, recent: scenario.recent, notice: scenario.notice ?? null, pasted: scenario.pasted ?? '' }, GROUPS), scenario.shop)
   return html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
 }
 
@@ -95,7 +101,10 @@ function oldPage(scenario: Scenario): string {
  */
 function modelOf(scenario: Scenario): WholesalePageModel {
   const model = wholesalePageModel({ catalog: scenario.catalog, viewer: scenario.viewer, recent: scenario.recent, groups: GROUPS, content: { site: DEFAULT_SITE, pages: [] }, shop: scenario.shop, plannerOn: scenario.plannerOn })
-  return JSON.parse(JSON.stringify(model)) as WholesalePageModel
+  const parsed = JSON.parse(JSON.stringify(model)) as WholesalePageModel
+  if (scenario.notice !== undefined) parsed.page.notice = scenario.notice
+  if (scenario.pasted !== undefined) parsed.page.pasted = scenario.pasted
+  return parsed
 }
 
 /**
