@@ -585,7 +585,7 @@ function productCard(product, root, packagings = []) {
   // Verpakkingskeuze (zelfde uiterlijk als de Maat-keuzelijst): per optie de totaalprijs en de regel met prijs per stuk en voordeel.
   const packagingOptions = !subItems.length && packagings.length ? packagings.map((packaging) => {
     const note = PackPrice.noteOf({ unitPrice: packaging.unitPrice, packPrice: packaging.price, factor: packaging.factor }, product.unit, formatPrice);
-    return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}">${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
+    return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}"${packaging.staffOnly ? ' disabled' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
   }).join('') : '';
   const packagingPicker = packagingOptions ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
     <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
@@ -1005,7 +1005,8 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   const image = imageUrl ? `<img src="${productImageSrc(root, imageUrl)}" alt="${escapeHtml(product.name)}">` : '<span class="no-image" aria-hidden="true"></span>';
   const group = groups.find((candidate) => candidate.slug === product.groupSlug);
   const packagings = packagingsFor(shown.code);
-  const pack = packagings.find((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase()) || null;
+  // A staff-only choice (TAK-0135) is shown but never chosen: the cart would refuse it.
+  const pack = packagings.find((packaging) => !packaging.staffOnly && packaging.packCode.toUpperCase() === packCode.toUpperCase()) || null;
   const variantName = chosen ? (chosen.name || `${product.name} ${chosen.label}`) : product.name;
   const shownName = `${variantName}${pack ? ` \u2013 ${pack.name}` : ''}`;
   const picker = chosen ? `<form class="sub-item-pick" method="get" action="">
@@ -1021,7 +1022,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   // Verpakkingskeuze (per stuk, doos, pallet): de prijs en winkelwagencode volgen de keuze; het subartikel blijft behouden.
   const packagingPicker = packagings.length ? `<form class="sub-item-pick" method="get" action="">
       ${chosen ? `<input type="hidden" name="v" value="${escapeHtml(chosen.code)}">` : ''}
-      <label>Verpakking<select name="p" data-autosubmit><option value="" data-href="${escapeHtml(packHref(null))}">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}" data-href="${escapeHtml(packHref(packaging))}"${packaging === pack ? ' selected' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
+      <label>Verpakking<select name="p" data-autosubmit><option value="" data-href="${escapeHtml(packHref(null))}">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}" data-href="${escapeHtml(packHref(packaging))}"${packaging === pack ? ' selected' : ''}${packaging.staffOnly ? ' disabled' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>` : '';
   // Onder de hoofdprijs van een gekozen verpakking: de prijs per stuk en, bij voordeel, het percentage en het voordeel in euro's.
