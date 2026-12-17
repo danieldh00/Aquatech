@@ -247,7 +247,8 @@ final class ShopOrderPageTest extends TestCase
     {
         Http::fake(fn () => throw new ConnectionException('weg'));
 
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/')->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect');
+        $visit = $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/')->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect');
+        $this->assertStringNotContainsString('twee keer', (string) $visit->getContent());
     }
 
     public function test_a_failed_form_is_an_error_page_and_never_a_hand_over(): void

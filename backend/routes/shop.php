@@ -164,7 +164,7 @@ Route::post('/bestelling/{id}/pakbon', [LiveOrderPageController::class, 'submit'
 // The payment redirect (betalen/: to the payment provider, or back with a notice) and the invoice PDF: handed on the same
 // way and passed back as they are. Never handed over to nginx a second time: a retried visit could start a second payment.
 Route::get('/bestelling/{id}/betalen', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
-Route::get('/bestelling/{id}/factuur.pdf', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug']);
+Route::get('/bestelling/{id}/factuur.pdf', [LiveOrderPageController::class, 'submit'])->where('id', $segments['slug'])->defaults('slow', '1');
 Route::any('/afrekenen/{rest?}', OldShopPage::class)->where('rest', '.*');
 Route::any('/bestelling/{rest?}', OldShopPage::class)->where('rest', '.*');
 

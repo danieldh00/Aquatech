@@ -56,7 +56,7 @@ final class LiveOrderPageController
         $model = $this->switch->on(self::switchOf($request));
 
         return $this->renderer->render($request, CmsPageController::pathOf($request, false), self::componentOf($request), '', false, null, $model)
-            ?? response(self::FAILED_PAGE, 502, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
+            ?? response($request->isMethod('POST') ? self::FAILED_PAGE : self::FAILED_VISIT, 502, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
     }
 
     /**
@@ -84,6 +84,9 @@ final class LiveOrderPageController
 
         return is_string($switch) ? $switch : self::SWITCH;
     }
+
+    /** The answer to a visit (the payment redirect, the invoice PDF) that could not be handed on: nothing was sent, so no warning about ordering twice. */
+    private const FAILED_VISIT = "<!doctype html>\n<html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Even niet bereikbaar – Aquatechshop.nl</title></head><body><h1>Even niet bereikbaar</h1><p>Deze pagina kon nu niet worden geladen. Probeer het over een paar minuten opnieuw.</p></body></html>\n";
 
     /** The answer when the storefront could not be reached or the page could not be drawn (never a second submit). */
     private const FAILED_PAGE = "<!doctype html>\n<html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Even niet bereikbaar – Aquatechshop.nl</title></head><body><h1>Even niet bereikbaar</h1><p>Je gegevens konden nu niet worden verwerkt. Ga terug en probeer het over een paar minuten opnieuw. Controleer bij een bestelling eerst je e-mail of <a href=\"/bestellingen/\">Mijn bestellingen</a>, zodat je niet twee keer bestelt.</p></body></html>\n";

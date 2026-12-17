@@ -149,7 +149,7 @@ final class ShopPageRenderer
                 ->post($url);
         }
 
-        // The payment redirect (route default `slow`) waits for the payment provider like a form does.
+        // The payment redirect and the invoice PDF (route default `slow`) may wait like a form does.
         return Http::withHeaders($headers)->withOptions(['allow_redirects' => false])->timeout($request->route('slow') === '1' ? 60 : 10)->get($url);
     }
 
