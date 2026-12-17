@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.92.7
+
+- Real `/product/` page behind setting `shopVueProduct` (default off, ADR 0154 addendum, Melding: TAK-0154): nginx `location /product/` to Laravel, `LiveProductPageController` draws with SSR when on, otherwise (and on failure, other methods, other paths) `X-Accel-Redirect: @old_shop` serves the old storefront for the same request. Shop locations include `laravel-fastcgi.conf` without nginx noindex, so the storefront decides indexing. `ProductPageRenderer` shared with the test address.
+
 ## 1.92.6
 
 - App image: `icu-data-full` added, because Alpine ships English ICU data only and the SSR container (and PHP intl) fell back to a decimal point for `nl-NL`; smoke test checks Dutch number formatting in the `ssr` container (Melding: TAK-0151).
