@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.93.8',
+      date: '2026-12-17',
+      title: 'Inloggen en Mijn account van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je inloggen, registreren, wachtwoord vergeten, Mijn account en Mijn bestellingen aan via de nieuwe app. Alles ziet er precies hetzelfde uit en werkt hetzelfde. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/inloggen/.', for: ['beheer'] },
+        { text: 'Webshop: klanten zien in Mijn account geen knoppen meer naar de planner, het portaal en het profiel in de app.' },
+      ],
+    },
+    {
+      version: '1.93.7',
+      date: '2026-12-17',
+      title: 'Webshop - variantkeuze in de ingestelde volgorde en Past bij ook bij hoofdartikelen',
+      items: [
+        { text: 'Webshop: de variant-keuzelijst op de productpagina en op de productkaarten toont de subartikelen nu in de volgorde die je in het blok Subartikelen hebt ingesteld (slepen of pijltjes).', for: ['beheer'] },
+        { text: 'Webshop: een Past bij-koppeling naar een hoofdartikel met varianten werkt nu ook. Het blok verschijnt op de pagina van het hoofdartikel (bij elke gekozen variant), en het hoofdartikel telt als beschikbaar zodra een variant beschikbaar is.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.93.6',
       date: '2026-12-17',
       title: 'Winkelwagen van de webshop via de nieuwe techniek (schakelaar)',

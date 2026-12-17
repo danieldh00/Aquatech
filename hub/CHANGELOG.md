@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.93.8
+
+- Account pages behind setting `shopVueAccount` (default off, ADR 0154 addendum, Melding: TAK-0168): nginx regex locations for `/inloggen/`, `/registreren/`, `/wachtwoord-vergeten/`, `/wachtwoord-herstellen/`, `/e-mail-bevestigen/`, `/account/`, `/bestellingen/` (and `/test/…`) to Laravel; `LiveAccountPageController` draws `Shop/AccountPage` with SSR when on, otherwise (and on failure, POST, `offerte.pdf`, deeper paths) `X-Accel-Redirect: @old_shop`. View models `storefront-vue-account-model.js` on `/__shop-vm/<address>`; the old GET routes became `accountRoute`/`sendAccount`. Login page timed in `shop-ssr-snelheid`.
+- Mijn account: Naar de planner and Mijn profiel only for staff, Mijn portaal removed (Melding: TAK-0170).
+
+## 1.93.7
+
+- Shop catalogue feed carries `sub_sort` per article; the shop sorts sub-articles by it (set order first, rest by value as before) (Melding: TAK-0167).
+- Artikelgroepen count as published for "Past bij" when a sub-article is; the feed gives groups their own `related` and `fitted_by`, and the shop maps group ids to the group code (Melding: TAK-0169).
+
 ## 1.93.6
 
 - Cart page behind setting `shopVueCart` (default off, ADR 0154 addendum, Melding: TAK-0164): nginx `location = /winkelwagen/` and `= /test/winkelwagen/` to Laravel, `LiveCartPageController` draws `Shop/CartPage` with SSR when on, otherwise (and on failure, POST, every other path below `/winkelwagen/`) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-cart-model.js` on `/__shop-vm/winkelwagen/`; the old GET route became `cartHandler`. Forms on the `/test/` page post to the real cart. The cart has no timing sample in `shop-ssr-snelheid` (it needs a visitor's cookie).
