@@ -47,6 +47,10 @@ final class PlannerCartController
      */
     public function __invoke(Request $request): Response
     {
+        $limited = ShopFormPages::visitorLimited($request, 'planner-cart');
+        if ($limited !== null) {
+            return $limited;
+        }
         if (ProfilePageController::crossSite($request)) {
             return ShopFormPages::crossSite();
         }

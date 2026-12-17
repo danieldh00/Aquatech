@@ -88,6 +88,10 @@ final class ReturnFormController
     public function withdraw(Request $request, string $id, string $returnId): Response
     {
         $visitor = app(ShopVisitor::class);
+        $limited = ShopFormPages::visitorLimited($request, 'return-withdraw');
+        if ($limited !== null) {
+            return $limited;
+        }
         if (ProfilePageController::crossSite($request)) {
             return ShopFormPages::crossSite();
         }
