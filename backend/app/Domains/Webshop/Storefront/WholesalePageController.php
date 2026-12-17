@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,7 +19,7 @@ final class WholesalePageController
     /** The path of the old page below the shop root. */
     public const PATH = 'groothandel/';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -30,7 +31,9 @@ final class WholesalePageController
     {
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, self::PATH, 'Shop/WholesalePage', self::ROOT_PREFIX, true)
+        $page = $this->native->handles($request) ? $this->native->wholesale($request, self::ROOT_PREFIX) : null;
+
+        return $page ?? $this->renderer->render($request, self::PATH, 'Shop/WholesalePage', self::ROOT_PREFIX, true)
             ?? redirect('/'.self::PATH.($query !== null ? '?'.$query : ''), 302);
     }
 }

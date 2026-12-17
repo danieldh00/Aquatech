@@ -6,11 +6,14 @@ use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use App\Domains\Webshop\Storefront\Forms\ShopCart;
+use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
+use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\Request;
@@ -221,6 +224,85 @@ final class NativeShopPages
         }
 
         return $response;
+    }
+
+    /**
+     * The wholesale window /groothandel/ (wholesaleHandler in storefront.js): only for a signed-in wholesale customer
+     * while ordering is on; a visitor who is not signed in goes to the login page, anyone else gets the 404 page.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  array<string, mixed>  $page  The outcome of an action and the pasted text (ShopWholesaleFormController); empty on a visit.
+     * @return Response|null The page, the redirect or the 404 page; null when it could not be drawn.
+     */
+    public function wholesale(Request $request, string $rootPrefix, array $page = []): ?Response
+    {
+        $started = hrtime(true);
+        $visitor = app(ShopVisitor::class);
+        if (! $visitor->orderingOn()) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $user = $visitor->user($request);
+        if ($user === null) {
+            return ProfilePageController::relative('../inloggen/', $request->isMethod('POST') ? 303 : 302);
+        }
+        $customer = $visitor->customer($user);
+        if ($customer === null || ! $customer['buyer']->wholesale) {
+            return app(ShopFormPages::class)->notFound($request, '../');
+        }
+        $input = $this->input($request);
+        $model = WholesalePageModel::of($input, $customer['buyer']->wholesaleDiscountBp / 100, self::recentOrders($customer['id']), $page);
+
+        return $this->draw($request, $model, 'Shop/WholesalePage', $rootPrefix, $input['shop'], 'no-store', $started);
+    }
+
+    /**
+     * A page in the account frame (the shop layout with a noindex head) whose content the caller fills in: the base that
+     * the old storefront's e-mail-bevestigen/ model gave (baseOf in storefront-vue-account-model.js), passed through the
+     * caller's transform (ProfilePageController::draw: login wall, notices, 404 page, ...).
+     *
+     * @param  Request  $request  The visitor's request (read with GET).
+     * @param  callable(array<mixed>): array<mixed>  $transform  Fills in head, root, scripts and page.
+     * @return Response|null The page; null when it could not be drawn.
+     */
+    public function frame(Request $request, callable $transform): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $shop = $input['shop'];
+        $title = 'E-mailadres bevestigen';
+        $model = $transform([
+            'layout' => ShopLayout::layout($input['content'], $shop, $input['groups'], $input['plannerOn'], $input['version'], $input['today']),
+            'head' => [...ShopLayout::head($shop, ['title' => $title." \u{2013} ".ShopLayout::SHOP_NAME, 'description' => $title.' bij '.ShopLayout::SHOP_NAME.'.', 'canonicalPath' => null, 'ogImage' => '', 'ogType' => 'website', 'jsonLd' => []], $input['version']), 'events' => ''],
+            'canonical' => false,
+            'root' => '../',
+            'scripts' => ['page' => ''],
+        ]);
+
+        /** @var array<string, mixed> $model */
+        return $this->draw($request, $model, 'Shop/AccountPage', '', $shop, 'no-store', $started);
+    }
+
+    /**
+     * The customer's last five orders without the cancelled ones (orders.listForUser with limit 5 in the storefront).
+     *
+     * @param  string  $customerId  The customer.
+     * @return list<array{id: string, number: string, createdAt: string|null, total: int|float}>
+     */
+    private static function recentOrders(string $customerId): array
+    {
+        $orders = WebOrder::query()->where('customer_id', $customerId)
+            ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])
+            ->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
+        $recent = [];
+        foreach ($orders as $order) {
+            if ($order->status !== 'geannuleerd') {
+                $cents = (int) $order->total_incl_cents;
+                $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
+            }
+        }
+
+        return $recent;
     }
 
     /** Whether the visitor is a robot by its user agent, or has none (looksLikeBot in funnel.js). */

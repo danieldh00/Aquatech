@@ -16,6 +16,8 @@ final class JsValue
 
     private static ?Collator $collator = null;
 
+    private static ?Collator $numericCollator = null;
+
     /** String(value): true/false, whole numbers without decimals, null as "null", a list joined with commas. */
     public static function string(mixed $value): string
     {
@@ -87,6 +89,18 @@ final class JsValue
     {
         self::$collator ??= new Collator('nl_NL');
         $result = self::$collator->compare($left, $right);
+
+        return $result === false ? 0 : $result;
+    }
+
+    /** a.localeCompare(b, 'nl', { numeric: true }): numbers in the text by value. */
+    public static function compareNumeric(string $left, string $right): int
+    {
+        if (self::$numericCollator === null) {
+            self::$numericCollator = new Collator('nl_NL');
+            self::$numericCollator->setAttribute(Collator::NUMERIC_COLLATION, Collator::ON);
+        }
+        $result = self::$numericCollator->compare($left, $right);
 
         return $result === false ? 0 : $result;
     }

@@ -143,9 +143,8 @@ final class ShopPlannerFormsTest extends TestCase
         $this->assertStringContainsString('Er is al een account met dit e-mailadres', (string) $taken->getContent());
         $this->assertStringContainsString('"displayName":"Jan Tuin","email":"jan@tuin.example"', (string) $taken->getContent());
         $this->assertStringContainsString('<title>Planner – Aquatechshop.nl</title>', (string) $taken->getContent());
-        // The layout is read with GET: the form (with its password) never goes to the storefront.
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/e-mail-bevestigen/' && $request->method() === 'GET' && $request->body() === '');
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/') && $request->method() !== 'GET');
+        // The frame is built here (Melding: TAK-0183): the form (with its password) never goes to the storefront.
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/'));
         // Validation (a short password) gives 422 with the validation message.
         $short = $this->send('/planner/', self::signup(['email' => 'kort@tuin.example', 'password' => 'kort']), [], ['REMOTE_ADDR' => '203.0.113.11'])->assertStatus(422);
         $this->assertStringContainsString('"error":"Wachtwoord moet minstens 12 tekens lang zijn."', (string) $short->getContent());

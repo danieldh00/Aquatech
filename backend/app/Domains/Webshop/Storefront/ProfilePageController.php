@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Storefront;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -255,7 +256,10 @@ final class ProfilePageController
         // must never go to it. Cookies and headers stay, so the header shows the same visitor.
         $layout = $request->duplicate();
         $layout->setMethod('GET');
-        $response = $renderer->render($layout, self::VIEW_MODEL_PATH, 'Shop/AccountPage', '', false, $transform);
+        // The frame is built here (Melding: TAK-0183) unless the emergency switch sends it back to the old storefront.
+        $native = app(NativeShopPages::class);
+        $response = $native->handles($layout) ? $native->frame($layout, $transform) : null;
+        $response ??= $renderer->render($layout, self::VIEW_MODEL_PATH, 'Shop/AccountPage', '', false, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

@@ -9,6 +9,7 @@ use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -37,8 +38,16 @@ final class ShopWholesaleFormTest extends TestCase
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>x</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>']),
         ]);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
+        app(Settings::class)->set('shopPhpModels', true);
         $this->shopArticle('SP-100', 450);
         $this->shopArticle('DR-16', 85, [], ['pack_size' => 25, 'min_qty' => 50]);
+    }
+
+    protected function tearDown(): void
+    {
+        // The catalogue and groups the shop pages cache in the file store must not leak into the next test.
+        Cache::store('file')->flush();
+        parent::tearDown();
     }
 
     /** Registers a shop account; wholesale or not. Returns the session token. */
@@ -120,7 +129,9 @@ final class ShopWholesaleFormTest extends TestCase
             ->assertSee('"text":"Regel 5 (\\"\\" 5)","message":"Geen artikelcode gevonden."', false)
             ->assertSee('"from":60,"to":75', false);
         $this->assertSame([['SP-100', 5], ['DR-16', 75]], self::cartOf($pasted));
-        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), '/__shop-vm/groothandel/') && str_contains($request->toPsrRequest()->getHeaderLine('Cookie'), 'aquatech_winkelwagen='));
+        // The page is built here (Melding: TAK-0183) and its header already counts the new cart.
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'storefront.test'));
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'ssr.test') && data_get($request->data(), 'props.model.layout.shop.cartCount') === 80);
 
         $this->send('action=plakken&lijst=', [$login])->assertOk()->assertSee('Er staan geen artikelcodes in de lijst.', false);
     }

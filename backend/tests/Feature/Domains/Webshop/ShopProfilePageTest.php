@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\AccountMail;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\Storefront\Models\ShopPageState;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -40,6 +41,7 @@ final class ShopProfilePageTest extends TestCase
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
+        app(Settings::class)->set('shopPhpModels', true);
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
             'storefront.test:8081/*' => fn () => $this->storefrontDown ? Http::response('', 500) : Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store', 'Content-Security-Policy' => "form-action 'self'"]),
@@ -167,13 +169,13 @@ final class ShopProfilePageTest extends TestCase
 
         $response = $this->send('/account/profiel/?melding=gegevens&x=1', 'GET', $session)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('X-Robots-Tag', 'noindex')
-            ->assertHeader('Content-Security-Policy', "form-action 'self'");
+            ->assertHeader('Content-Security-Policy', ShopPageState::csp('', ''));
         $this->assertStringContainsString('<title>Mijn profiel – Aquatechshop.nl</title>', (string) $response->getContent());
         $page = self::pageOf($response);
         $this->assertSame(['kind' => 'profile', 'notice' => 'Je gegevens zijn opgeslagen.', 'form' => '', 'error' => '', 'name' => 'Jan Tuin', 'phone' => '', 'email' => 'jan@example.nl', 'newEmail' => '', 'emailVerified' => true], $page);
         $this->assertStringContainsString('"root":"..\/..\/"', (string) $response->getContent());
-        // The layout comes from a storefront page without side effects, and the page's own query never goes there.
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/e-mail-bevestigen/' && $request->hasHeader('Cookie'));
+        // The frame is built here (Melding: TAK-0183): nothing of the page goes to the old storefront.
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/'));
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'ssr.test') && data_get($request->data(), 'props.model.scripts') === ['page' => ''] && data_get($request->data(), 'props.model.head.noindex') === true);
         $this->send('/account/profiel/?melding=<script>', 'GET', $session)->assertOk();
         $this->assertSame('', self::pageOf($this->send('/account/profiel/?melding=onbekend', 'GET', $session))['notice']);
@@ -186,6 +188,8 @@ final class ShopProfilePageTest extends TestCase
         $this->send('/account/profiel?melding=gegevens', 'GET', $session)->assertStatus(302)->assertHeader('Location', 'profiel/?melding=gegevens');
         $this->send('/account/profiel/e-mail?id=1', 'GET')->assertStatus(302)->assertHeader('Location', 'e-mail/?id=1');
 
+        // With the emergency switch off the frame comes from the old storefront again; when that fails: a clear 503.
+        app(Settings::class)->set('shopPhpModels', false);
         $this->storefrontDown = true;
         $this->send('/account/profiel/', 'GET', $session)->assertStatus(503)->assertHeader('Cache-Control', 'no-store, private');
     }
