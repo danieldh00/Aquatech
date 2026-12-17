@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Domains\Webshop\Storefront\Models;
+
+use App\Domains\Webshop\Content\ContentDefaults;
+use App\Domains\Webshop\Content\ContentRefused;
+use App\Domains\Webshop\Content\ContentSanitizer;
+use App\Domains\Webshop\Content\ShopContent;
+
+/**
+ * The published shop content as the shop pages read it (Melding: TAK-0183): the blocks of the header and footer, the
+ * pages and the menu tree, cleaned again and filled with the defaults where nothing is published. A port of contentFrom
+ * in hub/backend/src/webshop/api-shop-content.js over the same source (ShopContent::forShop, the answer the old
+ * storefront read from the API): site null = the default blocks, menu null = the default tree as it is, and a page that
+ * does not pass the cleaning rules is left out.
+ *
+ * @phpstan-type Content array{site: array<mixed>, pages: list<array<string, mixed>>, tree: list<array<string, mixed>>}
+ */
+final class ShopPublicContent
+{
+    public function __construct(private readonly ShopContent $content) {}
+
+    /**
+     * The published content.
+     *
+     * @return Content
+     */
+    public function published(): array
+    {
+        return self::from($this->content->forShop());
+    }
+
+    /**
+     * The content from the shape ShopContent::forShop gives.
+     *
+     * @param  array<string, mixed>  $data  { site, menu, pages } (site and menu null without a published version).
+     * @return Content
+     */
+    public static function from(array $data): array
+    {
+        $site = is_array($data['site'] ?? null) ? ContentSanitizer::site($data['site']) : ContentDefaults::site();
+        $menu = $data['menu'] ?? null;
+        $tree = is_array($menu) ? ContentSanitizer::tree(is_array($menu['roots'] ?? null) ? $menu['roots'] : null) : ContentDefaults::menuRoots();
+        $pages = [];
+        foreach (is_array($data['pages'] ?? null) ? $data['pages'] : [] as $page) {
+            if (! is_array($page) || ! is_string($page['slug'] ?? null)) {
+                continue;
+            }
+            try {
+                $pages[] = ContentSanitizer::page($page['slug'], $page);
+            } catch (ContentRefused) {
+                // A page that no longer passes the rules is not shown (as in the old storefront).
+            }
+        }
+
+        /** @var list<array<string, mixed>> $tree */
+        return ['site' => $site, 'pages' => $pages, 'tree' => $tree];
+    }
+}

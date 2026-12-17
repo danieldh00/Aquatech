@@ -47,6 +47,7 @@ const allSections: SettingsSection[] = [
       { key: 'shopVueHome', label: 'Startpagina via nieuwe techniek', hint: 'Aan: de startpagina van de webshop komt uit de nieuwe app (zelfde uiterlijk). Uit: de oude pagina. Proefversie altijd op /test/.' },
       { key: 'shopVueAccount', label: 'Inloggen en Mijn account via nieuwe techniek', hint: 'Aan: inloggen, registreren, wachtwoord vergeten, e-mail bevestigen, Mijn account, Mijn bestellingen, projectlijsten en offertes komen uit de nieuwe app (zelfde uiterlijk). Formulieren blijven door de oude shop verwerkt. Uit: de oude pagina\'s. Proefversie altijd op /test/ voor het gewone adres, bijvoorbeeld /test/inloggen/.' },
       { key: 'shopVueCheckout', label: 'Afrekenen en bestelpagina via nieuwe techniek', hint: 'Staat standaard aan: afrekenen (ook na een foutmelding), de bedankpagina en de pagina van een bestelling komen uit de nieuwe app (zelfde uiterlijk). Alleen uitzetten bij een storing: dan tonen de oude pagina\'s. Proefversie altijd op /test/afrekenen/.' },
+      { key: 'shopPhpModels', label: 'Paginagegevens uit de nieuwe app', hint: 'Staat standaard aan: de nieuwe app stelt de gegevens van de webshoppagina\'s zelf samen (nu de contactpagina). Alleen uitzetten bij een storing: dan haalt hij ze weer bij de oude shop op.' },
     ],
   },
   {

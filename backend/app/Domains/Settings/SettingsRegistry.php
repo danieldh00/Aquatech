@@ -58,6 +58,8 @@ final class SettingsRegistry
             'shopVueHome' => SettingDefinition::bool(true),
             'shopVueAccount' => SettingDefinition::bool(true),
             'shopVueCheckout' => SettingDefinition::bool(true),
+            // Shop page view models built by this app instead of the old storefront (Melding: TAK-0183); off = emergency stop.
+            'shopPhpModels' => SettingDefinition::bool(true),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),

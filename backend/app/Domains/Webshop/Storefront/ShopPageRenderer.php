@@ -79,23 +79,43 @@ final class ShopPageRenderer
         if ($captcha !== null) {
             $model = $captcha->withKey($model);
         }
+        $response = $this->draw($request, $model, $component, $rootPrefix, $answer->status(), ($modelDone - $started) / 1e6);
+        if ($response === null) {
+            return null;
+        }
+        $this->withStorefrontHeaders($response, $answer);
+        $captcha?->allowScript($response);
+
+        return $response;
+    }
+
+    /**
+     * Draws a view model with Inertia SSR into a whole page (Melding: TAK-0183: also for a model this app builds itself).
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  array<mixed>  $model  The view model (frontend/shop/model.ts).
+     * @param  string  $component  The Vue page, e.g. Shop/ContactPage.
+     * @param  string  $rootPrefix  Extra steps up for relative links: '../' on the test address, '' on the real one.
+     * @param  int  $status  The HTTP status of the page: a form shown again after an error keeps its 4xx (Melding: TAK-0179).
+     * @param  float  $modelMs  What building or fetching the model cost (milliseconds), for Server-Timing.
+     * @return Response|null The page; null when the SSR server could not draw it.
+     */
+    public function draw(Request $request, array $model, string $component, string $rootPrefix, int $status, float $modelMs): ?Response
+    {
+        $started = hrtime(true);
         $page = ['component' => $component, 'props' => ['model' => $model, 'rootPrefix' => $rootPrefix], 'url' => $request->getRequestUri(), 'version' => ''];
         $rendered = $this->ssr->dispatch($page);
         if ($rendered === null) {
             return null;
         }
         $html = "<!doctype html>\n<html lang=\"nl\">\n<head>{$rendered->head}</head>\n{$rendered->body}\n</html>\n";
-
-        // The storefront's status: a form shown again after an error keeps its 4xx (Melding: TAK-0179); a page is 200.
-        $response = $this->withStorefrontHeaders(response($html, $answer->status(), ['Content-Type' => 'text/html; charset=utf-8']), $answer);
-        $captcha?->allowScript($response);
+        $response = response($html, $status, ['Content-Type' => 'text/html; charset=utf-8']);
         // Server-Timing (milliseconds): what the view model and the SSR render cost, so the new path can be compared
         // with the old one on the live server (curl -w '%{time_starttransfer}' or the browser's network panel).
-        $done = hrtime(true);
-        $response->headers->set('Server-Timing', sprintf('model;dur=%.1f, ssr;dur=%.1f', ($modelDone - $started) / 1e6, ($done - $modelDone) / 1e6));
+        $response->headers->set('Server-Timing', sprintf('model;dur=%.1f, ssr;dur=%.1f', $modelMs, (hrtime(true) - $started) / 1e6));
         // Like the old page (Express): a weak ETag, so a revisit of an unchanged page is a 304 without a body. Not for the
         // answer to a form: that is never a revisit.
-        if ($request->isMethodCacheable() && $answer->status() === 200) {
+        if ($request->isMethodCacheable() && $status === 200) {
             $response->setEtag(hash('xxh128', $html), true);
             $response->isNotModified($request);
         }

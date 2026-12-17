@@ -45,8 +45,9 @@ alias_hosts="$(sed -n '/^  uitgang:/,/^  [a-z]/p' "$OPS/compose.yaml" | sed -n '
 [ -n "$map_hosts" ] || fail "no hosts found in egress.conf"
 [ "$map_hosts" = "$alias_hosts" ] || fail "egress.conf and the aliases of uitgang differ: $(diff <(echo "$map_hosts") <(echo "$alias_hosts") | tr '\n' ' ')"
 # Hosts in comments, in config defaults that are never used, only shown to people as a link, or only allowed for the
-# visitor's browser in a Content-Security-Policy (the reCAPTCHA script and frame of the shop forms, ShopCaptcha).
-not_called='developer.mozilla.org docs.github.com recaptcha.google.com sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.gstatic.com'
+# visitor's browser in a Content-Security-Policy (the reCAPTCHA script and frame of the shop forms, ShopCaptcha;
+# Google Analytics and Clarity measurement hosts of the shop pages, ShopPageState).
+not_called='c.bing.com scripts.clarity.ms developer.mozilla.org docs.github.com recaptcha.google.com sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.clarity.ms www.googletagmanager.com www.gstatic.com'
 for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app" "$ROOT/backend/config" | sed 's|https://||' | sort -u); do
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
