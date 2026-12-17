@@ -2,7 +2,6 @@
 
 namespace App\Domains\Webshop\Storefront;
 
-use App\Domains\Settings\Settings;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveBrowsePageController
 {
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly Settings $settings) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
 
     /**
      * Renders the page, or hands the request to the old storefront.
@@ -26,7 +25,7 @@ final class LiveBrowsePageController
      */
     public function __invoke(Request $request, string $slug, string $kind): Response
     {
-        if (! $this->settings->bool('shopVueBrowse') || ! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ! $this->switch->on('shopVueBrowse')) {
             return OldShopPage::handOver();
         }
 
