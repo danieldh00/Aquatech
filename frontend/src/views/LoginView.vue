@@ -17,7 +17,9 @@ const step = ref<'password' | 'code'>('password')
 const useRecovery = ref(false)
 const email = ref('')
 const password = ref('')
-const remember = ref(false)
+/** Coming from the mobile app (/pwa): it is a personal phone, so "Ingelogd blijven" starts ticked (Melding: TAK-0150). */
+const fromMobileApp = typeof route.query.terug === 'string' && route.query.terug.startsWith('/pwa')
+const remember = ref(fromMobileApp)
 const code = ref('')
 const codeInput = useTemplateRef<HTMLInputElement>('codeInput')
 /** Coming from the set-password screen of an invitation. */
