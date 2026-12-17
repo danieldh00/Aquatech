@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Storefront\Forms;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -43,5 +44,30 @@ final class ShopFormPages
     public static function crossSite(): Response
     {
         return response('Verzoek van een andere site geweigerd.', 403, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
+    }
+
+    /** Requests per visitor per minute on a shop form without its own limit (the storefront's router-wide limiter). */
+    public const VISITOR_MAX_PER_MINUTE = 240;
+
+    /**
+     * The storefront's router-wide limit (240 requests per visitor per minute) for a shop form that has no limit of its
+     * own; answers as that limiter did (429 JSON with Retry-After).
+     *
+     * @param  Request  $request  The form request.
+     * @param  string  $scope  The form, so the count is kept per form.
+     * @return Response|null The refusal, or null when the request may go on.
+     */
+    public static function visitorLimited(Request $request, string $scope): ?Response
+    {
+        $key = 'shop-form:'.$scope.':'.ShopFormInput::clientKey((string) $request->ip());
+        if (RateLimiter::tooManyAttempts($key, self::VISITOR_MAX_PER_MINUTE)) {
+            return response()->json(['error' => 'rate_limited', 'message' => 'Te veel verzoeken, probeer het zo opnieuw.'], 429, [
+                'Retry-After' => (string) max(1, RateLimiter::availableIn($key)),
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+        RateLimiter::hit($key, 60);
+
+        return null;
     }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.94.9
+
+- Melding: TAK-0181. Laravel handles POST /planner/ (PlannerSignupController), POST /winkelwagen/planner/ (PlannerCartController, new nginx location) and POST /bestelling/<id>/retour[/<rid>/intrekken]/ (ReturnFormController) itself instead of forwarding them to the old storefront; same texts, statuses, redirects, cookies and limits.
+- Shared registration service Accounts/ShopRegistration (shop API and planner form); ShopCaptcha follows the new-stack captcha setting (reCAPTCHA) on the page (site key + CSP) and in the check.
+- Fix: error pages drawn with the layout of a storefront page (Mijn profiel, e-mail change, form answers) read that layout with GET; before, a form's body was posted to the storefront address, which has no handler there.
+- Vue: "Bevestig je e-mailadres" answer (kind check-mail) in AccountFormAnswer, equal to checkMailPage.
+
 ## 1.94.8
 
 - Checkout `/afrekenen/`, order page `/bestelling/<id>/` and planner sign-up `/planner/` drawn with Vue + Inertia SSR (Melding: TAK-0179): setting `shopVueCheckout` (default on), planner follows `shopVueAccount`; previews under `/test/`. The checkout, guest-account, return, return-withdraw, packing slip upload and planner forms go through Laravel to the old handler at `/__shop-vm/<address>` byte for byte; a re-render comes back as view model, everything else passes through. nginx `@shop_form` has no error interception, so a POST is never re-sent; a failure is a 502 page. The payment redirect `betalen/` and the invoice PDF go the same way (no fallback).

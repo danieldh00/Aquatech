@@ -159,7 +159,7 @@ describe('Form answers drawn by Laravel (TAK-0176) equal the old page bodies', (
    * @param page The page part Laravel passes.
    * @returns The HTML.
    */
-  async function answerOf(page: { kind: 'not-found' | 'no-order-access'; home: string }): Promise<string> {
+  async function answerOf(page: { kind: 'not-found' | 'no-order-access'; home: string } | { kind: 'check-mail'; email: string; home: string }): Promise<string> {
     return stripVueMarkers(await renderToString(createSSRApp(AccountFormAnswer, { page }))).replace(/>\s+</g, '><')
   }
 
@@ -171,5 +171,10 @@ describe('Form answers drawn by Laravel (TAK-0176) equal the old page bodies', (
   it('an order without access equals guestNoAccessPage', async () => {
     const old = rendererOf(OrderPages, 'guestNoAccessPage')(GROUPS).replace(/>\s+</g, '><')
     expect(old).toContain(await answerOf({ kind: 'no-order-access', home: '../../' }))
+  })
+
+  it('the planner sign-up awaiting confirmation equals checkMailPage (TAK-0181)', async () => {
+    const old = rendererOf(AccountPages, 'checkMailPage')({ email: 'jan&co@tuin.example' }, GROUPS).replace(/>\s+</g, '><').replace(/\n/g, '')
+    expect(old).toContain((await answerOf({ kind: 'check-mail', email: 'jan&co@tuin.example', home: '../' })).replace(/\n/g, ''))
   })
 })

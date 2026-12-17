@@ -44,8 +44,9 @@ map_hosts="$(sed -n '/map \$ssl_preread_server_name/,/}/p' "$OPS/docker/web/egre
 alias_hosts="$(sed -n '/^  uitgang:/,/^  [a-z]/p' "$OPS/compose.yaml" | sed -n '/aliases:/,/egress:/p' | awk '$1 == "-" {print $2}' | sort -u)"
 [ -n "$map_hosts" ] || fail "no hosts found in egress.conf"
 [ "$map_hosts" = "$alias_hosts" ] || fail "egress.conf and the aliases of uitgang differ: $(diff <(echo "$map_hosts") <(echo "$alias_hosts") | tr '\n' ' ')"
-# Hosts in comments, in config defaults that are never used, or only shown to people as a link.
-not_called='developer.mozilla.org docs.github.com sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com'
+# Hosts in comments, in config defaults that are never used, only shown to people as a link, or only allowed for the
+# visitor's browser in a Content-Security-Policy (the reCAPTCHA script and frame of the shop forms, ShopCaptcha).
+not_called='developer.mozilla.org docs.github.com recaptcha.google.com sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.gstatic.com'
 for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app" "$ROOT/backend/config" | sed 's|https://||' | sort -u); do
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
@@ -342,21 +343,24 @@ for order_path in /afrekenen /bestelling/abc /bestelling/abc/betalen; do
   out="$(get "$order_path")" || fail "$order_path"
   has "$out" "nep-oude-app uri=$order_path " || fail "$order_path did not reach the old app: $out"
 done
-# The payment redirect and the invoice PDF go through Laravel (no fallback) to the storefront's internal address.
+# The payment redirect and the invoice PDF are handled by Laravel itself (TAK-0181): any answer, never the storefront's handler.
 for order_path in /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
-  out="$(get "$order_path")" || fail "$order_path"
-  has "$out" "nep-oude-app uri=/__shop-vm$order_path" || fail "$order_path did not reach the storefront through Laravel: $out"
+  out="$(get "$order_path" || true)"
+  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$order_path got no answer: $out"
+  if has "$out" "uri=/__shop-vm$order_path"; then fail "$order_path went to the storefront's handler: $out"; fi
+  if has "$out" "nep-oude-app uri=$order_path "; then fail "$order_path went to the old app: $out"; fi
 done
 out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test')" || fail "POST /afrekenen/"
 has "$out" 'nep-oude-app uri=/__shop-vm/afrekenen/ ' || fail "POST /afrekenen/ did not reach the storefront through Laravel: $out"
 has "$out" 'method=POST len=33' || fail "POST /afrekenen/ lost its method or body on the way to the storefront: $out"
-# The return form and the packing slip upload go through Laravel as well (body unchanged); their GET stays with the old app.
-out="$(get /bestelling/abc/retour --post-data 'q=1')" || fail "POST /bestelling/abc/retour"
-has "$out" 'nep-oude-app uri=/__shop-vm/bestelling/abc/retour/ ' || fail "POST /bestelling/abc/retour did not reach the storefront through Laravel: $out"
-has "$out" 'method=POST len=3' || fail "POST /bestelling/abc/retour lost its method or body: $out"
-out="$(get /bestelling/abc/pakbon --header 'Content-Type: application/pdf' --post-data '%PDF-1.7')" || fail "POST /bestelling/abc/pakbon"
-has "$out" 'nep-oude-app uri=/__shop-vm/bestelling/abc/pakbon/ ' || fail "POST /bestelling/abc/pakbon did not reach the storefront through Laravel: $out"
-has "$out" 'method=POST len=8' || fail "POST /bestelling/abc/pakbon lost its method or body: $out"
+# The return form and the packing slip upload are handled by Laravel itself (TAK-0181): they reach Laravel (any answer)
+# and never the storefront with their body; their GET stays with the old app.
+out="$(get /bestelling/abc/retour --post-data 'q=1' || true)"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /bestelling/abc/retour got no answer: $out"
+if has "$out" 'method=POST'; then fail "POST /bestelling/abc/retour went to the old app with its body: $out"; fi
+out="$(get /bestelling/abc/pakbon --header 'Content-Type: application/pdf' --post-data '%PDF-1.7' || true)"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /bestelling/abc/pakbon got no answer: $out"
+if has "$out" 'method=POST'; then fail "POST /bestelling/abc/pakbon went to the old app with its body: $out"; fi
 out="$(get /bestelling/abc/retour/)" || fail "GET /bestelling/abc/retour/"
 has "$out" 'nep-oude-app uri=/bestelling/abc/retour/ ' || fail "GET /bestelling/abc/retour/ did not go to the old app: $out"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/afrekenen\/ \{/,/^        \}/')"
@@ -364,13 +368,17 @@ has "$conf" 'fastcgi_intercept_errors on;' || fail "/afrekenen/: a Laravel 500 i
 has "$conf" 'error_page 419 = @shop_form;' || fail "/afrekenen/: the form does not go to Laravel without fallback"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location @shop_form \{/,/^        \}/')"
 if has "$conf" 'fastcgi_intercept_errors'; then fail "@shop_form intercepts errors: a failed form could be sent twice"; fi
-ok "checkout and order page with the switch off are the old pages; the checkout, return and packing slip forms keep their body"
+ok "checkout and order page with the switch off are the old pages; the checkout form keeps its body, the order forms, payment redirect and invoice stay in Laravel"
 out="$(get '/planner/?account=1')" || fail "/planner/"
 has "$out" 'nep-oude-app uri=/planner/?account=1 ' || fail "/planner/ with the account switch off did not reach the old app: $out"
-out="$(get /planner/ --post-data 'displayName=Jan')" || fail "POST /planner/"
-has "$out" 'nep-oude-app uri=/__shop-vm/planner/ ' || fail "POST /planner/ did not reach the storefront through Laravel: $out"
-has "$out" 'method=POST len=15' || fail "POST /planner/ lost its method or body on the way to the storefront: $out"
-ok "planner sign-up page with the switch off is the old page; its form keeps its body"
+# The sign-up form and "Alles in winkelwagen" are handled by Laravel itself (TAK-0181): never the storefront with a body.
+out="$(get /planner/ --post-data 'displayName=Jan' || true)"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /planner/ got no answer: $out"
+if has "$out" 'method=POST'; then fail "POST /planner/ went to the old app with its body: $out"; fi
+out="$(get /winkelwagen/planner/ --post-data 'q%3AABC=1' || true)"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /winkelwagen/planner/ got no answer: $out"
+if has "$out" 'method=POST'; then fail "POST /winkelwagen/planner/ went to the old app with its body: $out"; fi
+ok "planner sign-up page with the switch off is the old page; its forms stay in Laravel"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

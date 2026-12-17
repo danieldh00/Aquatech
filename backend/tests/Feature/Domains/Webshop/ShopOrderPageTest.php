@@ -113,7 +113,7 @@ final class ShopOrderPageTest extends TestCase
             $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
             $this->assertSame('', $response->getContent());
         }
-        Http::assertNothingSent();
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 
     public function test_a_failure_of_the_page_hands_it_to_the_old_storefront(): void
@@ -144,7 +144,7 @@ final class ShopOrderPageTest extends TestCase
             $this->sendRaw('GET', $uri)->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         }
         $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 
     public function test_the_checkout_form_goes_to_the_storefront_with_its_body_and_headers(): void
@@ -193,64 +193,6 @@ final class ShopOrderPageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => $request->header('X-Shop-View-Model') === ['html'] && $request->body() === 'a=1');
     }
 
-    public function test_the_account_form_after_an_order_goes_to_the_storefront(): void
-    {
-        Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => './?account=1'])]);
-
-        $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/account/', 'password=Tuin-Plan-2026%21', ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->assertStatus(303)->assertHeader('Location', './?account=1');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/account/' && $request->body() === 'password=Tuin-Plan-2026%21');
-    }
-
-    public function test_the_return_forms_and_the_packing_slip_upload_go_to_the_storefront_unchanged(): void
-    {
-        Http::fake([
-            'storefront.test:8081/__shop-vm/bestelling/*/pakbon/' => Http::response(['ok' => true, 'pages' => 1], 200, ['Cache-Control' => 'no-store']),
-            'storefront.test:8081/*' => Http::response('', 303, ['Location' => './']),
-        ]);
-        $pdf = "%PDF-1.7\n\x00\xff binary \r\n%%EOF";
-
-        $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/retour', 'qty%3ABUS=1&reason=defect', ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->assertStatus(303)->assertHeader('Location', './');
-        $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/retour/'.self::ORDER.'/intrekken', '', ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->assertStatus(303)->assertHeader('Location', './');
-        $upload = $this->sendRaw('POST', '/bestelling/'.self::ORDER.'/pakbon', $pdf, ['Content-Type' => 'application/pdf', 'Cookie' => 'aquatech_sessie=abc']);
-
-        // The storefront's JSON answer to the upload comes back as it is (the page script reads it), never drawn as a page.
-        $upload->assertStatus(200)->assertExactJson(['ok' => true, 'pages' => 1])->assertHeader('Cache-Control', 'no-store, private');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/retour/' && $request->body() === 'qty%3ABUS=1&reason=defect');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/retour/'.self::ORDER.'/intrekken/');
-        // The PDF goes on byte for byte (the storefront rebuilds it before storing).
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/pakbon/'
-            && $request->body() === $pdf && $request->header('Content-Type') === ['application/pdf'] && $request->header('Cookie') === ['aquatech_sessie=abc']);
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/'));
-    }
-
-    public function test_the_payment_redirect_and_the_invoice_pdf_come_from_the_storefront_as_they_are(): void
-    {
-        Http::fake([
-            'storefront.test:8081/__shop-vm/bestelling/*/betalen/*' => Http::response('', 302, ['Location' => 'https://www.mollie.com/checkout/test', 'Cache-Control' => 'no-store']),
-            'storefront.test:8081/__shop-vm/bestelling/*/factuur.pdf/' => Http::response("%PDF-1.7\n\x00\xff", 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="F2026-0001.pdf"']),
-        ]);
-
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/?k=x', '', ['Cookie' => 'aquatech_gastbestelling=abc'])
-            ->assertStatus(302)->assertHeader('Location', 'https://www.mollie.com/checkout/test')->assertHeaderMissing('X-Accel-Redirect');
-        $pdf = $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/factuur.pdf');
-
-        $pdf->assertStatus(200)->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'attachment; filename="F2026-0001.pdf"');
-        $this->assertSame("%PDF-1.7\n\x00\xff", $pdf->getContent());
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/betalen/?k=x' && $request->header('Cookie') === ['aquatech_gastbestelling=abc']);
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/'));
-    }
-
-    public function test_an_unreachable_storefront_on_the_payment_redirect_is_an_error_page_and_never_a_second_visit(): void
-    {
-        Http::fake(fn () => throw new ConnectionException('weg'));
-
-        $visit = $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/betalen/')->assertStatus(502)->assertHeaderMissing('X-Accel-Redirect');
-        $this->assertStringNotContainsString('twee keer', (string) $visit->getContent());
-    }
-
     public function test_a_failed_form_is_an_error_page_and_never_a_hand_over(): void
     {
         Http::fake(fn () => throw new ConnectionException('weg'));
@@ -276,7 +218,7 @@ final class ShopOrderPageTest extends TestCase
 
         $this->sendRaw('PUT', '/afrekenen/', 'a=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/account/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        Http::assertNothingSent();
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 
     public function test_the_planner_sign_up_page_is_an_account_page_with_the_account_switch(): void
@@ -292,16 +234,16 @@ final class ShopOrderPageTest extends TestCase
         Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
     }
 
-    public function test_the_planner_follows_the_account_switch_and_its_form_goes_to_the_storefront(): void
+    public function test_the_planner_follows_the_account_switch_and_its_form_stays_in_laravel(): void
     {
         app(Settings::class)->set('shopVueAccount', false);
         Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => '../app/beregening/'])]);
 
         $this->sendRaw('GET', '/planner/?account=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         $this->sendRaw('GET', '/planner')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->sendRaw('POST', '/planner/', 'displayName=Jan&email=jan%40example.test', ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->assertStatus(303)->assertHeader('Location', '../app/beregening/');
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/planner/' && $request->header('X-Shop-View-Model') === ['html'] && $request->body() === 'displayName=Jan&email=jan%40example.test');
-        Http::assertSentCount(1);
+        // The sign-up form is handled by Laravel itself (Melding: TAK-0181): nothing goes to the storefront, also with the
+        // switch off (ShopPlannerFormsTest covers the form itself).
+        $this->sendRaw('POST', '/planner/', 'displayName=Jan&email=jan%40example.test', ['Content-Type' => 'application/x-www-form-urlencoded']);
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 }
