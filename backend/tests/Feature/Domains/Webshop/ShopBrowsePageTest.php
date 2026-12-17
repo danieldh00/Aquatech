@@ -71,8 +71,9 @@ final class ShopBrowsePageTest extends TestCase
         $this->get('/test/categorie/druppelslangen/?pagina=2')->assertRedirect('/categorie/druppelslangen/?pagina=2');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_the_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueBrowse', false);
         Http::fake();
 
         foreach (['/categorie/druppelslangen/?voorraad=1', '/groep/beregening/'] as $address) {

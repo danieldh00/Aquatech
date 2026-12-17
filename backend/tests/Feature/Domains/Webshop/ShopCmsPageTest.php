@@ -73,8 +73,9 @@ final class ShopCmsPageTest extends TestCase
         $this->getRaw('/test/kennisbank/tips/?q=slang')->assertRedirect('/kennisbank/tips/?q=slang');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_every_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_every_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueCms', false);
         Http::fake();
 
         foreach (self::PATHS as $path) {

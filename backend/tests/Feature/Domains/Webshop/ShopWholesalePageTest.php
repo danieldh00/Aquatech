@@ -68,8 +68,9 @@ final class ShopWholesalePageTest extends TestCase
         $this->getRaw('/test/groothandel/?x=2')->assertRedirect('/groothandel/?x=2');
     }
 
-    public function test_the_switch_is_off_by_default_and_hands_the_page_to_the_old_storefront(): void
+    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
     {
+        app(Settings::class)->set('shopVueWholesale', false);
         Http::fake();
 
         $response = $this->getRaw('/groothandel/');

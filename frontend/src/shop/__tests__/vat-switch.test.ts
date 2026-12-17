@@ -140,4 +140,15 @@ describe('btw-wissel.js', () => {
     await settle()
     expect(document.querySelector('.price')?.textContent).toBe('12,10')
   })
+
+  it('does not duplicate the quantity field that the card script wrapped in buttons', async () => {
+    const here = window.location.href
+    const card = (wrapped: boolean): string => `<article class="product-card"><form class="card-order" method="post"><input type="hidden" name="code" value="X">${wrapped ? '<div class="qty-group"><button type="button" class="qty-step">-</button><input type="number" name="qty" value="1" data-qty-ready="1"><button type="button" class="qty-step">+</button></div>' : '<input type="number" name="qty" value="1">'}<button class="button" type="submit">In winkelwagen</button></form></article>`
+    document.documentElement.innerHTML = `<head></head>${page(false, card(true))}`
+    install([{ ok: true, url: here, text: '' }, { ok: true, url: here, text: `<html><head></head>${page(true, card(false))}</html>` }])
+    ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    await settle()
+    expect(document.querySelectorAll('input[name="qty"]')).toHaveLength(1)
+    expect(document.querySelector('.qty-group input[name="qty"]')).not.toBeNull()
+  })
 })

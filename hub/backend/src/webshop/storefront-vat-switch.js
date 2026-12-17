@@ -102,6 +102,8 @@
     }
     syncAttributes(/** @type {Element} */ (current), /** @type {Element} */ (next));
     if (SKIP_TAGS[/** @type {Element} */ (current).tagName]) return;
+    // The quantity form of a product card holds no price, and kaartaantal.js wraps its field in buttons: leave it alone.
+    if (/** @type {Element} */ (current).classList.contains('card-order')) return;
     var live = Array.prototype.slice.call(current.childNodes);
     var fresh = Array.prototype.slice.call(next.childNodes);
     var pairs = align(live, fresh);
