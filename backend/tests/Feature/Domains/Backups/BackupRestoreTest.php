@@ -13,6 +13,7 @@ use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Tenancy\Tenancy;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -80,6 +81,23 @@ final class BackupRestoreTest extends TestCase
         $this->getJson('/api/admin/backups/records/klanten')->assertForbidden();
         $this->postJson('/api/admin/backups/records/klanten/'.Str::uuid(), ['password' => 'password'])->assertForbidden();
         $this->assertFileDoesNotExist($this->request.'/back-up-aanvraag.json');
+    }
+
+    public function test_host_steps_are_refused_once_a_second_organisation_exists(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        Tenant::query()->create(['name' => 'Tweede organisatie']);
+        $this->putJson('/api/admin/backups/schedule', BackupHost::DEFAULT_SCHEDULE)->assertForbidden()->assertJsonPath('code', 'platform_only');
+        $this->postJson('/api/admin/backups/run', ['kind' => 'volledig'])->assertForbidden()->assertJsonPath('code', 'platform_only');
+        $this->postJson('/api/admin/backups/restore-test/run')->assertForbidden()->assertJsonPath('code', 'platform_only');
+        $this->postJson('/api/admin/backups/restore/uploads', ['size' => 10])->assertForbidden();
+        $this->putJson('/api/admin/backups/restore/uploads/'.Str::uuid().'?offset=0')->assertForbidden();
+        $this->postJson('/api/admin/backups/restore/drive', ['fileId' => 'x'])->assertForbidden();
+        $this->postJson('/api/admin/backups/restore', ['source' => 'server', 'name' => 'x', 'password' => 'password', 'confirm' => 'TERUGZETTEN'])->assertForbidden();
+        $this->postJson('/api/admin/backups/records/open', [])->assertForbidden();
+        $this->assertFileDoesNotExist($this->request.'/back-up-aanvraag.json');
+        $this->assertFileDoesNotExist($this->request.'/back-up-schema.json');
+        $this->getJson('/api/admin/backups')->assertOk();
     }
 
     public function test_the_schedule_has_defaults_and_is_saved_for_the_host(): void

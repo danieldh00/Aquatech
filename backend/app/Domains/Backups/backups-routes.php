@@ -6,6 +6,7 @@ use App\Domains\Backups\Http\DisconnectDriveController;
 use App\Domains\Backups\Http\DriveCallbackController;
 use App\Domains\Backups\Http\ExportRestoreTestController;
 use App\Domains\Backups\Http\RecordRestoreController;
+use App\Domains\Backups\Http\RequireSingleOrganisation;
 use App\Domains\Backups\Http\RunCheckController;
 use App\Domains\Backups\Http\ShowBackupsController;
 use App\Domains\Backups\Http\ShowDriveController;
@@ -40,17 +41,18 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,backups-drive', 'right:beheer'
  * Schedule, restoring and the restore test (ADR 0156). Reading and the schedule share the normal limit; a request to
  * the host (back-up now, test now) and fetching from Drive have a tight one; uploading pieces a generous one; steps
  * that overwrite live data (full restore, opening a source, putting a record back) ask the password again and have
- * the tightest limit.
+ * the tightest limit. Every step that reaches the host acts on the whole database, so it also needs a single
+ * organisation (RequireSingleOrganisation).
  */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin/backups')->group(function (): void {
-    Route::put('/schedule', [BackupRestoreController::class, 'schedule'])->name('backups.schedule');
+    Route::put('/schedule', [BackupRestoreController::class, 'schedule'])->middleware(RequireSingleOrganisation::class)->name('backups.schedule');
     Route::get('/restore/sources', [BackupRestoreController::class, 'sources'])->name('backups.restore.sources');
     Route::get('/records', [RecordRestoreController::class, 'show'])->name('backups.records.show');
     Route::get('/records/{kind}', [RecordRestoreController::class, 'search'])->name('backups.records.search');
     Route::get('/records/{kind}/{id}', [RecordRestoreController::class, 'compare'])->name('backups.records.compare');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:10,1,backups-host', 'right:beheer'])->prefix('admin/backups')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:10,1,backups-host', 'right:beheer', RequireSingleOrganisation::class])->prefix('admin/backups')->group(function (): void {
     Route::post('/run', [BackupRestoreController::class, 'run'])->name('backups.run');
     Route::post('/restore-test/run', [BackupRestoreController::class, 'test'])->name('backups.restore-test.run');
     Route::post('/restore/drive', [BackupRestoreController::class, 'fetchDrive'])->name('backups.restore.drive');
@@ -61,10 +63,10 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,backups-host', 'right:beheer']
 });
 
 // A 4 GB file is 1024 pieces of 4 MB: generous, but still bounded per user.
-Route::middleware(['auth:sanctum', 'throttle:600,1,backups-upload', 'right:beheer'])
+Route::middleware(['auth:sanctum', 'throttle:600,1,backups-upload', 'right:beheer', RequireSingleOrganisation::class])
     ->put('admin/backups/restore/uploads/{id}', [BackupRestoreController::class, 'appendUpload'])->name('backups.restore.uploads.append');
 
-Route::middleware(['auth:sanctum', 'throttle:5,15,backups-restore', 'right:beheer'])->prefix('admin/backups')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:5,15,backups-restore', 'right:beheer', RequireSingleOrganisation::class])->prefix('admin/backups')->group(function (): void {
     Route::post('/restore', [BackupRestoreController::class, 'restore'])->name('backups.restore');
     Route::post('/records/open', [RecordRestoreController::class, 'open'])->name('backups.records.open');
     Route::post('/records/{kind}/{id}', [RecordRestoreController::class, 'restore'])->name('backups.records.restore');

@@ -154,24 +154,38 @@ final class BackupRestoreController
             return new JsonResponse(['message' => 'Deze upload bestaat niet (meer).'], 404);
         }
         $body = $request->getContent();
-        $size = (int) filesize($path);
-        if ($request->integer('offset', -1) !== $size) {
-            return new JsonResponse(['message' => 'Dit stuk sluit niet aan.', 'code' => 'offset', 'size' => $size], 409);
-        }
         if ($body === '' || strlen($body) > self::CHUNK_BYTES) {
             return new JsonResponse(['message' => 'Een stuk is leeg of te groot.'], 422);
         }
-        if ($size === 0 && ! str_starts_with($body, BackupHost::MAGIC)) {
-            File::delete($path);
-
-            return new JsonResponse(['message' => 'Dit is geen versleutelde back-up van AquaTech (.dump.enc).', 'errors' => ['file' => ['Dit is geen versleutelde back-up van AquaTech (.dump.enc).']]], 422);
+        // Check the offset and append under one exclusive lock: a retried piece can never be written twice.
+        $handle = fopen($path, 'ab');
+        if ($handle === false) {
+            return new JsonResponse(['message' => 'Deze upload bestaat niet (meer).'], 404);
         }
-        if ($size + strlen($body) > BackupHost::MAX_UPLOAD_BYTES) {
-            File::delete($path);
+        try {
+            flock($handle, LOCK_EX);
+            clearstatcache(true, $path);
+            $stat = fstat($handle);
+            $size = $stat === false ? 0 : (int) $stat['size'];
+            if ($request->integer('offset', -1) !== $size) {
+                return new JsonResponse(['message' => 'Dit stuk sluit niet aan.', 'code' => 'offset', 'size' => $size], 409);
+            }
+            if ($size === 0 && ! str_starts_with($body, BackupHost::MAGIC)) {
+                File::delete($path);
 
-            return new JsonResponse(['message' => 'Een back-up mag hoogstens 4 GB zijn.'], 413);
+                return new JsonResponse(['message' => 'Dit is geen versleutelde back-up van AquaTech (.dump.enc).', 'errors' => ['file' => ['Dit is geen versleutelde back-up van AquaTech (.dump.enc).']]], 422);
+            }
+            if ($size + strlen($body) > BackupHost::MAX_UPLOAD_BYTES) {
+                File::delete($path);
+
+                return new JsonResponse(['message' => 'Een back-up mag hoogstens 4 GB zijn.'], 413);
+            }
+            fwrite($handle, $body);
+            fflush($handle);
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
         }
-        file_put_contents($path, $body, FILE_APPEND | LOCK_EX);
 
         return new JsonResponse(['size' => $size + strlen($body)]);
     }

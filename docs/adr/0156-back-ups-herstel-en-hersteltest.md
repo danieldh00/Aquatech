@@ -55,3 +55,7 @@ sheet) and Bewaking warns on failure, skip, overdue or a boot slower than 15 min
 - Memory: the test runs a second stack for a few minutes; the memory check keeps production safe on a 6 GB VM.
 - Host task `032-back-ups-herstel-en-hersteltest` installs 0007 and 0009 on hub-prod (also turns on `summarize_wal`).
 - Off-site copies of the physical chain belong to the VPS move (the Drive copy keeps the dumps).
+- Every step that reaches the host (schedule, back-up now, test now, uploads, Drive fetch, full restore, opening a
+  restore source) acts on the whole database. Besides the right `beheer` it needs exactly one organisation
+  (`RequireSingleOrganisation`, 403 `platform_only`; ADR 0011). A second organisation needs a platform-level role first.
+  Searching, comparing and putting back a record stay on `beheer`: they filter on `tenant_id`.
