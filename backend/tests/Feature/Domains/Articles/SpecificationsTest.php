@@ -13,6 +13,7 @@ use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Spreadsheet\ZipReader;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -100,16 +101,11 @@ final class SpecificationsTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
-        $foreign = static function ($model, array $values) use ($other) {
-            $model->forceFill(['tenant_id' => $other->id, ...$values])->save();
-
-            return $model;
-        };
-        $category = $foreign(new Category, ['name' => 'Vreemde categorie', 'level' => 1]);
-        $article = $foreign(new Article, ['code' => 'VREEMD-1', 'name' => 'Vreemd', 'unit' => 'st', 'vat_rate' => 21, 'category_id' => $category->id]);
-        $attribute = $foreign(new SpecAttribute, ['name' => 'Spanning', 'type' => SpecAttribute::TEXT, 'unit' => '', 'choices' => [], 'multiple' => false]);
-        $brand = $foreign(new Brand, ['code' => 'VR', 'name' => 'Vreemd merk']);
-        $supplier = $foreign(new Supplier, ['name' => 'Vreemde leverancier']);
+        $category = $this->foreign(new Category, $other->id, ['name' => 'Vreemde categorie', 'level' => 1]);
+        $article = $this->foreign(new Article, $other->id, ['code' => 'VREEMD-1', 'name' => 'Vreemd', 'unit' => 'st', 'vat_rate' => 21, 'category_id' => $category->id]);
+        $attribute = $this->foreign(new SpecAttribute, $other->id, ['name' => 'Spanning', 'type' => SpecAttribute::TEXT, 'unit' => '', 'choices' => [], 'multiple' => false]);
+        $brand = $this->foreign(new Brand, $other->id, ['code' => 'VR', 'name' => 'Vreemd merk']);
+        $supplier = $this->foreign(new Supplier, $other->id, ['name' => 'Vreemde leverancier']);
 
         $this->getJson("/api/articles/{$article->id}/specs")->assertNotFound();
         $this->putJson("/api/articles/{$article->id}/specs", ['cells' => [$article->id => [$attribute->id => 'x']]])->assertNotFound();
@@ -286,5 +282,21 @@ final class SpecificationsTest extends TestCase
         $this->postJson('/api/articles/specs/import', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('changed', 2);
         $this->assertSame(['400 V'], ArticleSpecValue::query()->where('article_id', $motor->id)->where('spec_attribute_id', $voltage->id)->value('values'));
         $this->assertFalse(Article::query()->where('code', 'NIEUW-1')->exists());
+    }
+
+    /**
+     * Saves a model in another organisation.
+     *
+     * @template T of Model
+     *
+     * @param  T  $model
+     * @param  array<string, mixed>  $values
+     * @return T
+     */
+    private function foreign(Model $model, string $tenantId, array $values): Model
+    {
+        $model->forceFill(['tenant_id' => $tenantId, ...$values])->save();
+
+        return $model;
     }
 }
