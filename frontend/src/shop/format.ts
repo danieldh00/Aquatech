@@ -68,9 +68,6 @@ export function shownPrice(shop: ShopFlags, item: ShopItem): number {
   return shop.exclVat ? item.priceExcl : item.priceIncl
 }
 
-/** Up to this number the shop shows "Nog N op voorraad" instead of "Op voorraad". */
-const LOW_STOCK_MAX = 5
-
 /**
  * The stock text of an item.
  * @param inStock Whether the item can be ordered.
@@ -79,5 +76,5 @@ const LOW_STOCK_MAX = 5
  */
 export function stockText(inStock: boolean, quantity: number | null = null): string {
   if (!inStock) return 'Niet op voorraad'
-  return quantity !== null && quantity >= 1 && quantity <= LOW_STOCK_MAX ? `Nog ${String(quantity)} op voorraad` : 'Op voorraad'
+  return quantity !== null && quantity >= 1 ? `${String(quantity)} op voorraad` : 'Op voorraad'
 }

@@ -67,8 +67,8 @@ final class Article extends Model
     /** VAT rates an article can have. */
     public const array VAT_RATES = [21, 9, 0];
 
-    /** How the stock shows in the shop; `auto` follows the stock (a sub-article then follows its group). */
-    public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'met_aantal', 'nalevering', 'niet_leverbaar', 'samengesteld'];
+    /** How the stock shows in the shop; `auto` follows the stock and shows the quantity (a sub-article then follows its group); met_aantal and samengesteld were removed (TAK-0156). */
+    public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'nalevering', 'niet_leverbaar'];
 
     /** The fields that can be changed after creation (the code, kind and group type stay). */
     public const array EDITABLE = [

@@ -27,7 +27,7 @@ final class LinkSubItemsRequest extends FormRequest
         return [
             'ids' => ['required', 'array', 'min:1', 'max:'.MergeSuggestions::MAX_GROUP_SIZE],
             'ids.*' => ['uuid', 'distinct'],
-            'attribute_name' => ['required', 'string', 'max:40'],
+            'attribute_name' => ['nullable', 'string', 'max:40'],
             'values' => ['required', 'array'],
             'values.*' => ['nullable', 'string'],
         ];
@@ -103,9 +103,13 @@ final class LinkSubItemsRequest extends FormRequest
         return array_map(fn (string $id): Article => $this->articles[$id], $this->ids());
     }
 
+    /** The option name is not asked anymore (TAK-0157): the group's own, otherwise "Variant". */
     public function attributeName(): string
     {
-        return $this->string('attribute_name')->trim()->toString();
+        $given = $this->string('attribute_name')->trim()->toString();
+        $group = $this->route('article');
+
+        return $given !== '' ? $given : ($group instanceof Article ? SubItemLinks::attributeOf($group) : SubItemLinks::DEFAULT_ATTRIBUTE);
     }
 
     public function valueOf(string $id): string

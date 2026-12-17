@@ -205,7 +205,7 @@ describe('ArtikelView', () => {
     const text = wrapper.text()
     expect(text).toContain('Artikelgroep')
     expect(text).toContain('Subartikelen')
-    expect(text).toContain('Diameter 20')
+    expect(text).toContain('20')
     expect(text).not.toContain('Leveranciers')
     expect(text).not.toContain('Verpakkingen')
   })
@@ -304,7 +304,7 @@ describe('ArtikelView', () => {
       expect(wrapper.text()).toContain('Hoofdproduct')
       expect(wrapper.text()).not.toContain('Artikelgroep (met subartikelen')
       expect(wrapper.text()).not.toContain('Soort')
-      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
       await wrapper.get(`[id="${diameter}"]`).setValue('25')
       await vi.advanceTimersByTimeAsync(1000)
       vi.useRealTimers()
@@ -334,7 +334,7 @@ describe('ArtikelView', () => {
       })
       await vi.advanceTimersByTimeAsync(1000)
       expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
-      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
       await wrapper.get(`[id="${diameter}"]`).setValue('25')
       await vi.advanceTimersByTimeAsync(1000)
       vi.useRealTimers()
@@ -359,7 +359,7 @@ describe('ArtikelView', () => {
         [`PUT /api/articles/${newId}/suppliers`]: [422, { message: 'Nee' }],
         [`DELETE /api/articles/${newId}`]: [204, null],
       }, 'nieuw', { groep: groupId })
-      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
       await wrapper.get(`[id="${diameter}"]`).setValue('25')
       await vi.advanceTimersByTimeAsync(1000)
       vi.useRealTimers()
@@ -381,7 +381,7 @@ describe('ArtikelView', () => {
       await flushPromises()
       expect(wrapper.text()).toContain('Vul elke waarde van het hoofdproduct in.')
       expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
-      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Diameter'))?.attributes('for') ?? ''
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
       await wrapper.get(`[id="${diameter}"]`).setValue('25')
       const bodies: string[] = []
       const inner = globalThis.fetch

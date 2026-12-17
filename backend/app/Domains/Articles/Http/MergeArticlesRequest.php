@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Merge\MergeSuggestions;
 use App\Domains\Articles\SizeFormat;
+use App\Domains\Articles\SubItems\SubItemLinks;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -30,7 +31,7 @@ final class MergeArticlesRequest extends FormRequest
             'ids.*' => ['uuid', 'distinct'],
             'code' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\-\/+ ]*$/'],
             'name' => ['required', 'string', 'max:200'],
-            'attribute_name' => ['required', 'string', 'max:40'],
+            'attribute_name' => ['nullable', 'string', 'max:40'],
             'values' => ['required', 'array'],
             'values.*' => ['nullable', 'string'],
         ];
@@ -131,9 +132,12 @@ final class MergeArticlesRequest extends FormRequest
         return $this->string('name')->trim()->toString();
     }
 
+    /** The option name is not asked anymore (TAK-0157): "Variant" unless given. */
     public function attributeName(): string
     {
-        return $this->string('attribute_name')->trim()->toString();
+        $given = $this->string('attribute_name')->trim()->toString();
+
+        return $given !== '' ? $given : SubItemLinks::DEFAULT_ATTRIBUTE;
     }
 
     public function valueOf(string $id): string

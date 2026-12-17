@@ -16,8 +16,8 @@ function showChosenSubItem(row) {
   const inclusive = row.querySelector('[data-sub-item-incl]');
   if (inclusive) inclusive.textContent = `incl. btw ${option.dataset.priceIncl}`;
   const stock = row.querySelector('[data-sub-item-stock]');
-  stock.className = `stock ${option.dataset.stock}`;
-  stock.textContent = option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad';
+  stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
+  stock.textContent = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
   for (const link of row.querySelectorAll('[data-sub-item-link]')) link.setAttribute('href', option.dataset.href);
   const orderCode = row.querySelector('[data-order-code]');
   if (orderCode) {
@@ -41,8 +41,8 @@ function showChosenPackaging(row) {
   row.querySelector('[data-pack-per]').textContent = option.dataset.per || '';
   row.querySelector('[data-pack-benefit]').textContent = option.dataset.benefit || '';
   const stock = row.querySelector('[data-sub-item-stock]');
-  stock.className = `stock ${option.dataset.stock}`;
-  stock.textContent = option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad';
+  stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
+  stock.textContent = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
   const orderCode = row.querySelector('[data-order-code]');
   orderCode.value = option.dataset.code;
   const inStock = option.dataset.stock === 'in';

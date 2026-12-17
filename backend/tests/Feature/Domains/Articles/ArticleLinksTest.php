@@ -168,8 +168,12 @@ final class ArticleLinksTest extends TestCase
             ->assertOk()->assertJsonPath('stock_display', 'nalevering')->assertJsonPath('stock_display_days', 10);
         // Left out: unchanged. Another status clears the days.
         $this->putJson("/api/articles/{$article}", $this->articleInput(['name' => 'Nieuwe naam']))->assertOk()->assertJsonPath('stock_display', 'nalevering');
-        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'met_aantal', 'stock_display_days' => 10]))
-            ->assertOk()->assertJsonPath('stock_display', 'met_aantal')->assertJsonPath('stock_display_days', null);
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'op_voorraad', 'stock_display_days' => 10]))
+            ->assertOk()->assertJsonPath('stock_display', 'op_voorraad')->assertJsonPath('stock_display_days', null);
+        // The removed choices are refused (TAK-0156).
+        foreach (['met_aantal', 'samengesteld'] as $removed) {
+            $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => $removed]))->assertUnprocessable()->assertJsonValidationErrors('stock_display');
+        }
     }
 
     public function test_a_group_has_no_suppliers_or_packagings(): void

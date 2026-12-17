@@ -332,7 +332,7 @@ test('catalogus: subartikelen van een artikelgroep worden één regel met keuzes
   assert.deepStrictEqual(catalog.products.map((product) => product.name), ['Koppeling', 'Los artikel']);
   const group = catalog.products[0];
   assert.deepStrictEqual(group.subItems.map((subItem) => subItem.code), ['KOP-25', 'KOP-110'], 'subartikelen op maat gesorteerd');
-  assert.strictEqual(group.attributeName, 'Maat');
+  assert.strictEqual(group.attributeName, 'Variant');
   assert.strictEqual(group.priceIncl, 6.05, 'laagste prijs incl. btw');
   assert.strictEqual(group.inStock, true);
   assert.strictEqual(group.image, 'https://x.nl/k.jpg');
@@ -367,7 +367,7 @@ test('webshop: artikelgroep met subartikelen als regel met keuzelijst en eigen s
   const chosen = await anonymous.get(`/product/${slug}/?v=${encodeURIComponent(code32)}`);
   assert.strictEqual(chosen.status, 200);
   assert.match(chosen.text, /<h1>Koppeling pp 32 mm<\/h1>/, "titel toont de gekozen uitvoering (TAK-0026)");
-  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Maat: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
+  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Variant: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
   const byCode = await anonymous.get(`/zoeken/?q=${encodeURIComponent(code32)}`);
   assert.strictEqual((byCode.text.match(/data-sub-item-row/g) || []).length, 1, 'zoeken op subartikelcode vindt de artikelgroep');
   const subItemProduct = createStorefrontData(db).catalogOf(main).subItemProducts.find((candidate) => candidate.code === code32);
@@ -441,7 +441,7 @@ test('maten van diameter en draadmaat staan als "<diameter> x <draadmaat>" in de
   const product = catalog.products[0];
   assert.strictEqual(product.name, 'Koppeling 16 x 1/2');
   assert.deepStrictEqual(product.subItems.map((item) => item.label), ['20 x 3/4', '25 x 1/2']);
-  assert.strictEqual(product.subItems[1].meta, 'Maat: 25 x 1/2');
+  assert.strictEqual(product.subItems[1].meta, 'Variant: 25 x 1/2');
 });
 
 test('view model van hoofdcategorie en categorie voor de Vue-pagina (TAK-0155): intern, met filters, voorbeeld als HTML', async () => {

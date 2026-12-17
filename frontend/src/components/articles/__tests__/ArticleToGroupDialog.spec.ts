@@ -30,7 +30,7 @@ describe('ArticleToGroupDialog', () => {
   it('proposes variant names and sorts by price', async () => {
     const wrapper = mountDialog()
     await wrapper.setProps({ open: true })
-    const names = () => wrapper.findAll('input[aria-label^="Variantnaam"]').map((input) => (input.element as HTMLInputElement).value)
+    const names = () => wrapper.findAll('input[aria-label^="Optiewaarde"]').map((input) => (input.element as HTMLInputElement).value)
     expect(names()).toEqual(['20 mm', '25 mm'])
     await wrapper.findAll('button').find((button) => button.text() === 'Sorteer op prijs')?.trigger('click')
     expect(names()).toEqual(['25 mm', '20 mm'])
@@ -87,11 +87,11 @@ describe('ArticleToGroupDialog', () => {
   it('asks for a name for a new main product and an empty variant name', async () => {
     const wrapper = mountDialog()
     await wrapper.setProps({ open: true })
-    await wrapper.find('input[aria-label="Variantnaam van UD.KBI.20"]').setValue('')
+    await wrapper.find('input[aria-label="Optiewaarde van UD.KBI.20"]').setValue('')
     await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
     expect(wrapper.text()).toContain('variantnaam')
     await wrapper.find('input[value="existing"]').setValue(true)
-    await wrapper.find('input[aria-label="Variantnaam van UD.KBI.20"]').setValue('20 mm')
+    await wrapper.find('input[aria-label="Optiewaarde van UD.KBI.20"]').setValue('20 mm')
     await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
     expect(wrapper.text()).toContain('Kies een bestaand hoofdproduct.')
   })

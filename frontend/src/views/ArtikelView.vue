@@ -29,6 +29,7 @@ import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
+import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
@@ -91,10 +92,8 @@ const notice = ref<string | null>(null)
 const STOCK_DISPLAYS = [
   { value: 'auto', label: 'Automatisch (volgens voorraad)' },
   { value: 'op_voorraad', label: 'Op voorraad' },
-  { value: 'met_aantal', label: 'Op voorraad met aantal' },
   { value: 'nalevering', label: 'In nalevering' },
   { value: 'niet_leverbaar', label: 'Niet leverbaar' },
-  { value: 'samengesteld', label: 'Wordt samengesteld' },
 ]
 
 const guard = provideUnsavedGuard()
@@ -724,7 +723,8 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                       v-for="option in parentGroup.options ?? []"
                       :key="option.name"
                       v-slot="{ id, describedBy }"
-                      :label="option.name"
+                      :label="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_LABEL : option.name"
+                      :info="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
                       :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
                       :error="saving.fieldError(`values.${option.name}`)"
                     >
@@ -733,6 +733,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                         v-model="newMeta.values[option.name]"
                         :disabled="rebuilding"
                         :described-by="describedBy"
+                        :placeholder="OPTION_VALUE_PLACEHOLDER"
                         autocomplete="off"
                       />
                     </UiField>

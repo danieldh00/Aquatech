@@ -241,20 +241,8 @@ function subItemValuesOf(valuesJson) {
 /** De acties in het schrijflogboek (item_specs.textLog) waarbij de eigen omschrijving van het artikel door de AI is geschreven. */
 const AI_TEXT_ACTIONS = ['nieuw', 'overschreven'];
 
-/**
- * Leest de kenmerken van een artikelgroep uit het JSON-veld en geeft de namen.
- * @param {*} attributesJson De opgeslagen tekst, bijv. '[{"name":"Maat","values":["16 mm"]}]'.
- * @returns {string[]} De kenmerknamen.
- */
-function attributeNamesOf(attributesJson) {
-  try {
-    const attributes = JSON.parse(attributesJson || '[]');
-    return Array.isArray(attributes) ? attributes.map((attribute) => String(attribute && attribute.name || '').trim()).filter(Boolean) : [];
-  } catch { return []; }
-}
-
-/** The new app names the stock display choices op_voorraad and met_aantal; the shop pages know them as voorraad and aantal (TAK-0139). */
-const STOCK_DISPLAY_NAMES = { op_voorraad: 'voorraad', met_aantal: 'aantal' };
+/** The new app names the stock display choice op_voorraad; the shop pages know it as voorraad (TAK-0139). The removed choices met_aantal and samengesteld count as automatic (TAK-0156: automatic shows the quantity). */
+const STOCK_DISPLAY_NAMES = { op_voorraad: 'voorraad', met_aantal: 'auto', samengesteld: 'auto' };
 
 /**
  * The stock display of an article in the words of the shop pages.
@@ -430,7 +418,6 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
   for (const [groupId, subItems] of subItemsOfGroup) {
     const articleGroup = groupRows.get(groupId);
     subItems.sort((left, right) => Object.values(left.values).join(' ').localeCompare(Object.values(right.values).join(' '), 'nl', { numeric: true }) || compareByName(left, right));
-    const attributeNames = attributeNamesOf(articleGroup.attributes);
     const placement = articleGroup.categories ? placementOf(articleGroup.categories) : { categoryKey: subItems[0].categoryKey, categoryName: subItems[0].categoryName, groupSlug: subItems[0].groupSlug, treeSlug: subItems[0].treeSlug };
     // Een subartikel ligt in de categorie van zijn artikelgroep: pas daarmee de categoriekorting toe, vóór de laagste prijs wordt bepaald.
     for (const subItem of subItems) { subItem.treeSlug = placement.treeSlug; applyCategoryDiscount(subItem); }
@@ -443,10 +430,11 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       priceBusiness: cheapestBusiness.priceBusiness, priceBusinessIncl: cheapestBusiness.priceBusinessIncl,
       updatedAt: [String(articleGroup.updated_at || '').slice(0, 10), ...subItems.map((subItem) => subItem.updatedAt)].sort().pop(),
       inStock: subItems.some((subItem) => subItem.inStock), image: imageOf(articleGroup) || (subItems.find((subItem) => subItem.image) || {}).image || '',
-      attributeName: attributeNames.length === 1 ? attributeNames[0] : 'Uitvoeringen',
+      // Always "Variant" above the dropdown, whatever the option is called inside (TAK-0157).
+      attributeName: 'Variant',
       subItems: subItems.map((subItem) => ({
         slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, name: subItem.name, aliases: subItem.aliases, label: subItemLabel(subItem.values) || subItem.code,
-        meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${sizeFormat(value)}`).join(' | '),
+        meta: Object.keys(subItem.values).length ? `Variant: ${subItemLabel(subItem.values)}` : '',
         priceIncl: subItem.priceIncl, priceExcl: subItem.priceExcl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),
     };

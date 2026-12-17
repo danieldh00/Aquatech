@@ -24,7 +24,7 @@ final class RegroupSubItemRequest extends FormRequest
     {
         return [
             'group_id' => ['nullable', 'uuid'],
-            'attribute_name' => ['required_with:group_id', 'nullable', 'string', 'max:40'],
+            'attribute_name' => ['nullable', 'string', 'max:40'],
             'value' => ['required_with:group_id', 'nullable', 'string', 'max:'.ArticleFields::VALUE_MAX],
         ];
     }
@@ -73,9 +73,16 @@ final class RegroupSubItemRequest extends FormRequest
         return $this->target;
     }
 
+    /** The option name is not asked anymore (TAK-0157): the target group's own, otherwise "Variant". */
     public function attributeName(): string
     {
-        return $this->string('attribute_name')->trim()->toString();
+        $given = $this->string('attribute_name')->trim()->toString();
+        if ($given !== '') {
+            return $given;
+        }
+        $target = $this->filled('group_id') ? Article::query()->find($this->string('group_id')->toString()) : null;
+
+        return $target instanceof Article ? SubItemLinks::attributeOf($target) : SubItemLinks::DEFAULT_ATTRIBUTE;
     }
 
     public function value(): string
