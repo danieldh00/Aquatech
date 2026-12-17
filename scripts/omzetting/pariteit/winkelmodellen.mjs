@@ -64,6 +64,8 @@ const { shippingHint } = require(path.join(shop, 'storefront-order-pages.js'));
 const { cartPageModel } = require(path.join(shop, 'storefront-vue-cart-model.js'));
 const { lastListPath } = require(path.join(shop, 'storefront-cart.js'));
 const { wholesalePageModel } = require(path.join(shop, 'storefront-vue-wholesale-model.js'));
+const AccountModels = require(path.join(shop, 'storefront-vue-account-model.js'));
+const { STATUSES: ORDER_STATUSES } = require(path.join(shop, 'web-orders.js'));
 
 /** What the shop version is written as. */
 const VERSION_MARK = '9.9.9';
@@ -90,6 +92,8 @@ const CART_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodel
 const WHOLESALE_CASES = 120;
 const WHOLESALE_FEEDS = 4;
 const WHOLESALE_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-groothandel.json');
+const ACCOUNT_CASES = 240;
+const ACCOUNT_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-account.json');
 
 /**
  * Seeded pseudo-random generator (mulberry32), so every run makes the same cases.
@@ -1049,6 +1053,115 @@ for (let index = 0; index < WHOLESALE_CASES; index++) {
   wholesaleCases.push({ api, menu, feed, shop, plannerOn, discountBp, recent, extra, model });
 }
 
+/**
+ * A random text field from the webshop API: text, empty, missing or a number.
+ * @param {string[]} texts The texts to pick from.
+ * @returns {any} The value.
+ */
+const apiText = (texts) => pick([...texts, '', undefined, null, 0, 12]);
+
+/**
+ * A random amount in cents from the webshop API.
+ * @returns {any} The amount.
+ */
+const apiCents = () => pick([0, 1, 1250, 99999, 123456789, null, undefined, '450', -300]);
+
+/**
+ * The inputs of one random account page: which page and what the handler passes to its model.
+ * @returns {{ kind: string, args: Record<string, any> }} The page kind and its arguments.
+ */
+function accountCase() {
+  const kind = pick(['login', 'register', 'forgot', 'reset', 'verify', 'account', 'orders', 'projectLists', 'projectList', 'quotes', 'quote', 'quoteForm']);
+  const link = () => (chance(0.5) ? null : chance(0.5) ? { token: pick(['abc', 'x'.repeat(40)]), email: pick(['a@b.nl', '']) } : { id: uuid(), exp: '1781000000', sig: 'f00d' });
+  const result = (key, item) => {
+    const roll = random();
+    if (roll < 0.15) return { error: 'business_only' };
+    if (roll < 0.25) return { error: pick(['not_found', 'fout']) };
+    if (roll < 0.35) return {};
+    return { [key]: Array.from({ length: between(0, 4) }, item) };
+  };
+  const notice = () => pick(['', 'opgeslagen', 'verwijderd', 'limiet', 'ongeldig', 'leeg', 'fout', 'toegevoegd', 'akkoord', 'changed', 'expired', 'answered', 'invalid', 'onzin', 'constructor']);
+  const quoteStatus = () => pick(['aangevraagd', 'ontvangen', 'geaccepteerd', 'verlopen', 'afgewezen', 'raar', undefined]);
+  switch (kind) {
+    case 'login': return { kind, args: { next: pick(['', 'afrekenen', 'account']) } };
+    case 'register': return { kind, args: { next: pick(['', 'afrekenen']) } };
+    case 'forgot': return { kind, args: {} };
+    case 'reset': return { kind, args: { link: link() } };
+    case 'verify': return { kind, args: { link: link() } };
+    case 'account': {
+      const customer = chance(0.8);
+      const group = pick(['particulier', 'zakelijk']);
+      return {
+        kind, args: {
+          viewer: { displayName: pick(['Jan', 'Ünïcode & Co', '']), username: pick(['jan@x.nl', '']), email: pick(['jan@x.nl', '', 'a@b.c']), emailVerified: chance(0.5), isCustomer: customer },
+          ordering: chance(0.8), projectLists: chance(0.5), shopQuotes: chance(0.5),
+          profile: { customerGroup: group, companyName: pick(['', 'Tuin BV']), kvkNumber: pick(['', '12345678']), vatNumber: group === 'zakelijk' ? pick(['', 'NL001234567B01']) : '', businessRequest: chance(0.3) ? 'aangevraagd' : '' },
+          requested: chance(0.3), verification: { available: true, sent: pick(['', 'ja', 'nee', 'limiet', 'raar']) },
+        },
+      };
+    }
+    case 'orders': {
+      const total = between(0, 80);
+      const page = pick([1, 1, 2, 4]);
+      const items = Array.from({ length: Math.min(25, total) }, () => {
+        const status = pick(['nieuw', 'verzonden', 'afgerond', 'geannuleerd', 'onbekend']);
+        return { id: uuid(), number: `W2026-${between(1, 9999)}`, createdAt: pick(['2026-03-31T22:30:00.000Z', '2026-10-25T00:59:00Z', '2026-01-01T00:00:00+00:00', null]), status, statusLabel: ORDER_STATUSES[status] || status, total: pick([0, 12.5, 1234.56, 0.005, 99]) };
+      });
+      const backorders = Array.from({ length: between(0, 3) }, () => ({ orderId: uuid(), orderNumber: `W2026-${between(1, 99)}`, name: 'Sproeier', code: 'UD.1', unit: pick(['', 'stuk', 'm']), backorder: pick([1, 2.5, 10]), expectedOn: pick([null, '', '2026-07-01']) }));
+      return { kind, args: { list: { items, total }, page, pageSize: 25, backorders } };
+    }
+    case 'projectLists':
+      return { kind, args: { notice: notice(), result: result('lists', () => ({ id: uuid(), name: pick(['Tuin', 'Project <b>']), note: apiText(['notitie']), line_count: pick([0, 3, '7']), value_excl_cents: apiCents() })) } };
+    case 'projectList':
+      return {
+        kind, args: {
+          notice: notice(),
+          list: { name: pick(['Tuin', 'Achtertuin']), note: apiText(['n']), total_excl_cents: apiCents(), lines: Array.from({ length: between(0, 4) }, () => ({ name: 'Sproeier', code: 'UD.1', available: pick([true, false, 1, 0]), qty: pick([1, 2.5, '3']), unit_excl_cents: apiCents(), line_excl_cents: apiCents() })) },
+        },
+      };
+    case 'quotes':
+      return { kind, args: { notice: notice(), result: result('quotes', () => ({ id: uuid(), number: `OF2026-${between(1, 99)}`, status: quoteStatus(), title: apiText(['Tuin']), valid_until: pick(['2026-07-01', '2026-07-01T00:00:00Z', '', null, 'x']), excl_cents: apiCents() })) } };
+    case 'quote':
+      return {
+        kind, args: {
+          notice: notice(),
+          quote: {
+            number: `OF2026-${between(1, 99)}`, shop_status: quoteStatus(), valid_until: pick(['2026-07-01', '', null, 'x']), reference: apiText(['REF-1']), title: apiText(['Tuin']), delivery_address: apiText(['Dorpsstraat 1']), intro: apiText(['Hallo']),
+            lines: chance(0.1) ? undefined : Array.from({ length: between(0, 4) }, () => ({ description: 'Sproeier', code: apiText(['UD.1']), quantity: pick([1, 2.5, '3']), unit: apiText(['stuk']), unit_price_cents: apiCents(), amount_cents: apiCents() })),
+            excl_cents: apiCents(), vat_cents: apiCents(), total_cents: apiCents(), can_respond: pick([true, false, 1, 0, undefined]), version: apiText(['v3']),
+          },
+        },
+      };
+    default: {
+      const lists = Array.from({ length: between(0, 3) }, () => ({ id: uuid(), name: pick(['Tuin', 'Achtertuin']) }));
+      const values = chance(0.5) ? {} : { name: 'Project', wish_date: '2026-07-01', address: '', contact_name: 'Jan', contact_phone: '', ofa_number: 'OFA-1', remark: '' };
+      if (lists.length && chance(0.5)) values.project_list_id = lists[0].id;
+      else if (chance(0.2)) values.project_list_id = 'onbekend';
+      return { kind, args: { lists, values, error: pick(['', 'ongeldig', 'lijst', 'niet', 'limiet', 'fout', 'onzin']) } };
+    }
+  }
+}
+
+const ACCOUNT_MODELS = {
+  login: AccountModels.loginModel, register: AccountModels.registerModel, forgot: AccountModels.forgotModel, reset: AccountModels.resetModel, verify: AccountModels.verifyModel,
+  account: AccountModels.accountModel, orders: AccountModels.ordersModel, projectLists: AccountModels.projectListsModel, projectList: AccountModels.projectListModel,
+  quotes: AccountModels.shopQuotesModel, quote: AccountModels.shopQuoteModel, quoteForm: AccountModels.quoteFormModel,
+};
+const accountCases = [];
+for (let index = 0; index < ACCOUNT_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const api = randomContent();
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const shop = randomFlags();
+  const plannerOn = chance(0.5);
+  const { kind, args } = accountCase();
+  const catalogue = between(0, catalogues.length - 1);
+  const { groups } = catalogues[catalogue].catalogue;
+  const model = JSON.parse(JSON.stringify(ACCOUNT_MODELS[kind]({ ...args, content, shop, groups, plannerOn })));
+  // JSON drops undefined: the case stores what the PHP side receives from the API (missing keys stay missing).
+  accountCases.push({ api, menu, catalogue, shop, plannerOn, kind, args: JSON.parse(JSON.stringify(args)), model });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -1068,7 +1181,8 @@ const browseText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${gold
 const productText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(productFeeds)}\n],\n"cases": [\n${lines(productCases)}\n]\n}\n`;
 const cartText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feed": ${JSON.stringify(cartFeed)},\n"cases": [\n${lines(cartCases)}\n]\n}\n`;
 const wholesaleText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(wholesaleFeeds)}\n],\n"cases": [\n${lines(wholesaleCases)}\n]\n}\n`;
-const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText]];
+const accountText = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"cases": [\n${lines(accountCases)}\n]\n}\n`;
+const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText], [CART_OUTPUT, cartText], [WHOLESALE_OUTPUT, wholesaleText], [ACCOUNT_OUTPUT, accountText]];
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const [file, content] of outputs) {

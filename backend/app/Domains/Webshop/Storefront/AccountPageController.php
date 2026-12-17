@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -16,7 +17,7 @@ final class AccountPageController
     /** The test page is one folder deeper than the real address: relative links get one extra step up. */
     private const ROOT_PREFIX = '../';
 
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the test page.
@@ -29,7 +30,10 @@ final class AccountPageController
         $path = CmsPageController::pathOf($request, true);
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, $path, 'Shop/AccountPage', self::ROOT_PREFIX, true)
+        // The model built here (Melding: TAK-0183); the old storefront's model only with the switch off or as fallback.
+        $page = $this->native->handles($request) ? $this->native->account($request, $path, self::ROOT_PREFIX) : null;
+
+        return $page ?? $this->renderer->render($request, $path, 'Shop/AccountPage', self::ROOT_PREFIX, true)
             ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
     }
 }

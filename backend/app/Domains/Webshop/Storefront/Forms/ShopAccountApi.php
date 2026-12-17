@@ -29,9 +29,10 @@ final class ShopAccountApi
      * @param  array{0: string, 1: int, 2: int}  $bucket  The API route's ThrottleShopVisitors bucket: name, per visitor, per client.
      * @param  string|null  $session  The shop session for a signed-in call (RequireShopSession), or null.
      * @param  string  $method  The HTTP method the storefront used.
+     * @param  array<string, string>  $parameters  The route parameters of the API address (e.g. the id of a project list).
      * @return array{status: int, data: array<string, mixed>}
      */
-    public static function call(Request $visitor, string $action, array $body, array $bucket, ?string $session = null, string $method = 'POST'): array
+    public static function call(Request $visitor, string $action, array $body, array $bucket, ?string $session = null, string $method = 'POST', array $parameters = []): array
     {
         $server = [
             'REMOTE_ADDR' => (string) $visitor->ip(),
@@ -52,9 +53,9 @@ final class ShopAccountApi
                 $steps[] = static fn (Request $request, \Closure $next): Response => app(RequireShopSession::class)->handle($request, $next);
             }
             /** @var Response $response */
-            $response = (new Pipeline(app()))->send($call)->through($steps)->then(static function (Request $request) use ($action): Response {
+            $response = (new Pipeline(app()))->send($call)->through($steps)->then(static function (Request $request) use ($action, $parameters): Response {
                 try {
-                    $answer = app()->call(str_contains($action, '@') ? $action : $action.'@__invoke');
+                    $answer = app()->call(str_contains($action, '@') ? $action : $action.'@__invoke', $parameters);
 
                     return $answer instanceof Response ? $answer : new JsonResponse(null, 500);
                 } catch (\Throwable $error) {

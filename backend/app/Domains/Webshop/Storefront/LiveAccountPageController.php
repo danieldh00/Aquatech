@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront;
 
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class LiveAccountPageController
 {
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch) {}
+    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopSwitch $switch, private readonly NativeShopPages $native) {}
 
     /**
      * Renders the page, or hands the request to the old storefront.
@@ -28,6 +29,10 @@ final class LiveAccountPageController
             return OldShopPage::handOver();
         }
 
-        return $this->renderer->render($request, CmsPageController::pathOf($request, false), 'Shop/AccountPage', '') ?? OldShopPage::handOver();
+        $path = CmsPageController::pathOf($request, false);
+        // The model built here (Melding: TAK-0183); the old storefront's model only with the switch off or as fallback.
+        $page = $this->native->handles($request) ? $this->native->account($request, $path, '') : null;
+
+        return $page ?? $this->renderer->render($request, $path, 'Shop/AccountPage', '') ?? OldShopPage::handOver();
     }
 }

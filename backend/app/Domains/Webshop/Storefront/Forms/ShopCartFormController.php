@@ -12,6 +12,7 @@ use App\Domains\Webshop\QuoteRequests\QuoteRequests;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
@@ -285,7 +286,7 @@ final class ShopCartFormController
      * The buyer of a signed-in business customer, or null for staff, a private customer or an account without a card
      * (projectListsOffered and the quote check in storefront.js).
      */
-    private static function businessBuyer(User $user): ?Buyer
+    public static function businessBuyer(User $user): ?Buyer
     {
         if (! app(ShopProfile::class)->isCustomer($user)) {
             return null;
@@ -305,6 +306,7 @@ final class ShopCartFormController
         $page = $request->duplicate();
         $page->setMethod('GET');
         $page->server->set('QUERY_STRING', '');
+        $page->query->replace([]);
         $transform = static function (array $model) use ($project, $error): array {
             $content = is_array($model['page'] ?? null) ? $model['page'] : [];
             if (($content['kind'] ?? null) === 'quote-form') {
@@ -319,7 +321,9 @@ final class ShopCartFormController
             return $model;
         };
         $rootPrefix = str_starts_with($request->getPathInfo(), '/test/') ? '../' : '';
-        $response = $this->renderer->render($page, 'winkelwagen/offerte/', 'Shop/AccountPage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
+        $native = app(NativeShopPages::class);
+        $response = $native->handles($page) ? $native->account($page, 'winkelwagen/offerte/', $rootPrefix, $transform) : null;
+        $response ??= $this->renderer->render($page, 'winkelwagen/offerte/', 'Shop/AccountPage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }
