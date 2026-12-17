@@ -37,6 +37,8 @@ final class LiveShopProductPageTest extends TestCase
     {
         parent::setUp();
         config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        // The storefront path; ShopProductNativePageTest covers the model built here.
+        app(Settings::class)->set('shopPhpModels', false);
     }
 
     public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void

@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
@@ -137,6 +139,48 @@ final class NativeShopPages
         }
 
         return $response;
+    }
+
+    /**
+     * A product page /product/<slug>/ or a packaging page /product/<slug>/<verpakking>/ (productRoute in storefront.js):
+     * the product or subartikel, the chosen subartikel and packaging, lead time, delivery terms, related articles and
+     * the stock alert. A visit counts in the funnel (step "product"), not for bots and staff.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $slug  The product slug from the address.
+     * @param  string|null  $pack  The packaging segment (null on the page per unit).
+     * @param  string  $rootPrefix  Extra steps up for relative links.
+     * @return Response|null The page; null for a product or packaging page that does not exist (the old storefront's
+     *                       404 page) or when it could not be drawn.
+     */
+    public function product(Request $request, string $slug, ?string $pack, string $rootPrefix): ?Response
+    {
+        $started = hrtime(true);
+        $input = $this->input($request);
+        $source = app(ShopModelSource::class);
+        $modules = app(Modules::class);
+        $model = ProductPageModel::of($slug, $pack, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
+            'articles' => $source->listFeed()['articles'],
+            'product' => $source->productFeed(),
+            'vatChoice' => ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE) ?? '',
+            'utcToday' => gmdate('Y-m-d'),
+        ], ['related' => $modules->isOn('gerelateerde-artikelen'), 'alerts' => $modules->isOn('webshop-voorraadmelding')]);
+        if ($model === null) {
+            return null;
+        }
+        if (! $input['shop']['staff'] && ! self::looksLikeBot($request)) {
+            app(ShopFunnel::class)->count('product');
+        }
+
+        return $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
+    }
+
+    /** Whether the visitor is a robot by its user agent, or has none (looksLikeBot in funnel.js). */
+    public static function looksLikeBot(Request $request): bool
+    {
+        $agent = (string) $request->headers->get('user-agent', '');
+
+        return $agent === '' || preg_match('/bot|crawl|spider|slurp|preview|monitor|uptime|curl|wget|python|headless|lighthouse|facebookexternalhit/i', $agent) === 1;
     }
 
     /**

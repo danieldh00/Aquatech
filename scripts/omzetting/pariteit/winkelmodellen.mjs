@@ -50,7 +50,10 @@ const { DEFAULT_SITE } = require(path.join(shop, 'shop-content.js'));
 const DEFAULT_TREE = require(path.join(shop, 'category-tree.json'));
 const { version: VERSION } = require(path.join(root, 'hub/backend/package.json'));
 const { createApiStorefrontData } = require(path.join(shop, 'api-storefront-data.js'));
-const { browsePageModel } = require(path.join(shop, 'storefront-vue-model.js'));
+const { browsePageModel, productPageModel } = require(path.join(shop, 'storefront-vue-model.js'));
+const Shipping = require(path.join(shop, 'shipping.js'));
+const DeliveryTimes = require(path.join(shop, 'delivery-times.js'));
+const DeliveryRules = require(path.join(shop, 'delivery-rules.js'));
 const { applySpecFilters } = require(path.join(shop, 'storefront-spec-filters.js'));
 const { visibleFor: packagingVisibleFor } = require(path.join(root, 'hub/backend/src/artikelen/packagings.js'));
 const VatDisplay = require(path.join(shop, 'vat-display.js'));
@@ -71,6 +74,10 @@ const BROWSE_FEEDS = 8;
 const BROWSE_CASES = 220;
 /** The category page cases are written to their own file, so the main fixture stays readable. */
 const BROWSE_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-lijsten.json');
+/** Product feeds and product page cases (a third file: the product pages read much more of the feed). */
+const PRODUCT_FEEDS = 8;
+const PRODUCT_CASES = 260;
+const PRODUCT_OUTPUT = path.join(root, 'backend/tests/Fixtures/Pariteit/winkelmodellen-producten.json');
 
 /**
  * Seeded pseudo-random generator (mulberry32), so every run makes the same cases.
@@ -511,18 +518,15 @@ function browseQuery(feed) {
 }
 
 /**
- * The browse route of the old storefront for one request (groupRoute/categoryRoute, sendBrowse, specFilterOf and
- * packagingsForMany in storefront.js, API mode), with the real data layer, spec filters and model.
- * @param {{ kind: string, slug: string, raw: string, data: object, catalog: object, content: object, shop: object, plannerOn: boolean, vatCookie: string }} input The request.
- * @returns {?object} The model, or null where the storefront answers 404.
+ * packagingsForMany of storefront.js in API mode for one visitor.
+ * @param {object} data The data layer.
+ * @param {object} shop The shop flags.
+ * @param {object} req The request (cookie for the VAT choice).
+ * @returns {Function} codes -> Map of choices.
  */
-function oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, plannerOn, vatCookie }) {
+function packagingsForManyOf(data, shop, req) {
   const tenantId = 't';
-  const query = qs.parse(raw, { allowPrototypes: true });
-  const req = { query, headers: { cookie: vatCookie ? `aquatech_shop_btw=${vatCookie}` : '' } };
-  const specs = data.specsOf(tenantId);
-  const specFilter = specs.attributes.length ? (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query }) : null;
-  const packagingsForMany = (itemCodes) => {
+  return (itemCodes) => {
     const result = new Map();
     if (!shop.ordering || !itemCodes.length) return result;
     const group = shop.business ? 'zakelijk' : '';
@@ -560,6 +564,21 @@ function oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, planner
     if (staffOnlyOf.size) addChoices(staffOnlyOf, priceSet(staffOnlyOf, 'zakelijk'), '(alleen zakelijk)');
     return result;
   };
+}
+
+/**
+ * The browse route of the old storefront for one request (groupRoute/categoryRoute, sendBrowse, specFilterOf and
+ * packagingsForMany in storefront.js, API mode), with the real data layer, spec filters and model.
+ * @param {{ kind: string, slug: string, raw: string, data: object, catalog: object, content: object, shop: object, plannerOn: boolean, vatCookie: string }} input The request.
+ * @returns {?object} The model, or null where the storefront answers 404.
+ */
+function oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, plannerOn, vatCookie }) {
+  const tenantId = 't';
+  const query = qs.parse(raw, { allowPrototypes: true });
+  const req = { query, headers: { cookie: vatCookie ? `aquatech_shop_btw=${vatCookie}` : '' } };
+  const specs = data.specsOf(tenantId);
+  const specFilter = specs.attributes.length ? (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query }) : null;
+  const packagingsForMany = packagingsForManyOf(data, shop, req);
   const state = { groups: catalog.groups, content, shop, plannerOn };
   if (kind === 'groep') {
     const group = catalog.groups.find((candidate) => candidate.slug === slug);
@@ -625,6 +644,135 @@ for (let index = 0; index < BROWSE_CASES; index++) {
   browseCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, kind, slug, query: raw, model: oldBrowseModel({ kind, slug, raw, data, catalog, content, shop, plannerOn, vatCookie }) });
 }
 
+/**
+ * A feed for the product pages: a category feed with descriptions, specifications, EAN, documents, delivery terms,
+ * related articles, shipping settings and online payment.
+ * @returns {object} The feed.
+ */
+function productFeed() {
+  const feed = browseFeed(false);
+  const ids = [...feed.articles.map((article) => article.id), ...feed.groups.map((group) => group.id), uuid()];
+  const description = () => pick(['', '', 'Korte tekst.', '## Kenmerken\n* Sterk\n- Licht\n**Vet** en *schuin* en ** los**', 'Regel 1\r\n\r\n\r\nRegel  2\u0007 met \t spaties', 'Tekst\nmet ### geen kop\n###Geen kop\n#### Vier', 'x'.repeat(620), '### Kop\nTekst met <b>tag</b> & teken', 'é'.repeat(5100)]);
+  const specifications = () => (chance(0.5) ? [] : Array.from({ length: between(1, 4) }, () => pick([{ name: 'Materiaal', value: 'PE' }, { name: 'Lengte', value: '25 m' }, { name: '', value: 'x' }, { name: 'Druk', value: '' }, { name: ' Kleur ', value: '  Zwart  groen ' }, { name: 'Gewicht', value: 3 }, { name: 'N'.repeat(70), value: 'v'.repeat(210) }])));
+  const documents = () => (chance(0.7) ? [] : [{ id: uuid(), name: pick(['handleiding.pdf', 'Datablad.pdf']), size_bytes: pick([12345, 0, '2048']) }]);
+  const related = () => (chance(0.5) ? [] : Array.from({ length: between(1, 5) }, () => pick(ids)));
+  for (const owner of [...feed.articles, ...feed.groups]) {
+    owner.description = description();
+    owner.specifications = specifications();
+    owner.ean = pick(['', '', '12345678', '8712345678901', '123', 'abc12345']);
+    owner.documents = documents();
+    owner.related = related();
+    owner.fitted_by = related();
+    owner.bought_together = related();
+  }
+  for (const article of feed.articles) {
+    article.delivery = chance(0.2) ? null : {
+      rules: chance(0.6) ? [] : Array.from({ length: between(1, 3) }, () => ({ method: pick(['dpd', 'pallet', 'eigen', 'raket']), min_qty: pick([1, 5, 100, null]), max_qty: pick([null, null, 50, 2]) })),
+      lead_days: chance(0.2) ? { min: pick([0, 1, 3]), max: pick([0, 2, 5]) } : null,
+      supplier_lead_days: pick([null, null, 0, 3, 10]),
+      expected_on: pick(['', '', '2026-06-20', '2026-06-01', 'morgen']),
+    };
+  }
+  const zone = (withQty) => ({ country: pick(['NL', 'BE']), name: pick(['Nederland', 'België']), free_from_cents: pick([0, 15000, 9999]), tiers: chance(0.8) ? [{ up_to_grams: 2000, price_cents: 695 }] : [], qty_tiers: withQty && chance(0.3) ? [{ up_to_qty: 10, price_cents: 5000 }] : [] });
+  const lead = () => (chance(0.15) ? null : pick([{ min: 1, max: 2 }, { min: 3, max: 5 }, { min: 0, max: 0 }, { min: 2, max: 2 }]));
+  const carriers = {};
+  for (const carrier of ['dpd', 'pallet', 'eigen']) {
+    carriers[carrier] = { enabled: chance(carrier === 'dpd' ? 0.8 : 0.3), label: pick(['', CARRIER_NAMES[carrier], 'Snel']), lead_days: lead(), day_type: pick(['calendar', 'working']), zones: chance(0.85) ? [zone(carrier !== 'dpd')] : [] };
+  }
+  feed.shipping = { pickup: { enabled: chance(0.6), label: pick(['', 'Afhalen in Nunspeet']), note: '', lead_days: lead(), day_type: pick(['calendar', 'working']) }, default_weight_grams: 1000, carriers };
+  feed.payments = { online: chance(0.6) };
+  return feed;
+}
+const CARRIER_NAMES = { dpd: 'Bezorging door DPD', pallet: 'Bezorging per pallet', eigen: 'Eigen transport' };
+
+/**
+ * The product route of the old storefront for one request (productRoute in storefront.js, API mode) with the real data
+ * layer and model.
+ * @param {object} input The request.
+ * @returns {?object} The model, or null where the storefront answers 404.
+ */
+function oldProductModel({ slug, pack, raw, data, catalog, content, shop, plannerOn, vatCookie, relatedOn, alertsFeature }) {
+  const tenantId = 't';
+  const query = qs.parse(raw, { allowPrototypes: true });
+  const req = { query, headers: { cookie: vatCookie ? `aquatech_shop_btw=${vatCookie}` : '' } };
+  const packagingsForMany = packagingsForManyOf(data, shop, req);
+  const subItem = catalog.subItemProducts.find((candidate) => candidate.slug === slug);
+  const articleGroup = subItem && catalog.products.find((candidate) => candidate.slug === subItem.articleGroupSlug);
+  const product = catalog.products.find((candidate) => candidate.slug === slug)
+    || (articleGroup ? { ...subItem, subItems: articleGroup.subItems, attributeName: articleGroup.attributeName } : subItem);
+  const packPage = typeof pack === 'string';
+  if (!product) return null;
+  const chosenCode = typeof req.query.v === 'string' ? req.query.v.slice(0, 80) : (subItem ? subItem.code : '');
+  const details = data.detailsOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]);
+  const packagingsFor = (itemCode) => packagingsForMany([itemCode]).get(itemCode) || [];
+  const packCode = packPage ? pack.slice(0, 40) : (typeof req.query.p === 'string' ? req.query.p.slice(0, 40) : '');
+  if (packPage) {
+    const subItems = product.subItems || [];
+    const shownCode = subItems.length ? (subItems.find((entry) => entry.code === chosenCode) || subItems.find((entry) => entry.inStock) || subItems[0]).code : product.code;
+    if (!packagingsFor(shownCode).some((packaging) => !packaging.staffOnly && packaging.packCode.toUpperCase() === packCode.toUpperCase())) return null;
+  }
+  const leadInfo = data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]);
+  const shipping = Shipping.sanitizeShipping(data.shippingSetting(tenantId));
+  const leadMethod = Shipping.CARRIERS.map((carrier) => shipping[carrier]).find((carrier) => carrier.enabled && carrier.zones.some((zone) => zone.tiers.length || (zone.qtyTiers || []).length)) || (shipping.pickup.enabled ? shipping.pickup : null);
+  const leadTextFor = (itemCode, inStock) => {
+    if (!leadMethod) return '';
+    const info = leadInfo.get(itemCode) || { override: null, supplierLeadDays: null, expectedDate: '' };
+    const lead = DeliveryTimes.leadFor({ override: info.override, inStock, methodLead: leadMethod.leadDays, dayType: leadMethod.dayType, expectedDate: info.expectedDate, supplierLeadDays: info.supplierLeadDays });
+    return lead ? (lead.max === 0 ? 'Direct beschikbaar' : `Levertijd ca. ${DeliveryTimes.leadText(lead)}`) : DeliveryTimes.UNKNOWN_TEXT;
+  };
+  const deliveryNoteFor = (itemCode) => {
+    const info = leadInfo.get(itemCode);
+    if (!info) return '';
+    const rules = DeliveryRules.effectiveRules(info.itemRules, info.groupRules, new Map().get(itemCode));
+    return DeliveryRules.describeRules(rules, (method) => (shipping[method] ? shipping[method].label : method), product.unit);
+  };
+  const firstZone = leadMethod && leadMethod.zones ? leadMethod.zones.find((zone) => zone.tiers.length || (zone.qtyTiers || []).length) : null;
+  const trust = { freeFrom: firstZone ? firstZone.freeFrom : 0, online: data.onlinePayment(tenantId) };
+  const mainCode = articleGroup ? articleGroup.code : product.code;
+  const relatedAll = relatedOn ? data.relatedFor(tenantId) : null;
+  const relatedParts = relatedAll ? [...new Set([mainCode, product.code, subItem ? subItem.code : ''])].map((code) => relatedAll.get(code)).filter(Boolean) : [];
+  const relatedEntry = relatedParts.length ? { fits: [...new Set(relatedParts.flatMap((part) => part.fits))], together: [...new Set(relatedParts.flatMap((part) => part.together))] } : null;
+  const related = relatedEntry && (relatedEntry.fits.length || relatedEntry.together.length) ? { catalog, fits: relatedEntry.fits, together: relatedEntry.together, mainCode } : null;
+  const pageChosenCode = chosenCode || (subItem ? subItem.code : '');
+  const alertsOn = alertsFeature && shop.ordering;
+  const options = { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null };
+  return productPageModel({ product, groups: catalog.groups, chosenCode: pageChosenCode, details, options, content, shop, plannerOn });
+}
+
+const productFeeds = Array.from({ length: PRODUCT_FEEDS }, () => productFeed());
+const productCases = [];
+for (let index = 0; index < PRODUCT_CASES; index++) {
+  const menu = between(0, MENUS - 1);
+  const feedIndex = between(0, PRODUCT_FEEDS - 1);
+  const feed = productFeeds[feedIndex];
+  const api = randomContent();
+  for (const page of api.pages || []) if (chance(0.3)) page.codes = [pick(feed.articles.length ? feed.articles : [{ code: 'X' }]).code.toLowerCase(), 'X.1'];
+  const content = contentFrom({ ...api, menu: menus[menu] });
+  const data = createApiStorefrontData({ api: { request: async () => ({ status: 200, data: feed }) }, treeOf: () => content.tree });
+  await data.warm('t');
+  const catalog = data.catalogOf('t');
+  const shop = randomFlags();
+  const vatCookie = pick(['', '', 'incl', 'excl', 'raar']);
+  shop.exclVat = vatCookie === 'incl' || vatCookie === 'excl' ? vatCookie === 'excl' : shop.business;
+  if (shop.business) shop.staff = false;
+  const plannerOn = chance(0.5);
+  const slugs = [...catalog.products.map((product) => product.slug), ...catalog.subItemProducts.map((product) => product.slug)];
+  const slug = slugs.length && chance(0.94) ? pick(slugs) : 'bestaat-niet';
+  const product = catalog.products.find((candidate) => candidate.slug === slug) || catalog.subItemProducts.find((candidate) => candidate.slug === slug);
+  const article = product ? feed.articles.find((candidate) => candidate.code === product.code) : null;
+  const packCodes = article ? article.packagings.map((packaging) => packaging.code) : [];
+  const pack = chance(0.25) ? (packCodes.length && chance(0.8) ? pick(packCodes).toLowerCase() : pick(['onbekend', 'DOOS'])) : null;
+  const parts = [];
+  if (chance(0.3)) parts.push(`v=${encodeURIComponent(chance(0.7) && product && product.subItems && product.subItems.length ? pick(product.subItems).code : pick(['X', 'onbekend']))}`);
+  if (chance(0.2) && pack === null) parts.push(`p=${packCodes.length ? pick(packCodes) : 'DOOS'}`);
+  if (chance(0.15)) parts.push(`melding=${pick(['ja', 'fout', 'x'])}`);
+  if (chance(0.05)) parts.push(pick(['v[]=X', 'p[a]=1', '%ZZ']));
+  const raw = parts.join('&');
+  const relatedOn = chance(0.8);
+  const alertsFeature = chance(0.7);
+  productCases.push({ api, menu, feed: feedIndex, shop, vatCookie, plannerOn, relatedOn, alertsFeature, slug, pack, query: raw, model: oldProductModel({ slug, pack, raw, data, catalog, content, shop, plannerOn, vatCookie, relatedOn, alertsFeature }) });
+}
+
 const golden = {
   note: 'Generated by scripts/omzetting/pariteit/winkelmodellen.mjs from the old storefront. Do not edit by hand.',
   now: NOW,
@@ -641,14 +789,21 @@ const lines = (list) => list.map((entry) => JSON.stringify(entry).replaceAll(VER
 // The shop version changes with every release: it is written as a fixed marker, so the file does not go stale on a release.
 const text = `{\n"note": ${JSON.stringify(golden.note)},\n"now": ${NOW},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"menus": [\n${lines(menus)}\n],\n"trees": [\n${lines(trees)}\n],\n"catalogues": [\n${lines(catalogues)}\n],\n"pages": [\n${lines(pages)}\n],\n"cmsFeeds": [\n${lines(cmsFeeds)}\n],\n"cmsCases": [\n${lines(cmsCases)}\n]\n}\n`;
 const browseText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(browseFeeds)}\n],\n"cases": [\n${lines(browseCases)}\n],\n"queries": [\n${lines(queryCases)}\n]\n}\n`;
+const productText = `{\n"note": ${JSON.stringify(golden.note)},\n"today": "${golden.today}",\n"version": "${VERSION_MARK}",\n"feeds": [\n${lines(productFeeds)}\n],\n"cases": [\n${lines(productCases)}\n]\n}\n`;
+const outputs = [[OUTPUT, text], [BROWSE_OUTPUT, browseText], [PRODUCT_OUTPUT, productText]];
 if (process.argv.includes('--check')) {
-  if (readFileSync(OUTPUT, 'utf8') !== text || readFileSync(BROWSE_OUTPUT, 'utf8') !== browseText) {
-    console.error('winkelmodellen.json or winkelmodellen-lijsten.json is stale: run node scripts/omzetting/pariteit/winkelmodellen.mjs');
+  let stale = false;
+  for (const [file, content] of outputs) {
+    let current = '';
+    try { current = readFileSync(file, 'utf8'); } catch { current = ''; }
+    if (current !== content) stale = true;
+  }
+  if (stale) {
+    console.error('a winkelmodellen fixture is stale: run node scripts/omzetting/pariteit/winkelmodellen.mjs');
     process.exit(1);
   }
-  console.log('winkelmodellen.json and winkelmodellen-lijsten.json up to date');
+  console.log('winkelmodellen fixtures up to date');
 } else {
-  writeFileSync(OUTPUT, text);
-  writeFileSync(BROWSE_OUTPUT, browseText);
-  console.log(`written ${OUTPUT} and ${BROWSE_OUTPUT}`);
+  for (const [file, content] of outputs) writeFileSync(file, content);
+  console.log(`written ${outputs.map(([file]) => path.basename(file)).join(', ')}`);
 }
