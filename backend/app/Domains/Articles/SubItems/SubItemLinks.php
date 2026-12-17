@@ -13,6 +13,50 @@ use Illuminate\Support\Str;
  */
 final class SubItemLinks
 {
+    /** The option name when a group has none: the shop always shows the heading "Variant" (TAK-0157), the name is internal. */
+    public const string DEFAULT_ATTRIBUTE = 'Variant';
+
+    /** The option name the values of this group are kept under: its first option, otherwise "Variant". */
+    public static function attributeOf(Article $group): string
+    {
+        $first = $group->options[0]['name'] ?? '';
+
+        return $first !== '' ? $first : self::DEFAULT_ATTRIBUTE;
+    }
+
+    /**
+     * Changes the option value of one sub-article (TAK-0157). A sub-article keeps one value: under its first option, else
+     * under the option of the group. The group's value list follows: the new value comes in, an old one goes when no other
+     * sub-article uses it.
+     */
+    public function setValue(Article $group, Article $sub, string $value): void
+    {
+        $old = (array) $sub->sub_values;
+        $attribute = array_key_first($old) ?? self::attributeOf($group);
+        $sub->forceFill(['sub_values' => [$attribute => $value]])->save();
+        $this->addValue($group, $attribute, $value);
+        foreach ($old as $name => $oldValue) {
+            // A case-only edit ("x" to "X") also drops the old spelling: the saved sub-article itself matches case-insensitively.
+            $caseOnly = (string) $oldValue !== $value && Str::lower((string) $oldValue) === Str::lower($value);
+            if ($caseOnly || ! $this->inUse($group, (string) $name, (string) $oldValue)) {
+                $this->removeValue($group, (string) $name, (string) $oldValue);
+            }
+        }
+        $group->save();
+    }
+
+    /** Whether a sub-article of the group still has this value for the option. */
+    private function inUse(Article $group, string $attribute, string $value): bool
+    {
+        foreach (Article::query()->select(['id', 'sub_values'])->where('group_id', $group->id)->get() as $sub) {
+            if (Str::lower((string) ($sub->sub_values[$attribute] ?? '')) === Str::lower($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Puts the articles under the group, after the sub-articles it already has, in the order given. `$values` has one
      * option value per article id. Does not check eligibility (the request did).
@@ -22,6 +66,7 @@ final class SubItemLinks
      */
     public function attach(Article $group, array $articles, string $attribute, array $values): void
     {
+        $inheritance = new SubItemInheritance;
         $sort = $this->lastSort($group);
         foreach ($articles as $article) {
             $article->forceFill([
@@ -31,6 +76,8 @@ final class SubItemLinks
                 'sub_sort' => ++$sort,
             ])->save();
             $this->addValue($group, $attribute, $values[$article->id]);
+            // An article without picture or webshop text gets the group's; its own stay (TAK-0159).
+            $inheritance->apply($group, $article, true);
         }
         $group->save();
     }

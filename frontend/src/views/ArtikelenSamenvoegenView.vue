@@ -185,12 +185,6 @@ async function merge(draft: Draft): Promise<void> {
             maxlength="200"
             autocomplete="off"
           ></label>
-          <label>Kenmerk<input
-            v-model="draft.attribute"
-            class="input"
-            maxlength="40"
-            autocomplete="off"
-          ></label>
         </div>
         <!-- A wide table scrolls in its own box on a phone, never the page (TAK-0122). -->
         <div

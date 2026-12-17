@@ -9,6 +9,7 @@ const { createStore } = require('../src/platform/store');
 const StockDisplay = require('../src/webshop/stock-display');
 const { buildCatalog, slugify, groupOf, createStorefrontData } = require('../src/webshop/storefront-data');
 const { decodeHtmlEntities } = require('../src/webshop/html-entities');
+const { stockLabelOf } = require('../src/webshop/storefront-pages');
 const { createLogin, createClient, listen } = require('./helpers/http-client');
 
 const SECRET = 'f'.repeat(64);
@@ -126,7 +127,7 @@ test('webshop aan: start, categorie en product zonder inloggen, zonder interne g
   const product = await anonymous.get('/product/pe-buis-25-mm-buis-25/');
   assert.strictEqual(product.status, 200);
   assert.match(product.text, /€ 1,82/);
-  assert.match(product.text, /Op voorraad/);
+  assert.match(product.text, /100 op voorraad/);
   assert.match(product.text, /https:\/\/shop\.test\/buis\.jpg/);
   assert.match(product.text, /Artikelnummer: BUIS-25/);
 
@@ -332,7 +333,7 @@ test('catalogus: subartikelen van een artikelgroep worden één regel met keuzes
   assert.deepStrictEqual(catalog.products.map((product) => product.name), ['Koppeling', 'Los artikel']);
   const group = catalog.products[0];
   assert.deepStrictEqual(group.subItems.map((subItem) => subItem.code), ['KOP-25', 'KOP-110'], 'subartikelen op maat gesorteerd');
-  assert.strictEqual(group.attributeName, 'Maat');
+  assert.strictEqual(group.attributeName, 'Variant');
   assert.strictEqual(group.priceIncl, 6.05, 'laagste prijs incl. btw');
   assert.strictEqual(group.inStock, true);
   assert.strictEqual(group.image, 'https://x.nl/k.jpg');
@@ -367,7 +368,7 @@ test('webshop: artikelgroep met subartikelen als regel met keuzelijst en eigen s
   const chosen = await anonymous.get(`/product/${slug}/?v=${encodeURIComponent(code32)}`);
   assert.strictEqual(chosen.status, 200);
   assert.match(chosen.text, /<h1>Koppeling pp 32 mm<\/h1>/, "titel toont de gekozen uitvoering (TAK-0026)");
-  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Maat: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
+  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Variant: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
   const byCode = await anonymous.get(`/zoeken/?q=${encodeURIComponent(code32)}`);
   assert.strictEqual((byCode.text.match(/data-sub-item-row/g) || []).length, 1, 'zoeken op subartikelcode vindt de artikelgroep');
   const subItemProduct = createStorefrontData(db).catalogOf(main).subItemProducts.find((candidate) => candidate.code === code32);
@@ -422,7 +423,8 @@ test('de voorraadweergave uit de nieuwe app (met_aantal) toont het aantal in de 
     const product = catalog.products.find((item) => item.code === code);
     return StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty);
   };
-  assert.strictEqual(shown('A').text, '12 op voorraad');
+  assert.strictEqual(shown('A'), null, 'met_aantal bestaat niet meer: automatisch');
+  assert.strictEqual(stockLabelOf(catalog.products.find((item) => item.code === 'A')).text, '12 op voorraad');
   assert.strictEqual(shown('B').text, 'Op voorraad');
   assert.strictEqual(shown('C').text, 'In nalevering, levertijd ca. 10 dagen');
   assert.strictEqual(shown('D'), null, 'auto volgt de standaardregel');
@@ -441,7 +443,7 @@ test('maten van diameter en draadmaat staan als "<diameter> x <draadmaat>" in de
   const product = catalog.products[0];
   assert.strictEqual(product.name, 'Koppeling 16 x 1/2');
   assert.deepStrictEqual(product.subItems.map((item) => item.label), ['20 x 3/4', '25 x 1/2']);
-  assert.strictEqual(product.subItems[1].meta, 'Maat: 25 x 1/2');
+  assert.strictEqual(product.subItems[1].meta, 'Variant: 25 x 1/2');
 });
 
 test('view model van hoofdcategorie en categorie voor de Vue-pagina (TAK-0155): intern, met filters, voorbeeld als HTML', async () => {

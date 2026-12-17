@@ -15,7 +15,7 @@ const PackPrice = require('./pack-price');
 const Seo = require('./seo');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
-const { formatPrice, MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown } = require('./storefront-pages');
+const { formatPrice, MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, stockLabelOf } = require('./storefront-pages');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
@@ -28,12 +28,14 @@ const ITEM_FIELDS = ['code', 'name', 'label', 'meta', 'slug', 'unit', 'image', '
 /**
  * Copies the fields of a catalog item that the page uses (a missing field stays missing).
  * @param {Record<string, any>} item A product or subartikel from the catalog.
- * @returns {Record<string, any>} The item with only the page fields (subItems included, one level deep).
+ * @returns {Record<string, any>} The item with only the page fields and its stockLabel (subItems included, one level deep).
  */
 function pickItem(item) {
   /** @type {Record<string, any>} */
   const picked = {};
   for (const field of ITEM_FIELDS) if (item[field] !== undefined) picked[field] = item[field];
+  // The stock line of a card (TAK-0156): resolved here like the old card does, so both show the same text.
+  if (item.inStock !== undefined) picked.stockLabel = stockLabelOf(item);
   if (Array.isArray(item.subItems)) picked.subItems = item.subItems.map((subItem) => pickItem(subItem));
   return picked;
 }

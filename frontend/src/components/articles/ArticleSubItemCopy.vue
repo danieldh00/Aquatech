@@ -14,6 +14,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { fieldErrorText } from '@/utils/fieldErrors'
 import { centsToInput, inputToCents } from '@/utils/money'
 import { nameForValue } from '@/utils/variant-names'
+import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 
 /**
  * "Kopiëren" of a sub-article (Melding: TAK-0137): a short form with the new option value, name, code and prices, filled
@@ -160,7 +161,8 @@ async function saveAndAgain(): Promise<void> {
           v-for="option in group.options ?? []"
           :key="option.name"
           v-slot="{ id, describedBy, invalid }"
-          :label="option.name"
+          :label="(group.options ?? []).length === 1 ? OPTION_VALUE_LABEL : option.name"
+          :info="(group.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
           :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
           :error="submit.fieldError(`values.${option.name}`)"
         >
@@ -169,6 +171,7 @@ async function saveAndAgain(): Promise<void> {
             v-model="form.values[option.name]"
             :described-by="describedBy"
             :invalid="invalid"
+            :placeholder="OPTION_VALUE_PLACEHOLDER"
             autocomplete="off"
             @update:model-value="valueChanged()"
           />

@@ -40,7 +40,7 @@ const PACKAGINGS = [
  */
 function hoses(count: number): Record<string, unknown>[] {
   const plain = Array.from({ length: count }, (_, index) => item(`DS.${String(index)}`, `Druppelslang ${String(index)} mm`, 10 + ((index * 7) % 23) + 0.45, {
-    slug: `druppelslang-${String(index)}`, inStock: index % 4 !== 3, stockQty: index % 4 === 3 ? 0 : 20, image: index % 5 === 0 ? 'own:1b2c' : '', itemId: `id-${String(index)}`,
+    slug: `druppelslang-${String(index)}`, inStock: index % 4 !== 3, stockQty: index % 4 === 3 ? 0 : 20, stockDisplay: index === 2 ? 'nalevering' : 'auto', stockDisplayDays: index === 2 ? 10 : null, image: index % 5 === 0 ? 'own:1b2c' : '', itemId: `id-${String(index)}`,
     promo: index === 1 ? { percent: 10, regularIncl: 25, regularExcl: 20.66, saveIncl: 2.5, saveExcl: 2.07 } : undefined,
   }))
   const group = item('PE', 'PE-buis "<groot>"', 0, {

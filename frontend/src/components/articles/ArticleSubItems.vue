@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
-import { fetchArticle, regroupSubItem, reorderSubItems, type Article, type ArticleSummary } from '@/api/articles'
+import { fetchArticle, regroupSubItem, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -16,6 +16,7 @@ import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
+import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
@@ -120,10 +121,57 @@ async function linked(): Promise<void> {
   emit('saved', await fetchArticle(props.group.id))
 }
 
-/** "Diameter 20 · Draad ½"" for the list. */
+/** The value of a sub-article as the customer sees it in the dropdown: the values of its options joined. */
 function valuesText(values: Record<string, string>): string {
-  return Object.entries(values).map(([name, value]) => `${name} ${value}`).join(' · ')
+  return Object.values(values).join(' · ')
 }
+
+/** The row whose value is being edited, its draft text and the short feedback after saving (TAK-0157). */
+const editing = ref<string | null>(null)
+const draft = ref('')
+const valueError = ref<string | null>(null)
+const savedId = ref<string | null>(null)
+let editCancelled = false
+
+async function startEdit(row: SubRow): Promise<void> {
+  editing.value = row.id
+  draft.value = valuesText(row.sub_values)
+  valueError.value = null
+  editCancelled = false
+  await nextTick()
+  document.querySelector<HTMLInputElement>('input[data-value-input]')?.focus()
+}
+
+/** Esc leaves the old value as it was. */
+function cancelEdit(): void {
+  editCancelled = true
+  editing.value = null
+  valueError.value = null
+}
+
+/** Enter or leaving the field saves; an unchanged value saves nothing. A refused value (empty, double, too long) stays in the field with the message. */
+async function commitEdit(row: SubRow): Promise<void> {
+  if (editCancelled || editing.value !== row.id) return
+  const text = draft.value.trim()
+  if (text === valuesText(row.sub_values)) {
+    editing.value = null
+    return
+  }
+  valueError.value = null
+  try {
+    emit('saved', await setSubValue(row.id, text))
+    editing.value = null
+    savedId.value = row.id
+    setTimeout(() => {
+      if (savedId.value === row.id) savedId.value = null
+    }, 2000)
+  } catch (caught) {
+    valueError.value = caught instanceof ApiValidationError ? Object.values(caught.fieldErrors).flat().join(' ') : caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+  }
+}
+
+/** The values in the set order: what the webshop dropdown lists. */
+const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_values)).filter((text) => text !== ''))
 </script>
 
 <template>
@@ -160,7 +208,16 @@ function valuesText(values: Record<string, string>): string {
               <th>#</th>
               <th>Code</th>
               <th>Naam</th>
-              <th>Waarden</th>
+              <th>
+                {{ OPTION_VALUE_LABEL }}
+                <span
+                  class="info"
+                  role="img"
+                  tabindex="0"
+                  :title="OPTION_VALUE_INFO"
+                  :aria-label="OPTION_VALUE_INFO"
+                >ⓘ</span>
+              </th>
               <th class="num">
                 Verkoopprijs
               </th>
@@ -197,7 +254,39 @@ function valuesText(values: Record<string, string>): string {
                 </RouterLink>
               </td>
               <td>{{ row.name }}</td>
-              <td>{{ valuesText(row.sub_values) }}</td>
+              <td>
+                <UiInput
+                  v-if="editing === row.id"
+                  v-model="draft"
+                  data-value-input
+                  autocomplete="off"
+                  :placeholder="OPTION_VALUE_PLACEHOLDER"
+                  :aria-label="`${OPTION_VALUE_LABEL} van ${row.code}`"
+                  :invalid="valueError !== null"
+                  @keydown.enter.prevent="commitEdit(row)"
+                  @keydown.esc.prevent="cancelEdit"
+                  @blur="commitEdit(row)"
+                />
+                <button
+                  v-else
+                  type="button"
+                  class="value-edit"
+                  :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
+                  @click="startEdit(row)"
+                >
+                  {{ valuesText(row.sub_values) || '–' }}
+                </button>
+                <span
+                  v-if="savedId === row.id"
+                  class="saved"
+                  role="status"
+                >Opgeslagen</span>
+                <span
+                  v-if="editing === row.id && valueError"
+                  class="value-error"
+                  role="alert"
+                >{{ valueError }}</span>
+              </td>
               <td class="num">
                 {{ formatCents(row.sale_price_cents) }}
               </td>
@@ -237,6 +326,23 @@ function valuesText(values: Record<string, string>): string {
           </tbody>
         </table>
       </div>
+      <p
+        v-if="previewValues.length > 0"
+        class="hint preview"
+      >
+        Webshop: Variant
+        <select
+          aria-label="Voorbeeld van de keuzelijst in de webshop"
+          class="preview__select"
+        >
+          <option
+            v-for="text in previewValues"
+            :key="text"
+          >
+            {{ text }}
+          </option>
+        </select>
+      </p>
       <p class="hint">
         Sleep de rijen om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
       </p>
@@ -273,12 +379,14 @@ function valuesText(values: Record<string, string>): string {
       />
       <UiField
         v-slot="{ id, describedBy }"
-        label="Variantnaam in het nieuwe hoofdproduct"
+        label="Optiewaarde in dropdown"
+        :info="OPTION_VALUE_INFO"
       >
         <UiInput
           :id="id"
           v-model="moveValue"
           autocomplete="off"
+          :placeholder="OPTION_VALUE_PLACEHOLDER"
           :described-by="describedBy"
         />
       </UiField>
@@ -349,6 +457,42 @@ function valuesText(values: Record<string, string>): string {
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
+}
+
+.info {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  cursor: help;
+}
+
+.value-edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.value-edit:hover {
+  text-decoration: underline dotted;
+}
+
+.saved {
+  margin-left: 6px;
+  color: var(--color-success-text, var(--color-text));
+  font-size: 0.8125rem;
+}
+
+.value-error {
+  display: block;
+  color: var(--color-danger);
+  font-size: 0.8125rem;
+}
+
+.preview__select {
+  margin-left: 4px;
 }
 
 .hint {

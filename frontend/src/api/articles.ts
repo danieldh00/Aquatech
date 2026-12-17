@@ -397,6 +397,11 @@ export function linkSubItems(groupId: string, ids: readonly string[], attributeN
   return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
 }
 
+/** Changes the option value ("Optiewaarde in dropdown") of one sub-article; the answer is its group with all sub-articles (TAK-0157). */
+export function setSubValue(id: string, value: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/sub-value`, { method: 'PUT', body: { value }, schema: articleSchema })
+}
+
 /** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */
 export function reorderSubItems(groupId: string, ids: readonly string[], client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })

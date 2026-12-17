@@ -16,6 +16,7 @@ import type { VariantSibling } from '@/utils/variant-names'
 import { proposeGroupCode, proposeVariantNames, proposeVariantNamesLike } from '@/utils/variant-names'
 
 import ArticlePicker from './ArticlePicker.vue'
+import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 
 /** An article that is going under a main product. */
 export interface GroupCandidate {
@@ -229,20 +230,8 @@ async function confirm(): Promise<void> {
         />
       </template>
     </template>
-    <UiField
-      v-slot="{ id, describedBy }"
-      label="Kenmerk van de variant"
-      hint="De naam boven de keuzelijst, bijvoorbeeld Variant of Vermogen."
-    >
-      <UiInput
-        :id="id"
-        v-model="attribute"
-        autocomplete="off"
-        :described-by="describedBy"
-      />
-    </UiField>
 
-    <h3>2. Subartikelen, variantnaam en volgorde</h3>
+    <h3>2. Subartikelen, optiewaarde en volgorde</h3>
     <p class="hint">
       Sleep aan het handvat of gebruik de pijlen. De volgorde geldt in de lijst en in de webshop.
     </p>
@@ -257,7 +246,16 @@ async function confirm(): Promise<void> {
             <th>#</th>
             <th>Code</th>
             <th>Huidige naam</th>
-            <th>Variantnaam (keuzelijst webshop)</th>
+            <th>
+              {{ OPTION_VALUE_LABEL }}
+              <span
+                class="info"
+                role="img"
+                tabindex="0"
+                :title="OPTION_VALUE_INFO"
+                :aria-label="OPTION_VALUE_INFO"
+              >ⓘ</span>
+            </th>
             <th>Prijs</th>
             <th />
           </tr>
@@ -286,7 +284,8 @@ async function confirm(): Promise<void> {
               <UiInput
                 v-model="row.variant"
                 autocomplete="off"
-                :aria-label="`Variantnaam van ${row.code}`"
+                :aria-label="`Optiewaarde van ${row.code}`"
+                :placeholder="OPTION_VALUE_PLACEHOLDER"
                 :invalid="isOutlined(row.code)"
               />
             </td>
@@ -364,6 +363,12 @@ async function confirm(): Promise<void> {
 h3 {
   margin: 16px 0 8px;
   font-size: 1rem;
+}
+
+.info {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  cursor: help;
 }
 
 .hint {

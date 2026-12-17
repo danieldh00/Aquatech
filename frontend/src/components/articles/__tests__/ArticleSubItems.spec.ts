@@ -45,10 +45,42 @@ describe('ArticleSubItems', () => {
   it('lists sub-articles with values, price and status', async () => {
     const wrapper = await mountIt()
     const text = wrapper.text()
-    expect(text).toContain('Diameter 20 · Draad ½"')
+    expect(text).toContain('20 · ½"')
     expect(text).toContain('Actief')
     expect(text).toContain('Gearchiveerd')
     expect(wrapper.findAll('a').some((anchor) => anchor.attributes('href') === `/artikelen/artikel/${ids.article}`)).toBe(true)
+  })
+
+  it('edits the option value in place and saves on Enter (TAK-0157)', async () => {
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    expect(wrapper.text()).toContain('Optiewaarde in dropdown')
+    await wrapper.get('.value-edit').trigger('click')
+    const input = wrapper.get('input[data-value-input]')
+    await input.setValue('20 mm')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(requests[0]).toMatchObject({ method: 'PUT', path: `/api/articles/${ids.article}/sub-value` })
+    expect(JSON.stringify(requests[0])).toContain('20 mm')
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Opgeslagen')
+  })
+
+  it('cancels an edit with Esc without a request and shows a refused value in Dutch (TAK-0157)', async () => {
+    const requests = recordFetch(200, group())
+    const wrapper = await mountIt()
+    await wrapper.get('.value-edit').trigger('click')
+    await wrapper.get('input[data-value-input]').setValue('x')
+    await wrapper.get('input[data-value-input]').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(requests).toHaveLength(0)
+    expect(wrapper.find('input[data-value-input]').exists()).toBe(false)
+    recordFetch(422, { message: 'x', errors: { value: ['Er is al een subartikel met deze waarde.'] } })
+    await wrapper.get('.value-edit').trigger('click')
+    await wrapper.get('input[data-value-input]').setValue('25')
+    await wrapper.get('input[data-value-input]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Er is al een subartikel met deze waarde.')
   })
 
   it('opens the new-article screen with the group as Hoofdproduct and has no inline form', async () => {

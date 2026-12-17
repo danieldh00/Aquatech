@@ -33,10 +33,8 @@ const STOCK_DISPLAYS = [
   { value: KEEP, label: 'Geen verandering' },
   { value: 'auto', label: 'Automatisch (volgens voorraad)' },
   { value: 'op_voorraad', label: 'Op voorraad' },
-  { value: 'met_aantal', label: 'Op voorraad met aantal' },
   { value: 'nalevering', label: 'In nalevering' },
   { value: 'niet_leverbaar', label: 'Niet leverbaar' },
-  { value: 'samengesteld', label: 'Wordt samengesteld' },
 ]
 const STOCK_DISPLAY_LABELS = new Map(STOCK_DISPLAYS.map((item) => [item.value, item.label]))
 const FIELD_LABELS: Record<string, string> = {

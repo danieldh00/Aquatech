@@ -158,3 +158,14 @@ describe('category page behaviour', () => {
     expect(html).toMatch(/<option value="PAL"[^>]*disabled/)
   })
 })
+
+describe('stock line on the card (TAK-0156)', () => {
+  it('automatic shows the quantity, an own display keeps its text, in the old and the Vue card alike', async () => {
+    const scenario = scenarios['category with products, page 1, analytics, packagings'] as BrowseScenario
+    const html = normalizeDocument(await newPage(scenario))
+    expect(html).toContain('20 op voorraad')
+    expect(html).toContain('In nalevering, levertijd ca. 10 dagen')
+    expect(html).not.toContain('Nog ')
+    expect(html).toBe(normalizeDocument(oldPage(scenario)))
+  })
+})

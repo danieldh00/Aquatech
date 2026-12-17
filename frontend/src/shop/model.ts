@@ -31,6 +31,8 @@ export interface ShopItem {
   categoryName?: string
   categorySlug?: string
   attributeName?: string
+  /** The stock line of a card, resolved by the model (TAK-0156). */
+  stockLabel?: { text: string; state: 'in' | 'out' }
   subItems?: ShopItem[]
 }
 

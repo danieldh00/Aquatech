@@ -478,18 +478,27 @@ function productHref(root, product, subItem) {
   return `${root}product/${escapeHtml(product.slug)}/${subItem ? `?v=${encodeURIComponent(subItem.code)}` : ''}`;
 }
 
-/** Tot en met dit aantal toont de shop "Nog N op voorraad" in plaats van "Op voorraad". */
-const LOW_STOCK_MAX = 5;
-
 /**
- * De voorraadtekst bij een artikel: "Nog 3 op voorraad" bij een kleine voorraad, anders "Op voorraad" of "Niet op voorraad".
+ * De voorraadtekst bij een artikel: "12 op voorraad" met voorraad (TAK-0156), anders "Op voorraad" of "Niet op voorraad".
  * @param {boolean} inStock Of het artikel te bestellen is.
  * @param {?number} [quantity] Het aantal te bestellen stuks, of null als dat onbekend is (geen voorraadbeheer).
  * @returns {string} De tekst.
  */
 function stockText(inStock, quantity = null) {
   if (!inStock) return 'Niet op voorraad';
-  return quantity !== null && quantity >= 1 && quantity <= LOW_STOCK_MAX ? `Nog ${quantity} op voorraad` : 'Op voorraad';
+  return quantity !== null && quantity >= 1 ? `${quantity} op voorraad` : 'Op voorraad';
+}
+
+/**
+ * De voorraadregel van een product of subartikel op een kaart: de eigen weergave van het artikel (TAK-0011), anders de
+ * automatische tekst met het aantal. Eén plek voor de oude kaart en het Vue-model.
+ * @param {Record<string, any>} item Product of subartikel uit de catalogus (inStock, stockQty, stockDisplay, stockDisplayDays).
+ * @returns {{ text: string, state: 'in'|'out' }} De tekst en of de stip groen (in) of rood (out) is.
+ */
+function stockLabelOf(item) {
+  const own = StockDisplay.displayOf(item.stockDisplay, item.stockDisplayDays, item.stockQty === undefined ? null : item.stockQty);
+  if (own) return { text: own.text, state: own.available ? 'in' : 'out' };
+  return { text: stockText(Boolean(item.inStock), item.stockQty === undefined ? null : item.stockQty), state: item.inStock ? 'in' : 'out' };
 }
 
 /**
@@ -575,7 +584,7 @@ function productCard(product, root, packagings = []) {
   const selected = subItems.length ? (subItems.find((subItem) => subItem.inStock) || subItems[0]) : product;
   const href = productHref(root, product, subItems.length ? selected : null);
   const image = product.image ? `<img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy">` : '<span class="no-image" aria-hidden="true"></span>';
-  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business && activeShop.exclVat ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
+  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business && activeShop.exclVat ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-stock-label="${escapeHtml(stockLabelOf(subItem).text)}" data-stock-state="${stockLabelOf(subItem).state}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
   const picker = subItems.length ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
     <label>${escapeHtml(product.attributeName)}<select name="v" data-sub-item-select>${options}</select></label>
     <span class="sub-item-count">${subItems.length} subartikelen</span>
@@ -588,14 +597,14 @@ function productCard(product, root, packagings = []) {
     return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}"${packaging.staffOnly ? ' disabled' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
   }).join('') : '';
   const packagingPicker = packagingOptions ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
-    <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
+    <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" data-stock-label="${escapeHtml(stockLabelOf(product).text)}" data-stock-state="${stockLabelOf(product).state}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
     <button class="button secondary sub-item-go" type="submit">Kies</button>
   </form>` : '';
   return `<article class="product-card"${subItems.length ? ' data-sub-item-row' : ''}${packagingPicker ? ' data-pack-row' : ''}>
   <a class="product-image" href="${href}" data-sub-item-link tabindex="-1" aria-hidden="true">${image}</a>
   <a class="product-name" href="${href}" data-sub-item-link title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</a>
   ${picker || packagingPicker || `<p class="card-sku">Artikelnr. ${escapeHtml(product.code)}</p>`}
-  <p class="stock ${selected.inStock ? 'in' : 'out'}" data-sub-item-stock>${selected.inStock ? 'Op voorraad' : 'Niet op voorraad'}</p>
+  <p class="stock ${stockLabelOf(selected).state}" data-sub-item-stock>${escapeHtml(stockLabelOf(selected).text)}</p>
   <div class="product-foot">
     <p class="product-price"><strong data-sub-item-price data-pack-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
     ${packagingPicker ? '<p class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>' : ''}
@@ -631,8 +640,8 @@ function groupShowcase(group, products) {
  * @returns {string} HTML van de regel.
  */
 function productRow(product, root) {
-  const cardStock = StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty === undefined ? null : product.stockQty);
-  return `<a class="product-row" href="${root}product/${escapeHtml(product.slug)}/"><span class="product-image"><img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy"></span><span class="product-row-text"><span class="product-name" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</span><span class="product-price">${priceText(product)}</span>${subItemBadge(product)}<span class="stock ${cardStock ? (cardStock.available ? 'in' : 'out') : (product.inStock ? 'in' : 'out')}">${cardStock ? escapeHtml(cardStock.text) : (product.inStock ? 'Op voorraad' : 'Niet op voorraad')}</span></span></a>`;
+  const cardStock = stockLabelOf(product);
+  return `<a class="product-row" href="${root}product/${escapeHtml(product.slug)}/"><span class="product-image"><img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy"></span><span class="product-row-text"><span class="product-name" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</span><span class="product-price">${priceText(product)}</span>${subItemBadge(product)}<span class="stock ${cardStock.state}">${escapeHtml(cardStock.text)}</span></span></a>`;
 }
 
 /**
@@ -1376,4 +1385,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { MAX_SEARCH_RESULTS, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, stockLabelOf, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
