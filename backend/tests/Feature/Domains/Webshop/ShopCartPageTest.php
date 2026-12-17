@@ -120,7 +120,8 @@ final class ShopCartPageTest extends TestCase
 
         $this->getRaw('/winkelwagen')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         $this->post('/winkelwagen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        $this->getRaw('/winkelwagen/offerte/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        // /winkelwagen/offerte/ is an account page now (TAK-0176); another deeper path stays old.
+        $this->getRaw('/winkelwagen/samen/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
         Http::assertNothingSent();
     }
 }

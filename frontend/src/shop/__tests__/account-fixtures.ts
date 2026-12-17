@@ -3,7 +3,7 @@
 import { CONSUMER } from './product-fixtures'
 
 /** Which old renderer and view model a scenario uses. */
-export type AccountKind = 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'account' | 'orders' | 'projectLists' | 'projectList' | 'shopQuotes' | 'shopQuote'
+export type AccountKind = 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'account' | 'orders' | 'projectLists' | 'projectList' | 'shopQuotes' | 'shopQuote' | 'quoteForm'
 
 /** One comparison: the renderer, its state, and the content and shop flags of renderWith(). */
 export interface AccountScenario {
@@ -91,6 +91,9 @@ export function accountScenarios(): Record<string, AccountScenario> {
     'quotes business only': scenario('shopQuotes', { result: { error: 'business_only' } }),
     'quotes api error': scenario('shopQuotes', { result: { error: 'boom' }, notice: 'changed' }),
     'quote open': scenario('shopQuote', { quote: QUOTE, notice: 'invalid' }, BUSINESS),
+    'quote form with lists, preselected': scenario('quoteForm', { lists: [{ id: 'l1', name: 'Tuin <a>' }, { id: 'l2', name: 'Kas' }], values: { project_list_id: 'l2' } }, BUSINESS),
+    'quote form without lists': scenario('quoteForm', { lists: [], values: {} }, BUSINESS),
+    'quote form after error, values kept': scenario('quoteForm', { lists: [{ id: 'l1', name: 'Tuin' }], values: { name: 'Project "X" <b>', wish_date: '2027-01-05', address: 'Straat 1, 8071 AA Nunspeet', contact_name: 'Jan', contact_phone: '0612345678', ofa_number: 'OFA-1', remark: 'Graag <snel>\nTweede regel', project_list_id: 'l1' }, error: 'lijst' }, BUSINESS),
     'quote answered, bare': scenario('shopQuote', { quote: { id: 'q2', number: 'OF2', shop_status: 'geaccepteerd', can_respond: false, lines: [] } }),
   }
 }

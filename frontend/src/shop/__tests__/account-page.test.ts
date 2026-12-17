@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import AccountFormAnswer from '../components/account/AccountFormAnswer.vue'
 import AccountPage from '../pages/AccountPage.vue'
 import { accountPageHead } from '../pages/account-head'
 import { shopDocument, stripVueMarkers } from '../render'
@@ -71,6 +72,7 @@ function oldBody(kind: AccountKind, state: Record<string, unknown>): string {
     case 'projectLists': return rendererOf(ListPages, 'projectListsPage')(state.result, GROUPS, notice)
     case 'projectList': return rendererOf(ListPages, 'projectListPage')(state.list, GROUPS, notice)
     case 'shopQuotes': return rendererOf(QuotePages, 'shopQuotesPage')(state.result, GROUPS, notice)
+    case 'quoteForm': return rendererOf(ListPages, 'quoteFormPage')(state, GROUPS)
     default: return rendererOf(QuotePages, 'shopQuotePage')(state.quote, GROUPS, notice)
   }
 }
@@ -148,5 +150,26 @@ describe('Account pages in Vue equal the old pages', () => {
   it('a link field is escaped, never raw HTML', async () => {
     const html = await newPage(scenarioOf('reset with API link'))
     expect(html).toContain('value="tok&quot;en"')
+  })
+})
+
+describe('Form answers drawn by Laravel (TAK-0176) equal the old page bodies', () => {
+  /**
+   * The Vue body of a form answer, whitespace between tags removed.
+   * @param page The page part Laravel passes.
+   * @returns The HTML.
+   */
+  async function answerOf(page: { kind: 'not-found' | 'no-order-access'; home: string }): Promise<string> {
+    return stripVueMarkers(await renderToString(createSSRApp(AccountFormAnswer, { page }))).replace(/>\s+</g, '><')
+  }
+
+  it('not found equals notFoundPage', async () => {
+    const old = (rendererOf(Pages as unknown as Record<string, Renderer>, 'notFoundPage')('../../../../', GROUPS)).replace(/>\s+</g, '><')
+    expect(old).toContain(await answerOf({ kind: 'not-found', home: '../../../../' }))
+  })
+
+  it('an order without access equals guestNoAccessPage', async () => {
+    const old = rendererOf(OrderPages, 'guestNoAccessPage')(GROUPS).replace(/>\s+</g, '><')
+    expect(old).toContain(await answerOf({ kind: 'no-order-access', home: '../../' }))
   })
 })

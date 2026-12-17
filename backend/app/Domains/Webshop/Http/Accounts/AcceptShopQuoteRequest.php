@@ -34,16 +34,33 @@ final class AcceptShopQuoteRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                $address = $this->text('delivery_address');
-                if ($address === null) {
-                    return;
-                }
-                $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $address) ?: []), static fn (string $line): bool => $line !== ''));
-                if (count($lines) < 2 || preg_match('/^\d{4}\s?[A-Za-z]{2}\s+\S.*$/u', $lines[1]) !== 1) {
+                if (! self::addressReadable($this->text('delivery_address'))) {
                     $validator->errors()->add('delivery_address', 'Vul het adres in met op de eerste regel straat en huisnummer en op de tweede regel postcode en plaats.');
                 }
             },
         ];
+    }
+
+    /**
+     * Whether another delivery address can be read: none, or street and number on the first line and a Dutch postcode and
+     * city on the second. Shared with the shop form in Laravel (Melding: TAK-0176).
+     */
+    public static function addressReadable(?string $address): bool
+    {
+        if ($address === null) {
+            return true;
+        }
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $address) ?: []), static fn (string $line): bool => $line !== ''));
+
+        return count($lines) >= 2 && preg_match('/^\d{4}\s?[A-Za-z]{2}\s+\S.*$/u', $lines[1]) === 1;
+    }
+
+    /** A text trimmed as text() does, or null when empty. Shared with the shop form in Laravel (Melding: TAK-0176). */
+    public static function clean(string $value): ?string
+    {
+        $value = trim((string) preg_replace('/[ \t]+/u', ' ', $value));
+
+        return $value === '' ? null : $value;
     }
 
     /** A trimmed optional text, or null when empty. */

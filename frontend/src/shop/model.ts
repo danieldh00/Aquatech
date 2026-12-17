@@ -407,6 +407,17 @@ export type AccountPageContent =
     }
   | { kind: 'project-lists'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; lists: { id: string; name: string; note: string; lineCount: string; value: string }[] }
   | { kind: 'project-list'; notice: AccountNotice | null; name: string; note: string; lines: { name: string; code: string; available: boolean; qty: string; unit: string; total: string }[]; total: string }
+  | {
+      /** The quote request form below the cart (TAK-0176, /winkelwagen/offerte/). */
+      kind: 'quote-form'
+      /** The error text by its fixed code, empty without. */
+      error: string
+      values: { name: string; wishDate: string; address: string; contactName: string; contactPhone: string; ofaNumber: string; remark: string }
+      lists: { id: string; name: string; selected: boolean }[]
+    }
+  /** Answers of a shop form handled by Laravel (TAK-0176): not found (404) and an order without access. */
+  | { kind: 'not-found'; home: string }
+  | { kind: 'no-order-access'; home: string }
   | { kind: 'quotes'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; quotes: { id: string; number: string; link: boolean; title: string; status: string; validUntil: string; amount: string }[] }
   | {
       kind: 'quote'

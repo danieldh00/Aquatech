@@ -6,6 +6,9 @@ use App\Domains\Webshop\Storefront\CartPageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\ContactPageController;
 use App\Domains\Webshop\Storefront\EmailChangePageController;
+use App\Domains\Webshop\Storefront\Forms\OrderFormController;
+use App\Domains\Webshop\Storefront\Forms\ProjectListFormController;
+use App\Domains\Webshop\Storefront\Forms\ShopQuoteFormController;
 use App\Domains\Webshop\Storefront\HomePageController;
 use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
@@ -99,7 +102,20 @@ $accountPaths = [
     '/account/offertes',
     '/account/offertes/{id}',
     '/bestellingen',
+    // The quote request form below the cart (Melding: TAK-0176): an account page, before the /winkelwagen/ catch-all.
+    '/winkelwagen/offerte',
 ];
+// The forms of the account pages and of an order, handled by Laravel instead of the old storefront (Melding: TAK-0176):
+// no switch, live for everyone. Also under /test/ so the forms on the test pages work. Before the catch-alls below.
+foreach (['', '/test'] as $formPrefix) {
+    Route::post($formPrefix.'/account/projectlijsten/{id}/winkelwagen', [ProjectListFormController::class, 'cart'])->where('id', $segments['slug']);
+    Route::post($formPrefix.'/account/projectlijsten/{id}/verwijderen', [ProjectListFormController::class, 'delete'])->where('id', $segments['slug']);
+    Route::get($formPrefix.'/account/offertes/{id}/offerte.pdf', [ShopQuoteFormController::class, 'pdf'])->where('id', $segments['slug']);
+    Route::post($formPrefix.'/account/offertes/{id}/akkoord', [ShopQuoteFormController::class, 'accept'])->where('id', $segments['slug']);
+}
+Route::post('/bestelling/{id}/opnieuw', [OrderFormController::class, 'again'])->where('id', $segments['slug']);
+Route::post('/bestelling/{id}/wijzigen', [OrderFormController::class, 'change'])->where('id', $segments['slug']);
+Route::get('/bestelling/{id}/pakbon.pdf', [OrderFormController::class, 'slip'])->where('id', $segments['slug']);
 foreach ($accountPaths as $accountPath) {
     Route::get('/test'.$accountPath, AccountPageController::class)->where('id', $segments['slug']);
     Route::get($accountPath, LiveAccountPageController::class)->where('id', $segments['slug']);
