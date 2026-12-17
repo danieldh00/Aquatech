@@ -14,12 +14,14 @@ use App\Domains\Webshop\SeoSettings;
 use App\Domains\Webshop\StockAvailability;
 use App\Domains\Webshop\Storefront\Routes\ShopFileController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
+use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
 use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -359,5 +361,69 @@ final class ShopFileRoutesTest extends TestCase
 
         app(Settings::class)->set('modules', ['webshop' => false]);
         $this->shop('GET', '/sitemap.xml')->assertNotFound()->assertContent('Niet gevonden.');
+    }
+
+    /** @var array{docs: list<array<string, string|int>>, status: int} What the fake PDOK answers now. */
+    private array $pdokAnswer = ['docs' => [], 'status' => 200];
+
+    /**
+     * PDOK answers with these BAG addresses from now on.
+     *
+     * @param  list<array<string, string|int>>  $docs
+     */
+    private function pdok(array $docs, int $status = 200): void
+    {
+        if ($this->pdokAnswer === ['docs' => [], 'status' => 200] && $docs !== []) {
+            Http::fake(['api.pdok.nl/*' => fn () => Http::response(['response' => ['docs' => $this->pdokAnswer['docs']]], $this->pdokAnswer['status'])]);
+        }
+        $this->pdokAnswer = ['docs' => $docs, 'status' => $status];
+    }
+
+    public function test_address_lookup_answers_as_the_storefront_did(): void
+    {
+        RateLimiter::clear('shop-route:adres:203.0.113.9');
+        $plain = ['straatnaam' => 'Kerkstraat', 'huisnummer' => 12, 'huisletter' => '', 'huisnummertoevoeging' => '', 'postcode' => '1234AB', 'woonplaatsnaam' => 'Nunspeet'];
+        $this->pdok([$plain, [...$plain, 'huisletter' => 'a']]);
+
+        $found = $this->shop('GET', '/adres/?postcode=1234%20ab&huisnummer=%20012%20')->assertOk()
+            ->assertHeader('Content-Type', 'application/json; charset=utf-8')->assertHeader('Cache-Control', 'no-store, private');
+        self::assertShopHeaders($found);
+        $this->assertSame('{"found":true,"street":"Kerkstraat","houseNumber":"12","suffix":"","suffixRequired":false,"postcode":"1234 AB","city":"Nunspeet"}', $found->getContent());
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=12&toevoeging=-a')->assertExactJson(['found' => true, 'street' => 'Kerkstraat', 'houseNumber' => '12', 'suffix' => 'A', 'suffixRequired' => false, 'postcode' => '1234 AB', 'city' => 'Nunspeet']);
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=12&toevoeging=b')->assertExactJson(['found' => false, 'suffixUnknown' => true]);
+        $this->shop('GET', '/adres/?postcode=1234SA&huisnummer=12')->assertStatus(400)
+            ->assertExactJson(['error' => 'invalid', 'message' => 'Vul een geldige postcode (1234 AB) en een huisnummer in.']);
+        $this->shop('POST', '/adres/')->assertStatus(405);
+
+        // Only addresses with an addition: the addition is needed. Nothing at all: not found. PDOK down: 502.
+        $this->pdok([[...$plain, 'huisnummer' => 13, 'huisnummertoevoeging' => '2']]);
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=13')->assertExactJson(['found' => false, 'suffixRequired' => true]);
+        $this->pdok([]);
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=14')->assertExactJson(['found' => false]);
+        $this->pdok([], 500);
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=16')->assertStatus(502)
+            ->assertExactJson(['error' => 'unavailable', 'message' => 'Het adres kon nu niet worden opgezocht. Probeer het later opnieuw.']);
+        for ($request = 8; $request <= 30; $request++) {
+            $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=12');
+        }
+        $this->shop('GET', '/adres/?postcode=1234AB&huisnummer=12')->assertStatus(429);
+    }
+
+    public function test_vat_check_needs_an_account_and_gives_name_and_address_reading(): void
+    {
+        RateLimiter::clear('shop-route:vies-afrekenen:203.0.113.9');
+        Http::fake(['ec.europa.eu/*' => Http::response(['valid' => true, 'name' => "Tuin\u{0001}bedrijf BV ", 'address' => "KERKSTRAAT 00012 A\r\n1234AB  NUNSPEET\n\n"])]);
+        $this->shop('GET', '/btw/?nummer=NL123456789B01')->assertStatus(401)->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['error' => 'login_required', 'message' => 'Log in om een btw-nummer te controleren.']);
+
+        $cookie = ['HTTP_COOKIE' => 'aquatech_shopsessie='.app(ShopSessions::class)->start(User::factory()->create())];
+        $this->shop('GET', '/btw/?nummer=nl%20123.456.789-b01', $cookie)->assertOk()->assertExactJson([
+            'vatNumber' => 'NL123456789B01', 'status' => 'geldig', 'name' => 'Tuin bedrijf BV',
+            'address' => ['postcode' => '1234AB', 'houseNumber' => '12', 'suffix' => 'A'],
+        ]);
+        $this->shop('GET', '/btw/?nummer=XX1', $cookie)->assertExactJson(['vatNumber' => 'XX1', 'status' => 'ongeldig', 'name' => '', 'address' => null]);
+        Http::assertSentCount(1);
+        $this->assertSame('', ShopLookupController::cleanAddress("---\nergens"));
+        $this->assertSame("A\nB", ShopLookupController::cleanAddress(" A \r\n\n B\u{0007}"));
     }
 }

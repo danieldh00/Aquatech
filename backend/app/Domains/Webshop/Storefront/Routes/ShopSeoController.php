@@ -8,7 +8,6 @@ use App\Domains\Webshop\Storefront\Catalogue\ShopSeoFiles;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\Models\JsValue;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -39,7 +38,7 @@ final class ShopSeoController
         if ($refused !== null) {
             return $refused;
         }
-        $query = JsValue::slice(JsValue::trim(self::queryText($request, 'q')), self::MAX_QUERY);
+        $query = JsValue::slice(JsValue::trim(ShopGate::queryText($request, 'q')), self::MAX_QUERY);
         $items = [];
         if (mb_strlen($query) >= 2) {
             $products = ShopSearch::search(self::list(app(ShopModelSource::class)->catalogue()['products'] ?? null), $query, false, self::SUGGESTION_COUNT)['products'];
@@ -118,23 +117,6 @@ final class ShopSeoController
         }
 
         return ShopUtilityController::seoFile($type, $build($baseUrl));
-    }
-
-    /**
-     * A query parameter as Express read it (qs): a text once, '' when it is missing, repeated or a list.
-     */
-    private static function queryText(Request $request, string $name): string
-    {
-        $values = [];
-        foreach (explode('&', (string) ShopPageRenderer::rawQuery($request)) as $pair) {
-            [$key, $value] = [...explode('=', $pair, 2), ''];
-            $key = urldecode($key);
-            if ($key === $name || str_starts_with($key, $name.'[')) {
-                $values[] = $key === $name ? urldecode($value) : null;
-            }
-        }
-
-        return count($values) === 1 && is_string($values[0]) ? $values[0] : '';
     }
 
     /**

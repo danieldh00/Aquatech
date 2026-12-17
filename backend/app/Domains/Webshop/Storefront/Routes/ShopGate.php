@@ -6,6 +6,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Storefront\Forms\ShopFormInput;
 use App\Domains\Webshop\Storefront\Forms\ShopFormPages;
 use App\Domains\Webshop\Storefront\Models\ShopPageState;
+use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -201,5 +202,47 @@ final class ShopGate
         $depth = str_ends_with($path, '/') ? $segments : max($segments - 1, 0);
 
         return self::shopOff() ?? self::withHeaders(app(ShopFormPages::class)->notFound($request, str_repeat('../', $depth)));
+    }
+
+    /**
+     * A query parameter as Express read it (the qs parser): null when missing, a text once, a list when it is repeated
+     * or written as a list (q[]=).
+     *
+     * @return string|list<string>|null
+     */
+    public static function query(Request $request, string $name): string|array|null
+    {
+        $values = [];
+        $list = false;
+        foreach (explode('&', (string) ShopPageRenderer::rawQuery($request)) as $pair) {
+            [$key, $value] = [...explode('=', $pair, 2), ''];
+            $key = urldecode($key);
+            if ($key === $name || str_starts_with($key, $name.'[')) {
+                $values[] = urldecode($value);
+                $list = $list || $key !== $name;
+            }
+        }
+
+        return match (true) {
+            $values === [] => null,
+            count($values) === 1 && ! $list => $values[0],
+            default => $values,
+        };
+    }
+
+    /** typeof req.query.<name> === 'string' ? it : '': a text given once, else empty. */
+    public static function queryText(Request $request, string $name): string
+    {
+        $value = self::query($request, $name);
+
+        return is_string($value) ? $value : '';
+    }
+
+    /** String(req.query.<name> || ''): a list joined with commas, as JavaScript writes it. */
+    public static function queryString(Request $request, string $name): string
+    {
+        $value = self::query($request, $name);
+
+        return is_array($value) ? implode(',', $value) : (string) $value;
     }
 }

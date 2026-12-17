@@ -402,7 +402,7 @@ has "$out" 'HTTP/1.[01] 405' || fail "POST to a shop asset must be 405: $out"
 font="$(compose exec -T web sh -c 'ls /srv/shop-assets/fonts/*.woff2 | head -n1')"
 out="$(get "/assets/fonts/${font##*/}" -O /dev/null)" || fail "shop font ${font##*/}"
 has "$out" 'content-type: font/woff2' || fail "shop font has the wrong content type: $out"
-for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /robots.txt /sitemap.xml /llms.txt /productfeed.xml /zoeken/suggesties /uitloggen/; do
+for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /btw/ /adres/ /robots.txt /sitemap.xml /llms.txt /productfeed.xml /zoeken/suggesties /uitloggen/; do
   out="$(get "$path" -O /dev/null)" || true
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
   if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
