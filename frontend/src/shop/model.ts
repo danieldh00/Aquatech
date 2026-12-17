@@ -419,6 +419,8 @@ export type AccountPageContent =
   /** Answers of a shop form handled by Laravel (TAK-0176): not found (404) and an order without access. */
   | { kind: 'not-found'; home: string }
   | { kind: 'no-order-access'; home: string }
+  /** After a sign-up whose e-mail address still has to be confirmed (checkMailPage, Melding: TAK-0181). */
+  | { kind: 'check-mail'; email: string; home: string }
   | { kind: 'quotes'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; quotes: { id: string; number: string; link: boolean; title: string; status: string; validUntil: string; amount: string }[] }
   | {
       kind: 'quote'

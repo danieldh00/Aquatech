@@ -29,7 +29,7 @@ final class OrderPageController
         $path = CmsPageController::pathOf($request, true);
         $query = ShopPageRenderer::rawQuery($request);
 
-        return $this->renderer->render($request, $path, LiveOrderPageController::componentOf($request), self::ROOT_PREFIX, true)
+        return $this->renderer->render($request, $path, LiveOrderPageController::componentOf($request), self::ROOT_PREFIX, true, null, true, LiveOrderPageController::captchaOf($request))
             ?? redirect('/'.$path.($query !== null ? '?'.$query : ''), 302);
     }
 }

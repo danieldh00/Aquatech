@@ -17,7 +17,7 @@ final class ShopCart
 
     public const MAX_QTY = 9999;
 
-    private const MAX_COOKIE_CHARS = 3600;
+    public const MAX_COOKIE_CHARS = 3600;
 
     private const CODE_MAX = 81;
 
