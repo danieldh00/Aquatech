@@ -36,10 +36,15 @@ export const pwaRoutes = [
 ]
 
 export function createPwaRouter() {
-  return createRouter({ history: createWebHistory('/pwa/'),
+  const router = createRouter({ history: createWebHistory('/pwa/'),
     routes: pwaRoutes,
     // Every screen opens at the top, like in an app (the page used to keep the scroll of the previous screen).
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the experimental replacement is not stable yet
     scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   })
+  // The screen scrolls inside `.app-main` (the page itself never moves), so it is that scroller that goes back to the top.
+  router.afterEach(() => {
+    document.querySelector('.app-main')?.scrollTo({ top: 0 })
+  })
+  return router
 }
