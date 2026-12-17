@@ -321,3 +321,86 @@ export interface HomePageModel {
     business?: { image: HomeImage | null; title: string; text: string; button: string; href: string; form: { sent: string } | null } | null
   }
 }
+
+/** A notice at the top of a project list or quote page (fixed text per code). */
+export interface AccountNotice {
+  className: 'form-info' | 'form-error'
+  text: string
+}
+
+/** The company fields of a business request or registration (filled-in values). */
+export interface BusinessValues {
+  companyName: string
+  kvkNumber: string
+  vatNumber: string
+}
+
+/** A hidden field from a link in the mail (webshop API). */
+export interface LinkField {
+  name: string
+  value: string
+}
+
+/** The page part of an account page (Melding: TAK-0168), per kind. */
+export type AccountPageContent =
+  | { kind: 'login'; heading: string; error: string; login: string; next: string }
+  | { kind: 'register'; heading: string; error: string; displayName: string; email: string; next: string; business: boolean; values: BusinessValues; opened: string }
+  | { kind: 'forgot'; heading: string; error: string; email: string; sent: boolean; opened: string }
+  | { kind: 'reset'; heading: string; error: string; done: boolean; expired: boolean; link: LinkField[] | null }
+  | { kind: 'verify'; heading: string; error: string; done: boolean; link: LinkField[] | null }
+  | {
+      kind: 'account'
+      displayName: string
+      username: string
+      email: string
+      verification: { kind: 'none' } | { kind: 'verified'; verified: boolean } | { kind: 'resend'; sent: '' | 'ja' | 'nee' | 'limiet' }
+      business:
+        | { kind: 'none' }
+        | { kind: 'business'; details: string }
+        | { kind: 'pending'; requested: boolean }
+        | { kind: 'form'; error: string; viesName: string; values: BusinessValues; opened: string }
+      orders: boolean
+      projectLists: boolean
+      shopQuotes: boolean
+      portal: boolean
+    }
+  | {
+      kind: 'orders'
+      backorders: { orderId: string; orderNumber: string; name: string; code: string; qty: string; expected: string }[]
+      rows: { id: string; number: string; date: string; status: string; total: string }[]
+      hasAny: boolean
+      page: number
+      pages: number
+    }
+  | { kind: 'project-lists'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; lists: { id: string; name: string; note: string; lineCount: string; value: string }[] }
+  | { kind: 'project-list'; notice: AccountNotice | null; name: string; note: string; lines: { name: string; code: string; available: boolean; qty: string; unit: string; total: string }[]; total: string }
+  | { kind: 'quotes'; notice: AccountNotice | null; status: 'business_only' | 'error' | 'empty' | 'list'; quotes: { id: string; number: string; link: boolean; title: string; status: string; validUntil: string; amount: string }[] }
+  | {
+      kind: 'quote'
+      notice: AccountNotice | null
+      number: string
+      status: string
+      validUntil: string
+      reference: string
+      title: string
+      deliveryAddress: string
+      intro: string
+      lines: { description: string; code: string; quantity: string; unit: string; amount: string }[]
+      excl: string
+      vat: string
+      total: string
+      canRespond: boolean
+      version: string
+    }
+
+/** View model of an account page (Melding: TAK-0168): log in, register, password, e-mail, Mijn account and its lists. */
+export interface AccountPageModel {
+  layout: LayoutModel
+  head: HeadModel
+  /** Always false: account pages have no canonical address and are personal. */
+  canonical: boolean
+  root: string
+  /** page: an extra script from the assets (account-link.js), empty without. */
+  scripts: { page: string }
+  page: AccountPageContent
+}

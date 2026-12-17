@@ -10,13 +10,15 @@ import ProductPage from './pages/ProductPage.vue'
 import SearchPage from './pages/SearchPage.vue'
 import CmsPage from './pages/CmsPage.vue'
 import HomePage from './pages/HomePage.vue'
+import AccountPage from './pages/AccountPage.vue'
 import { homePageHead } from './pages/home-head'
+import { accountPageHead } from './pages/account-head'
 import { cmsPageHead } from './pages/cms-head'
 import { browsePageHead } from './pages/browse-head'
 import { productPageHead } from './pages/product-head'
 import { searchPageHead } from './pages/search-head'
 import { unwrapInertiaBody } from './render'
-import type { BrowsePageModel, CmsPageModel, HomePageModel, ProductPageModel, SearchPageModel } from './model'
+import type { AccountPageModel, BrowsePageModel, CmsPageModel, HomePageModel, ProductPageModel, SearchPageModel } from './model'
 
 /** The environment of the Node process (the app tsconfig has no Node types). */
 declare const process: { env: Record<string, string | undefined> }
@@ -35,12 +37,13 @@ const PAGES: Record<string, ShopPage> = {
   'Shop/SearchPage': { component: SearchPage, head: searchPageHead },
   'Shop/CmsPage': { component: CmsPage, head: cmsPageHead },
   'Shop/HomePage': { component: HomePage, head: homePageHead },
+  'Shop/AccountPage': { component: AccountPage, head: accountPageHead },
 }
 
 createServer(async (page) => {
   const entry = PAGES[page.component]
   if (!entry) throw new Error(`Unknown shop page ${page.component}`)
-  const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel | SearchPageModel | CmsPageModel | HomePageModel; rootPrefix?: string }
+  const props = page.props as unknown as { model: ProductPageModel | BrowsePageModel | SearchPageModel | CmsPageModel | HomePageModel | AccountPageModel; rootPrefix?: string }
   const rendered: { head: string[]; body: string } = await createInertiaApp({
     page,
     render: renderToString,

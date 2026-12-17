@@ -103,4 +103,4 @@ ${form}
   return layout({ root: '../../../', title: `Offerte ${quote.number} – Aquatechshop.nl`, description: 'Je offerte bij Aquatechshop.nl.', body, groups });
 }
 
-module.exports = { shopQuotesPage, shopQuotePage, noticeHtml, NOTICES };
+module.exports = { shopQuotesPage, shopQuotePage, noticeHtml, NOTICES, STATUS_LABELS, dateOf };

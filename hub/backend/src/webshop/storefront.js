@@ -23,6 +23,7 @@ const { productPageModel, browsePageModel, searchPageModel } = require('./storef
 const { applySpecFilters } = require('./storefront-spec-filters');
 const { homePageModel } = require('./storefront-vue-home-model');
 const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
+const AccountModels = require('./storefront-vue-account-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
@@ -616,14 +617,46 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * @returns {void}
      */
     const sendWithGroups = (req, res, status, render) => sendPage(req, res, status, () => render(catalogOf(req).groups));
+    /**
+     * Answers an account page (Melding: TAK-0168): the old HTML page, or on the internal /__shop-vm/ address its view model
+     * for the Vue page in the new stack (storefront-vue-account-model.js). Same headers and status as the old page.
+     * @param {object} req The request.
+     * @param {object} res The response.
+     * @param {boolean} asModel true = answer the view model as JSON instead of the HTML page.
+     * @param {(groups: object[]) => string} render Builds the old HTML page.
+     * @param {(state: { content: object, shop: object, groups: object[], plannerOn: boolean }) => object} model Builds the view model.
+     * @returns {void}
+     */
+    const sendAccount = (req, res, asModel, render, model) => {
+      if (!asModel) return sendWithGroups(req, res, 200, render);
+      const { flags } = pageStateOf(req, res, 200);
+      res.setHeader('X-Shop-View-Model', '1');
+      return res.json(model({ content: contentOf(req), shop: flags, groups: catalogOf(req).groups, plannerOn: plannerOn() }));
+    };
+    /**
+     * A GET route of an account page (Melding: TAK-0168), registered twice: the page itself and, on the internal address
+     * /__shop-vm/..., the same handler answering the view model. The internal address answers only with header
+     * X-Shop-View-Model (else 404), and in a preview it answers the old page (like cmsRoute).
+     * @param {string} pattern The address below the shop root (e.g. '/inloggen').
+     * @param {(req: object, res: object, asModel: boolean) => any} handle Answers the page.
+     * @returns {void}
+     */
+    const accountRoute = (pattern, handle) => {
+      router.get(pattern, (req, res, next) => handle(req, res, false, next));
+      router.get(`/__shop-vm${pattern}`, (req, res, next) => {
+        if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        return handle(req, res, !isPreview(req), next);
+      });
+    };
 
-    router.get('/account', (req, res) => {
+    accountRoute('/account', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const viewer = accounts.viewer(req);
       if (!viewer) return res.redirect(302, '../inloggen/');
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', shopQuotes: Boolean(projectLists && projectLists.quotes) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
-        verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } }));
+      const options = { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', shopQuotes: Boolean(projectLists && projectLists.quotes) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
+        verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } };
+      sendAccount(req, res, asModel, (groups) => accountPage(viewer, groups, options), (state) => AccountModels.accountModel({ ...state, viewer, ...options }));
     });
     router.post('/account/bevestigen', async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -635,10 +668,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.redirect(303, `../?bevestiging=${sent ? 'ja' : 'nee'}`);
       } catch (error) { next(error); }
     });
-    router.get('/wachtwoord-vergeten', (req, res) => {
+    accountRoute('/wachtwoord-vergeten', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => forgotPage({}, groups));
+      sendAccount(req, res, asModel, (groups) => forgotPage({}, groups), (state) => AccountModels.forgotModel(state));
     });
     // Eigen limiet voor de links uit de mail (wachtwoord vergeten, herstellen, e-mail bevestigen): elke poging is een aanroep naar de server.
     const accountLinkLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `accountlink:${clientKey(req)}` });
@@ -668,11 +701,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       for (const name of names) link[name] = String(source[name] ?? '').slice(0, 200);
       return names.some((name) => link[name]) ? link : null;
     };
-    router.get('/wachtwoord-herstellen', (req, res) => {
+    accountRoute('/wachtwoord-herstellen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      sendWithGroups(req, res, 200, (groups) => resetPage({ link: linkOf(req.query, ['token', 'email']) }, groups));
+      const link = linkOf(req.query, ['token', 'email']);
+      sendAccount(req, res, asModel, (groups) => resetPage({ link }, groups), (state) => AccountModels.resetModel({ ...state, link }));
     });
     router.post('/wachtwoord-herstellen', form, accountLinkLimiter, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -684,11 +718,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         sendWithGroups(req, res, 200, (groups) => resetPage({ done: true }, groups));
       } catch (error) { next(error); }
     });
-    router.get('/e-mail-bevestigen', (req, res) => {
+    accountRoute('/e-mail-bevestigen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      sendWithGroups(req, res, 200, (groups) => verifyPage({ link: linkOf(req.query, ['id', 'exp', 'sig']) }, groups));
+      const link = linkOf(req.query, ['id', 'exp', 'sig']);
+      sendAccount(req, res, asModel, (groups) => verifyPage({ link }, groups), (state) => AccountModels.verifyModel({ ...state, link }));
     });
     router.post('/e-mail-bevestigen', form, accountLinkLimiter, async (req, res) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -745,17 +780,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * @returns {string} Het relatieve adres.
      */
     const destination = (next, fallback) => (next === 'planner' && plannerOn() ? '../app/beregening/' : next === 'afrekenen' ? '../afrekenen/' : fallback);
-    router.get('/inloggen', (req, res) => {
+    accountRoute('/inloggen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const next = nextOf(req.query.volgende);
       if (accounts.viewer(req)) return res.redirect(302, destination(next, '../account/'));
-      sendWithGroups(req, res, 200, (groups) => loginPage({ next }, groups));
+      sendAccount(req, res, asModel, (groups) => loginPage({ next }, groups), (state) => AccountModels.loginModel({ ...state, next }));
     });
-    router.get('/registreren', (req, res) => {
+    accountRoute('/registreren', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const next = nextOf(req.query.volgende);
       if (accounts.viewer(req)) return res.redirect(302, destination(next, '../account/'));
-      sendWithGroups(req, res, 200, (groups) => registerPage({ next: next === 'afrekenen' ? next : '' }, groups));
+      const registerNext = next === 'afrekenen' ? next : '';
+      sendAccount(req, res, asModel, (groups) => registerPage({ next: registerNext }, groups), (state) => AccountModels.registerModel({ ...state, next: registerNext }));
     });
     router.post('/inloggen', form, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -1103,23 +1139,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.setHeader('Cache-Control', 'no-store');
         return render();
       };
-      router.get('/account/projectlijsten', async (req, res, next) => {
+      accountRoute('/account/projectlijsten', async (req, res, asModel, next) => {
         try {
           if (withSlash(req, res)) return;
           await listsRoot(req, res, async () => {
             const result = await projectLists.overview(req);
-            sendWithGroups(req, res, 200, (groups) => projectListsPage(result, groups, String(req.query.melding || '')));
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => projectListsPage(result, groups, notice), (state) => AccountModels.projectListsModel({ ...state, result, notice }));
           }, '../../');
         } catch (error) { next(error); }
       });
-      router.get('/account/projectlijsten/:id', async (req, res, next) => {
+      accountRoute('/account/projectlijsten/:id', async (req, res, asModel, next) => {
         try {
           if (withSlash(req, res)) return;
           await listsRoot(req, res, async () => {
             const result = await projectLists.show(req, req.params.id);
             if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
             if (!result.list) return res.redirect(303, '../?melding=fout');
-            sendWithGroups(req, res, 200, (groups) => projectListPage(result.list, groups, String(req.query.melding || '')));
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => projectListPage(result.list, groups, notice), (state) => AccountModels.projectListModel({ ...state, list: result.list, notice }));
           }, '../../../');
         } catch (error) { next(error); }
       });
@@ -1165,23 +1203,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.setHeader('Cache-Control', 'no-store');
         return render();
       };
-      router.get('/account/offertes', async (req, res, next) => {
+      accountRoute('/account/offertes', async (req, res, asModel, next) => {
         try {
           if (withSlash(req, res)) return;
           await quotesRoot(req, res, async () => {
             const result = await shopQuotes.overview(req);
-            sendWithGroups(req, res, 200, (groups) => shopQuotesPage(result, groups, String(req.query.melding || '')));
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => shopQuotesPage(result, groups, notice), (state) => AccountModels.shopQuotesModel({ ...state, result, notice }));
           }, '../../');
         } catch (error) { next(error); }
       });
-      router.get('/account/offertes/:id', async (req, res, next) => {
+      accountRoute('/account/offertes/:id', async (req, res, asModel, next) => {
         try {
           if (withSlash(req, res)) return;
           await quotesRoot(req, res, async () => {
             const result = await shopQuotes.show(req, req.params.id);
             if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
             if (!result.quote) return res.redirect(303, '../?melding=fout');
-            sendWithGroups(req, res, 200, (groups) => shopQuotePage(result.quote, groups, String(req.query.melding || '')));
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => shopQuotePage(result.quote, groups, notice), (state) => AccountModels.shopQuoteModel({ ...state, quote: result.quote, notice }));
           }, '../../../');
         } catch (error) { next(error); }
       });
@@ -1925,7 +1965,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.type('application/pdf').send(pdf.body);
       });
       // De bestelhistorie van de ingelogde klant.
-      router.get('/bestellingen', async (req, res) => {
+      accountRoute('/bestellingen', async (req, res, asModel) => {
         if (withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
@@ -1934,7 +1974,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const page = Math.max(1, Math.floor(Number(req.query.pagina)) || 1);
         const history = await orders.listForUser(tenantId, viewer.id, { limit: HISTORY_PAGE, offset: (page - 1) * HISTORY_PAGE });
         const backorders = orders.backordersForUser ? await orders.backordersForUser(tenantId, viewer.id) : [];
-        sendWithGroups(req, res, 200, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE, backorders }));
+        sendAccount(req, res, asModel, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE, backorders }), (state) => AccountModels.ordersModel({ ...state, list: history, page, pageSize: HISTORY_PAGE, backorders }));
       });
     }
   }

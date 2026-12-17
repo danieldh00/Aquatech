@@ -1,8 +1,10 @@
 <?php
 
+use App\Domains\Webshop\Storefront\AccountPageController;
 use App\Domains\Webshop\Storefront\BrowsePageController;
 use App\Domains\Webshop\Storefront\CmsPageController;
 use App\Domains\Webshop\Storefront\HomePageController;
+use App\Domains\Webshop\Storefront\LiveAccountPageController;
 use App\Domains\Webshop\Storefront\LiveBrowsePageController;
 use App\Domains\Webshop\Storefront\LiveCmsPageController;
 use App\Domains\Webshop\Storefront\LiveHomePageController;
@@ -65,3 +67,28 @@ foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
 // the exact address / goes to Laravel (nginx `location = /`); every other address stays with the old storefront.
 Route::get('/test', HomePageController::class);
 Route::get('/', LiveHomePageController::class);
+
+// The account pages (Melding: TAK-0168): log in, register, password, e-mail, Mijn account with its project lists and
+// quotes, and Mijn bestellingen. The test addresses always draw with SSR; the real addresses only while the switch
+// `shopVueAccount` is on. Every other request under these prefixes (the forms, offerte.pdf, deeper paths) goes to the
+// old storefront unchanged. Identifiers are checked by the old storefront (an unknown one gives its own 404).
+$accountPaths = [
+    '/inloggen',
+    '/registreren',
+    '/wachtwoord-vergeten',
+    '/wachtwoord-herstellen',
+    '/e-mail-bevestigen',
+    '/account',
+    '/account/projectlijsten',
+    '/account/projectlijsten/{id}',
+    '/account/offertes',
+    '/account/offertes/{id}',
+    '/bestellingen',
+];
+foreach ($accountPaths as $accountPath) {
+    Route::get('/test'.$accountPath, AccountPageController::class)->where('id', $segments['slug']);
+    Route::get($accountPath, LiveAccountPageController::class)->where('id', $segments['slug']);
+}
+foreach (['inloggen', 'registreren', 'wachtwoord-vergeten', 'wachtwoord-herstellen', 'e-mail-bevestigen', 'account', 'bestellingen'] as $accountPrefix) {
+    Route::any('/'.$accountPrefix.'/{rest?}', OldShopPage::class)->where('rest', '.*');
+}

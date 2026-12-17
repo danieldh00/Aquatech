@@ -33,6 +33,8 @@ export interface HeadOptions {
   productCards: boolean
   /** Whether the page has a canonical path (false = it may show personal data, masked for Clarity). */
   canonical: boolean
+  /** An extra script of the page from the assets (the old layout() option `script`), loaded before the search suggestions. */
+  pageScript?: string
 }
 
 /**
@@ -89,6 +91,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
   const scripts = [
     ...(flyout ? ['menu.js'] : []),
     ...(options.subItemScript ? ['subartikelen.js'] : []),
+    ...(options.pageScript ? [options.pageScript] : []),
     'zoeksuggesties.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),
     ...(shop.analytics || shop.clarity ? ['analytiek.js'] : []),
