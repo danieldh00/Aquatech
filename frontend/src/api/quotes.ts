@@ -294,8 +294,8 @@ export function quotesPath(query: QuoteQuery = {}): string {
   return `${base}?${params.toString()}`
 }
 
-export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api): Promise<QuotePage> {
-  return client.request(quotesPath(query), { schema: pageSchema })
+export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<QuotePage> {
+  return client.request(quotesPath(query), { schema: pageSchema, signal })
 }
 
 /** A concept quote from an approved plan (the planner's "Offerte maken" and the plan picker of the overview). */
@@ -303,8 +303,8 @@ export function createQuoteFromPlan(planId: string, client: ApiClient = api): Pr
   return client.request(`${base}/from-plan`, { method: 'POST', body: { plan_id: planId }, schema: quoteSchema })
 }
 
-export function fetchQuote(id: string, client: ApiClient = api): Promise<Quote> {
-  return client.request(one(id), { schema: quoteSchema })
+export function fetchQuote(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Quote> {
+  return client.request(one(id), { schema: quoteSchema, signal })
 }
 
 /** Creates a quote. With `idempotencyKey` a repeated tap (or a retry after a lost answer) never makes a second quote. */
@@ -369,17 +369,17 @@ export function makeDepositInvoice(id: string, client: ApiClient = api): Promise
   return client.request(`${one(id)}/deposit-invoice`, { method: 'POST', schema: invoiceMadeSchema })
 }
 
-export function searchQuoteCustomers(search: string, client: ApiClient = api): Promise<CustomerHit[]> {
+export function searchQuoteCustomers(search: string, client: ApiClient = api, signal?: AbortSignal): Promise<CustomerHit[]> {
   return client
-    .request(`${base}/customers?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(customerHitSchema) }) })
+    .request(`${base}/customers?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(customerHitSchema) }), signal })
     .then((result) => result.data)
 }
 
 /** Articles for a quote line; with a customer the price is that customer's price (Prijsafspraken). */
-export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api): Promise<ArticleHit[]> {
+export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api, signal?: AbortSignal): Promise<ArticleHit[]> {
   const customer = customerId === null ? '' : `&customer_id=${encodeURIComponent(customerId)}`
   return client
-    .request(`${base}/articles?q=${encodeURIComponent(search)}${customer}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
+    .request(`${base}/articles?q=${encodeURIComponent(search)}${customer}`, { schema: z.object({ data: z.array(articleHitSchema) }), signal })
     .then((result) => result.data)
 }
 

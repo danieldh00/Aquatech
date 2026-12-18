@@ -41,6 +41,7 @@ import SalesStats from '../sales/SalesStats.vue'
 
 import '../sales/sales.css'
 import './quotes.css'
+import { useLeaveSignal } from '@/composables/useLeaveSignal'
 
 /**
  * Offertes (ADR 0070): the quotes, newest first, with the figures above them, search, status filter, archive, bulk
@@ -149,11 +150,14 @@ function toggle(id: string, on: boolean): void {
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
 let requestNumber = 0
 
+/** Aborts the loads of this screen when the user leaves it. */
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchQuotes({ search: search.value, status: status.value, source: source.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value })
+    const result = await fetchQuotes({ search: search.value, status: status.value, source: source.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     quotes.value = result.data
     total.value = result.total

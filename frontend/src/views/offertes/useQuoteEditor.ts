@@ -41,6 +41,7 @@ import {
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
 import { quoteWorkbook } from './quote-excel'
+import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
@@ -78,6 +79,8 @@ export interface LineForm {
 /** All state and actions of the quote screen: load, autosave, totals preview, shipping classes, search, status and dialogs. */
 export function useQuoteEditor() {
   const route = useRoute()
+  /** Aborts the loads and searches of this screen when the user leaves it. */
+  const leaveSignal = useLeaveSignal()
   const router = useRouter()
 
   const quote = ref<Quote | null>(null)
@@ -323,7 +326,7 @@ export function useQuoteEditor() {
     }
     loading.value = true
     try {
-      quote.value = await fetchQuote(id)
+      quote.value = await fetchQuote(id, undefined, leaveSignal)
       fill(quote.value)
       savedDraft = JSON.stringify(draft())
       loadError.value = null
@@ -628,7 +631,7 @@ export function useQuoteEditor() {
       return
     }
     customerTimer = setTimeout(() => {
-      searchQuoteCustomers(text.trim())
+      searchQuoteCustomers(text.trim(), undefined, leaveSignal)
         .then((hits) => {
           customerResults.value = hits
         })
@@ -711,7 +714,7 @@ export function useQuoteEditor() {
       return
     }
     articleTimer = setTimeout(() => {
-      searchQuoteArticles(text.trim(), form.customer_id)
+      searchQuoteArticles(text.trim(), form.customer_id, undefined, leaveSignal)
         .then((hits) => {
           articleResults.value = hits
         })

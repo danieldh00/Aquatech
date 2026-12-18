@@ -19,7 +19,5 @@
     "app/Domains/Webshop/Orders/CustomerOrderChanges.php",
     "app/Support/Legacy/LegacySchema.php"
   ],
-  "request_all": [
-    "app/Domains/Webshop/Http/Content/ShopContentController.php"
-  ]
+  "request_all": []
 }

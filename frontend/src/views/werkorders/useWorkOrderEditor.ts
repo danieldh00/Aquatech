@@ -41,6 +41,7 @@ import {
   type WorkOrderStep,
 } from '@/api/workorders'
 import type { SortState } from '@/components/ui/sort'
+import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import {
   cachedWorkOrder,
@@ -64,6 +65,8 @@ import { saveFile } from '@/utils/save-file'
 /** All state and actions of the work order screen: load, save with revision, planning, steps, material, stock, bookings and dialogs. */
 export function useWorkOrderEditor() {
   const route = useRoute()
+  /** Aborts the loads of this screen when the user leaves it. */
+  const leaveSignal = useLeaveSignal()
   const router = useRouter()
 
   const id = computed(() => String(route.params.id))
@@ -358,7 +361,7 @@ export function useWorkOrderEditor() {
    * based on: a save after a colleague's change then gets a conflict instead of silently undoing it.
    */
   async function refreshBookings(workOrderId: string): Promise<void> {
-    const fresh = await fetchWorkOrder(workOrderId)
+    const fresh = await fetchWorkOrder(workOrderId, undefined, leaveSignal)
     const base = workOrder.value
     if (base === null) {
       fill(fresh, true, true)
@@ -369,7 +372,7 @@ export function useWorkOrderEditor() {
 
   /** Reads the stock picture; a failure leaves the panel empty. */
   async function loadStock(workOrderId: string): Promise<void> {
-    const panel = await fetchStockPanel(workOrderId).catch(() => ({ rows: [], notInStock: [], chooseSubItem: [] }))
+    const panel = await fetchStockPanel(workOrderId, undefined, leaveSignal).catch(() => ({ rows: [], notInStock: [], chooseSubItem: [] }))
     stockRows.value = panel.rows
     notInStock.value = panel.notInStock
     chooseSubItem.value = panel.chooseSubItem
@@ -438,7 +441,7 @@ export function useWorkOrderEditor() {
     loading.value = true
     loadError.value = null
     try {
-      const [current, members] = await Promise.all([isNew.value ? Promise.resolve(null) : fetchWorkOrder(id.value), fetchStaff().catch(() => [])])
+      const [current, members] = await Promise.all([isNew.value ? Promise.resolve(null) : fetchWorkOrder(id.value, undefined, leaveSignal), fetchStaff(undefined, leaveSignal).catch(() => [])])
       staff.value = members
       if (current) {
         fill(current)

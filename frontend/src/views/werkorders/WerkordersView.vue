@@ -34,6 +34,7 @@ import type { SortState } from '@/components/ui/sort'
 import UiTable from '@/components/ui/UiTable.vue'
 
 import './workorders.css'
+import { useLeaveSignal } from '@/composables/useLeaveSignal'
 
 /**
  * Werkorders (ADR 0080): the work orders, open ones first by planned date, with search, status and "only mine".
@@ -142,11 +143,14 @@ function currentQuery() {
 // Only the answer of the newest request counts.
 let requestNumber = 0
 
+/** Aborts the loads of this screen when the user leaves it. */
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchWorkOrders({ ...currentQuery(), page: page.value, perPage: pageSize.value })
+    const result = await fetchWorkOrders({ ...currentQuery(), page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     workOrders.value = result.data
     total.value = result.total
