@@ -6,7 +6,6 @@ use App\Domains\Purchasing\ConversationRecognizer;
 use App\Domains\Purchasing\PurchasingText;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -16,12 +15,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class RecognizeConversationController
 {
-    public function __invoke(Request $request, ConversationRecognizer $recognizer): JsonResponse
+    public function __invoke(RecognizeConversationRequest $request, ConversationRecognizer $recognizer): JsonResponse
     {
-        $request->validate([
-            'text' => ['nullable', 'string', 'max:5000'],
-            'supplier_id' => ['nullable', 'uuid'],
-        ]);
         $chosen = null;
         $supplierId = $request->string('supplier_id')->toString();
         if ($supplierId !== '') {

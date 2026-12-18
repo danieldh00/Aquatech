@@ -6,7 +6,6 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Planner\SprinklerLibrary;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Replaces the own sprinkler rows with an uploaded library `{ bodies, nozzles }` (the Excel is read in the browser).
@@ -14,9 +13,8 @@ use Illuminate\Http\Request;
  */
 final class UpdateSprinklerLibraryController
 {
-    public function __invoke(Request $request, SprinklerLibrary $library, AuditLog $audit): JsonResponse
+    public function __invoke(UpdateSprinklerLibraryRequest $request, SprinklerLibrary $library, AuditLog $audit): JsonResponse
     {
-        $request->validate(['bodies' => ['present', 'array', 'max:500'], 'nozzles' => ['present', 'array', 'max:2000']]);
         /** @var User $user */
         $user = $request->user();
         $result = $library->replace(['bodies' => $request->input('bodies'), 'nozzles' => $request->input('nozzles')], $user->id);

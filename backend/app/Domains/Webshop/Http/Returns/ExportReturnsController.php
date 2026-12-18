@@ -9,10 +9,8 @@ use App\Domains\Webshop\Returns\WebReturnLine;
 use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\Rule;
 
 /**
  * GET /api/webshop/returns/export: the returns as Excel, one row per returned line, with the same status filter as the
@@ -26,9 +24,9 @@ final class ExportReturnsController
 
     private const array REASONS = ['niet_nodig' => 'Niet meer nodig', 'verkeerd' => 'Verkeerd artikel', 'defect' => 'Defect', 'anders' => 'Anders'];
 
-    public function __invoke(Request $request, XlsxWriter $writer): Response
+    public function __invoke(ExportReturnsRequest $request, XlsxWriter $writer): Response
     {
-        $input = $request->validate(['status' => ['nullable', 'string', Rule::in(WebReturn::STATUSES)]]);
+        $input = $request->validated();
         $query = WebReturn::query()->join('web_orders', 'web_orders.id', '=', 'web_returns.web_order_id')
             ->where('web_orders.tenant_id', app(Tenancy::class)->id());
         if (is_string($input['status'] ?? null)) {

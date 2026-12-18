@@ -3,16 +3,14 @@
 namespace App\Domains\Purchasing\Shipments;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * GET /api/purchasing/shipments[?status=]: all shipments, soonest expected arrival first.
  */
 final class ListShipmentsController
 {
-    public function __invoke(Request $request, ShipmentData $data, ShipmentSchedule $schedule): JsonResponse
+    public function __invoke(ListShipmentsRequest $request, ShipmentData $data, ShipmentSchedule $schedule): JsonResponse
     {
-        $request->validate(['status' => ['sometimes', 'in:'.implode(',', Shipment::STATUSES).',open']]);
         $query = Shipment::query();
         $status = $request->query('status');
         if ($status === 'open') {

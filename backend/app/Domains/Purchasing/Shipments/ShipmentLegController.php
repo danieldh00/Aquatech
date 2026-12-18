@@ -3,7 +3,6 @@
 namespace App\Domains\Purchasing\Shipments;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,17 +11,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class ShipmentLegController
 {
-    public function __invoke(Request $request, Shipment $shipment, ShipmentData $data): JsonResponse
+    public function __invoke(ShipmentLegRequest $request, Shipment $shipment, ShipmentData $data): JsonResponse
     {
-        $input = $request->validate([
-            'legs' => ['present', 'array', 'max:6'],
-            'legs.*.load_port' => ['nullable', 'string', 'max:80'],
-            'legs.*.discharge_port' => ['nullable', 'string', 'max:80'],
-            'legs.*.vessel' => ['nullable', 'string', 'max:80'],
-            'legs.*.vessel_imo' => ['nullable', 'string', 'max:10'],
-            'legs.*.departure_on' => ['nullable', 'date_format:Y-m-d'],
-            'legs.*.arrival_on' => ['nullable', 'date_format:Y-m-d'],
-        ]);
+        $input = $request->validated();
         /** @var list<array<string, string|null>> $legs */
         $legs = $input['legs'];
         DB::transaction(function () use ($shipment, $legs): void {

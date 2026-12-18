@@ -7,7 +7,6 @@ use App\Domains\Purchasing\CustomerOrders\CustomerOrderSupply;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * PUT /api/purchasing/orders/{order}/delivery {kind, address}: where the supplier delivers a concept for a customer
@@ -15,13 +14,8 @@ use Illuminate\Http\Request;
  */
 final class UpdateOrderDeliveryController
 {
-    public function __invoke(Request $request, PurchaseOrder $order, CustomerOrderSupply $supply, OrderData $data, AuditLog $audit): JsonResponse
+    public function __invoke(UpdateOrderDeliveryRequest $request, PurchaseOrder $order, CustomerOrderSupply $supply, OrderData $data, AuditLog $audit): JsonResponse
     {
-        $request->validate([
-            'kind' => ['required', 'string', 'max:10'],
-            'address' => ['nullable', 'array:name,street,postcode,city,country'],
-            'address.*' => ['nullable', 'string', 'max:120'],
-        ]);
         /** @var User $actor */
         $actor = $request->user();
         /** @var array<string, mixed> $address */

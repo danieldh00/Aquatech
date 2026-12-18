@@ -7,7 +7,6 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * "Wijzigen door klant toegestaan" of an open order (TAK-0041): staff lock an order for changes by the customer, or
@@ -15,9 +14,8 @@ use Illuminate\Http\Request;
  */
 final class UpdateOrderCustomerEditController
 {
-    public function __invoke(Request $request, string $order, AuditLog $audit): JsonResponse
+    public function __invoke(UpdateOrderCustomerEditRequest $request, string $order, AuditLog $audit): JsonResponse
     {
-        $request->validate(['allow' => ['required', 'boolean']]);
         $found = OrderData::find($order);
         if ($found === null) {
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);

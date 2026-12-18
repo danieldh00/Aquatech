@@ -6,16 +6,14 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Planner\PlanStore;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Offers a plan for review, with an optional question for the installer.
  */
 final class RequestReviewController
 {
-    public function __invoke(Request $request, string $plan, PlanStore $plans, AuditLog $audit): JsonResponse
+    public function __invoke(RequestReviewRequest $request, string $plan, PlanStore $plans, AuditLog $audit): JsonResponse
     {
-        $request->validate(['question' => ['nullable', 'string', 'max:500']]);
         /** @var User $user */
         $user = $request->user();
         $question = $request->input('question');

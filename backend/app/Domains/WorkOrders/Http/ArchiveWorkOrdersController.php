@@ -6,7 +6,6 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * POST /api/workorders/archive: puts work orders in the archive or brings them back (right `beheer`, at most 500 at a time).
@@ -16,11 +15,11 @@ final class ArchiveWorkOrdersController
 {
     public function __construct(private readonly AuditLog $audit) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(ArchiveWorkOrdersRequest $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid'], 'restore' => ['nullable', 'boolean']]);
+        $data = $request->validated();
         /** @var list<string> $ids */
         $ids = $request->collect('ids')->map(static fn (mixed $id): string => is_string($id) ? $id : '')->unique()->values()->all();
         $restore = (bool) ($data['restore'] ?? false);
