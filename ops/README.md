@@ -3,9 +3,9 @@
 AquaTech Hub wordt stap voor stap omgezet van de Node-app in `hub/` naar een Laravel-API (`backend/`) en een
 Vue-SPA (`frontend/`). Deze map bevat de Docker-inrichting en het serverwerk voor die nieuwe stack.
 
-**Stand: fase 0.** Alles hier staat klaar en is getest, maar er is nog **niets op een server geïnstalleerd**.
-De oude app draait ongewijzigd vanuit `deploy/apps01/`; die map wordt hier niet aangeraakt. De overstap valt
-later samen met de VPS-verhuizing.
+**Stand: live sinds 2026-12-14.** De nieuwe stack draait op apps01 achter de tunnel naar `web`; de oude app blijft als
+terugval draaien vanuit `deploy/apps01/` (frozen, zie `docs/hub-verwijderen-blokkades.md`). Updates, back-ups,
+herstel en schijfruimte lopen via de servertaken in `ops/servertaken/`.
 
 ## Opbouw
 

@@ -136,6 +136,8 @@ final class QuoteInvoicer
             $withOrders ? $base : array_fill_keys(array_column($open, 'rate'), PHP_INT_MAX),
             false,
             static fn (int $rate): string => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $rate]),
+            // Without a discount the base per rate is the real one: the deduction can then drop the total by exactly the deposit.
+            $withOrders || ($full->discount_bp === 0 && $full->discount_cents === 0) ? $base : null,
         );
         $discount = $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
             : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
@@ -174,11 +176,12 @@ final class QuoteInvoicer
             foreach (QuoteMath::depositSplit($amount, $full->vat_breakdown['vat'] ?? []) as $part) {
                 $lines[] = [
                     'description' => QuoteText::get($english ? 'deposit_line_en' : 'deposit_line', ['number' => $full->number, 'rate' => $part['rate']]),
-                    'quantity_hundredths' => 100, 'unit_price_cents' => $part['net_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'overig',
+                    // In prices incl. VAT: the invoice and the payment link say exactly the agreed amount (TAK-0192, F-03).
+                    'quantity_hundredths' => 100, 'unit_price_cents' => $part['gross_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'overig',
                 ];
             }
 
-            return $this->invoices->create([...$this->head($full), 'lines' => $lines], [
+            return $this->invoices->create([...$this->head($full), 'prices_incl' => true, 'lines' => $lines], [
                 'source' => 'offerte', 'quote_id' => $full->id, 'deposit' => ['quote_number' => $full->number, 'amount_cents' => $amount],
             ], $userId)->id;
         });

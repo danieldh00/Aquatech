@@ -214,6 +214,14 @@ grep -q 'startte niet gezond' "$STATUS_DIR/herstel.json" || fail "unhealthy mess
 grep -q 'RENAME TO "hub";' "$FAKE_STATE/sql" || fail "rollback after unhealthy start"
 pass "a failed restore or unhealthy start puts the previous schema back"
 
+# A server dump without its .hmac is refused (TAK-0192, S-08): pg-backup.sh always writes one.
+make_dump hub-20261218-031500.dump.enc; rm -f "$SOURCE/hub-20261218-031500.dump.enc.hmac"
+request "{\"id\":\"$ID\",\"action\":\"terugzetten\",\"source\":\"server\",\"name\":\"hub-20261218-031500.dump.enc\"}"
+run hub-prod --aanvraag && fail "server dump without hmac"
+grep -q 'ontbreekt het .hmac' "$STATUS_DIR/herstel.json" || fail "missing hmac explained"
+grep -q 'RENAME' "$FAKE_STATE/sql" && fail "nothing touched without hmac"
+pass "a server dump without .hmac is refused before anything changes"
+
 uuid_file=3c1b8e1e-0d6e-4a55-8f3a-9e1b2c3d4e5f.dump.enc
 mkdir -p "$REQUEST_DIR/herstelbestanden"
 printf 'geen back-up' >"$REQUEST_DIR/herstelbestanden/$uuid_file"

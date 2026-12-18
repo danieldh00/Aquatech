@@ -8,8 +8,9 @@ Doelarchitectuur van de omzetting (ADR 0010). De oude app in `hub/` staat beschr
 Browser
   └─ web (nginx)
        ├─ /api/ (behalve /api/health), /sanctum/csrf-cookie, /up  → app (Laravel, php-fpm)
-       ├─ omgezette schermpaden onder /app/                        → SPA (frontend/dist)
-       └─ al het andere                                            → oude Node-app (hub/)
+       ├─ app-schermen onder /app/                                  → SPA (frontend/dist)
+       ├─ webshop (/, product, categorie, account, kassa)           → Laravel + Inertia SSR (ssr)
+       └─ noodschakelaar `@old_shop` (alleen terugval)              → oude Node-app (hub/), zie docs/hub-verwijderen-blokkades.md
 
 queue      verwerkt jobs uit de database-queue (onder andere mail)
 scheduler  start geplande taken
@@ -24,7 +25,7 @@ PostgreSQL één server: schema `aquatech` (oud) en een eigen schema voor Larave
 | scheduler | geplande taken |
 | PostgreSQL | dezelfde server als de oude app, eigen schema |
 
-De inrichting van de containers komt in `ops/` en is er nog niet (zie `docs/stand/`).
+De inrichting van de containers staat in `ops/compose.yaml` (app, queue, scheduler, web, ssr, migrate) en `ops/compose.db.yaml`; de stack is sinds 2026-12-14 live. Wat nog van `hub/` afhangt: `docs/hub-verwijderen-blokkades.md`.
 
 ## Backend
 

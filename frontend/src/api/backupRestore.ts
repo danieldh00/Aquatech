@@ -94,7 +94,8 @@ export interface SourceChoice {
 
 const queued = z.object({ queued: z.boolean(), id: z.string() })
 
-export async function saveSchedule(input: BackupSchedule, client: ApiClient = api): Promise<BackupSchedule> {
+/** `password` is needed when fewer chains are kept than now (TAK-0192, S-03). */
+export async function saveSchedule(input: BackupSchedule & { password?: string }, client: ApiClient = api): Promise<BackupSchedule> {
   return (await client.request('/api/admin/backups/schedule', { method: 'PUT', body: input, schema: z.object({ schedule: scheduleSchema }) })).schedule
 }
 

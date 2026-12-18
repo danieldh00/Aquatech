@@ -22,7 +22,7 @@ import { useSubmit } from '@/composables/useSubmit'
 const props = defineProps<{ host: BackupHostState }>()
 const emit = defineEmits<{ changed: [] }>()
 
-const form = ref({ fullDay: '0', fullTime: '02:00', incrementalTime: '02:00', keepChains: '4' })
+const form = ref({ fullDay: '0', fullTime: '02:00', incrementalTime: '02:00', keepChains: '4', password: '' })
 const saving = useSubmit()
 const starting = useSubmit()
 const notice = ref<string | null>(null)
@@ -30,7 +30,7 @@ const notice = ref<string | null>(null)
 watch(
   () => props.host.schedule,
   (schedule) => {
-    form.value = { fullDay: String(schedule.fullDay), fullTime: schedule.fullTime, incrementalTime: schedule.incrementalTime, keepChains: String(schedule.keepChains) }
+    form.value = { fullDay: String(schedule.fullDay), fullTime: schedule.fullTime, incrementalTime: schedule.incrementalTime, keepChains: String(schedule.keepChains), password: '' }
   },
   { immediate: true },
 )
@@ -62,6 +62,7 @@ async function submit(): Promise<void> {
       fullTime: form.value.fullTime,
       incrementalTime: form.value.incrementalTime,
       keepChains: Number(form.value.keepChains),
+      ...(form.value.password === '' ? {} : { password: form.value.password }),
     })
   })
   if (ok) {
@@ -169,6 +170,21 @@ function chainDate(id: string): string {
             :id="id"
             v-model="form.keepChains"
             :options="keepOptions"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Wachtwoord"
+          hint="Alleen nodig als je minder weken bewaart dan nu."
+          :error="saving.fieldError('password')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.password"
+            type="password"
+            autocomplete="current-password"
             :described-by="describedBy"
             :invalid="invalid"
           />

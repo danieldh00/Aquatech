@@ -7,7 +7,6 @@ use App\Domains\Backups\DriveConnector;
 use App\Domains\Backups\DriveSettings;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * POST /api/admin/backups/drive/disconnect: withdraws the permission at Google (best effort) and wipes the token here.
@@ -15,7 +14,7 @@ use Illuminate\Http\Request;
  */
 final class DisconnectDriveController
 {
-    public function __invoke(Request $request, DriveConnector $connector, DriveSettings $drive, AuditLog $audit): JsonResponse
+    public function __invoke(DisconnectDriveRequest $request, DriveConnector $connector, DriveSettings $drive, AuditLog $audit): JsonResponse
     {
         $revoked = $connector->disconnect();
         /** @var User $user */

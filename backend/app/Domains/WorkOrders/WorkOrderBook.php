@@ -347,7 +347,7 @@ final class WorkOrderBook
     private function insert(WorkOrder $workOrder, array $input, ?User $actor): WorkOrder
     {
         $this->fill($workOrder, $input);
-        $workOrder->number = $this->nextNumber(CarbonImmutable::now()->year);
+        $workOrder->number = $this->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year);
         $workOrder->save();
         $this->stock->sync($workOrder, $actor);
         $this->announcePlanning($workOrder, null, $actor);

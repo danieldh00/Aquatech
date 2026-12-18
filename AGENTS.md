@@ -14,6 +14,9 @@ AquaTech Hub: multitenant SaaS for irrigation experts, built from modules (dashb
 Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs as a plain web server in Docker (port 3300); nothing depends on Home Assistant. **UI text stays in Dutch.** Code comments and docs: English from 2026-12-13 (see *Language policy* in `CLAUDE.md`).
 
 ## Codebase map
+**Live stack (work here):** `backend/` Laravel (`app/Domains/<topic>/`, migrations `database/migrations/NNNN_*.php`, tests `tests/`), `frontend/` Vue 3 SPA + SSR shop, `ops/` containers and servertaken (`ops/servertaken/`), `docs/ARCHITECTUUR-NIEUW.md`, `docs/features/`, `docs/stand/` (status per PR), `docs/adr/`. Rules per folder: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md`. What still ties the repo to `hub/`: `docs/hub-verwijderen-blokkades.md`.
+
+**Old app (frozen reference, table below):**
 | Path | Contents |
 |---|---|
 | `hub/backend/src/server.js` | Express app, route assembly, `identify()`, CSP (platform-admin routes `/api/platform` live in `platform/platform-routes.js`) |

@@ -1,5 +1,7 @@
 # AquaTech Hub — working memory
 
+> **Live stack = `backend/` (Laravel) + `frontend/` (Vue) + `ops/` (since 2026-12-14). Read `AGENTS.md` and the short `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md` first; architecture: `docs/ARCHITECTUUR-NIEUW.md`.** Everything below in this file describes the old app in `hub/` (frozen reference, nothing new is built there) and is only needed when porting behaviour. What still blocks removing `hub/`: `docs/hub-verwijderen-blokkades.md`.
+
 > Short entry point for agents: see `AGENTS.md` (map, commands, core rules). This file is the full working memory; on conflict this file wins. Fixed workflow to save usage (targeted tasks, draft PR until the work is done, run touched tests locally first, small PRs, stop after the merge): section *Zuinig werken* in `AGENTS.md`.
 
 > **Feature docs:** `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.

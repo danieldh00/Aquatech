@@ -4,15 +4,19 @@ namespace App\Domains\Backups\Http;
 
 use App\Domains\Backups\BackupHost;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 /**
  * The back-up schedule: weekday and time of the full backup, time of the daily incremental one, chains kept and the
- * restore test (on/off, weekday, time). Days 0 = Sunday; times Europe/Amsterdam.
+ * restore test (on/off, weekday, time). Days 0 = Sunday; times Europe/Amsterdam. Keeping fewer chains than now asks the
+ * own password again (TAK-0192, S-03).
  *
  * @phpstan-import-type Schedule from BackupHost
  */
 final class ScheduleRequest extends FormRequest
 {
+    use ChecksPassword;
+
     /**
      * @return array<string, list<string>>
      */
@@ -28,7 +32,20 @@ final class ScheduleRequest extends FormRequest
             'testEnabled' => ['required', 'boolean'],
             'testDay' => ['required', 'integer', 'between:0,6'],
             'testTime' => ['required', 'string', $clock],
+            'password' => ['sometimes', 'nullable', 'string', 'max:200'],
         ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->isEmpty() && $this->integer('keepChains') < app(BackupHost::class)->schedule()['keepChains']) {
+                $this->checkPassword($validator);
+            }
+        }];
     }
 
     /**

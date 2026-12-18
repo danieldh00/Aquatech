@@ -198,6 +198,7 @@ final class Quote extends Model
 
     public function isExpired(): bool
     {
-        return $this->valid_until->endOfDay()->isPast();
+        // The last valid day ends at midnight in the Netherlands, not in UTC (TAK-0192, F-07).
+        return $this->valid_until->toDateString() < CarbonImmutable::now('Europe/Amsterdam')->toDateString();
     }
 }

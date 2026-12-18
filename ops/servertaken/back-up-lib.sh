@@ -406,7 +406,11 @@ verify_dump() { # <encrypted file> <work dir>
   check_mac "$file" || mac_rc=$?
   case "$mac_rc" in
     1) SOURCE_ERROR="De integriteitscontrole (HMAC) klopt niet: het bestand is gewijzigd of beschadigd, of de hoofdsleutel is anders."; return 1 ;;
-    2) SOURCE_NOTE="Geen integriteitscontrole (.hmac) bij dit bestand; alleen ontsleutelen en inhoud gecontroleerd." ;;
+    2) case "$file" in
+         # A dump of pg-backup.sh always has its .hmac: without it the file was removed or swapped (TAK-0192, S-08).
+         "$DUMP_DIR"/*) SOURCE_ERROR="Bij deze back-up ontbreekt het .hmac-bestand: de integriteit is niet te controleren, dus hij wordt niet gebruikt."; return 1 ;;
+         *) SOURCE_NOTE="Geen integriteitscontrole (.hmac) bij dit bestand; alleen ontsleutelen en inhoud gecontroleerd." ;;
+       esac ;;
   esac
   decrypt_file "$file" >"$work/bron.dump" 2>/dev/null || { SOURCE_ERROR="Het bestand is niet te ontsleutelen (geen back-up van deze server of een andere hoofdsleutel)."; return 1; }
   chmod 600 "$work/bron.dump"

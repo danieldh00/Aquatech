@@ -151,6 +151,31 @@ final class WorkOrderCostingTest extends TestCase
         $this->assertSame(1, DB::table('audit_log')->where('event', 'nacalculatie_export')->count());
     }
 
+    public function test_material_invoiced_by_a_sales_order_is_not_extra_work_on_the_final_invoice(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $quote = $this->id($this->postJson('/api/quotes', [
+            'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
+            'lines' => [
+                ['code' => 'KBI.20.12', 'description' => 'Knie', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
+                ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+            ],
+        ])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated();
+        $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
+
+        $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoice);
+        $this->assertSame(0, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('description', 'like', 'Meerwerk%')->count());
+        $this->assertSame(1, DB::table('invoice_lines')->where('invoice_id', $invoice)->count());
+    }
+
     public function test_a_fixed_discount_counts_once(): void
     {
         $quote = [
