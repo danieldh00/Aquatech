@@ -1,5 +1,5 @@
 # New stack (Laravel-API in backend/, Vue-SPA in frontend/): stijl, typecontrole, tests met dekking en de build.
-# De bestaande ci.yml blijft hub/ bewaken. De samenvattende job `ci` komt als verplichte controle in de ruleset.
+# The summary job `ci` is a required check in the ruleset (the old app's ci.yml went with hub/, Melding: TAK-0201).
 # Geen `paths:`-filter (een verplichte controle die niet start blijft hangen): de job `wijzigingen` laat de zware jobs
 # overslaan als hun deel niet geraakt is. Acties staan vast op commit-SHA.
 name: CI

@@ -1,12 +1,10 @@
 name: Release
 
-# Bouwt bij elke nieuwe app-versie op master een image en zet die in GHCR:
-#   ghcr.io/danieldh00/aquatech:<versie>  en  :latest
-# Volgorde: versie en notes -> tests -> bouwen -> smoketest -> pushen.
-# Versie en notes: PR's brengen alleen een bestand changes/<naam>.md mee; de eerste job geeft dat het
-# volgende versienummer, werkt package.json, CHANGELOG.md en releases.js bij en commit dat naar master
-# (met [skip ci], zodat er geen tweede run ontstaat). Zie changes/README.md. Faalt een stap, dan komt er
-# geen nieuw image en rolt de server (deploy/apps01/update.sh) niets uit.
+# Version and release notes: PRs only bring a file changes/<name>.md; this workflow gives it the next version number,
+# updates VERSION, CHANGELOG.md and backend/resources/releases/releases.js (news in the app, version in /api/health)
+# and commits that to master (with [skip ci], so no second run starts). See changes/README.md.
+# The images of the app are built and published by images.yml; the old app's image (ghcr.io/danieldh00/aquatech)
+# is no longer built (Melding: TAK-0201). Until hub/ is gone from master the old paths in hub/ are used.
 
 # Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
 # master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
@@ -18,7 +16,6 @@ on:
   push:
     branches: [master]
     paths:
-      - "hub/**"
       - "changes/**"
       - ".github/workflows/release.yml"
   schedule:
@@ -32,9 +29,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  IMAGE: ghcr.io/danieldh00/aquatech
-
 jobs:
   # Verwerkt de bestanden in changes/ tot een nieuwe versie op master. Geen bestanden = niets te doen.
   # Rechten: master is beschermd (PR verplicht, geen bypass). Zet daarom een token in het secret
@@ -47,10 +41,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      packages: read
-    outputs:
-      ref: ${{ steps.bump.outputs.ref }}
-      build: ${{ steps.bump.outputs.build }}
     steps:
       - name: Wait so merges close together share one release
         if: ${{ github.event_name == 'push' }}
@@ -75,13 +65,22 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git -c "http.https://github.com/.extraheader=$auth_header" fetch origin master
             git reset --hard origin/master
-            node hub/backend/tools/release-notes.js
+            # scripts/release/ once hub/ is gone from master (Melding: TAK-0201), the old place until then.
+            if [ -f scripts/release/release-notes.js ]; then
+              script=scripts/release/release-notes.js
+              files="changes VERSION CHANGELOG.md backend/resources/releases/releases.js"
+            else
+              script=hub/backend/tools/release-notes.js
+              files="changes hub/backend/package.json hub/CHANGELOG.md hub/frontend/nieuws/releases.js"
+            fi
+            node "$script"
             if git diff --quiet HEAD; then
               echo "Niets te bumpen."
               break
             fi
-            version=$(jq -r .version hub/backend/package.json)
-            git add -A changes hub/backend/package.json hub/CHANGELOG.md hub/frontend/nieuws/releases.js
+            if [ -f VERSION ]; then version=$(tr -d '[:space:]' <VERSION); else version=$(jq -r .version hub/backend/package.json); fi
+            # shellcheck disable=SC2086 # $files is a list of paths
+            git add -A $files
             git commit -m "Release $version [skip ci]"
             if git -c "http.https://github.com/.extraheader=$auth_header" push origin HEAD:master; then
               break
@@ -90,144 +89,3 @@ jobs:
             [ "$attempt" = 5 ] && exit 1
             sleep $((attempt * 5))
           done
-          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # Build only when something new exists: a fresh bump, or a version whose image is missing
-          # (a failed earlier run). Otherwise the half-hourly run ends here.
-          version=$(jq -r .version hub/backend/package.json)
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
-          if docker manifest inspect "$IMAGE:$version" >/dev/null 2>&1; then
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "Image $IMAGE:$version bestaat al; niets te bouwen."
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  # De tests tegen PostgreSQL (de enige database).
-  test:
-    needs: prepare
-    if: needs.prepare.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    services:
-      postgres:
-        image: mirror.gcr.io/library/postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --shm-size 1g
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    defaults:
-      run:
-        working-directory: hub/backend
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ needs.prepare.outputs.ref }}
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: hub/backend/package-lock.json
-      - run: npm ci
-      - run: npm test
-        env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
-      - run: npm audit --omit=dev --audit-level=high
-
-  publish:
-    needs: [prepare, test]
-    if: needs.prepare.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-      id-token: write # keyless ondertekenen met cosign (OIDC-identiteit van deze workflow)
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ needs.prepare.outputs.ref }}
-
-      - name: Versie bepalen
-        id: version
-        run: |
-          v=$(jq -r .version hub/backend/package.json)
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Versie: $v"
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Bestaat deze versie al?
-        id: exists
-        run: |
-          if docker manifest inspect "$IMAGE:${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Image $IMAGE:${{ steps.version.outputs.version }} bestaat al; niets te doen."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-        with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
-        if: steps.exists.outputs.skip == 'false'
-
-      - name: Bouwen (lokaal laden voor de smoketest)
-        if: steps.exists.outputs.skip == 'false'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: hub
-          platforms: linux/amd64
-          load: true
-          tags: aquatech:smoke
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Smoketest
-        if: steps.exists.outputs.skip == 'false'
-        run: |
-          docker network create smokenet
-          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke mirror.gcr.io/library/postgres:17
-          for i in $(seq 1 30); do docker exec smokedb pg_isready -U postgres && break; sleep 2; done
-          docker run -d --name smoke --network smokenet -p 3300:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" aquatech:smoke
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3300/api/health && exit 0; sleep 2; done
-          docker logs smoke
-          exit 1
-
-      # Pas na een geslaagde smoketest naar GHCR: :latest wijst nooit naar een kapot image.
-      - name: Pushen naar GHCR
-        id: push
-        if: steps.exists.outputs.skip == 'false'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: hub
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:latest
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
-          cache-from: type=gha
-
-      # Ondertekenen op digest (niet op tag): de server controleert dezelfde digest vóór een uitrol.
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-        if: steps.exists.outputs.skip == 'false'
-        with:
-          cosign-release: v3.1.4
-
-      - name: Image ondertekenen
-        if: steps.exists.outputs.skip == 'false'
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          test -n "$DIGEST"
-          cosign sign --yes "$IMAGE@$DIGEST"

@@ -29,4 +29,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: node hub/backend/tools/release-notes.js --pull-request "origin/${{ github.base_ref }}"
+        # scripts/release/ once hub/ is gone (Melding: TAK-0201); hub/backend/tools/ until then.
+        run: |
+          script=scripts/release/release-notes.js
+          [ -f "$script" ] || script=hub/backend/tools/release-notes.js
+          node "$script" --pull-request "origin/${{ github.base_ref }}"

@@ -1,7 +1,7 @@
 name: Rooktests
 
 # Na elke geslaagde Release: wacht tot de live omgeving de nieuwe versie draait (de server rolt binnen ~15 minuten
-# uit, zie deploy/apps01/update.sh) en voer dan de Playwright-rooktests uit (tests/smoke, alleen lezen).
+# uit) en voer dan de Playwright-rooktests uit (tests/smoke, alleen lezen).
 # Bij een fout faalt de run en komt er een GitHub-issue met label `rooktest` (of een opmerking bij het open issue).
 # Secrets en uitleg: tests/smoke/README.md. Ingelogde tests worden overgeslagen zonder SMOKE_USERNAME/SMOKE_PASSWORD.
 
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       wait_for_version:
-        description: "Wachten tot de live versie gelijk is aan package.json op master"
+        description: "Wachten tot de live versie gelijk is aan VERSION op master"
         type: boolean
         default: true
 
@@ -50,7 +50,10 @@ jobs:
           cache-dependency-path: tests/smoke/package-lock.json
 
       - name: Verwachte versie bepalen
-        run: echo "EXPECTED_VERSION=$(jq -r .version ../../hub/backend/package.json)" >> "$GITHUB_ENV"
+        # The root VERSION file once hub/ is gone (Melding: TAK-0201); hub/backend/package.json until then.
+        run: |
+          if [ -f ../../VERSION ]; then version=$(tr -d '[:space:]' <../../VERSION); else version=$(jq -r .version ../../hub/backend/package.json); fi
+          echo "EXPECTED_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Wachten op de uitrol
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.wait_for_version }}

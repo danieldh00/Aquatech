@@ -40,6 +40,15 @@ jobs:
           path: basis
           sparse-checkout: .github/scripts
           persist-credentials: false
+      # Old app removed (Melding: TAK-0201): without hub/ in the tested commit every job is skipped, which counts as
+      # passed for the required checks `test` and `test-postgres`. Delete this workflow once the ruleset no longer
+      # requires those two checks.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: kop
+          sparse-checkout: hub/backend/package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Raakt deze wijziging code?
         id: scope
         env:
@@ -51,6 +60,12 @@ jobs:
           # `full` = run the whole old suite and both image builds; otherwise only the storefront subset (test-postgres)
           # and no image builds. Master pushes and PRs touching only the allowed files take the subset; a weekly run,
           # a manual run and any PR that touches other hub/ code, deploy/ or this workflow take everything.
+          if [ ! -f kop/hub/backend/package.json ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "Geen hub/ meer (TAK-0201): oude tests en image-build overgeslagen."
+            exit 0
+          fi
           if [ -z "${{ github.event.pull_request.number }}" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             case "${{ github.event_name }}" in
