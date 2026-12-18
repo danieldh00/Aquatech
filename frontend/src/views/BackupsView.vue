@@ -27,6 +27,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -79,6 +80,9 @@ const runLabel = (state: string): string =>
   ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig', overgeslagen: 'Overgeslagen' })[state] ?? state
 
 const server = computed(() => overview.value?.server ?? null)
+const serverPage = ref(1)
+const serverPageSize = ref(10)
+const serverRows = computed(() => (server.value?.items ?? []).slice((serverPage.value - 1) * serverPageSize.value, serverPage.value * serverPageSize.value))
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const disk = computed(() => overview.value?.disk ?? null)
 const host = computed(() => overview.value?.host ?? null)
@@ -391,7 +395,7 @@ function fileNotes(run: CheckRun): string[] {
         </p>
         <UiTable
           :columns="backupColumns"
-          :rows="server.items"
+          :rows="serverRows"
           :row-key="backupKey"
           caption="Back-ups op de server"
           empty="Geen back-ups gevonden."
@@ -406,6 +410,12 @@ function fileNotes(run: CheckRun): string[] {
             {{ row.hmac ? 'Ja' : 'Ontbreekt' }}
           </template>
         </UiTable>
+        <UiPager
+          v-model:page="serverPage"
+          v-model:page-size="serverPageSize"
+          :total="server.items.length"
+          :page-sizes="[10, 25, 50]"
+        />
       </UiCard>
 
       <form
