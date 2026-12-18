@@ -3,7 +3,7 @@
 # Doel:      mapstructuur, repo-checkout op een vaste commit, geheimen en .env voor één stack van de
 #            nieuwe opzet (Laravel + Vue achter nginx). Start niets en raakt de oude app niet aan.
 # Gebruik:   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=<eigen|bestaand|proef> \
-#              [DB_HOST=<service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk>] [OLD_APP_UPSTREAM=<service>:<poort>] \
+#              [DB_HOST=<service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk>] \
 #              ops/servertaken/0001-stack-aanmaken.sh <hub-test|hub-prod|hub-proef> <commit-sha>
 #            (hub-proef: niet zelf draaien, servertaak 0003 roept deze taak aan)
 # Vereist:   docker + compose-plugin, git, openssl; draaien als root. Vraagt niets: alles komt uit de
@@ -27,8 +27,6 @@ if [ ! -f "$STACK_DIR/.env" ]; then
   [[ "${APP_DOMAIN:-}" =~ ^[A-Za-z0-9.-]+$ ]] || die "APP_DOMAIN ontbreekt of is ongeldig (alleen de hostnaam)"
   [ "$APP_URL" = "https://$APP_DOMAIN" ] || die "APP_URL en APP_DOMAIN horen bij dezelfde hostnaam"
   check_db_mode "${DB_MODE:-}" "${DB_HOST:-}" "${DB_NETWORK:-}" "${OLD_APP_NETWORK:-}"
-  OLD_APP_UPSTREAM="${OLD_APP_UPSTREAM:-aquatech:3300}"
-  [[ "$OLD_APP_UPSTREAM" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*:[0-9]{2,5}$ ]] || die "OLD_APP_UPSTREAM moet <service>:<poort> zijn"
 fi
 
 require_cmd docker git openssl
@@ -74,7 +72,6 @@ if [ ! -f "$STACK_DIR/.env" ]; then
         -e "s#^DB_HOST=.*#DB_HOST=${DB_HOST:-}#" \
         -e "s#^DB_NETWORK=.*#DB_NETWORK=${DB_NETWORK:-}#" \
         -e "s#^OLD_APP_NETWORK=.*#OLD_APP_NETWORK=${OLD_APP_NETWORK:-}#" \
-        -e "s#^OLD_APP_UPSTREAM=.*#OLD_APP_UPSTREAM=$OLD_APP_UPSTREAM#" \
         "$OPS_DIR/stack.env.example" >"$STACK_DIR/.env.new" )
   chmod 0600 "$STACK_DIR/.env.new"
   mv "$STACK_DIR/.env.new" "$STACK_DIR/.env"

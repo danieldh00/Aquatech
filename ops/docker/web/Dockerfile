@@ -1,6 +1,6 @@
 # syntax=mirror.gcr.io/docker/dockerfile:1
-# Web image: nginx serves the built Vue SPA, forwards /api, /sanctum/csrf-cookie and /up to PHP-FPM (`app`)
-# and everything that has not been converted yet to the old app (strangler bridge, see nginx.conf).
+# Web image: nginx serves the built Vue SPA and the webshop's files and forwards /api, /sanctum/csrf-cookie, /up
+# and the shop pages to PHP-FPM (`app`), see nginx.conf.
 # Build from the repo root: docker build -f ops/docker/web/Dockerfile .
 # Base images pinned by digest (refresh via Renovate or by hand in a PR).
 
@@ -10,7 +10,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build-only
-# The bridge only works with a build for base /app/ and assets in spa-assets/ (frontend/vite.config.ts).
+# nginx only works with a build for base /app/ and assets in spa-assets/ (frontend/vite.config.ts).
 RUN test -f dist/index.html && test -d dist/spa-assets \
     && grep -q '/app/spa-assets/' dist/index.html \
     || { echo "SPA-build hoort base /app/ en assetsDir spa-assets te gebruiken" >&2; exit 1; }
@@ -21,7 +21,7 @@ RUN apk upgrade --no-cache \
     && rm -f /etc/nginx/conf.d/default.conf \
     && chown nginx:nginx /etc/nginx/conf.d
 COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
-COPY ops/docker/web/spa-routes.conf ops/docker/web/spa-headers.conf ops/docker/web/planner-headers.conf ops/docker/web/laravel.conf ops/docker/web/laravel-fastcgi.conf ops/docker/web/old-app.conf ops/docker/web/shop-headers.conf /etc/nginx/
+COPY ops/docker/web/spa-headers.conf ops/docker/web/planner-headers.conf ops/docker/web/laravel.conf ops/docker/web/laravel-fastcgi.conf ops/docker/web/shop-headers.conf /etc/nginx/
 COPY ops/docker/web/templates/ /etc/nginx/templates/
 # Config of the service `uitgang` (same image, own config, ADR 0059): the allowlisted way out of the stack.
 COPY ops/docker/web/egress.conf /etc/nginx/egress.conf
@@ -31,9 +31,8 @@ COPY frontend/shop-assets/ /srv/shop-assets/
 # The storefront's empty 404 for an unknown file: an empty file nginx serves with status 404 (nginx.conf).
 RUN mkdir -p /srv/shop-empty && : > /srv/shop-empty/leeg
 # The image's entrypoint renders templates/*.template into conf.d with these variables only, so
-# nginx's own $variables are never touched. Defaults: the old app and PHP-FPM by their service names.
-ENV NGINX_ENVSUBST_FILTER="^(OLD_APP_UPSTREAM|APP_UPSTREAM)$" \
-    OLD_APP_UPSTREAM=aquatech:3300 \
+# nginx's own $variables are never touched. Default: PHP-FPM by its alias.
+ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM)$" \
     APP_UPSTREAM=hub-php:9000
 # Unprivileged on a high port (TLS is done by the tunnel); writable paths are /tmp and conf.d only.
 USER nginx
