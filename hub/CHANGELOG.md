@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.97.0
+
+- TAK-0185: `WorkOrderStock` counts earlier Gereed bookings (source `gereed:<number>`) as booked off; no second booking on a later save, reopen + Gereed books only the difference. Bewaking check `werkorder-dubbel-afgeboekt` names old double bookings (read-only).
+- TAK-0190: queue connection `database_long` (retry_after 3900 s) with its own worker in the `queue` container for Drive, AI lookups and Visma; every queued class sets `$tries` and `$timeout` (convention test); Drive jobs `ShouldBeUnique`; scheduler dispatches Drive work and runs `visma:sync` in the background; stock count number = highest + 1 under an advisory lock (ADR 0157).
+- TAK-0189: Composer patch updates (Symfony 7.4.27, serializer 8.1.15, Guzzle 8.8.1; `composer audit` clean); Laravel trusts only X-Forwarded-For/-Proto; nginx no longer passes client X-Forwarded-Host/-Port/-Prefix; `TRUSTED_PROXIES` = private ranges; CORS only for `api/mcp` and `api/oauth/*`.
+
 ## 1.96.9
 
 Back-ups: `UiPager` (10/25/50) op de Drive- en servertabel; keuzelijst Back-up beperkt nachtelijke items tot de nieuwste 10 met schakelaar voor alles.

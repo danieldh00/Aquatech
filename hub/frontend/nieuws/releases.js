@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.0',
+      date: '2026-12-18',
+      title: 'Voorraad bij gereed werkorders en veiligere achtergrondtaken',
+      items: [
+        { text: 'Een gereed gemelde werkorder boekt het geplande materiaal nog maar één keer af. Opnieuw opslaan (notitie, uren) boekt niets meer bij; heropenen en opnieuw gereed boekt alleen het verschil.', for: ['werkorders', 'voorraad'] },
+        { text: 'Twee tellingen die tegelijk starten krijgen nooit hetzelfde nummer.', for: ['voorraad'] },
+        { text: 'Lange achtergrondtaken (Google Drive-kopie, AI-opzoekrondes, Visma) houden mails en de bewaking niet meer op.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.96.9',
       date: '2026-12-18',
       title: 'Kortere back-uplijsten',
