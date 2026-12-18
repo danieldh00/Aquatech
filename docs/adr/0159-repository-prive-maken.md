@@ -38,6 +38,7 @@ without a credential. Daniël takes GitHub Pro (private rulesets, auto-merge, 30
 
 ## Consequences
 - The `ci` user on the runner VM has passwordless sudo and is in the docker group (Playwright `--with-deps` and setup-php need root). The docker group is root on the VM anyway, so removing sudo would add no real isolation. The VM is the boundary: it holds no secrets (jobs with secrets or signing run on hosted runners), has no route to the LAN (firewall written by `0012`) and can be rebuilt in minutes. Do not put a secret or a credential on it.
+- Jobs with secrets (`release`, `images` publish, `rooktests`, `ghcr-opruimen`, Claude reviews) stay on `ubuntu-latest`; the VM holds no secrets. The one-hour registration token is removed from the VM after setup (setup script and cloud-init's user-data copies); it exists until then and expires after an hour. The firewall rules are IPv4 only and SSH into the VM is closed (use `qm terminal`).
 - A non-ephemeral runner can carry state between jobs of different branches. Only the owner and Claude push branches (private repo); the hook and hosted publish jobs limit the damage. Revisit ephemeral runners (needs a token-minting service) before adding other contributors. Check `0012 --status` shows the firewall rules before setting `RUNS_ON`.
 - The old public raw URLs in docs stop working for anyone but our servers.
 - CI is serial per runner VM, so a PR takes longer than on parallel hosted runners until a second VM exists.

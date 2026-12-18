@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   opruimen:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest # holds secrets: never on the self-hosted VM (ADR 0159)
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

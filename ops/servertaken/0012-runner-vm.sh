@@ -12,7 +12,7 @@
 #            only needed for --aanmaken). Settings come from /etc/aquatech/runner-vm.env (or the environment):
 #              CIVM_VMID (required, free id)      CIVM_STORAGE (required, e.g. local-lvm)   CIVM_BRIDGE (default vmbr0)
 #              CIVM_NAME (default aquatech-runner) CIVM_CORES (4)  CIVM_MEMORY_MB (6144)  CIVM_DISK_GB (80)
-#              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user)
+#              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user; SSH is closed by the firewall, use `qm terminal`)
 #              CIVM_DNS (LAN DNS servers to allow, comma separated)  CIVM_FW_DIR (default /etc/pve/firewall)
 #              CIVM_SNIPPET_STORAGE (default local; must have content type "snippets")  CIVM_LABELS (default aquatech)
 #              REPO (default danieldh00/Aquatech)
@@ -60,7 +60,7 @@ IMAGE_BASE="${CIVM_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
 IMAGE_FILE="noble-server-cloudimg-amd64.img"
 FW_DIR="${CIVM_FW_DIR:-/etc/pve/firewall}"
 DNS="${CIVM_DNS:-}"
-[[ -z "$DNS" || "$DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "CIVM_DNS ongeldig"
+[[ "$DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "CIVM_DNS is verplicht (IPv4-adressen, komma-gescheiden)"
 SNIPPET_NAME="aquatech-runner-$VMID.yaml"
 SNIPPET_DIR="${CIVM_SNIPPET_DIR:-/var/lib/vz/snippets}"
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "CIVM_NAME ongeldig"
@@ -143,8 +143,8 @@ write_files:
       sudo -u ci tar xzf runner.tgz && rm runner.tgz
       ./bin/installdependencies.sh
       sudo -u ci ./config.sh --unattended --replace --url "https://github.com/$REPO" --token "$RUNNER_TOKEN" --name "$NAME" --labels "$LABELS" --work _work
-      # The one-hour token is only needed above; this script (which contains it) removes itself.
-      rm -f /usr/local/sbin/aquatech-runner-setup
+      # The one-hour token is only needed above; remove this script and cloud-init's copies of the user data.
+      rm -f /usr/local/sbin/aquatech-runner-setup /var/lib/cloud/instance/user-data.txt /var/lib/cloud/instance/cloud-config.txt /var/lib/cloud/instance/scripts/* /var/lib/cloud/instances/*/user-data.txt /var/lib/cloud/instances/*/cloud-config.txt
       install -d -o ci -g ci /home/ci/hooks
       cat >/home/ci/hooks/job-completed.sh <<'HOOK'
       #!/usr/bin/env bash

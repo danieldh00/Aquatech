@@ -58,6 +58,8 @@ bash "$TASK" >/dev/null 2>&1 && fail "existing VM must be refused"
 rm "$FAKE_STATE/exists"
 # refuses a bad token and a bad checksum
 RUNNER_TOKEN=kort bash "$TASK" >/dev/null 2>&1 && fail "bad token"
+CIVM_DNS= bash "$TASK" >/dev/null 2>&1 && fail "empty CIVM_DNS must be refused"
+grep -q "var/lib/cloud/instance/user-data.txt" "$TASK" || fail "cloud-init copy not removed"
 touch "$FAKE_STATE/badsum"
 bash "$TASK" >/dev/null 2>&1 && fail "bad checksum"
 echo "0012: ok"
