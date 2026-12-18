@@ -10,7 +10,9 @@ use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\Quantity;
 use App\Domains\Webshop\Storefront\OldShopTraffic;
+use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -71,6 +73,7 @@ final class MonitoringChecks
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
+            ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
             ['key' => 'oude-winkel-verkeer', 'title' => 'Verkeer naar de oude winkel-app', 'interval' => 15, 'run' => $this->oldShopTraffic(...)],
         ];
     }
@@ -435,6 +438,24 @@ final class MonitoringChecks
         $more = count($rows) > 10 ? ' en meer' : '';
 
         return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');
+    }
+
+    /**
+     * Work orders whose Gereed booked planned material off more than planned (Melding: TAK-0185, before the fix every
+     * later save booked it again). Names them with the excess, so the beheerder can book a correction on the article.
+     *
+     * @return Result
+     */
+    private function doubleBookedWorkOrders(): array
+    {
+        $rows = app(DoubleBookedStock::class)->list();
+        if ($rows === []) {
+            return self::ok();
+        }
+        $shown = array_map(static fn (array $row): string => $row['number'].' '.$row['code'].' +'.Quantity::format($row['excess']), array_slice($rows, 0, 10));
+        $more = count($rows) > 10 ? ' en nog '.(count($rows) - 10).' regel(s)' : '';
+
+        return self::problem('waarschuwing', 'Bij deze werkorders is het geplande materiaal bij Gereed vaker afgeboekt dan gepland (werkorder, artikel, te veel afgeboekt): '.implode(', ', $shown).$more.'. Controleer de voorraad en boek waar nodig een Correctie bij het artikel (Voorraad). Is alles gecorrigeerd of klopt het, dan kun je deze melding negeren; nieuwe dubbele afboekingen ontstaan niet meer.');
     }
 
     /**

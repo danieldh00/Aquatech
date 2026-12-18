@@ -12,6 +12,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Hashing\HashManager;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -40,6 +41,10 @@ class AppServiceProvider extends ServiceProvider
         // Behind Cloudflare Tunnel and the web container: trust only the configured proxies, so the
         // client IP used for rate limiting comes from X-Forwarded-For as set by the web container.
         TrustProxies::at(self::trustedProxies(config()->array('app.trusted_proxies')));
+        // Only the client address and the scheme come from the proxy (nginx overwrites both). Host, port and prefix
+        // always come from the request itself: a forged X-Forwarded-Host/-Port/-Prefix never changes generated URLs
+        // such as password and invitation links (Melding: TAK-0189).
+        TrustProxies::withHeaders(Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
 
         // Mailer `graph` (ADR 0019): Microsoft Graph sendMail as the configured sender mailbox.
         Mail::extend('graph', fn (): GraphTransport => new GraphTransport(

@@ -16,6 +16,8 @@ use App\Models\User;
  * - a booked material line takes its quantity from stock (source `verbruik:<line>`), a change books only the difference;
  * - Gereed books what is still reserved off, unless material was booked on the work order (then only the rest of the
  *   reservation lapses); Geannuleerd and deleting release the reservation.
+ * - what Gereed booked off (source `gereed:<number>`) counts as booked: a later save of a Gereed work order books
+ *   nothing again, and reopen + Gereed books only the difference (Melding: TAK-0185).
  * Every method runs inside the caller's transaction.
  */
 final class WorkOrderStock
@@ -80,7 +82,8 @@ final class WorkOrderStock
     }
 
     /**
-     * Per article (ten-thousandths) what the work order still needs: planned minus booked usage, never below zero.
+     * Per article (ten-thousandths) what the work order still needs: planned minus booked usage and minus what an
+     * earlier Gereed booked off, never below zero.
      *
      * @return array<string, int>
      */
@@ -90,9 +93,9 @@ final class WorkOrderStock
         if ($planned === []) {
             return [];
         }
-        foreach ($this->used($workOrder->id) as $articleId => $used) {
+        foreach ($this->bookedOff($workOrder->id) as $articleId => $booked) {
             if (isset($planned[$articleId])) {
-                $planned[$articleId] -= $used;
+                $planned[$articleId] -= $booked;
             }
         }
 
@@ -155,7 +158,7 @@ final class WorkOrderStock
         $levels = $this->ledger->levels($ids);
         $reservedAll = $this->ledger->reserved($ids);
         $reservedHere = $this->reservations->totalsFor(Reservations::WORK_ORDER, $workOrder->id);
-        $used = $this->used($workOrder->id);
+        $used = $this->bookedOff($workOrder->id);
         $rows = [];
         foreach ($planned as $articleId => $quantity) {
             $article = $articles[$articleId] ?? null;
@@ -240,6 +243,47 @@ final class WorkOrderStock
             }
         }
         $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
+    }
+
+    /**
+     * Per article (ten-thousandths) what is booked off for the work order: usage of its material lines plus the net
+     * movements an earlier Gereed booked (a later return on the same source counts back).
+     *
+     * @return array<string, int>
+     */
+    private function bookedOff(string $workOrderId): array
+    {
+        $booked = $this->used($workOrderId);
+        foreach ($this->issuedAtDone($workOrderId) as $articleId => $issued) {
+            $booked[$articleId] = ($booked[$articleId] ?? 0) + $issued;
+        }
+
+        return $booked;
+    }
+
+    /**
+     * Per article (ten-thousandths) what Gereed booked off for the work order, from the stock log (source
+     * `gereed:<number>`, positive = taken from stock).
+     *
+     * @return array<string, int>
+     */
+    private function issuedAtDone(string $workOrderId): array
+    {
+        $issued = [];
+        $rows = StockMovement::query()->where('work_order_id', $workOrderId)->where('source', 'like', 'gereed:%')
+            ->groupBy('article_id')->selectRaw('article_id, sum(quantity) as moved')->get();
+        foreach ($rows as $row) {
+            $moved = $row->getAttribute('moved');
+            $article = $row->getAttribute('article_id');
+            if (is_string($article) && is_numeric($moved)) {
+                $quantity = -Quantity::parse((string) $moved);
+                if ($quantity !== 0) {
+                    $issued[$article] = $quantity;
+                }
+            }
+        }
+
+        return $issued;
     }
 
     /**

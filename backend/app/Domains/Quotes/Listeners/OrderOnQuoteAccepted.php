@@ -24,6 +24,9 @@ final class OrderOnQuoteAccepted implements ShouldQueue
 {
     public int $tries = 3;
 
+    /** Seconds before the worker stops the job; below retry_after of its connection (Melding: TAK-0190). */
+    public int $timeout = 60;
+
     public function __construct(
         private readonly QuoteOrderConverter $converter,
         private readonly QuoteDecisionNotifier $notifier,

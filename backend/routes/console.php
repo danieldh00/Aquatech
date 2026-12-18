@@ -2,8 +2,9 @@
 
 use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
-use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
+use App\Domains\Backups\Jobs\CheckDriveJob;
+use App\Domains\Backups\Jobs\SyncDriveJob;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
@@ -81,7 +82,8 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
     ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
-Schedule::command('visma:sync')->everyTenMinutes()->withoutOverlapping();
+// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
+Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping();
 
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
@@ -110,11 +112,16 @@ Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);
 // Back-ups (ADR 0115): copy new server dumps to Google Drive (only when connected and switched on) and, on the chosen
 // day and time, check the newest copy on Drive against the dump on the server.
-Schedule::call(fn () => app(DriveBackup::class)->sync())
-    ->hourly()->name('backups-drive-kopie')->withoutOverlapping(60);
+// Both run as a job on the queue for long work (Melding: TAK-0190), so a long upload or download never holds up the
+// other rounds of the scheduler (Bewaking, heartbeat); the jobs are unique, so a slow round is never queued twice.
+Schedule::job(new SyncDriveJob('automatisch'))
+    ->hourly()->name('backups-drive-kopie')->withoutOverlapping(10);
 
-Schedule::call(fn () => app(DriveCheck::class)->tick())
-    ->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(60);
+Schedule::call(function (): void {
+    if (app(DriveCheck::class)->due()) {
+        CheckDriveJob::dispatch('schema');
+    }
+})->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(10);
 
 // Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
 // start of the scheduler container only the heartbeat goes out.
