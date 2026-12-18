@@ -15,7 +15,6 @@ return new class extends Migration
     /** @var list<array{table: string, column: string, parent: string, on_delete: string}> */
     private const array KEYS = [
         ['table' => 'invoices', 'column' => 'quote_id', 'parent' => 'quotes', 'on_delete' => 'SET NULL'],
-        ['table' => 'work_orders', 'column' => 'plan_id', 'parent' => 'plans', 'on_delete' => 'SET NULL'],
         ['table' => 'quotes', 'column' => 'plan_id', 'parent' => 'plans', 'on_delete' => 'SET NULL'],
     ];
 

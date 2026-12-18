@@ -11,7 +11,7 @@
 
 ## Keuzes van de bouwer
 - F-03: de factuur zelf blijft kloppen door de aanbetaling bruto op te slaan; de aftrek op de eindfactuur zoekt de nettobasis (±3 cent) die precies hetzelfde brutobedrag geeft. Zonder korting op de offerte of met verkooporders; anders het oude gedrag.
-- Sleutels in 0644: alleen facturen.quote_id, werkorders.plan_id, offertes.plan_id (`SET NULL`); wezen worden eerst opgeruimd; `DEFERRABLE`. Sleutels naar bestellingen/werkorders (facturen, reserveringen, voorraadmutaties) bewust NIET: de `*:import-oud`-opdrachten en testdata vullen die voordat de bovenliggende rij er is (CI liet dat zien). Vervolg: importvolgorde herzien, dan sleutels toevoegen.
+- Sleutels in 0644: alleen facturen.quote_id en offertes.plan_id (`SET NULL`); wezen worden eerst opgeruimd; `DEFERRABLE`. Sleutels naar bestellingen/werkorders (facturen, reserveringen, voorraadmutaties) bewust NIET: de `*:import-oud`-opdrachten en testdata vullen die voordat de bovenliggende rij er is (CI liet dat zien). Vervolg: importvolgorde herzien, dan sleutels toevoegen.
 - Conventietests met baseline in plaats van meteen alles omzetten (geen gedragswijziging).
 
 ## Handwerk voor de eigenaar
