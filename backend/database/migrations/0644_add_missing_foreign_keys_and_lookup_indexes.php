@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Foreign keys and lookup indexes the audit found missing (only the safe ones: links to quotes and plans; links that the old-data importers or a restore fill before the parent row exists stay plain columns) (Melding: TAK-0192, F-01/F-02/F-06/F-09). Links from invoices,
  * stock bookings and work orders to quotes, work orders, web orders and plans were plain uuid columns, so a hard delete
- * could leave orphans. Orphans are cleaned first (a link becomes empty, a reservation without owner goes), then the keys
+ * could leave orphans. Orphans are cleaned first (a link becomes empty), then the keys
  * are added DEFERRABLE (a restore may load in any order). Only adds constraints and indexes, so the previous version
  * keeps working.
  */
@@ -36,11 +36,7 @@ return new class extends Migration
     {
         foreach (self::KEYS as $key) {
             ['table' => $table, 'column' => $column, 'parent' => $parent, 'on_delete' => $onDelete] = $key;
-            if ($onDelete === 'CASCADE') {
-                DB::statement("DELETE FROM {$table} WHERE {$column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {$parent} WHERE {$parent}.id = {$table}.{$column})");
-            } else {
-                DB::statement("UPDATE {$table} SET {$column} = NULL WHERE {$column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {$parent} WHERE {$parent}.id = {$table}.{$column})");
-            }
+            DB::statement("UPDATE {$table} SET {$column} = NULL WHERE {$column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {$parent} WHERE {$parent}.id = {$table}.{$column})");
             DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_{$column}_foreign FOREIGN KEY ({$column}) REFERENCES {$parent} (id) ON DELETE {$onDelete} DEFERRABLE INITIALLY IMMEDIATE");
         }
         foreach (self::INDEXES as $index) {
