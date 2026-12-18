@@ -36,6 +36,8 @@ interface Row {
 }
 
 interface PackRow {
+  /** Stable key for the list: rows can be removed while typing. */
+  key: string
   name: string
   qty: string
   sku: string
@@ -77,7 +79,7 @@ watch(() => props.article, (article) => {
     preferred: link.preferred,
     productName: link.supplier_product_name,
     note: link.supplier_note,
-    packs: link.packs.map((pack) => ({ name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
+    packs: link.packs.map((pack) => ({ key: crypto.randomUUID(), name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
   }))
   block.markClean()
 }, { immediate: true })
@@ -121,7 +123,7 @@ function removeRow(row: Row): void {
 }
 
 function addPack(row: Row): void {
-  row.packs = [...row.packs, { name: '', qty: '', sku: '', cost: '' }]
+  row.packs = [...row.packs, { key: crypto.randomUUID(), name: '', qty: '', sku: '', cost: '' }]
 }
 
 function removePack(row: Row, pack: PackRow): void {
@@ -293,7 +295,7 @@ async function save(): Promise<void> {
         </div>
         <div
           v-for="(pack, index) in row.packs"
-          :key="index"
+          :key="pack.key"
           class="suppliers__pack"
         >
           <UiInput
