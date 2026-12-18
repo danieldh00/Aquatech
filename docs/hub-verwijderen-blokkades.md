@@ -1,30 +1,27 @@
-# hub/ verwijderen: blokkades
+# Removing hub/: what depended on it and how it was resolved
 
-Stand 2026-12-18 (Melding: TAK-0191). De nieuwe stack (`backend/`, `frontend/`, `ops/`) draait sinds 2026-12-14 live; `hub/` staat bevroren als referentie en blijft staan tot de eigenaar zegt dat het weg mag. Dit document lijst wat er nog van `hub/` afhangt, zodat het weghalen een afvinklijst wordt en geen verrassing. Er wordt hier niets verwijderd.
+Inventory of Melding TAK-0191 (2026-12-18), resolved by Melding TAK-0201 (Daniël 2026-12-18: the old hub may go,
+the webshop runs fully on the Vue pages). `hub/` is gone from the repository; servertaak 034 removes the old app
+container after a final backup.
 
-## Wat nog van hub/ afhangt
+| # | What depended on hub/ | Resolution (TAK-0201) |
+|---|---|---|
+| 1 | Web image copied old shop code and shared frontend files | Shop assets live in `frontend/shop-assets/`; the shop parity tests read golden answers (`frontend/src/shop/__tests__/golden/`) recorded once from the old storefront. |
+| 2 | App image copied the old release notes | `backend/resources/releases/releases.js` (config `news.releases_file`). |
+| 3 | Release workflow bumped version, changelog and notes in hub/ | `scripts/release/release-notes.js` writes `VERSION`, `CHANGELOG.md`, `releases.js`; workflow PR (merged first) works with and without hub/. |
+| 4 | Workflows with hub/ paths or test suites | Hub CI (`ci.yml`), `layout.yml` and the Trivy scan of the old image removed; `release.yml`, `version.yml`, `rooktests.yml`, `guards.yml` use the new paths. |
+| 5 | Old app as fallback and old shop as emergency switch | nginx sends `/app/` to the SPA and everything else to Laravel; `@old_shop`, `:8082`, `/__shop-vm/`, the `shopVue*`/`shopPhpModels` switches and the Bewaking check `oude-winkel-verkeer` are gone. |
+| 6 | PostgreSQL, tunnel, pg-backup and master key in the old compose project | Stay where they are on purpose (`/opt/apps/aquatech`, `deploy/apps01/`): only the old app container leaves (`compose.zonder-oude-app.yml`: profile, the tunnel no longer waits for it). Moving them under `ops/` is follow-up work. |
+| 7 | Old master key for taking over encrypted data | Not mounted in the stack any more; 0013 deletes the stack's copy. The original stays in `/opt/apps/aquatech/secrets/master-key` (needed to read old backups). |
+| 8 | `*:import-oud --auto` at every migration start | Removed from `ops/docker/app/entrypoint.sh` (the take-over ran in December); 0013 revokes the read rights and BYPASSRLS of `app_migrate` on schema `aquatech`. The import code itself stays for a follow-up melding. |
+| 9 | Backend tests reading hub/ files | Removed or replaced by fixtures. |
+| 10 | Server task list in hub/ | `deploy/apps01/pve/servertaken.sh` is the only list (test `deploy/apps01/tests/servertaken-list.test.js`); the host script tests moved to `deploy/apps01/tests/`. |
+| 11 | Documentation and work rules | `CLAUDE.md`, `AGENTS.md`, `README.md`, `ops/README.md`, `docs/WERKWIJZE.md` rewritten for the stack without hub/. |
 
-| # | Wat | Waar | Weghalen vraagt |
-|---|---|---|---|
-| 1 | Web-image kopieert oude shop-code en gedeelde frontend | `ops/docker/web/Dockerfile:18-19` (`hub/backend/src/webshop/`, `hub/frontend/shared/`) | Eerst de Vue/SSR-shop zonder die bestanden laten bouwen (de assets en teksten die de nginx-laag nog leest verplaatsen naar `frontend/`). |
-| 2 | App-image kopieert de release-notities van de oude app | `ops/docker/app/Dockerfile:52` (`hub/frontend/nieuws/releases.js`) | De releasepijplijn laten schrijven naar een bestand buiten `hub/` (zie 3). |
-| 3 | Releaseworkflow werkt versie, changelog en releasenotes in `hub/` bij | `.github/workflows/release.yml` (`hub/backend/tools/release-notes.js`, `hub/backend/package.json`, `hub/CHANGELOG.md`) | Workflow-wijziging in een eigen PR, door de eigenaar te mergen. Versienummer en nieuwsbestand verhuizen. |
-| 4 | Workflows met paden of testsuites van `hub/` | `ci.yml`, `release.yml`, `version.yml`, `claude-review.yml`, `codeql.yml`, `security.yml`, `semgrep.yml`, `guards.yml`, `layout.yml`, `rooktests.yml` | Per workflow de `hub/`-stappen schrappen; ook de vereiste checks in de branchregels aanpassen. |
-| 5 | Oude app als terugval en oude shop als noodschakelaar | `ops/docker/web/nginx.conf` (`@old_shop`, `/__old_shop_seen`, `OLD_APP_UPSTREAM=aquatech:3300`) | Pas weg als de teller `/__old_shop_seen` weken op 0 staat en de terugval niet meer nodig is. |
-| 6 | PostgreSQL, tunnel, pg-back-up en hoofdsleutel staan nog in de oude compose | `ops/compose.naast-oud.yaml`, `deploy/apps01/` (`compose.localdb.yml`, `pve/db-local.sh`, `wal/`, systemd-timers) | Eigen database, back-upschema en sleutelbeheer in de nieuwe stack onderbrengen (`ops/compose.db.yaml` bestaat al) en één keer een volledig herstel laten slagen. |
-| 7 | Oude hoofdsleutel voor het overnemen van versleutelde gegevens | `ops/compose.naast-oud.yaml` (`legacy_master_key`), `LEGACY_MASTER_KEY_FILE` | Pas weg als alle `*:import-oud`-commando's zijn afgerond en de oude sleutel veilig is gearchiveerd (zonder sleutel zijn oude back-ups niet meer te lezen). |
-| 8 | ~22 `*:import-oud --auto`-commando's bij elke migratiestart | `ops/docker/app/entrypoint.sh`, `backend/app/Domains/*/Legacy*Import*.php` | Schakelaar `LEGACY_IMPORT` uit, daarna de commando's, de `app_migrate`-rechten (BYPASSRLS) en de leesrechten op het oude schema verwijderen. |
-| 9 | Backend leest oude shopdata en -bestanden | `backend/app/Domains/Webshop/Storefront/Models/*` (`ShopImages`, `ShopPrices`, `ProductPageModel`, ...), `Forms/ShopContactFormController.php`, `Orderpick/Dpd/DpdClient.php`, `Team/LegacyTeamImport.php` | Per bestand het verwijzen naar `hub/` vervangen door een kopie of een bron in `backend/`. |
-| 10 | Servertaken en scripts die `hub/` of het oude pad noemen | `deploy/apps01/pve/servertaken.sh`, `hub/backend/src/platform/host-tasks.js` (+ test), `ops/servertaken/*` met `/opt/aquatech-hub/hub-prod/...` | De lijst van servertaken verhuist naar `ops/`; het vaste commando blijft werken. |
-| 11 | Documentatie en werkregels | `CLAUDE.md` (de oude geheugenmap), `AGENTS.md`, `docs/features/` van de oude app, `hub/DOCS.md` | Samenvoegen of archiveren; de korte regels staan nu bovenaan `CLAUDE.md`. |
-
-## Aanbevolen volgorde
-1. Punt 9 en 1: de nieuwe app en shop zonder bestanden uit `hub/` laten bouwen (geen gedrag wijzigen, bestanden verplaatsen).
-2. Punt 3, 4 en 2: workflows en versienummer losmaken van `hub/` (eigen PR voor de eigenaar).
-3. Punt 8 en 7: oude gegevens definitief overnemen, dan de import en de oude sleutel afsluiten.
-4. Punt 6 en 10: database, back-ups en servertaken volledig onder `ops/`.
-5. Punt 5: terugval en oude shop weghalen.
-6. Punt 11 en daarna `hub/` zelf.
-
-## Wat wel kan zonder risico
-Niets uit `hub/` mag nu worden verwijderd. Aan `hub/` wordt ook niets nieuws gebouwd (uitzonderingen: servertaken-lijst en de shop-storefront, zie `CLAUDE.md`).
+## Follow-up (own meldingen)
+- `?voorbeeld=1` preview of unpublished shop content (the old storefront showed concept content; now published content).
+- `/api/shop/prices` and `/api/shop/orders`: require a shop session; drop the shop key path the old storefront used.
+- Remove the `*:import-oud` commands and the old schema `aquatech` (after an archive decision).
+- Remove the obsolete test environment `hub-proef` (`compose.proef.yaml`, 0003, `OLD_APP_IMAGE` in 0002).
+- Old database scripts in `deploy/apps01/` (`local-db.sh`, `pitr-restore.sh`, `runtime-role.sh`, `update.sh`, `setup-app-update.sh`) still name the service `aquatech`; retire or retarget them.
+- Guard hooks in `.claude/hooks/` still carry rules for hub/ paths (harmless, never match); retarget them to the new release files.

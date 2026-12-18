@@ -16,7 +16,6 @@ use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -53,8 +52,6 @@ final class ShopAccountFormController
     /**
      * Services that read settings are resolved per request (app()): the router keeps controller instances.
      */
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
-
     /**
      * POST /inloggen/: signs in and goes to the destination, or shows the form again with the error.
      */
@@ -132,7 +129,7 @@ final class ShopAccountFormController
         }
         $account = is_array($answer['data']['account'] ?? null) ? $answer['data']['account'] : [];
         if (($answer['data']['pending_verification'] ?? false) === true) {
-            return ProfilePageController::draw($this->renderer, $request, '../', 'Bevestig je e-mailadres', 'Bevestig je e-mailadres bij', ['kind' => 'check-mail', 'email' => is_scalar($account['email'] ?? null) ? (string) $account['email'] : '', 'home' => '../']);
+            return ProfilePageController::draw($request, '../', 'Bevestig je e-mailadres', 'Bevestig je e-mailadres bij', ['kind' => 'check-mail', 'email' => is_scalar($account['email'] ?? null) ? (string) $account['email'] : '', 'home' => '../']);
         }
         $session = $answer['data']['session'] ?? null;
         $target = self::destination($next, '../account/');
@@ -219,10 +216,10 @@ final class ShopAccountFormController
         if ($answer['status'] !== 200) {
             $out = ShopAccountApi::refusal($answer, 'Deze link is ongeldig, al gebruikt of verlopen.');
 
-            return self::formPage($this->renderer, $request, 'E-mailadres bevestigen', 'E-mailadres bevestigen', ['kind' => 'verify', 'error' => $out['error'], 'done' => false, 'link' => null], $out['status']);
+            return self::formPage($request, 'E-mailadres bevestigen', 'E-mailadres bevestigen', ['kind' => 'verify', 'error' => $out['error'], 'done' => false, 'link' => null], $out['status']);
         }
 
-        return self::formPage($this->renderer, $request, 'E-mailadres bevestigen', 'E-mailadres bevestigen', ['kind' => 'verify', 'error' => '', 'done' => true, 'link' => null], 200, null, 'account-link.js');
+        return self::formPage($request, 'E-mailadres bevestigen', 'E-mailadres bevestigen', ['kind' => 'verify', 'error' => '', 'done' => true, 'link' => null], 200, null, 'account-link.js');
     }
 
     /**
@@ -419,9 +416,9 @@ final class ShopAccountFormController
      *
      * @param  array<string, mixed>  $page
      */
-    private static function formPage(ShopPageRenderer $renderer, Request $request, string $title, string $heading, array $page, int $status, ?ShopCaptcha $captcha = null, string $script = ''): Response
+    private static function formPage(Request $request, string $title, string $heading, array $page, int $status, ?ShopCaptcha $captcha = null, string $script = ''): Response
     {
-        return ProfilePageController::draw($renderer, $request, '../', $title, $heading.' bij', ['heading' => $heading, ...$page], self::errorStatus($status), false, $captcha, $script);
+        return ProfilePageController::draw($request, '../', $title, $heading.' bij', ['heading' => $heading, ...$page], self::errorStatus($status), false, $captcha, $script);
     }
 
     /** A status a page can carry, as the storefront's sendPage does with the API's status. */
@@ -433,7 +430,7 @@ final class ShopAccountFormController
     /** The login form again (loginModel). */
     private function loginForm(Request $request, string $error, int $status, string $login, string $next): Response
     {
-        return self::formPage($this->renderer, $request, 'Inloggen', 'Inloggen', ['kind' => 'login', 'error' => $error, 'login' => $login, 'next' => $next], $status, app(ShopCaptcha::class));
+        return self::formPage($request, 'Inloggen', 'Inloggen', ['kind' => 'login', 'error' => $error, 'login' => $login, 'next' => $next], $status, app(ShopCaptcha::class));
     }
 
     /**
@@ -445,7 +442,7 @@ final class ShopAccountFormController
     {
         $business = self::field($fields, 'business');
 
-        return self::formPage($this->renderer, $request, 'Registreren', 'Account maken', [
+        return self::formPage($request, 'Registreren', 'Account maken', [
             'kind' => 'register', 'error' => $error,
             'displayName' => mb_substr(self::field($fields, 'displayName'), 0, 80),
             'email' => mb_substr(self::field($fields, 'email'), 0, 200),
@@ -467,7 +464,7 @@ final class ShopAccountFormController
      */
     private function forgotForm(Request $request, array $state, int $status): Response
     {
-        return self::formPage($this->renderer, $request, 'Wachtwoord vergeten', 'Wachtwoord vergeten', [
+        return self::formPage($request, 'Wachtwoord vergeten', 'Wachtwoord vergeten', [
             'kind' => 'forgot', 'error' => $state['error'] ?? '', 'email' => $state['email'] ?? '', 'sent' => $state['sent'] ?? false,
             'opened' => (string) (int) floor(microtime(true) * 1000),
         ], $status, app(ShopCaptcha::class));
@@ -482,7 +479,7 @@ final class ShopAccountFormController
     {
         $link = $state['link'] ?? null;
 
-        return self::formPage($this->renderer, $request, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', [
+        return self::formPage($request, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', [
             'kind' => 'reset', 'error' => $state['error'] ?? '', 'done' => $state['done'] ?? false, 'expired' => $state['expired'] ?? false, 'link' => $link,
         ], $status, null, $link !== null ? '' : 'account-link.js');
     }
@@ -512,9 +509,7 @@ final class ShopAccountFormController
 
             return $model;
         };
-        $native = app(NativeShopPages::class);
-        $response = $native->handles($page) ? $native->account($page, 'account/', '', $transform) : null;
-        $response ??= $this->renderer->render($page, 'account/', 'Shop/AccountPage', '', false, $transform, true, null, '');
+        $response = app(NativeShopPages::class)->account($page, 'account/', '', $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

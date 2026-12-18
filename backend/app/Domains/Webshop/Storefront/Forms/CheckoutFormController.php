@@ -521,7 +521,7 @@ final class CheckoutFormController
         if ($cart['lines'] === [] || ! $cart['ok']) {
             return ProfilePageController::relative('../winkelwagen/', 303);
         }
-        $response = $this->page->draw($request, $who, $cart, $fields, ['values' => $fields, 'error' => $error], '', true, $who['guest'] ? 'gast=1' : null);
+        $response = $this->page->draw($request, $who, $cart, $fields, ['values' => $fields, 'error' => $error], '');
         if ($response === null) {
             return response(self::FAILED_PAGE, 502, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
         }

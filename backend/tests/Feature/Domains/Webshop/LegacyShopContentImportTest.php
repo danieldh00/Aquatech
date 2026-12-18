@@ -90,19 +90,6 @@ final class LegacyShopContentImportTest extends TestCase
         $this->assertSame(0, ShopContentItem::query()->count());
     }
 
-    public function test_defaults_match_the_old_app(): void
-    {
-        $hub = base_path('../hub/backend/src/webshop');
-        if (! is_dir($hub)) {
-            $this->markTestSkipped('Geen oude app naast de nieuwe.');
-        }
-        $tree = json_decode((string) file_get_contents($hub.'/category-tree.json'), true);
-        $this->assertSame($tree, ContentDefaults::menuRoots(), 'run scripts/omzetting/shop-content-defaults.mjs');
-        $assets = array_values(array_filter((array) scandir($hub.'/assets'), static fn (mixed $name): bool => is_string($name) && preg_match('/\.(png|jpe?g|webp)$/i', $name) === 1));
-        sort($assets);
-        $this->assertSame($assets, ContentDefaults::assets(), 'run scripts/omzetting/shop-content-defaults.mjs');
-    }
-
     /** @param  array<string, mixed>  $options */
     private function import(array $options): PendingCommand
     {

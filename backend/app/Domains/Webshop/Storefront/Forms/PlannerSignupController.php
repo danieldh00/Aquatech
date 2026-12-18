@@ -6,7 +6,6 @@ use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\ShopRegistration;
 use App\Domains\Webshop\Http\Accounts\RegisterRequest;
 use App\Domains\Webshop\Storefront\ProfilePageController;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +27,7 @@ final class PlannerSignupController
      * The captcha and the registration are resolved per request (app()): the router keeps controller instances, so
      * services that read settings must not be kept in the constructor.
      */
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopFormPages $pages) {}
+    public function __construct(private readonly ShopFormPages $pages) {}
 
     /**
      * Handles the sign-up.
@@ -70,7 +69,7 @@ final class PlannerSignupController
             return $this->form($request, $outcome['message'] ?? 'Registreren is niet gelukt.', $outcome['status']);
         }
         if ($outcome['pending'] ?? false) {
-            return ProfilePageController::draw($this->renderer, $request, '../', 'Bevestig je e-mailadres', 'Bevestig je e-mailadres bij', ['kind' => 'check-mail', 'email' => (string) $outcome['user']->email, 'home' => '../']);
+            return ProfilePageController::draw($request, '../', 'Bevestig je e-mailadres', 'Bevestig je e-mailadres bij', ['kind' => 'check-mail', 'email' => (string) $outcome['user']->email, 'home' => '../']);
         }
         $response = ProfilePageController::relative('../app/beregening/', 303);
         $session = $outcome['session'] ?? null;
@@ -112,6 +111,6 @@ final class PlannerSignupController
             'opened' => (string) (int) floor(microtime(true) * 1000),
         ];
 
-        return ProfilePageController::draw($this->renderer, $request, '../', 'Planner', 'Naar de planner bij', $content, $status >= 400 && $status < 600 ? $status : 400, false, app(ShopCaptcha::class));
+        return ProfilePageController::draw($request, '../', 'Planner', 'Naar de planner bij', $content, $status >= 400 && $status < 600 ? $status : 400, false, app(ShopCaptcha::class));
     }
 }

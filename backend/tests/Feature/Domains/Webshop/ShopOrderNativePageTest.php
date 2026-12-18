@@ -69,20 +69,16 @@ final class ShopOrderNativePageTest extends TestCase
                 return null;
             }
         });
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         $this->fakePdok();
         Http::fake([
             'ec.europa.eu/*' => Http::response('', 503),
-            'storefront.test:8081/*' => function (ClientRequest $request) {
-                self::fail('The old storefront was asked for '.$request->url());
-            },
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>x</title>'],
                 'body' => '<body>'.json_encode(['events' => data_get($request->data(), 'props.model.head.events'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
             ]),
         ]);
-        app(Settings::class)->set('shopPhpModels', true);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true]);
         app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         // 10.00 excl. VAT = 12.10 incl.

@@ -180,4 +180,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/ai-rapport/:token', name: 'ai-report', component: screenLoader('aiReport') },
   ...voorraadRoutes,
   { path: '/wachtwoord-instellen', name: 'set-password', component: screenLoader('setPassword'), meta: { public: true, anyone: true } },
+  // nginx hands every address under /app/ to the SPA (the old app is gone, Melding: TAK-0201): an unknown one, such as
+  // a bookmark of an old app page, opens the start page instead of an empty screen.
+  { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
 ]

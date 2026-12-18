@@ -26,7 +26,7 @@ final class ShopContactFormTest extends TestCase
     {
         parent::setUp();
         Mail::fake();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Http::fake(['ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>Contact</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>'])]);
         $settings = app(Settings::class);
         $settings->set('modules', ['webshop' => true]);

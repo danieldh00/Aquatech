@@ -6,9 +6,8 @@ use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\GuestAccounts;
 use App\Domains\Webshop\Http\Accounts\GuestAccountRequest;
 use App\Domains\Webshop\Orders\WebOrder;
-use App\Domains\Webshop\Storefront\LiveOrderPageController;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +27,7 @@ final class GuestAccountFormController
      * The services are resolved per request (app()): the router keeps controller instances, so services that read
      * settings must not be kept in the constructor.
      */
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopFormPages $pages) {}
+    public function __construct(private readonly ShopFormPages $pages) {}
 
     /**
      * Handles the form.
@@ -140,7 +139,7 @@ final class GuestAccountFormController
 
             return $model;
         };
-        $response = LiveOrderPageController::orderPage($this->renderer, $source['request'], $source['id'], '', false, $transform);
+        $response = app(NativeShopPages::class)->order($source['request'], $source['id'], '', $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return self::unavailable();
         }

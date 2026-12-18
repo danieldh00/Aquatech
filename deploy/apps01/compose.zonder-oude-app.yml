@@ -1,0 +1,14 @@
+# Addition to compose.yml (+ compose.localdb.yml, ...) once the old app is removed (Melding: TAK-0201,
+# ops/servertaken/0013-oude-app-verwijderen.sh, servertaak 034). The old app container `aquatech` is gone; the database
+# (aquatech-postgres), the tunnel (aquatech-cloudflared), the backups and WAL archiving stay in this compose project.
+# Lives on the server in /opt/apps/aquatech/compose.zonder-oude-app.yml and is active via COMPOSE_FILE in .env.
+# - The old app only starts when its profile is named, so `docker compose up -d` no longer brings it back.
+# - The tunnel no longer waits for the old app (required: false needs Docker Compose 2.20.2 or newer; 0013 checks that).
+services:
+  aquatech:
+    profiles: ["oude-app"]
+  cloudflared:
+    depends_on:
+      aquatech:
+        condition: service_healthy
+        required: false

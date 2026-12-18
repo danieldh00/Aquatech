@@ -34,11 +34,9 @@ final class ShopAccountNativePageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueAccount', true);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
         $this->shopArticle('SP-100', 450);
         Http::fake([
@@ -96,7 +94,6 @@ final class ShopAccountNativePageTest extends TestCase
         });
         self::assertIsArray($drawn);
         self::assertIsArray($drawn['page']);
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
 
         /** @var array{page: array<string, mixed>, root: mixed, rootPrefix: mixed} $drawn */
         return $drawn;

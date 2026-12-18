@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
@@ -37,26 +38,11 @@ final class CheckoutFormTest extends TestCase
     use FakesPdok, RefreshDatabase, WebshopTestHelpers;
 
     /** The checkout view model the storefront returns (the money is put over it in PHP). */
-    private const array MODEL = [
-        'root' => '', 'head' => ['title' => 'Afrekenen – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null, 'events' => '[{"name":"begin_checkout"}]'],
-        'scripts' => [], 'shop' => ['captcha' => 'oude-sleutel'],
-        'page' => ['kind' => 'checkout', 'summary' => ['trust' => []], 'error' => ''],
-    ];
-
     private const string ORDER_ATTEMPT = '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c11';
-
-    /**
-     * The storefront requests (path and query) that asked for a view model.
-     *
-     * @var list<string>
-     */
-    private array $modelReads = [];
 
     protected function setUp(): void
     {
         parent::setUp();
-        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
-        app(Settings::class)->set('shopPhpModels', false);
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
         $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
@@ -76,22 +62,16 @@ final class CheckoutFormTest extends TestCase
                 return null;
             }
         });
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         $this->fakePdok();
         Http::fake([
             // VIES is not reachable in tests: a typed VAT number is kept unchecked.
             'ec.europa.eu/*' => Http::response('', 503),
             'www.google.com/recaptcha/*' => fn (ClientRequest $request) => Http::response(['success' => $request->data()['response'] === 'goed', 'action' => 'checkout', 'score' => 0.9]),
-            'storefront.test:8081/*' => function (ClientRequest $request) {
-                self::assertSame('GET', $request->method());
-                $this->modelReads[] = (string) preg_replace('#^http://storefront\.test:8081#', '', $request->url());
-
-                return Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store']);
-            },
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>x</title>'],
-                'body' => '<body>'.json_encode(['shop' => data_get($request->data(), 'props.model.shop'), 'events' => data_get($request->data(), 'props.model.head.events'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
+                'body' => '<body>'.json_encode(['shop' => data_get($request->data(), 'props.model.layout.shop'), 'events' => data_get($request->data(), 'props.model.head.events'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
             ]),
         ]);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true]);
@@ -198,12 +178,13 @@ final class CheckoutFormTest extends TestCase
         // The same key with other details is refused, without an order.
         $this->send(self::guestForm(['note' => 'Graag achterom']))->assertStatus(409)->assertSee('Deze bestelling is al geplaatst met andere gegevens.');
         $this->assertSame(1, WebOrder::query()->count());
-        // The storefront got no form, only the view model with GET for the re-render (no funnel step: X-Shop-Test).
-        $this->assertSame(['/__shop-vm/afrekenen/?gast=1'], $this->modelReads);
     }
 
     public function test_the_total_on_the_page_must_be_the_total_of_the_input(): void
     {
+        // With a measurement ID the page carries analytics events: after an error only the kind of error.
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true, 'webshop-analytics' => true]);
+        app(MeasurementSettings::class)->save('G-ABC123DEF4', '');
         // An update of the totals shows the page again with the amount for this input.
         $page = $this->send(self::guestForm(['action' => 'update', 'expectedTotal' => '']))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $drawn = self::drawn($page);
@@ -348,7 +329,6 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame('19.05', data_get($drawn, 'page.expectedTotal'));
         $this->assertSame(['online'], data_get($drawn, 'page.payment.options'));
         $this->assertSame('dpd', data_get($drawn, 'page.shipping.options.0.method'));
-        $this->assertSame('/__shop-vm/afrekenen/?gast=1', $this->modelReads[0]);
         // The test address too, without a funnel step.
         $this->assertSame('19.05', data_get(self::drawn($this->visit('/test/afrekenen/?gast=1')->assertOk()), 'page.expectedTotal'));
     }

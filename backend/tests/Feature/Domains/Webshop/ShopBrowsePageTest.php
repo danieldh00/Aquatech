@@ -7,7 +7,6 @@ use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -18,15 +17,12 @@ use Tests\TestCase;
 
 /**
  * The main category and category pages in Vue with Inertia SSR (ADR 0154, Melding: TAK-0155): the test addresses
- * /test/groep/ and /test/categorie/ always draw the new page; the real addresses only while `shopVueBrowse` is on,
- * otherwise (and on any failure) the old storefront answers the same request via X-Accel-Redirect.
+ * /test/groep/ and /test/categorie/ always draw the new page; the real addresses draw the same page (the old storefront
+ * and its switches are gone, TAK-0201).
  */
 final class ShopBrowsePageTest extends TestCase
 {
     use AnswersWithoutOldShop, RefreshDatabase;
-
-    /** The view model the storefront returns for a page (its content does not matter here). */
-    private const MODEL = ['root' => '../../', 'subject' => ['name' => 'Druppelslangen']];
 
     /** GET that keeps the trailing slash: the test client trims it from the URI, nginx never does. */
     /**
@@ -44,9 +40,7 @@ final class ShopBrowsePageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
-        // The storefront path; the tests of the model built here turn it back on.
-        app(Settings::class)->set('shopPhpModels', false);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
     protected function tearDown(): void
@@ -103,14 +97,11 @@ final class ShopBrowsePageTest extends TestCase
 
     public function test_the_category_page_model_is_built_here_without_asking_the_storefront(): void
     {
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueBrowse', true);
         $this->cacheFeed();
         $this->fakeSsr();
 
         $this->getRaw('/categorie/unidelta-t-stuk-binnendraad/?sorteer=prijs-hoog')->assertOk()->assertHeaderMissing('Set-Cookie');
 
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
         Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/BrowsePage' && data_get($request->data(), 'props.rootPrefix') === '');
         $model = self::drawnModel();
         $this->assertTrue($model['hasCategory']);
@@ -120,7 +111,6 @@ final class ShopBrowsePageTest extends TestCase
 
     public function test_the_test_address_builds_the_main_category_model_here_with_one_step_up(): void
     {
-        app(Settings::class)->set('shopPhpModels', true);
         $this->cacheFeed();
         $this->fakeSsr();
         /** @var string $group */
@@ -128,15 +118,12 @@ final class ShopBrowsePageTest extends TestCase
 
         $this->getRaw('/test/groep/'.$group.'/')->assertOk();
 
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
         Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && data_get($request->data(), 'props.rootPrefix') === '../');
         $this->assertFalse(self::drawnModel()['hasCategory']);
     }
 
     public function test_with_ordering_on_the_page_remembers_itself_as_the_last_list(): void
     {
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueBrowse', true);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
         $this->cacheFeed();
         $this->fakeSsr();
@@ -149,111 +136,16 @@ final class ShopBrowsePageTest extends TestCase
             ->assertOk()->assertHeaderMissing('Set-Cookie');
     }
 
-    public function test_an_unknown_category_gets_the_404_page_here_and_a_preview_still_comes_from_the_storefront(): void
-    {
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueBrowse', true);
-        $this->cacheFeed();
-        $this->fakeStorefront();
-
-        self::answeredHere($this->getRaw('/categorie/bestaat-niet/'), 404);
-        $this->getRaw('/test/categorie/unidelta-t-stuk-binnendraad/?voorbeeld=1')->assertOk();
-
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/categorie/bestaat-niet/'));
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/categorie/unidelta-t-stuk-binnendraad/?voorbeeld=1');
-    }
-
-    /**
-     * Fakes a storefront that answers a view model and an SSR server that draws it.
-     */
-    private function fakeStorefront(): void
-    {
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'private, no-cache', 'Set-Cookie' => 'aquatech_laatst=categorie:druppelslangen; Path=/']),
-            'ssr.test:13714/*' => Http::response(['head' => ['<title>Druppelslangen</title>'], 'body' => '<body></body>']),
-        ]);
-    }
-
-    public function test_the_test_addresses_always_draw_the_page_with_the_extra_root_step(): void
-    {
-        $this->fakeStorefront();
-
-        $this->call('GET', '/test/categorie/druppelslangen/?voorraad=1&sorteer=prijs-laag', [], [], [], ['HTTP_COOKIE' => 'aquatech_session=abc'])->assertOk()
-            ->assertHeader('Set-Cookie');
-        $this->get('/test/groep/beregening/')->assertOk();
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/categorie/druppelslangen/?voorraad=1&sorteer=prijs-laag' && $request->header('Cookie') === ['aquatech_session=abc']);
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/groep/beregening/');
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/BrowsePage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
-    }
-
-    public function test_a_test_address_falls_back_to_the_old_page_when_drawing_fails(): void
-    {
-        Http::fake(fn () => throw new ConnectionException('weg'));
-
-        $this->get('/test/categorie/druppelslangen/?pagina=2')->assertRedirect('/categorie/druppelslangen/?pagina=2');
-    }
-
-    public function test_the_switch_is_off_and_hands_the_page_to_the_old_storefront(): void
-    {
-        app(Settings::class)->set('shopVueBrowse', false);
-        Http::fake();
-
-        foreach (['/categorie/druppelslangen/?voorraad=1', '/groep/beregening/'] as $address) {
-            $response = $this->getRaw($address);
-            $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
-            $this->assertSame('', $response->getContent());
-        }
-        Http::assertNothingSent();
-    }
-
-    public function test_with_the_switch_on_the_page_is_drawn_without_the_test_prefix(): void
-    {
-        app(Settings::class)->set('shopVueBrowse', true);
-        $this->fakeStorefront();
-
-        $response = $this->getRaw('/categorie/druppelslangen/?min=12.5&pagina=2');
-
-        $response->assertOk()->assertHeaderMissing('X-Accel-Redirect');
-        $this->assertStringContainsString('aquatech_laatst=categorie:druppelslangen', (string) $response->headers->get('Set-Cookie'));
-        $this->assertStringContainsString('<title>Druppelslangen</title>', (string) $response->getContent());
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/categorie/druppelslangen/?min=12.5&pagina=2');
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '']);
-    }
-
-    public function test_the_storefronts_own_answers_pass_through_unchanged(): void
-    {
-        app(Settings::class)->set('shopVueBrowse', true);
-        Http::fake(['storefront.test:8081/*' => Http::response('<html>niet gevonden</html>', 404, ['Content-Type' => 'text/html; charset=utf-8', 'X-Robots-Tag' => 'noindex'])]);
-
-        $this->getRaw('/categorie/bestaat-niet/')->assertNotFound()->assertHeader('X-Robots-Tag', 'noindex')->assertSee('niet gevonden', false);
-    }
-
     public function test_an_address_without_trailing_slash_is_redirected_here(): void
     {
-        app(Settings::class)->set('shopVueBrowse', true);
         Http::fake();
 
         self::answeredHere($this->getRaw('/categorie/druppelslangen?pagina=2'), 302)->assertHeader('Location', 'druppelslangen/?pagina=2');
         Http::assertNothingSent();
     }
 
-    public function test_with_the_switch_on_a_failure_hands_the_page_to_the_old_storefront(): void
-    {
-        app(Settings::class)->set('shopVueBrowse', true);
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
-            'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
-        ]);
-        $this->getRaw('/groep/beregening/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-
-        Http::fake(fn () => throw new ConnectionException('weg'));
-        $this->getRaw('/groep/beregening/')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-    }
-
     public function test_other_methods_and_addresses_get_the_404_page_here(): void
     {
-        app(Settings::class)->set('shopVueBrowse', true);
         $this->withoutOldShop();
 
         self::answeredHere($this->post('/categorie/druppelslangen/'), 404);

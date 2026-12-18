@@ -18,6 +18,7 @@
 #            aquatech-postgres); de oude app in OLD_APP_DIR (standaard /opt/apps/aquatech) met COMPOSE_FILE in .env;
 #            minstens HUB_MIN_FREE_MB (standaard 1200) beschikbaar geheugen nadat de proefomgeving is gestopt.
 # Idempotent: ja; opnieuw draaien zet rollen, rechten, sleutel en COMPOSE_FILE opnieuw goed en werkt de images bij.
+# Na 0013 (servertaak 034, Melding: TAK-0201) is de oude app weg en weigert deze taak, ook --terugval.
 # Na afloop (geen servercommando): de public hostname van de productie in Cloudflare naar http://hub-web:8080.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -38,6 +39,8 @@ SHOP_OVERRIDE=compose.shop-api.yml
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001 (servertaak 027 doet dat)"
 [ "$(env_get DB_MODE "$STACK_DIR/.env")" = bestaand ] || die "DB_MODE in $STACK_DIR/.env moet bestaand zijn"
 [ -f "$OLD_APP_DIR/.env" ] || die "oude app niet gevonden in $OLD_APP_DIR"
+# Servertaak 0013 (034) removed the old app: neither the overstap nor the fallback can run any more.
+[ ! -e "$OLD_APP_DIR/.oude-app-verwijderd" ] || die "de oude app is verwijderd (servertaak 034); overstap en terugval kunnen niet meer"
 
 # COMPOSE_FILE of the old app: read and write one line, rights and owner of .env stay as they are.
 old_compose_files() { sed -n 's/^COMPOSE_FILE=//p' "$OLD_APP_DIR/.env" | tail -n1; }
