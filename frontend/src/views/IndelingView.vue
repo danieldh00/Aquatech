@@ -23,6 +23,7 @@ import {
   type Kind,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import CategoryMergeDialog from '@/components/articles/CategoryMergeDialog.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -36,6 +37,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 
 /**
  * Artikelen > Indeling: the categories (five levels), the brands and kinds that build the article code, and the units.
@@ -81,13 +83,35 @@ function toSort(text: string): number | null {
   return text.trim() === '' || !Number.isFinite(value) ? null : Math.trunc(value)
 }
 
+// Merging categories (TAK-0195): only for beheer, because the merged categories are deleted.
+const canMerge = computed(() => can('beheer'))
+const mergeIds = ref<string[]>([])
+const mergeOpen = ref(false)
+const mergeRows = computed(() => categories.value.filter((category) => mergeIds.value.includes(category.id)))
+
+function toggleMerge(id: string, checked: boolean): void {
+  mergeIds.value = checked ? [...mergeIds.value, id] : mergeIds.value.filter((other) => other !== id)
+}
+
+/** Opens the merge dialog for the ticked categories, or for one category from its own button. */
+function openMerge(only?: Category): void {
+  if (only !== undefined) mergeIds.value = [only.id]
+  mergeOpen.value = true
+}
+
+async function mergeDone(message: string): Promise<void> {
+  mergeIds.value = []
+  await reload(message)
+}
+
 // Categories.
-const categoryColumns = [
+const categoryColumns = computed(() => [
+  ...(canMerge.value ? [{ key: 'select', label: '', sortable: false }] : []),
   { key: 'name', label: 'Categorie' },
   { key: 'article_count', label: 'Artikelen', align: 'right' as const },
   { key: 'status', label: 'Status' },
   { key: 'actions', label: 'Acties', align: 'right' as const },
-]
+])
 /** The deepest level a category can have (backend Category::MAX_LEVEL). */
 const MAX_CATEGORY_LEVEL = 5
 const categoryOpen = ref(false)
@@ -295,12 +319,23 @@ async function removeUnit(id: string, name: string): Promise<void> {
     <UiCard>
       <div class="card-head">
         <h2>Categorieën</h2>
-        <UiButton
-          variant="primary"
-          @click="openCategory(null)"
-        >
-          + Categorie
-        </UiButton>
+        <div class="card-actions">
+          <UiButton
+            v-if="canMerge"
+            :disabled="mergeIds.length === 0"
+            @click="openMerge()"
+          >
+            Samenvoegen…<template v-if="mergeIds.length > 0">
+              ({{ mergeIds.length }})
+            </template>
+          </UiButton>
+          <UiButton
+            variant="primary"
+            @click="openCategory(null)"
+          >
+            + Categorie
+          </UiButton>
+        </div>
       </div>
       <p class="hint">
         Maximaal vijf niveaus, zoals het menu van de webshop. Artikelen horen bij een categorie van niveau 2 of dieper; het aantal telt de lagere niveaus mee.
@@ -312,6 +347,14 @@ async function removeUnit(id: string, name: string): Promise<void> {
         caption="Categorieën"
         :empty="catalogue === null ? 'Categorieën laden…' : 'Nog geen categorieën.'"
       >
+        <template #cell-select="{ row }">
+          <input
+            type="checkbox"
+            :aria-label="`${row.name} kiezen om samen te voegen`"
+            :checked="mergeIds.includes(row.id)"
+            @change="toggleMerge(row.id, ($event.target as HTMLInputElement).checked)"
+          >
+        </template>
         <template #cell-name="{ row }">
           <span :class="`level level-${row.level}`">{{ row.name }}</span>
         </template>
@@ -327,6 +370,14 @@ async function removeUnit(id: string, name: string): Promise<void> {
             @click="openCategory(row)"
           >
             Bewerken
+          </UiButton>
+          <UiButton
+            v-if="canMerge"
+            variant="ghost"
+            :aria-label="`${row.name} samenvoegen`"
+            @click="openMerge(row)"
+          >
+            Samenvoegen
           </UiButton>
         </template>
       </UiTable>
@@ -567,6 +618,13 @@ async function removeUnit(id: string, name: string): Promise<void> {
       </UiButton>
     </template>
   </UiDialog>
+
+  <CategoryMergeDialog
+    v-model:open="mergeOpen"
+    :selected="mergeRows"
+    :categories="categories"
+    @done="mergeDone"
+  />
 
   <UiDialog
     v-model:open="brandOpen"
@@ -840,6 +898,12 @@ async function removeUnit(id: string, name: string): Promise<void> {
 .hint,
 .muted {
   color: var(--color-text-muted);
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .level-2 {

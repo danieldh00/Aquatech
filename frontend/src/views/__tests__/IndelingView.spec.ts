@@ -169,4 +169,29 @@ describe('IndelingView', () => {
     const { wrapper } = await mountWith({ 'GET /api/articles/catalogue': [500, {}] })
     expect(wrapper.get('[role="alert"]').text()).toContain('De indeling kon niet worden geladen')
   })
+
+  it('merges ticked categories into a target after a preview', async () => {
+    const preview = { target: { id: ids.main, name: 'Beregening' }, removed: [{ id: ids.leaf, name: 'Rotors' }], moved: [], groups: 1, articles: 2, rules: 0 }
+    const { wrapper, calls } = await mountWith({
+      'POST /api/articles/categories/merge/preview': [200, preview],
+      'POST /api/articles/categories/merge': [200, { removed: 1, groups: 1, articles: 2, target: 'Beregening' }],
+    })
+    expect(button(wrapper, 'Samenvoegen…').attributes('disabled')).toBeDefined()
+    await wrapper.find('input[aria-label="Rotors kiezen om samen te voegen"]').setValue(true)
+    await button(wrapper, 'Samenvoegen… (1)').trigger('click')
+    await flushPromises()
+    await wrapper.find('dialog select').setValue(ids.main)
+    await flushPromises()
+    await button(wrapper, 'Samenvoegen').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/articles/categories/merge')
+    expect(wrapper.text()).toContain('1 categorie is samengevoegd met Beregening')
+  })
+
+  it('merges one category from its own button', async () => {
+    const { wrapper } = await mountWith()
+    await wrapper.find('button[aria-label="Rotors samenvoegen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('dialog[open]').text()).toContain('1 categorie gaat op in één categorie: Rotors')
+  })
 })

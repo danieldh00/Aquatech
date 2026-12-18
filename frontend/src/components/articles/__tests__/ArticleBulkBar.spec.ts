@@ -66,13 +66,20 @@ describe('ArticleBulkBar', () => {
   it('has one Bulk bewerken button plus labels and clear, and no separate price or archive buttons', () => {
     const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
     const labels = wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())
-    expect(labels).toEqual(['Bulk bewerken', 'Etiketten printen', 'Onder hoofdproduct zetten', 'Selectie wissen'])
+    expect(labels).toEqual(['Bulk bewerken', 'Etiketten printen', 'Onder hoofdproduct zetten', 'Groepen samenvoegen', 'Selectie wissen'])
   })
 
   it('emits clear', async () => {
     const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
     await button(wrapper, 'Selectie wissen').trigger('click')
     expect(wrapper.emitted('clear')).toHaveLength(1)
+  })
+
+  it('can merge groups only when at least two article groups are chosen', async () => {
+    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '', true), row(ids[1] ?? '')], catalogue }, attachTo: document.body })
+    expect(button(wrapper, 'Groepen samenvoegen').attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ selected: [row(ids[0] ?? '', true), row(ids[1] ?? '', true)] })
+    expect(button(wrapper, 'Groepen samenvoegen').attributes('disabled')).toBeUndefined()
   })
 
   it('cannot print labels for article groups only', () => {

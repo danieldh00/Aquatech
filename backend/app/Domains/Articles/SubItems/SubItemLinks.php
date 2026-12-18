@@ -83,6 +83,69 @@ final class SubItemLinks
     }
 
     /**
+     * Merges article groups into one (Melding: TAK-0194): every sub-article hangs under `$keep`, in the order given and
+     * with the option value given (the groups' own value lists follow). A sub-article from another group takes the
+     * category of `$keep` and, where it has none of its own, the picture and webshop text of `$keep`; id, code, stock,
+     * prices and history stay. The other groups end up without sub-articles and are archived. Does not check
+     * eligibility (the request did).
+     *
+     * @param  list<Article>  $others  the groups that disappear
+     * @param  list<Article>  $ordered  all sub-articles of all groups, in the new order
+     * @param  array<string, string>  $values  one option value per sub-article id
+     */
+    public function mergeGroups(Article $keep, array $others, array $ordered, array $values): void
+    {
+        $attribute = self::attributeOf($keep);
+        $inheritance = new SubItemInheritance;
+        foreach ($ordered as $position => $sub) {
+            $moved = $sub->group_id !== $keep->id;
+            $sub->forceFill(['sub_sort' => $position + 1]);
+            if ($moved) {
+                $sub->forceFill(['group_id' => $keep->id, 'category_id' => $keep->category_id]);
+            }
+            if ($moved || ($sub->sub_values[$attribute] ?? null) !== $values[$sub->id]) {
+                $sub->forceFill(['sub_values' => [$attribute => $values[$sub->id]]]);
+            }
+            $sub->save();
+            if ($moved) {
+                $inheritance->apply($keep, $sub, true);
+            }
+        }
+        $keep->options = $this->withValues((array) $keep->options, $attribute, array_values(array_unique(array_map(static fn (Article $sub): string => $values[$sub->id], $ordered))));
+        $keep->save();
+        $now = now();
+        foreach ($others as $other) {
+            $other->forceFill(['options' => $this->withValues((array) $other->options, self::attributeOf($other), []), 'archived_at' => $now])->save();
+        }
+    }
+
+    /**
+     * The options with the value list of the option of that name replaced (the option is added when the group has none
+     * of that name).
+     *
+     * @param  array<int, array{name: string, values: list<string>}>  $options
+     * @param  list<string>  $values
+     * @return list<array{name: string, values: list<string>}>
+     */
+    private function withValues(array $options, string $attribute, array $values): array
+    {
+        $result = [];
+        $found = false;
+        foreach ($options as $option) {
+            if ($option['name'] === $attribute) {
+                $found = true;
+                $option['values'] = $values;
+            }
+            $result[] = $option;
+        }
+        if (! $found) {
+            $result[] = ['name' => $attribute, 'values' => $values];
+        }
+
+        return $result;
+    }
+
+    /**
      * Makes a sub-article a loose article again, or moves it to another group with a new option value. The article
      * keeps everything else.
      */
