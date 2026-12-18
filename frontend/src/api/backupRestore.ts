@@ -51,6 +51,7 @@ export const hostSchema = z.object({
   backups: z.object({
     chains: z.array(chainSchema),
     last: z.nullable(z.object({ state: z.string(), message: z.string(), kind: z.string(), seconds: z.int(), at: z.string() })),
+    space: z.nullable(z.object({ free_mb: z.int(), total_mb: z.int(), next_full_mb: z.int(), next_incremental_mb: z.int() })),
     summarize_wal: z.boolean(),
     checked_at: z.string(),
   }),

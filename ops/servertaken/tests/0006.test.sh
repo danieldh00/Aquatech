@@ -23,6 +23,9 @@ cur="$(cat "$FAKE_STATE/current")"; avail="$(cat "$FAKE_STATE/available")"
 write_update_status "$cur" "$avail" master
 [ "${2:-}" = --controleren ] && exit 0
 if [ -e "$FAKE_STATE/fail" ]; then echo "[x] FOUT: update mislukt, vorige versie draait weer" >&2; exit 1; fi
+if [ -e "$FAKE_STATE/dryfail" ]; then echo "[x] FOUT: migratie-proefdraai mislukt: de migraties faalden op een kopie van de gegevens. Niets bijgewerkt, de huidige versie draait door" >&2; exit 1; fi
+echo "[x] Voorbereiding: back-up vóór de update hub-20261218-091500.dump.enc (nu gemaakt)"
+echo "[x] Voorbereiding: migraties geslaagd op een kopie in 4 seconden"
 echo "$avail" >"$FAKE_STATE/current"; write_update_status "$avail" "$avail" master
 SH
 printf '#!/usr/bin/env bash\necho "$*" >>"%s/systemctl"\n' "$FAKE_STATE" >"$WORK/bin/systemctl"
@@ -84,6 +87,7 @@ run --aanvraag || fail "install"
 status run.json | grep -q '"state":"geslaagd"' || fail "geslaagd"
 status run.json | grep -q "\"requestId\":\"$RID\"" || fail "request id in run.json"
 status run.json | grep -q '"automatic":false' || fail "manual"
+status run.json | grep -q 'back-up vóór de update hub-20261218-091500.dump.enc (nu gemaakt); migraties geslaagd' || fail "backup and dry run in the message"
 pass "install request"
 
 # Failed install, rolled back.
@@ -92,6 +96,13 @@ new_request "{\"id\":\"$RID\",\"version\":\"ddddddd\"}"
 run --aanvraag && fail "failed install must fail"
 status run.json | grep -q '"state":"mislukt"' && status run.json | grep -q '"step":"terugzetten"' || fail "mislukt with rollback step"
 rm "$FAKE_STATE/fail"
+touch "$FAKE_STATE/dryfail"
+new_request "{\"id\":\"$RID\",\"version\":\"ddddddd\"}"
+run --aanvraag && fail "failed dry run must fail"
+status run.json | grep -q '"state":"mislukt"' || fail "dry run failure = mislukt"
+status run.json | grep -q 'migratie-proefdraai mislukt' || fail "dry run reason shown in Updates"
+status run.json | grep -q '"step":"terugzetten"' && fail "nothing to roll back after a dry run"
+rm "$FAKE_STATE/dryfail"
 pass "failed install"
 
 # A symlink or a huge request is ignored and removed.

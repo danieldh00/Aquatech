@@ -3,10 +3,17 @@
 namespace App\Providers;
 
 use App\Domains\Auth\LegacyAwareHashManager;
+use App\Domains\Invoices\InvoicePersonData;
+use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailerSwitch;
+use App\Domains\Planner\PlanPersonData;
+use App\Domains\Quotes\QuotePersonData;
+use App\Domains\ServiceRequests\ServiceRequestPersonData;
+use App\Domains\Webshop\WebshopPersonData;
+use App\Domains\WorkOrders\WorkOrderPersonData;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +38,12 @@ class AppServiceProvider extends ServiceProvider
         // Accounts taken over from the old app keep their password (ADR 0085): its scrypt hash is checked until the
         // first sign-in, which replaces it with a hash of this app.
         $this->app->extend('hash', static fn (HashManager $manager, Application $app): HashManager => new LegacyAwareHashManager($app));
+
+        // Every domain that holds personal data of a customer joins the access export and erasure (AVG, Melding: TAK-0188).
+        $this->app->tag([
+            QuotePersonData::class, WorkOrderPersonData::class, ServiceRequestPersonData::class, PlanPersonData::class,
+            WebshopPersonData::class, InvoicePersonData::class,
+        ], PersonDataSource::TAG);
     }
 
     public function boot(): void

@@ -35,6 +35,11 @@ watch(
   { immediate: true },
 )
 
+/** Pill of the last run; `overgeslagen` = the host skipped it for lack of disk space (TAK-0186). */
+const STATE_TONES: Record<string, 'success' | 'warning' | 'danger'> = { geslaagd: 'success', overgeslagen: 'warning', mislukt: 'danger' }
+const STATE_LABELS: Record<string, string> = { geslaagd: 'Geslaagd', overgeslagen: 'Overgeslagen', mislukt: 'Mislukt' }
+const space = computed(() => props.host.backups.space)
+
 const dayOptions = WEEKDAYS.map((label, index) => ({ value: String(index), label }))
 const keepOptions = Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: index === 0 ? '1 week' : `${String(index + 1)} weken` }))
 
@@ -175,10 +180,17 @@ function chainDate(id: string): string {
       >
         Laatste run: {{ moment(last.at) }},
         {{ last.kind === 'volledig' ? 'volledig' : 'incrementeel' }},
-        <UiPill :tone="last.state === 'geslaagd' ? 'success' : 'danger'">
-          {{ last.state === 'geslaagd' ? 'Geslaagd' : 'Mislukt' }}
+        <UiPill :tone="STATE_TONES[last.state] ?? 'danger'">
+          {{ STATE_LABELS[last.state] ?? 'Mislukt' }}
         </UiPill>
         {{ last.message }}
+      </p>
+      <p
+        v-if="space !== null"
+        class="muted"
+      >
+        Schijf van de server: {{ space.free_mb.toLocaleString('nl-NL') }} MB vrij van {{ space.total_mb.toLocaleString('nl-NL') }} MB.
+        Volgende volledige back-up ongeveer {{ space.next_full_mb.toLocaleString('nl-NL') }} MB, incrementeel ongeveer {{ space.next_incremental_mb.toLocaleString('nl-NL') }} MB.
       </p>
       <p
         v-if="pending !== null"

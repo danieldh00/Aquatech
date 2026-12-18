@@ -61,6 +61,17 @@ case "$1" in
 esac
 exit 0
 DOCKER
+REAL_DF="$(command -v df)"
+cat >"$WORK/bin/df" <<DF
+#!/usr/bin/env bash
+# Fake df: a nearly full disk when FAKE_DF_AVAIL_KB is set, otherwise the real df.
+if [ -n "\${FAKE_DF_AVAIL_KB:-}" ]; then
+  echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+  echo "/dev/fake \${FAKE_DF_TOTAL_KB:-1000000} 0 \$FAKE_DF_AVAIL_KB 99% /"
+  exit 0
+fi
+exec "$REAL_DF" "\$@"
+DF
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
 
@@ -137,6 +148,16 @@ grep -q '"state":"mislukt"' "$STATUS_DIR/back-ups.json" || fail "failed backup i
 [ -z "$(find "$STACK_DIR/fysiek" -name '.bezig-*')" ] || fail "half backup removed"
 pass "a failed backup is reported and leaves nothing half-written"
 
+before="$(chains | wc -l)"
+request "{\"id\":\"$ID\",\"action\":\"back-up-nu\",\"kind\":\"volledig\"}"
+FAKE_DF_AVAIL_KB=50000 FAKE_DF_TOTAL_KB=1000000 run hub-prod --aanvraag && fail "backup on a full disk"
+grep -q '"state":"overgeslagen"' "$STATUS_DIR/back-ups.json" || fail "skipped backup in the status"
+grep -q 'te weinig vrije schijfruimte' "$STATUS_DIR/back-ups.json" || fail "space message"
+grep -q '"space":{"free_mb":48' "$STATUS_DIR/back-ups.json" || fail "free space in the status"
+grep -q pg_basebackup "$FAKE_STATE/calls" && fail "no backup started on a full disk"
+[ "$(chains | wc -l)" = "$before" ] || fail "no chain added"
+pass "a backup is skipped (overgeslagen, with free space) when the disk would get too full"
+
 printf '{"fullDay":%d,"fullTime":"00:00","incrementalTime":"23:59","keepChains":4,"testEnabled":true,"testDay":%d,"testTime":"00:00"}\n' "$(( (today + 3) % 7 ))" "$today" >"$REQUEST_DIR/back-up-schema.json"
 run hub-prod --timer || fail "test due"
 grep -q 'systemctl start --no-block hub-hersteltest.service' "$FAKE_STATE/calls" || fail "restore test started on schedule"
@@ -207,6 +228,22 @@ run hub-prod --aanvraag || fail "restore from upload"
 grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "upload restore"
 grep -q '"source":"bestand"' "$STATUS_DIR/herstel.json" || fail "source recorded"
 pass "an uploaded or Drive file is checked (decrypt, HMAC, content) before anything changes"
+
+# Disaster recovery on a rebuilt server (TAK-0187): a fetched dump file, own PostgreSQL (DB_MODE=eigen).
+make_dump hub-20261217-031500.dump.enc
+mkdir -p "$WORK/drive"; mv "$SOURCE/hub-20261217-031500.dump.enc" "$SOURCE/hub-20261217-031500.dump.enc.hmac" "$WORK/drive/"
+printf 'STACK_NAME=hub-prod\nDB_MODE=eigen\n' >"$STACK_DIR/.env"
+run hub-prod --noodherstel && fail "file required"
+grep -q 'derde argument' "$WORK/out" || fail "missing file explained"
+run hub-prod --noodherstel "$WORK/drive/hub-20261217-031500.dump.enc" || fail "disaster restore: $(cat "$STATUS_DIR/herstel.json")"
+grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "disaster restore geslaagd"
+grep -q 'Noodherstel: hub-20261217-031500.dump.enc' "$STATUS_DIR/herstel.json" || fail "label names the file"
+grep -q 'exec -i hub-prod-db-1 psql' "$FAKE_STATE/calls" || fail "own PostgreSQL of the rebuilt stack used"
+grep -q 'exec -i aquatech-postgres' "$FAKE_STATE/calls" && fail "never the old app's database on a rebuilt server"
+grep -q 'compose -f .*compose.db.yaml' "$FAKE_STATE/calls" || fail "compose with the own database"
+[ -z "$(ls "$REQUEST_DIR/herstelbestanden" | grep -v '^3c1b8e1e')" ] || fail "copied file cleaned up"
+printf 'STACK_NAME=hub-prod\nDB_MODE=bestaand\n' >"$STACK_DIR/.env"
+pass "--noodherstel restores a fetched file into the own PostgreSQL of a rebuilt server"
 
 request "{\"id\":\"$ID\",\"action\":\"bron-openen\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
 run hub-prod --aanvraag || fail "open copy"

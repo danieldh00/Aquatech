@@ -221,6 +221,12 @@ const HOST_TASKS = [
     description: 'Zet de back-ups van de nieuwe app aan zoals ingesteld in Beheer > Systeem > Back-ups: elke dag een incrementele en elke week een volledige back-up van de database (PostgreSQL 17 zelf, versleuteld), met meteen een eerste volledige back-up. Daarna werken in de app ook Nu back-up maken, de hele database terugzetten (eerst een veiligheidsback-up, bij een fout gaat de vorige stand terug), losse records terugzetten en de wekelijkse hersteltest: die zet het hele systeem uit de back-up op in losse tijdelijke containers zonder internet, meet de tijd van leeg tot live en ruimt alles weer op. PostgreSQL leest zijn instellingen even opnieuw in; de app en de huidige app blijven draaien.',
     addedAt: '2026-12-17',
   },
+  {
+    id: '033-schijfruimte-en-veilig-updaten',
+    title: 'Nieuwe app: schijfruimte vrijmaken en veiliger updaten',
+    description: 'De schijf van de server zit rond 19% vrij; onder 20% weigert de server updates. Deze taak zet de servertaken van de nieuwe productiestack op de nieuwste versie en ruimt oude back-upkopieën op met een vaste bewaartermijn: de nieuwste 7 nachtelijke dumps van de nieuwe app, de nieuwste 3 dumps en 3 app-back-ups van de oude app (terugval), de nieuwste basisback-up van de oude app met het WAL-archief vanaf zijn begin, en ongebruikte images van de nieuwe app. Nooit de hoofdsleutel, de databases of de nieuwe back-upketens. Daarna houdt een dagelijkse timer het zo. Verder: back-ups en de hersteltest slaan zichzelf over als de schijf te vol zou raken (Bewaking waarschuwt), en elke update van de nieuwe app maakt eerst een back-up en test de migraties op een wegwerpkopie; mislukt dat, dan blijft de huidige versie draaien. De app en de database blijven gewoon draaien.',
+    addedAt: '2026-12-18',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

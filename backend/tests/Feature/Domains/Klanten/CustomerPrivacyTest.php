@@ -140,6 +140,12 @@ final class CustomerPrivacyTest extends TestCase
  */
 final class BlockingSource implements PersonDataSource
 {
+    /** @return list<string> */
+    public function tables(): array
+    {
+        return [];
+    }
+
     /** @return list<PersonSheet> */
     public function sheets(Customer $customer): array
     {

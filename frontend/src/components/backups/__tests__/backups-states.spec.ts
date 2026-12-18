@@ -21,7 +21,7 @@ function host(overrides: Partial<BackupHostState> = {}): BackupHostState {
   return {
     configured: true,
     schedule: { fullDay: 0, fullTime: '02:00', incrementalTime: '02:00', keepChains: 4, testEnabled: true, testDay: 0, testTime: '04:30' },
-    backups: { chains: [], last: null, summarize_wal: false, checked_at: '' },
+    backups: { chains: [], last: null, space: null, summarize_wal: false, checked_at: '' },
     pending: null,
     restore: null,
     ...overrides,
@@ -224,13 +224,23 @@ describe('back-up card states', () => {
       'POST /api/admin/backups/run': [409, { message: 'Er wordt een back-up teruggezet.', code: 'restoring' }],
     })
     const last = { state: 'mislukt', message: 'Schijf vol.', kind: 'incrementeel', seconds: 3, at: '2026-12-13T01:00:40Z' }
-    const wrapper = mount(BackupScheduleCard, { props: { host: host({ configured: false, backups: { chains: [], last, summarize_wal: false, checked_at: '' }, pending: { id: 'p', action: 'back-up-nu', requested_at: '2026-12-17T09:00:00Z', by: 'Beheerder' } }) }, attachTo: document.body })
+    const wrapper = mount(BackupScheduleCard, { props: { host: host({ configured: false, backups: { chains: [], last, space: null, summarize_wal: false, checked_at: '' }, pending: { id: 'p', action: 'back-up-nu', requested_at: '2026-12-17T09:00:00Z', by: 'Beheerder' } }) }, attachTo: document.body })
     expect(wrapper.text()).toContain('Schijf vol.')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('Kies een tijd.')
     await button(wrapper, 'Nu incrementele')?.trigger('click')
     await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('shows a backup skipped for disk space as a warning, with the free space of the server', () => {
+    const last = { state: 'overgeslagen', message: 'Back-up overgeslagen: te weinig vrije schijfruimte.', kind: 'volledig', seconds: 0, at: '2026-12-13T01:00:40Z' }
+    const space = { free_mb: 21000, total_mb: 100000, next_full_mb: 6000, next_incremental_mb: 600 }
+    const wrapper = mount(BackupScheduleCard, { props: { host: host({ backups: { chains: [], last, space, summarize_wal: true, checked_at: '' } }) }, attachTo: document.body })
+    expect(wrapper.get('.ui-pill--warning').text()).toBe('Overgeslagen')
+    expect(wrapper.text()).toContain('21.000 MB vrij van 100.000 MB')
+    expect(wrapper.text()).toContain('Volgende volledige back-up ongeveer 6.000 MB')
     wrapper.unmount()
   })
 

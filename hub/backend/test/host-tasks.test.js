@@ -89,6 +89,7 @@ printf '#!/usr/bin/env bash\\necho "$*" >> "%s"\\n' "${path.join(root, 'proef-00
 printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" >> "%s"\\n' "${path.join(root, 'prod-0008')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0008-schijfgebruik.sh"
 printf '#!/usr/bin/env bash\\necho "$*" >> "%s"\\n' "${path.join(root, 'prod-0007')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0007-hersteltest-back-up.sh"
 printf '#!/usr/bin/env bash\\necho "$*" >> "%s"\\n' "${path.join(root, 'prod-0009')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0009-back-ups-beheren.sh"
+printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" >> "%s"\\n' "${path.join(root, 'prod-0010')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0010-schijfruimte-vrijmaken.sh"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'grow-disk.sh'), `#!/usr/bin/env bash\necho "schijf vergroot" > "${path.join(root, 'schijf-gedaan')}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'setup-app-update.sh'), `#!/usr/bin/env bash\necho "setup met \$SETUP_REF"\n${setupBody}\n`, { mode: 0o755 });
@@ -168,7 +169,9 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.strictEqual(proefRuns.at(-1), `hub-prod ${REF}`, 'tasks 031 and 032 puts the servertaken of hub-prod on the fixed commit');
   // Task 032: restore test of the whole system (0007) and the backup schedule/restore (0009), then the diagnosis.
   assert.deepStrictEqual(fs.readFileSync(path.join(root, 'prod-0007'), 'utf8').trim().split('\n'), ['hub-prod --installeren'], 'task 032 installs the restore test');
-  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'prod-0009'), 'utf8').trim().split('\n'), ['hub-prod --installeren', 'hub-prod --diagnose'], 'task 032 installs backup management');
+  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'prod-0009'), 'utf8').trim().split('\n'), ['hub-prod --installeren', 'hub-prod --diagnose', 'hub-prod --diagnose'], 'task 032 installs backup management, task 033 shows it again');
+  // Task 033: dry run of the disk cleanup first, then its daily timer (which cleans up right away), with the old app's directory.
+  assert.deepStrictEqual(fs.readFileSync(path.join(root, 'prod-0010'), 'utf8').trim().split('\n'), [`hub-prod ${appDir}`, `hub-prod --installeren ${appDir}`], 'task 033 shows, then installs the disk cleanup');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
   assert.match(fs.readFileSync(path.join(root, 'systemctl.log'), 'utf8'), /enable --now aquatech-restore-test\.timer aquatech-restore-test\.path aquatech-restore-test-drive\.path/);

@@ -118,8 +118,11 @@ bash ops/servertaken/tests/0002.test.sh
 bash ops/servertaken/tests/0003.test.sh
 bash ops/servertaken/tests/0004.test.sh
 bash ops/servertaken/tests/0005.test.sh
+bash ops/servertaken/tests/0006.test.sh
 bash ops/servertaken/tests/0007.test.sh
 bash ops/servertaken/tests/0008.test.sh
+bash ops/servertaken/tests/0009.test.sh
+bash ops/servertaken/tests/0010.test.sh
 bash ops/servertaken/tests/lib-images.test.sh
 ```
 
@@ -131,7 +134,7 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | Taak | Doel |
 |---|---|
 | `0001-stack-aanmaken.sh <stack> <sha>` | mappen, repo op de commit, geheimen en `.env`. Vraagt niets; weigert zonder de vereiste omgevingsvariabelen. Opnieuw draaien met een nieuwe SHA zet alleen de repo (compose, servertaken) op die commit. |
-| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. |
+| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. Productie (`DB_MODE=bestaand`, TAK-0187): bij een nieuw app-image eerst een back-up (of de dump van het afgelopen uur) en een migratie-proefdraai op een wegwerpkopie (intern netwerk, `php artisan migrate` van het nieuwe image, max 600 s); mislukt dat, dan stopt de update vóór er iets verandert en meldt Beheer > Systeem > Updates de reden. `MIGRATION_DRYRUN=off` in `.env` slaat alleen de proefdraai over. |
 | `0003-proef-verversen.sh hub-proef [--installeren\|--aanvraag]` | alleen de proefomgeving (ADR 0095): verse kopie van de productiedatabase (alleen lezen), koppelingsgeheimen en sessies eruit, geheugen controleren, stack opnieuw starten zodat de overname opnieuw draait, inlogkoppelingen afdrukken. `--installeren` zet de systemd-units (knop in de oude app + bijwerk-timer) en ververst één keer. |
 
 | `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
@@ -139,6 +142,8 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | `0006-updaten-vanuit-de-app.sh <hub-proef\|hub-prod> [--installeren\|--aanvraag\|--timer]` | updaten vanuit de app (ADR 0147): `update/status/` (host schrijft `status.json`, `run.json`) en `update/request/` (app schrijft `request.json`, `policy.json`). `--installeren` zet de mappen, een pad-unit (knoppen Nu controleren / Nu updaten) en de kwartiertimer die het schakelaartje en het uitrolvenster respecteert (vervangt de timer van 0003) en draait meteen één keer. `0002 --controleren` kijkt alleen en schrijft de status. Controle: Beheer > Systeem > Updates. |
 | `0007-hersteltest-back-up.sh hub-prod [--installeren]` | wekelijkse hersteltest van de back-up (TAK-0059, ADR 0114): zet de nieuwste `hub-*.dump.enc` terug in een wegwerp-postgres zonder netwerk, vergelijkt tabellen, migraties en rijtellingen met productie, start een wegwerp-app (`php artisan migrate:status`) en schrijft `/opt/aquatech-hub/hub-prod/backups/hersteltest.json` (alleen-lezen in de app). `--installeren` zet de zondagtimer (03:30) en draait één keer. Controle: Beheer > Systeem > Back-ups toont de uitslag; Bewaking waarschuwt bij mislukt, waarschuwing of ouder dan 9 dagen. |
 | `0008-schijfgebruik.sh <stack> [--opruimen\|--installeren]` | schijfgebruik in kaart brengen: Docker, `/opt/aquatech-hub`, de oude app (back-ups, WAL, pgdata), logs. Schrijft `backups/schijf.json` (alleen-lezen in de app: Beheer > Systeem > Back-ups, kaart *Schijfruimte van de server*). `--installeren` zet de dagelijkse timer (06:15). `--opruimen` haalt alleen ongebruikte hub-images (niet huidig/vorig/`prev-`) en journal boven 200M weg; geen host-brede prune, nooit back-ups, WAL, databases of de oude app. |
+| `0009-back-ups-beheren.sh hub-prod [--installeren\|--aanvraag\|--timer\|--diagnose\|--noodherstel <bestand>]` | back-upschema, Nu back-up maken, volledig en per record terugzetten vanuit de app (ADR 0156). Slaat een back-up over (*overgeslagen*) als de schijf te vol zou raken (TAK-0186). `--noodherstel <bestand>` zet op een herbouwde server een opgehaalde dump terug in de eigen database (`docs/noodherstel-nieuwe-stack.md`, TAK-0187). |
+| `0010-schijfruimte-vrijmaken.sh hub-prod [--uitvoeren\|--installeren]` | schijfruimte vrijmaken met een vaste bewaartermijn (TAK-0186), doel minstens 30% vrij. Bewaart altijd: de nieuwste 7 nachtelijke dumps van de nieuwe stack, de nieuwste 3 dumps en 3 app-back-ups van de oude app (terugval), de nieuwste basisback-up van de oude app met de WAL vanaf zijn begin; de fysieke ketens (0009), hoofdsleutel, geheimen en pgdata nooit. Verder alleen ongebruikte hub-images, geen host-brede prune. Zonder optie een proefdraai (lijst + verwachte vrije ruimte); `--uitvoeren` ruimt op en ververst `schijf.json`; `--installeren` zet een dagelijkse timer (05:45). Back-ups (0009) en de hersteltest (0007) slaan zichzelf over (*overgeslagen*, Bewaking waarschuwt) als de schijf te vol zou raken. |
 
 `<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 

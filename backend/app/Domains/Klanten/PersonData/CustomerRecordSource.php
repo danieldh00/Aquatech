@@ -24,6 +24,11 @@ final class CustomerRecordSource implements PersonDataSource
 
     public function __construct(private readonly UserAccess $access) {}
 
+    public function tables(): array
+    {
+        return ['customers', 'users', 'debtors', 'password_reset_tokens'];
+    }
+
     public function sheets(Customer $customer): array
     {
         $customer->loadMissing('account');
