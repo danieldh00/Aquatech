@@ -9,7 +9,8 @@
 #                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
 #                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
-#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): rewrites the job-completed hook and the weekly prune cron through the guest agent. Only needs CIVM_VMID.
+#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): rewrites both hooks and the weekly prune cron through the guest agent and first does a full clean-up (docker prune incl. volumes, tool and package caches). Only needs CIVM_VMID.
+#              --disk-vergroten  grow the disk of an EXISTING VM by CIVM_DISK_GROW_GB (default 40) GiB: checks the free space of the storage first, runs qm resize and then growpart + resize2fs inside the VM. Refuses while a job runs.
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
@@ -44,7 +45,7 @@ log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
 MODE="${1:---aanmaken}"
-[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status|--bijwerken)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen, --status of --bijwerken"
+[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status|--bijwerken|--disk-vergroten)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen, --status, --bijwerken of --disk-vergroten"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
 # Check the tools this task needs before any prompt (apt-get install -y <package> when one is missing).
@@ -149,9 +150,12 @@ docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 # CI smoke tests create a fixed-name network; a leftover one would fail the next job.
 docker network prune -f >/dev/null 2>&1 || true
 sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
-# Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
+docker volume prune -af >/dev/null 2>&1 || true
+# Disk guard (the VM disk is thin-provisioned on the host): from 60% used drop all unused images and the whole build
+# cache; from 80% also the tool, npm and composer caches (they are downloaded again by the next job).
 used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
-if [ "${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
+if [ "${used:-0}" -ge 60 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
+if [ "${used:-0}" -ge 80 ]; then rm -rf /home/ci/.npm /home/ci/.cache /home/ci/.composer /home/ci/runner/_work/_tool 2>/dev/null || true; fi
 HOOK
 )"
 # Runs before every job (the runner has already created the workspace by then, so nothing is deleted here): give the
@@ -195,8 +199,27 @@ case "$MODE" in
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
-    update_out="$(qm guest exec "$VMID" -- bash -c "set -e; if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi; install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && { chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true; } && rm -rf /home/ci/runner/_work/Aquatech && systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
+    update_out="$(qm guest exec "$VMID" -- bash -c "set -e; if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi; { docker system prune -af --volumes >/dev/null 2>&1 || true; rm -rf /home/ci/.npm /home/ci/.cache /home/ci/.composer /home/ci/runner/_work/_tool; } && install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && { chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true; } && rm -rf /home/ci/runner/_work/Aquatech && systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
     case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
+    exit 0 ;;
+  --disk-vergroten)
+    vm_exists || die "VM $VMID bestaat niet"
+    GROW_GB="${CIVM_DISK_GROW_GB:-40}"
+    [[ "$GROW_GB" =~ ^[0-9]{1,3}$ ]] && [ "$GROW_GB" -ge 1 ] && [ "$GROW_GB" -le 200 ] || die "CIVM_DISK_GROW_GB moet 1-200 zijn"
+    disk_line="$(qm config "$VMID" | grep '^scsi0:' || true)"
+    [ -n "$disk_line" ] || die "scsi0 van VM $VMID niet gevonden"
+    disk_storage="${disk_line#scsi0: }"; disk_storage="${disk_storage%%:*}"
+    [[ "$disk_storage" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "opslagnaam van scsi0 onleesbaar"
+    free_kib="$(pvesm status --storage "$disk_storage" 2>/dev/null | awk 'NR==2{print $6}')"
+    [[ "$free_kib" =~ ^[0-9]+$ ]] || die "vrije ruimte van opslag $disk_storage niet te lezen"
+    # The host also runs production: keep 10 GiB free on the storage after growing (thin pools overcommit, a full pool freezes every VM).
+    [ "$free_kib" -ge $(( (GROW_GB + 10) * 1024 * 1024 )) ] || die "opslag $disk_storage heeft $((free_kib / 1024 / 1024)) GiB vrij; nodig: $((GROW_GB + 10)) GiB (vergroting + 10 GiB marge). Kies een kleinere CIVM_DISK_GROW_GB of ruim eerst op"
+    log "opslag $disk_storage: $((free_kib / 1024 / 1024)) GiB vrij; schijf van VM $VMID +${GROW_GB} GiB"
+    guard_out="$(qm guest exec "$VMID" -- bash -c "if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi" 2>&1)" || die "guest exec mislukt: $guard_out"
+    case "$guard_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) ;; *) die "er loopt een job; probeer later opnieuw: $guard_out" ;; esac
+    qm resize "$VMID" scsi0 "+${GROW_GB}G" >/dev/null
+    grow_out="$(qm guest exec "$VMID" -- bash -c "set -e; src=\$(findmnt -no SOURCE /); disk=\$(lsblk -no PKNAME \"\$src\"); part=\$(cat /sys/class/block/\$(basename \"\$src\")/partition); growpart /dev/\$disk \$part || true; resize2fs \"\$src\"; df -h /" 2>&1)" || die "schijf vergroten in de VM mislukt: $grow_out"
+    case "$grow_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: schijf vergroot en bestandssysteem uitgebreid" ;; *) die "schijf vergroten in de VM mislukt: $grow_out" ;; esac
     exit 0 ;;
   --opruimen)
     do_opruimen
