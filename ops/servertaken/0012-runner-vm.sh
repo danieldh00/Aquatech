@@ -146,6 +146,8 @@ HOOK_B64="$(base64 -w0 <<'HOOK'
 # and a half-removed workspace makes the next checkout fail with "Permission denied".
 rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
+# CI smoke tests create a fixed-name network; a leftover one would fail the next job.
+docker network prune -f >/dev/null 2>&1 || true
 sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
 # Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
 used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
