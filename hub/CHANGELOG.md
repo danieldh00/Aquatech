@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.96.8
+
+- App-image (`ops/docker/app/Dockerfile`): PHP-basisimage `php:8.5-fpm-alpine` van 8.5.13 naar 8.5.14 (beveiligingsrelease van 17 december 2026), vastgezet op de nieuwe digest.
+
 ## 1.96.7
 
 - Melding: TAK-0183 (part 6). Laravel builds the view models of /afrekenen/ and /bestelling/<id>/ (OrderPageModel), the planner sign-up page (AccountPageModel::planner) and the default legal pages (ShopLegalPages, ShopCookieNotice), proven equal to the old storefront on 440 checkout/order and 120 legal page cases.

@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.8',
+      date: '2026-12-18',
+      title: 'PHP-beveiligingsupdate 8.5.14',
+      items: [],
+    },
+    {
       version: '1.96.7',
       date: '2026-12-17',
       title: 'De webshop draait volledig in de nieuwe app',
