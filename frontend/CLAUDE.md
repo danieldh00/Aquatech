@@ -4,7 +4,7 @@ Frontend of AquaTech Hub in the new stack (ADR 0010): Vue 3 + TypeScript strict 
 The app runs under `/app/` (build with base `/app/`, ADR 0012) and sits only behind the login; public
 pages and the webshop stay server-rendered (ADR 0014, ADR 0015).
 Talks to the API on the same origin (`/api`, `/sanctum`). In development Vite proxies those paths to
-`php artisan serve` on port 8000. The old frontend lives in `hub/frontend/`; the root `CLAUDE.md` applies there.
+`php artisan serve` on port 8000. The old frontend (`hub/frontend/`) is gone (Melding: TAK-0201).
 
 ## Structure
 

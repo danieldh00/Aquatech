@@ -16,7 +16,6 @@ use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\Models\ShopPageState;
 use App\Domains\Webshop\Storefront\ProfilePageController;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,8 +39,6 @@ final class CheckoutPage
     /**
      * The services are resolved per request (app()): the router keeps controller instances, and these read settings.
      */
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
-
     /**
      * Who is checking out: the signed-in account (with its customer, if any) or a guest, the prices they get, the
      * approved VAT number of a business account and the payment methods they may choose.
@@ -146,7 +143,7 @@ final class CheckoutPage
      * @param  Request  $request  The visitor's request.
      * @param  string  $rootPrefix  '../' on the test address, '' on the real one.
      * @param  bool  $test  Whether this is the test address.
-     * @return Response|null The page, the storefront's own answer, or null when nothing could be drawn.
+     * @return Response|null The page, the shop's own answer (not found, back to the cart), or null when nothing could be drawn.
      */
     public function show(Request $request, string $rootPrefix, bool $test): ?Response
     {
@@ -159,9 +156,6 @@ final class CheckoutPage
         $who = self::who($request, ($query['gast'] ?? '') === '1');
         $input = $who['approved_vat'] !== '' ? ['vatNumber' => $who['approved_vat'], ...$query] : $query;
         $native = app(NativeShopPages::class);
-        if (! $native->handles($request)) {
-            return $this->draw($request, $who, self::cart($request, $who, null), $input, null, $rootPrefix, $test, ShopPageRenderer::rawQuery($request));
-        }
 
         // checkoutHandler in storefront.js: no page while ordering is off, back to the cart when it cannot be ordered,
         // a visitor without account chooses first (log in, make an account or order as a guest).
@@ -180,7 +174,7 @@ final class CheckoutPage
             return self::counted($request, $native->checkoutLogin($request, $cart, $rootPrefix), 'checkout_login', $test);
         }
 
-        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix, $test, null), 'checkout', $test);
+        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix), 'checkout', $test);
     }
 
     /**
@@ -205,26 +199,12 @@ final class CheckoutPage
      * @param  array<string, string>  $input  The country, method and VAT number the page is drawn for (form or query).
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again: the values and the error; null for the page itself.
      * @param  string  $rootPrefix  '../' on the test address, '' on the real one.
-     * @param  bool  $test  Whether this is not a real visit (a re-render or the test address): the storefront then counts no funnel step.
-     * @param  string|null  $query  The query the storefront gets (gast=1 for a guest), as the visitor's own on the page itself.
-     * @return Response|null The page, the storefront's own answer (a redirect), or null when nothing could be drawn.
+     * @return Response|null The page, or null when nothing could be drawn.
      */
-    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix, bool $test, ?string $query): ?Response
+    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix): ?Response
     {
         $choice = CheckoutView::choice($cart, app(ShippingSettings::class)->config(), $input, $who['approved_vat']);
-        $native = app(NativeShopPages::class);
-        if ($native->handles($request)) {
-            return $native->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
-        }
-        $options = $who['payment_options'];
-        $transform = static fn (array $model): array => CheckoutView::apply($model, $cart, $choice, $options, $form === null ? null : [...$form, 'analytics' => true]);
-        // The view model is always read with GET: the form body (addresses) never goes to the storefront.
-        $layout = $request;
-        if (! $request->isMethod('GET')) {
-            $layout = $request->duplicate();
-            $layout->setMethod('GET');
-        }
 
-        return $this->renderer->render($layout, self::PATH, 'Shop/OrderPage', $rootPrefix, $test, $transform, true, app(ShopCaptcha::class), $query);
+        return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
     }
 }

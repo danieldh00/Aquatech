@@ -6,7 +6,6 @@ use App\Domains\Webshop\Content\ContentDefaults;
 use App\Domains\Webshop\Content\ContentRefused;
 use App\Domains\Webshop\Content\ContentSanitizer;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /**
@@ -147,22 +146,5 @@ final class ContentSanitizerTest extends TestCase
         $this->assertSame('niet', $landing['column']);
         $this->assertSame('', $landing['rubriek']);
         $this->assertSame('2026-12-14', $landing['publishedOn']);
-    }
-
-    public function test_html_gives_the_same_as_the_old_app(): void
-    {
-        $node = (new Process(['node', '--version']))->setTimeout(10);
-        $script = base_path('../hub/backend/src/webshop/shop-content.js');
-        if (! is_file($script) || $node->run() !== 0) {
-            $this->markTestSkipped('Geen Node of geen oude app: vergelijking overgeslagen.');
-        }
-        $inputs = array_column(self::dangerousHtml(), 0);
-        $inputs[] = '<p>Café &nbsp; "aanhalingstekens" & \'quotes\'</p><blockquote><em>citaat</em></blockquote><ol><li>één<br/>twee</li></ol>';
-        $code = 'const c=require(process.argv[1]);const inputs=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(JSON.stringify(inputs.map(c.sanitizeHtml)));';
-        $process = (new Process(['node', '-e', $code, $script]))->setInput((string) json_encode($inputs))->setTimeout(30);
-        if ($process->run() !== 0) {
-            $this->markTestSkipped('De oude app laadt niet zonder modules: '.$process->getErrorOutput());
-        }
-        $this->assertSame(json_decode($process->getOutput(), true), array_map(ContentSanitizer::html(...), $inputs));
     }
 }

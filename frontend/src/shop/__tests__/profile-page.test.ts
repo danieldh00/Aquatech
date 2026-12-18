@@ -1,23 +1,14 @@
 // Mijn profiel of a webshop customer (Melding: TAK-0172): the page part comes from Laravel (ProfilePageController), the
 // layout from a storefront view model. Proves the forms, the notices and the confirm page draw what the controller
 // expects (field names, action, escaping), with the shared account classes of the shop.
-import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
+import { golden } from './golden'
 import AccountPage from '../pages/AccountPage.vue'
 import { accountPageHead } from '../pages/account-head'
 import { shopDocument, stripVueMarkers } from '../render'
 import type { AccountPageContent, AccountPageModel } from '../model'
-import { GROUPS } from './account-fixtures'
-
-const require = createRequire(import.meta.url)
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Models = require(`${WEBSHOP}storefront-vue-account-model.js`) as Record<string, (input: unknown) => AccountPageModel>
-const { DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as { DEFAULT_SITE: Record<string, unknown> }
 
 /**
  * The model as Laravel builds it: the layout of e-mail-bevestigen/ with the page part, root and title of the profile.
@@ -26,10 +17,7 @@ const { DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as { DEFAULT_SITE:
  * @returns The model.
  */
 function modelWith(page: AccountPageContent, root = '../../'): AccountPageModel {
-  const build = Models.verifyModel
-  if (!build) throw new Error('verifyModel is missing')
-  const layout = build({ link: null, content: { site: DEFAULT_SITE, pages: [] }, shop: {}, groups: GROUPS, plannerOn: false })
-  const model = JSON.parse(JSON.stringify(layout)) as AccountPageModel
+  const model = layout()
   return { ...model, head: { ...model.head, title: 'Mijn profiel – Aquatechshop.nl' }, root, scripts: { page: '' }, page }
 }
 
@@ -45,6 +33,8 @@ async function render(model: AccountPageModel): Promise<string> {
 }
 
 const PROFILE: Extract<AccountPageContent, { kind: 'profile' }> = { kind: 'profile', notice: '', form: '', error: '', name: 'Jan "de" Tuin', phone: '06 1234', email: 'jan@example.nl', newEmail: '', emailVerified: true }
+
+const layout = golden<[], AccountPageModel>('profile-page', 'layout')
 
 describe('Mijn profiel', () => {
   it('draws three forms that post to the page itself, with the field names the controller reads', async () => {

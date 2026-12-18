@@ -1,19 +1,14 @@
-# Next to the old app (DB_MODE=bestaand): the new stack uses the EXISTING PostgreSQL server and
-# forwards everything that is not converted yet to the old Node container. Use together with compose.yaml.
-# Nothing of the old stack is started, stopped or changed here; only its Docker networks are joined.
+# On the existing server (DB_MODE=bestaand): the stack uses the EXISTING PostgreSQL server and the tunnel of the old
+# app's former compose project (the old app itself is gone, Melding: TAK-0201). Use together with compose.yaml.
+# Nothing of that compose project is started, stopped or changed here; only its Docker networks are joined.
 #   DB_NETWORK       existing Docker network on which the PostgreSQL server is reachable as DB_HOST
-#   OLD_APP_NETWORK  existing Docker network of the old app and the tunnel (may be the same network)
+#   OLD_APP_NETWORK  existing Docker network of the tunnel (cloudflared; may be the same network); name kept for the hosts
 # The roles `app_migrate`/`app` and the schema must exist on that server (ops/docker/db/10-roles.sh,
 # run by a server task at the cutover; see ops/README.md "Nog niet").
 services:
   migrate:
     environment:
       DB_HOST: ${DB_HOST:?DB_HOST ontbreekt (servicenaam van de bestaande PostgreSQL)}
-      # The takeover (*:import-oud --auto) reads the old schema and decrypts with the old app's master key
-      # (copied read-only into secrets/ by ops/servertaken/0004-overstap.sh).
-      LEGACY_DB_SCHEMA: aquatech
-      LEGACY_MASTER_KEY_FILE: /run/secrets/legacy_master_key
-    secrets: [legacy_master_key]
   # The server dumps (ADR 0114), read-only: a mirror readable for www-data made by servertaak 0005. Without that task
   # the directory is empty and Beheer > Back-ups says so. The app never writes there.
   app:
@@ -56,6 +51,3 @@ networks:
   oud:
     external: true
     name: ${OLD_APP_NETWORK:?OLD_APP_NETWORK ontbreekt}
-
-secrets:
-  legacy_master_key: { file: '${SECRETS_DIR}/legacy_master_key' }

@@ -42,9 +42,8 @@ final class ShopCartFormsTest extends TestCase
                 return array_intersect_key($this->free, array_flip($articleIds));
             }
         });
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Http::fake([
-            'storefront.test:8081/*' => Http::response(['root' => '../', 'shop' => [], 'head' => ['title' => 'x – Aquatechshop.nl', 'description' => 'x'], 'scripts' => [], 'page' => []], 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>'.Arr::string($request->data(), 'props.model.head.title').'</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>']),
         ]);
         Cache::store('file')->flush();

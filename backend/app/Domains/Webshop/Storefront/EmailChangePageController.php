@@ -17,7 +17,7 @@ final class EmailChangePageController
     /** Attempts per visitor per hour (wrong or old links). */
     public const MAX_ATTEMPTS = 10;
 
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopProfile $profile) {}
+    public function __construct(private readonly ShopProfile $profile) {}
 
     /**
      * Shows the button to confirm, or why the link no longer works.
@@ -68,7 +68,7 @@ final class EmailChangePageController
      */
     private function page(Request $request, array $state, int $status = 200): Response
     {
-        $response = ProfilePageController::draw($this->renderer, $request, '../../../', 'Nieuw e-mailadres bevestigen', 'Bevestig je nieuwe e-mailadres bij', ['kind' => 'email-change', ...$state], $status);
+        $response = ProfilePageController::draw($request, '../../../', 'Nieuw e-mailadres bevestigen', 'Bevestig je nieuwe e-mailadres bij', ['kind' => 'email-change', ...$state], $status);
         // The link fields stay out of the Referer of every link and resource on the page.
         $response->headers->set('Referrer-Policy', 'no-referrer');
 

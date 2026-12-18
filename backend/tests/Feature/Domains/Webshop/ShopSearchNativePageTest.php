@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
-use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,10 +27,8 @@ final class ShopSearchNativePageTest extends TestCase
     {
         parent::setUp();
         Cache::store('file')->flush();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueSearch', true);
         $this->shopArticle('SP-100', 450, ['name' => 'Sproeier Rainbird 5004']);
         $this->shopArticle('DR-16', 1000, ['name' => 'Druppelslang 16 mm']);
         Http::fake(['ssr.test:13714/*' => Http::response(['head' => ['<title>Zoeken</title>'], 'body' => '<body></body>'])]);
@@ -74,7 +71,6 @@ final class ShopSearchNativePageTest extends TestCase
         });
         self::assertIsArray($drawn);
         self::assertIsArray($drawn['model']);
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
 
         /** @var array{model: array<string, mixed>, rootPrefix: mixed} $drawn */
         return $drawn;

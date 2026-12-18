@@ -26,27 +26,22 @@ final class ShopProfilePageTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** When true the fake storefront answers 500 (Http::fake keeps the first stub, so a flag instead of a second fake). */
-    private bool $storefrontDown = false;
+    /** When true the fake SSR server answers 500 (Http::fake keeps the first stub, so a flag instead of a second fake). */
+    private bool $ssrDown = false;
 
     private const PASSWORD = 'Tuin-Plan-2026!';
 
     private const NEW_PASSWORD = 'Nieuw-Wachtwoord-2027?';
 
-    /** The layout view model the storefront returns (its content does not matter here). */
-    private const MODEL = ['root' => '../', 'head' => ['title' => 'E-mailadres bevestigen – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => ['page' => 'account-link.js'], 'page' => ['kind' => 'verify']];
-
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
-        app(Settings::class)->set('shopPhpModels', true);
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
-            'storefront.test:8081/*' => fn () => $this->storefrontDown ? Http::response('', 500) : Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store', 'Content-Security-Policy' => "form-action 'self'"]),
             // The fake SSR server prints the page part and the root, so the test can read what the page would show.
-            'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(self::drawn($request)),
+            'ssr.test:13714/*' => fn (ClientRequest $request) => $this->ssrDown ? Http::response('', 500) : Http::response(self::drawn($request)),
         ]);
     }
 
@@ -175,22 +170,20 @@ final class ShopProfilePageTest extends TestCase
         $this->assertSame(['kind' => 'profile', 'notice' => 'Je gegevens zijn opgeslagen.', 'form' => '', 'error' => '', 'name' => 'Jan Tuin', 'phone' => '', 'email' => 'jan@example.nl', 'newEmail' => '', 'emailVerified' => true], $page);
         $this->assertStringContainsString('"root":"..\/..\/"', (string) $response->getContent());
         // The frame is built here (Melding: TAK-0183): nothing of the page goes to the old storefront.
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/'));
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'ssr.test') && data_get($request->data(), 'props.model.scripts') === ['page' => ''] && data_get($request->data(), 'props.model.head.noindex') === true);
         $this->send('/account/profiel/?melding=<script>', 'GET', $session)->assertOk();
         $this->assertSame('', self::pageOf($this->send('/account/profiel/?melding=onbekend', 'GET', $session))['notice']);
         unset($user);
     }
 
-    public function test_an_address_without_slash_is_redirected_and_a_failing_storefront_gives_a_clear_503(): void
+    public function test_an_address_without_slash_is_redirected_and_a_failing_ssr_server_gives_a_clear_503(): void
     {
         [, $session] = $this->customer();
         $this->send('/account/profiel?melding=gegevens', 'GET', $session)->assertStatus(302)->assertHeader('Location', 'profiel/?melding=gegevens');
         $this->send('/account/profiel/e-mail?id=1', 'GET')->assertStatus(302)->assertHeader('Location', 'e-mail/?id=1');
 
-        // With the emergency switch off the frame comes from the old storefront again; when that fails: a clear 503.
-        app(Settings::class)->set('shopPhpModels', false);
-        $this->storefrontDown = true;
+        // When the SSR server cannot draw the page: a clear 503.
+        $this->ssrDown = true;
         $this->send('/account/profiel/', 'GET', $session)->assertStatus(503)->assertHeader('Cache-Control', 'no-store, private');
     }
 

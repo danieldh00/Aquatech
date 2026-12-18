@@ -35,16 +35,6 @@ final class ShopReturnFormsTest extends TestCase
 
     private const string CODE = 'UD.KBI.20.12';
 
-    /** The order page view model the storefront returns: a block Retourneren with one line. */
-    private const MODEL = [
-        'root' => '../../', 'head' => ['title' => 'Bestelling W1 – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [],
-        'page' => ['kind' => 'order', 'returns' => ['error' => '', 'earlier' => [], 'closedNote' => '', 'form' => [
-            'lines' => [['code' => self::CODE, 'name' => 'Koppeling', 'qty' => 3, 'value' => '']],
-            'reasons' => [['key' => 'niet_nodig', 'label' => 'Niet meer nodig', 'selected' => false], ['key' => 'verkeerd', 'label' => 'Verkeerd besteld', 'selected' => false]],
-            'note' => '', 'until' => 'x',
-        ]]],
-    ];
-
     private string $orderId = '';
 
     private string $token = '';
@@ -52,12 +42,9 @@ final class ShopReturnFormsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
-        app(Settings::class)->set('shopPhpModels', false);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store']),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>x</title>'],
                 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>',
@@ -128,7 +115,6 @@ final class ShopReturnFormsTest extends TestCase
         $this->assertSame(['aangevraagd', 'verkeerd', 'Te groot'], [$return->status, $return->reason, $return->note]);
         $this->assertEquals(2, DB::table('web_return_lines')->where('web_return_id', $return->id)->value('requested_qty'));
         // Nothing went to the storefront.
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'storefront.test'));
 
         $this->send($this->url('retour/'.$return->id.'/intrekken'), '')->assertStatus(303)->assertHeader('Location', '../../');
         $this->assertSame(WebReturn::WITHDRAWN, $return->fresh()?->status);
@@ -152,17 +138,15 @@ final class ShopReturnFormsTest extends TestCase
         $page = $this->send($this->url(), 'reason=verkeerd&note=Kapot&qty%3AUD.KBI.20.12=4')->assertStatus(409);
         $returns = self::returnsOf($page);
         $this->assertSame('4', data_get($returns, 'form.lines.0.value'));
-        $this->assertSame([false, true], data_get($returns, 'form.reasons.*.selected'));
+        $selected = array_values(array_filter(Arr::array($returns, 'form.reasons'), static fn (mixed $reason): bool => is_array($reason) && ($reason['selected'] ?? false) === true));
+        $this->assertSame('verkeerd', data_get($selected, '0.key'));
+        $this->assertCount(1, $selected);
         $this->assertSame('Kapot', data_get($returns, 'form.note'));
-        // The order page is read with GET and without the form.
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.$this->orderId.'/' && $request->method() === 'GET' && $request->body() === '');
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'storefront.test') && $request->method() !== 'GET');
         $this->assertSame(0, WebReturn::query()->count());
     }
 
     public function test_with_page_models_built_here_a_refusal_never_asks_the_storefront(): void
     {
-        app(Settings::class)->set('shopPhpModels', true);
         $this->shippedGuestOrder();
 
         $page = $this->send($this->url(), 'reason=verkeerd&note=Kapot&qty%3AUD.KBI.20.12=4')->assertStatus(409)->assertHeader('Cache-Control', 'no-store, private');
@@ -171,7 +155,6 @@ final class ShopReturnFormsTest extends TestCase
         $this->assertStringContainsString('Van ', Arr::string($returns, 'error'));
         $this->assertSame('4', data_get($returns, 'form.lines.0.value'));
         $this->assertSame('Kapot', data_get($returns, 'form.note'));
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'storefront.test'));
     }
 
     public function test_not_shipped_or_past_the_period_is_refused_with_the_storefront_texts(): void

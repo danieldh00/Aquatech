@@ -1,10 +1,10 @@
 // Proves that the Vue search page draws exactly the same document as the old searchPage() in the Node storefront
 // (ADR 0154, Melding: TAK-0158): both are rendered from the same inputs and compared as normalized DOM, and the
 // view model carries every decision the old page makes (summary, truncation, filter links, events, noindex).
-import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
+import { golden } from './golden'
 import SearchPage from '../pages/SearchPage.vue'
 import { searchPageHead } from '../pages/search-head'
 import { shopDocument, stripVueMarkers } from '../render'
@@ -12,40 +12,8 @@ import type { SearchPageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
 import { searchScenarios, type SearchScenario } from './search-fixtures'
 
-const require = createRequire(import.meta.url)
-// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Pages = require(`${WEBSHOP}storefront-pages.js`) as {
-  renderWith: (content: unknown, render: () => string, shop: unknown) => string
-  searchPage: (...args: unknown[]) => string
-}
-const { searchPageModel } = require(`${WEBSHOP}storefront-vue-model.js`) as { searchPageModel: (input: unknown) => SearchPageModel }
-const { normalizePage, DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as {
-  normalizePage: (slug: string, fields: Record<string, unknown>) => { page: unknown }
-  DEFAULT_SITE: Record<string, unknown>
-}
-
-/**
- * The old page as sendPage() sends it: planner link filled in.
- * @param scenario The inputs.
- * @returns The HTML.
- */
-function oldPage(scenario: SearchScenario): string {
-  const html = Pages.renderWith(scenario.content, () => Pages.searchPage(scenario.query, scenario.products, scenario.groups, scenario.onlyInStock, scenario.preview, scenario.widened, scenario.packagingsForMany), scenario.shop)
-  return html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
-}
-
-/**
- * The view model through JSON, as Laravel passes it.
- * @param scenario The inputs.
- * @returns The model.
- */
-function modelOf(scenario: SearchScenario): SearchPageModel {
-  return JSON.parse(JSON.stringify(searchPageModel({ ...scenario }))) as SearchPageModel
-}
+const normalizePage = golden<[string, Record<string, unknown>], { page: unknown }>('search-page', 'normalizePage')
+const DEFAULT_SITE = golden<[], Record<string, unknown>>('search-page', 'DEFAULT_SITE')()
 
 /**
  * The new page rendered by Vue.
@@ -60,6 +28,9 @@ async function newPage(scenario: SearchScenario): Promise<string> {
 }
 
 const scenarios = searchScenarios({ normalizePage, site: DEFAULT_SITE })
+
+const oldPage = golden<[SearchScenario], string>('search-page', 'oldPage')
+const modelOf = golden<[SearchScenario], SearchPageModel>('search-page', 'modelOf')
 
 describe('search page in Vue equals the old page', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {

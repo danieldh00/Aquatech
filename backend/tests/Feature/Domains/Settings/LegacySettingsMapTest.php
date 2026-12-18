@@ -8,31 +8,11 @@ use App\Domains\Settings\SettingsRegistry;
 use Tests\TestCase;
 
 /**
- * Every setting of the old app has a line in LegacySettingsMap (ADR 0085), so no setting is left behind silently at the
- * switch-over. The same comparison runs from hub/ in `scripts/omzetting/inventaris.mjs --check`.
+ * Every setting of the old app had a line in LegacySettingsMap (ADR 0085), so no setting was left behind silently at the
+ * switch-over. The comparison with the old app's own list went with the old app (Melding: TAK-0201); the map stays.
  */
 final class LegacySettingsMapTest extends TestCase
 {
-    /** @return list<string> */
-    private static function oldKeys(): array
-    {
-        $source = (string) file_get_contents(base_path('../hub/backend/src/platform/settings.js'));
-        $start = (int) strpos($source, 'const FIELDS = {');
-        $block = substr($source, $start, (int) strpos($source, "\n};", $start) - $start);
-        preg_match_all('/^ {2}([A-Za-z][A-Za-z0-9]*): \{/m', $block, $matches);
-
-        return $matches[1];
-    }
-
-    public function test_every_old_setting_has_a_status_and_nothing_else_is_listed(): void
-    {
-        $old = self::oldKeys();
-        $this->assertGreaterThan(50, count($old), 'FIELDS of the old app not found');
-
-        $this->assertSame([], array_values(array_diff($old, array_keys(LegacySettingsMap::MAP))), 'Old settings without a line in LegacySettingsMap');
-        $this->assertSame([], array_values(array_diff(array_keys(LegacySettingsMap::MAP), $old)), 'Lines in LegacySettingsMap for settings the old app no longer has');
-    }
-
     public function test_every_line_has_a_known_status_and_a_reason(): void
     {
         $statuses = [LegacySettingsMap::TAKEN_OVER, LegacySettingsMap::ELSEWHERE, LegacySettingsMap::PARKED, LegacySettingsMap::NOT_USED];

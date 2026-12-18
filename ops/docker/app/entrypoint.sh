@@ -65,47 +65,6 @@ case "${1:-app}" in
     have="$(php -r '$c = require "bootstrap/cache/config.php"; $p = $c["database"]["connections"]["pgsql"]["search_path"] ?? ""; echo is_array($p) ? implode(",", $p) : $p;')"
     [ "$have" = "$want" ] || { echo "entrypoint: search_path is '$have', expected '$want' (config/database.php must read DB_SCHEMA)" >&2; exit 1; }
     php artisan migrate --force --no-interaction
-    # First start after the switch-over: take what the old app had over by itself, without commands on the server
-    # (ADR 0047). Runs once, only while nothing is set here, and never stops the start.
-    # Order matters (docs/omzetting/cutover.md, App\Domains\Status\Takeover): mail, customers, articles and suppliers,
-    # then stock and purchasing, then the orders. Every step is idempotent and remembers its outcome, so a restart
-    # in the middle only does what is still open.
-    php artisan mail:import-oud --auto --no-interaction || true
-    php artisan instellingen:import-oud --auto --no-interaction || true
-    php artisan klanten:import-oud --auto --no-interaction || true
-    php artisan artikelen:import-oud --auto --no-interaction || true
-    # Pictures and PDFs of the articles (ADR 0146): after the articles; they wait on LEGACY_MASTER_KEY_FILE.
-    php artisan artikelmedia:import-oud --auto --no-interaction || true
-    # Stock and purchasing wait until the articles and suppliers are here and come before the orders of the webshop
-    # (ADR 0036, 0037).
-    php artisan voorraad:import-oud --auto --no-interaction || true
-    php artisan inkoop:import-oud --auto --no-interaction || true
-    # Stock counts with lines and entries (TAK-0098): after the stock, so the movements of the closed counts are here.
-    php artisan tellingen:import-oud --auto --no-interaction || true
-    # The orders of the old webshop come last: they link to the customers and articles (ADR 0049).
-    php artisan webshop:import-oud --auto --no-interaction || true
-    # Blocks, menu tree, pages and pictures of the shop (ADR 0138); the pictures wait on LEGACY_MASTER_KEY_FILE.
-    php artisan webshop-inhoud:import-oud --auto --no-interaction || true
-    # Invoices wait until the customers are here (ADR 0050); the orders of the webshop come before them when they land.
-    php artisan facturen:import-oud --auto --no-interaction || true
-    # Visma after the invoices: which invoices already are in Visma (ADR 0051), so none goes there twice.
-    php artisan visma:import-oud --auto --no-interaction || true
-    # Online invoice payments, sent payment reminders and their settings (ADR 0053): after the invoices and the settings.
-    php artisan factuurbetalingen:import-oud --auto --no-interaction || true
-    # Connected AI apps (ADR 0065): matched to their user on e-mail; one whose user is not here yet comes at a later start.
-    php artisan ai-koppeling:import-oud --auto --no-interaction || true
-    # Quotes after the invoices (ADR 0070): ids, answers and the links the customers already have stay the same.
-    php artisan offertes:import-oud --auto --no-interaction || true
-    # Plans after the customers (owner by id) and the staff (owner by e-mail); a plan whose owner is not here yet waits (ADR 0075).
-    php artisan planner:import-oud --auto --no-interaction || true
-    # Werkorders en uren na klanten en voorraad (ADR 0080).
-    php artisan werkorders:import-oud --auto --no-interaction || true
-    # Meldingen van klanten met foto's (ADR 0100): na de werkorders; foto's wachten op LEGACY_MASTER_KEY_FILE.
-    php artisan meldingen:import-oud --auto --no-interaction || true
-    # Nieuwsberichten and the visits ("gezien") after the staff accounts: authors and readers are matched on e-mail address.
-    php artisan import:nieuws --auto --no-interaction || true
-    # Plan timeline, AI usage and audit log (TAK-0098): after the staff accounts and the plans; rows keep their id.
-    php artisan historie:import-oud --auto --no-interaction || true
     # The version log of Nieuws, straight from the release notes in the image; the scheduler keeps it up to date after this.
     php artisan nieuws:versies-bijwerken --no-interaction || true
     exit 0 ;;

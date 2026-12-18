@@ -34,9 +34,7 @@ final class ShopProductNativePageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueProduct', true);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
     protected function tearDown(): void
@@ -127,7 +125,6 @@ final class ShopProductNativePageTest extends TestCase
 
         $this->getRaw('/product/'.$slug.'/')->assertOk();
 
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
         $drawn = self::drawn();
         $this->assertSame('', $drawn['rootPrefix']);
         $this->assertSame($this->code, data_get($drawn['model'], 'product.code'));

@@ -32,9 +32,6 @@ final class ShopPlannerFormsTest extends TestCase
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 
-    /** The layout view model the storefront returns (its content does not matter here). */
-    private const MODEL = ['root' => '../', 'shop' => ['captcha' => '6LoudeSleutelVanDeOudeAppAAAAAAAAAAAAAAA'], 'head' => ['title' => 'x – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [], 'page' => ['kind' => 'verify']];
-
     /** A valid reCAPTCHA site key for the new stack's captcha setting. */
     private const SITE_KEY = '6LnieuweSleutelVanDeNieuweStackAAAAAAAAA';
 
@@ -42,12 +39,11 @@ final class ShopPlannerFormsTest extends TestCase
     {
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
             'www.google.com/recaptcha/*' => fn (ClientRequest $request) => Http::response(['success' => $request->data()['response'] === 'goed', 'action' => 'planner_signup', 'score' => 0.9]),
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store', 'Content-Security-Policy' => "default-src 'self'; script-src 'self'"]),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>'.Arr::string($request->data(), 'props.model.head.title').'</title>'],
                 'body' => '<body>'.json_encode(['captcha' => data_get($request->data(), 'props.model.layout.shop.captcha') ?? data_get($request->data(), 'props.model.shop.captcha'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
@@ -144,7 +140,6 @@ final class ShopPlannerFormsTest extends TestCase
         $this->assertStringContainsString('"displayName":"Jan Tuin","email":"jan@tuin.example"', (string) $taken->getContent());
         $this->assertStringContainsString('<title>Planner – Aquatechshop.nl</title>', (string) $taken->getContent());
         // The frame is built here (Melding: TAK-0183): the form (with its password) never goes to the storefront.
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081/'));
         // Validation (a short password) gives 422 with the validation message.
         $short = $this->send('/planner/', self::signup(['email' => 'kort@tuin.example', 'password' => 'kort']), [], ['REMOTE_ADDR' => '203.0.113.11'])->assertStatus(422);
         $this->assertStringContainsString('"error":"Wachtwoord moet minstens 12 tekens lang zijn."', (string) $short->getContent());

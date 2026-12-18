@@ -162,14 +162,4 @@ done
 grep -q "PathExists=$OLD_APP_DIR/update/request/proef-verversen.json" "$SYSTEMD_DIR/hub-proef-verversen.path" || fail "path unit"
 grep -q 'enable --now hub-proef-verversen.path hub-proef-bijwerken.timer' "$FAKE_STATE/systemctl" || fail "units enabled"
 pass "--installeren places and enables the button's path unit and the update timer"
-# Every secret setting of the old app is wiped from the copy, unless it is deliberately kept (comment in 0003).
-SETTINGS="$TASKS/../../hub/backend/src/platform/settings.js"
-KEPT="anthropicApiKey mailGraphSecret"
-secrets="$(grep -oE "^  [a-zA-Z]+: \{ type: 'secret'" "$SETTINGS" | awk '{ sub(":", "", $1); print $1 }')"
-[ "$(wc -l <<<"$secrets")" -ge 10 ] || fail "secret settings found in settings.js"
-for key in $secrets; do
-  [[ " $KEPT " == *" $key "* ]] && continue
-  grep -q "'$key'" "$TASK" || fail "secret setting $key is not wiped from the test copy"
-done
-pass "every secret setting of the old app is wiped from the copy or deliberately kept"
 echo "all 0003 tests passed"
