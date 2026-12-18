@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -190,19 +191,19 @@ final class ShopOrdersTest extends TestCase
         $options = app(PaymentOptions::class);
 
         $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))
             ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))->assertCreated();
 
         $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))
             ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
 
         // Online payment switched off: no online order, and on account works again for the customer the setting allows.
         $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), ShopCustomerSession::headers($headers, $private->id))
             ->assertConflict()->assertJsonPath('code', 'payment_unavailable');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))->assertCreated();
     }
 
     public function test_guest_pays_online_and_online_needs_a_provider(): void
@@ -287,7 +288,7 @@ final class ShopOrdersTest extends TestCase
         };
         $this->app->instance(OrderStock::class, $spy);
 
-        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)
+        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $customer->id))
             ->assertCreated()
             ->assertJsonPath('guest_token', null)
             ->assertJsonPath('order.customer_group', 'zakelijk')
@@ -299,15 +300,21 @@ final class ShopOrdersTest extends TestCase
         $this->assertIsString($id);
         $this->assertSame([[['article_id' => DB::table('articles')->value('id'), 'qty' => 2]]], $spy->calls);
 
-        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$customer->id, $headers)->assertOk();
-        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$other->id, $headers)->assertNotFound();
-        $this->getJson('/api/shop/customers/'.$customer->id.'/orders', $headers)->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson('/api/shop/customers/'.$other->id.'/orders', $headers)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/shop/orders/'.$id, ShopCustomerSession::headers($headers, $customer->id))->assertOk();
+        $this->getJson('/api/shop/orders/'.$id, ShopCustomerSession::headers($headers, $other->id))->assertNotFound();
+        $this->getJson('/api/shop/account/orders', ShopCustomerSession::headers($headers, $customer->id))->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/shop/account/orders', ShopCustomerSession::headers($headers, $other->id))->assertOk()->assertJsonCount(0, 'data');
 
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'lines' => [['code' => 'NOPE', 'qty' => 1]]]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'lines' => [['code' => 'NOPE', 'qty' => 1]]]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertConflict()->assertJsonPath('code', 'cart_not_orderable')->assertJsonPath('cart.missing.0', 'NOPE');
+        // A customer order needs the customer's session; naming a customer with the shop client token alone is refused (Melding: TAK-0203).
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), $headers)
+            ->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => '00000000-0000-4000-8000-000000000000']), $headers)
-            ->assertNotFound()->assertJsonPath('code', 'customer_not_found');
+            ->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
+        // Nor does it open a customer order or the customer's list.
+        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$customer->id, $headers)->assertNotFound();
+        $this->getJson('/api/shop/customers/'.$customer->id.'/orders', $headers)->assertNotFound();
     }
 
     public function test_a_retry_with_the_same_idempotency_key_gives_the_same_order(): void
@@ -326,7 +333,7 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame(hash('sha256', 'c0ffee00-1111-4222-8333-444455556666'), DB::table('web_orders')->value('idempotency_key_hash'));
 
         // The key never opens the order for someone else.
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $customer->id))
             ->assertConflict()->assertJsonPath('code', 'idempotency_conflict')->assertJsonMissingPath('order');
         $this->postJson('/api/shop/orders', $this->order(['email' => 'iemand@anders.nl']), $headers)
             ->assertConflict()->assertJsonPath('code', 'idempotency_conflict');
@@ -350,16 +357,16 @@ final class ShopOrdersTest extends TestCase
         $customer = $this->customer();
         $headers = $this->shopHeaders();
         for ($index = 0; $index < 3; $index++) {
-            $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
+            $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $customer->id))->assertCreated();
         }
 
-        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?page=1&per_page=2', $headers)->assertOk()
+        $this->getJson('/api/shop/account/orders?page=1&per_page=2', ShopCustomerSession::headers($headers, $customer->id))->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.number', 'WEB-'.now('Europe/Amsterdam')->year.'-0003')
             ->assertJsonPath('meta.total', 3)->assertJsonPath('meta.has_more', true);
-        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?page=2&per_page=2', $headers)->assertOk()
+        $this->getJson('/api/shop/account/orders?page=2&per_page=2', ShopCustomerSession::headers($headers, $customer->id))->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('meta.has_more', false);
-        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?per_page=999', $headers)->assertOk()->assertJsonPath('meta.per_page', 50);
+        $this->getJson('/api/shop/account/orders?per_page=999', ShopCustomerSession::headers($headers, $customer->id))->assertOk()->assertJsonPath('meta.per_page', 50);
     }
 
     public function test_payment_outcome_comes_from_mollie_and_paid_is_set_once(): void
@@ -611,12 +618,12 @@ final class ShopOrdersTest extends TestCase
         $this->shopArticle('SPR-1', 1000);
         $customer = $this->customer();
         $headers = $this->shopHeaders();
-        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)
+        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $customer->id))
             ->assertCreated()->json('order.id');
         $this->assertIsString($id);
         DB::table('web_orders')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
 
-        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$customer->id, $headers)->assertNotFound();
-        $this->getJson('/api/shop/customers/'.$customer->id.'/orders', $headers)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/shop/orders/'.$id, ShopCustomerSession::headers($headers, $customer->id))->assertNotFound();
+        $this->getJson('/api/shop/account/orders', ShopCustomerSession::headers($headers, $customer->id))->assertOk()->assertJsonCount(0, 'data');
     }
 }

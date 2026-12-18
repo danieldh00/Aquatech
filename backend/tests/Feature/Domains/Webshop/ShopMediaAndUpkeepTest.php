@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -160,7 +161,7 @@ final class ShopMediaAndUpkeepTest extends TestCase
             'shipping_excl_cents' => 595,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
-        ], $this->shopHeaders())->assertCreated();
+        ], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))->assertCreated();
 
         $this->assertSame(1, DB::table('web_orders')->where('id', $response->json('order.id'))->count());
         $this->assertSame(1, DB::table('web_order_lines')->count());

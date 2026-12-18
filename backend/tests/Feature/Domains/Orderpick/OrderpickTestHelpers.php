@@ -7,6 +7,7 @@ use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use LogicException;
+use Tests\Support\ShopCustomerSession;
 
 /**
  * Builders for the orderpick tests: an order placed through the shop API (on account, unless the fields say else).
@@ -41,7 +42,7 @@ trait OrderpickTestHelpers
      */
     private function placeOrder(array $lines, array $fields = []): string
     {
-        $id = $this->postJson('/api/shop/orders', [
+        $body = [
             'customer_id' => $this->customer('zakelijk')->id,
             'name' => 'Jan Tuin',
             'email' => 'jan@example.nl',
@@ -52,7 +53,9 @@ trait OrderpickTestHelpers
             'payment_method' => 'rekening',
             'lines' => $lines,
             ...$fields,
-        ], [...$this->shopHeaders(), 'X-Shop-Visitor' => bin2hex(random_bytes(8))])->assertCreated()->json('order.id');
+        ];
+        $headers = ShopCustomerSession::forBody([...$this->shopHeaders(), 'X-Shop-Visitor' => bin2hex(random_bytes(8))], $body);
+        $id = $this->postJson('/api/shop/orders', $body, $headers)->assertCreated()->json('order.id');
         $this->assertIsString($id);
 
         return $id;

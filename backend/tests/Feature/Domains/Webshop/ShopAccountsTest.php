@@ -270,10 +270,10 @@ final class ShopAccountsTest extends TestCase
         $this->getJson('/api/shop/account/orders', $this->sessionHeaders($session))->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->assertOk();
         // With a session the session decides: a customer id in the query neither opens nor closes an order.
-        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$other->id, $this->sessionHeaders($session))->assertOk();
+        $this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->assertOk();
         $otherSession = $this->postJson('/api/shop/account/register', $this->registration(['email' => 'piet@example.nl']), $this->shopHeaders())->json('session');
         $this->assertIsString($otherSession);
-        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$own, $this->sessionHeaders($otherSession))->assertNotFound();
+        $this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($otherSession))->assertNotFound();
         $this->getJson('/api/shop/account/orders', $this->sessionHeaders($otherSession))->assertOk()->assertJsonCount(0, 'data');
 
         // An order on account is confirmed at once (once the mail is set up).

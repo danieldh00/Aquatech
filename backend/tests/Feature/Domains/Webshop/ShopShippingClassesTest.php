@@ -9,6 +9,7 @@ use App\Domains\Webshop\ShippingClasses\ShippingClasses;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -73,17 +74,17 @@ final class ShopShippingClassesTest extends TestCase
     public function test_placing_charges_the_class_cost_and_refuses_what_cannot_be_delivered(): void
     {
         $headers = $this->shopHeaders();
-        $this->postJson('/api/shop/orders', $this->order([['code' => 'POMP', 'qty' => 1], ['code' => 'SLANG', 'qty' => 1]]), $headers)
+        $this->postJson('/api/shop/orders', $body = $this->order([['code' => 'POMP', 'qty' => 1], ['code' => 'SLANG', 'qty' => 1]]), ShopCustomerSession::forBody($headers, $body))
             ->assertCreated()->assertJsonPath('order.shipping_excl_cents', 3500);
-        $this->postJson('/api/shop/orders', $this->order([['code' => 'SLANG', 'qty' => 1]], 'dpd', '1791AB'), $headers)
+        $this->postJson('/api/shop/orders', $body = $this->order([['code' => 'SLANG', 'qty' => 1]], 'dpd', '1791AB'), ShopCustomerSession::forBody($headers, $body))
             ->assertCreated()->assertJsonPath('order.shipping_excl_cents', 6000);
-        $this->postJson('/api/shop/orders', $this->order([['code' => 'BAK', 'qty' => 1]], 'dpd', '9163AB'), $headers)
+        $this->postJson('/api/shop/orders', $body = $this->order([['code' => 'BAK', 'qty' => 1]], 'dpd', '9163AB'), ShopCustomerSession::forBody($headers, $body))
             ->assertConflict()->assertJsonPath('code', 'shipping_class_blocked')->assertJsonPath('articles.0', 'Artikel BAK');
-        $this->postJson('/api/shop/orders', $this->order([['code' => 'GRIND', 'qty' => 1], ['code' => 'POMP', 'qty' => 1]]), $headers)
+        $this->postJson('/api/shop/orders', $body = $this->order([['code' => 'GRIND', 'qty' => 1], ['code' => 'POMP', 'qty' => 1]]), ShopCustomerSession::forBody($headers, $body))
             ->assertConflict()->assertJsonPath('reason', 'alleen_afhalen');
-        $this->postJson('/api/shop/orders', $this->order([['code' => 'GRIND', 'qty' => 1]], 'ophalen'), $headers)
+        $this->postJson('/api/shop/orders', $body = $this->order([['code' => 'GRIND', 'qty' => 1]], 'ophalen'), ShopCustomerSession::forBody($headers, $body))
             ->assertCreated()->assertJsonPath('order.shipping_excl_cents', 0);
-        $this->postJson('/api/shop/orders', [...$this->order([['code' => 'LOS', 'qty' => 1]]), 'shipping_excl_cents' => 595], $headers)
+        $this->postJson('/api/shop/orders', $body = [...$this->order([['code' => 'LOS', 'qty' => 1]]), 'shipping_excl_cents' => 595], ShopCustomerSession::forBody($headers, $body))
             ->assertCreated()->assertJsonPath('order.shipping_excl_cents', 595);
     }
 }

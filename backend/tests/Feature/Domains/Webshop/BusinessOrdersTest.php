@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -106,7 +107,7 @@ final class BusinessOrdersTest extends TestCase
         $settings->set('mailSender', 'winkel@example.nl');
         $settings->set('mailGraphSecret', 'geheim-van-graph');
 
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $this->shopHeaders())
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), ShopCustomerSession::headers($this->shopHeaders(), $customer->id))
             ->assertCreated()
             ->assertJsonPath('order.vat_shifted', true)
             ->assertJsonPath('order.vat_number', 'BE0123456789')
@@ -130,7 +131,7 @@ final class BusinessOrdersTest extends TestCase
     {
         $this->shopArticle('SPR-1', 1000);
         $customer = $this->businessCustomer();
-        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $this->shopHeaders())
+        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), ShopCustomerSession::headers($this->shopHeaders(), $customer->id))
             ->assertCreated()->json('order.id');
         $this->assertIsString($id);
         WebOrder::query()->whereKey($id)->update(['paid_at' => now(), 'pay_status' => 'betaald']);
@@ -151,25 +152,25 @@ final class BusinessOrdersTest extends TestCase
             ->assertUnprocessable()->assertJsonPath('code', 'vat_shift_guest');
 
         $dutch = $this->businessCustomer('NL123456789B02');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $dutch->id, 'vat_shift' => true, 'address' => $this->addressIn('NL')]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $dutch->id, 'vat_shift' => true, 'address' => $this->addressIn('NL')]), ShopCustomerSession::headers($headers, $dutch->id))
             ->assertUnprocessable()->assertJsonPath('code', 'vat_shift_not_allowed');
 
         $customer = $this->businessCustomer();
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true, 'shipping_method' => 'ophalen', 'shipping_excl_cents' => 0]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true, 'shipping_method' => 'ophalen', 'shipping_excl_cents' => 0]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertUnprocessable()->assertJsonPath('code', 'vat_shift_not_allowed');
         // A number of another country than the delivery address shifts nothing.
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true, 'address' => $this->addressIn('DE')]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true, 'address' => $this->addressIn('DE')]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertUnprocessable()->assertJsonPath('code', 'vat_shift_not_allowed');
 
         // Asked for, not yet approved: the group is still particulier.
         $private = $this->customer('particulier', ['vat_number' => 'BE0123456789', 'business_requested_at' => now()]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_shift' => true]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_shift' => true]), ShopCustomerSession::headers($headers, $private->id))
             ->assertUnprocessable()->assertJsonPath('code', 'vat_shift_not_allowed');
         $this->assertSame(0, DB::table('web_orders')->count());
         $this->assertSame([], $this->viesCalls);
 
         // Without asking, a business order abroad keeps its VAT.
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertCreated()->assertJsonPath('order.vat_shifted', false)->assertJsonPath('order.vat_cents', 630);
     }
 
@@ -180,17 +181,17 @@ final class BusinessOrdersTest extends TestCase
         $customer = $this->businessCustomer();
 
         $this->vies = 'ongeldig';
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertConflict()->assertJsonPath('code', 'vat_invalid');
         $this->assertSame('ongeldig', $customer->fresh()?->vat_status);
 
         $this->vies = 'down';
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertConflict()->assertJsonPath('code', 'vat_unverified');
         $this->assertSame(0, DB::table('web_orders')->count());
 
         $checked = $this->businessCustomer('BE0987654321', 'geldig');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $checked->id, 'vat_shift' => true]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $checked->id, 'vat_shift' => true]), ShopCustomerSession::headers($headers, $checked->id))
             ->assertCreated()->assertJsonPath('order.vat_shifted', true)->assertJsonPath('order.vat_check.status', 'onbereikbaar');
     }
 
@@ -200,7 +201,7 @@ final class BusinessOrdersTest extends TestCase
         $headers = $this->shopHeaders();
         $this->vies = 'down';
         $customer = $this->businessCustomer();
-        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), $headers)
+        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), ShopCustomerSession::headers($headers, $customer->id))
             ->assertCreated()
             ->assertJsonPath('order.vat_shifted', false)
             ->assertJsonPath('order.vat_number', 'BE0123456789')
@@ -227,7 +228,7 @@ final class BusinessOrdersTest extends TestCase
         $headers = $this->shopHeaders();
         $private = $this->customer('particulier', ['email' => 'prive@example.nl']);
 
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'be 0123.456.789', 'address' => $this->addressIn('NL')]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'be 0123.456.789', 'address' => $this->addressIn('NL')]), ShopCustomerSession::headers($headers, $private->id))
             ->assertCreated()
             ->assertJsonPath('order.vat_shifted', false)
             ->assertJsonPath('order.vat_number', 'BE0123456789')
@@ -236,13 +237,13 @@ final class BusinessOrdersTest extends TestCase
 
         // VIES down: the order still goes through and is marked to check again.
         $this->vies = 'down';
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'BE0123456789', 'lines' => [['code' => 'SPR-1', 'qty' => 3]]]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'BE0123456789', 'lines' => [['code' => 'SPR-1', 'qty' => 3]]]), ShopCustomerSession::headers($headers, $private->id))
             ->assertCreated()
             ->assertJsonPath('order.vat_check.status', 'onbereikbaar');
 
         // A malformed number is invalid without asking VIES.
         $calls = count($this->viesCalls);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'XX123', 'lines' => [['code' => 'SPR-1', 'qty' => 4]]]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'XX123', 'lines' => [['code' => 'SPR-1', 'qty' => 4]]]), ShopCustomerSession::headers($headers, $private->id))
             ->assertCreated()
             ->assertJsonPath('order.vat_check.status', 'ongeldig');
         $this->assertCount($calls, $this->viesCalls);
@@ -264,12 +265,12 @@ final class BusinessOrdersTest extends TestCase
         $headers = $this->shopHeaders();
         $this->actingAs(User::factory()->admin()->create());
 
-        $plain = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $this->customer()->id]), $headers)->assertCreated()->json('order.id');
+        $plain = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $this->customer()->id]), ShopCustomerSession::headers($headers, $this->customer()->id))->assertCreated()->json('order.id');
         $this->assertIsString($plain);
         $this->postJson('/api/webshop/orders/'.$plain.'/vat-check')->assertConflict()->assertJsonPath('code', 'invalid_state');
 
         $customer = $this->businessCustomer();
-        $shifted = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $headers)->assertCreated()->json('order.id');
+        $shifted = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), ShopCustomerSession::headers($headers, $customer->id))->assertCreated()->json('order.id');
         $this->assertIsString($shifted);
         $this->postJson('/api/webshop/orders/'.$shifted.'/vat-check')->assertConflict()->assertJsonPath('code', 'invalid_state');
     }
@@ -282,13 +283,13 @@ final class BusinessOrdersTest extends TestCase
         $headers = $this->shopHeaders();
 
         $private = $this->customer('particulier', ['email' => 'p@example.nl']);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), ShopCustomerSession::headers($headers, $private->id))
             ->assertCreated()->assertJsonPath('order.lines.0.unit_incl_cents', 1210);
 
         // Wholesale: tier 5%, price group 10% (Prijsafspraken, ADR 0150): the lowest price wins, never added up.
         $group = $this->priceGroup('Groothandel 8%', [$category->id => -1000]);
         $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 800, 'email' => 'w@example.nl', 'price_group_id' => $group]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $wholesale->id]), $headers)
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $wholesale->id]), ShopCustomerSession::headers($headers, $wholesale->id))
             ->assertCreated()->assertJsonPath('order.wholesale', true)->assertJsonPath('order.lines.0.unit_excl_cents', 900);
     }
 

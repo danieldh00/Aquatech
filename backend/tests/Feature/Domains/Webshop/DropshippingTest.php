@@ -18,6 +18,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -69,8 +70,10 @@ final class DropshippingTest extends TestCase
      */
     private function upload(string $order, string $pdf, ?string $customerId = null, int $pages = 1, array $headers = []): TestResponse
     {
-        return $this->call('PUT', '/api/shop/orders/'.$order.'/packing-slip?pages='.$pages.'&customer_id='.($customerId ?? $this->customerId), [], [], [],
-            $this->transformHeadersToServerVars(['Content-Type' => 'application/pdf', 'Accept' => 'application/json', ...$this->shopHeaders(), ...$headers]), $pdf);
+        $session = ShopCustomerSession::headers($this->shopHeaders(), $customerId ?? $this->customerId);
+
+        return $this->call('PUT', '/api/shop/orders/'.$order.'/packing-slip?pages='.$pages, [], [], [],
+            $this->transformHeadersToServerVars(['Content-Type' => 'application/pdf', 'Accept' => 'application/json', ...$session, ...$headers]), $pdf);
     }
 
     public function test_dropshipping_needs_an_account_a_delivery_and_a_proof_address(): void
@@ -85,11 +88,11 @@ final class DropshippingTest extends TestCase
         $this->postJson('/api/shop/orders', [...$base, 'customer_id' => null, 'dropship_proof_email' => 'x@example.nl'], $headers)
             ->assertUnprocessable()->assertJsonPath('code', 'dropshipping_needs_account');
         $customer = $this->customer('zakelijk');
-        $this->postJson('/api/shop/orders', [...$base, 'customer_id' => $customer->id, 'payment_method' => 'rekening', 'shipping_method' => 'ophalen', 'dropship_proof_email' => 'x@example.nl'], $headers)
+        $this->postJson('/api/shop/orders', [...$base, 'customer_id' => $customer->id, 'payment_method' => 'rekening', 'shipping_method' => 'ophalen', 'dropship_proof_email' => 'x@example.nl'], ShopCustomerSession::headers($headers, $customer->id))
             ->assertUnprocessable()->assertJsonPath('code', 'dropshipping_no_pickup');
 
         $order = $this->dropshipOrder();
-        $this->getJson('/api/shop/orders/'.$order.'?customer_id='.$this->customerId, $headers)->assertOk()
+        $this->getJson('/api/shop/orders/'.$order, ShopCustomerSession::headers($headers, $this->customerId))->assertOk()
             ->assertJsonPath('order.dropshipping.proof_email', 'ontvanger@example.nl')
             ->assertJsonPath('order.dropshipping.slip', null);
         $plain = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
@@ -119,15 +122,15 @@ final class DropshippingTest extends TestCase
         $this->assertSame(1, WebOrderSlip::query()->count());
         $this->assertStringNotContainsString('%PDF', WebOrderSlip::query()->select(['data'])->firstOrFail()->data);
         $headers = $this->shopHeaders();
-        $this->getJson('/api/shop/orders/'.$order.'?customer_id='.$this->customerId, $headers)->assertJsonPath('order.dropshipping.slip.pages', 3);
+        $this->getJson('/api/shop/orders/'.$order, ShopCustomerSession::headers($headers, $this->customerId))->assertJsonPath('order.dropshipping.slip.pages', 3);
 
-        $shown = $this->get('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$this->customerId, $headers)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $shown = $this->get('/api/shop/orders/'.$order.'/packing-slip', ShopCustomerSession::headers($headers, $this->customerId))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame(self::pdf(3), $shown->getContent());
-        $this->getJson('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$other->id, $headers)->assertNotFound();
+        $this->getJson('/api/shop/orders/'.$order.'/packing-slip', ShopCustomerSession::headers($headers, $other->id))->assertNotFound();
 
-        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$other->id, [], $headers)->assertNotFound();
-        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$this->customerId, [], $headers)->assertOk();
-        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$this->customerId, [], $headers)->assertNotFound()->assertJsonPath('code', 'slip_not_found');
+        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip', [], ShopCustomerSession::headers($headers, $other->id))->assertNotFound();
+        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip', [], ShopCustomerSession::headers($headers, $this->customerId))->assertOk();
+        $this->deleteJson('/api/shop/orders/'.$order.'/packing-slip', [], ShopCustomerSession::headers($headers, $this->customerId))->assertNotFound()->assertJsonPath('code', 'slip_not_found');
     }
 
     public function test_orderpick_waits_for_the_slip_and_puts_it_in_the_parcel(): void
@@ -173,6 +176,6 @@ final class DropshippingTest extends TestCase
         DB::table('web_order_lines')->where('web_order_id', $order)->update(['tenant_id' => $other]);
         DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $other]);
 
-        $this->getJson('/api/shop/orders/'.$order.'/packing-slip?customer_id='.$this->customerId, $this->shopHeaders())->assertNotFound();
+        $this->getJson('/api/shop/orders/'.$order.'/packing-slip', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))->assertNotFound();
     }
 }

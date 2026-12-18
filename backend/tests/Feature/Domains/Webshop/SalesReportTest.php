@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -138,7 +139,7 @@ final class SalesReportTest extends TestCase
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 3]], 'shipment_count' => 0])->assertCreated();
         $return = $this->postJson('/api/shop/orders/'.$order.'/returns', [
             'customer_id' => $customer->id, 'lines' => [['line_id' => $line, 'qty' => 1]], 'reason' => 'verkeerd',
-        ], $this->shopHeaders())->assertCreated()->json('return.id');
+        ], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))->assertCreated()->json('return.id');
         self::assertIsString($return);
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true, 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertOk();

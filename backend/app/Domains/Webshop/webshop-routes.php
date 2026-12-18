@@ -35,8 +35,6 @@ use App\Domains\Webshop\Http\Orders\ChangeMyOrderController;
 use App\Domains\Webshop\Http\Orders\ChangeOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
-use App\Domains\Webshop\Http\Orders\ListCustomerBackordersController;
-use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\OrderDraftsController;
 use App\Domains\Webshop\Http\Orders\OrderEntryLookupController;
@@ -107,8 +105,6 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/orders/{order}/invoice.pdf', ShopOrderInvoicePdfController::class)->whereUuid('order')->name('shop.orders.invoice-pdf');
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
     Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
-    Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
-    Route::get('/customers/{customer}/backorders', ListCustomerBackordersController::class)->whereUuid('customer')->name('shop.customer-backorders');
 });
 
 // The customer's own packing slip of a dropshipping order (ADR 0093): an upload is heavier and gets a lower limit.

@@ -6,6 +6,7 @@ use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\ShopProfile;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Checkout\CheckoutCarts;
@@ -444,15 +445,19 @@ final class NativeShopPages
     }
 
     /**
-     * The request the order API sees for this visitor: the customer of the signed-in account or the guest token, as the
-     * old storefront sent them (accessOf in api-web-orders.js); never the visitor's own headers.
+     * The request the order API sees for this visitor: the shop session of the signed-in customer (OrderAccess opens a
+     * customer order only with it, Melding: TAK-0203) or the guest token; never the visitor's own headers.
      *
      * @param  Request  $request  The visitor's request.
      * @param  array{order: WebOrder, user: mixed, customer: array{id: string, buyer: Buyer}|null, guest: bool}  $access  The visitor's access to the order.
      */
     private static function orderApiRequest(Request $request, array $access): Request
     {
-        $api = Request::create('/', 'GET', $access['guest'] || $access['customer'] === null ? [] : ['customer_id' => $access['customer']['id']]);
+        $api = Request::create('/', 'GET');
+        $session = ShopProfile::tokenOf($request);
+        if (! $access['guest'] && $access['customer'] !== null && $session !== null) {
+            $api->headers->set(ShopSessions::HEADER, $session);
+        }
         if ($access['guest']) {
             $api->headers->set(OrderAccess::GUEST_HEADER, (string) ShopVisitor::guestToken($request, $access['order']->id));
         }

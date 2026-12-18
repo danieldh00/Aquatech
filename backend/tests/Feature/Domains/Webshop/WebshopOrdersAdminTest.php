@@ -14,6 +14,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -43,7 +44,7 @@ final class WebshopOrdersAdminTest extends TestCase
             'shipping_excl_cents' => 0,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
-        ], $this->shopHeaders())->assertCreated()->json('order.id');
+        ], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))->assertCreated()->json('order.id');
         $this->assertIsString($id);
 
         return $id;

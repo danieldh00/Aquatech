@@ -14,6 +14,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -156,7 +157,7 @@ final class ShopApiTest extends TestCase
         $group = $this->priceGroup('Groothandel 12%', [$category->id => -1200]);
         $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 1200, 'price_group_id' => $group]);
         $wholesaleHeaders = $this->customerSession($wholesale);
-        $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], $wholesaleHeaders);
+        $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], ShopCustomerSession::headers($wholesaleHeaders, $wholesale->id));
 
         $prices(10)->assertOk()->assertJsonPath('wholesale', true)
             ->assertJsonPath('lines.0.discount_bp', 1200)->assertJsonPath('lines.0.discount_source', 'categorie')
@@ -230,9 +231,8 @@ final class ShopApiTest extends TestCase
         $other = $this->customer('zakelijk');
         $lines = ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 1]]];
 
-        // The old storefront's call shape: the shop server names the signed-in customer without sending the session
-        // (api-web-orders.js priceCart); it keeps the customer's prices, trusted through the shop client token.
-        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders())->assertOk()->assertJsonPath('totals.prices_excl', true);
+        // Naming a customer without the session is refused, even with the shop client token (Melding: TAK-0203).
+        $this->postJson('/api/shop/prices', $lines, $this->shopHeaders())->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
         // A session that does not open an account is refused.
         $this->postJson('/api/shop/prices', $lines, $this->shopHeaders() + ['X-Shop-Session' => 'nep'])->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
         // Another customer's session answers as an unknown customer.
