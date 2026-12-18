@@ -12,5 +12,5 @@ paths = [
   '''(^|/)test/.*''',
   '''(^|/)tests/.*''',
   # Stored answers of the old storefront for the shop tests (fixed test order keys, Melding: TAK-0201).
-  '''(^|/)__tests__/golden/.*''',
+  '''^frontend/src/shop/__tests__/golden/.*''',
 ]
