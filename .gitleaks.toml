@@ -11,5 +11,4 @@ description = "Nagebootste sleutels in tests"
 paths = [
   '''(^|/)test/.*''',
   '''(^|/)tests/.*''',
-  '''(^|/)frontend/src/shop/__tests__/golden/.*''',
 ]
