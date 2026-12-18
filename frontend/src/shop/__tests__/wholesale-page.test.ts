@@ -1,32 +1,16 @@
 // Proves that the Vue wholesale window draws exactly the same document as wholesalePage() in the Node storefront (ADR 0154,
 // Melding: TAK-0171): the same inputs go through the old renderer and through the view model, and both documents are
 // compared as normalized DOM; the view model carries every decision the old page makes (prices per tier, terms, stock).
-import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
+import { golden } from './golden'
 import WholesalePage from '../pages/WholesalePage.vue'
 import { wholesalePageHead } from '../pages/wholesale-head'
 import { shopDocument, stripVueMarkers } from '../render'
 import type { WholesalePageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
 import { CONSUMER } from './product-fixtures'
-
-const require = createRequire(import.meta.url)
-// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Pages = require(`${WEBSHOP}storefront-pages.js`) as { renderWith: (content: unknown, render: () => string, shop: unknown) => string }
-const Old = require(`${WEBSHOP}storefront-wholesale-pages.js`) as { wholesalePage: (input: unknown, groups: unknown) => string }
-const { wholesalePageModel } = require(`${WEBSHOP}storefront-vue-wholesale-model.js`) as { wholesalePageModel: (input: unknown) => WholesalePageModel }
-const { DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as { DEFAULT_SITE: Record<string, unknown> }
-
-const GROUPS = [
-  { slug: 'beregening', name: 'Beregening', count: 44, intro: '', categories: [{ slug: 'druppelslangen', name: 'Druppelslangen', hidden: false, children: [] }] },
-  { slug: 'pomp-techniek', name: 'Pomp techniek', count: 3, intro: '', categories: [] },
-]
 
 /**
  * An article of the catalog as the wholesale list reads it.
@@ -84,30 +68,6 @@ const scenarios: Record<string, Scenario> = {
 }
 
 /**
- * The old page as sendPage() sends it: planner link filled in.
- * @param scenario The inputs.
- * @returns The HTML.
- */
-function oldPage(scenario: Scenario): string {
-  const content = { site: DEFAULT_SITE, pages: [] }
-  const html = Pages.renderWith(content, () => Old.wholesalePage({ catalog: scenario.catalog, viewer: scenario.viewer, recent: scenario.recent, notice: scenario.notice ?? null, pasted: scenario.pasted ?? '' }, GROUPS), scenario.shop)
-  return html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
-}
-
-/**
- * The view model through JSON, as Laravel passes it.
- * @param scenario The inputs.
- * @returns The model.
- */
-function modelOf(scenario: Scenario): WholesalePageModel {
-  const model = wholesalePageModel({ catalog: scenario.catalog, viewer: scenario.viewer, recent: scenario.recent, groups: GROUPS, content: { site: DEFAULT_SITE, pages: [] }, shop: scenario.shop, plannerOn: scenario.plannerOn })
-  const parsed = JSON.parse(JSON.stringify(model)) as WholesalePageModel
-  if (scenario.notice !== undefined) parsed.page.notice = scenario.notice
-  if (scenario.pasted !== undefined) parsed.page.pasted = scenario.pasted
-  return parsed
-}
-
-/**
  * The new page rendered by Vue.
  * @param scenario The inputs.
  * @param rootPrefix Extra relative path (the /test/ address).
@@ -119,6 +79,9 @@ async function newPage(scenario: Scenario, rootPrefix = ''): Promise<string> {
   const { head, bodyOpen } = wholesalePageHead(model, rootPrefix)
   return shopDocument(head, bodyOpen, body)
 }
+
+const oldPage = golden<[Scenario], string>('wholesale-page', 'oldPage')
+const modelOf = golden<[Scenario], WholesalePageModel>('wholesale-page', 'modelOf')
 
 describe('Wholesale window in Vue equals the old page', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {

@@ -14,11 +14,6 @@ RUN npm run build-only
 RUN test -f dist/index.html && test -d dist/spa-assets \
     && grep -q '/app/spa-assets/' dist/index.html \
     || { echo "SPA-build hoort base /app/ en assetsDir spa-assets te gebruiken" >&2; exit 1; }
-# The webshop's own files (/assets/), read from the storefront's ASSETS table (Melding: TAK-0184).
-COPY hub/backend/src/webshop/ /repo/hub/backend/src/webshop/
-COPY hub/frontend/shared/ /repo/hub/frontend/shared/
-COPY ops/docker/web/shop-assets.mjs /repo/ops/docker/web/shop-assets.mjs
-RUN node /repo/ops/docker/web/shop-assets.mjs /repo /build/shop-assets
 
 FROM mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849 AS runtime
 # Pick up Alpine security fixes released after the base image digest.
@@ -31,7 +26,8 @@ COPY ops/docker/web/templates/ /etc/nginx/templates/
 # Config of the service `uitgang` (same image, own config, ADR 0059): the allowlisted way out of the stack.
 COPY ops/docker/web/egress.conf /etc/nginx/egress.conf
 COPY --from=build /build/dist /srv/app
-COPY --from=build /build/shop-assets /srv/shop-assets
+# The webshop's own files (/assets/ and /assets/fonts/, nginx.conf).
+COPY frontend/shop-assets/ /srv/shop-assets/
 # The storefront's empty 404 for an unknown file: an empty file nginx serves with status 404 (nginx.conf).
 RUN mkdir -p /srv/shop-empty && : > /srv/shop-empty/leeg
 # The image's entrypoint renders templates/*.template into conf.d with these variables only, so
