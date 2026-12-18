@@ -116,4 +116,10 @@ grep -q 'aquatech:3300' "$WORK/out" || fail "tunnel back named"
 grep -q 'disable --now hub-prod-bijwerken.timer hub-prod-aanvraag.path' "$FAKE_STATE/systemctl" || fail "update timer and request watcher off on terugval"
 pass "terugval puts the old shop back, switches the update timer off and stops the new stack"
 
+reset; date >"$OLD_APP_DIR/.oude-app-verwijderd"
+if run hub-prod --terugval; then fail "fallback after removal"; fi
+grep -q 'oude app is verwijderd' "$WORK/out" || fail "removal message"
+rm -f "$OLD_APP_DIR/.oude-app-verwijderd"
+pass "after servertaak 0013 neither overstap nor terugval runs"
+
 echo "all 0004 tests passed"

@@ -412,6 +412,7 @@ HOST_TASK_IDS=(
   031-webshop-testpagina-vue
   032-back-ups-herstel-en-hersteltest
   033-schijfruimte-en-veilig-updaten
+  034-oude-app-verwijderen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -734,6 +735,22 @@ hosttask_033_schijfruimte_en_veilig_updaten() {
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0010-schijfruimte-vrijmaken.sh" hub-prod || true
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0010-schijfruimte-vrijmaken.sh" hub-prod --installeren || return 1
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --diagnose || true
+}
+# Task 034 (Melding: TAK-0201): the old app (hub/) is gone from the repository. Puts hub-prod on the fixed commit (0001,
+# then 0002 so the running stack drops the old master key and the take-over imports), then 0013 makes a final database
+# backup and removes the old app container, its update/restore-test units and images. Database, backups, WAL, tunnel and
+# the old data folder stay.
+hosttask_034_oude_app_verwijderen() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-prod --force || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0013-oude-app-verwijderen.sh" hub-prod
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.
