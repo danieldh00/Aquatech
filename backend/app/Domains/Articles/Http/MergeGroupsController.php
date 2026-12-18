@@ -42,7 +42,7 @@ final class MergeGroupsController
         });
 
         $codes = array_map(static fn (Article $other): string => $other->code, $others);
-        $audit->record('articles.groups_merged', $actor->id, ['group' => $keep->code, 'archived' => $codes, 'sub_items' => count($request->subIds())]);
+        $audit->record('articles.groups_merged', $actor->id, ['group' => $keep->code, 'archived' => implode(', ', $codes), 'sub_items' => count($request->subIds())]);
 
         return new JsonResponse(['id' => $keep->id, 'code' => $keep->code, 'moved' => $moved, 'archived' => $codes]);
     }

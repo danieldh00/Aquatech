@@ -21,7 +21,7 @@ final class MergeCategoriesController
         $merge->apply($plan);
         $audit->record('articles.categories_merged', $actor->id, [
             'target' => $plan['target']->name,
-            'removed' => array_map(static fn ($category): string => $category->name, $plan['removed']),
+            'removed' => implode(', ', array_map(static fn ($category): string => $category->name, $plan['removed'])),
             'groups' => $plan['groups'],
             'articles' => $plan['articles'],
         ]);

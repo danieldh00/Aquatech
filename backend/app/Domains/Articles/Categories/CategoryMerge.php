@@ -178,7 +178,8 @@ final class CategoryMerge
      */
     private function moveChildren(array $moved, Category $target): void
     {
-        $sort = (int) Category::query()->where('parent_id', $target->id)->max('sort');
+        $sort = Category::query()->where('parent_id', $target->id)->max('sort');
+        $sort = is_numeric($sort) ? (int) $sort : 0;
         foreach ($moved as ['category' => $child, 'level' => $level]) {
             $shift = $level - $child->level;
             $child->forceFill(['parent_id' => $target->id, 'level' => $level, 'sort' => $sort += 10])->save();
