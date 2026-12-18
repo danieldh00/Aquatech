@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.3',
+      date: '2026-12-18',
+      title: 'Oude app verwijderd',
+      items: [
+        { text: 'De oude app is weg: de app en de webshop draaien volledig op de nieuwe techniek. Een oude bladwijzer onder /app/ opent de startpagina. De schakelaars onder Instellingen > Webshop: nieuwe techniek en de bewakingscontrole op verkeer naar de oude winkel zijn vervallen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.98.2',
       date: '2026-12-18',
       title: 'Veelgestelde vragen per onderwerp',
