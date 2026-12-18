@@ -35,7 +35,9 @@
 }
 * { box-sizing: border-box; }
 picture { display: contents; }
-body { margin: 0; font-family: var(--at-font); color: var(--at-ink); background: var(--at-page); line-height: 1.5; }
+body { margin: 0; font-family: var(--at-font); color: var(--at-ink); background: var(--at-page); line-height: 1.5; min-height: 100vh; display: flex; flex-direction: column; }
+/* Sticky footer: the Vue wrapper adds no box, so header, main and footer are flex items of body and main takes the spare height. */
+#app { display: contents; }
 a { color: var(--at-shop-navy); }
 button { font-family: inherit; }
 h1 { color: var(--at-shop-navy); font-size: 1.7rem; margin: 0.4em 0; }
@@ -152,7 +154,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
   .shop-notice { font-size: 0.8rem; line-height: 1.3; padding: 6px 12px; }
 }
 
-.shop-main { max-width: 1200px; margin: 0 auto; padding: 16px; min-height: 60vh; }
+.shop-main { width: 100%; flex: 1 0 auto; max-width: 1200px; margin: 0 auto; padding: 16px; min-height: 60vh; }
 
 /* Startpagina in de opzet van aquatechshop.nl: banen over de volle breedte. */
 .shop-main.wide { max-width: none; padding: 0; }
