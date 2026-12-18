@@ -39,6 +39,7 @@ function overview(changes: Partial<BackupsOverview['server']> = {}): BackupsOver
         message: 'De kopie op Drive is gelijk aan de server.',
       }],
     },
+    restore_test: null,
   }
 }
 
@@ -79,6 +80,62 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
   })
 
+  it('shows the restore test written by the server task, or that it has not run yet', async () => {
+    const { wrapper: never } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(never.text()).toContain('Nog niet gedraaid')
+    never.unmount()
+
+    const answer = { ...overview(), restore_test: {
+      state: 'waarschuwing',
+      started_at: '2026-12-13T03:30:00Z',
+      finished_at: '2026-12-13T03:41:00Z',
+      backup_name: 'hub-20261213-031500.dump.enc',
+      backup_at: '2026-12-13T02:15:00Z',
+      message: 'Teruggezet, maar: 1 tabel(len) met een afwijkend aantal rijen.',
+      checks: [{ name: 'Gebruikers aanwezig', ok: true }, { name: 'Rijtellingen binnen de marge van productie', ok: false }],
+      tables: { backup: 80, production: 80 },
+      migrations: { backup: 300, production: 300 },
+    } }
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, answer] })
+    expect(wrapper.text()).toContain('Hersteltest van de back-up')
+    expect(wrapper.text()).toContain('Waarschuwing')
+    expect(wrapper.text()).toContain('hub-20261213-031500.dump.enc')
+    expect(wrapper.text()).toContain('✓ Gebruikers aanwezig')
+    expect(wrapper.text()).toContain('✗ Rijtellingen binnen de marge van productie')
+  })
+
+  it('shows the disk usage of the server and warns when little is free', async () => {
+    const { wrapper: never } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(never.text()).toContain('Nog geen meting')
+    never.unmount()
+
+    const answer = { ...overview(), disk: {
+      checked_at: '2026-12-16T05:15:00Z', free_pct: 21, total_mb: 40_960, used_mb: 32_358, images: 14,
+      parts: [{ name: 'Docker (images, containers, volumes)', mb: 12_288 }, { name: 'Logs (/var/log)', mb: 300 }],
+    } }
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, answer] })
+    expect(wrapper.text()).toContain('Schijfruimte van de server')
+    expect(wrapper.text()).toContain('21% vrij')
+    expect(wrapper.text()).toContain('Updates stoppen onder 20% vrij')
+    expect(wrapper.text()).toContain('Docker (images, containers, volumes): 12,0 GB')
+    expect(wrapper.text()).toContain('Logs (/var/log): 300 MB')
+  })
+
+  it('downloads the restore test as Excel', async () => {
+    const answer = { ...overview(), restore_test: {
+      state: 'geslaagd', started_at: '2026-12-13T03:30:00Z', finished_at: '2026-12-13T03:41:00Z', backup_name: 'hub.dump.enc',
+      backup_at: '2026-12-13T02:15:00Z', message: '', checks: [{ name: 'Gebruikers aanwezig', ok: true }],
+      tables: { backup: 80, production: 80 }, migrations: { backup: 300, production: 300 },
+    } }
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/backups': [200, answer],
+      'GET /api/admin/backups/restore-test/export': [200, 'x'],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')?.trigger('click')
+    await flushPromises()
+    expect((fetchSpy.mock.calls as [string][]).map(([url]) => url)).toContain('/api/admin/backups/restore-test/export')
+  })
+
   it('warns when the last back-up is too old', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview({ age_hours: 80, stale: true })] })
     expect(wrapper.text()).toContain('3 dagen geleden')
@@ -91,8 +148,10 @@ describe('BackupsView', () => {
       'GET /api/admin/backups': [200, answer],
       'PUT /api/admin/backups/check': [200, { check: { ...answer.check, day: 3 } }],
     })
-    await wrapper.get('select').setValue('3')
-    await wrapper.get('form').trigger('submit')
+    const form = wrapper.findAll('form').find((candidate) => candidate.text().includes('Elke week controleren'))
+    if (form === undefined) throw new Error('check form missing')
+    await form.get('select').setValue('3')
+    await form.trigger('submit')
     await flushPromises()
     expect(bodyOf(fetchSpy, 'PUT')).toEqual({ enabled: true, day: 3, time: '04:30' })
   })

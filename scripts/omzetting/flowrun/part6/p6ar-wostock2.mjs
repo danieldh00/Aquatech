@@ -1,0 +1,20 @@
+// O488/S123: same booking through the work order materials route on both apps (use), then Gereed.
+import { as, call, snip, verdict, one, all, close, makeArticle } from './p6ar-lib.mjs';
+const { o, n } = await as('beheerder');
+const a = await makeArticle(o, n, 'WT');
+await call(o, 'POST', `/api/stock/items/${a.oid}/movements`, { kind: 'ontvangst', qty: 10, unitCost: 4 }); await call(n, 'POST', `/api/stock/articles/${a.nid}/movements`, { kind: 'ontvangst', quantity: '10', unit_cost_cents: 400 });
+const oq = (await call(o, 'POST', '/api/quotes', { status: 'concept', data: { title: 'P6 stock2', customer: { name: 'P6 Klant' }, lines: [{ section: 'materiaal', code: a.code, description: 'P6AR WT', qty: 4, unit: 'st', price: 10, vat: 21 }] } })).json.id;
+const nq = (await call(n, 'POST', '/api/quotes', { title: 'P6 stock2', customer: { name: 'P6 Klant' }, lines: [{ section: 'materiaal', code: a.code, description: 'P6AR WT', quantity: '4', unit: 'st', unit_price_cents: 1000, vat_rate: 21 }] })).json;
+const nqid = nq.id ?? nq.data?.id;
+await call(o, 'PUT', `/api/quotes/${oq}`, { status: 'akkoord' }); await call(n, 'POST', `/api/quotes/${nqid}/status`, { status: 'akkoord' });
+const ow = await one('select id::text from aquatech.work_orders where quote_id=$1', [oq]), nw = await one('select id::text from hub.work_orders where quote_id=$1', [nqid]);
+const today = new Date().toISOString().slice(0, 10);
+const om = await call(o, 'POST', `/api/workorders/${ow}/materials`, { usedOn: today, code: a.code, description: 'P6AR WT', unit: 'st', qty: 1, clientId: 'p6-' + Date.now() });
+const nm = await call(n, 'POST', `/api/workorders/${nw}/materials`, { used_on: today, code: a.code, description: 'P6AR WT', unit: 'st', quantity_hundredths: 100, client_id: 'p6-' + Date.now() });
+const oh = async () => ({ o: await one('select on_hand::float from aquatech.stock_items where id=$1', [a.oid]), n: await one('select on_hand::float from hub.stock_levels where article_id=$1', [a.nid]) });
+const res = async () => ({ o: await one('select coalesce(sum(qty),0)::float from aquatech.stock_reservations where work_order_id=$1', [ow]), n: await one('select coalesce(sum(quantity),0)::float from hub.stock_reservations where work_order_id=$1', [nw]) });
+let h = await oh(), r = await res(); console.log('after use', om.status, nm.status, JSON.stringify(h), JSON.stringify(r));
+const c1 = await call(o, 'PUT', `/api/workorders/${ow}`, { status: 'gereed' }), c2 = await call(n, 'PUT', `/api/workorders/${nw}`, { status: 'gereed' });
+const h2 = await oh(), r2 = await res(); console.log('gereed', c1.status, c2.status, JSON.stringify(h2), JSON.stringify(r2));
+verdict('O488', h.o === h.n && h2.o === h2.n ? 'same' : 'different', `material use 1 of 4 reserved via materials route: after use on_hand old ${h.o} new ${h.n}; after Gereed on_hand old ${h2.o} new ${h2.n}, reservations left old ${r2.o} new ${r2.n}`);
+await close();

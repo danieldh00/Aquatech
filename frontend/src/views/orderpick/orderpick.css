@@ -438,7 +438,7 @@
 
 .op .op-head h1 {
   color: var(--color-text);
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   margin: 0;
   font-size: 1.375rem;
@@ -459,4 +459,15 @@
 
 .op-head-back:hover {
   background: var(--color-popup-hover);
+}
+
+.op-picking {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.op-picking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

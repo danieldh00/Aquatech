@@ -13,6 +13,1452 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.1',
+      date: '2026-12-18',
+      title: 'Koppelingen naar werkorders en webbestellingen beveiligd in de database',
+      items: [],
+    },
+    {
+      version: '1.98.0',
+      date: '2026-12-18',
+      title: 'Offerte- en werkorderscherm opgeschoond, geen zichtbare verandering',
+      items: [],
+    },
+    {
+      version: '1.97.9',
+      date: '2026-12-18',
+      title: 'Veelgestelde vragen in de voet en voet blijft onderaan',
+      items: [
+        { text: 'Onder Klantenservice in de voet van de webshop staat nu een link naar Veelgestelde vragen.' },
+        { text: 'De pagina Veelgestelde vragen wordt automatisch aangemaakt (antwoorden uit de voorwaarden en het herroepingsrecht); je kunt hem in Beheer aanpassen.' },
+        { text: 'Op korte pagina\'s (zoals Pagina niet gevonden) staat de voet nu onderaan het scherm.' },
+      ],
+    },
+    {
+      version: '1.97.8',
+      date: '2026-12-18',
+      title: 'Pagina bewerken bij Webshop-inhoud heeft nette tussenruimte',
+      items: [],
+    },
+    {
+      version: '1.97.7',
+      date: '2026-12-18',
+      title: 'Eenheden op de Indeling-pagina staan netjes als compacte labels',
+      items: [],
+    },
+    {
+      version: '1.97.6',
+      date: '2026-12-18',
+      title: 'Prijsoverzicht stopt met laden als je het scherm verlaat',
+      items: [],
+    },
+    {
+      version: '1.97.5',
+      date: '2026-12-18',
+      title: 'Invoerregels van 31 schermen staan in eigen FormRequests',
+      items: [],
+    },
+    {
+      version: '1.97.4',
+      date: '2026-12-18',
+      title: 'Aanbetalingsfactuur klopt op de cent, kleine auditpunten en documentatie',
+      items: [
+        { text: 'Een aanbetalingsfactuur toont nu precies het afgesproken bedrag; de eindfactuur trekt dat bedrag er tot op de cent weer vanaf.' },
+        { text: 'Werkorders en offertes rekenen het jaar en de verloopdatum in Nederlandse tijd.' },
+        { text: 'Materiaal dat al via een verkooporder is gefactureerd, verschijnt niet meer als "Meerwerk" op de eindfactuur van de werkorder.' },
+        { text: 'Een artikel dat uit een back-up wordt teruggezet, krijgt ook zijn oude nummers, leveranciers en verpakkingen terug; een teruggezette werkorder herberekent zijn voorraadreservering.' },
+        { text: 'Het uitzetten of inkorten van de Google Drive-kopie, het verbreken van de verbinding en het korter bewaren van back-ups vragen nu je wachtwoord.' },
+      ],
+    },
+    {
+      version: '1.97.3',
+      date: '2026-12-18',
+      title: 'Schijfruimte, veiliger updaten en privacy over alle onderdelen',
+      items: [
+        { text: 'Back-ups en de hersteltest slaan zichzelf over als de schijf van de server te vol zou raken; de back-upkaart toont de vrije ruimte en de verwachte grootte van de volgende back-up. Bewaking waarschuwt al onder 25% vrij, ruim vóór updates bij 20% stoppen.', for: ['beheer'] },
+        { text: 'Elke update maakt eerst een back-up en test de migraties op een wegwerpkopie van de gegevens. Mislukt dat, dan blijft de huidige versie draaien en staat de reden in Systeem > Updates.', for: ['beheer'] },
+        { text: 'Een klant wissen (AVG) of zijn gegevens exporteren neemt nu ook offertes, werkorders, meldingen, beregeningsplannen, webshopbestellingen en facturen mee. Definitieve facturen blijven bewaard (fiscale bewaarplicht).', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.97.2',
+      date: '2026-12-18',
+      title: 'Webshop: variantkeuze toont weer de optiewaarde',
+      items: [
+        { text: 'Op productkaarten en productpagina\'s met varianten toont de keuzelijst "Variant" weer de maat of waarde van elk subartikel in plaats van de artikelcode.' },
+      ],
+    },
+    {
+      version: '1.97.1',
+      date: '2026-12-18',
+      title: 'Hoofdproducten en categorieën samenvoegen',
+      items: [
+        { text: 'Twee of meer hoofdproducten kies je in de artikellijst en voeg je samen met "Groepen samenvoegen": je kiest welk hoofdproduct blijft, ziet alle subartikelen met hun optiewaarde, sleept ze in de gewenste volgorde en moet dubbele waarden eerst aanpassen. De andere hoofdproducten worden gearchiveerd en hun webshopadres stuurt door.', for: ['voorraad'] },
+        { text: 'In Artikelen > Indeling vink je categorieën aan en voeg je ze samen in één categorie ("Samenvoegen…"). Artikelen en onderliggende categorieën gaan mee, de lege categorieën verdwijnen en hun webshopadres stuurt door naar de gekozen categorie.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.97.0',
+      date: '2026-12-18',
+      title: 'Voorraad bij gereed werkorders en veiligere achtergrondtaken',
+      items: [
+        { text: 'Een gereed gemelde werkorder boekt het geplande materiaal nog maar één keer af. Opnieuw opslaan (notitie, uren) boekt niets meer bij; heropenen en opnieuw gereed boekt alleen het verschil.', for: ['werkorders', 'voorraad'] },
+        { text: 'Twee tellingen die tegelijk starten krijgen nooit hetzelfde nummer.', for: ['voorraad'] },
+        { text: 'Lange achtergrondtaken (Google Drive-kopie, AI-opzoekrondes, Visma) houden mails en de bewaking niet meer op.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.9',
+      date: '2026-12-18',
+      title: 'Kortere back-uplijsten',
+      items: [
+        { text: 'Op Back-ups tonen de lijsten met Drive-back-ups en server-back-ups nu 10 per pagina, en de keuzelijst bij terugzetten toont de nieuwste 10 nachtelijke back-ups (met een vinkje voor alle).', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.8',
+      date: '2026-12-18',
+      title: 'PHP-beveiligingsupdate 8.5.14',
+      items: [],
+    },
+    {
+      version: '1.96.7',
+      date: '2026-12-17',
+      title: 'De webshop draait volledig in de nieuwe app',
+      items: [
+        { text: 'Afrekenen, de bestelpagina, de aanmeldpagina van de planner en de standaard juridische pagina\'s (algemene voorwaarden, privacy, herroeping, cookies) halen hun gegevens nu uit de nieuwe app. Ook onbekende adressen, oude adressen en adressen zonder slash beantwoordt de nieuwe app. Voor klanten verandert er niets.' },
+        { text: 'Nieuwe controle in Beheer > Systeem > Bewaking: "Verkeer naar de oude winkel-app" telt verzoeken die nog bij de oude webshop komen (alleen bij een noodschakelaar of voorbeeldweergave). De controle "Snelheid webshop: oude en nieuwe pagina" is vervallen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.6',
+      date: '2026-12-17',
+      title: 'Winkelwagen, zoeken, groothandel en accountpagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De winkelwagen, de zoekpagina, het groothandelsvenster en de accountpagina\'s van de webshop (inloggen, registreren, wachtwoord, e-mailadres bevestigen, Mijn account, Mijn bestellingen, projectlijsten en offertes) halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+        { text: 'Afhalen staat standaard uit. Het kan nog steeds aan in Beheer > Webshop > Verzenden.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.5',
+      date: '2026-12-17',
+      title: 'Webshopbestanden, formulieren en SEO-bestanden uit de nieuwe app',
+      items: [
+        { text: 'Afbeeldingen, lettertypen, stijl- en scriptbestanden van de webshop, artikelfoto\'s, PDF-downloads, robots.txt, de sitemap, llms.txt, de productfeed, de zoeksuggesties, het adres opzoeken bij postcode en de btw-nummercontrole komen nu uit de nieuwe app, niet meer uit de oude webshop. Ook alle formulieren van de webshop (inloggen, registreren, wachtwoord, e-mail bevestigen, zakelijk account, winkelwagen, Vaak samen besteld, voorraadmelding, offerte aanvragen, projectlijst opslaan, contact en de acties van het groothandelsvenster) worden nu door de nieuwe app afgehandeld. Voor klanten verandert er niets; het groothandelsvenster toont de uitkomst van een actie nu ook in de nieuwe pagina.' },
+      ],
+    },
+    {
+      version: '1.96.4',
+      date: '2026-12-17',
+      title: 'Productpagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De productpagina\'s van de webshop (met subartikelen, verpakkingen, levertijd, levermethodes, Past bij en Vaak samen besteld, downloads en "Lees meer") halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
+      version: '1.96.3',
+      date: '2026-12-17',
+      title: 'Categoriepagina\'s halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De hoofdcategorie- en categoriepagina\'s van de webshop (met filters, sortering, verpakkingen en specificatiefilters) halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
+      version: '1.96.2',
+      date: '2026-12-17',
+      title: 'Homepage en kennisbank halen hun gegevens uit de nieuwe app',
+      items: [
+        { text: 'De homepage, Over ons, de kennisbank, de adviespagina\'s en eigen informatiepagina\'s van de webshop halen hun gegevens nu uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
+      version: '1.96.1',
+      date: '2026-12-17',
+      title: 'Contactpagina haalt zijn gegevens uit de nieuwe app',
+      items: [
+        { text: 'De contactpagina van de webshop haalt zijn gegevens nu helemaal uit de nieuwe app, niet meer uit de oude webshop. Voor klanten verandert er niets. Dit is de eerste stap om de oude webshop helemaal uit te zetten.' },
+        { text: 'Nieuwe noodschakelaar in Beheer > Instellingen > Webshop: nieuwe techniek: "Paginagegevens uit de nieuwe app" (staat standaard aan). Alleen uitzetten bij een storing.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.96.0',
+      date: '2026-12-17',
+      title: 'Back-ups terugzetten en volledige hersteltest',
+      items: [
+        { text: 'Back-ups: elke dag een incrementele en elke week een volledige back-up. Het schema en de bewaartermijn stel je zelf in bij Beheer > Systeem > Back-ups.', for: ['beheer'] },
+        { text: 'Terugzetten kan nu vanuit de app: de hele database (met eerst automatisch een veiligheidsback-up) of losse records uit een back-up, met een overzicht van wat er verandert.', for: ['beheer'] },
+        { text: 'De wekelijkse hersteltest zet het hele systeem uit een back-up op in losse tijdelijke containers en meet hoe lang het duurt van leeg tot live. Uitslag, tijd per stap en de historie staan bij Back-ups en in het Excel-rapport; Bewaking waarschuwt bij een mislukte test.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.95.1',
+      date: '2026-12-17',
+      title: 'Afrekenen volledig in de nieuwe webshop',
+      items: [
+        { text: 'Een bestelling plaatsen in de webshop werkt nu volledig in de nieuwe webshop: verzendkosten, totalen, adrescontrole, captcha en het plaatsen zelf. Een bestelling wordt nooit twee keer geplaatst, ook niet bij dubbel klikken. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
+      version: '1.95.0',
+      date: '2026-12-17',
+      title: 'Betalen, factuur, pakbon en account na gastbestelling in de nieuwe webshop',
+      items: [
+        { text: 'Doorgaan naar betalen, de factuur downloaden, een eigen pakbon uploaden en een account maken na een gastbestelling werken nu volledig in de nieuwe webshop. Voor klanten verandert er niets.' },
+      ],
+    },
+    {
+      version: '1.94.9',
+      date: '2026-12-17',
+      title: 'Planner-aanmelding, Alles in winkelwagen en retouren in de nieuwe webshop',
+      items: [
+        { text: 'Aanmelden voor de planner, "Alles in winkelwagen" vanuit de planner en een retour aanvragen of intrekken werken nu volledig in de nieuwe webshop. Voor klanten verandert er niets.' },
+        { text: 'De onzichtbare captcha van deze webshopformulieren volgt nu Beheer > Toegang & beveiliging.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.94.8',
+      date: '2026-12-17',
+      title: 'Afrekenen, bestelpagina en planner-aanmelding in de nieuwe techniek',
+      items: [
+        { text: 'Webshop: afrekenen, de pagina van een bestelling en de aanmeldpagina van de planner werken nu ook in de nieuwe techniek. Ze zien er precies hetzelfde uit en werken hetzelfde. Dit staat meteen aan; uitzetten kan alleen bij een storing in Beheer > Instellingen > Webshop: nieuwe techniek.', for: ['beheer'] },
+        { text: 'Webshop: het afrekenformulier past nu op een telefoon; je hoeft niet meer opzij te scrollen.' },
+      ],
+    },
+    {
+      version: '1.94.7',
+      date: '2026-12-17',
+      title: 'Projectveld in de winkelwagen sluit aan op de knoppen',
+      items: [
+        { text: 'Het veld voor de naam van een projectlijst in de winkelwagen heeft nu dezelfde hoogte en stijl als de knoppen ernaast.' },
+      ],
+    },
+    {
+      version: '1.94.6',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek: offerte aanvragen en accountformulieren',
+      items: [
+        { text: 'Webshop (nieuwe techniek): het formulier *Offerte aanvragen* onder de winkelwagen (zakelijke klanten) is nu ook in de nieuwe techniek gebouwd en gaat mee met de schakelaar voor inloggen en Mijn account.' },
+        { text: 'Webshop (nieuwe techniek): projectlijst in de winkelwagen zetten of verwijderen, offerte als PDF downloaden en akkoord geven, een bestelling opnieuw in de winkelwagen zetten, een bestelling wijzigen en de eigen pakbon bekijken werken nu in de nieuwe techniek. Ze werken meteen, zonder schakelaar.' },
+      ],
+    },
+    {
+      version: '1.94.5',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek staat standaard aan, aantalveld niet meer dubbel',
+      items: [
+        { text: 'Webshop: alle pagina\'s in de nieuwe techniek staan nu standaard aan, zonder dat je iets hoeft in te stellen.' },
+        { text: 'Webshop: na het wisselen tussen incl. en excl. btw stond er op de productkaarten een tweede aantalveld en was de knop "In winkelwagen" afgekapt. Dat is hersteld.' },
+      ],
+    },
+    {
+      version: '1.94.4',
+      date: '2026-12-17',
+      title: 'Webshop in nieuwe techniek: pagina\'s niet meer afgekapt',
+      items: [
+        { text: 'Webshop (nieuwe techniek): de pagina\'s in de nieuwe techniek toonden soms geen menu, account en winkelwagen en liepen scheef. Dat is hersteld.' },
+      ],
+    },
+    {
+      version: '1.94.3',
+      date: '2026-12-17',
+      title: 'Prijzen incl. of excl. btw wisselen in de webshop zonder de pagina te herladen',
+      items: [
+        { text: 'Webshop (nieuwe techniek): klik je op Incl. of Excl. btw, dan veranderen de prijzen meteen en laadt de pagina niet meer opnieuw. Je keuze wordt nog steeds onthouden voor de volgende pagina.' },
+      ],
+    },
+    {
+      version: '1.94.2',
+      date: '2026-12-17',
+      title: 'Mijn profiel en Mijn bestelling netter ingedeeld',
+      items: [
+        { text: 'In de webshop staan de blokken van Mijn profiel op een breed scherm naast elkaar, en de pagina van een bestelling is overzichtelijker: regels links, aflevering en betaling rechts.' },
+      ],
+    },
+    {
+      version: '1.94.1',
+      date: '2026-12-17',
+      title: 'Contact en groothandel van de webshop via de nieuwe techniek (schakelaars)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek kun je de contactpagina en het groothandelsvenster apart aanzetten via de nieuwe app. Ze zien er precies hetzelfde uit en werken hetzelfde. Uit (standaard) is het de oude pagina. Proberen kan op /test/contact/ en /test/groothandel/.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.94.0',
+      date: '2026-12-17',
+      title: 'Klanten alleen in de webshop, nieuw artikel compleet, prijsvoorstellen op kostprijs',
+      items: [
+        { text: 'Webshopklanten kunnen niet meer inloggen op het beheer (/app); hun account staat in de webshop.' },
+        { text: 'Bij een nieuw artikel of subartikel staan meteen alle blokken klaar, net als bij een bestaand artikel.', for: ['voorraad'] },
+        { text: 'Het artikel toont de kostprijs (inkoop + transport) en de marge daarop in % en per stuk. Prijsbepaling heet nu "Kostprijs × factor".', for: ['voorraad'] },
+        { text: 'Verandert de kostprijs of factor, dan verschijnt een prijsvoorstel met Overnemen of Negeren. De verkoopprijs verandert nooit vanzelf. Alle voorstellen staan onder Artikelen > Prijzen na te kijken.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.93.9',
+      date: '2026-12-17',
+      title: 'Mijn profiel in de webshop',
+      items: [
+        { text: 'Webshop: klanten hebben nu Mijn profiel in de webshop zelf (knop op Mijn account). Daar wijzig je je naam en telefoonnummer, je e-mailadres (met je huidige wachtwoord; je krijgt een bevestigingslink op het nieuwe adres en een melding op het oude) en je wachtwoord (je wordt dan op je andere apparaten uitgelogd).' },
+        { text: 'Webshop: de link *Mijn profiel* bij het afrekenen gaat nu naar Mijn profiel in de webshop.' },
+      ],
+    },
+    {
+      version: '1.93.8',
+      date: '2026-12-17',
+      title: 'Inloggen en Mijn account van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je inloggen, registreren, wachtwoord vergeten, Mijn account en Mijn bestellingen aan via de nieuwe app. Alles ziet er precies hetzelfde uit en werkt hetzelfde. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/inloggen/.', for: ['beheer'] },
+        { text: 'Webshop: klanten zien in Mijn account geen knoppen meer naar de planner, het portaal en het profiel in de app.' },
+      ],
+    },
+    {
+      version: '1.93.7',
+      date: '2026-12-17',
+      title: 'Webshop - variantkeuze in de ingestelde volgorde en Past bij ook bij hoofdartikelen',
+      items: [
+        { text: 'Webshop: de variant-keuzelijst op de productpagina en op de productkaarten toont de subartikelen nu in de volgorde die je in het blok Subartikelen hebt ingesteld (slepen of pijltjes).', for: ['beheer'] },
+        { text: 'Webshop: een Past bij-koppeling naar een hoofdartikel met varianten werkt nu ook. Het blok verschijnt op de pagina van het hoofdartikel (bij elke gekozen variant), en het hoofdartikel telt als beschikbaar zodra een variant beschikbaar is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.6',
+      date: '2026-12-17',
+      title: 'Winkelwagen van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de winkelwagen aan via de nieuwe app. Hij ziet er precies hetzelfde uit en werkt hetzelfde: aantallen wijzigen, verwijderen, offerte, projectlijst en verzendkosten. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/winkelwagen/.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.5',
+      date: '2026-12-17',
+      title: 'Technische specificaties per artikel en filters erop in de webshop',
+      items: [
+        { text: 'Artikelen: nieuw scherm Beheer > Specificaties. Leg per productcategorie de kenmerken vast (zoals Vermogen in kW, Spanning, Aansluiting) en kies welke als filter in de webshop komen. Subcategorieën nemen de kenmerken van de bovenliggende categorie over.', for: ['beheer'] },
+        { text: 'Artikelen: op het artikelscherm staat het blok Specificaties. Bij een artikelgroep vul je per variant in, of één keer bij "Gelijk voor alle varianten". Een blok uit Excel plakken werkt, en pk wordt uit kW berekend als het leeg is.', for: ['voorraad'] },
+        { text: 'Artikelen: bij Import en export download je de specificaties van een categorie naar Excel, vult ze aan en leest ze weer in. Eerst zie je wat er verandert, daarna voer je het door.', for: ['voorraad'] },
+        { text: 'Webshop: in de nieuwe webshop filter je categorie- en zoekpagina\'s op deze specificaties, met aantallen per keuze. Bij een product met varianten blijven alleen de passende varianten over.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.4',
+      date: '2026-12-17',
+      title: 'Startpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de startpagina aan via de nieuwe app. Hij ziet er precies hetzelfde uit en werkt hetzelfde, ook het aanvraagformulier voor zakelijke klanten. Uit (standaard) is het de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.3',
+      date: '2026-12-17',
+      title: 'Mobiele app: tekst verdwijnt niet meer achter de balken',
+      items: [
+        { text: 'In de mobiele app scrolt de tekst nu alleen tussen de bovenbalk en de onderbalk; hij verdwijnt niet meer achter de navigatiebalk en het scherm schuift niet meer zijwaarts of op en neer mee.' },
+      ],
+    },
+    {
+      version: '1.93.2',
+      date: '2026-12-17',
+      title: 'Kennisbank, adviespagina\'s en vaste pagina\'s van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je Over ons, de vaste pagina\'s, de kennisbank en de adviespagina\'s aan via de nieuwe app. Ze zien er precies hetzelfde uit en werken hetzelfde. Uit (standaard) zijn het de oude pagina\'s; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/kennisbank/, /test/advies/, /test/over-ons/ en /test/pagina/<naam>/.', for: ['beheer'] },
+        { text: 'Bewaking: een nieuwe controle laat elk uur zien hoe snel de oude en de nieuwe webshoppagina\'s zijn.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.93.1',
+      date: '2026-12-17',
+      title: 'Voorraad met aantal in de webshop, optiewaarde per subartikel',
+      items: [
+        { text: 'Webshop: bij "Automatisch (volgens voorraad)" staat nu altijd het aantal bij het artikel, bijvoorbeeld "12 op voorraad", op de kaart en op de productpagina. De opties "Op voorraad met aantal" en "Wordt samengesteld" zijn weg; artikelen die erop stonden staan nu op Automatisch.', for: ['voorraad', 'beheer'] },
+        { text: 'Subartikelen: de tekst in de keuzelijst ("Optiewaarde in dropdown") pas je direct aan in het blok Subartikelen, met een voorbeeld van de keuzelijst eronder. Boven de keuzelijst in de webshop staat altijd "Variant".', for: ['voorraad', 'beheer'] },
+        { text: 'Een nieuw subartikel neemt de afbeelding en de webshoptekst van het hoofdproduct over.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.93.0',
+      date: '2026-12-17',
+      title: 'Zoekpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de zoekpagina aan via de nieuwe app. Ze ziet er precies hetzelfde uit en werkt hetzelfde. Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit. Proberen kan altijd op /test/zoeken/?q=slang.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.9',
+      date: '2026-12-17',
+      title: 'Categoriepagina\'s van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de pagina\'s van hoofdcategorieën en categorieën aan via de nieuwe app. Ze zien er precies hetzelfde uit en werken hetzelfde (filters, sorteren, pagina\'s). Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.8',
+      date: '2026-12-17',
+      title: 'Registreren als bestaande klant en automatische verzendklasse',
+      items: [
+        { text: 'Webshop: registreren met het e-mailadres van een klant die al in de app stond gaf "Server Error". Die klant krijgt nu een mail om zelf een wachtwoord in te stellen; een fout in de webshop toont altijd een Nederlandse melding.', for: ['beheer'] },
+        { text: 'Verzendklassen: per klasse een Max gewicht, Max gordelmaat en Max lengte. Een artikel of verpakking op Automatisch (standaard) krijgt de eerste klasse die past; bij het artikel staat welke klasse nu geldt en waarom. Een gekozen klasse gaat altijd voor. Bedragen tonen "(Ex. BTW)".', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.7',
+      date: '2026-12-17',
+      title: 'Productpagina van de webshop via de nieuwe techniek (schakelaar)',
+      items: [
+        { text: 'Webshop: in Beheer > Instellingen > Webshop: nieuwe techniek zet je de productpagina aan via de nieuwe app. Hij ziet er precies hetzelfde uit. Uit (standaard) is de oude pagina; terugzetten is de schakelaar weer uit.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.6',
+      date: '2026-12-17',
+      title: 'Prijs met komma op de testpagina van de webshop',
+      items: [
+        { text: 'Webshop: de testpagina onder /test/product/<naam>/ toont prijzen weer met een komma (€ 0,36), net als de gewone productpagina.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.5',
+      date: '2026-12-17',
+      title: 'Testpagina webshop in de nieuwe techniek',
+      items: [
+        { text: 'Webshop: onder /test/product/<naam>/ staat een testversie van de productpagina, gebouwd met de onderdelen van de nieuwe app. Hij ziet er precies hetzelfde uit als de gewone pagina, staat niet in zoekmachines en de gewone productpagina\'s blijven ongewijzigd.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.4',
+      date: '2026-12-17',
+      title: 'Mobiele app: factuur openen, accountmenu onder je initialen, niet meer uitzoomen',
+      items: [
+        { text: 'Een openstaande factuur in de mobiele app is nu aan te tikken: je ziet klant, regels, totalen en opent de pdf.' },
+        { text: 'Het menu met Meldingen en Uitloggen opent links, direct onder je initialen.' },
+        { text: 'Log je in vanuit de mobiele app, dan staat "Ingelogd blijven" al aangevinkt (30 dagen), zodat je niet steeds opnieuw hoeft in te loggen.' },
+        { text: 'Je kunt in de mobiele app niet meer in- of uitzoomen met twee vingers.' },
+      ],
+    },
+    {
+      version: '1.92.3',
+      date: '2026-12-17',
+      title: 'Medewerkers zien in de webshop ook verpakkingen voor zakelijke klanten',
+      items: [
+        { text: 'Ben je als medewerker ingelogd en kijk je in de webshop, dan zie je in de keuzelijst Verpakking ook de verpakkingen die alleen voor zakelijke klanten zijn, met "(alleen zakelijk)" en de zakelijke prijs erbij. Gasten zien ze nog steeds niet.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.92.2',
+      date: '2026-12-17',
+      title: 'Mobiele app scrolt niet meer onnodig en heeft een nettere terugknop',
+      items: [
+        { text: 'Het startscherm van de mobiele app scrolt niet meer als alles al op het scherm past.' },
+        { text: 'Op schermen zonder knoppen is de terugbalk nu alleen een kleine ronde terugknop in plaats van een brede witte balk.' },
+      ],
+    },
+    {
+      version: '1.92.1',
+      date: '2026-12-17',
+      title: 'Categorieën in vijf niveaus, gelijk aan de webshop',
+      items: [
+        { text: 'Categorieën kunnen nu vijf niveaus diep, net als het menu van de webshop. Indeling toont de categorieën als boom, in de volgorde van het menu.', for: ['voorraad'] },
+        { text: 'De volledige categorieboom van de webshop staat nu in Indeling, met dezelfde namen en volgorde. Bestaande categorieën met dezelfde naam zijn samengevoegd en op de goede plek gezet.', for: ['voorraad'] },
+        { text: 'Artikelen zonder categorie staan nu in de categorie waar de webshop ze toont. Producten in "Overig" en artikelen die niet in de webshop staan, houden geen categorie: die vind je met het filter "Alleen zonder categorie".', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.92.0',
+      date: '2026-12-17',
+      title: 'Omzetrapport telt verkopen vlak na middernacht op de juiste dag',
+      items: [
+        { text: 'Verkopen tussen 00:00 en 01:00 (zomer 02:00) staan nu op de juiste dag in het verkooprapport en de dashboardcijfers.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.91.9',
+      date: '2026-12-17',
+      title: 'Offerte in delen omzetten, aanbetaling verrekenen en documentketen',
+      items: [
+        { text: 'Een geaccepteerde offerte zet je nu ook in delen om naar een verkooporder: vink per regel aan wat je wilt bestellen en vul het aantal in. De rest blijft open voor een volgende keer, arbeid gaat naar de werkorder en een regel wordt nooit twee keer omgezet. Een offerte met korting zet je in één keer om.', for: ['beheer'] },
+        { text: 'De aanbetaling van een offerte wordt precies één keer verrekend: op de eerste factuur van een verkooporder of op de eindfactuur, wat het eerst komt. Nooit dubbel, nooit onder nul.', for: ['beheer', 'facturen'] },
+        { text: 'De orderbevestiging gaat als PDF mee in de mail, samen met de aanbetalingsfactuur. Op de orderbevestiging en de factuur staat "Uw offerte" met het offertenummer.', for: ['beheer'] },
+        { text: 'Offerte, verkooporder, werkorder, factuur en zending tonen bovenaan de keten met links naar elkaar.', for: ['offertes', 'werkorders', 'facturen', 'voorraad'] },
+        { text: 'Subartikelen slepen werkt nu ook met twee regels en naar de eerste of laatste plek: een lijn laat zien waar de regel komt. Zo ook in "Onder hoofdproduct zetten".', for: ['voorraad'] },
+        { text: 'Zoeken in de artikellijst toont een gevonden subartikel onder zijn opengeklapte hoofdproduct, nooit als losse regel.', for: ['voorraad'] },
+        { text: 'Artikelen samenvoegen heeft nu "Zelf samenstellen": zoek losse artikelen en voeg ze samen tot een artikelgroep.', for: ['voorraad'] },
+        { text: 'In de artikellijst filter je op "Laten leveren door leverancier" (alle, aan, uit). Samen met Bulk bewerken zet je de optie in één keer uit.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.91.8',
+      date: '2026-12-17',
+      title: 'Pushmeldingen in de mobiele app',
+      items: [
+        { text: 'De mobiele app kan nu pushmeldingen sturen: als een werkorder voor jou wordt ingepland of verzet, en bij een nieuwe melding. Zet het aan op het startscherm of via je naam > Meldingen. Per soort uit te zetten, met stille uren van 21:00 tot 07:00.', for: ['werkorders'] },
+        { text: 'Pushmelding bij nieuwe punten onder Aandacht nodig van inkooporders.', for: ['voorraad'] },
+        { text: 'Beheer > Modules > Mobiele app heeft schakelaars voor pushmeldingen, per soort.', for: ['beheer'] },
+        { text: 'De schermen Inkooporder, Artikel en Gesprek vastleggen in de mobiele app hebben dezelfde nette kaarten als de andere app-schermen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.91.7',
+      date: '2026-12-17',
+      title: 'Nieuw subartikel via het artikelscherm',
+      items: [
+        { text: '"+ Nieuw subartikel" bij een hoofdproduct opent nu het scherm Nieuw artikel: hoofdproduct, categorie, soort en leveranciers staan al ingevuld, je vult alleen de waarden (bijvoorbeeld diameter) en de prijzen in. De code volgt dezelfde regel als altijd.', for: ['voorraad'] },
+        { text: 'Het losse formulier "Subartikel toevoegen" onderaan het hoofdproduct is weg.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.91.6',
+      date: '2026-12-17',
+      title: 'Mobiele app: knoppen binnen handbereik',
+      items: [
+        { text: 'In de mobiele app staan de terugknop en de belangrijkste knoppen nu onderin, net boven het menu, binnen bereik van je duim.', for: ['voorraad', 'orderpick'] },
+        { text: 'Op het startscherm staan de knoppen en het zoekveld onderin. Bovenin zie je wat aandacht nodig heeft.', for: ['voorraad', 'orderpick'] },
+        { text: 'Je naam bovenin is een rondje met je initialen. Tik erop voor je naam en Uitloggen.', for: ['voorraad', 'orderpick'] },
+        { text: 'Picken, Ontvangen en Tellen verversen vanzelf. De knop Vernieuwen is weg en Ontvangen zonder inkooporder is een gewone knop onderin.', for: ['voorraad', 'orderpick'] },
+      ],
+    },
+    {
+      version: '1.91.5',
+      date: '2026-12-17',
+      title: 'Mobiele app met planning, werkbon, klanten, offerte, notities en facturen',
+      items: [
+        { text: 'In de mobiele app staat nu de planning (dag en week). Met het recht Planning verzet je een werkorder of plan je er een in.', for: ['werkorders', 'planning'] },
+        { text: 'Werkbon afmelden in de mobiele app: stappen afvinken, uren, materiaal, foto\'s en handtekening van de klant.', for: ['werkorders'] },
+        { text: 'Klant opzoeken in de mobiele app, met bellen, mailen, route en direct een offerte.', for: ['klanten'] },
+        { text: 'Voorraad checken in de mobiele app: zoeken of de barcode scannen.', for: ['voorraad'] },
+        { text: 'Snelle offerte in de mobiele app: klant, artikelen en uren, opgeslagen als concept.', for: ['offertes'] },
+        { text: 'Eigen taken en notities in de mobiele app, ingesproken of met een foto.', for: ['werkorders'] },
+        { text: 'Openstaande facturen in de mobiele app, de oudste vervaldatum bovenaan.', for: ['facturen'] },
+        { text: 'Hoeveel dagen vooruit de mobiele app waarschuwt bij Aandacht nodig stel je in bij Beheer > Instellingen > Mobiele app.', for: ['voorraad'] },
+        { text: 'Elk onderdeel van de mobiele app zet je apart uit in Beheer > Modules. Een onderdeel verdwijnt ook als de module zelf uit staat.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.91.4',
+      date: '2026-12-17',
+      title: 'Logboek van inkooporders en leveranciers op de pc',
+      items: [
+        { text: 'Een inkooporder toont nu ook op de pc de datums, status, foto\'s en het logboek dat in de mobiele app is vastgelegd.', for: ['voorraad'] },
+        { text: 'Bij een leverancier staat het logboek: gesprekken en wijzigingen van al zijn inkooporders, met een link naar de order.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.91.3',
+      date: '2026-12-16',
+      title: 'Lange variantnamen, maatnotatie en voorraadweergave in de webshop',
+      items: [
+        { text: 'Een variantnaam mag net zo lang zijn als een artikelnaam, en bij "Onder hoofdproduct zetten" volgt het voorstel de stijl van de bestaande subartikelen.', for: ['voorraad'] },
+        { text: 'Maten van een diameter en een draadmaat staan als "16 x 1/2". Onder Artikelen omzetten zet je bestaande maten in één keer om, na controle van de lijst.', for: ['voorraad'] },
+        { text: 'In de webshop toont "Op voorraad met aantal" weer het aantal.' },
+      ],
+    },
+    {
+      version: '1.91.2',
+      date: '2026-12-16',
+      title: 'Mobiele app start zonder zwart scherm',
+      items: [
+        { text: 'De mobiele app opent sneller en toont op de iPhone bij het starten het logo op wit in plaats van een zwart scherm. Zet de app één keer opnieuw op het beginscherm om het startbeeld te krijgen.', for: ['voorraad', 'orderpick'] },
+      ],
+    },
+    {
+      version: '1.91.1',
+      date: '2026-12-16',
+      title: 'Past bij staat nu op de productpagina\'s in de webshop',
+      items: [
+        { text: 'Een artikel dat je bij Past bij van een ander artikel zet, verschijnt in de webshop op de productpagina van dat andere artikel (bijvoorbeeld een drukschakelaar bij de pompen waar hij op past).', for: ['voorraad'] },
+        { text: 'Het blok Past bij toont alleen artikelen die leverbaar zijn, zoals altijd.' },
+      ],
+    },
+    {
+      version: '1.91.0',
+      date: '2026-12-16',
+      title: 'Subartikel kopiëren',
+      items: [
+        { text: 'Bij een subartikel staat nu de knop Kopiëren: kies de nieuwe waarde (bijvoorbeeld een andere maat), controleer naam, code en prijzen en sla op. Leverancier, categorie, verpakkingen, tekst en webshopinstellingen gaan mee; voorraad, EAN en historie niet.', for: ['voorraad'] },
+        { text: 'De kopie komt direct onder het origineel; met "Opslaan en nog een kopie" maak je meteen de volgende maat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.9',
+      date: '2026-12-16',
+      title: 'Subartikel toevoegen werkt weer en noemt het veld bij een fout',
+      items: [
+        { text: 'Een subartikel toevoegen werkt ook met een nieuwe waarde (bijvoorbeeld een nieuwe maat); de lijst met bestaande waarden is alleen een suggestie.', for: ['voorraad'] },
+        { text: 'Een fout bij Subartikel toevoegen noemt het veld en de reden, en het veld krijgt een rode rand.', for: ['voorraad'] },
+        { text: 'Diameter en Draadmaat staan alleen nog in het formulier bij artikelgroepen met een soort.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.8',
+      date: '2026-12-16',
+      title: 'Bewaking meldt artikelen waarvan de verpakking niet in de webshop komt',
+      items: [
+        { text: 'Beheer > Systeem > Bewaking waarschuwt voor artikelen met verpakkingen waarvan er geen enkele actief en voor iedereen is; dan staat er geen keuzelijst Verpakking in de webshop.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.90.7',
+      date: '2026-12-16',
+      title: 'Subartikel toevoegen werkt weer en noemt het veld bij een fout',
+      items: [
+        { text: 'Een subartikel toevoegen werkt ook met een nieuwe waarde (bijvoorbeeld een nieuwe maat); de lijst met bestaande waarden is alleen een suggestie.', for: ['voorraad'] },
+        { text: 'Een fout bij Subartikel toevoegen noemt het veld en de reden, en het veld krijgt een rode rand.', for: ['voorraad'] },
+        { text: 'Diameter en Draadmaat staan alleen nog in het formulier bij artikelgroepen met een soort.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.6',
+      date: '2026-12-16',
+      title: 'Kennisbank en pagina\'s beheren',
+      items: [
+        { text: 'Beheer > Webshop-inhoud heeft nu "Kennisbank & pagina\'s": maak artikelen, landingspagina\'s en informatiepagina\'s met omslagafbeelding, inleiding, publicatiedatum, gekoppelde artikelen en categorieën, en kies in welke kolom van de voet een pagina staat. Zoeken en filteren op soort en stand kan in de lijst. In de webshop staan artikelen op /kennisbank/, landingspagina\'s op /advies/ en pagina\'s in de gekozen kolom van de nieuwe voet; een artikel dat aan een product gekoppeld is verschijnt bij dat product onder "Handig om te lezen".', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.90.5',
+      date: '2026-12-16',
+      title: 'Verzendklasse in bulk bewerken en in Excel',
+      items: [
+        { text: 'Bij Artikelen > Bulk bewerken kun je nu de verzendklasse van meerdere artikelen tegelijk instellen, of laten teruggaan naar "volgt artikelgroep of categorie". Je ziet eerst een controle met oud en nieuw per artikel.', for: ['voorraad', 'beheer'] },
+        { text: 'De Excel-export van artikelen heeft een kolom Verzendklasse. Bij het importeren zet je de naam van een klasse uit Beheer > Webshop > Verzenden in die kolom, of "volgt"; een leeg vakje laat het artikel zoals het is.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.90.4',
+      date: '2026-12-16',
+      title: 'Pickinglijst in looproute-volgorde met locaties per verpakking',
+      items: [
+        { text: 'Nieuw scherm Beheer > Locaties: maak magazijnlocaties aan (bijvoorbeeld 40C-1, 20C-1) en zet ze met slepen in de volgorde van de looproute.', for: ['beheer'] },
+        { text: 'Op het artikelscherm kies je de locatie per artikel en eventueel een andere locatie per verpakking. Een doos kan dus in container 20C liggen terwijl de losse stuks in 40C liggen.', for: ['voorraad'] },
+        { text: 'De pickinglijst (app en afdruk) loopt langs de looproute en toont de locatie van de bestelde verpakking. Regels zonder locatie staan onderaan, per hoofdcategorie en artikelcode.' },
+        { text: 'Op het bestelscherm staat een label "In picking" of "Gepickt" zodra het picken is gestart of klaar is.' },
+      ],
+    },
+    {
+      version: '1.90.3',
+      date: '2026-12-16',
+      title: 'Verzendklassen in de webshop',
+      items: [
+        { text: 'In de webshop rekent de bezorging in Nederland nu met de verzendklassen: de zwaarste klasse in de winkelwagen telt één keer, met de drempel voor gratis bezorgen per klanttype ("Nog € X tot gratis bezorging") en de toeslag voor de Waddeneilanden op basis van de postcode van het afleveradres. Staat er een artikel in de winkelwagen dat alleen afgehaald kan worden, of niet naar de Waddeneilanden mag, dan kan de klant alleen afhalen. Zonder verzendklassen en buiten Nederland blijven de verzendkosten zoals ze waren.' },
+      ],
+    },
+    {
+      version: '1.90.2',
+      date: '2026-12-16',
+      title: 'Verzendklassen voor de webshop',
+      items: [
+        { text: 'Nieuw in Beheer > Webshop > Verzenden: Verzendklassen. Per klasse een tarief en per klanttype (particulier, zakelijk, groothandel) een bedrag vanaf wanneer verzenden gratis is (leeg = nooit gratis), Alleen afhalen en de regel voor de Waddeneilanden (normaal, toeslag of niet mogelijk). Slepen bepaalt de volgorde, van licht (bovenaan) naar zwaar (onderaan): de klasse die in een winkelwagen het laagst in de lijst staat, telt. Eronder staan de postcodes van de Waddeneilanden en de standaard verzendklasse per categorie. Je begint met een startset (Doos/rol, Losse bulk, Europallet, Blokpallet, Lengtetransport, Alleen afhalen) met voorbeeldbedragen; pas die aan.', for: ['beheer'] },
+        { text: 'Op een artikel staat het blok Verzending (webshop): kies de verzendklasse (standaard volgt het de categorie, met erbij welke klasse nu geldt), optioneel een andere klasse vanaf een aantal, en per verpakking een eigen klasse. De webshop, offertes en bestellingen gaan de klassen gebruiken in een volgende versie.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.90.1',
+      date: '2026-12-16',
+      title: 'Verzendkosten uit de verzendklassen op offertes en handmatige bestellingen',
+      items: [
+        { text: 'Een offerte krijgt vanzelf de regel Verzendkosten (onder Overig), berekend uit de verzendklassen van de artikelen, de klant en de postcode van het afleveradres. Pas je het bedrag zelf aan, dan blijft dat staan en zie je "aangepast"; met Opnieuw berekenen zet je het berekende bedrag terug. Kan iets alleen afgehaald worden, of gaat het naar het buitenland, dan komt er geen verzendregel. Wordt de offerte een bestelling, dan gaat de regel mee.', for: ['offertes'] },
+        { text: 'Bij een nieuwe bestelling vult Verzendkosten excl. btw zich vanzelf uit de verzendklassen, met dezelfde "aangepast" en Opnieuw berekenen. Kies je afhalen, dan vervallen de verzendkosten.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.90.0',
+      date: '2026-12-16',
+      title: 'Mobiele app: tabbalk, terugpijl en netter ontwerp',
+      items: [
+        { text: 'De mobiele app heeft onderin een zwevende, doorschijnende tabbalk (Start, Inkoop, Picken, Ontvangen, Tellen) in plaats van het zijmenu.' },
+        { text: 'Elk scherm opent bovenaan en begint onder de balk; in de balk staat een terugpijl en tik je op je naam om uit te loggen.' },
+        { text: 'Picken, Ontvangen en Tellen zijn aparte schermen zonder schakelaar bovenin; de titel van Goederen ontvangen loopt niet meer over de knoppen.' },
+        { text: 'Het app-icoon is het AquaTech-schildlogo van de webshop.' },
+      ],
+    },
+    {
+      version: '1.89.9',
+      date: '2026-12-16',
+      title: 'Verzendlabel GO! maken bij het picken',
+      items: [
+        { text: 'Na "Picken afronden" kun je in de pickapp direct het GO!-label maken: de colli worden voorgesteld uit wat je hebt gepickt, je past ze zo nodig aan, en met één tik meld je de zending aan bij GO!. Daarna open je het label om te printen en rond je de order af.' },
+      ],
+    },
+    {
+      version: '1.89.8',
+      date: '2026-12-16',
+      title: 'App op de telefoon zoomt niet meer uit',
+      items: [
+        { text: 'De app in de browser van je telefoon past altijd op de schermbreedte: de pagina zoomt niet meer uit en schuift niet meer opzij, net als de mobiele app. Inzoomen met twee vingers kan nog. Brede tabellen scrollen in hun eigen vak.' },
+      ],
+    },
+    {
+      version: '1.89.7',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 5): artikel en aandacht nodig',
+      items: [
+        { text: 'In de mobiele app (/pwa) opent een artikel uit de zoekbalk nu een eigen artikelscherm: op voorraad, onderweg (met de inkooporders erbij), verkoop- en inkoopprijs, voorkeursleverancier, locatie en gereserveerd. Knoppen voor Voorraad tellen, Bestellen, Foto toevoegen en Bekijk in webshop; "Alle blokken" opent het volledige artikel. Nodig: recht *Mobiele app: artikel*.', for: ['voorraad'] },
+        { text: 'Het startscherm van de app toont *Aandacht nodig*: zendingen waarvan de vrije dagen bijna op zijn, inkooporders die te laat zijn en orders die na 3 dagen nog niet bevestigd zijn. Daaronder *Recent vastgelegd*: de laatste gesprekken en foto\'s.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.6',
+      date: '2026-12-16',
+      title: 'Mobiele app: alleen de eigen schermen, installatie-uitleg en uitnodiging',
+      items: [
+        { text: 'De mobiele app (/pwa) toont alleen nog de eigen schermen: het ☰-menu heeft Start, Inkoop (Gesprek vastleggen, Inkooporders) en Magazijn (Picken, Ontvangen, Tellen). Zoeken vindt artikelen en inkooporders. Niets in de app opent meer de pc-schermen. Tik op het logo om terug te gaan naar het beginscherm.', for: ['beheer'] },
+        { text: 'Bij de eerste keer openen legt de app uit hoe je hem op het beginscherm van je iPhone of Android-telefoon zet.', for: ['beheer'] },
+        { text: 'Beheer > Gebruikers > *Uitnodiging mobiele app*: mail een collega het adres van de app met dezelfde uitleg. De rol van die collega moet het recht *Mobiele app* hebben.', for: ['beheer'] },
+        { text: 'Op de iPhone schuift de pagina niet meer opzij door een datumveld.', for: ['beheer'] },
+        { text: 'De mobiele app werkt zichzelf bij: staat er een nieuwe versie klaar, dan laadt de app die zodra je hem weer opent of naar een ander scherm gaat. Alleen als je iets aan het invullen bent, vraagt een balk om te tikken, zodat er niets verloren gaat. Het icoon op het beginscherm is er nu ook (verwijder de app één keer van het beginscherm en zet hem er opnieuw op).', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.89.5',
+      date: '2026-12-16',
+      title: 'Magazijn alleen in de mobiele app',
+      items: [
+        { text: 'Het menu Magazijn (Orderpick: picken, ontvangen, tellen) staat niet meer in het menu op de pc: die schermen zijn voor de telefoon. In de mobiele app (/pwa) staat Magazijn gewoon in het ☰-menu. Een link of bladwijzer naar /app/orderpick blijft werken.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.89.4',
+      date: '2026-12-16',
+      title: 'GO! Express-status volgt de zending',
+      items: [
+        { text: 'Een transportopdracht die bij GO! Express is aangemeld, vraagt elk uur de laatste status op bij GO! (aangemeld, opgehaald, onderweg, afgeleverd of probleem). Bij een verkoopzending komt de volglink van GO! erbij, en de zending gaat vanzelf naar onderweg en afgeleverd: de klant krijgt dan de mail van dat moment, als die aanstaat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.3',
+      date: '2026-12-16',
+      title: 'Korting per offerteregel',
+      items: [
+        { text: 'Elke offerteregel heeft nu een veld Korting: typ 10% of een bedrag per stuk (2,50). De bruto prijs blijft staan, het totaal van de regel en van de offerte rekent mee. De korting op de hele offerte komt daar nog overheen.', for: ['offertes'] },
+        { text: 'Op de PDF en in de offerte die de klant ziet staan Prijs, Korting, Netto en Totaal, zodra minstens één regel korting heeft.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.89.2',
+      date: '2026-12-16',
+      title: 'Staffelkorting, nieuwe leverancier en waarschuwing bij het artikel',
+      items: [
+        { text: 'Op het artikel kun je nu de staffelkorting voor groothandel zelf invullen: vanaf welk aantal welke korting.', for: ['voorraad'] },
+        { text: 'Staat een leverancier er nog niet bij? Kies "+ Nieuwe leverancier" in het blok Leveranciers en maak hem aan zonder het artikel te verlaten.', for: ['voorraad'] },
+        { text: 'Verlaat je een artikel met niet-opgeslagen wijzigingen, dan waarschuwt de app welke blokken het zijn. Een blok opslaan wist de rest niet meer.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.1',
+      date: '2026-12-16',
+      title: 'GO! Express-koppeling voor transportopdrachten',
+      items: [
+        { text: 'Nieuw in Beheer > Koppelingen: GO! Express. Vul gebruikersnaam, wachtwoord, klantnummer en station van GO! in, kies welke transporteur GO! is, het ophaalvenster, ons adres en per service de grenzen per collo (gordelmaat, lengte, gewicht; voor pallets alleen gewicht). Leeg = niet controleren.', for: ['beheer'] },
+        { text: 'Gaat een transportopdracht met GO!, dan staat onder Zendingseenheden het blok GO! Express: kies service, ophaaldag en -tijd, controleer de adressen en kies Aanmelden bij GO!. Het vrachtbriefnummer en het label komen terug (Label printen), met een link om de zending te volgen. Annuleren bij GO! kan tot twee uur voor het ophalen. Een collo boven de grenzen vraagt eerst om bevestiging; een fout van GO! staat letterlijk in beeld en er wordt dan niets aangemeld.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.89.0',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 4): ontvangst met scanner en foto\'s',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Ontvangst (snelknop Scannen). Scan de barcode met de camera of typ de code, controleer per regel het aantal (een afwijking zie je meteen) en boek de ontvangst. Met Pakbon / CMR en Schade + foto maak je een foto die bij de inkooporder komt, met een korte opmerking. Per rol aan te zetten met het recht Mobiele app: ontvangst.', for: ['orderpick'] },
+        { text: 'Foto\'s van pakbon, CMR en schade staan ook in het logboek van de inkooporder in de mobiele app, en je kunt er daar zelf een toevoegen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.9',
+      date: '2026-12-16',
+      title: 'Zendingseenheden op transportopdrachten',
+      items: [
+        { text: 'Bij elke transportopdracht (inkoopzending en verkoopzending) staat de knop Zendingseenheden: pallets, colli en enveloppen met maten en gewicht. Voorstel uit orderregels maakt een voorstel uit de verzendgegevens van de artikelen; een kleinere rol gaat daarbij in een grotere rol als die door het gat past. Selecteer twee of meer colli en kies Samenvoegen: het gewicht wordt opgeteld en de kleinste stapeling staat voorgesteld; samenvoegen kan ook weer ongedaan. Per collo staat de gordelmaat; zodra de grenzen van de vervoerder bekend zijn volgt een waarschuwing met een splitsvoorstel.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.8',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 3): gesprek vastleggen',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Gesprek vastleggen. Deel een WhatsApp-bericht van een leverancier naar AquaTech (Android: Delen > AquaTech) of tik op Plakken. De app herkent de leverancier aan het ordernummer, telefoonnummer of de naam, stelt de open inkooporder voor en vindt de datums in het bericht (18/12, 18 dec, vrijdag). Kies per datum of het de aankomst-, gereed- of verzenddatum is en sla op: de datums op de order veranderen en het gesprek staat in het logboek, met de oude datum erbij. Zonder order komt het gesprek alleen bij de leverancier. Ook vanaf een inkooporder met "+ Gesprek vastleggen".', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.7',
+      date: '2026-12-16',
+      title: 'Verzendgegevens per artikel',
+      items: [
+        { text: 'Op het artikelscherm staat het nieuwe blok Verzendgegevens: per eenheid en per verpakking een vorm (stuk, doos, zak of rol) met maten en gewicht. Een rol meet je met buiten- en binnendiameter en hoogte. Een subartikel zonder eigen gegevens gebruikt die van zijn artikelgroep; een verpakking zonder gegevens krijgt het gewicht berekend uit de basiseenheid.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.6',
+      date: '2026-12-16',
+      title: 'Dubbel migratienummer opgelost',
+      items: [],
+    },
+    {
+      version: '1.88.5',
+      date: '2026-12-16',
+      title: 'Zending en transportopdracht vanuit een verkooporder',
+      items: [
+        { text: 'Voor een verkooporder die niet met de koerier gaat, kun je een zending maken met aflevergegevens, een transporteur of eigen transport en een geplande datum. De klant krijgt automatisch een mail bij ingepland, onderweg, datum gewijzigd en afgeleverd.', for: ['voorraad'] },
+        { text: 'Je kunt een transporteur eerst om een prijs vragen (ook voor een mogelijke order) en die met één klik omzetten in de opdracht met de afgesproken prijs. De vrachtkosten staan alleen intern bij de order, nooit bij de klant.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.4',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 2): inkooporders',
+      items: [
+        { text: 'In de mobiele app (/pwa) staat nu Inkooporders: tik op Bevestigd, Gereed of Verzonden en de datum van vandaag staat erbij. Met "Nieuwe datum van leverancier" leg je een nieuwe aankomst- of gereeddatum vast, met een opmerking. Het logboek toont wie wat wanneer veranderde, met de oude datum erbij ("was 12 dec"). Per rol aan te zetten met het recht Mobiele app: inkoop.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.88.3',
+      date: '2026-12-16',
+      title: 'Offerte als PDF downloaden in de webshop',
+      items: [
+        { text: 'Zakelijke klanten kunnen hun offerte in Mijn account > Offertes downloaden als PDF.' },
+      ],
+    },
+    {
+      version: '1.88.2',
+      date: '2026-12-16',
+      title: 'Zoeken in de webshop zet naamtreffers bovenaan',
+      items: [
+        { text: 'Zoeken in de webshop toont artikelen waarvan de naam het zoekwoord bevat nu boven artikelen die alleen op een zoekwoord of oud nummer matchen.' },
+      ],
+    },
+    {
+      version: '1.88.1',
+      date: '2026-12-16',
+      title: 'Mobiele app (deel 1)',
+      items: [
+        { text: 'AquaTech is nu als app op de telefoon te installeren: open /pwa in Chrome op Android en kies "Toevoegen aan startscherm". De app heeft een zoekveld, snelknoppen en hetzelfde menu als op de pc. Aan/uit via Beheer > Modules (Mobiele app); per rol aan te zetten met het recht Mobiele app.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.88.0',
+      date: '2026-12-16',
+      title: 'Artikel-export weer te importeren bij artikelgroepen',
+      items: [
+        { text: 'Een Excel-export van artikelen kun je weer inlezen zonder foutmeldingen op de rijen van artikelgroepen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.9',
+      date: '2026-12-16',
+      title: 'AI-voorstel voor zoekwoorden en omschrijving voor zoekmachines',
+      items: [
+        { text: 'In het artikelformulier (Webshop) vult de knop "Voorstel van AI" de zoekwoorden en de omschrijving voor zoekmachines (max. 160 tekens) in. Je controleert het en slaat zelf op.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.8',
+      date: '2026-12-16',
+      title: 'Offertes bekijken en accepteren in Mijn account',
+      items: [
+        { text: 'Zakelijke klanten zien in de webshop onder Mijn account > Offertes hun offertes (Aangevraagd, Ontvangen, Geaccepteerd, Verlopen, Afgewezen). Bij een open offerte kun je met "Akkoord, bestellen" accepteren, met een eventueel ander afleveradres en een projectnaam of notitie voor de bestelling.' },
+      ],
+    },
+    {
+      version: '1.87.7',
+      date: '2026-12-16',
+      title: 'Zoektermen, funnel en voorraadmeldingen van de webshop komen in de nieuwe app',
+      items: [
+        { text: 'Zoektermen zonder resultaat en de stappen van de koopfunnel uit de webshop verschijnen nu in de nieuwe app, en "Mail mij als hij weer binnen is" werkt weer.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.87.6',
+      date: '2026-12-16',
+      title: 'Zoekwoorden ook inlezen via Excel',
+      items: [
+        { text: 'In de Excel-import van artikelen kun je de kolom Zoekwoorden invullen (gescheiden door komma\'s). De voorvertoning laat zien wat er verandert; een lege cel laat de zoekwoorden staan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.87.5',
+      date: '2026-12-16',
+      title: 'Webshop-aanvragen herkenbaar in Verkoop > Offertes',
+      items: [
+        { text: 'In Verkoop > Offertes kun je filteren op Bron: Webshop-aanvraag. Een nieuwe aanvraag heet "Concept – te beoordelen" en toont bovenaan het project, de gewenste leverdatum, de contactpersoon en de opmerking van de klant.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.87.4',
+      date: '2026-12-16',
+      title: 'Artikel toevoegen aan een al verzonden bestelling',
+      items: [
+        { text: 'Medewerkers kunnen een artikel toevoegen aan een bestelling die al is verzonden. De bestelling gaat dan weer open voor een nalevering (of om af te halen). Is de bestelling al betaald of op een hele factuur gezet, dan komt er een bijfactuur voor de extra regel; bij een bestelling die per levering wordt gefactureerd volgt de factuur bij de nalevering.' },
+      ],
+    },
+    {
+      version: '1.87.3',
+      date: '2026-12-16',
+      title: 'Zoekwoorden in de Excel-export van artikelen',
+      items: [
+        { text: 'De Excel-export van artikelen heeft een kolom Zoekwoorden met de zoekwoorden van de webshop (alleen ter info; bij het inlezen wordt de kolom genegeerd).' },
+      ],
+    },
+    {
+      version: '1.87.2',
+      date: '2026-12-16',
+      title: 'Taak "Aanbetalingsfacturen versturen" terug op het dashboard',
+      items: [
+        { text: 'Een aanbetalingsfactuur die niet naar de klant kon (geen mailserver, geen e-mailadres of een fout bij versturen) staat weer als taak "Aanbetalingsfacturen versturen" op het dashboard, met de reden. Klik erop om de factuur te openen en te versturen.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.87.1',
+      date: '2026-12-16',
+      title: 'Offerte aanvragen met projectgegevens',
+      items: [
+        { text: 'Een zakelijke klant vult bij "Offerte aanvragen" in de webshop nu projectgegevens in: projectnaam, gewenste leverdatum, leveradres, contactpersoon, opmerking, OFA-aanvraagnummer en eventueel de projectlijst. Het concept in Offertes krijgt die gegevens (bron "Webshop-aanvraag", leveradres en referentie) en de projectlijst krijgt de status "offerte aangevraagd".' },
+      ],
+    },
+    {
+      version: '1.87.0',
+      date: '2026-12-16',
+      title: 'Offerteregel met alleen een code reserveert voorraad',
+      items: [
+        { text: 'Wordt een offerte een bestelling, dan krijgt een regel met alleen een artikelcode (bijvoorbeeld via de AI-koppeling) nu ook het artikel van die code. De bestelling reserveert de voorraad en de picker ziet de locatie.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.86.9',
+      date: '2026-12-16',
+      title: 'Geen betaallink in de factuurmail als online betalen uit staat',
+      items: [
+        { text: 'Staat "Online betalen" uit bij Webshop > Betalen, dan krijgt de factuurmail geen betaallink meer en weigert een oude link netjes. Zo krijgt een klant nooit een link die niet werkt.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.86.8',
+      date: '2026-12-16',
+      title: 'Ingediende tekeningen met offerte of wijziging blijven bewaard',
+      items: [
+        { text: 'De nachtelijke opruiming van ingediende tekeningen verwijdert alleen nog tekeningen waar 60 dagen na de controleaanvraag niets mee is gebeurd. Een tekening die na de aanvraag is aangepast, of waar al een verstuurde of geaccepteerde offerte bij hoort, blijft staan.', for: ['plannen.goedkeuren'] },
+      ],
+    },
+    {
+      version: '1.86.7',
+      date: '2026-12-16',
+      title: 'Plangeschiedenis, AI-gebruik en auditlog uit de oude app',
+      items: [
+        { text: 'De geschiedenis per plan, het AI-gebruik (AI-kosten en daglimiet) en het auditlog uit de oude app staan nu ook in de nieuwe app. Oude auditregels herken je aan `oud.` voor de naam.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.86.6',
+      date: '2026-12-16',
+      title: 'Picken afronden of annuleren alleen door degene die begon',
+      items: [
+        { text: 'Een bestelling die een collega aan het picken is, kun je niet meer per ongeluk afronden of annuleren. Dat kan alleen de picker die begon, of iemand met het recht Voorraad.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.86.5',
+      date: '2026-12-16',
+      title: 'Eigen eenheden en inkoopdocumenten uit de oude app',
+      items: [
+        { text: 'Eigen eenheden uit de oude app die nog bij geen artikel hoorden (zoals "big bag") staan nu ook in Artikelen > Eenheden.', for: ['voorraad'] },
+        { text: 'De bewaarde leveranciers-PDF bij een inkooporder en de fabrikantnaam en opmerking per regel komen nu mee uit de oude app.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.86.4',
+      date: '2026-12-16',
+      title: 'Projectlijsten in de webshop',
+      items: [
+        { text: 'Zakelijke klanten kunnen hun winkelwagen in de webshop opslaan als projectlijst (knop "Opslaan als projectlijst" onder de winkelwagen). Bij Mijn account > Projectlijsten staan je lijsten met de prijzen van nu. Je zet een lijst erbij in de winkelwagen, vervangt de winkelwagen ermee of verwijdert hem. Artikelen die niet meer leverbaar zijn blijven in de lijst staan en gaan niet mee de winkelwagen in.' },
+      ],
+    },
+    {
+      version: '1.86.3',
+      date: '2026-12-16',
+      title: 'Categorieregels uit de oude app alsnog overgenomen',
+      items: [
+        { text: 'Prijsfactoren, zakelijke kortingen en levermethodes per categorie uit de oude app komen nu mee, ook als de oude webshop het standaardmenu gebruikte. Bij de volgende start worden de ontbrekende regels één keer aangevuld; wat je hier al hebt ingesteld blijft staan.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.86.2',
+      date: '2026-12-16',
+      title: 'Melding met foto in Mijn portaal werkt weer',
+      items: [
+        { text: 'Een melding met foto\'s in Mijn portaal wordt weer zonder foutmelding verstuurd, en opnieuw proberen maakt geen tweede melding meer. Mijn portaal en Artikelen samenvoegen passen weer op een telefoonscherm.', for: ['portaal'] },
+      ],
+    },
+    {
+      version: '1.86.1',
+      date: '2026-12-16',
+      title: 'Klanten openen hun overgenomen plannen weer',
+      items: [
+        { text: 'Een klant opent, bewerkt en biedt ter controle aan de plannen die uit de oude app zijn overgenomen; de link in Mijn portaal geeft geen foutpagina meer.', for: ['portaal'] },
+      ],
+    },
+    {
+      version: '1.86.0',
+      date: '2026-12-16',
+      title: 'Online betalen en bestellen als gast in de webshop op de nieuwe API',
+      items: [
+        { text: 'De webshop biedt weer online betalen (iDEAL) en bestellen zonder account aan zodra Mollie is ingesteld.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.85.9',
+      date: '2026-12-16',
+      title: 'Past bij met AI opzoeken',
+      items: [
+        { text: 'Bij Artikelen > Import/export kun je de AI Past bij-artikelen laten opzoeken voor artikelen zonder koppelingen. Het loopt op de achtergrond en voegt alleen bewezen, bestaande artikelen toe.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.8',
+      date: '2026-12-16',
+      title: 'Facturen en webshopbestellingen in het archief',
+      items: [
+        { text: 'Beheer > Archief kent nu ook facturen en webshopbestellingen: afgeronde stukken kun je archiveren en terughalen. Gearchiveerde stukken staan niet meer in de lijsten. Facturen en bestellingen worden hier niet definitief verwijderd.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.85.7',
+      date: '2026-12-16',
+      title: 'Klant in groep Groothandel krijgt het groothandelsvenster',
+      items: [
+        { text: 'Een klant die je indeelt in een prijsgroep met "Groothandel" in de naam krijgt direct het groothandelsvenster in de webshop.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.85.6',
+      date: '2026-12-16',
+      title: 'Online factuurbetalingen van rond de overstap worden alsnog verwerkt',
+      items: [
+        { text: 'Een factuur die online is betaald via een betaallink uit de oude app wordt nu ook in de nieuwe app op betaald gezet. Elk uur kijkt de app bij Mollie na of er betalingen zijn gemist; de betaalpagina van Mollie is in het Nederlands.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.85.5',
+      date: '2026-12-16',
+      title: 'Zoekwoordenlijsten uit de meta-omschrijving omzetten',
+      items: [
+        { text: 'Artikelen waarvan de omschrijving voor zoekmachines een kommalijst met zoekwoorden is, kunnen nu naar het veld Zoekwoorden worden verplaatst. Je ziet eerst per artikel wat er verandert (voorvertoning). Het scherm staat bij Beheer > Webshop > Zoekmachines. De omschrijving blijft daarna leeg of kun je als zin schrijven. Zinnen blijven onaangeroerd.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.4',
+      date: '2026-12-16',
+      title: 'Projectlijsten voor zakelijke klanten (API)',
+      items: [
+        { text: 'Zakelijke webshopklanten kunnen straks hun winkelwagen opslaan als projectlijst. Deze eerste stap maakt de opslag en de koppeling klaar; de pagina\'s in de webshop volgen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.85.3',
+      date: '2026-12-16',
+      title: 'AI-koppeling: offertestatus, recente offertes en volledige voorraadlijst',
+      items: [
+        { text: 'De AI-koppeling geeft de status van een offerte weer (status_opvragen) en toont recente offertes op de klantkaart. Zonder het recht Alle offertes alleen je eigen offertes.', for: ['offertes'] },
+        { text: 'Het voorraadlijst-rapport van de AI-koppeling bevat nu ook artikelen zonder verkoopprijs (prijs leeg).', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.2',
+      date: '2026-12-16',
+      title: 'Excel van Klantdossiers en Artikelen omzetten zoals in de oude app',
+      items: [
+        { text: 'De Excel van Klantdossiers heeft weer twee tabbladen: Locaties en Klantdossiers (met klantaccount en laatste activiteit).', for: ['werkorders'] },
+        { text: 'Artikelen omzetten heeft weer een Excel-knop met de lijst zoals die op het scherm staat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.1',
+      date: '2026-12-16',
+      title: 'Inkoopprijshistorie ook zonder leverancier',
+      items: [
+        { text: 'Elke wijziging van de inkoopprijs van een artikel staat nu in de prijsgeschiedenis, ook bij een artikel zonder leverancier.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.85.0',
+      date: '2026-12-16',
+      title: 'Klantkaart toont offertes, werkorders en facturen van de klant',
+      items: [
+        { text: 'Op de klantkaart staan weer de offertes, werkorders en facturen van de klant. Elke regel opent het document; je ziet alleen de blokken waar je het recht voor hebt.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.84.9',
+      date: '2026-12-16',
+      title: 'Werkorder met uren verwijderen vraagt om het nummer',
+      items: [
+        { text: 'Een werkorder met geboekte uren of materiaal verwijderen vraagt nu eerst om het werkordernummer te typen.', for: ['planning'] },
+      ],
+    },
+    {
+      version: '1.84.8',
+      date: '2026-12-16',
+      title: 'Inkooporder-PDF toont het adres van de leverancier',
+      items: [
+        { text: 'De PDF van een inkooporder toont onder de naam van de leverancier het adres, en achter elke regel de code van de fabrikant in plaats van de interne code (als die bekend is).', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.84.7',
+      date: '2026-12-16',
+      title: 'Subartikel van een groep zonder soort krijgt automatisch een code',
+      items: [
+        { text: 'Een subartikel toevoegen aan een groep zonder soort hoeft geen code meer: leeg laten geeft groepscode-waarde, bijvoorbeeld GRP-16.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.84.6',
+      date: '2026-12-16',
+      title: 'Offerte of factuur versturen zonder mailserver',
+      items: [
+        { text: 'Een offerte of factuur versturen zonder ingestelde mailserver geeft nu een duidelijke melding en de status blijft ongewijzigd.', for: ['offertes', 'facturen'] },
+      ],
+    },
+    {
+      version: '1.84.5',
+      date: '2026-12-16',
+      title: 'Losse factuur openen zonder foutmelding',
+      items: [
+        { text: '+ Losse factuur opent zonder foutmelding en toont meteen de totalen.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.84.4',
+      date: '2026-12-16',
+      title: 'Artikelscherm en Visma-instellingen geven geen serverfout meer',
+      items: [
+        { text: 'Het artikelscherm toont bij elke reservering het artikel en de laatste wijziging.', for: ['voorraad'] },
+        { text: 'Visma-instellingen opslaan zonder gekoppelde omzetgroepen geeft geen foutmelding meer.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.84.3',
+      date: '2026-12-16',
+      title: 'Werkorder toont materiaalregels zonder voorraadartikel',
+      items: [
+        { text: 'Het blok Voorraad op een werkorder toont onder "Niet op voorraad" de materiaalregels zonder voorraadartikel, en onder "Maat kiezen" de regels met een artikelgroep. Voor deze regels wordt niets gereserveerd.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.84.2',
+      date: '2026-12-16',
+      title: 'Picken starten, annuleren en afronden op een bestelling',
+      items: [
+        { text: 'Op een bestelling in Picken staat nu "Picken starten". De bestelling krijgt dan de status In picking en kan niet meer door de klant of door medewerkers worden gewijzigd (alleen een artikel toevoegen blijft mogelijk via een bijfactuur). Met "Picken annuleren" is de bestelling weer open, met "Picken afronden" is hij Gepickt. Een vooruitbetaalde bestelling met een openstaande bijfactuur kun je niet starten.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.84.1',
+      date: '2026-12-16',
+      title: 'Excel-exports weer met de oude kolommen en bladen',
+      items: [
+        { text: 'Bestelvoorstel-Excel heeft weer locatie, gereserveerd, bestellen tot en backorder, plus het blad Per leverancier.', for: ['voorraad'] },
+        { text: 'Inkooporders-Excel heeft weer Besteld op en het blad Per leverancier.', for: ['voorraad'] },
+        { text: 'Webshop-bestellingen-Excel heeft weer Levertijd bij bestellen en Volgcode.', for: ['beheer'] },
+        { text: 'Klanten-Excel heeft weer Inlog en Groothandelskorting %.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.84.0',
+      date: '2026-12-16',
+      title: 'Dashboardtaak voor artikelen onder het minimum zonder voorkeursleverancier',
+      items: [
+        { text: 'Het dashboard toont weer de taak "Artikelen onder het minimum zonder voorkeursleverancier" met het aantal. Een klik opent Voorraad met precies die artikelen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.9',
+      date: '2026-12-16',
+      title: 'Privacy-export van een klant met inlogaccount werkt weer',
+      items: [
+        { text: 'De privacy-export van een klant met een inlogaccount geeft geen foutmelding meer en bevat het telefoonnummer, de tweestapsverificatie en de aanmaakdatum van het account.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.83.8',
+      date: '2026-12-16',
+      title: 'Levermethode en levertijd per artikel bewerken',
+      items: [
+        { text: 'Op het artikelscherm staat weer het blok Levermethode en levertijd: regels per methode (DPD, pallet, eigen transport) met een aantalbereik en een eigen levertijd in dagen. Een subartikel zonder eigen regels volgt zijn artikelgroep.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.7',
+      date: '2026-12-16',
+      title: 'Offertemail bevat altijd de echte link',
+      items: [
+        { text: 'De offertemail aan de klant bevat nu altijd de echte link om de offerte te bekijken en te accorderen, ook bij een offerte die nog nooit gedeeld was.', for: ['offertes'] },
+      ],
+    },
+    {
+      version: '1.83.6',
+      date: '2026-12-16',
+      title: 'Voorraadlijst naar Excel en afstelling koppen in de werkorder-Excel',
+      items: [
+        { text: 'Artikelen > Voorraad heeft weer een Excel-export met op voorraad, gereserveerd, beschikbaar, minimum, bestellen tot, locatie, waarde en een kolom Geteld aantal, met dezelfde filters als het scherm.', for: ['voorraad'] },
+        { text: 'De Excel van een werkorder bevat weer het blad Afstelling koppen voor de monteur.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.83.5',
+      date: '2026-12-16',
+      title: 'Pakbon per zending in het besteldetail',
+      items: [
+        { text: 'Op het detail van een bestelling staat bij elke zending een knop Pakbon (bij een nalevering de nalevering-pakbon).', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.83.4',
+      date: '2026-12-16',
+      title: 'Betalingen uit de oude app worden herkend',
+      items: [
+        { text: 'Een Mollie-betaling die in de oude app was gestart en bij de overstap nog openstond, wordt alsnog aan de juiste bestelling of factuur gekoppeld.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.83.3',
+      date: '2026-12-16',
+      title: 'Nieuwe zakelijke aanmeldingen indelen',
+      items: [
+        { text: 'Nieuw scherm Klanten > Nieuwe aanmeldingen: zakelijke aanmeldingen uit de webshop met de VIES-controle van het btw-nummer. Tot je indeelt betaalt de klant de normale prijs; met één keuze (Basis staat voorgesteld) en Indelen zet je de klant in de juiste prijsgroep en krijgt hij de mail dat zijn zakelijke account is goedgekeurd.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.83.2',
+      date: '2026-12-16',
+      title: 'Voorraadtellingen en inkoopregeldetails uit de oude app overnemen',
+      items: [
+        { text: 'Voorraadtellingen uit de oude app (ook een lopende telling) komen nu mee naar de nieuwe app, met hun regels en invoer.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.1',
+      date: '2026-12-16',
+      title: 'Prijsafspraken gelden in winkelwagen, bestellingen en offertes',
+      items: [
+        { text: 'Zakelijke klanten betalen nu de prijs uit hun prijsafspraken: in de winkelwagen, bij bestellingen, bij het zoeken van artikelen in een offerte en in de AI-koppeling (prijs voor klant). Een opslag ziet de klant nergens: alleen de eindprijs. De bestaande categoriekortingen staan nu in prijsgroep Basis en klanten met een vaste groothandelskorting in een groep "Groothandel X%".', for: ['beheer'] },
+        { text: 'Nieuw vinkje "Geen klantkorting" op het artikel: geen korting uit prijsgroep of categorieafspraak, een opslag en een afspraak op het artikel gelden wel.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.83.0',
+      date: '2026-12-16',
+      title: 'Prijsafspraken op de klantkaart',
+      items: [
+        { text: 'Op de klantkaart van een zakelijke klant staat nu het blok Prijsafspraken: kies de prijsgroep, leg eigen afspraken vast per categorie of artikel (korting, opslag of nettoprijs, eventueel met einddatum) en controleer in de tabel welke prijs de klant per artikel krijgt en waar die vandaan komt. De prijzen gelden nog niet in de webshop en offertes; dat volgt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.82.9',
+      date: '2026-12-16',
+      title: 'Schepen van zendingen automatisch volgen',
+      items: [
+        { text: 'Zendingen volgen hun schip nu automatisch via het gratis aisstream.io: de verwachte aankomst en leverdatum schuiven mee. Een zelf ingevulde aankomst gaat altijd voor. De sleutel zet je in Beheer > Koppelingen > Scheepsvolging.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.8',
+      date: '2026-12-16',
+      title: 'Btw-nummer bij afrekenen vastleggen op de bestelling',
+      items: [
+        { text: 'Een btw-nummer dat een ingelogde particuliere klant bij het afrekenen invult, wordt door de API bij VIES gecontroleerd en met de uitslag op de bestelling bewaard. De btw blijft 21%.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.82.7',
+      date: '2026-12-16',
+      title: 'Prijsafspraken: prijsgroepen per categorie',
+      items: [
+        { text: 'Nieuw scherm Beheer > Prijsafspraken: prijsgroepen (Basis, Installateur S, M, L, Groothandel) toevoegen, hernoemen en verwijderen, en per groep en productcategorie een korting (15) of opslag (+10) in % op de brutoprijs. Een subcategorie erft de waarde van haar hoofdcategorie. De prijzen gelden nog niet in de webshop en offertes; dat volgt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.82.6',
+      date: '2026-12-16',
+      title: 'Tellijst met meer filters, waardeverschil en foutenbestand',
+      items: [
+        { text: 'De tellijst kun je nu beperken op leverancier, merk en alleen artikelen met voorraad. Bij het controleren van de telling zie je het waardeverschil, en de regels met een fout kun je als Excel-bestand downloaden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.5',
+      date: '2026-12-16',
+      title: 'Debiteurnummer, werkorder en website op de factuur-PDF',
+      items: [
+        { text: 'De PDF van een factuur toont weer het debiteurnummer en, bij een factuur uit een werkorder, het werkordernummer. Zonder opgeslagen bedrijfsgegevens staat het adres aquatechservice.nl op de documenten, zoals in de oude app.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.82.4',
+      date: '2026-12-16',
+      title: 'Prijsafspraken voorbereid',
+      items: [],
+    },
+    {
+      version: '1.82.3',
+      date: '2026-12-16',
+      title: 'Goederen ontvangen zonder inkooporder en vracht per regel',
+      items: [
+        { text: 'In de orderpick-app kun je goederen ontvangen zonder inkooporder: kies de leverancier, scan de artikelen, vul de aantallen in en boek. Prijzen zie je daar niet.', for: ['orderpick'] },
+        { text: 'Op een ontvangen inkooporder of pakbon staan nu per regel de vracht en de kostprijs per eenheid inclusief vracht.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.2',
+      date: '2026-12-16',
+      title: 'Klant wijzigt een open bestelling zelf',
+      items: [
+        { text: 'In Mijn account kun je een open bestelling zelf wijzigen: aantallen aanpassen, regels verwijderen en een artikel toevoegen. Is de bestelling al betaald of zijn we begonnen met picken, dan kun je alleen nog toevoegen of een aantal verhogen. Het personeel kan wijzigen door de klant per bestelling uitzetten.' },
+      ],
+    },
+    {
+      version: '1.82.1',
+      date: '2026-12-16',
+      title: 'Bulk prijzen met ingangsdatum en alles binnen het filter kiezen',
+      items: [
+        { text: 'Bij Prijzen wijzigen kun je een ingangsdatum voor de inkoopprijs kiezen; de nieuwe prijs wordt dan ingepland en gaat op die dag in.', for: ['voorraad'] },
+        { text: 'In de artikellijst kies je met één klik alle artikelen binnen het filter (maximaal 500 per keer), niet alleen de pagina.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.82.0',
+      date: '2026-12-16',
+      title: 'Mails van AquaTech Hub komen minder in de spam',
+      items: [
+        { text: 'Het logo in de mails staat niet meer als ingebed plaatje in elke mail, maar wordt opgehaald van de app zelf. Dat scheelt spamfilters.', for: ['beheer'] },
+        { text: 'De uitnodigingsmail voor een nieuw account noemt nu wie je heeft uitgenodigd, wat AquaTech Hub is, toont de link ook als gewone tekst en zegt hoe lang de link geldig is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.9',
+      date: '2026-12-16',
+      title: 'Excel-export van retouren en hersteltest',
+      items: [
+        { text: 'Op de pagina Retouren staat een knop Excel-export: één rij per teruggestuurde regel, met het gekozen statusfilter.', for: ['beheer'] },
+        { text: 'In Beheer > Back-ups kun je de laatste hersteltest als Excel downloaden.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.8',
+      date: '2026-12-16',
+      title: 'Leveranciersbestellingen in het tabblad Backorders',
+      items: [
+        { text: 'In Webshopbestellingen > Backorders staan nu ook de bestellingen bij leveranciers voor klantorders, met status (Concept, Verstuurd, Track & trace, Ontvangen) en filters op leverancier en status.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.81.7',
+      date: '2026-12-16',
+      title: 'Btw-nummer opzoeken bij een nieuwe leverancier',
+      items: [
+        { text: 'Bij een nieuwe leverancier (of een gewijzigd btw-nummer) kun je het btw-nummer opzoeken in VIES. Een lege naam en een leeg adres worden aangevuld met wat VIES kent.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.81.6',
+      date: '2026-12-16',
+      title: 'Mailtekst zakelijk account bewerkbaar',
+      items: [
+        { text: 'Beheer > Mail-opmaak: ook de mails over een goed- of afgekeurde zakelijke aanvraag zijn nu te bewerken, en onderaan staan links naar de schermen waar de offerte-, factuur- en seizoensmails hun eigen tekst hebben.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.5',
+      date: '2026-12-16',
+      title: 'Updatecontrole meldt minder vaak een onbevestigde handtekening',
+      items: [
+        { text: '*Nu controleren op updates* geeft niet meer af en toe "handtekening niet bevestigd" bij een kortstondige storing: de server probeert de controle eerst nog twee keer.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.4',
+      date: '2026-12-16',
+      title: 'Volgcode meegeven bij handmatig verzenden',
+      items: [
+        { text: 'Bij het verzenden van een bestelling in Beheer kun je een volgcode invullen voor een pakket dat niet via een DPD-label gaat. De klant krijgt de code in de verzendmail.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.3',
+      date: '2026-12-16',
+      title: 'Mailteksten bewerken met voorbeeld',
+      items: [
+        { text: 'Beheer > Mail-opmaak heeft een lijst met alle mailteksten van de webshop (accountmails, orderbevestiging, betalingsherinnering, verzending, retour, weer op voorraad). Elke mail is standaard dichtgevouwen; open hem om onderwerp en tekst te wijzigen en bekijk het voorbeeld in je eigen opmaak.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.81.2',
+      date: '2026-12-16',
+      title: 'Vrachtfacturen boeken veiliger bij gelijktijdig gebruik',
+      items: [],
+    },
+    {
+      version: '1.81.1',
+      date: '2026-12-16',
+      title: 'Pakbon maken vanuit de bestelling',
+      items: [
+        { text: 'In het detail van een bestelling staat een knop Pakbon maken. Meerdere bestellingen tegelijk in één PDF blijft in Te picken.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.81.0',
+      date: '2026-12-16',
+      title: 'Wachtwoord opnieuw laten instellen is nu verplicht',
+      items: [
+        { text: 'Stuurt een beheerder iemand de mail om een wachtwoord in te stellen, dan moet die persoon het wachtwoord ook echt wijzigen voordat de app weer werkt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.80.9',
+      date: '2026-12-16',
+      title: 'Inloggen beter beveiligd tegen raden en verplicht nieuw wachtwoord',
+      items: [
+        { text: 'Na herhaald mislukt inloggen moet je steeds langer wachten voor je het opnieuw kunt proberen. Bij IPv6 telt het hele netwerk van het adres (/64) als één bezoeker.' },
+        { text: 'Is je account uit de oude app overgenomen zonder bruikbaar wachtwoord, dan kun je eerst alleen een nieuw wachtwoord kiezen. Daarna werkt de app weer als gewoon.' },
+      ],
+    },
+    {
+      version: '1.80.8',
+      date: '2026-12-16',
+      title: 'Inkoopprijs met ingangsdatum en prijsgeschiedenis per artikel',
+      items: [
+        { text: 'Op een artikel kun je nu bij een leverancier een inkoopprijs met ingangsdatum toevoegen: vandaag geldt direct, een latere datum wacht tot die dag. De verkoopprijs volgt de prijsfactor.', for: ['voorraad'] },
+        { text: 'Onder het artikel staat de geschiedenis van de inkoopprijzen (uit prijslijsten en met de hand ingevoerd), met de prijzen die nog moeten ingaan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.80.7',
+      date: '2026-12-16',
+      title: 'Artikelen-filters passen op de telefoon',
+      items: [
+        { text: 'Op de telefoon schuift de artikellijst niet meer opzij door een lange categorie- of leveranciersnaam.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.80.6',
+      date: '2026-12-16',
+      title: 'Zakelijk account aanvragen met spamcontrole en antwoordmail',
+      items: [
+        { text: 'Een klant die vanuit Mijn account een zakelijk account aanvraagt, wordt gecontroleerd op spam (lokveld en invultijd), net als bij registreren.' },
+        { text: 'Keurt een beheerder een aanvraag voor een zakelijk account goed of af, dan krijgt de klant daar een mail over.' },
+      ],
+    },
+    {
+      version: '1.80.5',
+      date: '2026-12-16',
+      title: 'Spamcontrole op registreren, wachtwoord vergeten en afrekenen',
+      items: [
+        { text: 'De formulieren Registreren, Wachtwoord vergeten en Afrekenen (als gast) sturen nu een verborgen lokveld en de invultijd mee naar de webshop-API. Zonder die velden weigert de API het formulier.' },
+      ],
+    },
+    {
+      version: '1.80.4',
+      date: '2026-12-16',
+      title: 'Backorders in Mijn bestellingen',
+      items: [
+        { text: 'In de webshop zie je onder Mijn bestellingen welke artikelen nog in backorder staan, met de verwachte leverdatum of "Levertijd volgt". Op de pagina van een bestelling staat per regel wat al geleverd is, wat nog komt en de zendingen met volgcode.' },
+      ],
+    },
+    {
       version: '1.80.3',
       date: '2026-12-16',
       title: 'Bron en offertenummer bij bestellingen',

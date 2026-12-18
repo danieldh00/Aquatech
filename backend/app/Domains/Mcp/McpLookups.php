@@ -5,8 +5,10 @@ namespace App\Domains\Mcp;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Mcp\Tools\ToolInput;
+use App\Domains\Quotes\Quote;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -293,6 +295,45 @@ final class McpLookups
 
         return array_values(array_map(static fn (\stdClass $row): array => [
             'nummer' => self::str($row->number), 'status' => self::str($row->status), 'titel' => self::str($row->title), 'geplandOp' => self::day($row->planned_date),
+        ], $rows->all()));
+    }
+
+    /**
+     * The status of a quote on number, with its id for the link. Without the right `offertes.alle` only the user's own quotes.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function quoteStatus(string $number, User $user): ?array
+    {
+        $query = Quote::query()->toBase()->select(['id', 'number', 'status', 'title', 'customer_name', 'quote_date', 'total_cents'])
+            ->whereIn('number', self::numberCandidates($number))->whereNull('deleted_at');
+        if (! $user->hasRight('offertes.alle')) {
+            $query->where('owner_id', $user->id);
+        }
+        $row = $query->first();
+
+        return $row === null ? null : [
+            'id' => self::str($row->id), 'nummer' => self::str($row->number), 'status' => self::str($row->status), 'titel' => self::str($row->title),
+            'klant' => self::str($row->customer_name), 'datum' => self::day($row->quote_date), 'totaalInclBtw' => self::num($row->total_cents) / 100,
+        ];
+    }
+
+    /**
+     * The five most recent quotes of a customer (own quotes only without the right `offertes.alle`).
+     *
+     * @return list<array{nummer: string, status: string, titel: string, totaalInclBtw: float}>
+     */
+    public function recentQuotes(string $customerId, User $user): array
+    {
+        $query = Quote::query()->toBase()->select(['number', 'status', 'title', 'total_cents'])
+            ->where('customer_id', $customerId)->whereNull('deleted_at');
+        if (! $user->hasRight('offertes.alle')) {
+            $query->where('owner_id', $user->id);
+        }
+        $rows = $query->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
+
+        return array_values(array_map(static fn (\stdClass $row): array => [
+            'nummer' => self::str($row->number), 'status' => self::str($row->status), 'titel' => self::str($row->title), 'totaalInclBtw' => self::num($row->total_cents) / 100,
         ], $rows->all()));
     }
 

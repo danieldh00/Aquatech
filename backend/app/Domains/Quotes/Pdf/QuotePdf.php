@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Pdf;
 
 use App\Domains\Invoices\Http\InvoiceData;
+use App\Domains\Quotes\LineDiscount;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteLine;
@@ -141,9 +142,13 @@ final class QuotePdf
         $this->top += 30;
     }
 
+    /** True while the lines show the columns Korting and Netto: some line has a discount and prices are shown (TAK-0079). */
+    private bool $discountColumns = false;
+
     private function lines(Quote $quote): void
     {
         $totalOnly = $quote->layout === 'totaal';
+        $this->discountColumns = ! $totalOnly && $quote->lines->contains(static fn (QuoteLine $line): bool => LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents));
         $sectionTotals = [];
         foreach ($quote->vat_breakdown['sections'] ?? [] as $row) {
             $sectionTotals[$row['section']] = $row['amount_cents'];
@@ -180,32 +185,56 @@ final class QuotePdf
         if ($line->optional) {
             $label = $this->t('optional').': '.$label.' – '.$this->t($line->selected ? 'chosen' : 'not_chosen');
         }
-        $description = $this->pdf->wrap($label, 290, 9);
+        $description = $this->pdf->wrap($label, $this->discountColumns ? 175 : 290, 9);
         $height = count($description) * 11.5 + 5;
         $this->ensure($height, true);
         $color = $line->counts() ? '#1d2733' : self::MUTED;
         foreach ($description as $index => $descriptionLine) {
             $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, false, $color);
         }
-        $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), 352, $this->top, 9, false, $color, 'right');
-        $this->pdf->text((string) $line->unit, 358, $this->top, 9, false, $color);
+        $at = $this->columns();
+        $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), $at['qty'], $this->top, 9, false, $color, 'right');
+        $this->pdf->text((string) $line->unit, $at['unit'], $this->top, 9, false, $color);
         if ($withPrice) {
-            $this->pdf->text(self::money($line->unit_price_cents), 448, $this->top, 9, false, $color, 'right');
+            $this->pdf->text(self::money($line->unit_price_cents), $at['price'], $this->top, 9, false, $color, 'right');
+            if ($this->discountColumns) {
+                $has = LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents);
+                $discount = $line->discount_type === 'amount' ? self::money($line->discount_cents) : rtrim(rtrim(number_format($line->discount_bp / 100, 2, ',', ''), '0'), ',').'%';
+                $this->pdf->text($has ? $discount : '', $at['discount'], $this->top, 9, false, $color, 'right');
+                $this->pdf->text(self::money($line->netUnitPriceCents()), $at['net'], $this->top, 9, false, $color, 'right');
+            }
             $this->pdf->text(self::money($line->amount_cents), self::RIGHT - 4, $this->top, 9, false, $color, 'right');
         }
-        $this->pdf->text($line->vat_rate.'%', 488, $this->top, 9, false, $color, 'right');
+        $this->pdf->text($line->vat_rate.'%', $at['vat'], $this->top, 9, false, $color, 'right');
         $this->top += $height;
         $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);
     }
 
+    /**
+     * The x positions of the columns; the table gets two extra columns, Korting and Netto, when a line has a discount.
+     *
+     * @return array{qty: float, unit: float, price: float, discount: float, net: float, vat: float}
+     */
+    private function columns(): array
+    {
+        return $this->discountColumns
+            ? ['qty' => 250.0, 'unit' => 256.0, 'price' => 330.0, 'discount' => 378.0, 'net' => 430.0, 'vat' => 478.0]
+            : ['qty' => 352.0, 'unit' => 358.0, 'price' => 448.0, 'discount' => 0.0, 'net' => 0.0, 'vat' => 488.0];
+    }
+
     private function tableHead(): void
     {
+        $at = $this->columns();
         $this->pdf->rect(self::LEFT, $this->top, self::RIGHT - self::LEFT, 18, self::SOFT);
         $this->pdf->text($this->t('col_description'), self::LEFT + 4, $this->top + 5, 8.5, true, $this->primary);
-        $this->pdf->text($this->t('col_qty'), 352, $this->top + 5, 8.5, true, $this->primary, 'right');
-        $this->pdf->text($this->t('col_unit'), 358, $this->top + 5, 8.5, true, $this->primary);
-        $this->pdf->text($this->t('col_price'), 448, $this->top + 5, 8.5, true, $this->primary, 'right');
-        $this->pdf->text($this->t('col_vat'), 488, $this->top + 5, 8.5, true, $this->primary, 'right');
+        $this->pdf->text($this->t('col_qty'), $at['qty'], $this->top + 5, 8.5, true, $this->primary, 'right');
+        $this->pdf->text($this->t('col_unit'), $at['unit'], $this->top + 5, 8.5, true, $this->primary);
+        $this->pdf->text($this->t('col_price'), $at['price'], $this->top + 5, 8.5, true, $this->primary, 'right');
+        if ($this->discountColumns) {
+            $this->pdf->text($this->t('col_discount'), $at['discount'], $this->top + 5, 8.5, true, $this->primary, 'right');
+            $this->pdf->text($this->t('col_net'), $at['net'], $this->top + 5, 8.5, true, $this->primary, 'right');
+        }
+        $this->pdf->text($this->t('col_vat'), $at['vat'], $this->top + 5, 8.5, true, $this->primary, 'right');
         $this->pdf->text($this->t('col_amount'), self::RIGHT - 4, $this->top + 5, 8.5, true, $this->primary, 'right');
         $this->top += 22;
     }

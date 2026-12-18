@@ -92,7 +92,8 @@ final class MollieGateway implements PaymentGateway
         }
         $amount = data_get($payment, 'amount.currency') === 'EUR' ? self::cents(data_get($payment, 'amount.value')) : -1;
         $checkout = data_get($payment, '_links.checkout.href');
-        $orderId = data_get($payment, 'metadata.order_id');
+        // The old app wrote orderId; payments still open at cutover carry that spelling.
+        $orderId = data_get($payment, 'metadata.order_id') ?? data_get($payment, 'metadata.orderId');
 
         return new ProviderPayment(
             $payment['id'],

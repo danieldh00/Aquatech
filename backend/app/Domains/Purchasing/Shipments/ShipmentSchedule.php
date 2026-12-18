@@ -10,7 +10,8 @@ use Carbon\CarbonImmutable;
  *
  *   ready      = ready_on, otherwise production_start_on + production_days
  *   departure  = departure_on, otherwise ready
- *   arrival    = arrival_on (actual), otherwise eta_on (entered), otherwise departure + transit_days
+ *   arrival    = arrival_on (actual), otherwise eta_on (entered), otherwise ais_eta_on (from the ship's AIS signal,
+ *                TAK-0088), otherwise departure + transit_days
  *   delivery   = arrival + handling_days (expected at our warehouse)
  *   pickup     = arrival + free_time_days (last day the container may be collected without costs)
  */
@@ -29,6 +30,7 @@ final class ShipmentSchedule
         $arrival = match (true) {
             $shipment->arrival_on !== null => CarbonImmutable::instance($shipment->arrival_on),
             $shipment->eta_on !== null => CarbonImmutable::instance($shipment->eta_on),
+            $shipment->ais_eta_on !== null => CarbonImmutable::instance($shipment->ais_eta_on),
             default => $this->plus($departure, $shipment->transit_days),
         };
         $delivery = $this->plus($arrival, $shipment->handling_days);

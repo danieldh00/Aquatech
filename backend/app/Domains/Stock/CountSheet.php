@@ -19,7 +19,7 @@ final class CountSheet
     private const array HEADINGS = [
         'artikelcode' => 'code', 'code' => 'code',
         'geteldaantal' => 'counted', 'geteld' => 'counted',
-        'inkoopprijs' => 'cost_price',
+        'inkoopprijs' => 'cost_price', 'inkoopprijspereenheid' => 'cost_price', 'inkoopprijspereenheidexclbtw' => 'cost_price',
         'inkoopdatum' => 'date',
         'opmerkingtelling' => 'note', 'opmerking' => 'note',
     ];

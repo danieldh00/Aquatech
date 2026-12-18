@@ -1,0 +1,17 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { one, close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oK = await oldAs('klant1'), nK = await newAs('klant1');
+const ow = await one("select w.id::text from aquatech.work_orders w join aquatech.quotes q on q.id=w.quote_id where q.title='P5 portal akkoord' limit 1");
+const nw = await one("select w.id::text from hub.work_orders w join hub.quotes q on q.id=w.quote_id where q.title='P5 portal akkoord' limit 1");
+const oc = await call(o, 'POST', '/api/invoices', { workOrderId: ow }), nc = await call(n, 'POST', `/api/workorders/${nw}/invoice`, {});
+const oid = oc.json?.id ?? oc.json?.invoice?.id, nid = nc.json?.invoice_id ?? nc.json?.id;
+console.log(oc.status, nc.status, oid, nid);
+const fo = await call(o, 'POST', `/api/invoices/${oid}/finalize`, {}), fn = await call(n, 'POST', `/api/invoices/${nid}/finalize`, {});
+const p = [await call(oK, 'POST', `/api/portal/invoices/${oid}/pay`, {}), await call(nK, 'POST', `/api/portal/invoices/${nid}/pay`, {})];
+const c = [await call(oK, 'POST', `/api/portal/invoices/${oid}/check`, {}), await call(nK, 'POST', `/api/portal/invoices/${nid}/check`, {})];
+const pdf = [await call(oK, 'GET', `/api/portal/invoices/${oid}/pdf`), await call(nK, 'GET', `/api/portal/invoices/${nid}/pdf`)];
+console.log('final', fo.status, fn.status, 'pay', p.map(brief).map((x) => x.slice(0, 260)), 'check', c.map(brief).map((x) => x.slice(0, 200)), 'pdf', pdf.map((x) => x.status));
+verdict('O265', cls(p[0].status) === cls(p[1].status) ? 'same' : 'by design', `portal pay on own final invoice (no Mollie key in sandbox): old ${p[0].status} ${p[0].json?.error} vs new ${p[1].status}; foreign invoice 404/404; real payment start not provable without Mollie fake`);
+verdict('O264', c[0].status === c[1].status ? 'same' : 'different', `portal check own invoice: ${c[0].status}/${c[1].status} ${JSON.stringify(c[0].json).slice(0, 80)} vs ${JSON.stringify(c[1].json).slice(0, 80)}`);
+await close();

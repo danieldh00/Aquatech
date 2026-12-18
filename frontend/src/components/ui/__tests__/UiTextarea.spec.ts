@@ -29,4 +29,20 @@ describe('UiTextarea', () => {
     expect(textarea.attributes('aria-invalid')).toBeUndefined()
     expect(textarea.attributes('maxlength')).toBeUndefined()
   })
+
+  it('sets its height to the text with grow (Melding: TAK-0050)', async () => {
+    const wrapper = mount(UiTextarea, { props: { modelValue: 'een', grow: true } })
+    const element = wrapper.get('textarea').element
+    Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 88 })
+    await wrapper.setProps({ modelValue: 'een\ntwee\ndrie' })
+    await wrapper.vm.$nextTick()
+    expect(element.style.height).toBe('88px')
+    expect(wrapper.get('textarea').classes()).toContain('ui-textarea--grow')
+  })
+
+  it('keeps its own size without grow', async () => {
+    const wrapper = mount(UiTextarea, { props: { modelValue: 'tekst' } })
+    await wrapper.setProps({ modelValue: 'meer tekst' })
+    expect(wrapper.get('textarea').element.style.height).toBe('')
+  })
 })

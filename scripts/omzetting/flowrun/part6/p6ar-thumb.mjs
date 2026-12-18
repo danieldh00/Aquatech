@@ -1,0 +1,27 @@
+// O403: image thumbnail save on both apps (old JSON base64, new multipart `thumb`).
+import fs from 'fs';
+import { as, call, snip, cls, verdict, one, all, close, makeArticle, raw } from './p6ar-lib.mjs';
+import { NEW_BASE } from '../lib/env.mjs';
+const { o, n } = await as('beheerder');
+const a = await makeArticle(o, n, 'TH');
+const png = fs.readFileSync('/tmp/p6ar-img.png'), jpg = fs.readFileSync('/tmp/p6ar-thumb.jpg');
+await call(o, 'PUT', `/api/stock/items/${a.oid}/image`, { data: 'data:image/png;base64,' + png.toString('base64'), name: 'p6.png' });
+const fd = new FormData(); fd.append('image', new Blob([png], { type: 'image/png' }), 'p6.png'); await raw(n, NEW_BASE, 'POST', `/api/articles/${a.nid}/image`, fd);
+const imgId = await one('select image_id::text from aquatech.stock_items where id=$1', [a.oid]);
+const pend = { o: await call(o, 'GET', '/api/stock/images-thumbs'), n: await call(n, 'GET', '/api/articles/image-thumbs') };
+console.log('pending', snip(pend.o).slice(0, 150), '|', snip(pend.n).slice(0, 150));
+const t1 = await call(o, 'PUT', `/api/stock/images/${imgId}/thumb`, { data: 'data:image/jpeg;base64,' + jpg.toString('base64') });
+const fdt = new FormData(); fdt.append('thumb', new Blob([jpg], { type: 'image/jpeg' }), 't.jpg');
+const t2 = await raw(n, NEW_BASE, 'PUT', `/api/articles/${a.nid}/image/thumb`, fdt);
+console.log('thumb', t1.status, snip(t1), t2.status, snip(t2));
+const st = { o: await one('select (thumb is not null)::int from aquatech.item_images where id=$1', [imgId]), n: await all("select * from hub.article_images where article_id=$1", [a.nid]).then((r) => Object.keys(r[0] || {}).filter((k) => /thumb/.test(k)).map((k) => k + '=' + (r[0][k] ? 'set' : 'null'))) };
+console.log('stored', st);
+const bad = Buffer.from('nope'); const fdb = new FormData(); fdb.append('thumb', new Blob([bad], { type: 'image/jpeg' }), 'b.jpg');
+const b1 = await call(o, 'PUT', `/api/stock/images/${imgId}/thumb`, { data: bad.toString('base64') }); const b2 = await raw(n, NEW_BASE, 'PUT', `/api/articles/${a.nid}/image/thumb`, fdb);
+console.log('bad', b1.status, b2.status);
+const big = fs.readFileSync('/tmp/p6ar-img.png'); const fdp = new FormData(); fdp.append('thumb', new Blob([big], { type: 'image/png' }), 'b.png');
+const p1 = await call(o, 'PUT', `/api/stock/images/${imgId}/thumb`, { data: big.toString('base64') }); const p2 = await raw(n, NEW_BASE, 'PUT', `/api/articles/${a.nid}/image/thumb`, fdp);
+console.log('png thumb', p1.status, p2.status);
+const k = await as('klant1'); const k1 = await call(k.o, 'PUT', `/api/stock/images/${imgId}/thumb`, { data: jpg.toString('base64') }); const fdk = new FormData(); fdk.append('thumb', new Blob([jpg], { type: 'image/jpeg' }), 't.jpg'); const k2 = await raw(k.n, NEW_BASE, 'PUT', `/api/articles/${a.nid}/image/thumb`, fdk);
+console.log('klant', k1.status, k2.status);
+await close();

@@ -3,6 +3,7 @@
 // klantportaal. Alle adressen zijn relatief aan de pagina (/<pagina>/).
 
 const { layout, escapeHtml, captchaFields } = require('./storefront-pages');
+const { formStamp } = require('./form-fill');
 
 /** Relatief pad van deze pagina's naar de shop-startpagina. */
 const ROOT = '../';
@@ -56,7 +57,7 @@ ${captchaFields('login')}
 <button class="button" type="submit">Inloggen</button>
 </form>`;
   return formPage({ title: 'Inloggen', heading: 'Inloggen', form, groups,
-    aside: `<a href="${ROOT}wachtwoord-vergeten/">Wachtwoord vergeten?</a> Nog geen account? <a href="${ROOT}registreren/">Registreer je</a>. Je account werkt ook in de planner en het klantportaal.` });
+    aside: `<a href="${ROOT}wachtwoord-vergeten/">Wachtwoord vergeten?</a> Nog geen account? <a href="${ROOT}registreren/">Registreer je</a>.` });
 }
 
 /**
@@ -79,6 +80,7 @@ ${field({ name: 'password2', label: 'Wachtwoord herhalen', type: 'password', aut
 ${businessFields({ companyName, kvkNumber, vatNumber }, false)}
 </fieldset>
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('register')}
 <button class="button" type="submit">Account maken</button>
 </form>`;
@@ -105,6 +107,7 @@ function businessSection(viewer, profile, { error, values, requested, viesName =
   return `<details class="business-request"${error ? ' open' : ''}><summary>Zakelijk bestellen? Vraag een zakelijk account aan</summary>
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="${ROOT}account/zakelijk/" class="account-form">
+${formStamp()}
 ${businessFields(values)}
 ${viesName ? `<p class="form-error" role="alert">Bij dit btw-nummer hoort volgens VIES (de btw-database van de EU) de naam <strong>${escapeHtml(viesName)}</strong>. Jij vulde <strong>${escapeHtml(values.companyName || '')}</strong> in. Welke naam wil je gebruiken?</p>
 <button class="button secondary" type="submit" name="viesChoice" value="keep">Mijn eigen naam houden</button>
@@ -139,6 +142,8 @@ function forgotPage({ error = '', email = '', sent = false } = {}, groups = []) 
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="./" class="account-form">
 ${field({ name: 'email', label: 'E-mailadres', type: 'email', value: email, autocomplete: 'email' })}
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('forgot_password')}
 <button class="button" type="submit">Stuur de link</button>
 </form>`;
@@ -208,24 +213,27 @@ function checkMailPage({ email = '' } = {}, groups = []) {
 }
 
 /**
- * "Mijn account": wie is ingelogd, met knoppen naar de planner en het portaal.
+ * "Mijn account": wie is ingelogd, met knoppen naar bestellingen en lijsten (medewerkers ook naar de planner en hun profiel in de app).
  * @param {{ displayName: string, username: string, email: string, isCustomer: boolean }} viewer De ingelogde gebruiker.
  * @param {object[]} groups Alle hoofdcategorieën.
  * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object }} [options] ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection; viesName: de naam van VIES die ter goedkeuring wordt voorgesteld.
  * @returns {string} De HTML-pagina.
  */
-function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
+function accountPage(viewer, groups = [], { ordering = false, projectLists = false, shopQuotes = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
   const orders = ordering ? `<a class="button" href="${ROOT}bestellingen/">Mijn bestellingen</a>` : '';
-  const portal = viewer.isCustomer ? `<a class="button secondary" href="${APP_ROOT}portaal/">Mijn portaal</a>` : '';
+  // Customers have no access to the app (Melding: TAK-0170): the planner and profile buttons are for staff only.
+  // Customers have their profile in the shop itself (Melding: TAK-0172, built in the new stack at account/profiel/).
+  const appLinks = viewer.isCustomer ? '<a class="button secondary" href="profiel/">Mijn profiel</a>' : `<a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>
+<a class="button secondary" href="${APP_ROOT}profiel/">Mijn profiel</a>`;
   const body = `<section class="account-card"><h1>Mijn account</h1>
 <p>Ingelogd als <strong>${escapeHtml(viewer.displayName)}</strong> (${escapeHtml(viewer.username)}${viewer.email ? `, ${escapeHtml(viewer.email)}` : ''}).</p>
 ${verificationSection(viewer, verification)}
 ${businessSection(viewer, profile, { error, values, requested, viesName })}
 <div class="account-actions">
 ${orders}
-<a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>
-${portal}
-<a class="button secondary" href="${APP_ROOT}profiel/">Mijn profiel</a>
+${projectLists ? '<a class="button" href="projectlijsten/">Projectlijsten</a>' : ''}
+${shopQuotes ? '<a class="button" href="offertes/">Offertes</a>' : ''}
+${appLinks}
 </div>
 <form method="post" action="${ROOT}uitloggen/"><button class="button secondary" type="submit">Uitloggen</button></form>
 </section>`;
@@ -246,6 +254,7 @@ ${field({ name: 'displayName', label: 'Naam', value: displayName, autocomplete: 
 ${field({ name: 'email', label: 'E-mailadres', type: 'email', value: email, autocomplete: 'email' })}
 ${field({ name: 'password', label: 'Wachtwoord', type: 'password', autocomplete: 'new-password', hint: 'Minimaal 12 tekens.' })}
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('planner_signup')}
 <button class="button" type="submit">Account maken en naar de planner</button>
 </form>`;

@@ -10,6 +10,7 @@ use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -115,6 +116,11 @@ final class FreightInvoices
     public function book(array $input, ?string $actorId, string $actorName): array
     {
         return DB::transaction(function () use ($input, $actorId, $actorName): array {
+            // Lock the layers first (in a fixed order, so two bookings never wait on each other crosswise): a second
+            // invoice on the same layers then reads the sum of the first one only after it has committed.
+            $layerIds = array_values(array_unique($input['layer_ids']));
+            sort($layerIds);
+            StockLayer::query()->whereIn('id', $layerIds)->orderBy('id')->lockForUpdate()->pluck('id');
             $same = FreightInvoice::query()
                 ->whereRaw('lower(carrier) = lower(?)', [$input['carrier']])
                 ->whereRaw('lower(invoice_number) = lower(?)', [$input['invoice_number']])
@@ -124,16 +130,21 @@ final class FreightInvoices
             }
             $plan = $this->plan($input['layer_ids'], $input['amount_cents']);
             $at = CarbonImmutable::now();
-            $invoice = FreightInvoice::query()->create([
-                'invoice_number' => $input['invoice_number'],
-                'carrier' => $input['carrier'],
-                'invoice_date' => $input['invoice_date'],
-                'amount_cents' => $input['amount_cents'],
-                'note' => $input['note'],
-                'created_by' => $actorId,
-                'created_by_name' => mb_substr($actorName, 0, 120),
-                'created_at' => $at,
-            ]);
+            try {
+                $invoice = FreightInvoice::query()->create([
+                    'invoice_number' => $input['invoice_number'],
+                    'carrier' => $input['carrier'],
+                    'invoice_date' => $input['invoice_date'],
+                    'amount_cents' => $input['amount_cents'],
+                    'note' => $input['note'],
+                    'created_by' => $actorId,
+                    'created_by_name' => mb_substr($actorName, 0, 120),
+                    'created_at' => $at,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // The same number was booked a moment ago by another request (the unique index decides).
+                throw new FreightConflict('duplicate_invoice', "Vrachtfactuur {$input['invoice_number']} van deze vervoerder is al geboekt.");
+            }
             foreach ($plan['lines'] as $line) {
                 FreightInvoiceLayer::query()->create([
                     'invoice_id' => $invoice->id, 'layer_id' => $line['layer_id'], 'article_id' => $line['article_id'],
@@ -220,6 +231,37 @@ final class FreightInvoices
         sort($sources);
 
         return ['layers' => count($layerIds), 'amount_cents' => $amount, 'sources' => $sources, 'invoices' => $invoices];
+    }
+
+    /**
+     * Freight and cost per article of the receipts of one source (the slip of an order, TAK-0093): the received quantity
+     * in 1/10000 units, the purchase value and the freight over those layers, both in cents. The cost per unit including
+     * freight follows from those two and the quantity.
+     *
+     * @return array<string, array{units: int, purchase_cents: int, freight_cents: int, unknown: bool}> by article id (unknown: a layer has no purchase price)
+     */
+    public function linesForSource(string $source): array
+    {
+        $layerIds = $this->layerIdsForSource($source);
+        $lines = [];
+        if ($layerIds === []) {
+            return $lines;
+        }
+        foreach (StockLayer::query()->whereIn('id', $layerIds)->get(['article_id', 'quantity', 'unit_cost_cents', 'freight_cents']) as $layer) {
+            $units = Quantity::parse($layer->quantity);
+            $entry = $lines[$layer->article_id] ?? ['units' => 0, 'purchase_cents' => 0, 'freight_cents' => 0, 'unknown' => false];
+            $entry['units'] += $units;
+            if ($layer->unit_cost_cents === null) {
+                // An unknown price stays unknown: never counted as zero.
+                $entry['unknown'] = true;
+            } else {
+                $entry['purchase_cents'] += (int) round($layer->unit_cost_cents * $units / Quantity::SCALE);
+            }
+            $entry['freight_cents'] += $layer->freight_cents ?? 0;
+            $lines[$layer->article_id] = $entry;
+        }
+
+        return $lines;
     }
 
     /**

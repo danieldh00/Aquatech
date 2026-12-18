@@ -34,7 +34,7 @@ final class Shipment extends Model
     public const array COLUMNS = ['id', 'web_order_id', 'number', 'shipped_by_name', 'carrier', 'tracking_code', 'label_at', 'created_at'];
 
     /** @var list<string> */
-    protected $fillable = ['web_order_id', 'number', 'shipped_by', 'shipped_by_name', 'carrier', 'client_id'];
+    protected $fillable = ['web_order_id', 'number', 'shipped_by', 'shipped_by_name', 'carrier', 'client_id', 'tracking_code'];
 
     /**
      * @return array<string, string>

@@ -3,8 +3,14 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\OrderEditor;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Models\User;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One webshop order in the app, with its lines and payment attempts (never the payment page address).
@@ -30,6 +36,55 @@ final class ShowOrderController
             ])
             ->values();
 
-        return new JsonResponse(['order' => OrderData::full($found, $found->lines), 'payments' => $payments]);
+        // What staff entered by hand (TAK-0040): only here, never in OrderData::full, which the shop also shows to the customer.
+        $entry = WebOrder::query()->select(['customer_reference', 'contact_person', 'desired_on', 'internal_note', 'source_message'])->whereKey($found->id)->first();
+
+        $quoteId = $found->getAttributes()['quote_id'] ?? null;
+        $quote = is_string($quoteId) ? DB::table('quotes')->select(['id', 'number'])->where('tenant_id', app(Tenancy::class)->id())->where('id', $quoteId)->first() : null;
+
+        // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
+        $tenant = app(Tenancy::class)->id();
+        $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'picking_started_by', 'picked_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
+        $hasShipments = DB::table('web_order_shipments')->where('tenant_id', $tenant)->where('web_order_id', $found->id)->exists();
+        $changes = DB::table('web_order_changes')->select(['actor_kind', 'actor_name', 'summary', 'total_before_cents', 'total_after_cents', 'created_at'])
+            ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->limit(50)->get()
+            ->map(static fn (object $row): array => [
+                'by' => $row->actor_kind,
+                'name' => is_string($row->actor_name) ? $row->actor_name : '',
+                'summary' => json_decode(is_string($row->summary) ? $row->summary : '[]', true),
+                'total_before_cents' => $row->total_before_cents,
+                'total_after_cents' => $row->total_after_cents,
+                'at' => Carbon::parse(is_string($row->created_at) ? $row->created_at : null)->toIso8601String(),
+            ])->all();
+
+        $pickerId = $editing?->picking_started_by;
+        $pickerName = $pickerId === null ? null : User::query()->whereKey($pickerId)->value('name');
+
+        return new JsonResponse([
+            // Picking status for the pill on the order screen (TAK-0042).
+            'picking' => [
+                'status' => $editing?->picked_at !== null ? 'picked' : ($editing?->picking_started_at !== null ? 'in_picking' : 'none'),
+                'started_at' => $editing?->picking_started_at?->toIso8601String(),
+                'started_by' => is_string($pickerName) ? $pickerName : null,
+                'picked_at' => $editing?->picked_at?->toIso8601String(),
+            ],
+            'edit' => [
+                'open' => $editing !== null && in_array($editing->status, [WebOrder::NEW, WebOrder::SHIPPED], true),
+                'paid' => $editing !== null && $editing->pay_status === WebOrder::PAY_PAID,
+                'full' => $editing !== null && OrderEditor::fullyEditable($editing, $hasShipments),
+                'customer_allowed' => $editing->customer_edit_allowed ?? true,
+                'changes' => $changes,
+            ],
+            'order' => OrderData::full($found, $found->lines),
+            'payments' => $payments,
+            'quote' => $quote === null ? null : ['id' => $quote->id, 'number' => $quote->number],
+            'entry' => [
+                'customer_reference' => $entry?->customer_reference,
+                'contact_person' => $entry?->contact_person,
+                'desired_on' => $entry?->desired_on,
+                'internal_note' => $entry?->internal_note,
+                'source_message' => $entry?->source_message,
+            ],
+        ]);
     }
 }

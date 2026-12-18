@@ -12,9 +12,9 @@ const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000000d1'
 const summary = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contact_name: 'Piet', email: 'inkoop@example.com', phone: null, city: 'Zwolle', archived: false }
 const detail = {
   ...summary,
-  order_email: null, website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
+  order_email: 'bestel@example.com', currency: 'EUR', website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
   payment_days: 30, min_order_amount_cents: 15000, franco_amount_cents: null, default_discount_pct: '5.00', notes: '', price_factor: null, vat_status: null, vat_checked_at: null, vat_name: null,
-  contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null }],
+  contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null, mobile: null }],
 }
 const page = (data: unknown[]) => ({ data, total: data.length, page: 1, per_page: 25 })
 const firstPage = 'GET /api/suppliers?page=1&per_page=25'
@@ -75,6 +75,42 @@ describe('LeveranciersView', () => {
     expect(wrapper.text()).toContain('De gegevens van Groothandel Noord zijn opgeslagen.')
   })
 
+  it('leaves the code to the server on a new supplier and warns an admin once before another code is saved (Melding: TAK-0054)', async () => {
+    const { wrapper, calls } = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const codeOf = (form: ReturnType<typeof wrapper.get>) => {
+      const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Code'))
+      return form.get(`#${label?.attributes('for') ?? ''}`)
+    }
+    expect(codeOf(wrapper.get('#supplier-form')).attributes('placeholder')).toBe('Wordt automatisch ingevuld')
+    document.body.innerHTML = ''
+
+    const edit = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(edit.wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const form = edit.wrapper.get('#supplier-form')
+    await codeOf(form).setValue('NIEUW')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(edit.calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(edit.wrapper.text()).toContain('Een andere leverancierscode kan verwijzingen breken')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(edit.calls).toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+  })
+
+  it('does not let a user without the right to manage change the code (Melding: TAK-0054)', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['voorraad'] }] }))
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const form = wrapper.get('#supplier-form')
+    const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Code'))
+    expect(form.get(`#${label?.attributes('for') ?? ''}`).attributes('disabled')).toBeDefined()
+  })
+
   it('checks the saved VAT number with VIES and shows the result with the date', async () => {
     const withVat = { ...detail, vat_no: 'NL123456789B01' }
     const checked = { ...withVat, vat_status: 'geldig', vat_checked_at: '2026-12-12T10:00:00Z', vat_name: 'GROOTHANDEL NOORD BV' }
@@ -89,6 +125,34 @@ describe('LeveranciersView', () => {
     expect(calls).toContain(`POST /api/suppliers/${supplierId}/vat-check`)
     expect(wrapper.text()).toContain('geldig, op naam van GROOTHANDEL NOORD BV')
     expect(wrapper.text()).toContain('Eigen naam: Groothandel Noord')
+  })
+
+  it('looks up a VAT number on a new supplier and fills the empty name and address', async () => {
+    const lookup = { vat_number: 'NL123456789B01', status: 'geldig', checked_at: '2026-12-12T10:00:00Z', name: 'BOSTA BV', address: 'Industrieweg 1, 1234 AB STAD' }
+    const { wrapper, calls } = await mountWith({ 'GET /api/suppliers/vat-lookup?vat_number=NL123456789B01': [200, lookup] })
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const form = wrapper.get('#supplier-form')
+    const label = form.findAll('label').find((candidate) => candidate.text().startsWith('Btw-nummer'))
+    await form.get(`#${label?.attributes('for') ?? ''}`).setValue('NL123456789B01')
+    await button(wrapper, 'Btw-nummer controleren (VIES)').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/suppliers/vat-lookup?vat_number=NL123456789B01')
+    const values = form.findAll('input').map((input) => (input.element as HTMLInputElement).value)
+    expect(values).toContain('BOSTA BV')
+    expect(values).toContain('Industrieweg 1, 1234 AB STAD')
+    expect(wrapper.text()).toContain('geldig, op naam van BOSTA BV')
+  })
+
+  it('requires country, currency and order e-mail before asking the server', async () => {
+    const { wrapper, calls } = await mountWith()
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const form = wrapper.get('#supplier-form')
+    await form.findAll('input')[0]?.setValue('Nieuw BV')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls).not.toContain('POST /api/suppliers')
+    expect(form.text()).toContain('Dit veld is verplicht.')
+    expect(form.find('select').exists()).toBe(true)
   })
 
   it('refuses an amount it cannot read without asking the server', async () => {

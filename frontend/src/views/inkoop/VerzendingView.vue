@@ -33,6 +33,9 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
+import TransportOrdersCard from './TransportOrdersCard.vue'
+
 /**
  * Inkoop > Zendingen > one shipment (Melding: TAK-0033). The planner types the lead times and any date that must
  * win; the server calculates the expected arrival, delivery at the warehouse and the last pick-up day (free time).
@@ -107,6 +110,8 @@ const statusOptions = SHIPMENT_STATUSES.map((value) => ({ value, label: SHIPMENT
 const typeOptions = TRANSPORT_TYPES.map((value) => ({ value, label: TRANSPORT_TYPE_LABELS[value] }))
 
 const schedule = computed(() => shipment.value?.schedule ?? null)
+/** The arrival comes from the ship's AIS signal: no actual arrival and no date typed by hand. */
+const aisEtaShown = computed(() => shipment.value !== null && shipment.value.arrival_on_actual === null && shipment.value.eta_on_manual === null && shipment.value.ais_eta_on !== null)
 const warning = computed(() => (schedule.value === null ? '' : pickupWarning(schedule.value)))
 const title = computed(() => (isNew.value ? 'Nieuwe zending' : `Zending ${shipment.value?.number ?? ''}`.trim()))
 
@@ -284,7 +289,7 @@ onMounted(async () => {
           </UiPill>
           <span>Klaar: {{ formatDate(schedule.ready_on) }}</span>
           <span>Vertrek: {{ formatDate(schedule.departure_on) }}</span>
-          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}</span>
+          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}<template v-if="aisEtaShown"> (volgens scheepssignaal, gezien {{ formatDate(shipment?.ais_seen_at?.slice(0, 10) ?? null) }})</template></span>
           <span>Levering magazijn: {{ formatDate(schedule.delivery_on) }}</span>
           <span>Uiterste ophaaldatum: {{ formatDate(schedule.pickup_deadline_on) }}</span>
         </div>
@@ -576,6 +581,18 @@ onMounted(async () => {
           </li>
         </ul>
       </UiCard>
+
+      <ShipmentExtrasCard
+        v-if="shipment && !isNew"
+        :shipment="shipment"
+        @changed="shipment = $event"
+      />
+
+      <TransportOrdersCard
+        v-if="shipment && !isNew"
+        :shipment="shipment"
+        @changed="shipment = $event"
+      />
 
       <UiCard title="Notities">
         <UiField

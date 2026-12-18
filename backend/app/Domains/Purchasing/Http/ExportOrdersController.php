@@ -19,6 +19,12 @@ final class ExportOrdersController
 {
     private const int MAX_ROWS = 5000;
 
+    /** @var list<string> */
+    public const array HEADER = ['Nummer', 'Leverancier', 'Status', 'Herkomst', 'Aangemaakt', 'Besteld op', 'Verwacht', 'Referentie leverancier', 'Regels', 'Totaal (EUR)', 'Nog open'];
+
+    /** @var list<string> */
+    public const array SUPPLIER_HEADER = ['Leverancier', 'Orders', 'Totaal (EUR)'];
+
     public function __invoke(ListOrdersRequest $request, OrderData $data, SupplierDirectory $suppliers, XlsxWriter $writer): Response|JsonResponse
     {
         $query = ListOrdersController::filtered($request);
@@ -36,19 +42,33 @@ final class ExportOrdersController
         $names = $suppliers->names(Ids::list(array_map(fn (PurchaseOrder $order): string => $order->supplier_id, $orders)));
 
         $rows = [];
+        /** @var array<string, array{orders: int, cents: int}> $perSupplier */
+        $perSupplier = [];
         foreach ($orders as $order) {
             $summary = $data->summary($order, new Collection($linesByOrder[$order->id] ?? []), $names);
             $total = is_numeric($summary['total_cents'] ?? null) ? (int) $summary['total_cents'] : null;
+            $supplierName = self::supplierName($summary);
+            $group = $perSupplier[$supplierName] ?? ['orders' => 0, 'cents' => 0];
+            $perSupplier[$supplierName] = ['orders' => $group['orders'] + 1, 'cents' => $group['cents'] + ($total ?? 0)];
             $rows[] = [
-                self::text($summary['number']), self::text(self::supplierName($summary)), self::text($summary['status']), self::text($summary['origin']),
-                substr(self::text($summary['created_at']), 0, 10), self::text($summary['expected_on']), self::text($summary['supplier_reference']),
+                self::text($summary['number']), self::text($supplierName), self::text($summary['status']), self::text($summary['origin']),
+                substr(self::text($summary['created_at']), 0, 10), substr(self::text($summary['ordered_at']), 0, 10), self::text($summary['expected_on']), self::text($summary['supplier_reference']),
                 self::number($summary['line_count']), $total === null ? '' : number_format($total / 100, 2, ',', ''), self::text($summary['open_quantity']),
             ];
         }
+        ksort($perSupplier);
+        $supplierRows = [];
+        foreach ($perSupplier as $name => $group) {
+            $supplierRows[] = [$name, $group['orders'], number_format($group['cents'] / 100, 2, ',', '')];
+        }
         $bytes = $writer->build([[
             'name' => 'Inkooporders',
-            'header' => ['Nummer', 'Leverancier', 'Status', 'Herkomst', 'Aangemaakt', 'Verwacht', 'Referentie leverancier', 'Regels', 'Totaal (EUR)', 'Nog open'],
+            'header' => self::HEADER,
             'rows' => $rows,
+        ], [
+            'name' => 'Per leverancier',
+            'header' => self::SUPPLIER_HEADER,
+            'rows' => $supplierRows,
         ]]);
 
         return new Response($bytes, 200, [

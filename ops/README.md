@@ -3,9 +3,9 @@
 AquaTech Hub wordt stap voor stap omgezet van de Node-app in `hub/` naar een Laravel-API (`backend/`) en een
 Vue-SPA (`frontend/`). Deze map bevat de Docker-inrichting en het serverwerk voor die nieuwe stack.
 
-**Stand: fase 0.** Alles hier staat klaar en is getest, maar er is nog **niets op een server geïnstalleerd**.
-De oude app draait ongewijzigd vanuit `deploy/apps01/`; die map wordt hier niet aangeraakt. De overstap valt
-later samen met de VPS-verhuizing.
+**Stand: live sinds 2026-12-14.** De nieuwe stack draait op apps01 achter de tunnel naar `web`; de oude app blijft als
+terugval draaien vanuit `deploy/apps01/` (frozen, zie `docs/hub-verwijderen-blokkades.md`). Updates, back-ups,
+herstel en schijfruimte lopen via de servertaken in `ops/servertaken/`.
 
 ## Opbouw
 
@@ -20,7 +20,7 @@ app, queue, scheduler ── uitgang (nginx, TLS-doorgifte) ── internet: all
 |---|---|---|
 | `web` | `ghcr.io/danieldh00/aquatech-web` | nginx: serveert de SPA en verdeelt de verzoeken (de brug) |
 | `app` | `ghcr.io/danieldh00/aquatech-app` | Laravel via PHP-FPM 8.5 |
-| `queue` | zelfde image | `php artisan queue:work` (database-queue); de enige die mail verstuurt |
+| `queue` | zelfde image | twee `php artisan queue:work`-workers: `database` (mail en korte taken) en `database_long` (Drive, AI, Visma; TAK-0190); de enige die mail verstuurt |
 | `scheduler` | zelfde image | `php artisan schedule:work` |
 | `uitgang` | image van `web` | de enige weg naar internet: geeft TLS door naar de hosts in `docker/web/egress.conf` (ADR 0059) |
 | `migrate` | zelfde image | draait bij elke start één keer de migraties en stopt |
@@ -34,11 +34,13 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
 
 | Pad | Gaat naar |
 |---|---|
-| `/api/…`, `/sanctum/csrf-cookie`, `/up` | Laravel |
-| `/api/health` (exact) | oude app (haar updatescript en bewaking gebruiken het) |
+| `/api/…` (ook `/api/health`), `/sanctum/csrf-cookie`, `/up` | Laravel |
 | `/app/spa-assets/…`, `/app/fonts/…`, `/app/huisstijl.css`, `/app/app-shell.css` | bestanden uit de SPA-build |
 | schermpaden uit `docker/web/spa-routes.conf` (sinds de overstap alle schermen van de nieuwe app, ook `/app/`) | `index.html` van de SPA |
-| al het andere (oude app onder `/app/…`, webshop op `/`) | oude Node-container, ongewijzigd |
+| webshoppagina's en -formulieren op `/` | Laravel (eigen locations, ADR 0154) |
+| elk ander adres op `/` (onbekend, zonder slash, andere methode) | Laravel `@shop_fallback`: 404-pagina, redirects, `/sw.js` (TAK-0183) |
+| `@old_shop` (alleen noodschakelaar uit of voorbeeldweergave, via `X-Accel-Redirect`) | oude storefront; elk verzoek geteld voor Bewaking (`oude-winkel-verkeer`) |
+| al het andere onder `/app/…` | oude Node-container, ongewijzigd |
 
 - **Een scherm overzetten** = één regel in `docker/web/spa-routes.conf` (uitleg staat in dat bestand).
   Terugdraaien = de regel weghalen.
@@ -48,6 +50,14 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
   `X-Robots-Tag: noindex` (niet live). Bestanden met een hash in de naam worden een jaar gecachet
   (`immutable`), lettertypes 30 dagen, de twee vaste css-bestanden 5 minuten, `index.html` nooit.
 - De SPA moet gebouwd zijn met base `/app/` en assets in `spa-assets/`; de bouw van het web-image stopt anders.
+
+### De edge (`hub-edge`, ADR 0155)
+
+De tunnel wijst naar `hub-edge` (alias `hub-web`, :8080), niet rechtstreeks naar `web`. De edge is een kleine nginx die
+`web` (alias `hub-origin`) doorstuurt en die een update nooit herstart. Is `web` er even niet, dan krijgt de bezoeker een
+onderhoudspagina met status 503 (`Retry-After`, `noindex`, niet gecachet) en API-aanroepen dezelfde 503 als JSON, in
+plaats van Cloudflare's 502. Config: `docker/edge/` (via compose `configs`). Een wijziging daar herstart de edge bij de
+volgende update even: houd die bestanden stabiel.
 
 ### Database
 
@@ -96,8 +106,8 @@ ops/smoke-test.sh aquatech-app:lokaal aquatech-web:lokaal
 ```
 
 De rooktest start de hele stack met wegwerpgeheimen, een eigen database en een nep-oude-app, en controleert:
-`/up` en `/api/status` via nginx en PHP-FPM; dat de SPA-paden de SPA geven; dat onbekende paden, `/` en
-`/api/health` ongewijzigd bij de oude-app-upstream aankomen; de beveiligings- en cachekoppen; de databaserollen
+`/up` en `/api/status` via nginx en PHP-FPM; dat de SPA-paden de SPA geven; dat `/app/…` en `/` (schakelaar uit)
+ongewijzigd bij de oude-app-upstream aankomen en elk ander winkeladres en `/api/health` door Laravel beantwoord worden; de beveiligings- en cachekoppen; de databaserollen
 en dat alle tabellen in schema `hub` staan. Daarna ruimt hij alles op.
 
 Servertaken testen (geen Docker nodig, nagebootste `docker` en `git`):
@@ -108,6 +118,12 @@ bash ops/servertaken/tests/0002.test.sh
 bash ops/servertaken/tests/0003.test.sh
 bash ops/servertaken/tests/0004.test.sh
 bash ops/servertaken/tests/0005.test.sh
+bash ops/servertaken/tests/0006.test.sh
+bash ops/servertaken/tests/0007.test.sh
+bash ops/servertaken/tests/0008.test.sh
+bash ops/servertaken/tests/0009.test.sh
+bash ops/servertaken/tests/0010.test.sh
+bash ops/servertaken/tests/lib-images.test.sh
 ```
 
 ## Servertaken
@@ -118,14 +134,18 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | Taak | Doel |
 |---|---|
 | `0001-stack-aanmaken.sh <stack> <sha>` | mappen, repo op de commit, geheimen en `.env`. Vraagt niets; weigert zonder de vereiste omgevingsvariabelen. Opnieuw draaien met een nieuwe SHA zet alleen de repo (compose, servertaken) op die commit. |
-| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. |
+| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. Productie (`DB_MODE=bestaand`, TAK-0187): bij een nieuw app-image eerst een back-up (of de dump van het afgelopen uur) en een migratie-proefdraai op een wegwerpkopie (intern netwerk, `php artisan migrate` van het nieuwe image, max 600 s); mislukt dat, dan stopt de update vóór er iets verandert en meldt Beheer > Systeem > Updates de reden. `MIGRATION_DRYRUN=off` in `.env` slaat alleen de proefdraai over. |
 | `0003-proef-verversen.sh hub-proef [--installeren\|--aanvraag]` | alleen de proefomgeving (ADR 0095): verse kopie van de productiedatabase (alleen lezen), koppelingsgeheimen en sessies eruit, geheugen controleren, stack opnieuw starten zodat de overname opnieuw draait, inlogkoppelingen afdrukken. `--installeren` zet de systemd-units (knop in de oude app + bijwerk-timer) en ververst één keer. |
 
 | `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
-| `0005-back-ups-zichtbaar.sh hub-prod [--installeren]` | serverback-ups zichtbaar in de nieuwe app (ADR 0114): spiegelt de versleutelde dumps van `pg-backup.sh` naar `/opt/aquatech-hub/hub-prod/backups` (root:82, 0750/0640), die app, queue en scheduler alleen-lezen als `/backups` mounten (`compose.naast-oud.yaml`, `BACKUP_HOST_DIR`). `--installeren` zet de units (na elke geslaagde back-up + elk uur). Controle: Beheer > Systeem > Back-ups toont de dumps. |
+| `0005-back-ups-zichtbaar.sh hub-prod [--installeren]` | serverback-ups zichtbaar in de nieuwe app (ADR 0114): spiegelt (als hard links: geen tweede kopie op schijf) de versleutelde dumps van `pg-backup.sh` naar `/opt/aquatech-hub/hub-prod/backups` (root:82, 0750/0640), die app, queue en scheduler alleen-lezen als `/backups` mounten (`compose.naast-oud.yaml`, `BACKUP_HOST_DIR`). `--installeren` zet de units (na elke geslaagde back-up + elk uur). Controle: Beheer > Systeem > Back-ups toont de dumps. |
 | `0006-updaten-vanuit-de-app.sh <hub-proef\|hub-prod> [--installeren\|--aanvraag\|--timer]` | updaten vanuit de app (ADR 0147): `update/status/` (host schrijft `status.json`, `run.json`) en `update/request/` (app schrijft `request.json`, `policy.json`). `--installeren` zet de mappen, een pad-unit (knoppen Nu controleren / Nu updaten) en de kwartiertimer die het schakelaartje en het uitrolvenster respecteert (vervangt de timer van 0003) en draait meteen één keer. `0002 --controleren` kijkt alleen en schrijft de status. Controle: Beheer > Systeem > Updates. |
-| `0007-github-toegang.sh [--installeren\|--vervangen\|--status]` | read-only tokens for the private repository (ADR 0150): netrc for curl, git credential helper, `docker login ghcr.io`. Run once on the Proxmox host and on apps01, copied from your own checkout (needs no stack). Check: `--status` on both. Tests: `tests/0007.test.sh`. |
-| `0008-runner-vm.sh [--aanmaken\|--opruimen\|--status]` | CI runner VM on the Proxmox host (ADR 0150), label `aquatech`; needs `RUNNER_TOKEN` and `/etc/aquatech/runner-vm.env`. After the first boot `--opruimen`. Then set the repository variable `RUNS_ON` to `["self-hosted","aquatech"]`. Tests: `tests/0008.test.sh`. |
+| `0007-hersteltest-back-up.sh hub-prod [--installeren]` | wekelijkse hersteltest van de back-up (TAK-0059, ADR 0114): zet de nieuwste `hub-*.dump.enc` terug in een wegwerp-postgres zonder netwerk, vergelijkt tabellen, migraties en rijtellingen met productie, start een wegwerp-app (`php artisan migrate:status`) en schrijft `/opt/aquatech-hub/hub-prod/backups/hersteltest.json` (alleen-lezen in de app). `--installeren` zet de zondagtimer (03:30) en draait één keer. Controle: Beheer > Systeem > Back-ups toont de uitslag; Bewaking waarschuwt bij mislukt, waarschuwing of ouder dan 9 dagen. |
+| `0008-schijfgebruik.sh <stack> [--opruimen\|--installeren]` | schijfgebruik in kaart brengen: Docker, `/opt/aquatech-hub`, de oude app (back-ups, WAL, pgdata), logs. Schrijft `backups/schijf.json` (alleen-lezen in de app: Beheer > Systeem > Back-ups, kaart *Schijfruimte van de server*). `--installeren` zet de dagelijkse timer (06:15). `--opruimen` haalt alleen ongebruikte hub-images (niet huidig/vorig/`prev-`) en journal boven 200M weg; geen host-brede prune, nooit back-ups, WAL, databases of de oude app. |
+| `0009-back-ups-beheren.sh hub-prod [--installeren\|--aanvraag\|--timer\|--diagnose\|--noodherstel <bestand>]` | back-upschema, Nu back-up maken, volledig en per record terugzetten vanuit de app (ADR 0156). Slaat een back-up over (*overgeslagen*) als de schijf te vol zou raken (TAK-0186). `--noodherstel <bestand>` zet op een herbouwde server een opgehaalde dump terug in de eigen database (`docs/noodherstel-nieuwe-stack.md`, TAK-0187). |
+| `0010-schijfruimte-vrijmaken.sh hub-prod [--uitvoeren\|--installeren]` | schijfruimte vrijmaken met een vaste bewaartermijn (TAK-0186), doel minstens 30% vrij. Bewaart altijd: de nieuwste 7 nachtelijke dumps van de nieuwe stack, de nieuwste 3 dumps en 3 app-back-ups van de oude app (terugval), de nieuwste basisback-up van de oude app met de WAL vanaf zijn begin; de fysieke ketens (0009), hoofdsleutel, geheimen en pgdata nooit. Verder alleen ongebruikte hub-images, geen host-brede prune. Zonder optie een proefdraai (lijst + verwachte vrije ruimte); `--uitvoeren` ruimt op en ververst `schijf.json`; `--installeren` zet een dagelijkse timer (05:45). Back-ups (0009) en de hersteltest (0007) slaan zichzelf over (*overgeslagen*, Bewaking waarschuwt) als de schijf te vol zou raken. |
+| `0011-github-toegang.sh [--installeren\|--vervangen\|--status]` | read-only tokens for the private repository (ADR 0159): netrc for curl, git credential helper, `docker login ghcr.io`. Run once on the Proxmox host and on apps01, copied from your own checkout (needs no stack). Check: `--status` on both. Tests: `tests/0011.test.sh`. |
+| `0012-runner-vm.sh [--aanmaken\|--opruimen\|--status]` | CI runner VM on the Proxmox host (ADR 0159), label `aquatech`; needs `RUNNER_TOKEN` and `/etc/aquatech/runner-vm.env`. After the first boot `--opruimen`. Then set the repository variable `RUNS_ON` to `["self-hosted","aquatech"]`. Tests: `tests/0012.test.sh`. |
 
 `<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 

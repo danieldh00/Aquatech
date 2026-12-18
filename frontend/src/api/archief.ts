@@ -12,6 +12,8 @@ export const ARCHIVE_KINDS = [
   { value: 'offertes', label: 'Offertes' },
   { value: 'werkorders', label: 'Werkorders' },
   { value: 'klanten', label: 'Klanten' },
+  { value: 'facturen', label: 'Facturen' },
+  { value: 'webshopbestellingen', label: 'Webshopbestellingen' },
 ] as const
 export type ArchiveKindKey = (typeof ARCHIVE_KINDS)[number]['value']
 

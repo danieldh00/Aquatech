@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles;
 
+use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Suppliers\Supplier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
@@ -62,6 +63,51 @@ final class LegacyArticleImporter
         return $counts;
     }
 
+    /**
+     * Only the packagings, for a repeat after the first import dropped some (TAK-0089: codes cut to 10 characters). Articles
+     * that were deleted on purpose do not come back; a packaging of a missing article is dropped again.
+     *
+     * @param  string  $schema  schema of the old hub (a plain identifier)
+     * @return array<string, int>
+     */
+    public function runPackagings(ConnectionInterface $legacy, string $schema): array
+    {
+        if (preg_match('/^[a-z_][a-z0-9_]*$/', $schema) !== 1) {
+            throw new \InvalidArgumentException('The schema name is not a plain identifier.');
+        }
+        $counts = ['packagings' => 0, 'packagings_dropped' => 0];
+        DB::beginTransaction();
+        try {
+            $this->importPackagings($legacy, $schema, $this->mainTenant($legacy, $schema), $counts);
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+            throw $exception;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Only the units, for a repeat after the first import took only the units that articles used (TAK-0098): the own
+     * units of the old app that no article used yet come along now. Never removes or renames a unit.
+     *
+     * @param  string  $schema  schema of the old hub (a plain identifier)
+     * @return array<string, int>
+     */
+    public function runUnits(ConnectionInterface $legacy, string $schema): array
+    {
+        if (preg_match('/^[a-z_][a-z0-9_]*$/', $schema) !== 1) {
+            throw new \InvalidArgumentException('The schema name is not a plain identifier.');
+        }
+        $counts = ['units' => 0];
+        DB::transaction(function () use ($legacy, $schema, &$counts): void {
+            $this->importUnits($legacy, $schema, $this->mainTenant($legacy, $schema), $counts);
+        });
+
+        return $counts;
+    }
+
     /** The main organisation of the old app: the oldest live organisation that has no parent. */
     private function mainTenant(ConnectionInterface $legacy, string $schema): string
     {
@@ -84,7 +130,13 @@ final class LegacyArticleImporter
         foreach (Unit::query()->pluck('name') as $name) {
             $known[Str::lower($this->str($name))] = true;
         }
-        foreach ($legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)->distinct()->pluck('unit') as $unit) {
+        $names = $legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)->distinct()->pluck('unit')->all();
+        // The own units of the old app (Artikelen > Eenheden), also those no article uses yet (TAK-0098).
+        $ownUnits = $legacy->table('information_schema.tables')->where('table_schema', $schema)->where('table_name', 'stock_units')->exists();
+        if ($ownUnits) {
+            $names = [...$names, ...$legacy->table($schema.'.stock_units')->where('tenant_id', $tenant)->orderBy('created_at')->pluck('name')->all()];
+        }
+        foreach ($names as $unit) {
             $name = $this->text($unit, 20);
             if ($name !== null && ! isset($known[Str::lower($name)])) {
                 Unit::query()->create(['name' => $name]);
@@ -467,7 +519,7 @@ final class LegacyArticleImporter
             if (! is_array($option) || ! is_string($option['name'] ?? null) || ! is_array($option['values'] ?? null)) {
                 continue;
             }
-            $values = array_values(array_filter(array_map(static fn (mixed $value): string => is_scalar($value) ? mb_substr(trim((string) $value), 0, 40) : '', $option['values']), static fn (string $value): bool => $value !== ''));
+            $values = array_values(array_filter(array_map(static fn (mixed $value): string => is_scalar($value) ? mb_substr(trim((string) $value), 0, ArticleFields::VALUE_MAX) : '', $option['values']), static fn (string $value): bool => $value !== ''));
             if ($values !== [] && trim($option['name']) !== '') {
                 $out[] = ['name' => mb_substr(trim($option['name']), 0, 40), 'values' => array_slice($values, 0, 60)];
             }

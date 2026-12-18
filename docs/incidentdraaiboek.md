@@ -14,7 +14,15 @@ Doel: een storing buiten kantooruren of tijdens vakantie heeft een vaste volgord
 2. **Beheer > Systeem > Updates:** loopt er een uitrol, staat de onderhoudsmodus aan (`maintenance.json`, maximaal 30 minuten), is `.failed-version` gevuld?
 3. **Logboek** (Beheer > Systeem > Logboek) op de foutcode uit de melding.
 4. **Cloudflare:** tunnel `apps01` gezond? **Proxmox:** VM `apps01` draait? **Mollie:** dashboard en webhooks.
-5. Niet opgelost: terugdraaien via de updater (`update.sh` doet rollback) of herstel via `deploy/apps01/README.md` (*Noodherstel na verlies van apps01*).
+5. Niet opgelost: terugdraaien via de updater (servertaak 0002 rolt zelf terug; een update met een mislukte migratie-proefdraai start niet eens) of herstel na verlies van de server: nieuwe stack via `docs/noodherstel-nieuwe-stack.md`, oude app via `deploy/apps01/README.md` (*Noodherstel na verlies van apps01*).
+
+## Nieuwe stack (live sinds 2026-12-14)
+Dit draaiboek geldt voor de nieuwe stack (`ops/`, containers `web`, `app`, `queue`, `scheduler`, `ssr`, `migrate`, database). Aanvullend, in deze volgorde:
+1. **Gezondheid:** `/up` (Laravel) en `/fpm-ping` (php-fpm) via de web-container; Beheer > Systeem > Bewaking toont ook de wachtrij (`failed_jobs`, oudste wachtende taak) en de planner.
+2. **Containers:** staat er een herstartende `app`, `queue` of `scheduler` op apps01 (`ops/compose.yaml`)? Zijn log geeft de oorzaak; maak van een herstelstap altijd een servertaak, geen los commando.
+3. **Mislukte update:** `ops/servertaken/0002-stack-bijwerken.sh` rolt zelf terug; een mislukte migratie-proefrun voorkomt de uitrol. Daarna: onderhoudsmodus uit en versie vastgelegd in de statusmap.
+4. **Schijf vol:** servertaak 0010 (schijfruimte vrijmaken); updates weigeren onder de drempel (`require_disk`).
+5. **Oude shop als terugval:** alleen bij een storing van de Vue/SSR-shop; zie `ops/docker/web/nginx.conf` (`@old_shop`) en `docs/hub-verwijderen-blokkades.md`.
 
 ## Wie heeft toegang (invullen)
 | Systeem | Eerste persoon | Tweede persoon |

@@ -40,6 +40,7 @@ final class ModuleRegistry
             new ModuleDefinition('betalingsherinneringen', 'Betalingsherinneringen en aanmaningen', partOf: 'facturen', default: false),
             new ModuleDefinition('factuur-online-betalen', 'Online betalen (klantportaal en betaallink)', partOf: 'facturen'),
             new ModuleDefinition('aanbetaling-automatisch', 'Aanbetalingsfactuur automatisch versturen bij akkoord', partOf: 'facturen'),
+            new ModuleDefinition('verkooporder-automatisch', 'Verkooporder automatisch aanmaken bij online akkoord op een offerte', partOf: 'offertes', needs: 'webshop'),
             new ModuleDefinition('nacalculatie', 'Nacalculatie', category: 'verkoop', needs: 'werkorders', summary: 'Opbrengst, kosten en marge per werkorder.'),
             // Planner en werk
             new ModuleDefinition('beregening', 'Beregeningsplanner', category: 'werk', summary: 'Tuin tekenen, sproeiers plaatsen en een stuklijst maken.'),
@@ -81,6 +82,22 @@ final class ModuleRegistry
             // Dashboard en app
             new ModuleDefinition('dashboard-cijfers', 'KPI\'s op het dashboard', category: 'app', summary: 'De tegels met cijfers bovenaan het dashboard van beheerders.'),
             new ModuleDefinition('dashboard-taken', 'Openstaande taken', category: 'app', summary: 'Het blok en de bel met wat er nog te doen ligt.'),
+            new ModuleDefinition('pwa', 'Mobiele app', category: 'app', summary: 'De backoffice als app op de telefoon (adres /pwa), met snelknoppen voor planning, werkbonnen, klanten, voorraad, offertes, inkoop en het magazijn.'),
+            // Parts of the mobile app (Melding: TAK-0036): each one can be switched off, and a part also needs its own module.
+            new ModuleDefinition('pwa-planning', 'Planning in de app', partOf: 'pwa', needs: 'planning'),
+            new ModuleDefinition('pwa-werkbon', 'Werkbon afmelden in de app', partOf: 'pwa', needs: 'werkorders'),
+            new ModuleDefinition('pwa-klanten', 'Klant opzoeken in de app', partOf: 'pwa'),
+            new ModuleDefinition('pwa-voorraad', 'Voorraadcheck en artikel in de app', partOf: 'pwa', needs: 'voorraad'),
+            new ModuleDefinition('pwa-offerte', 'Snelle offerte in de app', partOf: 'pwa', needs: 'offertes'),
+            new ModuleDefinition('pwa-notities', 'Taken en notities in de app', partOf: 'pwa'),
+            new ModuleDefinition('pwa-facturen', 'Openstaande facturen in de app', partOf: 'pwa', needs: 'facturen'),
+            new ModuleDefinition('pwa-inkoop', 'Inkoop in de app', partOf: 'pwa', needs: 'voorraad'),
+            new ModuleDefinition('pwa-magazijn', 'Picken, ontvangen en tellen in de app', partOf: 'pwa', needs: 'orderpick'),
+            // Push notifications on the phone (Melding: TAK-0146): the part itself, and per kind of message a switch of its own.
+            new ModuleDefinition('pwa-push', 'Pushmeldingen op de telefoon', partOf: 'pwa'),
+            new ModuleDefinition('pwa-push-werkorders', 'Pushmelding: werkorder ingepland of verzet', partOf: 'pwa', needs: 'pwa-push'),
+            new ModuleDefinition('pwa-push-aandacht', 'Pushmelding: nieuw bij Aandacht nodig (inkoop)', partOf: 'pwa', needs: 'pwa-push'),
+            new ModuleDefinition('pwa-push-meldingen', 'Pushmelding: nieuwe klantmelding', partOf: 'pwa', needs: 'pwa-push'),
         ];
         $modules = [];
         foreach ($list as $module) {

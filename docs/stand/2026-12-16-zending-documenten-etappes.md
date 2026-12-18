@@ -1,0 +1,6 @@
+# Documenten, etappes en afwijking bij een zending (Melding: TAK-0088, deel 2)
+
+1. **Wat er staat:** op een zending (Inkoop > Zendingen) kun je PDF's bewaren (packing list, BL, factuur; versleuteld opgeslagen, inhoud gecontroleerd) en per document kiezen of het met de mail van de transportopdracht meegaat. Een zending kan etappes hebben, elk met eigen laad- en loshaven, schip, IMO en data. Het scherm toont hoeveel dagen de werkelijke aankomst afwijkt van het plan (vertrek + transittijd; vanaf 3 dagen een waarschuwing), per inkooporder de afwijking tegen de beloofde datum, en het gemiddelde van eerdere zendingen op dezelfde route (laad- en loshaven) met een knop om de gemiddelde transittijd over te nemen. De mailtekst van een transportopdracht (aan, onderwerp, tekst) kan voor het versturen worden aangepast.
+2. **Wat nog niet:** AIS-scheepsvolging (externe betaalde dienst: eerst een besluit van de eigenaar).
+3. **Keuzes van de bouwer:** nieuwe tabellen `shipment_documents` en `shipment_legs` (migratie 0610, alleen toevoegen). Het plan is vertrek + transittijd, zodat een later bijgestelde ETA de afwijking niet wegpoetst. De routegemiddelden worden bij het openen berekend uit de laatste 50 aangekomen zendingen, niet opgeslagen.
+4. **Handwerk voor de eigenaar:** geen.

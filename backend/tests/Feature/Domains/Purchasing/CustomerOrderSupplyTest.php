@@ -79,6 +79,24 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->putJson("/api/articles/{$id}", $this->articleInput(['supplier_delivers' => true]))->assertOk()->assertJsonPath('supplier_delivers', true);
         $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Andere naam']))->assertOk()->assertJsonPath('supplier_delivers', true);
         $this->putJson("/api/articles/{$id}", $this->articleInput(['supplier_delivers' => false]))->assertOk()->assertJsonPath('supplier_delivers', false);
+
+        // "Geen klantkorting" (Prijsafspraken) follows the same rule: kept when left out.
+        $this->getJson("/api/articles/{$id}")->assertJsonPath('no_customer_discount', false);
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['no_customer_discount' => true]))->assertOk()->assertJsonPath('no_customer_discount', true);
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Netto']))->assertOk()->assertJsonPath('no_customer_discount', true);
+    }
+
+    public function test_linking_a_supplier_never_ticks_the_flag(): void
+    {
+        $this->stockUser();
+        $article = $this->article('ATN.PF230V13A');
+        $this->link($article, [[$this->supplier('Bosta'), 1500]]);
+        $this->getJson("/api/articles/{$article}")->assertOk()->assertJsonPath('supplier_delivers', false);
+        $this->assertFalse((bool) DB::table('articles')->where('id', $article)->value('supplier_delivers'));
+
+        // Replacing the links with two other suppliers keeps it off as well.
+        $this->link($article, [[$this->supplier('Rain'), 1400], [$this->supplier('Teruplast'), 1600]]);
+        $this->getJson("/api/articles/{$article}")->assertJsonPath('supplier_delivers', false);
     }
 
     public function test_routes_need_login_and_the_right(): void

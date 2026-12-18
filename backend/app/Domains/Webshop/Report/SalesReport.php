@@ -59,8 +59,9 @@ final class SalesReport
         $interval ??= $days <= 62 ? 'day' : ($days <= 182 ? 'week' : 'month');
 
         $truncated = false;
-        $lines = $this->saleLines($start, $end, $truncated);
-        $returns = $this->returnLines($start, $end);
+        // Query bounds as UTC moments: a bound in Amsterdam time is bound as its local clock string and read as UTC (1 or 2 hours off).
+        $lines = $this->saleLines($start->utc(), $end->utc(), $truncated);
+        $returns = $this->returnLines($start->utc(), $end->utc());
         $all = [...$lines, ...$returns];
         $names = $this->articleInfo(array_values(array_filter(array_unique(array_column($all, 'article_id')))));
 

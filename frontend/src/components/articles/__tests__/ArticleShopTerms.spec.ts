@@ -23,7 +23,7 @@ describe('ArticleShopTerms', () => {
     document.body.innerHTML = ''
   })
 
-  it('saves a lowering of 20% with an end date and keeps the price tiers', async () => {
+  it('saves a lowering of 20% with an end date and sends the price tiers', async () => {
     const saved = terms({ published: true, promo: { kind: 'pct', value: -2000, from: null, until: '2026-07-31', status: 'actief' } })
     const calls = stubFetch({
       [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms()],
@@ -43,8 +43,8 @@ describe('ArticleShopTerms', () => {
     await inputs[1]?.setValue('Sproeier voor de tuin')
     await inputs[2]?.setValue('Beregen je gazon')
     await inputs[3]?.setValue('presflo, drukschakelaar')
-    await inputs[6]?.setValue('20')
-    await inputs[8]?.setValue('2026-07-31')
+    await inputs[8]?.setValue('20')
+    await inputs[10]?.setValue('2026-07-31')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(calls).toContain(`PUT /api/webshop/articles/${articleId}/terms`)
@@ -63,13 +63,55 @@ describe('ArticleShopTerms', () => {
     expect(wrapper.text()).toContain('De webshopinstellingen zijn opgeslagen.')
   })
 
+  it('adds, changes and removes wholesale tiers and refuses bad input', async () => {
+    const saved = terms({ price_tiers: [{ min_qty: 10, discount_bp: 750 }, { min_qty: 50, discount_bp: 1500 }] })
+    stubFetch({
+      [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms({ price_tiers: [{ min_qty: 10, discount_bp: 500 }, { min_qty: 20, discount_bp: 600 }] })],
+      [`PUT /api/webshop/articles/${articleId}/terms`]: [200, saved],
+    })
+    const bodies: { price_tiers: unknown }[] = []
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body) as { price_tiers: unknown })
+      return realFetch(input, init)
+    })
+    const wrapper = mount(ArticleShopTerms, { props: { articleId }, attachTo: document.body })
+    await flushPromises()
+    const tierInputs = () => wrapper.findAll('.tier input')
+    expect(tierInputs().map((input) => (input.element as HTMLInputElement).value)).toEqual(['10', '5', '20', '6'])
+    // Duplicate quantity is refused without a request.
+    await tierInputs()[2]?.setValue('10')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('dit aantal komt twee keer voor')
+    expect(bodies).toHaveLength(0)
+    // Too high a discount is refused.
+    await tierInputs()[2]?.setValue('20')
+    await tierInputs()[3]?.setValue('95')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('hoogstens 90%')
+    // Change one, replace the other, then save.
+    await tierInputs()[1]?.setValue('7,5')
+    await tierInputs()[2]?.setValue('50')
+    await tierInputs()[3]?.setValue('15')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[0]?.price_tiers).toEqual([{ min_qty: 10, discount_bp: 750 }, { min_qty: 50, discount_bp: 1500 }])
+    // Remove a row and add an empty one.
+    await wrapper.findAll('.tier button')[0]?.trigger('click')
+    expect(wrapper.findAll('.tier')).toHaveLength(1)
+    await wrapper.findAll('button').find((button) => button.text() === 'Staffel toevoegen')?.trigger('click')
+    expect(wrapper.findAll('.tier')).toHaveLength(2)
+  })
+
   it('refuses an unreadable value and clears the promo', async () => {
     const calls = stubFetch({
       [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms({ promo: { kind: 'amount', value: 250, from: '2026-08-01', until: null, status: 'gepland' } })],
     })
     const wrapper = mount(ArticleShopTerms, { props: { articleId }, attachTo: document.body })
     await flushPromises()
-    const value = wrapper.findAll('input:not([type="checkbox"])')[6]
+    const value = wrapper.findAll('input:not([type="checkbox"])')[8]
     expect((value?.element as HTMLInputElement).value).toBe('2,50')
     expect((wrapper.findAll('select')[0]?.element as HTMLSelectElement).value).toBe('omhoog')
     await value?.setValue('abc')
@@ -78,7 +120,7 @@ describe('ArticleShopTerms', () => {
     expect(wrapper.text()).toContain('Vul een getal groter dan 0 in')
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(0)
     await wrapper.findAll('button').find((button) => button.text() === 'Aanpassing weghalen')?.trigger('click')
-    expect((wrapper.findAll('input:not([type="checkbox"])')[6]?.element as HTMLInputElement).value).toBe('')
+    expect((wrapper.findAll('input:not([type="checkbox"])')[8]?.element as HTMLInputElement).value).toBe('')
   })
 
   it('shows the brand and search texts the server sent', async () => {

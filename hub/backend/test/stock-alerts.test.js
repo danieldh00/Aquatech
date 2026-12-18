@@ -1,10 +1,10 @@
-// Voorraadmelding en "Nog N op voorraad" in de eigen webshop: tekst bij een kleine voorraad, het formulier bij een uitverkocht artikel,
+// Voorraadmelding en "N op voorraad" in de eigen webshop: tekst met het aantal, het formulier bij een uitverkocht artikel,
 // één mail zodra het weer te bestellen is, en het wissen van het adres daarna.
 const test = require('node:test');
 const assert = require('node:assert');
 const { setup, mailsWith } = require('./helpers/webshop-world');
 const { postForm } = require('./helpers/http-client');
-const { stockText } = require('../src/webshop/storefront-pages');
+const { stockText, stockLabelOf } = require('../src/webshop/storefront-pages');
 const { createStockAlerts, MAX_PER_EMAIL } = require('../src/webshop/stock-alerts');
 
 /**
@@ -29,10 +29,10 @@ async function addProduct(world, code, onHand) {
   world.db.prepare('UPDATE stock_items SET shop_product_id = ? WHERE tenant_id = ? AND code = ?').run(code, tenantId, code);
 }
 
-test('stockText: kleine voorraad toont het aantal', () => {
-  assert.strictEqual(stockText(true, 3), 'Nog 3 op voorraad');
-  assert.strictEqual(stockText(true, 5), 'Nog 5 op voorraad');
-  assert.strictEqual(stockText(true, 6), 'Op voorraad');
+test('stockText: voorraad toont het aantal (TAK-0156)', () => {
+  assert.strictEqual(stockText(true, 3), '3 op voorraad');
+  assert.strictEqual(stockText(true, 6), '6 op voorraad');
+  assert.strictEqual(stockText(true, 120), '120 op voorraad');
   assert.strictEqual(stockText(true, null), 'Op voorraad');
   assert.strictEqual(stockText(false, 0), 'Niet op voorraad');
 });
@@ -45,7 +45,7 @@ test('voorraadmelding: formulier, aanmelden, één mail bij terugkeer en adres g
   assert.strictEqual((await world.admin.put('/app/api/admin/category-discounts', { rules: [{ categorySlug: 'beregeningscomputers-en-regensensors', discountPct: 1 }] })).status, 200);
   const [shopper] = world.shoppers;
   const small = await shopper.client.request('GET', productPath('KLEIN'));
-  assert.match(small.text, /Nog 3 op voorraad/);
+  assert.match(small.text, /3 op voorraad/);
   assert.doesNotMatch(small.text, /voorraadmelding/);
   const path = productPath('LEEG');
   const page = await shopper.client.request('GET', path);
@@ -112,4 +112,13 @@ test('voorraadmelding: van een andere omgeving telt niet mee', async () => {
   const other = world.db.prepare("SELECT id FROM tenants WHERE slug = 'ander'").get().id;
   assert.strictEqual(alerts.subscribe(other, { code: 'BUS', email: 'x@voorbeeld.nl' }).status, 404);
   assert.deepStrictEqual(alerts.due(other), []);
+});
+
+test('stockLabelOf: automatisch toont het aantal, eigen weergaven houden hun tekst (TAK-0156)', () => {
+  assert.deepStrictEqual(stockLabelOf({ inStock: true, stockQty: 12, stockDisplay: 'auto' }), { text: '12 op voorraad', state: 'in' });
+  assert.deepStrictEqual(stockLabelOf({ inStock: true, stockQty: 0, stockDisplay: 'auto' }), { text: 'Op voorraad', state: 'in' });
+  assert.deepStrictEqual(stockLabelOf({ inStock: false, stockQty: 0 }), { text: 'Niet op voorraad', state: 'out' });
+  assert.deepStrictEqual(stockLabelOf({ inStock: true, stockQty: 12, stockDisplay: 'voorraad' }), { text: 'Op voorraad', state: 'in' });
+  assert.deepStrictEqual(stockLabelOf({ inStock: true, stockQty: 12, stockDisplay: 'nalevering', stockDisplayDays: 10 }), { text: 'In nalevering, levertijd ca. 10 dagen', state: 'in' });
+  assert.deepStrictEqual(stockLabelOf({ inStock: false, stockQty: 0, stockDisplay: 'niet_leverbaar' }), { text: 'Niet leverbaar', state: 'out' });
 });

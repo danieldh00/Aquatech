@@ -6,12 +6,13 @@ use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockReservation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 final class ArticlesStockColumnsTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase, StockTestHelpers;
 
     public function test_the_list_shows_stock_of_a_stock_managed_article_and_null_for_the_rest(): void
@@ -35,7 +36,7 @@ final class ArticlesStockColumnsTest extends TestCase
         $article = $this->article('A.1', 100, ['stock_managed' => true]);
         $this->receive($article, '12');
         StockLevel::query()->where('article_id', $article->id)->update(['min_qty' => '10']);
-        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '5']);
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '5']);
 
         $this->getJson('/api/articles')->assertOk()
             ->assertJsonPath('data.0.stock.reserved', '5')
@@ -51,10 +52,10 @@ final class ArticlesStockColumnsTest extends TestCase
         $second = $this->article('G.1.2', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);
         $this->receive($first, '4');
         $this->receive($second, '6');
-        $shared = (string) Str::uuid7();
+        $shared = $this->workOrderRow();
         StockReservation::query()->create(['article_id' => $first->id, 'work_order_id' => $shared, 'quantity' => '1']);
         StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => $shared, 'quantity' => '2']);
-        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '1']);
+        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '1']);
 
         $this->getJson('/api/articles')->assertOk()
             ->assertJsonPath('data.0.code', 'G.1')

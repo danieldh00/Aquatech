@@ -12,12 +12,15 @@ use App\Domains\Stock\Freight\Http\UpdateFreightSettingsController;
 use App\Domains\Stock\Http\CountImportController;
 use App\Domains\Stock\Http\ExportCountSheetController;
 use App\Domains\Stock\Http\ExportMovementsController;
+use App\Domains\Stock\Http\ExportStockController;
 use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
 use App\Domains\Stock\Http\ShowStockArticleController;
 use App\Domains\Stock\Http\StoreMovementController;
+use App\Domains\Stock\Http\UpdateLayerCostController;
 use App\Domains\Stock\Http\UpdateStockSettingsController;
+use App\Domains\Stock\Http\WarehouseLocationsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -26,12 +29,14 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::get('/', ListStockController::class)->name('stock.index');
+    Route::get('/export', ExportStockController::class)->name('stock.export');
     Route::get('/movements', ListMovementsController::class)->name('stock.movements.index');
     Route::get('/movements/export', ExportMovementsController::class)->name('stock.movements.export');
     Route::get('/count-sheet', ExportCountSheetController::class)->name('stock.count-sheet');
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
+    Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->name('stock.articles.layers.cost');
     Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->name('stock.articles.movements.store');
 });
 
@@ -60,4 +65,17 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::post('/freight/preview', PreviewFreightInvoiceController::class)->name('stock.freight.preview');
     Route::post('/freight/invoices', StoreFreightInvoiceController::class)->name('stock.freight.invoices.store');
+});
+
+/*
+ * Warehouse locations in walking-route order (Melding: TAK-0049): everyone with `voorraad` reads, only `beheer` changes.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock/locations')->group(function (): void {
+    Route::get('/', [WarehouseLocationsController::class, 'index'])->name('stock.locations.index');
+    Route::middleware('right:beheer')->group(function (): void {
+        Route::post('/', [WarehouseLocationsController::class, 'store'])->name('stock.locations.store');
+        Route::put('/order', [WarehouseLocationsController::class, 'reorder'])->name('stock.locations.reorder');
+        Route::put('/{location}', [WarehouseLocationsController::class, 'update'])->whereUuid('location')->name('stock.locations.update');
+        Route::delete('/{location}', [WarehouseLocationsController::class, 'destroy'])->whereUuid('location')->name('stock.locations.destroy');
+    });
 });

@@ -38,6 +38,8 @@ final class PlaceOrderRequest extends FormRequest
             'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             // The shop asks to shift the VAT to the buyer; the API decides (ADR 0092).
             'vat_shift' => ['sometimes', 'boolean'],
+            // VAT number typed at checkout by a private customer: checked and kept as evidence, the VAT does not change.
+            'vat_number' => ['nullable', 'string', 'max:40'],
             // Dropshipping with an own packing slip (ADR 0093): the shipping mail also goes to this address.
             'dropshipping' => ['sometimes', 'boolean'],
             'dropship_proof_email' => ['nullable', 'required_if_accepted:dropshipping', 'string', 'email:rfc', 'max:254'],
@@ -126,6 +128,7 @@ final class PlaceOrderRequest extends FormRequest
             'dropship_proof_email' => $this->boolean('dropshipping') ? $this->string('dropship_proof_email')->trim()->lower()->value() : null,
             'lines' => $lines,
             'vat_shift' => $this->boolean('vat_shift'),
+            'vat_number' => $this->filled('vat_number') ? $this->string('vat_number')->trim()->value() : null,
             'eta' => $this->eta(),
         ];
     }

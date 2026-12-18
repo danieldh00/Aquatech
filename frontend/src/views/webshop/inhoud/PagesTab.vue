@@ -6,7 +6,7 @@ import { deletePage, type ContentImage, type ContentView } from '@/api/webshop-c
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
-import { pagePath, when } from './content-model'
+import { PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type PageType } from './content-model'
 import PageEditor from './PageEditor.vue'
 
 /**
@@ -24,27 +24,40 @@ const emit = defineEmits<{
 
 const COLUMNS = [
   { key: 'title', label: 'Pagina' },
+  { key: 'typeLabel', label: 'Soort' },
   { key: 'state', label: 'Stand' },
   { key: 'at', label: 'Laatst' },
   { key: 'actions', label: '' },
 ] as const
 
 /** The page being edited; `session` keeps the editor mounted when a new page gets its name on the first save. */
-const open = ref<{ slug: string, isNew: boolean, session: number } | null>(null)
+const open = ref<{ slug: string, isNew: boolean, session: number, kind?: PageType } | null>(null)
+const search = ref('')
+const typeFilter = ref<PageType | ''>('')
+const stateFilter = ref<'' | 'live' | 'draft'>('')
 let sessions = 0
 
 const rows = computed(() => props.view.pages.map((page) => {
   const working = page.draft ?? page.published ?? {}
   const title = typeof working.title === 'string' ? working.title : page.slug
   const state = page.has_draft ? (page.published !== null ? 'Live, met wijzigingen in concept' : 'Alleen concept') : 'Live'
-  return { slug: page.slug, title, path: pagePath(page.slug), state, draft: page.has_draft, at: when(page.published_at ?? page.updated_at) }
+  const type = pageTypeOf(working.type)
+  const rubriek = working.rubriek === 'installatiegidsen' || working.rubriek === 'blog' ? working.rubriek : 'tips'
+  return { slug: page.slug, title, type, typeLabel: PAGE_TYPE_LABELS[type], path: pagePath(page.slug, type, rubriek), state, draft: page.has_draft, at: when(page.published_at ?? page.updated_at) }
 }))
+
+const shown = computed(() => {
+  const needle = search.value.trim().toLowerCase()
+  return rows.value.filter((row) => (typeFilter.value === '' || row.type === typeFilter.value)
+    && (stateFilter.value === '' || (stateFilter.value === 'draft') === row.draft)
+    && (needle === '' || `${row.title} ${row.slug}`.toLowerCase().includes(needle)))
+})
 
 const hasAbout = computed(() => props.view.pages.some((page) => page.slug === 'over-ons'))
 const legalButtons = computed(() => Object.values(props.view.defaults.legal).filter((legal) => !props.view.pages.some((page) => page.slug === legal.slug)))
 
-function edit(slug: string, isNew = false): void {
-  open.value = { slug, isNew, session: ++sessions }
+function edit(slug: string, isNew = false, kind?: PageType): void {
+  open.value = { slug, isNew, session: ++sessions, kind }
   emit('editing', true)
 }
 
@@ -77,6 +90,7 @@ defineExpose({ back })
     :view="view"
     :slug="open.slug"
     :is-new="open.isNew"
+    :kind="open.kind"
     @adopt="emit('adopt', $event)"
     @images="emit('images', $event)"
     @notify="(message, isError) => emit('notify', message, isError)"
@@ -85,14 +99,20 @@ defineExpose({ back })
   />
   <template v-else>
     <p class="sc-muted sc-small">
-      Vaste pagina's zoals Klantenservice of Verzending &amp; retour. Een pagina staat op <code>/pagina/&lt;naam&gt;/</code> en kan in het menu en/of de voet komen. Pas na Publiceren zien bezoekers de pagina.
+      Artikelen voor de kennisbank, landingspagina's en vaste informatiepagina's zoals Verzending &amp; retour. Pas na Publiceren zien bezoekers de pagina; een concept is nooit zichtbaar.
     </p>
     <div class="sc-toolbar">
       <UiButton
         variant="primary"
-        @click="edit('', true)"
+        @click="edit('', true, 'artikel')"
       >
-        Nieuwe pagina
+        + Nieuw artikel
+      </UiButton>
+      <UiButton @click="edit('', true, 'landing')">
+        + Nieuwe landingspagina
+      </UiButton>
+      <UiButton @click="edit('', true, 'informatie')">
+        + Nieuwe informatiepagina
       </UiButton>
       <UiButton
         v-if="!hasAbout"
@@ -108,9 +128,38 @@ defineExpose({ back })
         {{ legal.title }} aanpassen
       </UiButton>
     </div>
+    <div class="sc-pair">
+      <label class="sc-field">
+        Zoeken
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Titel of naam in het adres"
+        >
+      </label>
+      <label class="sc-field">
+        Soort
+        <select v-model="typeFilter">
+          <option value="">Alle</option>
+          <option
+            v-for="(label, key) in PAGE_TYPE_LABELS"
+            :key="key"
+            :value="key"
+          >{{ label }}</option>
+        </select>
+      </label>
+      <label class="sc-field">
+        Stand
+        <select v-model="stateFilter">
+          <option value="">Alle</option>
+          <option value="live">Live</option>
+          <option value="draft">Concept</option>
+        </select>
+      </label>
+    </div>
     <UiTable
       :columns="COLUMNS"
-      :rows="rows"
+      :rows="shown"
       :row-key="(row) => row.slug"
       caption="Pagina's van de webshop"
       empty="Nog geen eigen pagina's. De standaardpagina Over ons en de juridische pagina's (voorwaarden, privacy, herroepingsrecht) staan altijd in de webshop."

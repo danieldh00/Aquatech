@@ -46,10 +46,10 @@ final class LogFilterRequest extends FormRequest
             $query->where('source', $this->string('source')->toString());
         }
         if ($this->filled('from')) {
-            $query->where('logged_at', '>=', CarbonImmutable::parse($this->string('from')->toString(), 'Europe/Amsterdam')->startOfDay());
+            $query->where('logged_at', '>=', CarbonImmutable::parse($this->string('from')->toString(), 'Europe/Amsterdam')->startOfDay()->utc());
         }
         if ($this->filled('to')) {
-            $query->where('logged_at', '<', CarbonImmutable::parse($this->string('to')->toString(), 'Europe/Amsterdam')->addDay()->startOfDay());
+            $query->where('logged_at', '<', CarbonImmutable::parse($this->string('to')->toString(), 'Europe/Amsterdam')->addDay()->startOfDay()->utc());
         }
         $term = trim($this->string('q')->toString());
         if ($term !== '') {

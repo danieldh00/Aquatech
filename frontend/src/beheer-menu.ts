@@ -43,6 +43,12 @@ export const beheerMenu: readonly BeheerGroup[] = [
     ],
   },
   {
+    title: 'Verkoop',
+    items: [
+      { label: 'Prijsafspraken', to: { name: 'price-agreements' }, right: 'beheer', words: 'prijsgroep prijsgroepen korting opslag zakelijk installateur groothandel klantprijs matrix categorie' },
+    ],
+  },
+  {
     title: 'Webshop',
     items: [
       { label: 'Webshop-inhoud', to: { name: 'webshop-content' }, right: 'beheer', words: 'winkel teksten pagina hero mededeling banner afbeeldingen merken contact over ons klantenservice bewerken publiceren concept menu' },
@@ -60,6 +66,8 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Planner: sproeierbibliotheek', to: { name: 'sprinklers' }, right: 'beheer', words: 'behuizingen nozzles rotor sproeiers excel' },
       { label: 'Seizoensherinneringen', to: { name: 'season-reminders' }, right: 'beheer', words: 'mail herinnering winterklaar onderhoud klantportaal' },
       { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, right: 'beheer', words: 'offerte herinnering geen reactie opvolgen follow-up akkoord mail dagen' },
+      { label: 'Artikelen: locaties', to: { name: 'warehouse-locations' }, right: 'beheer', words: 'locatie magazijn container looproute volgorde pickinglijst picken rek sorteren 40C 20C' },
+      { label: 'Artikelen: specificaties', to: { name: 'spec-attributes' }, right: 'beheer', words: 'specificaties kenmerken eigenschappen vermogen spanning kw pk filter webshopfilter attributen categorie' },
       { label: 'Artikelen: etiketten', to: { name: 'label-templates' }, right: 'beheer', words: 'etiket sticker streepjescode barcode ean code 128 zebra labelprinter afdrukken' },
       { label: 'Dashboard: KPI\'s', to: { name: 'kpis' }, right: 'beheer', words: 'kpi kengetallen kengetal dashboard tegels omzet openstaand offertes bezetting voorraad werkorders webshop periode volgorde' },
     ],
@@ -71,6 +79,8 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
       { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'beheer', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
+      { label: 'GO! Express', to: { name: 'go-express' }, right: 'beheer', words: 'go express general overnight koerier label vrachtbrief aanmelden ophalen gordelmaat transporteur' },
+      { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'beheer', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
       { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'beheer', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],
   },

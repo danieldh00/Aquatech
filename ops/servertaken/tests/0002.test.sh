@@ -5,10 +5,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0002-stack-bijwerken.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state"
+export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" HUB_SIGN_RETRY_DELAY=0 OLD_APP_DIR="$WORK/old" READY_POLL_SEC=0
 STACK_DIR="$HUB_ROOT/hub-test"
 mkdir -p "$STACK_DIR/repo/ops" "$STACK_DIR/secrets" "$WORK/bin" "$FAKE_STATE"
 for name in app_key db_migrate_password db_app_password; do echo secret >"$STACK_DIR/secrets/$name"; done
+mkdir -p "$WORK/old/backups/postgres" "$WORK/old/secrets"; echo hoofdsleutel >"$WORK/old/secrets/master-key"
 touch "$STACK_DIR/repo/ops/compose.yaml" "$STACK_DIR/images.env"
 cat >"$STACK_DIR/.env" <<'ENV'
 STACK_NAME=hub-test
@@ -34,7 +35,23 @@ case "$1" in
     [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
   image) echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
-  network) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;;
+  network) case "$2" in inspect) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;; *) exit 0 ;; esac ;;
+  inspect) case "$*" in *Health*) echo healthy ;; *) echo postgres:17 ;; esac ;;
+  exec)
+    echo "exec $*" >>"$FAKE_STATE/execs"
+    case "$*" in
+      *pg_dump*) echo "dump-van-hub" ;;
+      *"pg_restore -l"*) cat >/dev/null; echo "2; 1259 16385 TABLE hub users app" ;;
+      *pg_restore*) [ ! -e "$FAKE_STATE/restorefail" ] || { echo "pg_restore: error: kapot" >&2; exit 1; } ;;
+      *psql*) cat >/dev/null ;;
+    esac ;;
+  run)
+    echo "run $*" >>"$FAKE_STATE/runs"
+    if [[ "$*" == *"artisan migrate"* ]]; then
+      [ ! -e "$FAKE_STATE/migratefail" ] || { echo "SQLSTATE[42P07]: Duplicate table: relation already exists"; exit 1; }
+      echo "INFO  Running migrations."
+    fi
+    exit 0 ;;
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
     # Like ${OLD_APP_IMAGE:?} in compose.proef.yaml: the proef overlay needs OLD_APP_IMAGE (shell or images.env).
@@ -58,7 +75,10 @@ echo "$*" >>"$FAKE_STATE/cosign"
 if [[ "${@: -1}" == *aquatech:latest ]]; then
   [ ! -e "$FAKE_STATE/cosignfail" ] || exit 1; source_file=olddigest
 else
-  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1; source_file=digest
+  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1
+  # newcosignfailonce: the first verify fails (transient error or not yet signed), the next one succeeds.
+  [ ! -e "$FAKE_STATE/newcosignfailonce" ] || { rm "$FAKE_STATE/newcosignfailonce"; exit 1; }
+  source_file=digest
 fi
 printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(cat "$FAKE_STATE/$source_file")"
 SH
@@ -141,6 +161,53 @@ run || fail "bestaand update"
 grep -q -- '-f .*/ops/compose.yaml -f .*/ops/compose.naast-oud.yaml' "$FAKE_STATE/compose" || fail "bestaand must use compose.naast-oud.yaml"
 if grep -q 'compose.db.yaml' "$FAKE_STATE/compose"; then fail "bestaand must not start an own database"; fi
 pass "DB_MODE=bestaand uses compose.yaml + compose.naast-oud.yaml and no own database"
+
+# Production (TAK-0187): a new app image needs a backup and a migration dry run on a copy, before anything changes.
+KEY="$OLD_APP_DIR/secrets/master-key"; DUMPS="$OLD_APP_DIR/backups/postgres"
+rm -f "$DUMPS"/hub-*
+echo ddd >"$FAKE_STATE/digest"; n=$(ups); before="$(cat "$STACK_DIR/images.env")"; : >"$FAKE_STATE/runs"
+touch "$FAKE_STATE/migratefail"
+if run; then fail "a failing dry run must stop the update"; fi
+grep -q 'migratie-proefdraai mislukt: de migraties faalden op een kopie' "$WORK/out" || fail "dry-run failure reported"
+grep -q 'Duplicate table' "$WORK/out" || fail "cause of the failed migration in the message"
+grep -q 'de huidige versie draait door' "$WORK/out" || fail "running version keeps running"
+[ "$(ups)" = "$n" ] || fail "nothing started after a failed dry run"
+[ "$(cat "$STACK_DIR/images.env")" = "$before" ] || fail "images.env untouched after a failed dry run"
+grep -q 'ghcr.io/x/app@sha256:ddd' "$STACK_DIR/images.failed.env" || fail "failed images remembered (no backup every quarter hour)"
+ls "$DUMPS"/hub-*.dump.enc >/dev/null 2>&1 || fail "backup made before the dry run"
+grep -q 'network create --internal' "$FAKE_STATE/runs" 2>/dev/null && fail "network is not a run"
+grep -q -- '--network hub-proefmigratie-net-' "$FAKE_STATE/runs" || fail "dry run on the internal throw-away network"
+grep -q 'DB_HOST=db' "$FAKE_STATE/runs" || fail "dry run against the throw-away database, never production"
+grep -q 'aquatech-postgres pg_dump' "$FAKE_STATE/execs" || fail "safety dump of production"
+grep -q 'hub-proefmigratie-db-.* pg_restore -U postgres -d aquatech --role=app_migrate' "$FAKE_STATE/execs" || fail "copy restored as app_migrate"
+grep -q 'aquatech-postgres pg_restore -U postgres -d aquatech --role' "$FAKE_STATE/execs" && fail "never restored into production"
+pass "production: a failing migration dry run stops before maintenance; the running version and images.env stay"
+
+rm "$FAKE_STATE/migratefail"; dumps_before="$(ls "$DUMPS"/hub-*.dump.enc | wc -l)"
+run --force || fail "update after a good dry run"
+[ "$(ups)" -gt "$n" ] || fail "started after a good dry run"
+grep -q 'ghcr.io/x/app@sha256:ddd' "$STACK_DIR/images.env" || fail "new images pinned"
+grep -q 'Voorbereiding: back-up vóór de update hub-.* (recent, hergebruikt)' "$WORK/out" || fail "recent backup reused"
+grep -q 'Voorbereiding: migraties geslaagd op een kopie' "$WORK/out" || fail "dry run reported"
+[ "$(ls "$DUMPS"/hub-*.dump.enc | wc -l)" = "$dumps_before" ] || fail "no second backup within the hour"
+pass "production: a recent backup is reused and a good dry run lets the update go on"
+
+echo eee >"$FAKE_STATE/digest"; touch "$FAKE_STATE/restorefail"; n=$(ups)
+run || fail "dry run that cannot be carried out must not block"
+grep -q 'LET OP: proefdraai overgeslagen' "$WORK/out" || fail "skipped dry run warned"
+[ "$(ups)" -gt "$n" ] || fail "update went on"
+rm "$FAKE_STATE/restorefail"
+echo fff >"$FAKE_STATE/digest"; mv "$KEY" "$KEY.weg"; n=$(ups)
+if run; then fail "update without a backup"; fi
+grep -q 'geen back-up vóór de update (geen hoofdsleutel' "$WORK/out" || fail "no key = no update"
+[ "$(ups)" = "$n" ] || fail "nothing started without a backup"
+mv "$KEY.weg" "$KEY"
+echo ggg >"$FAKE_STATE/digest"; echo 'MIGRATION_DRYRUN=off' >>"$STACK_DIR/.env"; : >"$FAKE_STATE/runs"
+run || fail "dry run off"
+grep -q 'migratie-proefdraai staat uit' "$WORK/out" || fail "off is logged"
+grep -q 'artisan migrate' "$FAKE_STATE/runs" && fail "no dry run when off"
+sed -i '/^MIGRATION_DRYRUN=/d' "$STACK_DIR/.env"
+pass "production: a dry run that cannot run warns and goes on; no backup = no update; MIGRATION_DRYRUN=off skips only the dry run"
 set_env DB_MODE eigen
 
 rm "$STACK_DIR/secrets/db_app_password"; if run --force; then fail "missing secret"; fi
@@ -225,7 +292,11 @@ echo "$NEW2" >"$FAKE_STATE/digest"; touch "$FAKE_STATE/newcosignfail"; n=$(ups);
 if run; then fail "unsigned new image must fail"; fi
 grep -q 'niet bevestigd' "$WORK/out" || fail "signature failure reported"
 [ "$(ups)" = "$n" ] || fail "unsigned image must not start"; [ "$(cat "$SIGNED/images.env")" = "$before" ] || fail "images.env untouched"
-rm "$FAKE_STATE/newcosignfail"; mv "$WORK/bin/cosign" "$WORK/cosign.off"
+grep -q 'poging 3 van 3' "$WORK/out" || fail "signature check retried before giving up"
+rm "$FAKE_STATE/newcosignfail"
+touch "$FAKE_STATE/newcosignfailonce"; run --force || fail "one failed signature check must be retried, not fail the run"
+grep -qx "APP_IMAGE=ghcr.io/x/app@sha256:$NEW2" "$SIGNED/images.env" || fail "retried check pins the verified digest"
+mv "$WORK/bin/cosign" "$WORK/cosign.off"
 if run; then fail "missing cosign must fail"; fi; grep -q 'cosign ontbreekt' "$WORK/out" || fail "missing cosign reported"
 mv "$WORK/cosign.off" "$WORK/bin/cosign"
 pass "the new stack only starts images signed by images.yml on master, pulled by digest"

@@ -33,3 +33,21 @@ export function fetchMergeSuggestions(client: ApiClient = api): Promise<MergeSug
 export function mergeArticles(input: MergeInput, client: ApiClient = api): Promise<{ id: string; code: string }> {
   return client.request('/api/articles/merge', { method: 'POST', body: input, schema: mergedSchema })
 }
+
+const groupsMergedSchema = z.object({ id: z.guid(), code: z.string(), moved: z.int(), archived: z.array(z.string()) })
+
+export interface MergeGroupsInput {
+  /** The main product that stays. */
+  keep_id: string
+  /** All chosen main products, the one that stays included. */
+  group_ids: string[]
+  /** Every sub-article of all of them, in the new order. */
+  sub_ids: string[]
+  /** One option value per sub-article id. */
+  values: Record<string, string>
+}
+
+/** Merges main products (article groups) into one: all sub-articles go under `keep_id`, the others are archived. */
+export function mergeGroups(input: MergeGroupsInput, client: ApiClient = api): Promise<{ id: string; code: string; moved: number; archived: string[] }> {
+  return client.request('/api/articles/merge-groups', { method: 'POST', body: input, schema: groupsMergedSchema })
+}

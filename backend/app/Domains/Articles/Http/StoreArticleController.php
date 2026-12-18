@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -32,7 +33,10 @@ final class StoreArticleController
         // The article and its factor price are saved together.
         DB::transaction(function () use ($article, $prices, $actor): void {
             $article->save();
-            $prices->reprice($actor->id, 'artikel', [$article->id]);
+            if (! $article->is_group) {
+                ArticleCostHistory::note($article->id, null, $article->cost_price_cents, 'artikel', $actor->id);
+            }
+            $prices->reprice($actor->id, 'artikel', [$article->id], direct: true);
         });
 
         $audit->record('articles.created', $actor->id, ['article' => $article->code, 'group' => $article->is_group]);

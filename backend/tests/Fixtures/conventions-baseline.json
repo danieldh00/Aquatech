@@ -1,0 +1,12 @@
+{
+  "inline_validate": [
+    "app/Domains/Webshop/Storefront/Forms/CheckoutFormController.php",
+    "app/Domains/Webshop/Storefront/Forms/GuestAccountFormController.php",
+    "app/Domains/Webshop/Storefront/Forms/PlannerSignupController.php",
+    "app/Domains/Webshop/Storefront/Forms/ReturnFormController.php",
+    "app/Domains/Webshop/Storefront/Forms/ShopCartFormController.php",
+    "app/Domains/Webshop/Storefront/ProfilePageController.php"
+  ],
+  "raw_db_without_tenant": [],
+  "request_all": []
+}

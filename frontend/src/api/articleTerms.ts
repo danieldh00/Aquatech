@@ -56,6 +56,18 @@ export function updateArticleTerms(articleId: string, input: ArticleTermsInput, 
   return client.request(`/api/webshop/articles/${articleId}/terms`, { method: 'PUT', body: input, schema: articleTermsSchema })
 }
 
+const seoSuggestionSchema = z.object({
+  keywords: z.string(),
+  added: z.array(z.string()),
+  seo_description: z.string(),
+})
+export type SeoSuggestion = z.infer<typeof seoSuggestionSchema>
+
+/** An AI concept of search keywords and a search engine description (TAK-0039); nothing is saved on the server. */
+export function suggestSeo(articleId: string, client: ApiClient = api): Promise<SeoSuggestion> {
+  return client.request(`/api/webshop/articles/${articleId}/seo-suggestion`, { method: 'POST', schema: seoSuggestionSchema })
+}
+
 /** "Actie actief", "Aanpassing gepland", ...; empty for no promo or one that ended. */
 export function promoLabel(promo: { lowered: boolean; status: PromoStatus } | null): string {
   if (promo === null || promo.status === 'verlopen') return ''

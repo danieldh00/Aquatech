@@ -6,7 +6,10 @@ import {
   ARTICLE_LIST_PAGE_SIZE,
   articlesPreload,
   categoryLabels,
+  categoryTreeOrder,
+  fetchArticleIds,
   fetchArticles,
+  type ArticleQuery,
   type ArticleSummary,
   type Catalogue,
 } from '@/api/articles'
@@ -14,6 +17,7 @@ import { ApiError } from '@/api/errors'
 import { fetchStock, type StockKpis } from '@/api/stock'
 import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
 import UiFilterMenu from '@/components/ui/UiFilterMenu.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -79,8 +83,15 @@ const low = ref(false)
 const inStock = ref(false)
 const withoutCategory = ref(false)
 const concept = ref(false)
+/** "Laten leveren": '' = all, 'aan' or 'uit' (TAK-0145). */
+const supplierDelivers = ref('')
+const deliversOptions = [
+  { value: '', label: 'Laten leveren: alle' },
+  { value: 'aan', label: 'Laten leveren: aan' },
+  { value: 'uit', label: 'Laten leveren: uit' },
+]
 /** How many of the checkbox filters in the Filters menu are on. */
-const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length)
+const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
 const page = ref(1)
 const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
@@ -131,6 +142,19 @@ async function toggleGroup(group: ArticleSummary): Promise<void> {
   }
 }
 
+/**
+ * After a search, opens the groups that are in the result through a sub-article (their own code and name do not hold
+ * the search), so the matching sub-article shows under its group (TAK-0081, TAK-0143). At most five, to keep it light.
+ */
+function openMatchedGroups(found: ArticleSummary[]): void {
+  const text = search.value.trim().toLowerCase()
+  if (text === '') return
+  found
+    .filter((row) => row.is_group && !row.code.toLowerCase().includes(text) && !row.name.toLowerCase().includes(text))
+    .slice(0, 5)
+    .forEach((group) => void toggleGroup(group))
+}
+
 /** Class of a body row: indented for a sub-article. */
 function rowClass(row: ArticleSummary): string | undefined {
   return row.group_id === null ? undefined : 'sub-item'
@@ -138,27 +162,58 @@ function rowClass(row: ArticleSummary): string | undefined {
 
 // Ticked rows of the current page, for the bulk bar.
 const selectedIds = ref<string[]>([])
-const selectedRows = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
+const pageSelection = computed(() => rows.value.filter((row) => selectedIds.value.includes(row.id)))
+/** Everything within the current filter, after "Kies alle … binnen dit filter" (at most `max`); null = only ticked rows. */
+const filterSelection = ref<{ rows: { id: string; code: string; name: string; sale_price_cents: number | null; is_group: boolean }[]; total: number } | null>(null)
+const selectedRows = computed(() => filterSelection.value?.rows ?? pageSelection.value)
+const filterBusy = ref(false)
 const allSelected = computed(() => rows.value.length > 0 && selectedIds.value.length === rows.value.length)
 
 function toggleRow(id: string, on: boolean): void {
+  filterSelection.value = null
   selectedIds.value = on ? [...selectedIds.value, id] : selectedIds.value.filter((other) => other !== id)
 }
 
 function toggleAll(on: boolean): void {
+  filterSelection.value = null
   selectedIds.value = on ? rows.value.map((row) => row.id) : []
+}
+
+/** The filters of the list as a query, without the page. */
+function currentQuery(): ArticleQuery {
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value }
+}
+
+/** Selects every article within the current filter, not only this page (the server caps it at 500). */
+async function selectWithinFilter(): Promise<void> {
+  filterBusy.value = true
+  try {
+    const result = await fetchArticleIds(currentQuery())
+    filterSelection.value = { rows: result.data, total: result.total }
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    filterBusy.value = false
+  }
+}
+
+/** "Selectie wissen" in the bulk bar: nothing chosen anymore, on this page or within the filter. */
+function clearSelection(): void {
+  selectedIds.value = []
+  filterSelection.value = null
 }
 
 /** After a bulk action: clear the selection and show the list again. */
 async function onBulkDone(): Promise<void> {
   selectedIds.value = []
+  filterSelection.value = null
   await load()
 }
 
 const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
 const categoryOptions = computed(() => [
   { value: '', label: 'Alle categorieën' },
-  ...(catalogue.value?.categories ?? []).filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+  ...categoryTreeOrder(catalogue.value?.categories ?? []).filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 const supplierOptions = computed(() => [
   { value: '', label: 'Alle leveranciers' },
@@ -175,14 +230,16 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
     selectedIds.value = []
+    filterSelection.value = null
     openGroups.value = []
     subArticles.value = {}
     loadError.value = null
+    openMatchedGroups(result.data)
   } catch (error) {
     if (current !== requestNumber) return
     loadError.value = errorText(error)
@@ -201,7 +258,7 @@ watch(search, () => {
   }, SEARCH_DELAY_MS)
 })
 // A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept], () => {
+watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept, supplierDelivers], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -305,6 +362,13 @@ onBeforeUnmount(() => {
           v-model="archived"
           type="checkbox"
         > Ook gearchiveerd</label>
+        <UiSelect
+          id="a-supplier-delivers"
+          v-model="supplierDelivers"
+          aria-label="Laten leveren door leverancier"
+          title="Laten leveren door leverancier"
+          :options="deliversOptions"
+        />
       </UiFilterMenu>
       <span class="spacer" />
       <RouterLink
@@ -326,6 +390,12 @@ onBeforeUnmount(() => {
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
       >
+        <ArticleBulkBar
+          :selected="selectedRows"
+          :catalogue="catalogue"
+          @done="onBulkDone"
+          @clear="clearSelection"
+        />
         <UiPager
           v-model:page="page"
           v-model:page-size="pageSize"
@@ -333,6 +403,27 @@ onBeforeUnmount(() => {
           unit=""
           :total="total"
         />
+        <p
+          v-if="filterSelection === null && allSelected && total > rows.length"
+          class="select-filter"
+        >
+          Alle {{ rows.length }} artikelen op deze pagina zijn gekozen.
+          <UiButton
+            :busy="filterBusy"
+            @click="selectWithinFilter"
+          >
+            Kies alle {{ total }} artikelen binnen dit filter
+          </UiButton>
+        </p>
+        <p
+          v-else-if="filterSelection !== null"
+          class="select-filter"
+        >
+          {{ filterSelection.rows.length }} van {{ filterSelection.total }} artikelen binnen dit filter gekozen<template v-if="filterSelection.total > filterSelection.rows.length"> (het maximum per keer; verfijn het filter voor de rest)</template>.
+          <UiButton @click="filterSelection = null; selectedIds = []">
+            Selectie wissen
+          </UiButton>
+        </p>
         <UiTable
           v-model:sort="sort"
           :columns="columns"
@@ -443,11 +534,6 @@ onBeforeUnmount(() => {
             {{ valueOf(row) }}
           </template>
         </UiTable>
-        <ArticleBulkBar
-          :selected="selectedRows"
-          :catalogue="catalogue"
-          @done="onBulkDone"
-        />
         <UiPager
           v-model:page="page"
           v-model:page-size="pageSize"
@@ -460,6 +546,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.select-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
 .link-button.primary {
   border-color: var(--at-green);
   background: var(--at-green);

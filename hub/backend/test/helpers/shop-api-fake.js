@@ -25,7 +25,7 @@ const withVat = (exclCents) => Math.round(exclCents * 1.21);
 /**
  * Maakt de nagebootste API.
  * @param {{ online?: boolean }} [options] online = online betalen werkt in de API.
- * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: object, slips: Map<string, object> }} De API (state: online, priceCents, customerGroup, deliveryRules, leadDays, supplierLeadDays, expectedOn en testschakelaars).
+ * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: object, slips: Map<string, object> }} De API (state: online, priceCents, customerGroup, deliveryRules, leadDays, supplierLeadDays, expectedOn, shippingClass (functie van de body van POST shop/prices die `shipping_class` geeft, TAK-0080) en testschakelaars).
  */
 function createShopApiFake({ online = true } = {}) {
   const calls = [];
@@ -36,11 +36,13 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', packagings: [], deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', packagings: [], deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null, shippingClass: null };
   /** Geüploade pakbonnen per bestelling (ADR 0093). */
   const slips = new Map();
   /** Offerteaanvragen vanuit de winkelwagen (ADR 0094). */
   const quoteRequests = [];
+  /** Tellers van de shop (TAK-0130): zoektermen zonder resultaat, funnelstappen en voorraadmeldingen. */
+  const insights = { searchMisses: [], events: [], stockAlerts: [] };
   let orderCounter = 0;
 
   /**
@@ -49,7 +51,7 @@ function createShopApiFake({ online = true } = {}) {
    */
   const article = () => ({
     id: ARTICLE_ID, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', group_id: null, sub_values: {}, vat_rate: 21, category_id: null, aliases: [],
-    stock: { managed: true, available: 50 }, image: IMAGE_HASH, description: 'Een sproeier.', specifications: [], ean: '',
+    stock: { managed: true, available: state.soldOut ? 0 : 50 }, image: IMAGE_HASH, description: 'Een sproeier.', specifications: [], ean: '',
     price: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), regular_incl_cents: null },
     business: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), list_excl_cents: state.priceCents, category_discount_bp: 0 },
     wholesale: { pack_size: 5, minimum: 5, tiers: [{ min_qty: 20, discount_bp: 1500 }] },
@@ -168,7 +170,7 @@ function createShopApiFake({ online = true } = {}) {
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online }, ...(state.shipping ? { shipping: state.shipping } : {}), ...(state.seo ? { seo: state.seo } : {}) });
     // Medewerker ingelogd in de app: de cookie 'app-sessie=medewerker' (de shop stuurt de cookies van de app mee).
     if (method === 'GET' && path === 'shop/staff') return json(200, { staff: /(?:^|; )app-sessie=medewerker(?:;|$)/.test(headers.get('cookie') || '') });
-    if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || [], body.customer_id));
+    if (method === 'POST' && path === 'shop/prices') return json(200, { ...priceLines(body.lines || [], body.customer_id), shipping_class: state.shippingClass ? state.shippingClass(body) : { active: false } });
     if (method === 'GET' && path === 'shop/content') return json(200, state.content || { site: null, menu: null, pages: [] });
     if (method === 'GET' && path === `shop/content/images/${CONTENT_IMAGE_ID}`) return new Response(Buffer.from('webp-bytes'), { status: 200, headers: { 'content-type': 'image/webp' } });
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/image`) return new Response(Buffer.from('png-bytes'), { status: 200, headers: { 'content-type': 'image/png', etag: `"${IMAGE_HASH}"` } });
@@ -207,9 +209,12 @@ function createShopApiFake({ online = true } = {}) {
       const earlier = quoteRequests.find((quote) => quote.key === key && quote.accountId === account.id);
       if (earlier) return json(200, { quote: earlier.quote, duplicate: true });
       const quote = { id: crypto.randomUUID(), number: `OF2026-${String(quoteRequests.length + 1).padStart(4, '0')}` };
-      quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines });
+      quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines, project: body.project || null });
       return json(201, { quote, duplicate: false });
     }
+    if (method === 'POST' && path === 'shop/search-misses') { insights.searchMisses.push(body.term); return new Response(null, { status: 204 }); }
+    if (method === 'POST' && path === 'shop/events') { insights.events.push(body.step); return new Response(null, { status: 204 }); }
+    if (method === 'POST' && path === 'shop/stock-alerts') { insights.stockAlerts.push({ code: body.code, email: body.email }); return new Response(null, { status: 204 }); }
     if (method === 'POST' && path === 'shop/account/logout') { sessions.delete(headers.get('x-shop-session') || ''); return json(200, {}); }
     if (method === 'POST' && path === 'shop/account/email/verify') {
       verifications.push(body);
@@ -319,6 +324,8 @@ function createShopApiFake({ online = true } = {}) {
         return slip ? new Response(slip.bytes, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="Pakbon ${order.number}.pdf"` } }) : json(404, { code: 'slip_not_found' });
       }
     }
+    const backorderMatch = /^shop\/customers\/([0-9a-f-]{36})\/backorders$/.exec(path);
+    if (method === 'GET' && backorderMatch) return json(200, { data: state.backorders || [] });
     const listMatch = /^shop\/customers\/([0-9a-f-]{36})\/orders$/.exec(path);
     if (method === 'GET' && listMatch) {
       const all = [...orders.values()].filter((order) => order.customer_id === listMatch[1]).reverse();
@@ -329,7 +336,7 @@ function createShopApiFake({ online = true } = {}) {
     return json(404, { code: 'not_found' });
   }
 
-  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests };
+  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests, insights };
 }
 
 module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID, CONTENT_IMAGE_ID };

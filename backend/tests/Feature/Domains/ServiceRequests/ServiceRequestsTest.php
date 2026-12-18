@@ -6,6 +6,7 @@ use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
 use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\ServiceRequests\ServiceRequestMail;
+use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,9 @@ final class ServiceRequestsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Customers no longer reach the app API (TAK-0170, RejectCustomerAccountTest); the portal code stays and keeps
+        // its own tests, so it can come back without surprises.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         CarbonImmutable::setTestNow('2026-12-01 09:00:00');
         config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'info@example.nl']);
         app(InvoiceSettings::class)->saveProfile(['company_name' => 'Testbedrijf', 'email' => 'kantoor@example.test']);
@@ -137,7 +141,10 @@ final class ServiceRequestsTest extends TestCase
         $id = $this->postJson('/api/portal/requests', [
             'kind' => 'storing', 'urgent' => true, 'subject' => 'Sproeiers doen het niet', 'description' => 'Zone 2 geeft geen water meer sinds gisteren.',
             'phone' => '0612345678', 'preferred' => 'liefst ochtend',
-        ])->assertCreated()->assertJsonPath('status', 'nieuw')->json('id');
+        ])->assertCreated()->assertJsonPath('status', 'nieuw')
+            // TAK-0122: the answer of a new melding has every field the portal checks (no null for an empty text).
+            ->assertJsonPath('reply', '')->assertJsonPath('handled_by_name', '')->assertJsonPath('photos', [])->assertJsonPath('open', true)
+            ->json('id');
         $this->assertIsString($id);
 
         return $id;

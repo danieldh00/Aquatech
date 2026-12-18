@@ -17,7 +17,9 @@ const step = ref<'password' | 'code'>('password')
 const useRecovery = ref(false)
 const email = ref('')
 const password = ref('')
-const remember = ref(false)
+/** Coming from the mobile app (/pwa): it is a personal phone, so "Ingelogd blijven" starts ticked (Melding: TAK-0150). */
+const fromMobileApp = typeof route.query.terug === 'string' && route.query.terug.startsWith('/pwa')
+const remember = ref(fromMobileApp)
 const code = ref('')
 const codeInput = useTemplateRef<HTMLInputElement>('codeInput')
 /** Coming from the set-password screen of an invitation. */
@@ -46,6 +48,11 @@ async function finish(): Promise<void> {
   // The planner is its own page next to the SPA (ADR 0077): a full page load, not a route.
   if (target === '/beregening' || target.startsWith('/beregening/')) {
     window.location.assign(`/app${target}`)
+    return
+  }
+  // The mobile app lives at /pwa/, outside the SPA (Melding: TAK-0036): also a full page load.
+  if (target === '/pwa' || target.startsWith('/pwa/')) {
+    window.location.assign(`/pwa${target.slice('/pwa'.length)}`)
     return
   }
   await router.replace(target)

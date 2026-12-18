@@ -6,6 +6,7 @@ use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\PaymentOptions;
+use App\Domains\Webshop\ShippingClasses\CartShipping;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
@@ -21,10 +22,16 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, eta?: Eta|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null}
  */
 final class OrderPlacer
 {
+    /** Number prefix of the orders of the shop; sales orders of staff and quotes use VO (TAK-0040). */
+    public const string WEB_PREFIX = 'WEB';
+
+    /** Number prefix of a sales order entered by staff or made from a quote. */
+    public const string SALES_PREFIX = 'VO';
+
     /** Guest orders per e-mail address per hour. */
     public const int GUEST_PER_HOUR = 3;
 
@@ -42,6 +49,7 @@ final class OrderPlacer
         private readonly DeliveryTerms $delivery,
         private readonly ShippingSettings $shipping,
         private readonly PaymentOptions $paymentOptions,
+        private readonly CartShipping $classShipping,
     ) {}
 
     /**
@@ -116,9 +124,12 @@ final class OrderPlacer
         }
 
         // A customer with a VAT number but no shift asked for: kept as evidence only, the order keeps its VAT.
-        $evidence = $shift === null ? $this->vatShift->recordOnly($input['customer_id']) : $shift;
+        // A logged-in private customer who typed a number at checkout gets it checked here (guests are consumers: the
+        // shop shows them no field and a number they send anyway is ignored).
+        $typed = $shift === null && $input['customer_id'] !== null && ! $buyer->isBusiness() ? $this->vatShift->typed($input['vat_number'] ?? null) : null;
+        $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
-        $shippingExcl = $input['shipping_excl_cents'];
+        $shippingExcl = $this->classShippingOr($input, $cart, $buyer);
         $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
         $vatCents = $shift === null ? $totals['vat_cents'] + $shippingVat : 0;
@@ -329,19 +340,54 @@ final class OrderPlacer
     }
 
     /**
-     * Next number WEB-<year>-0001 of the tenant. A transaction lock keeps two orders from taking the same number. Also
-     * for an order made from a quote (QuoteOrderPlacer), so both share one sequence.
+     * The shipping cost of a delivery (Melding: TAK-0080, ADR 0152): with shipping classes in the cart (delivery in the
+     * Netherlands) the API calculates it itself and the amount the shop sent is replaced; a cart whose classes rule out
+     * delivery (pickup only, or an island address with "niet") is refused. Without classes the shop's amount stays.
+     *
+     * @param  NewOrder  $input
+     * @param  array{lines: list<array{article_id: string, name: string, qty: int, packaging: array{code: string, name: string, factor: int}|null}>, totals: array{excl_cents: int}}  $cart
+     *
+     * @throws OrderRefused
      */
+    private function classShippingOr(array $input, array $cart, Buyer $buyer): int
+    {
+        if ($input['shipping_method'] === 'ophalen') {
+            return $input['shipping_excl_cents'];
+        }
+        $quote = $this->classShipping->quote($cart['lines'], CartShipping::typeOf($buyer), $cart['totals']['excl_cents'], $input['address']['country'], $input['address']['postcode']);
+        if (! $quote['active']) {
+            return $input['shipping_excl_cents'];
+        }
+        if (! $quote['delivery_possible']) {
+            throw new OrderRefused(409, 'shipping_class_blocked', ['reason' => $quote['blocked_reason'], 'articles' => $quote['blocked_articles']]);
+        }
+
+        return $quote['total_excl_cents'];
+    }
+
+    /** Next number WEB-<year>-0001 of the tenant, for an order placed in the shop. */
     public function nextNumber(int $year): string
+    {
+        return $this->nextNumberOf(self::WEB_PREFIX, $year);
+    }
+
+    /**
+     * Next number <prefix>-<year>-0001 of the tenant in its own series: WEB for webshop orders, VO for the sales orders
+     * entered by staff or made from a quote (TAK-0040). The transaction lock covers all series, so two orders never
+     * take the same number.
+     */
+    public function nextNumberOf(string $prefix, int $year): string
     {
         $tenantId = $this->tenancy->id();
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:'.$tenantId]);
-        $head = 'WEB-'.$year.'-';
-        $last = DB::table('web_orders')
+        $head = $prefix.'-'.$year.'-';
+        $row = DB::table('web_orders')
             ->where('tenant_id', $tenantId)
             ->where('number', 'like', $head.'%')
-            // WEB-YYYY- is 9 characters; the sequence starts at the 10th.
-            ->max(DB::raw('CAST(substring(number from 10) AS integer)'));
+            // The sequence starts right after the head.
+            ->selectRaw('max(CAST(substring(number from ?::int) AS integer)) as last_number', [mb_strlen($head) + 1])
+            ->first();
+        $last = $row === null ? null : ($row->last_number ?? null);
 
         return $head.str_pad((string) ((is_numeric($last) ? (int) $last : 0) + 1), 4, '0', STR_PAD_LEFT);
     }

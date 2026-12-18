@@ -28,6 +28,7 @@ final class QuoteText
         'name_required' => 'Vul uw naam in.',
         'terms_required' => 'Ga akkoord met de voorwaarden.',
         'signature_required' => 'Zet uw handtekening.',
+        'mail_not_configured' => 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).',
         'no_public_url' => 'Er is geen openbaar adres van de app ingesteld (Beheer > Instellingen); zonder dat adres kan er geen link naar de klant.',
         'deposit_line' => 'Aanbetaling offerte :number (:rate% btw)',
         'deposit_line_en' => 'Deposit quote :number (:rate% VAT)',

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Entrypoint of the API image. First argument picks the role:
 #   app        PHP-FPM (default)
-#   queue      queue worker (database queue)
+#   queue      queue workers (database queue: normal and long work)
 #   scheduler  Laravel scheduler
+#   ssr        Inertia SSR server of the shop pages (Node, ADR 0154); needs no database or Laravel caches
 #   migrate    run migrations once, take the old app's settings over (first start) and exit (migration role, see ops/docker/db/)
 #   <other>    executed as-is (e.g. `php artisan about`)
 # Secrets can be passed as files: <NAME>_FILE=/run/secrets/... sets <NAME> from that file.
@@ -26,6 +27,10 @@ if [ "${1:-app}" = migrate ] && [ -n "${DB_MIGRATE_USERNAME:-}" ]; then
   fi
 fi
 
+if [ "${1:-app}" = ssr ]; then
+  exec node /var/www/html/resources/shop-ssr/ssr.mjs
+fi
+
 # Caches are built at start because they depend on the runtime environment.
 php artisan config:cache --quiet
 php artisan route:cache --quiet
@@ -33,7 +38,25 @@ php artisan event:cache --quiet
 
 case "${1:-app}" in
   app) exec php-fpm --nodaemonize ;;
-  queue) exec php artisan queue:work database --sleep=3 --tries=3 --max-time=3600 --memory=192 ;;
+  queue)
+    # Two workers (Melding: TAK-0190): `database` for mail and short jobs, `database_long` for long work (Drive copies
+    # and checks, AI lookups, Visma rounds), so mail never waits behind an hour-long job. Each worker starts again
+    # after --max-time; on a stop signal every worker gets SIGTERM and finishes its current job first.
+    worker() {
+      trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM INT
+      while :; do
+        php artisan queue:work "$@" &
+        pid=$!
+        wait "$pid" || sleep 5
+      done
+    }
+    worker database --sleep=3 --tries=3 --max-time=3600 --memory=128 &
+    normal=$!
+    worker database_long --sleep=5 --tries=1 --max-time=3600 --memory=128 &
+    long=$!
+    trap 'kill -TERM "$normal" "$long" 2>/dev/null; wait "$normal" "$long"; exit 0' TERM INT
+    wait
+    ;;
   scheduler) exec php artisan schedule:work ;;
   migrate)
     # Laravel lives in its own schema next to the old app's schema. Refuse to migrate anywhere else:
@@ -57,6 +80,8 @@ case "${1:-app}" in
     # (ADR 0036, 0037).
     php artisan voorraad:import-oud --auto --no-interaction || true
     php artisan inkoop:import-oud --auto --no-interaction || true
+    # Stock counts with lines and entries (TAK-0098): after the stock, so the movements of the closed counts are here.
+    php artisan tellingen:import-oud --auto --no-interaction || true
     # The orders of the old webshop come last: they link to the customers and articles (ADR 0049).
     php artisan webshop:import-oud --auto --no-interaction || true
     # Blocks, menu tree, pages and pictures of the shop (ADR 0138); the pictures wait on LEGACY_MASTER_KEY_FILE.
@@ -79,6 +104,8 @@ case "${1:-app}" in
     php artisan meldingen:import-oud --auto --no-interaction || true
     # Nieuwsberichten and the visits ("gezien") after the staff accounts: authors and readers are matched on e-mail address.
     php artisan import:nieuws --auto --no-interaction || true
+    # Plan timeline, AI usage and audit log (TAK-0098): after the staff accounts and the plans; rows keep their id.
+    php artisan historie:import-oud --auto --no-interaction || true
     # The version log of Nieuws, straight from the release notes in the image; the scheduler keeps it up to date after this.
     php artisan nieuws:versies-bijwerken --no-interaction || true
     exit 0 ;;

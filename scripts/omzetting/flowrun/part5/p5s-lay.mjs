@@ -1,0 +1,16 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { verdict, call, cls } from './p5s-lib.mjs';
+import { close } from '../lib/db.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+const og = (await call(o, 'GET', '/api/admin/document-layout')).json.layout, ng = (await call(n, 'GET', '/api/admin/document-layout')).json.data;
+const ch = { footerText: 'P5 voettekst', font: 'serif', headerStyle: 'plain' };
+const op = await call(o, 'PUT', '/api/admin/document-layout', { layout: { ...og, ...ch } }), np = await call(n, 'PUT', '/api/admin/document-layout', { ...ng, ...ch });
+const og2 = (await call(o, 'GET', '/api/admin/document-layout')).json.layout, ng2 = (await call(n, 'GET', '/api/admin/document-layout')).json.data;
+console.log(JSON.stringify(og2), '\n', JSON.stringify(ng2));
+const same = ['footerText', 'font', 'headerStyle'].every((k) => og2[k] === ng2[k]);
+const ik = [await call(await oldAs('installateur'), 'PUT', '/api/admin/document-layout', { layout: og }), await call(await newAs('installateur'), 'PUT', '/api/admin/document-layout', ng)];
+const bad = [await call(o, 'PUT', '/api/admin/document-layout', { layout: { ...og, font: 'comic' } }), await call(n, 'PUT', '/api/admin/document-layout', { ...ng, font: 'comic' })];
+const low = [await call(o, 'PUT', '/api/admin/document-layout', { layout: { ...og, headerColor: '#ffffff' } }), await call(n, 'PUT', '/api/admin/document-layout', { ...ng, headerColor: '#ffffff' })];
+verdict('O054', op.status === 200 && np.status === 200 && same && cls(ik[0].status) === cls(ik[1].status) && cls(low[0].status) === cls(low[1].status) ? 'same' : 'different', `document layout PUT ${op.status}/${np.status} stored footerText/font/headerStyle equal=${same}; installateur ${ik[0].status}/${ik[1].status}; light header color ${low[0].status}/${low[1].status}; unknown font old ${bad[0].status} (falls back) new ${bad[1].status}`);
+await call(o, 'PUT', '/api/admin/document-layout', { layout: og }); await call(n, 'PUT', '/api/admin/document-layout', ng);
+await close();

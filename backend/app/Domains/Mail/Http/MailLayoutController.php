@@ -6,13 +6,13 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailFrame;
 use App\Domains\Mail\MailLayout;
+use App\Domains\Mail\MailPreviewStore;
 use App\Domains\Mail\MailSample;
 use App\Domains\Mail\RenderedMail;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -24,8 +24,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class MailLayoutController
 {
-    private const int PREVIEW_SECONDS = 300;
-
     public function show(MailLayout $layout): JsonResponse
     {
         return $this->view($layout);
@@ -42,15 +40,15 @@ final class MailLayoutController
     public function preview(MailLayoutRequest $request, MailFrame $frame): JsonResponse
     {
         $token = Str::random(40);
-        Cache::put($this->previewKey(self::user($request), $token), $frame->preview(MailLayout::clean($request->layout())), self::PREVIEW_SECONDS);
+        MailPreviewStore::put((string) self::user($request)->id, $token, $frame->preview(MailLayout::clean($request->layout())));
 
         return new JsonResponse(['subject' => MailSample::SUBJECT, 'url' => '/api/admin/mail-layout/preview/'.$token]);
     }
 
     public function previewPage(Request $request, string $token): Response
     {
-        $html = Cache::get($this->previewKey(self::user($request), $token));
-        if (! is_string($html)) {
+        $html = MailPreviewStore::get((string) self::user($request)->id, $token);
+        if ($html === null) {
             throw new NotFoundHttpException;
         }
 
@@ -83,11 +81,6 @@ final class MailLayoutController
             'defaults' => MailLayout::DEFAULTS,
             'effective' => ['headerColor' => $style['headerColor'], 'buttonColor' => $style['buttonColor'], 'accentColor' => $style['accentColor'], 'hasLogo' => $style['logo'] !== null],
         ]))->header('Cache-Control', 'no-store');
-    }
-
-    private function previewKey(User $user, string $token): string
-    {
-        return 'mail-layout-preview:'.$user->id.':'.preg_replace('/[^A-Za-z0-9]/', '', $token);
     }
 
     private static function user(Request $request): User

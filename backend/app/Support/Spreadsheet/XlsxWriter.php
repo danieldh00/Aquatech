@@ -6,13 +6,14 @@ namespace App\Support\Spreadsheet;
  * Writes a plain, tidy .xlsx file: one or more sheets, a bold header row with a fill, a frozen header, filters and
  * column widths that follow the content. No formulas and no other styling (exports are Excel, never CSV).
  * Text is stored as inline strings, so a cell that starts with "=" is shown as text and never evaluated.
+ * A sheet may carry `lists`: a dropdown per column whose choices are a range on another sheet (e.g. "Keuzes!$A$2:$A$9").
  */
 final class XlsxWriter
 {
     private const int MAX_WIDTH = 60;
 
     /**
-     * @param  list<array{name: string, header: list<string>, rows: list<list<scalar|null>>}>  $sheets
+     * @param  list<array{name: string, header: list<string>, rows: list<list<scalar|null>>, lists?: array<int, string>}>  $sheets
      */
     public function build(array $sheets): string
     {
@@ -27,7 +28,7 @@ final class XlsxWriter
         $zip->add('xl/styles.xml', $this->styles());
 
         foreach ($sheets as $index => $sheet) {
-            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows']));
+            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows'], $sheet['lists'] ?? []));
         }
 
         return $zip->build();
@@ -91,8 +92,9 @@ final class XlsxWriter
     /**
      * @param  list<string>  $header
      * @param  list<list<scalar|null>>  $rows
+     * @param  array<int, string>  $lists  column index => range with the choices
      */
-    private function sheet(array $header, array $rows): string
+    private function sheet(array $header, array $rows, array $lists = []): string
     {
         $columns = max(1, count($header));
         $widths = array_map(static fn (string $title): int => mb_strlen($title), $header);
@@ -114,7 +116,17 @@ final class XlsxWriter
             $xml .= $this->row($index + 2, $row, 0);
         }
 
-        return $xml.'</sheetData><autoFilter ref="A1:'.$this->letters($columns - 1).max(1, count($rows) + 1).'"/></worksheet>';
+        $xml .= '</sheetData><autoFilter ref="A1:'.$this->letters($columns - 1).max(1, count($rows) + 1).'"/>';
+        if ($lists !== []) {
+            $xml .= '<dataValidations count="'.count($lists).'">';
+            foreach ($lists as $column => $range) {
+                $letter = $this->letters($column);
+                $xml .= '<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="'.$letter.'2:'.$letter.'10000"><formula1>'.$this->escape($range).'</formula1></dataValidation>';
+            }
+            $xml .= '</dataValidations>';
+        }
+
+        return $xml.'</worksheet>';
     }
 
     /**

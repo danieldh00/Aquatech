@@ -20,6 +20,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, formatFactor, inputToFactor } from '@/utils/money'
@@ -27,7 +28,7 @@ import { saveFile } from '@/utils/save-file'
 
 /**
  * Artikelen > Prijsfactor: default factor, rounding and the factors per category and supplier. Viewing needs `voorraad`,
- * saving needs `beheer`; the server reprices at once and says how many sale prices changed.
+ * saving needs `beheer`; a changed factor price becomes a proposal in Prijzen na te kijken (Melding: TAK-0165).
  */
 
 const settings = ref<PriceSettings | null>(null)
@@ -35,6 +36,7 @@ const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const leaveSignal = useLeaveSignal()
 
 const defaultFactor = ref('')
 const roundingMode = ref('')
@@ -98,8 +100,9 @@ onMounted(async () => {
 async function loadOverview(): Promise<void> {
   overviewError.value = false
   try {
-    overview.value = await fetchPriceOverview()
-  } catch {
+    overview.value = await fetchPriceOverview(undefined, leaveSignal)
+  } catch (error) {
+    if (isAbortError(error)) return
     overview.value = []
     overviewError.value = true
   }
@@ -151,14 +154,14 @@ async function save(): Promise<void> {
   if (!ok || result.saved === null) return
   fill(result.saved)
   await loadOverview()
-  notice.value = `Opgeslagen. ${String(result.saved.repriced ?? 0)} verkoopprijzen bijgewerkt.`
+  notice.value = 'Opgeslagen. Gewijzigde factorprijzen staan als voorstel bij Prijzen na te kijken.'
 }
 </script>
 
 <template>
   <UiPageHeader
     title="Prijsfactor"
-    subtitle="Verkoopprijs = inkoopprijs × factor, daarna afronding. Rangorde: artikel > voorkeursleverancier > categorie > standaard."
+    subtitle="Verkoopprijs = kostprijs (inkoop + transport) × factor, daarna afronding. Rangorde: artikel > voorkeursleverancier > categorie > standaard."
   />
 
   <form

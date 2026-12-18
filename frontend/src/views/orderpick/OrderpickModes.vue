@@ -13,12 +13,15 @@ import OrderpickQueue from './OrderpickQueue.vue'
 defineProps<{ active: 'pick' | 'receive' | 'count' }>()
 
 const showReceive = computed(() => can('orderpick') && moduleOn('ontvangst'))
+// The mobile app (/pwa) reaches Picken, Ontvangen and Tellen as separate screens from its menu: no switch there.
+const inMobileApp = document.body.classList.contains('pwa')
 const router = useRouter()
 const showCount = computed(() => can('orderpick') && moduleOn('voorraadtelling') && router.hasRoute('orderpick-count'))
 </script>
 
 <template>
   <nav
+    v-if="!inMobileApp"
     class="op-modes"
     aria-label="Wat wil je doen?"
   >

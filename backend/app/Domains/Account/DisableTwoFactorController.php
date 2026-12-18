@@ -4,7 +4,6 @@ namespace App\Domains\Account;
 
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
@@ -18,9 +17,8 @@ use Throwable;
  */
 final class DisableTwoFactorController
 {
-    public function __invoke(Request $request, DisableTwoFactorAuthentication $disable): JsonResponse
+    public function __invoke(DisableTwoFactorRequest $request, DisableTwoFactorAuthentication $disable): JsonResponse
     {
-        $request->validate(['password' => ['required', 'string', 'max:1024'], 'code' => ['required', 'string', 'max:64']]);
         /** @var User $user */
         $user = $request->user();
 

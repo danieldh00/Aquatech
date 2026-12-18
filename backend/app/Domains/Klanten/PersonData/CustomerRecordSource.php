@@ -24,6 +24,11 @@ final class CustomerRecordSource implements PersonDataSource
 
     public function __construct(private readonly UserAccess $access) {}
 
+    public function tables(): array
+    {
+        return ['customers', 'users', 'debtors', 'password_reset_tokens'];
+    }
+
     public function sheets(Customer $customer): array
     {
         $customer->loadMissing('account');
@@ -113,6 +118,7 @@ final class CustomerRecordSource implements PersonDataSource
             ])->save();
             $counts['accounts'] = 1;
             $counts['sessions'] = $this->access->revoke($account);
+            // The framework's reset tokens have no tenant_id; they are keyed by the (old) email address of this account.
             DB::table('password_reset_tokens')->where('email', $oldEmail)->delete();
         }
 

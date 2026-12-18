@@ -1,0 +1,7 @@
+# Stand 2026-12-17: shop page data built in Laravel, part 4 (Melding: TAK-0183)
+- What stands: the product and packaging pages (/product/<slug>/, /product/<slug>/<verpakking>/, also under /test/) no longer ask the old storefront for their model (ProductPageModel, ShopProductFeed, NativeShopPages::product). Lead time, delivery rules, related articles (module gerelateerde-artikelen) and the stock alert (module webshop-voorraadmelding) follow the old route in API mode.
+- Proof: 260 generated product cases equal to the storefront's own code (tests/Unit/Pariteit/WinkelmodellenProductenTest, fixture winkelmodellen-producten.json, `node scripts/omzetting/pariteit/winkelmodellen.mjs --check`); ShopProductNativePageTest covers the wiring, the funnel count and the 404 fallback.
+- Deliberate differences: the modules come from this app's Beheer (not the old app's copy); the funnel also skips staff signed in through an app session (the old route only skipped staff signed in to the shop). The lead time counts days from today in UTC, as the old code did.
+- Still from the old storefront: unknown product or packaging (404 page), preview, and the search, cart, wholesale, account, checkout and order page models; default legal pages and 404 pages.
+- Next: search page (Catalogue\ShopSearch from TAK-0184), cart, wholesale, account, checkout and order; then the leftovers of TAK-0184 (refused-form re-renders, fallbacks, nginx catch-all, Bewaking check for traffic to the old app).
+- Handwork for the owner: none.

@@ -37,9 +37,8 @@ final class SeasonRemindersController
         return new JsonResponse($this->reminders->forPortal($this->user($request)), 200, ['Cache-Control' => 'no-store']);
     }
 
-    public function subscribe(Request $request): JsonResponse
+    public function subscribe(SeasonReminderSubscriptionRequest $request): JsonResponse
     {
-        $request->validate(['subscribed' => ['required', 'boolean']]);
         $user = $this->user($request);
         $this->reminders->subscribe($user, $request->boolean('subscribed'));
 

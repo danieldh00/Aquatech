@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use Carbon\CarbonImmutable;
 
 /**
@@ -47,9 +48,11 @@ final class OrderPaymentReminderText
                 : 'We houden de artikelen voor je gereserveerd tot '.$until.'. '),
         ];
 
+        $text = MailTexts::resolve($order['failed'] ? 'reminder_failed' : 'reminder_open', ['subject' => self::SUBJECT, 'body' => $order['failed'] ? self::BODY_FAILED : self::BODY_OPEN]);
+
         return [
-            'subject' => MailTemplate::subject(self::SUBJECT, $values),
-            'paragraphs' => MailTemplate::paragraphs($order['failed'] ? self::BODY_FAILED : self::BODY_OPEN, $values),
+            'subject' => MailTemplate::subject($text['subject'], $values),
+            'paragraphs' => MailTemplate::paragraphs($text['body'], $values),
         ];
     }
 

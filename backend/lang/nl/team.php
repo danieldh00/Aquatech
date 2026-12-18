@@ -27,4 +27,6 @@ return [
 
     'invite_disabled' => 'Dit account is uitgeschakeld. Schakel het eerst weer in.',
     'invite_sent' => 'De mail om een wachtwoord in te stellen is verstuurd.',
+    'app_invite_sent' => 'De uitnodiging voor de mobiele app is verstuurd.',
+    'app_invite_no_right' => 'De rol van dit account heeft het recht Mobiele app niet. Zet het eerst aan bij Rollen.',
 ];

@@ -12,6 +12,8 @@ export type CountImportStatus = (typeof STATUSES)[number]
 
 export const countImportPreviewSchema = z.object({
   counts: z.object({ wijzigt: z.int(), ongewijzigd: z.int(), overgeslagen: z.int(), fout: z.int() }),
+  // What the count changes in the stock value; `without_price` articles could not be valued (no purchase price known).
+  totals: z.object({ value_difference_cents: z.int(), without_price: z.int() }),
   rows: z.array(
     z.object({
       line: z.int(),
@@ -21,6 +23,7 @@ export const countImportPreviewSchema = z.object({
       problems: z.array(z.string()),
       warnings: z.array(z.string()),
       changes: z.array(z.object({ label: z.string(), from: z.string(), to: z.string() })),
+      value_difference_cents: z.nullable(z.int()),
     }),
   ),
 })
@@ -52,8 +55,29 @@ export function applyCountImport(file: File, skipErrors: boolean, client: ApiCli
   return client.request('/api/stock/count-import', { method: 'POST', body: body(file, true, skipErrors), schema: countImportDoneSchema })
 }
 
-/** The sheet to count with: the stock-kept articles of one category (and below), or of everything. */
-export function downloadCountSheet(categoryId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  const query = categoryId === '' ? '' : `?category=${encodeURIComponent(categoryId)}`
-  return client.download(`/api/stock/count-sheet${query}`)
+/** What the count sheet is limited to; every empty value means no limit. */
+export interface CountSheetFilter {
+  category: string
+  supplier: string
+  brand: string
+  onlyWithStock: boolean
+}
+
+/** The sheet to count with: the stock-kept articles that match the filter. */
+export function downloadCountSheet(filter: CountSheetFilter, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams()
+  if (filter.category !== '') params.set('category', filter.category)
+  if (filter.supplier !== '') params.set('supplier', filter.supplier)
+  if (filter.brand !== '') params.set('brand', filter.brand)
+  if (filter.onlyWithStock) params.set('only_with_stock', '1')
+  const query = params.toString()
+  return client.download(`/api/stock/count-sheet${query === '' ? '' : `?${query}`}`)
+}
+
+/** The lines of the file that have an error, as an Excel file to fix them with. */
+export function downloadCountErrors(file: File, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const form = new FormData()
+  form.set('file', file)
+  form.set('errors_file', '1')
+  return client.download('/api/stock/count-import', undefined, 'POST', undefined, form)
 }

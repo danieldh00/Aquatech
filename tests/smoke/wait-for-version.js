@@ -3,6 +3,7 @@
  * en niet in onderhoudsmodus staat. Stopt met een foutcode als dat niet lukt binnen de wachttijd.
  * Gebruik: SMOKE_BASE_URL=https://… EXPECTED_VERSION=1.17.3 node wait-for-version.js
  */
+const { liveIsAtLeast } = require('./version-compare');
 const baseUrl = (process.env.SMOKE_BASE_URL || 'https://aquatech.den-hollander.com').replace(/\/+$/, '');
 const expectedVersion = process.env.EXPECTED_VERSION || '';
 const timeoutMinutes = Number(process.env.WAIT_TIMEOUT_MINUTES || 30);
@@ -31,7 +32,7 @@ async function readHealth() {
 }
 
 /**
- * Wacht in een lus tot de verwachte versie draait.
+ * Wacht in een lus tot de verwachte versie (of een nieuwere) draait.
  * @returns {Promise<void>} Klaar zodra de versie gelijk is.
  */
 async function main() {
@@ -39,7 +40,7 @@ async function main() {
   let last = { version: '', maintenance: false, error: 'nog niet gevraagd' };
   while (Date.now() < deadline) {
     last = await readHealth();
-    const versionOk = !expectedVersion || last.version === expectedVersion;
+    const versionOk = liveIsAtLeast(last.version, expectedVersion);
     if (!last.error && versionOk && !last.maintenance) {
       console.log(`Live draait versie ${last.version}.`);
       return;

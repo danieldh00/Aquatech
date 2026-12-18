@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import {
   backupsPreload,
+  downloadRestoreTest,
   fetchBackups,
   fileSize,
   moment,
@@ -15,6 +16,10 @@ import {
   type ServerBackup,
 } from '@/api/backups'
 import { ApiError } from '@/api/errors'
+import BackupRestoreCard from '@/components/backups/BackupRestoreCard.vue'
+import BackupScheduleCard from '@/components/backups/BackupScheduleCard.vue'
+import RecordRestoreCard from '@/components/backups/RecordRestoreCard.vue'
+import RestoreTestCard from '@/components/backups/RestoreTestCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -22,15 +27,18 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { saveFile } from '@/utils/save-file'
 
 /**
- * Beheer > Systeem > Back-ups (ADR 0114, 0115): the encrypted server dumps, read-only (the server makes and removes
- * them), the state of the copy on Google Drive and the weekly check of that copy (schedule, "Nu controleren" and
- * the last 12 runs). The app never makes, restores or deletes a server back-up.
+ * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
+ * encrypted server dumps, restoring (the whole database or single records, from the server, an upload or Google
+ * Drive), the full-system restore test with its timed steps and history, the copy on Google Drive and its weekly
+ * check. The app only asks; the server (servertaken 0007, 0009) does the work.
  */
 
 const overview = ref<BackupsOverview | null>(null)
@@ -39,6 +47,15 @@ const notice = ref<string | null>(null)
 const schedule = ref<{ enabled: boolean; day: string; time: string } | null>(null)
 const saving = useSubmit()
 const starting = useSubmit()
+const exportingTest = useSubmit()
+
+/** Downloads the last restore test as Excel. */
+async function exportRestoreTest(): Promise<void> {
+  await exportingTest.run(async () => {
+    const result = await downloadRestoreTest()
+    saveFile(result.blob, result.filename)
+  })
+}
 let timer: ReturnType<typeof setTimeout> | null = null
 let polls = 0
 
@@ -60,9 +77,27 @@ const runColumns = [
 const runTone = (state: string): 'success' | 'warning' | 'danger' | 'info' =>
   state === 'geslaagd' ? 'success' : state === 'waarschuwing' ? 'warning' : state === 'mislukt' ? 'danger' : 'info'
 const runLabel = (state: string): string =>
-  ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig' })[state] ?? state
+  ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig', overgeslagen: 'Overgeslagen' })[state] ?? state
 
 const server = computed(() => overview.value?.server ?? null)
+const serverPage = ref(1)
+const serverPageSize = ref(10)
+const serverRows = computed(() => (server.value?.items ?? []).slice((serverPage.value - 1) * serverPageSize.value, serverPage.value * serverPageSize.value))
+const restoreTest = computed(() => overview.value?.restore_test ?? null)
+const disk = computed(() => overview.value?.disk ?? null)
+const host = computed(() => overview.value?.host ?? null)
+const records = useTemplateRef<{ refresh: () => void }>('records')
+
+/** Reloads the overview after a change the server will pick up (schedule, back-up now, restore). */
+async function reload(): Promise<void> {
+  try {
+    fill(await fetchBackups())
+  } catch {
+    // The cards keep their last state; the next load shows the error.
+  }
+}
+/** Megabytes as MB or GB, for the disk card. */
+const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${String(value)} MB`)
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
 const checking = computed(() => runs.value[0]?.state === 'bezig')
 
@@ -149,7 +184,7 @@ function fileNotes(run: CheckRun): string[] {
 <template>
   <UiPageHeader
     title="Back-ups"
-    subtitle="De versleutelde back-ups die de server elke nacht maakt, de kopie op Google Drive en de controle daarvan."
+    subtitle="Het back-upschema, terugzetten (alles of losse records), de hersteltest en de kopie op Google Drive."
   />
 
   <div class="stack">
@@ -248,15 +283,119 @@ function fileNotes(run: CheckRun): string[] {
             </RouterLink>
           </p>
         </UiCard>
+
+        <UiCard title="Hersteltest van de back-up">
+          <template v-if="restoreTest !== null">
+            <p>
+              <UiPill :tone="restoreTest.state === 'geslaagd' ? 'success' : restoreTest.state === 'mislukt' ? 'danger' : 'warning'">
+                {{ restoreTest.state === 'bezig' ? 'Loopt' : runLabel(restoreTest.state) }}
+              </UiPill>
+            </p>
+            <p
+              v-if="restoreTest.finished_at !== ''"
+              class="muted"
+            >
+              Laatste test: {{ moment(restoreTest.finished_at) }}<template v-if="restoreTest.backup_name !== ''"> ({{ restoreTest.backup_name }})</template>.
+            </p>
+            <p v-if="restoreTest.message !== ''">
+              {{ restoreTest.message }}
+            </p>
+            <ul
+              v-if="restoreTest.checks.length > 0"
+              class="restore-checks"
+            >
+              <li
+                v-for="item in restoreTest.checks"
+                :key="item.name"
+              >
+                {{ item.ok ? '✓' : '✗' }} {{ item.name }}
+              </li>
+            </ul>
+            <UiAlert
+              v-if="exportingTest.error.value"
+              tone="error"
+            >
+              {{ exportingTest.error.value }}
+            </UiAlert>
+            <div class="actions">
+              <UiButton
+                type="button"
+                :busy="exportingTest.busy.value"
+                @click="exportRestoreTest"
+              >
+                Excel-export
+              </UiButton>
+            </div>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog niet gedraaid. De wekelijkse test start vanzelf zodra servertaak 0009 op de server staat.
+          </p>
+        </UiCard>
+
+        <UiCard title="Schijfruimte van de server">
+          <template v-if="disk !== null">
+            <p>
+              <UiPill :tone="disk.free_pct === null ? 'info' : disk.free_pct < 20 ? 'danger' : disk.free_pct < 30 ? 'warning' : 'success'">
+                {{ disk.free_pct === null ? 'Onbekend' : `${String(disk.free_pct)}% vrij` }}
+              </UiPill>
+            </p>
+            <p
+              v-if="disk.free_pct !== null && disk.free_pct < 30"
+              class="muted"
+            >
+              Updates stoppen onder 20% vrij (servertaak 0008 ruimt ongebruikte images op).
+            </p>
+            <p class="muted">
+              {{ megabytes(disk.used_mb) }} van {{ megabytes(disk.total_mb) }} in gebruik, {{ disk.images }} images. Stand: {{ disk.checked_at === '' ? 'onbekend' : moment(disk.checked_at) }}.
+            </p>
+            <ul class="restore-checks">
+              <li
+                v-for="part in disk.parts"
+                :key="part.name"
+              >
+                {{ part.name }}: {{ megabytes(part.mb) }}
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog geen meting. Een beheerder van de server zet de dagelijkse meting aan met servertaak 0008 (--installeren).
+          </p>
+        </UiCard>
       </div>
+
+      <BackupScheduleCard
+        v-if="host !== null"
+        :host="host"
+        @changed="reload"
+      />
+
+      <BackupRestoreCard
+        @changed="reload"
+        @opened="records?.refresh()"
+      />
+
+      <RecordRestoreCard ref="records" />
+
+      <RestoreTestCard
+        :host="host"
+        :run="restoreTest"
+        :history="overview.restore_test_history ?? []"
+        @changed="reload"
+      />
 
       <UiCard title="Back-ups op de server">
         <p class="muted">
-          Alleen-lezen: de server maakt de back-ups en ruimt oude op. Terugzetten gaat via de beheerder van de server.
+          De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan hierboven.
         </p>
         <UiTable
           :columns="backupColumns"
-          :rows="server.items"
+          :rows="serverRows"
           :row-key="backupKey"
           caption="Back-ups op de server"
           empty="Geen back-ups gevonden."
@@ -271,6 +410,12 @@ function fileNotes(run: CheckRun): string[] {
             {{ row.hmac ? 'Ja' : 'Ontbreekt' }}
           </template>
         </UiTable>
+        <UiPager
+          v-model:page="serverPage"
+          v-model:page-size="serverPageSize"
+          :total="server.items.length"
+          :page-sizes="[10, 25, 50]"
+        />
       </UiCard>
 
       <form
@@ -422,6 +567,13 @@ function fileNotes(run: CheckRun): string[] {
   align-items: center;
   min-height: var(--target-min);
   cursor: pointer;
+}
+
+/* One short line per restore-test check. */
+.restore-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */

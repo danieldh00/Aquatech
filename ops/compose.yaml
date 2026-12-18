@@ -38,8 +38,8 @@ x-laravel-env: &laravel-env
   SESSION_SAME_SITE: strict
   SANCTUM_STATEFUL_DOMAINS: ${APP_DOMAIN:?APP_DOMAIN ontbreekt}
   # PHP-FPM is reachable from web and from our own containers only; never from the tunnel or the
-  # internet. nginx sets X-Forwarded-For to the real client IP.
-  TRUSTED_PROXIES: '*'
+  # internet. nginx sets X-Forwarded-For to the real client IP. Only the private Docker ranges are trusted (TAK-0189).
+  TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'
   CACHE_STORE: database
   QUEUE_CONNECTION: database
   MAIL_MAILER: ${MAIL_MAILER:-log}
@@ -48,6 +48,11 @@ x-laravel-env: &laravel-env
   MAIL_ALWAYS_TO: ${MAIL_ALWAYS_TO:-}
   GRAPH_TENANT_ID: ${GRAPH_TENANT_ID:-}
   GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
+  # Webshop pages in Vue (ADR 0154): the SSR renderer and the internal view-model address of the old storefront
+  # (served by `web` on :8082, never public). The SSR bundle lives in the `ssr` service, not next to Laravel.
+  INERTIA_SSR_URL: http://hub-ssr:13714
+  INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
+  SHOP_STOREFRONT_URL: http://hub-nginx:8082
 
 x-laravel: &laravel
   <<: *defaults
@@ -89,6 +94,8 @@ services:
       # of the old stack, where another container can be called `app` (the first proef run hit exactly that).
       web:
         aliases: [hub-php]
+      # Laravel -> SSR renderer only (ADR 0154); SSR never reaches PHP-FPM or anything else.
+      ssr:
       uitgang:
     mem_limit: 512m
     healthcheck:
@@ -99,6 +106,27 @@ services:
       retries: 3
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # Server-side rendering of the Vue webshop pages (Inertia SSR, ADR 0154): Node renders HTML for Laravel only.
+  # Same image as `app`; no database, no secrets, no way out. Only on its own network `ssr` with `app`, reached by
+  # its alias there, never by service name.
+  ssr:
+    <<: *defaults
+    image: ${APP_IMAGE:?APP_IMAGE ontbreekt}
+    command: ['ssr']
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    networks:
+      ssr:
+        aliases: [hub-ssr]
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:13714/health").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))']
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   queue:
     <<: *laravel
@@ -167,6 +195,9 @@ services:
           - www.googleapis.com
           - hooks.slack.com
           - hc-ping.com
+          - stream.aisstream.io
+          - ws.api.general-overnight.com
+          - ws-tst.api.general-overnight.com
           - www.google.com
           - challenges.cloudflare.com
       egress:
@@ -192,11 +223,13 @@ services:
       OLD_APP_UPSTREAM: ${OLD_APP_UPSTREAM:-aquatech:3300}
       APP_UPSTREAM: hub-php:9000
     networks:
+      # Laravel fetches the storefront's view model through :8082 by this alias (ADR 0154).
       web:
+        aliases: [hub-nginx]
       oud:
-        # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
-        # every service name is an alias too, and those belong to the old stack.
-        aliases: [hub-web]
+        # `hub-edge` reaches the origin by this alias. The tunnel no longer points here: it points at `hub-edge`
+        # (alias hub-web), so replacing this container never leaves the tunnel without an origin (ADR 0155).
+        aliases: [hub-origin]
     mem_limit: 128m
     healthcheck:
       # /up goes through nginx and PHP-FPM into Laravel: healthy means the whole chain works.
@@ -208,8 +241,41 @@ services:
     depends_on:
       app: { condition: service_started }
 
+  # The tunnel's origin (ADR 0155): plain reverse proxy in front of `web`. Own pinned image, config through `configs`:
+  # a release changes `web`, `app` and the rest but never this service, so the tunnel always reaches something. While
+  # the origin is being replaced it answers a maintenance page (503 + Retry-After) instead of Cloudflare's 502.
+  # No depends_on on purpose: it must start, and stay up, whatever `web` does. The service name is also an alias in the
+  # shared network of the old stack, so it carries the stack's prefix.
+  hub-edge:
+    <<: *defaults
+    image: mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
+    user: '101:101'
+    entrypoint: ['nginx', '-c', '/etc/edge/nginx.conf', '-g', 'daemon off;']
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    configs:
+      - { source: edge_nginx, target: /etc/edge/nginx.conf }
+      - { source: edge_onderhoud, target: /etc/edge/onderhoud.html }
+    networks:
+      oud:
+        # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
+        # every service name is an alias too, and those belong to the old stack.
+        aliases: [hub-web]
+    mem_limit: 32m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/edge-healthz']
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
 volumes:
   storage:
+
+configs:
+  edge_nginx: { file: ./docker/edge/nginx.conf }
+  edge_onderhoud: { file: ./docker/edge/onderhoud.html }
 
 # SECRETS_DIR is the stack's secrets/ directory on the host (dir 0700, files 0444; see ops/README.md).
 secrets:
@@ -226,6 +292,8 @@ networks:
   web: { internal: true }
   # nginx <-> old app (and the tunnel). compose.naast-oud.yaml replaces it with the old stack's network.
   oud: { internal: true }
+  # Laravel (`app`) <-> SSR renderer of the shop pages, nothing else.
+  ssr: { internal: true }
   # Laravel services <-> `uitgang`; no way out of its own.
   uitgang: { internal: true }
   # Only `uitgang` is here: the one way out to the internet.

@@ -250,6 +250,15 @@ final class VismaTest extends TestCase
             ->assertJsonPath('settings.since', now('Europe/Amsterdam')->toDateString());
     }
 
+    public function test_settings_with_an_empty_article_list_are_saved_and_a_missing_list_is_422(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->connect(articles: false);
+
+        $this->putJson('/api/visma/settings', ['articles' => [], 'auto_sync' => false])->assertOk()->assertJsonPath('settings.auto_sync', false);
+        $this->putJson('/api/visma/settings', ['auto_sync' => false])->assertUnprocessable()->assertJsonValidationErrors('articles');
+    }
+
     public function test_automatic_sending_after_finalizing(): void
     {
         $this->actingAs(User::factory()->admin()->create());

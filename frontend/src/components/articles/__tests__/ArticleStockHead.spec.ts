@@ -110,6 +110,28 @@ describe('ArticleStockHistory', () => {
     expect(text).toContain('Beheer')
   })
 
+  it('fills in an unknown layer price and tells the screen to reload', async () => {
+    const calls = stubFetch({ [`PUT /api/stock/articles/${articleId}/layers/${uuid(2)}`]: [200, { layer_id: uuid(2), unit_cost_cents: 275 }] })
+    const wrapper = mount(ArticleStockHistory, { props: { stock: stock() } })
+    // Only the unknown layer gets a price field: the receipt price is fixed.
+    expect(wrapper.findAll('.layer-price')).toHaveLength(1)
+    await wrapper.get('.layer-price input').setValue('2,75')
+    await wrapper.get('.layer-price button').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/stock/articles/${articleId}/layers/${uuid(2)}`)
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  it('refuses an unreadable layer price without asking the server', async () => {
+    const calls = stubFetch({})
+    const wrapper = mount(ArticleStockHistory, { props: { stock: stock() } })
+    await wrapper.get('.layer-price input').setValue('abc')
+    await wrapper.get('.layer-price button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Vul een bedrag in')
+    expect(calls).toEqual([])
+  })
+
   it('says so when there is nothing yet', () => {
     const wrapper = mount(ArticleStockHistory, { props: { stock: stock({ layers: [], reservations: [], movements: [] }) } })
     expect(wrapper.text()).toContain('Nog geen voorraadlagen.')

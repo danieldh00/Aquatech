@@ -98,7 +98,9 @@ final class PriceListTest extends TestCase
 
         $article = Article::query()->findOrFail($preferred);
         $this->assertSame(1200, $article->cost_price_cents);
-        $this->assertSame(2400, $article->sale_price_cents);
+        // The sale price waits for Overnemen (Melding: TAK-0165).
+        $this->assertSame(2000, $article->sale_price_cents);
+        $this->getJson("/api/articles/{$preferred}")->assertOk()->assertJsonPath('price.proposal.proposed_cents', 2400);
         $this->assertSame(500, Article::query()->findOrFail($backup)->cost_price_cents);
         $this->assertSame(300, Article::query()->findOrFail($fixed)->cost_price_cents);
         $this->assertSame(2, SupplierPrice::query()->count());

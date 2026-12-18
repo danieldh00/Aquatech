@@ -1,0 +1,693 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import {
+  addHours,
+  addMaterial,
+  fetchPhotos,
+  fetchWorkOrder,
+  photoUrl,
+  PHOTO_KINDS,
+  updateWorkOrder,
+  uploadPhoto,
+  type PhotoKind,
+  type WorkOrder,
+  type WorkOrderPhoto,
+} from '@/api/workorders'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { can, moduleOn } from '@/session'
+import { formatQuantity } from '@/utils/quantity'
+import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
+
+import { dayLabel, todayIso } from '../dates'
+import { usePwaActions } from '../in-pwa'
+import PwaSignaturePad from '../PwaSignaturePad.vue'
+import { screenAllowed } from '../pwa-screens'
+
+/*
+ * Werkbon afmelden in the mobile app (Melding: TAK-0036): what to do and where, tick off the steps, book hours and
+ * material, add photos, let the customer sign and close the work order (status Gereed with the report). Everything goes
+ * through the existing work order API, so the pc screen shows the same; a closed work order is read-only here.
+ */
+const props = defineProps<{ id: string }>()
+
+const allowed = computed(() => screenAllowed('/werkbonnen', can, moduleOn))
+const order = ref<WorkOrder | null>(null)
+const photos = ref<WorkOrderPhoto[]>([])
+const failure = ref('')
+const notice = ref('')
+const closed = computed(() => order.value === null || order.value.locked || order.value.status === 'gereed' || order.value.status === 'geannuleerd')
+
+async function load(): Promise<void> {
+  const id = props.id
+  try {
+    const [found, list] = await Promise.all([fetchWorkOrder(id), fetchPhotos(id).catch(() => null)])
+    // Another work order was opened meanwhile: this answer is stale.
+    if (id !== props.id) return
+    order.value = found
+    photos.value = list?.data ?? []
+    report.value.notes = found.data.report.notes
+    report.value.signedBy = found.data.report.signed_by
+    failure.value = ''
+  } catch (error) {
+    if (id !== props.id) return
+    failure.value = error instanceof ApiError ? error.userMessage : 'De werkbon kon niet worden geladen.'
+  }
+}
+
+/** The error text of a failed save, shown at the top of the screen. */
+function fail(error: unknown, fallback: string): void {
+  notice.value = ''
+  failure.value = error instanceof ApiError ? error.userMessage : fallback
+}
+
+const mapsUrl = computed(() => {
+  const address = order.value?.customer.address ?? order.value?.address ?? ''
+  return address === '' ? '' : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+})
+const phone = computed(() => order.value?.customer.phone ?? '')
+
+// Steps: a tap ticks a step off or on.
+const savingStep = ref(false)
+async function toggleStep(stepId: string): Promise<void> {
+  const current = order.value
+  if (current === null || closed.value) return
+  savingStep.value = true
+  const steps = current.data.steps.map((step) => (step.id === stepId ? { ...step, done: !step.done } : step))
+  try {
+    const saved = await updateWorkOrder(current.id, { data: { steps }, revision: current.revision })
+    // Another work order was opened while saving: never show this answer on it.
+    if (props.id === current.id && order.value?.id === current.id) order.value = saved
+  } catch (error) {
+    if (props.id === current.id) {
+      fail(error, 'De stap kon niet worden opgeslagen.')
+      await load()
+    }
+  }
+  savingStep.value = false
+}
+
+// Hours of today (or another day).
+const hours = ref({ date: todayIso(), start: '', end: '', pause: '0' })
+const savingHours = ref(false)
+async function bookHours(): Promise<void> {
+  savingHours.value = true
+  try {
+    await addHours(props.id, {
+      work_date: hours.value.date,
+      start_time: hours.value.start || null,
+      end_time: hours.value.end || null,
+      break_minutes: Number.parseInt(hours.value.pause, 10) || 0,
+      kind: 'werk',
+      client_id: crypto.randomUUID(),
+    })
+    hours.value = { date: hours.value.date, start: '', end: '', pause: '0' }
+    notice.value = 'Uren geboekt.'
+    await load()
+  } catch (error) {
+    fail(error, 'De uren konden niet worden geboekt.')
+  }
+  savingHours.value = false
+}
+
+/** "7:30 uur". */
+function minutesLabel(minutes: number): string {
+  return `${String(Math.floor(minutes / 60))}:${String(minutes % 60).padStart(2, '0')} uur`
+}
+
+// Material: from the planned list with one tap, or a free line.
+const material = ref({ description: '', quantity: '1', unit: 'st' })
+const savingMaterial = ref(false)
+
+/** "2,5" or "2.5" as hundredths; null when it is not a positive number. */
+function hundredthsOf(text: string): number | null {
+  const value = Number.parseFloat(text.replace(',', '.'))
+  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : null
+}
+
+async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<void> {
+  savingMaterial.value = true
+  try {
+    await addMaterial(props.id, { ...line, used_on: todayIso(), client_id: crypto.randomUUID() })
+    notice.value = `${line.description} geboekt.`
+    await load()
+  } catch (error) {
+    fail(error, 'Het materiaal kon niet worden geboekt.')
+  }
+  savingMaterial.value = false
+}
+
+async function addFreeMaterial(): Promise<void> {
+  const quantity = hundredthsOf(material.value.quantity)
+  if (quantity === null || material.value.description.trim() === '') {
+    fail(null, 'Vul een omschrijving en een aantal groter dan 0 in.')
+    return
+  }
+  await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
+  material.value = { description: '', quantity: '1', unit: 'st' }
+}
+
+// Photos.
+const photoKind = ref<PhotoKind>('oplevering')
+const uploading = ref(false)
+const kindOptions = Object.entries(PHOTO_KINDS).map(([value, label]) => ({ value, label }))
+
+async function addPhoto(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file === undefined) return
+  uploading.value = true
+  try {
+    const [image, thumb] = await Promise.all([resizedImage(file), resizedImage(file, THUMB_SIDE)])
+    await uploadPhoto(props.id, { image, thumb, kind: photoKind.value, caption: '', customerVisible: photoKind.value === 'oplevering', takenAt: null })
+    photos.value = (await fetchPhotos(props.id)).data
+    notice.value = 'Foto toegevoegd.'
+  } catch (error) {
+    fail(error, 'De foto kon niet worden toegevoegd.')
+  }
+  uploading.value = false
+}
+
+// Report, signature and closing.
+const report = ref({ notes: '', signedBy: '' })
+const signature = ref<{ toBlob(): Promise<Blob | null>; clear(): void } | null>(null)
+const signed = ref(false)
+const closing = ref(false)
+/** The signature went up already: a retry after a failed close must not add it a second time. */
+const signatureSent = ref(false)
+
+/**
+ * The pad changed: a new or wiped drawing must be sent again on the next close.
+ *
+ * @param empty whether the pad is empty now
+ */
+function signChanged(empty: boolean): void {
+  signed.value = !empty
+  signatureSent.value = false
+}
+
+async function close(): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  if (signed.value && report.value.signedBy.trim() === '') {
+    fail(null, 'Vul de naam in van wie tekent.')
+    return
+  }
+  if (closing.value) return
+  closing.value = true
+  try {
+    const drawn = signatureSent.value ? null : await signature.value?.toBlob()
+    if (drawn) {
+      // The signature is kept as a delivery photo the customer also sees in the hand-over file.
+      const image = new File([drawn], 'handtekening.png', { type: 'image/png' })
+      const thumb = await resizedImage(image, THUMB_SIDE)
+      await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null })
+      signatureSent.value = true
+    }
+    const updated = await updateWorkOrder(current.id, {
+      status: 'gereed',
+      data: { report: { notes: report.value.notes, completed_on: todayIso(), signed_by: report.value.signedBy.trim() } },
+      revision: current.revision,
+    })
+    // Another work order was opened meanwhile: do not show this answer on its screen.
+    if (current.id === props.id) {
+      order.value = updated
+      photos.value = (await fetchPhotos(current.id)).data
+      failure.value = ''
+      notice.value = 'Werkbon afgemeld.'
+    }
+  } catch (error) {
+    fail(error, 'Afmelden is niet gelukt.')
+  }
+  closing.value = false
+}
+
+usePwaActions(() => {
+  const actions = []
+  if (phone.value !== '') actions.push({ label: 'Bellen', run: () => { window.location.href = `tel:${phone.value}` } })
+  if (mapsUrl.value !== '') actions.push({ label: 'Route', run: () => { window.open(mapsUrl.value, '_blank', 'noopener') } })
+  if (!closed.value) actions.push({ label: 'Afmelden', primary: true, disabled: closing.value, run: () => void close() })
+  return actions
+})
+
+onMounted(() => {
+  if (allowed.value) void load()
+})
+
+// The router reuses this view when only the id changes: start fresh for the other work order.
+watch(() => props.id, () => {
+  order.value = null
+  photos.value = []
+  failure.value = ''
+  notice.value = ''
+  signed.value = false
+  signatureSent.value = false
+  signature.value?.clear()
+  if (allowed.value) void load()
+})
+</script>
+
+<template>
+  <div class="pwa-page">
+    <UiAlert
+      v-if="!allowed"
+      tone="warning"
+    >
+      Je rol heeft geen toegang tot werkbonnen in de mobiele app.
+    </UiAlert>
+    <template v-else>
+      <UiAlert
+        v-if="failure"
+        tone="error"
+      >
+        {{ failure }}
+      </UiAlert>
+      <UiAlert
+        v-if="notice"
+        tone="success"
+      >
+        {{ notice }}
+      </UiAlert>
+      <p
+        v-if="order === null && !failure"
+        aria-busy="true"
+      >
+        Laden…
+      </p>
+      <template v-if="order !== null">
+        <div>
+          <h1 class="pwa-title">
+            {{ order.customer.name || order.title }}
+          </h1>
+          <p class="pwa-muted">
+            {{ order.number }} · {{ order.title }}
+          </p>
+        </div>
+        <UiCard title="Wat en waar">
+          <p>
+            <UiPill :tone="order.status === 'gereed' ? 'success' : 'neutral'">
+              {{ order.status_label }}
+            </UiPill>
+            <template v-if="order.planned_date">
+              {{ dayLabel(order.planned_date) }}<template v-if="order.start_time">
+                , {{ order.start_time }}<template v-if="order.end_time">
+                  –{{ order.end_time }}
+                </template>
+              </template>
+            </template>
+          </p>
+          <p v-if="order.customer.address">
+            <a
+              :href="mapsUrl"
+              target="_blank"
+              rel="noopener"
+            >{{ order.customer.address }}</a>
+          </p>
+          <p v-if="order.customer.phone">
+            <a :href="`tel:${order.customer.phone}`">{{ order.customer.phone }}</a>
+          </p>
+          <p
+            v-if="order.instructions"
+            class="pwa-pre"
+          >
+            {{ order.instructions }}
+          </p>
+          <p
+            v-if="order.site_notes"
+            class="pwa-pre pwa-muted"
+          >
+            {{ order.site_notes }}
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="order.data.steps.length > 0"
+          title="Werkstappen"
+        >
+          <ul class="pwa-checks">
+            <li
+              v-for="step in order.data.steps"
+              :key="step.id"
+            >
+              <label>
+                <input
+                  type="checkbox"
+                  :checked="step.done"
+                  :disabled="closed || savingStep"
+                  @change="toggleStep(step.id)"
+                >
+                <span>{{ step.title }}</span>
+              </label>
+            </li>
+          </ul>
+        </UiCard>
+
+        <UiCard title="Uren">
+          <ul
+            v-if="order.hours.length > 0"
+            class="pwa-lines"
+          >
+            <li
+              v-for="line in order.hours"
+              :key="line.id"
+            >
+              <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}</span>
+              <strong>{{ minutesLabel(line.minutes) }}</strong>
+            </li>
+          </ul>
+          <form
+            v-if="!closed"
+            class="pwa-form"
+            @submit.prevent="bookHours"
+          >
+            <UiField
+              v-slot="field"
+              label="Datum"
+            >
+              <UiInput
+                v-bind="field"
+                v-model="hours.date"
+                type="date"
+              />
+            </UiField>
+            <div class="pwa-row2">
+              <UiField
+                v-slot="field"
+                label="Van"
+              >
+                <UiInput
+                  v-bind="field"
+                  v-model="hours.start"
+                  type="time"
+                />
+              </UiField>
+              <UiField
+                v-slot="field"
+                label="Tot"
+              >
+                <UiInput
+                  v-bind="field"
+                  v-model="hours.end"
+                  type="time"
+                />
+              </UiField>
+            </div>
+            <UiField
+              v-slot="field"
+              label="Pauze (minuten)"
+            >
+              <UiInput
+                v-bind="field"
+                v-model="hours.pause"
+                inputmode="numeric"
+              />
+            </UiField>
+            <UiButton
+              type="submit"
+              variant="primary"
+              :busy="savingHours"
+            >
+              Uren boeken
+            </UiButton>
+          </form>
+        </UiCard>
+
+        <UiCard title="Materiaal">
+          <ul
+            v-if="order.materials.length > 0"
+            class="pwa-lines"
+          >
+            <li
+              v-for="line in order.materials"
+              :key="line.id"
+            >
+              <span>{{ line.description }}</span>
+              <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
+            </li>
+          </ul>
+          <template v-if="!closed">
+            <p
+              v-if="order.data.materials.length > 0"
+              class="pwa-muted"
+            >
+              Gepland, tik om als gebruikt te boeken:
+            </p>
+            <div class="pwa-chips">
+              <button
+                v-for="line in order.data.materials"
+                :key="line.id"
+                type="button"
+                class="pwa-chip"
+                :disabled="savingMaterial"
+                @click="useMaterial({ article_id: line.article_id, code: line.code, description: line.description, unit: line.unit, quantity_hundredths: line.quantity_hundredths })"
+              >
+                {{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }} {{ line.description }}
+              </button>
+            </div>
+            <form
+              class="pwa-form"
+              @submit.prevent="addFreeMaterial"
+            >
+              <UiField
+                v-slot="field"
+                label="Ander materiaal"
+              >
+                <UiInput
+                  v-bind="field"
+                  v-model="material.description"
+                  placeholder="Omschrijving"
+                />
+              </UiField>
+              <div class="pwa-row2">
+                <UiField
+                  v-slot="field"
+                  label="Aantal"
+                >
+                  <UiInput
+                    v-bind="field"
+                    v-model="material.quantity"
+                    inputmode="decimal"
+                  />
+                </UiField>
+                <UiField
+                  v-slot="field"
+                  label="Eenheid"
+                >
+                  <UiInput
+                    v-bind="field"
+                    v-model="material.unit"
+                  />
+                </UiField>
+              </div>
+              <UiButton
+                type="submit"
+                :busy="savingMaterial"
+              >
+                Materiaal boeken
+              </UiButton>
+            </form>
+          </template>
+        </UiCard>
+
+        <UiCard title="Foto's">
+          <div
+            v-if="photos.length > 0"
+            class="pwa-photos"
+          >
+            <a
+              v-for="photo in photos"
+              :key="photo.id"
+              :href="photoUrl(order.id, photo.id, false)"
+              target="_blank"
+              rel="noopener"
+            >
+              <img
+                :src="photoUrl(order.id, photo.id, true)"
+                :alt="photo.caption || PHOTO_KINDS[photo.kind as PhotoKind] || 'Foto'"
+                loading="lazy"
+              >
+            </a>
+          </div>
+          <div
+            v-if="!closed"
+            class="pwa-form"
+          >
+            <UiField
+              v-slot="field"
+              label="Soort foto"
+            >
+              <UiSelect
+                v-bind="field"
+                v-model="photoKind"
+                :options="kindOptions"
+              />
+            </UiField>
+            <label class="pwa-file">
+              {{ uploading ? 'Bezig…' : 'Foto maken' }}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                :disabled="uploading"
+                @change="addPhoto"
+              >
+            </label>
+          </div>
+        </UiCard>
+
+        <UiCard title="Afmelden">
+          <p v-if="closed && order.data.report.completed_on">
+            Afgemeld op {{ dayLabel(order.data.report.completed_on) }}<template v-if="order.data.report.signed_by">
+              , getekend door {{ order.data.report.signed_by }}
+            </template>.
+          </p>
+          <form
+            v-if="!closed"
+            class="pwa-form"
+            @submit.prevent="close"
+          >
+            <UiField
+              v-slot="field"
+              label="Opmerkingen voor het werkrapport"
+            >
+              <UiTextarea
+                v-bind="field"
+                v-model="report.notes"
+                :rows="3"
+                grow
+              />
+            </UiField>
+            <UiField
+              v-slot="field"
+              label="Naam van wie tekent"
+            >
+              <UiInput
+                v-bind="field"
+                v-model="report.signedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <PwaSignaturePad
+              ref="signature"
+              @change="signChanged($event)"
+            />
+            <UiButton
+              type="submit"
+              variant="primary"
+              :busy="closing"
+            >
+              Werkbon afmelden
+            </UiButton>
+          </form>
+        </UiCard>
+      </template>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.pwa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pwa-pre {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pwa-checks,
+.pwa-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-checks label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.pwa-checks input {
+  width: 22px;
+  height: 22px;
+}
+
+.pwa-lines li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.pwa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pwa-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-text);
+  text-align: left;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+}
+
+.pwa-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pwa-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.pwa-file {
+  position: relative;
+  padding: 0 16px;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  overflow: hidden;
+}
+
+.pwa-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+</style>

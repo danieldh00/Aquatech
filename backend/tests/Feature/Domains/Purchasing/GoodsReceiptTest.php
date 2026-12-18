@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -14,6 +15,7 @@ use Tests\TestCase;
  */
 final class GoodsReceiptTest extends TestCase
 {
+    use OrderRows;
     use PurchasingTestHelpers, RefreshDatabase;
 
     public function test_every_route_needs_login_and_the_right_orderpick(): void
@@ -108,7 +110,7 @@ final class GoodsReceiptTest extends TestCase
         $id = $this->text($order, 'id');
         $line = $this->text($order, 'lines.0.id');
         $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
-        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => (string) Str::uuid7(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
+        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => $this->webOrderRow(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
 
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/orderpick/receipts')->assertOk()->assertJsonCount(0, 'data');
@@ -129,7 +131,7 @@ final class GoodsReceiptTest extends TestCase
         $id = $this->text($order, 'id');
         $line = $this->text($order, 'lines.0.id');
         $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
-        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => (string) Str::uuid7(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
+        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => $this->webOrderRow(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
 
         $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])
             ->assertConflict()->assertJsonPath('code', 'not_receivable');

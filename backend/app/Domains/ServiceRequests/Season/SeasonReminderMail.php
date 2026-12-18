@@ -22,6 +22,9 @@ final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, Sh
 
     public int $tries = 5;
 
+    /** Seconds before the worker stops the job; below retry_after of its connection (Melding: TAK-0190). */
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
@@ -55,6 +58,7 @@ final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, Sh
 
     public function failed(?Throwable $error): void
     {
+        // The claim id is the uuid of this job's own row, so no tenant_id filter is needed (a queued job has no tenancy).
         DB::table('season_reminders_sent')->where('id', $this->claimId)->where('skipped', false)->delete();
     }
 }

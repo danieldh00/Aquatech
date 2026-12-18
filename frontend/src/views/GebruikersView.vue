@@ -8,6 +8,7 @@ import {
   disableUser,
   enableUser,
   fetchUsers,
+  inviteToApp,
   inviteUser,
   logoutUser,
   resetUserTwoFactor,
@@ -31,7 +32,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { session } from '@/session'
+import { moduleOn, session } from '@/session'
 
 /**
  * Beheer > Gebruikers: the staff accounts, searched, filtered and paged on the server (ADR 0020).
@@ -217,6 +218,17 @@ async function submitEdit(): Promise<void> {
   replaceUser(result.changed)
   editOpen.value = false
   notice.value = `De gegevens van ${result.changed.name} zijn opgeslagen.`
+}
+
+/** Mails the address of the mobile app with the install steps (only when the module Mobiele app is on). */
+async function sendAppInvite(): Promise<void> {
+  const user = editing.value
+  if (user === null) return
+  const result = { message: '' }
+  const ok = await saving.run(async () => {
+    result.message = await inviteToApp(user.id)
+  })
+  if (ok) editNotice.value = result.message
 }
 
 async function sendInvite(): Promise<void> {
@@ -598,6 +610,13 @@ function onResetTwoFactor(): void {
             @click="sendInvite"
           >
             Uitnodiging opnieuw sturen
+          </UiButton>
+          <UiButton
+            v-if="!editing.disabled && moduleOn('pwa')"
+            :busy="saving.busy.value"
+            @click="sendAppInvite"
+          >
+            Uitnodiging mobiele app
           </UiButton>
           <UiButton
             v-if="editing.two_factor_enabled && !isSelf"

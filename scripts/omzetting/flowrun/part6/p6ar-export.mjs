@@ -1,0 +1,22 @@
+// S111: accounting export. Old = JSON from GET /api/invoices/export turned into Excel in the browser (invoice-core exportRows); new = server xlsx.
+import fs from 'fs';
+import { createRequire } from 'module';
+import { as, call, snip, cls, verdict, one, all, close, tag, rawNew } from './p6ar-lib.mjs';
+const require = createRequire(import.meta.url);
+const InvoiceCore = require('/home/user/Aquatech/hub/frontend/facturen/invoice-core.js');
+const { o, n } = await as('beheerder');
+const ref = 'P6EXP' + tag;
+const od = { customer: { name: 'P6 Export Klant', email: 'exp@voorbeeld.test' }, reference: ref, lines: [{ description: 'Pijp', qty: 2.5, unit: 'm', price: 10.5, vat: 21, group: 'producten' }, { description: 'Werk', qty: 3, unit: 'uur', price: 55, vat: 21, group: 'arbeid' }, { description: 'Laag btw', qty: 1, price: 100, vat: 9, group: 'overig' }] };
+const nd = { customer: { name: 'P6 Export Klant', email: 'exp@voorbeeld.test' }, reference: ref, lines: [{ description: 'Pijp', quantity: '2.5', unit: 'm', unit_price_cents: 1050, vat_rate: 21, revenue_group: 'producten' }, { description: 'Werk', quantity: '3', unit: 'uur', unit_price_cents: 5500, vat_rate: 21, revenue_group: 'arbeid' }, { description: 'Laag btw', quantity: '1', unit_price_cents: 10000, vat_rate: 9, revenue_group: 'overig' }] };
+const oc = await call(o, 'POST', '/api/invoices', { data: od }), nc = await call(n, 'POST', '/api/invoices', nd);
+const nid = nc.json?.id ?? nc.json?.data?.id;
+await call(o, 'POST', `/api/invoices/${oc.json.id}/finalize`, {}); await call(n, 'POST', `/api/invoices/${nid}/finalize`, {});
+const today = new Date().toISOString().slice(0, 10);
+const oe = await call(o, 'GET', `/api/invoices/export?from=${today}&to=${today}`);
+console.log('old export', oe.status, Object.keys(oe.json || {}), (oe.json?.items || []).length);
+const mine = (oe.json.items || []).filter((x) => x.data?.reference === ref);
+const oldRows = InvoiceCore.exportRows(mine, oe.json.settings).map((r) => [r.category, r.account, r.rate, Math.round(r.base * 100), Math.round(r.vat * 100), Math.round(r.total * 100)]);
+const nx = await rawNew(n, 'GET', `/api/invoices/export?from=${today}&to=${today}`);
+fs.writeFileSync('/tmp/p6ar-export.xlsx', nx.buf); console.log('new export', nx.status, nx.ct, nx.buf.length);
+await close();
+console.log(JSON.stringify(oldRows));

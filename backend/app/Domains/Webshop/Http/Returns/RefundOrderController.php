@@ -6,7 +6,6 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Staff give (part of) an online payment back without a return: a payment that came in after cancelling, goodwill.
@@ -14,12 +13,8 @@ use Illuminate\Http\Request;
  */
 final class RefundOrderController
 {
-    public function __invoke(Request $request, string $order, Refunds $refunds): JsonResponse
+    public function __invoke(RefundOrderRequest $request, string $order, Refunds $refunds): JsonResponse
     {
-        $request->validate([
-            'amount_cents' => ['required', 'integer', 'min:1', 'max:100000000'],
-            'note' => ['nullable', 'string', 'max:200'],
-        ]);
         $found = WebOrder::query()->select(['id', 'number'])->find($order);
         if ($found === null) {
             return new JsonResponse(['message' => __('retouren.order_not_found'), 'code' => 'order_not_found'], 404);

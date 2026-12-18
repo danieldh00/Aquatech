@@ -9,7 +9,7 @@
 #   - uitgang: the shorter allowlist of docker/web/egress.proef.conf (no DPD live, no Visma)
 #   - oudeapp (the old Node app for the webshop and the screens that are not converted yet): only internal
 #     networks, so it cannot reach the internet at all (no mail, Mollie, Visma, Drive or WooCommerce)
-# Only `web` joins the tunnel's network (OLD_APP_NETWORK), as hub-proef-web. Never the names aquatech or postgres.
+# Only `hub-edge` joins the tunnel's network (OLD_APP_NETWORK), as hub-proef-web. Never the names aquatech or postgres.
 services:
   db:
     # Small: one tester. Production's PostgreSQL keeps its own settings.
@@ -51,6 +51,9 @@ services:
     environment:
       # The old app of THIS stack, never production's (`aquatech` would resolve to it on the tunnel network).
       OLD_APP_UPSTREAM: oudeapp:3300
+
+  # The edge (compose.yaml) is what joins the tunnel's network, as hub-proef-web; `web` stays inside the stack.
+  hub-edge:
     networks:
       tunnel:
         aliases: [hub-proef-web]
@@ -105,7 +108,7 @@ secrets:
   shop_api_key: { file: '${SECRETS_DIR}/shop_api_key' }
 
 networks:
-  # The tunnel's Docker network (the old app's default network); only `web` joins it.
+  # The tunnel's Docker network (the old app's default network); only `hub-edge` joins it.
   tunnel:
     external: true
     name: ${OLD_APP_NETWORK:?OLD_APP_NETWORK ontbreekt (netwerk van de tunnel)}

@@ -101,7 +101,7 @@ final class ShipmentMails
         }
         $expected = $backorder === [] ? [] : $this->incoming->expectedOn(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
         $pickup = $shipment['carrier'] === 'ophalen';
-        $tracking = $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null;
+        $tracking = $pickup ? null : $shipment['tracking_code'];
         $profile = $this->company->get();
         $replyTo = filter_var($profile['email'], FILTER_VALIDATE_EMAIL) !== false ? $profile['email'] : null;
         $text = ShipmentText::customer([
@@ -135,7 +135,7 @@ final class ShipmentMails
         ));
         $proof = $order->dropship_proof_email;
         if ($order->dropshipping && $shipment['carrier'] !== 'ophalen' && is_string($proof) && $proof !== '' && strcasecmp($proof, $order->email) !== 0) {
-            $code = $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null;
+            $code = $shipment['tracking_code'];
             Mail::to($proof)->queue(new ShipmentProofMail($order->number, $code, self::trackingUrl($shipment['carrier'], $code)));
         }
     }

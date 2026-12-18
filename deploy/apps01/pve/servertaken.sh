@@ -408,6 +408,10 @@ HOST_TASK_IDS=(
   027-overstap-nieuwe-app
   028-nieuwe-app-updaten-vanuit-de-app
   029-nieuwe-app-updaten-herstellen
+  030-schijfruimte-terugwinnen
+  031-webshop-testpagina-vue
+  032-back-ups-herstel-en-hersteltest
+  033-schijfruimte-en-veilig-updaten
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -667,6 +671,69 @@ install_updaten_vanuit_de_app() {
 # unit; the diagnosis is in the output.
 hosttask_029_nieuwe_app_updaten_herstellen() {
   install_updaten_vanuit_de_app
+}
+# Task 030: win schijfruimte terug en houd hem vrij. Zet de servertaken van hub-prod op de vaste commit (0001), laat 0005 de
+# back-upspiegel als hard links vullen (geen tweede kopie van de dumps), zet 0008 (dagelijkse schijfmeting voor Beheer > Systeem >
+# Back-ups) aan en ruimt meteen de ongebruikte hub-images op (0008 --opruimen). De volgende updates ruimen zelf op (0002).
+hosttask_030_schijfruimte_terugwinnen() {
+  local dir rc=0 root="${HUB_ROOT:-/opt/aquatech-hub}" stack_dir
+  stack_dir="$root/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0005-back-ups-zichtbaar.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0008-schijfgebruik.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0008-schijfgebruik.sh" hub-prod --opruimen
+}
+# Task 031 (ADR 0154): the shop test page in Vue needs the new compose file of hub-prod (service `ssr`, internal :8082 of `web`).
+# Puts the servertaken of hub-prod on the fixed commit (0001) and restarts the stack with it (0002 --force: same images, new
+# compose). Waits for a running timer update instead of skipping it.
+hosttask_031_webshop_testpagina_vue() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-prod --force
+}
+# Task 032 (TAK-0182, ADR 0156): backups managed from the new app. Puts the servertaken of hub-prod on the fixed commit
+# (0001), installs the restore test of the whole system (0007, started by 0009) and 0009 (WAL summaries on, path unit and
+# timer for the schedule of Beheer > Systeem > Back-ups, first full physical backup), then prints the state.
+hosttask_032_back_ups_herstel_en_hersteltest() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0007-hersteltest-back-up.sh" hub-prod --installeren || true
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --diagnose || true
+}
+# Task 033 (TAK-0186, TAK-0187): puts the servertaken of hub-prod on the fixed commit (0001: the new 0002 with backup and
+# migration dry run before an update, the disk checks in 0007/0009), shows what 0010 would remove, then installs its daily
+# timer, which frees the space right away and prints free space before and after.
+hosttask_033_schijfruimte_en_veilig_updaten() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden; draai eerst taak 027." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0010-schijfruimte-vrijmaken.sh" hub-prod || true
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0010-schijfruimte-vrijmaken.sh" hub-prod --installeren || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --diagnose || true
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

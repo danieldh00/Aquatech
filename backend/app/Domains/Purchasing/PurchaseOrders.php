@@ -227,7 +227,7 @@ final class PurchaseOrders
      * Quantity and unit cost stay per piece; an empty price or supplier number then comes from that pack.
      *
      * @param  list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>  $lines
-     * @return list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>
+     * @return list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null, supplier_product_name: string, supplier_note: string}>
      */
     public function prepareLines(string $supplierId, array $lines, ?string $currentSupplierId = null): array
     {
@@ -294,6 +294,8 @@ final class PurchaseOrders
                 'unit_cost_cents' => $line['unit_cost_cents'] ?? $packCost ?? $link['cost_price_cents'] ?? $article['cost_price_cents'],
                 'pack_name' => $packName,
                 'pack_qty' => $packQty,
+                'supplier_product_name' => $link['supplier_product_name'] ?? '',
+                'supplier_note' => $link['supplier_note'] ?? '',
             ];
         }
 
@@ -303,7 +305,7 @@ final class PurchaseOrders
     /**
      * Replaces the lines of an order.
      *
-     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>  $rows
+     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null, supplier_product_name: string, supplier_note: string}>  $rows
      */
     public function writeLines(PurchaseOrder $order, array $rows): void
     {

@@ -6,8 +6,12 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
+use App\Domains\Klanten\Debtor;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Pdf\PdfDocument;
 
 /**
@@ -97,6 +101,20 @@ final class InvoicePdf
         } else {
             $info[] = [$this->t('due'), $this->day($invoice->due_date->toDateString())];
         }
+        $debtorNumber = $invoice->debtor_id === null ? null : Debtor::query()->whereKey($invoice->debtor_id)->value('number');
+        if (is_scalar($debtorNumber) && (string) $debtorNumber !== '') {
+            $info[] = [$this->t('debtor'), (string) $debtorNumber];
+        }
+        $workOrderNumber = $invoice->work_order_id === null ? null : WorkOrder::query()->whereKey($invoice->work_order_id)->value('number');
+        if (is_string($workOrderNumber) && $workOrderNumber !== '') {
+            $info[] = [$this->t('work_order'), $workOrderNumber];
+        }
+        // "Uw offerte: OF-…" on an invoice of a quote, its work order or a sales order made from it (TAK-0144).
+        $quoteId = $invoice->quote_id ?? ($invoice->web_order_id === null ? null : WebOrder::query()->whereKey($invoice->web_order_id)->value('quote_id'));
+        $quoteNumber = is_string($quoteId) ? Quote::query()->whereKey($quoteId)->value('number') : null;
+        if (is_string($quoteNumber) && $quoteNumber !== '') {
+            $info[] = [$this->t('your_quote'), $quoteNumber];
+        }
         if ($invoice->reference !== null) {
             $info[] = [$this->t('about'), $invoice->reference];
         }
@@ -144,12 +162,45 @@ final class InvoicePdf
                 $this->pdf->text($payLine, self::LEFT + 14, $this->top + 8 + $index * 13, 9.5);
             }
             $this->top += $height + 14;
+            $this->epcQr($invoice);
         }
         if ($settings['footer'] !== '') {
             $this->paragraph($settings['footer'], 8, self::MUTED);
         }
 
         return $this->frame->output();
+    }
+
+    /**
+     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041): scan and pay without
+     * typing the IBAN. Skipped when the company has no valid IBAN.
+     */
+    private function epcQr(Invoice $invoice): void
+    {
+        if ($invoice->web_order_change_id === null || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
+            return;
+        }
+        $payload = EpcQr::payload($this->company['company_name'], $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        if ($payload === null) {
+            return;
+        }
+        $matrix = EpcQr::matrix($payload);
+        $module = 2.2;
+        $size = (count($matrix) + 4) * $module;
+        if ($this->top + $size + 14 > $this->bottom) {
+            $this->newPage();
+        }
+        $this->pdf->rect(self::LEFT, $this->top, $size, $size, '#ffffff', self::LINE);
+        foreach ($matrix as $y => $row) {
+            foreach ($row as $x => $dark) {
+                if ($dark) {
+                    $this->pdf->rect(self::LEFT + ($x + 2) * $module, $this->top + ($y + 2) * $module, $module, $module, '#000000');
+                }
+            }
+        }
+        $this->pdf->text($this->t('scan_to_pay'), self::LEFT + $size + 10, $this->top + 8, 9, true);
+        $this->pdf->text($this->t('scan_to_pay_hint'), self::LEFT + $size + 10, $this->top + 22, 8.5, false, self::MUTED);
+        $this->top += $size + 14;
     }
 
     /**

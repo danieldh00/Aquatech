@@ -7,6 +7,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\ServiceRequests\Season\SeasonReminderMail;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\ServiceRequests\Season\SeasonReminderSettings;
+use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,9 @@ final class SeasonRemindersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Customers no longer reach the app API (TAK-0170, RejectCustomerAccountTest); the portal code stays and keeps
+        // its own tests, so it can come back without surprises.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         CarbonImmutable::setTestNow('2026-03-20 09:00:00');
         config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'info@example.nl']);
         app(InvoiceSettings::class)->saveProfile(['company_name' => 'Testbedrijf', 'email' => 'kantoor@example.test']);

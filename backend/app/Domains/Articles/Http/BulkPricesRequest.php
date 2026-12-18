@@ -24,6 +24,7 @@ final class BulkPricesRequest extends FormRequest
         $rules = [
             'ids' => ['required', 'array', 'min:1', 'max:'.BulkPrices::MAX],
             'ids.*' => ['required', 'uuid', 'distinct'],
+            'cost_effective_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
         ];
         foreach (self::FIELDS as $field) {
             $rules[$field] = ['nullable', 'array'];
@@ -66,6 +67,14 @@ final class BulkPricesRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /** The date the new purchase price takes effect (Y-m-d), or null for at once. Only meant with a purchase price change. */
+    public function costEffectiveOn(): ?string
+    {
+        $date = $this->input('cost_effective_on');
+
+        return is_string($date) && $date !== '' && $this->input('cost') !== null ? $date : null;
     }
 
     /**

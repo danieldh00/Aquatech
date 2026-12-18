@@ -55,6 +55,21 @@ final class AppLog
         app(self::class)->record('error', 'fout', self::describe($error), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
     }
 
+    /**
+     * Domain refusals that render their own 4xx answer (ShipmentRefused, CountConflict, ...). They are normal flow, so
+     * they are not reported as errors. A refusal with status 500 or higher (a failing provider) still is.
+     */
+    public static function isExpectedRefusal(Throwable $error): bool
+    {
+        $name = class_basename($error);
+        if (preg_match('/(Refused|Conflict)$/', $name) !== 1) {
+            return false;
+        }
+        $status = property_exists($error, 'status') ? $error->status : 409;
+
+        return is_int($status) && $status < 500;
+    }
+
     /** Text for an error line: a database error only gives its code, because its message holds the SQL with the filled-in values (personal data). */
     public static function describe(Throwable $error): string
     {

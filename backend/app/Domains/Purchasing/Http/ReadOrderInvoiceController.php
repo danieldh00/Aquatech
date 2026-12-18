@@ -12,7 +12,6 @@ use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * POST /api/purchasing/orders/{order}/invoice/read: reads an invoice (or other document) that came after a receipt and
@@ -21,14 +20,14 @@ use Illuminate\Http\Request;
  */
 final class ReadOrderInvoiceController
 {
-    public function __invoke(Request $request, PurchaseOrder $order, SupplierDocumentReading $reading, OrderDocumentMatcher $matcher, FreightInvoices $freight, AuditLog $audit): JsonResponse
+    public function __invoke(OrderDocumentFileRequest $request, PurchaseOrder $order, SupplierDocumentReading $reading, OrderDocumentMatcher $matcher, FreightInvoices $freight, AuditLog $audit): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
         if (! in_array($order->status, [PurchaseOrder::RECEIVED, PurchaseOrder::PARTLY_RECEIVED], true)) {
             return new JsonResponse(['code' => 'not_received', 'message' => 'Een factuur lees je in op een ontvangen order.'], 409, ['Cache-Control' => 'no-store']);
         }
-        $bytes = ReadOrderDocumentController::upload($request);
+        $bytes = $request->bytes();
         try {
             $read = $reading->read($bytes);
         } catch (OrderDocumentFailed $error) {

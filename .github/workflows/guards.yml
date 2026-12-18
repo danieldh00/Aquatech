@@ -64,7 +64,7 @@ jobs:
           }
           deel claude .claude/hooks '^\.claude/'
           deel ops ops '^ops/'
-          deel omzetlijst scripts/omzetting '^(hub/backend/src/|scripts/omzetting/|docs/omzetting/)'
+          deel omzetlijst scripts/omzetting '^(hub/backend/src/(webshop|platform)/|scripts/omzetting/|docs/omzetting/)'
 
   hooks:
     needs: wijzigingen

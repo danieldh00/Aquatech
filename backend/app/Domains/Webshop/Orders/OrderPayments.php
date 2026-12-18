@@ -23,6 +23,7 @@ final class OrderPayments
         private readonly ShopAddress $address,
         private readonly OrderConfirmations $confirmations,
         private readonly OrderReservations $reservations,
+        private readonly LatePayments $latePayments,
     ) {}
 
     /**
@@ -180,10 +181,15 @@ final class OrderPayments
 
                 continue;
             }
+            // One conditional update claims the change: of two syncs at once only one sees the payment turn paid, so a
+            // late or double payment is refunded once.
+            $turned = false;
             if ($payment->status !== $row->status) {
-                $row->forceFill(['status' => $payment->status])->save();
+                $turned = DB::table('web_order_payments')
+                    ->where('id', $row->id)->where('tenant_id', $order->tenant_id)->where('status', $row->status)
+                    ->update(['status' => $payment->status, 'updated_at' => now()]) === 1;
             }
-            $this->apply($order, $payment, $row->amount_cents);
+            $this->apply($order, $payment, $row->amount_cents, $turned);
         }
 
         $status = WebOrder::query()->whereKey($order->id)->value('pay_status');
@@ -191,7 +197,7 @@ final class OrderPayments
         return is_string($status) ? $status : null;
     }
 
-    private function apply(WebOrder $order, ProviderPayment $payment, int $amountCents): void
+    private function apply(WebOrder $order, ProviderPayment $payment, int $amountCents, bool $turned): void
     {
         if ($payment->status === 'paid' && $amountCents === $order->total_incl_cents) {
             $changed = DB::table('web_orders')
@@ -207,10 +213,14 @@ final class OrderPayments
                 // After the commit, so the mail can never undo the paid state Mollie already confirmed.
                 DB::afterCommit(fn () => $this->confirmations->send($order->id, true));
             }
-            // Paid after the order was cancelled: never paid, the money has to go back (refunds follow; until then by hand).
-            if ($changed === 0 && WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {
-                $this->audit->record('webshop_payment_after_cancel', null, ['order' => $order->number, 'payment' => $payment->id]);
-                Log::error('Webshop payment after cancel, refund by hand', ['order' => $order->number, 'payment' => $payment->id]);
+            // A payment that must not count goes back at once, and the customer hears so (LatePayments): paid after the
+            // order was cancelled, or a second payment of an order that is already paid. Only when this call saw it turn paid.
+            if ($changed === 0 && $turned) {
+                if (WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {
+                    $this->latePayments->handle($order, $payment->id, $amountCents, 'geannuleerd');
+                } elseif (WebOrder::query()->whereKey($order->id)->where('pay_status', WebOrder::PAY_PAID)->exists()) {
+                    $this->latePayments->handle($order, $payment->id, $amountCents, 'dubbel');
+                }
             }
 
             return;

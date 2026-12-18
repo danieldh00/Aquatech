@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 
 /**
  * The texts of the order confirmation, word for word as the old shop sent them (hub/backend/src/webshop/
@@ -46,9 +47,11 @@ final class OrderConfirmationText
         $withdrawal = 'Als consument kun je binnen '.self::WITHDRAWAL_DAYS.' dagen na ontvangst herroepen: '.($link !== '' ? 'open je bestelling via de link hierboven' : 'log in')
             .' en kies bij je bestelling Retour aanvragen, of antwoord op deze mail. Onze algemene voorwaarden, privacyverklaring en het herroepingsrecht met modelformulier staan onderaan elke pagina van de webshop.';
 
+        $text = MailTexts::resolve($order['paid'] ? 'confirmation_paid' : 'confirmation_account', ['subject' => self::SUBJECT, 'body' => $order['paid'] ? self::BODY_PAID : self::BODY_ON_ACCOUNT]);
+
         return [
-            'subject' => MailTemplate::subject(self::SUBJECT, $values),
-            'paragraphs' => [...MailTemplate::paragraphs($order['paid'] ? self::BODY_PAID : self::BODY_ON_ACCOUNT, $values), $withdrawal],
+            'subject' => MailTemplate::subject($text['subject'], $values),
+            'paragraphs' => [...MailTemplate::paragraphs($text['body'], $values), $withdrawal],
         ];
     }
 

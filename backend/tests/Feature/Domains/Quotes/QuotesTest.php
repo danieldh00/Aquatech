@@ -7,9 +7,11 @@ use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\Planner\Plan;
+use App\Domains\PriceAgreements\CustomerPriceAgreement;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteAccepted;
 use App\Domains\Quotes\QuoteMail;
+use App\Domains\Quotes\QuoteSender;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -23,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ConfiguresMail;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -32,6 +35,7 @@ use Tests\TestCase;
  */
 final class QuotesTest extends TestCase
 {
+    use ConfiguresMail;
     use FakesPdok;
     use RefreshDatabase;
     use StockTestHelpers;
@@ -40,6 +44,7 @@ final class QuotesTest extends TestCase
     {
         parent::setUp();
         $this->fakePdok();
+        $this->configureMail();
     }
 
     public function test_customer_and_delivery_address_must_be_exactly_the_bag_address(): void
@@ -301,6 +306,19 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
     }
 
+    public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => '', 'services.microsoft_graph.client_id' => '', 'services.microsoft_graph.client_secret' => '']);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])
+            ->assertStatus(409)->assertJsonPath('code', 'mail_not_configured');
+        Mail::assertNothingQueued();
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('status', 'concept')->assertJsonPath('sent_to', null);
+    }
+
     public function test_pdf_and_mail_with_link(): void
     {
         Mail::fake();
@@ -316,6 +334,22 @@ final class QuotesTest extends TestCase
         $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk()
             ->assertJsonPath('status', 'verzonden')->assertJsonPath('sent_to', 'klant@example.com')->assertJsonPath('share.active', true);
         Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && str_contains($mail->text, '/app/offerte#t='));
+    }
+
+    public function test_sending_the_unchanged_draft_of_an_unshared_quote_has_the_real_link_and_no_placeholder(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $draft = $this->getJson('/api/quotes/'.$id.'/mail')->assertOk();
+        $text = $draft->json('text');
+        $this->assertIsString($text);
+        $this->assertStringContainsString(QuoteSender::LINK_PLACEHOLDER, $text);
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com', 'subject' => $draft->json('subject'), 'text' => $text])->assertOk();
+        Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => ! str_contains($mail->text, '(de link wordt')
+            && substr_count($mail->text, '/app/offerte#t=') === 1);
     }
 
     public function test_mail_copy_preference_adds_a_bcc_to_the_sent_quote(): void
@@ -369,6 +403,24 @@ final class QuotesTest extends TestCase
         $this->assertSame(['overig'], Invoice::query()->findOrFail($invoiceId)->lines()->where('is_deposit', true)->pluck('revenue_group')->all());
         $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
         $this->deleteJson('/api/quotes/'.$id.'?confirm=x')->assertConflict()->assertJsonPath('code', 'has_invoice');
+    }
+
+    public function test_a_deposit_invoice_says_exactly_the_agreed_amount_and_the_final_invoice_deducts_it_to_the_cent(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        // 100,00 incl. 21% VAT has no whole-cent net amount: it used to come out as 99,99 (TAK-0192, F-03).
+        $draft = [...$this->draft(), 'deposit' => ['on' => true, 'type' => 'amount', 'bp' => 3000, 'cents' => 10000]];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+
+        $deposit = Invoice::query()->where('quote_id', $id)->whereNotNull('deposit')->firstOrFail();
+        $this->assertTrue($deposit->prices_incl);
+        $this->assertSame(10000, $deposit->total_cents);
+
+        $invoiceId = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoiceId);
+        $this->assertSame(13008, $deposit->total_cents + Invoice::query()->findOrFail($invoiceId)->total_cents);
     }
 
     public function test_work_order_from_an_accepted_quote_and_its_final_invoice(): void
@@ -444,8 +496,17 @@ final class QuotesTest extends TestCase
         $customer->forceFill(['name' => 'Piet Gras', 'company_name' => 'Gras BV', 'email' => 'piet@example.com', 'customer_group' => 'zakelijk'])->save();
         $this->getJson('/api/quotes/customers?q=gras')->assertOk()->assertJsonPath('data.0.id', $customer->id)
             ->assertJsonPath('data.0.name', 'Gras BV')->assertJsonPath('data.0.contact', 'Piet Gras');
-        $this->article('UD.KBI.20.12');
+        $article = $this->article('UD.KBI.20.12');
         $this->getJson('/api/quotes/articles?q=KBI')->assertOk()->assertJsonPath('data.0.code', 'UD.KBI.20.12')->assertJsonPath('data.0.unit_price_cents', 250);
+        // With the quote's customer the price is that customer's price (Prijsafspraken: a net price on the article).
+        $agreement = new CustomerPriceAgreement;
+        $agreement->forceFill(['customer_id' => $customer->id, 'article_id' => $article->id, 'kind' => 'netto', 'net_price_cents' => 199])->save();
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id='.$customer->id)->assertOk()->assertJsonPath('data.0.unit_price_cents', 199);
+        // An archived customer gets the sale price, as in the shop.
+        $customer->forceFill(['archived_at' => now()])->save();
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id='.$customer->id)->assertOk()->assertJsonPath('data.0.unit_price_cents', 250);
+        $customer->forceFill(['archived_at' => null])->save();
+        $this->getJson('/api/quotes/articles?q=KBI&customer_id=nope')->assertUnprocessable();
         $this->getJson('/api/quotes/articles?q='.str_repeat('x', 101))->assertUnprocessable();
 
         // A quote with a known customer takes its payment term and language.

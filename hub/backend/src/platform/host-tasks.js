@@ -203,6 +203,30 @@ const HOST_TASKS = [
     description: 'De knop Nu controleren in de nieuwe app doet niets: de aanvraag blijft staan. Deze taak zet de pad-unit en de kwartiertimer van updaten vanuit de app opnieuw voor de proefomgeving en de nieuwe productiestack (de overstap zette alleen een timer zonder pad-unit), werkt de nieuwe app meteen bij en toont wat er draait (units, log, rechten, mounts). De live app en haar database blijven ongemoeid.',
     addedAt: '2026-12-14',
   },
+  {
+    id: '030-schijfruimte-terugwinnen',
+    title: 'Schijfruimte terugwinnen en vrij houden',
+    description: 'De schijf van de server raakte vol (minder dan 20% vrij stopt updates). Oorzaken: elke release liet een oud image van de nieuwe app achter (op digest opgehaald, dus niet dangling) en de back-upspiegel voor de app was een tweede kopie van alle dumps. Deze taak zet de servertaken van de nieuwe productiestack op de nieuwste versie, laat de spiegel voortaan als hard links werken (zelfde bewaartermijn, geen tweede kopie: ongeveer 10 GB terug), zet een dagelijkse schijfmeting aan (Beheer > Systeem > Back-ups toont de schijfruimte) en ruimt meteen de ongebruikte images van de nieuwe app op. Daarna ruimt elke update zelf op. Back-ups, WAL, databases en de oude app blijven ongemoeid.',
+    addedAt: '2026-12-16',
+  },
+  {
+    id: '031-webshop-testpagina-vue',
+    title: 'Webshop: testpagina in de nieuwe techniek',
+    description: 'Zet de servertaken van de nieuwe productiestack op de nieuwste versie en start hem opnieuw, zodat de testpagina van de webshop werkt: /test/product/<naam>/ toont dezelfde productpagina, maar gebouwd met de onderdelen van de nieuwe app (Vue, op de server opgebouwd). Er komt een kleine extra container bij die de pagina opbouwt. De gewone productpagina’s, de huidige app en de database blijven ongemoeid; de testpagina staat niet in zoekmachines.',
+    addedAt: '2026-12-17',
+  },
+  {
+    id: '032-back-ups-herstel-en-hersteltest',
+    title: 'Nieuwe app: back-upschema, terugzetten en volledige hersteltest',
+    description: 'Zet de back-ups van de nieuwe app aan zoals ingesteld in Beheer > Systeem > Back-ups: elke dag een incrementele en elke week een volledige back-up van de database (PostgreSQL 17 zelf, versleuteld), met meteen een eerste volledige back-up. Daarna werken in de app ook Nu back-up maken, de hele database terugzetten (eerst een veiligheidsback-up, bij een fout gaat de vorige stand terug), losse records terugzetten en de wekelijkse hersteltest: die zet het hele systeem uit de back-up op in losse tijdelijke containers zonder internet, meet de tijd van leeg tot live en ruimt alles weer op. PostgreSQL leest zijn instellingen even opnieuw in; de app en de huidige app blijven draaien.',
+    addedAt: '2026-12-17',
+  },
+  {
+    id: '033-schijfruimte-en-veilig-updaten',
+    title: 'Nieuwe app: schijfruimte vrijmaken en veiliger updaten',
+    description: 'De schijf van de server zit rond 19% vrij; onder 20% weigert de server updates. Deze taak zet de servertaken van de nieuwe productiestack op de nieuwste versie en ruimt oude back-upkopieën op met een vaste bewaartermijn: de nieuwste 7 nachtelijke dumps van de nieuwe app, de nieuwste 3 dumps en 3 app-back-ups van de oude app (terugval), de nieuwste basisback-up van de oude app met het WAL-archief vanaf zijn begin, en ongebruikte images van de nieuwe app. Nooit de hoofdsleutel, de databases of de nieuwe back-upketens. Daarna houdt een dagelijkse timer het zo. Verder: back-ups en de hersteltest slaan zichzelf over als de schijf te vol zou raken (Bewaking waarschuwt), en elke update van de nieuwe app maakt eerst een back-up en test de migraties op een wegwerpkopie; mislukt dat, dan blijft de huidige versie draaien. De app en de database blijven gewoon draaien.',
+    addedAt: '2026-12-18',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

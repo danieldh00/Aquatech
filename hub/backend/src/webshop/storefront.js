@@ -17,9 +17,21 @@ const { clientKey } = require('../beveiliging/auth');
 const ContactForm = require('./contact');
 const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
+const { withVatNumber } = require('./storefront-vat-evidence');
 const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
+const { productPageModel, browsePageModel, searchPageModel } = require('./storefront-vue-model');
+const { applySpecFilters } = require('./storefront-spec-filters');
+const { cartPageModel } = require('./storefront-vue-cart-model');
+const { contactPageModel } = require('./storefront-vue-contact-model');
+const { wholesalePageModel } = require('./storefront-vue-wholesale-model');
+const { homePageModel } = require('./storefront-vue-home-model');
+const { contentPageModel, aboutPageModel, knowledgeIndexModel, articleModel, adviceIndexModel, landingModel } = require('./storefront-vue-cms-model');
+const AccountModels = require('./storefront-vue-account-model');
+const OrderModels = require('./storefront-vue-order-model');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
+const { projectListsPage, projectListPage, quoteFormPage } = require('./storefront-project-list-pages');
+const { shopQuotesPage, shopQuotePage } = require('./storefront-shop-quote-pages');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
@@ -28,6 +40,8 @@ const { wholesalePage, orderableProducts } = require('./storefront-wholesale-pag
 const Wholesale = require('./wholesale');
 const { returnsBlock } = require('./storefront-return-pages');
 const { legalDefaults, LEGAL_SLUGS, LEGAL_TITLES } = require('./legal-pages');
+const Knowledge = require('./storefront-knowledge-core');
+const KnowledgePages = require('./storefront-knowledge');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 const DeliveryRules = require('./delivery-rules');
@@ -58,6 +72,7 @@ const ASSETS = {
   'winkel.css': { file: path.join(__dirname, 'storefront.css'), type: 'text/css; charset=utf-8' },
   'zoeksuggesties.js': { file: path.join(__dirname, 'storefront-suggest.js'), type: 'text/javascript; charset=utf-8' },
   'menu.js': { file: path.join(__dirname, 'storefront-menu.js'), type: 'text/javascript; charset=utf-8' },
+  'btw-wissel.js': { file: path.join(__dirname, 'storefront-vat-switch.js'), type: 'text/javascript; charset=utf-8' },
   'kaartaantal.js': { file: path.join(__dirname, 'storefront-card-qty.js'), type: 'text/javascript; charset=utf-8' },
   'subartikelen.js': { file: path.join(__dirname, 'storefront-sub-items.js'), type: 'text/javascript; charset=utf-8' },
   'adres.js': { file: path.join(SHARED_DIR, 'address-lookup.js'), type: 'text/javascript; charset=utf-8' },
@@ -79,9 +94,9 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
 /** Paden waar een formulier naartoe mag posten (inloggen, registreren, uitloggen, planner, wachtwoord vergeten en herstellen, e-mail bevestigen). */
 /** Het contactformulier (ADR 0124): altijd toegestaan, zonder verzender antwoordt de route zelf met 503. */
 const CONTACT_POST = /^\/contact\/?$/;
-const ACCOUNT_POSTS = /^\/(inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
+const ACCOUNT_POSTS = /^\/(__shop-vm\/planner|account\/projectlijsten\/[0-9a-f-]{36}\/(?:winkelwagen|verwijderen)|account\/offertes\/[0-9a-f-]{36}\/akkoord|inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
-const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
+const ORDER_POSTS = /^\/(__shop-vm\/(?:afrekenen|bestelling\/[^/]+\/(?:account|retour(?:\/[^/]+\/intrekken)?|pakbon))|winkelwagen(?:\/(?:planner|offerte|samen|projectlijst))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|wijzigen|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
 /** Hoeveel producten de suggesties onder het zoekveld tonen. */
 const SUGGESTION_COUNT = 6;
 /** Pad van het aanvraagformulier voor een zakelijk account op de startpagina. */
@@ -99,7 +114,7 @@ const FONT_FILE = /^montserrat-latin-(400|600|700|800)-normal\.woff2$/;
  * @param {{ data?: object, addressLookup?: object, addressGuard?: object, db: object, tenantId: string, settingsFor: Function, accounts?: object, content?: object, itemImages?: object, itemDocuments?: object, previewAllowed?: Function, orders?: object, orderMail?: object, orderInvoices?: object, returns?: object, payments?: object, vies?: object, onOrder?: Function, onReturn?: Function, featureOn?: Function, orderSlips?: object, guestOrders?: object, stockAlerts?: object, searchMisses?: object, funnel?: object, quoteRequests?: object, contact?: object, captcha?: object, captchaGate?: Function, onQuoteRequest?: Function, onSlip?: Function, onGuestAccount?: Function, onContact?: Function }} options featureOn(id) = of een onderdeel uit Modules aan staat; data = de gegevenslaag met de catalogus (storefront-data.js; zonder een eigen met de standaard categorieboom), addressLookup = de opzoekdienst voor adressen (platform/address-lookup.js; zonder vult het afrekenformulier niets automatisch in), addressGuard = de adrescontrole (zonder wordt een Nederlands adres niet gecontroleerd), db = database, tenantId = omgeving waarvan de artikelen getoond worden, settingsFor(tenantId) = instellingen van die omgeving (leest `storefront` en `shopOrdering`), accounts = de accountfuncties (shop-accounts.js; zonder geen inloggen), content = de opgeslagen inhoud uit Beheer (shop-content.js; zonder geldt de standaard), itemImages = de afbeeldingen bij artikelen (item-images.js; zonder alleen de adressen van de webshopproducten), itemDocuments = de PDF's bij artikelen (item-documents.js; zonder geen downloads op de productpagina), previewAllowed(req) = of dit verzoek een beheerder is die het concept mag bekijken (`?voorbeeld=1`), orders = de bestelopslag (web-orders.js; zonder geen bestellen), orderMail = de bevestigingsmail (web-orders-mail.js), orderInvoices = de facturen bij bestellingen (web-order-invoices.js; voor de factuur in de bestelhistorie), orderSlips = de pakbonnen van klanten bij dropshipping (order-slips.js; zonder geen uploaden), returns = de retouropslag (web-returns.js; zonder geen retourneren in het account), guestOrders = de toegang van gasten tot hun bestelling (guest-orders.js; zonder geen bestellen als gast), stockAlerts = de voorraadmeldingen (stock-alerts.js; zonder geen formulier "Mail mij als hij weer binnen is"), searchMisses = de teller van zoektermen zonder resultaat (search-misses.js; zonder wordt dat niet bijgehouden), funnel = de eigen koopfunneltelling (funnel.js; zonder wordt er niet geteld), quoteRequests = de offerteaanvragen vanuit de winkelwagen (quote-requests.js; zonder geen knop Offerte aanvragen), contact = het versturen van het contactformulier (contact.js of api-contact.js; zonder toont de contactpagina alleen bellen en mailen), payments = het online betalen (web-payments.js; zonder alleen op rekening), vies = de controle van btw-nummers bij VIES (vies.js; zonder wordt verlegd zonder die controle), captcha = de onzichtbare captcha (beveiliging/captcha.js; zonder geen controle) en captchaGate(req, tenantId, actie, token) = de controle van een formulier met auditlog (server.js), onOrder(req, order) = aanroep na een geplaatste bestelling (auditlog) en onQuoteRequest(req, offerte, klant, gemeld) = aanroep na een offerteaanvraag (auditlog) en onReturn(req, retour) = aanroep na een aangevraagde retour (auditlog) en onSlip(req, order, action) = aanroep na het uploaden of verwijderen van een pakbon (auditlog) en onContact(req, onderwerp) = aanroep na een verstuurd contactbericht (auditlog, zonder gegevens van de bezoeker) en onGuestAccount(req, order, user) = aanroep nadat een gast na zijn bestelling een account maakte en de bestelling eraan is gekoppeld (auditlog).
  * @returns {Function} Express-router, te monteren met app.use('/', router) (zie server.js).
  */
-function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
+function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderEdit = null, projectLists = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
   // Een async route die een fout gooit gaat naar de foutafhandeling in plaats van te blijven hangen.
   const router = catchAsync(express.Router());
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: 240, keyFn: clientKey });
@@ -157,9 +172,26 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * @returns {{ slug: string, title: string }[]} De pagina's.
    */
   const infoPagesOf = (req) => {
-    const own = contentOf(req).pages.map((page) => ({ slug: page.slug, title: page.title, description: page.description || '' }));
+    const own = contentOf(req).pages.filter((page) => Knowledge.typeOf(page) === 'informatie').map((page) => ({ slug: page.slug, title: page.title, description: page.description || '' }));
     const legal = LEGAL_SLUGS.filter((slug) => !own.some((page) => page.slug === slug)).map((slug) => ({ slug, title: LEGAL_TITLES[slug] }));
     return [...(own.some((page) => page.slug === 'over-ons') ? [] : [{ slug: 'over-ons', title: 'Over ons' }]), ...own, ...legal];
+  };
+  /**
+   * De adressen van de kennisbank voor de sitemap: de overzichten (alleen met inhoud), de artikelen en de landingspagina's.
+   * @param {object} req Het verzoek.
+   * @returns {{ path: string }[]} De adressen.
+   */
+  const knowledgeEntriesOf = (req) => {
+    const { pages } = contentOf(req);
+    const today = Knowledge.todayOf();
+    const articles = Knowledge.articlesOf(pages, today);
+    const landings = Knowledge.landingsOf(pages, today);
+    return [
+      ...(articles.length ? [{ path: 'kennisbank/' }] : []),
+      ...Object.keys(Knowledge.RUBRIEK_TITLES).filter((rubriek) => articles.some((page) => page.rubriek === rubriek)).map((rubriek) => ({ path: `kennisbank/${rubriek}/` })),
+      ...(landings.length ? [{ path: 'advies/' }] : []),
+      ...[...articles, ...landings].map((page) => ({ path: Knowledge.pagePathOf(page) })),
+    ];
   };
   /**
    * Stuurt een tekstbestand voor zoekmachines of AI-zoekers (robots.txt, sitemap, llms.txt, productfeed) met een uur cache.
@@ -176,14 +208,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   };
 
   /**
-   * Bouwt een HTML-pagina op met de inhoud uit Beheer en stuurt hem met de kopjes van de shop.
-   * @param {object} req Het verzoek.
-   * @param {object} res Het antwoord.
-   * @param {number} status De statuscode.
-   * @param {Function} render Functie zonder argumenten die de pagina (HTML) opbouwt.
-   * @returns {void}
+   * Sets the page headers (X-Robots-Tag, Cache-Control) and gives the shop flags of this visitor for renderWith.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {number} status The HTTP status.
+   * @returns {{ preview: boolean, flags: object }} Whether this is a preview and the flags (see renderWith in storefront-pages.js).
    */
-  const sendPage = (req, res, status, render) => {
+  const pageStateOf = (req, res, status) => {
     const preview = isPreview(req);
     const ordering = orderingOn();
     res.status(status);
@@ -195,9 +226,23 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const viewer = accounts ? accounts.viewer(req) : null;
     const business = Boolean(viewer) && viewer.customerGroup === 'zakelijk';
     // Een medewerker of beheerder krijgt de knop naar het beheer; die pagina's zijn persoonlijk en worden niet gedeeld.
-    const staff = (Boolean(viewer) && viewer.isStaff) || Boolean(accounts && accounts.appStaff && accounts.appStaff(req));
+    // Someone signed in to the shop is judged by that account alone: a staff app session in the same browser never makes a shop customer staff (TAK-0170).
+    const staff = viewer ? viewer.isStaff : Boolean(accounts && accounts.appStaff && accounts.appStaff(req));
     if (business || (staff && !preview)) res.setHeader('Cache-Control', 'private, no-store');
-    const html = renderWith(contentOf(req), render, { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: Boolean(viewer) && viewer.isStaff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' });
+    const flags = { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: Boolean(viewer) && viewer.isStaff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' };
+    return { preview, flags };
+  };
+  /**
+   * Builds an HTML page with the content from Beheer and sends it with the shop headers.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {number} status The HTTP status.
+   * @param {Function} render Function without arguments that builds the page (HTML).
+   * @returns {void}
+   */
+  const sendPage = (req, res, status, render) => {
+    const { preview, flags } = pageStateOf(req, res, status);
+    const html = renderWith(contentOf(req), render, flags);
     const plannerWith = html.replace(/<!--planner:([^>]*)-->/g, (_, root) => (plannerOn() ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''));
     // De plannerpromotie (startpagina en beregeningscategorieën) verschijnt alleen als de planner aan staat.
     const withPlanner = plannerWith.replace(/<!--planner-promo:([^>]*)-->/g, (_, root) => (plannerOn() ? `<section class="planner-promo"><div class="wrap"><div class="planner-promo-card"><div class="planner-promo-top"><div><h2>Ontwerp je beregening gratis</h2><p>Teken je tuin in onze planner en bestel de complete materiaallijst in één keer.</p></div><a class="button" href="${root}planner/">Naar de planner <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div><ol class="planner-promo-steps"><li><span class="planner-promo-num">1</span><div><b>Teken je tuin</b><span>Upload een foto of plattegrond, of teken zelf.</span></div></li><li><span class="planner-promo-num">2</span><div><b>Sproeiers plaatsen</b><span>De planner rekent druk, debiet en zones uit.</span></div></li><li><span class="planner-promo-num">3</span><div><b>Bestel alles in één keer</b><span>Complete materiaallijst direct in je winkelwagen.</span></div></li></ol></div></div></section>` : ''));
@@ -296,6 +341,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * De verpakkingen (doos, pallet) die deze bezoeker bij artikelen mag kiezen, met de prijs per verpakking en de stuksprijs uit de
    * winkelwagenberekening (dezelfde regels voor btw, klantgroep en kortingen). Alleen actieve verpakkingen die voor de klantgroep van de
    * bezoeker zichtbaar zijn. Eén prijsberekening voor alle artikelen samen; artikelen zonder zichtbare verpakking kosten niets extra.
+   * A staff member (owner's wish, TAK-0135) also sees the packagings for business customers, labelled "(alleen zakelijk)" and at the
+   * business price, so a packaging that is not for everyone is never invisible to the people who maintain it. Such a choice has
+   * `staffOnly` and is display-only: the cart prices per visitor and would refuse it.
    * @param {object} req Het verzoek (voor de klantgroep van de bezoeker).
    * @param {string[]} itemCodes Artikelcodes (bij een artikelgroep: van het getoonde subartikel).
    * @param {?object} [catalog] De catalogus van de lijstpagina: de prijsberekening wordt zolang bewaard als die catalogus geldt (leeg = altijd opnieuw rekenen).
@@ -308,38 +356,65 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const group = viewer && viewer.customerGroup === 'zakelijk' ? 'zakelijk' : '';
     const wholesale = viewer && viewer.wholesale ? { discountPct: viewer.wholesaleDiscount } : null;
     const all = data.packagingsOf(tenantId, itemCodes);
+    // A staff member also sees what a business customer sees (TAK-0135); a guest's own view stays unchanged.
+    const staff = group !== 'zakelijk' && (viewer ? viewer.isStaff : Boolean(accounts.appStaff && accounts.appStaff(req)));
     const visibleOf = new Map();
+    const staffOnlyOf = new Map();
     for (const itemCode of itemCodes) {
-      const visible = (all.get(itemCode) || []).filter((packaging) => packagingVisibleFor(packaging.audience, { group, wholesale: Boolean(wholesale) }));
+      const packagings = all.get(itemCode) || [];
+      const visible = packagings.filter((packaging) => packagingVisibleFor(packaging.audience, { group, wholesale: Boolean(wholesale) }));
       if (visible.length) visibleOf.set(itemCode, visible);
+      const staffOnly = staff ? packagings.filter((packaging) => !visible.includes(packaging) && packagingVisibleFor(packaging.audience, { group: 'zakelijk' })) : [];
+      if (staffOnly.length) staffOnlyOf.set(itemCode, staffOnly);
     }
-    if (!visibleOf.size) return result;
-    const wanted = [];
-    for (const [itemCode, visible] of visibleOf) wanted.push({ code: itemCode, qty: 1 }, ...visible.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
-    // Met de catalogus van de pagina (lijsten) blijft de prijsberekening bewaard zolang die catalogus geldt: een categorie- of zoekpagina
-    // rekent dan niet bij elk bezoek opnieuw, en een wijziging van prijzen of kortingen bouwt de catalogus (en dit) vanzelf opnieuw op.
-    const cacheKey = `${group}|${wholesale ? wholesale.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
-    const perCatalog = catalog ? (packagingPriceCache.get(catalog) || packagingPriceCache.set(catalog, new Map()).get(catalog)) : null;
-    let priced = perCatalog && perCatalog.get(cacheKey);
-    if (!priced) {
-      priced = data.packagingPricesOf ? data.packagingPricesOf(tenantId, wanted, { group }) : orders.priceCart(tenantId, wanted, { group, wholesale });
-      if (perCatalog && perCatalog.size < 200) perCatalog.set(cacheKey, priced);
-    }
-    const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
+    if (!visibleOf.size && !staffOnlyOf.size) return result;
     /**
-     * De getoonde stuksprijs van een regel: excl. of incl. btw naar de keuze van de bezoeker (zakelijk: standaard excl.).
-     * @param {object} line Een regel uit priceCart.
-     * @returns {number} De prijs.
+     * Prices a set of articles with their packagings for one customer group; the outcome is kept with the catalogue of the page.
+     * @param {Map<string, object[]>} packagingsByCode Per article code the packagings to price.
+     * @param {string} priceGroup The customer group ('zakelijk' or empty).
+     * @param {?{ discountPct: number }} wholesaleTerms The wholesale terms of the visitor, or null.
+     * @returns {{ lines: object[], pricesExcl: boolean }} The priced lines (see priceCart).
      */
-    const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
-    for (const [itemCode, visible] of visibleOf) {
-      const baseLine = lineOf.get(itemCode.toUpperCase());
-      const choices = visible.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
-        const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
-        return { packCode: packaging.code, cartCode: line.code, name: packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1 };
-      });
-      if (choices.length) result.set(itemCode, choices);
-    }
+    const priceSet = (packagingsByCode, priceGroup, wholesaleTerms) => {
+      const wanted = [];
+      for (const [itemCode, packagings] of packagingsByCode) wanted.push({ code: itemCode, qty: 1 }, ...packagings.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
+      // Met de catalogus van de pagina (lijsten) blijft de prijsberekening bewaard zolang die catalogus geldt: een categorie- of zoekpagina
+      // rekent dan niet bij elk bezoek opnieuw, en een wijziging van prijzen of kortingen bouwt de catalogus (en dit) vanzelf opnieuw op.
+      const cacheKey = `${priceGroup}|${wholesaleTerms ? wholesaleTerms.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
+      const perCatalog = catalog ? (packagingPriceCache.get(catalog) || packagingPriceCache.set(catalog, new Map()).get(catalog)) : null;
+      let priced = perCatalog && perCatalog.get(cacheKey);
+      if (!priced) {
+        priced = data.packagingPricesOf ? data.packagingPricesOf(tenantId, wanted, { group: priceGroup }) : orders.priceCart(tenantId, wanted, { group: priceGroup, wholesale: wholesaleTerms });
+        if (perCatalog && perCatalog.size < 200) perCatalog.set(cacheKey, priced);
+      }
+      return priced;
+    };
+    /**
+     * Turns priced packagings into the choices of the picker.
+     * @param {Map<string, object[]>} packagingsByCode Per article code the packagings.
+     * @param {{ lines: object[], pricesExcl: boolean }} priced The prices of those packagings (see priceSet).
+     * @param {string} label Text after the name of each choice (empty = none); a labelled choice is display-only (`staffOnly`).
+     * @returns {void}
+     */
+    const addChoices = (packagingsByCode, priced, label) => {
+      const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
+      /**
+       * De getoonde stuksprijs van een regel: excl. of incl. btw naar de keuze van de bezoeker (zakelijk: standaard excl.).
+       * @param {object} line Een regel uit priceCart.
+       * @returns {number} De prijs.
+       */
+      const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
+      for (const [itemCode, packagings] of packagingsByCode) {
+        const baseLine = lineOf.get(itemCode.toUpperCase());
+        const choices = packagings.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
+          const line = lineOf.get(`${itemCode}@${packaging.code}`.toUpperCase());
+          return { packCode: packaging.code, cartCode: line.code, name: label ? `${packaging.name} ${label}` : packaging.name, factor: packaging.factor, price: priceOf(line), priceIncl: line.unitIncl, unitPrice: baseLine ? priceOf(baseLine) : null, inStock: line.available >= 1, staffOnly: Boolean(label) };
+        });
+        if (choices.length) result.set(itemCode, [...(result.get(itemCode) || []), ...choices].sort((left, right) => left.factor - right.factor));
+      }
+    };
+    if (visibleOf.size) addChoices(visibleOf, priceSet(visibleOf, group, wholesale), '');
+    if (staffOnlyOf.size) addChoices(staffOnlyOf, priceSet(staffOnlyOf, 'zakelijk', null), '(alleen zakelijk)');
     return result;
   };
 
@@ -440,7 +515,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
   router.get('/sitemap.xml', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
-    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml(Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req), packagings: orderingOn() && data.publicPackagingsOf ? data.publicPackagingsOf(tenantId) : new Map() }), baseUrl) : null);
+    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml([...Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req), packagings: orderingOn() && data.publicPackagingsOf ? data.publicPackagingsOf(tenantId) : new Map() }), ...knowledgeEntriesOf(req)], baseUrl) : null);
   });
   router.get('/llms.txt', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
@@ -460,11 +535,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.redirect(303, VatDisplay.returnPathOf(req.get('referer')));
   });
 
-  router.get('/', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
-    sendPage(req, res, 200, () => homePage(catalogOf(req)));
-  });
+  // The start page (router.get('/') and its view model address) is registered below, next to cmsRoute.
 
   if (orderMail && orderMail.sendBusinessRequest) {
     const requestLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `zakelijk-aanvraag:${clientKey(req)}` });
@@ -495,7 +566,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * Of de voorraadmelding aan staat: er is een opslag en een mailserver, bestellen staat aan en het onderdeel is niet uitgezet in Modules.
    * @returns {boolean} true als het formulier getoond en verwerkt wordt.
    */
-  const alertsOn = () => Boolean(stockAlerts && featureOn('webshop-voorraadmelding') && orderMail && orderMail.mailReady && orderingOn() && orderMail.mailReady(tenantId));
+  const alertsOn = () => Boolean(stockAlerts && featureOn('webshop-voorraadmelding') && orderingOn() && (stockAlerts.viaApi || (orderMail && orderMail.mailReady && orderMail.mailReady(tenantId))));
   if (stockAlerts) {
     const alertLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 8, keyFn: (req) => `voorraadmelding:${clientKey(req)}` });
     // Voorraadmelding bij een artikel dat niet op voorraad is: het adres wordt bewaard tot de mail is verstuurd (stock-alerts.js).
@@ -518,7 +589,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       // Het verborgen veld is ingevuld: een robot. Doen alsof het gelukt is.
       if (body.website) return res.redirect(303, back('ja'));
       if (!(await humanCheck(req, 'stock_alert')).ok) return res.redirect(303, back('fout'));
-      const outcome = stockAlerts.subscribe(tenantId, { code, email: body.email });
+      const outcome = await stockAlerts.subscribe(tenantId, { code, email: body.email });
       return res.redirect(303, back(outcome.ok ? 'ja' : 'fout'));
     });
   }
@@ -552,14 +623,46 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * @returns {void}
      */
     const sendWithGroups = (req, res, status, render) => sendPage(req, res, status, () => render(catalogOf(req).groups));
+    /**
+     * Answers an account page (Melding: TAK-0168): the old HTML page, or on the internal /__shop-vm/ address its view model
+     * for the Vue page in the new stack (storefront-vue-account-model.js). Same headers and status as the old page.
+     * @param {object} req The request.
+     * @param {object} res The response.
+     * @param {boolean} asModel true = answer the view model as JSON instead of the HTML page.
+     * @param {(groups: object[]) => string} render Builds the old HTML page.
+     * @param {(state: { content: object, shop: object, groups: object[], plannerOn: boolean }) => object} model Builds the view model.
+     * @returns {void}
+     */
+    const sendAccount = (req, res, asModel, render, model) => {
+      if (!asModel) return sendWithGroups(req, res, 200, render);
+      const { flags } = pageStateOf(req, res, 200);
+      res.setHeader('X-Shop-View-Model', '1');
+      return res.json(model({ content: contentOf(req), shop: flags, groups: catalogOf(req).groups, plannerOn: plannerOn() }));
+    };
+    /**
+     * A GET route of an account page (Melding: TAK-0168), registered twice: the page itself and, on the internal address
+     * /__shop-vm/..., the same handler answering the view model. The internal address answers only with header
+     * X-Shop-View-Model (else 404), and in a preview it answers the old page (like cmsRoute).
+     * @param {string} pattern The address below the shop root (e.g. '/inloggen').
+     * @param {(req: object, res: object, asModel: boolean) => any} handle Answers the page.
+     * @returns {void}
+     */
+    const accountRoute = (pattern, handle) => {
+      router.get(pattern, (req, res, next) => handle(req, res, false, next));
+      router.get(`/__shop-vm${pattern}`, (req, res, next) => {
+        if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        return handle(req, res, !isPreview(req), next);
+      });
+    };
 
-    router.get('/account', (req, res) => {
+    accountRoute('/account', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const viewer = accounts.viewer(req);
       if (!viewer) return res.redirect(302, '../inloggen/');
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
-        verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } }));
+      const options = { ordering: orderingOn(), projectLists: Boolean(projectLists) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', shopQuotes: Boolean(projectLists && projectLists.quotes) && orderingOn() && viewer.isCustomer && viewer.customerGroup === 'zakelijk', profile: accounts.businessProfile(viewer), requested: req.query.aangevraagd === '1',
+        verification: { available: accounts.mailReady(), sent: ['ja', 'nee', 'limiet'].includes(req.query.bevestiging) ? req.query.bevestiging : '' } };
+      sendAccount(req, res, asModel, (groups) => accountPage(viewer, groups, options), (state) => AccountModels.accountModel({ ...state, viewer, ...options }));
     });
     router.post('/account/bevestigen', async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -571,10 +674,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.redirect(303, `../?bevestiging=${sent ? 'ja' : 'nee'}`);
       } catch (error) { next(error); }
     });
-    router.get('/wachtwoord-vergeten', (req, res) => {
+    accountRoute('/wachtwoord-vergeten', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
-      sendWithGroups(req, res, 200, (groups) => forgotPage({}, groups));
+      sendAccount(req, res, asModel, (groups) => forgotPage({}, groups), (state) => AccountModels.forgotModel(state));
     });
     // Eigen limiet voor de links uit de mail (wachtwoord vergeten, herstellen, e-mail bevestigen): elke poging is een aanroep naar de server.
     const accountLinkLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `accountlink:${clientKey(req)}` });
@@ -604,11 +707,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       for (const name of names) link[name] = String(source[name] ?? '').slice(0, 200);
       return names.some((name) => link[name]) ? link : null;
     };
-    router.get('/wachtwoord-herstellen', (req, res) => {
+    accountRoute('/wachtwoord-herstellen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      sendWithGroups(req, res, 200, (groups) => resetPage({ link: linkOf(req.query, ['token', 'email']) }, groups));
+      const link = linkOf(req.query, ['token', 'email']);
+      sendAccount(req, res, asModel, (groups) => resetPage({ link }, groups), (state) => AccountModels.resetModel({ ...state, link }));
     });
     router.post('/wachtwoord-herstellen', form, accountLinkLimiter, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -620,11 +724,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         sendWithGroups(req, res, 200, (groups) => resetPage({ done: true }, groups));
       } catch (error) { next(error); }
     });
-    router.get('/e-mail-bevestigen', (req, res) => {
+    accountRoute('/e-mail-bevestigen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      sendWithGroups(req, res, 200, (groups) => verifyPage({ link: linkOf(req.query, ['id', 'exp', 'sig']) }, groups));
+      const link = linkOf(req.query, ['id', 'exp', 'sig']);
+      sendAccount(req, res, asModel, (groups) => verifyPage({ link }, groups), (state) => AccountModels.verifyModel({ ...state, link }));
     });
     router.post('/e-mail-bevestigen', form, accountLinkLimiter, async (req, res) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -681,17 +786,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * @returns {string} Het relatieve adres.
      */
     const destination = (next, fallback) => (next === 'planner' && plannerOn() ? '../app/beregening/' : next === 'afrekenen' ? '../afrekenen/' : fallback);
-    router.get('/inloggen', (req, res) => {
+    accountRoute('/inloggen', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const next = nextOf(req.query.volgende);
       if (accounts.viewer(req)) return res.redirect(302, destination(next, '../account/'));
-      sendWithGroups(req, res, 200, (groups) => loginPage({ next }, groups));
+      sendAccount(req, res, asModel, (groups) => loginPage({ next }, groups), (state) => AccountModels.loginModel({ ...state, next }));
     });
-    router.get('/registreren', (req, res) => {
+    accountRoute('/registreren', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       const next = nextOf(req.query.volgende);
       if (accounts.viewer(req)) return res.redirect(302, destination(next, '../account/'));
-      sendWithGroups(req, res, 200, (groups) => registerPage({ next: next === 'afrekenen' ? next : '' }, groups));
+      const registerNext = next === 'afrekenen' ? next : '';
+      sendAccount(req, res, asModel, (groups) => registerPage({ next: registerNext }, groups), (state) => AccountModels.registerModel({ ...state, next: registerNext }));
     });
     router.post('/inloggen', form, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -719,15 +825,23 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.redirect(303, destination(next, '../account/'));
       } catch (error) { next(error); }
     });
-    router.get('/planner', (req, res) => {
+    // The planner link (Melding: TAK-0179): its sign-up page is drawn by Vue as an account page (plannerModel); the
+    // internal address /__shop-vm/planner answers the view model, the redirects stay as they are.
+    accountRoute('/planner', (req, res, asModel) => {
       if (withSlash(req, res)) return;
       if (!plannerOn()) return sendWithGroups(req, res, 404, (groups) => notFoundPage('../', groups));
       if (accounts.viewer(req)) return res.redirect(302, '../app/beregening/');
       // Zonder account direct de planner in (tekenen, sproeiers, materiaal bestellen); het aanmeldformulier blijft bereikbaar met ?account=1.
       if (!Object.prototype.hasOwnProperty.call(req.query, 'account')) return res.redirect(302, '../app/beregening/?tekenen');
-      sendWithGroups(req, res, 200, (groups) => plannerPage({}, groups));
+      sendAccount(req, res, asModel, (groups) => plannerPage({}, groups), (state) => AccountModels.plannerModel(state));
     });
-    router.post('/planner', form, async (req, res, next) => {
+    // The sign-up form. Laravel hands it on unchanged to /__shop-vm/planner/ (header X-Shop-View-Model: 1 = answer a
+    // re-render as view model, html = the old page); without that header the internal address does not exist.
+    router.post(['/planner', '/__shop-vm/planner'], form, async (req, res, next) => {
+      const internal = req.path.startsWith('/__shop-vm/');
+      const mode = req.get('X-Shop-View-Model');
+      if (internal && mode !== '1' && mode !== 'html') return res.status(404).end();
+      const asModel = internal && mode === '1' && !isPreview(req);
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       if (!plannerOn()) return sendWithGroups(req, res, 404, (groups) => notFoundPage('../', groups));
       try {
@@ -735,7 +849,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const human = await humanCheck(req, 'planner_signup');
         const out = human.ok ? await accounts.register(req, res, { ...(req.body || {}), password2: undefined }) : { error: human.message, status: human.status };
         if (out.skipped) return res.redirect(303, '../');
-        if (out.error) return sendWithGroups(req, res, out.status, (groups) => plannerPage({ error: out.error, displayName: String(req.body?.displayName ?? '').slice(0, 80), email: String(req.body?.email ?? '').slice(0, 200) }, groups));
+        if (out.error) {
+          const values = { error: out.error, displayName: String(req.body?.displayName ?? '').slice(0, 80), email: String(req.body?.email ?? '').slice(0, 200) };
+          if (!asModel) return sendWithGroups(req, res, out.status, (groups) => plannerPage(values, groups));
+          const { flags } = pageStateOf(req, res, out.status);
+          res.status(out.status).setHeader('X-Shop-View-Model', '1');
+          return res.json(AccountModels.plannerModel({ ...values, content: contentOf(req), shop: flags, groups: catalogOf(req).groups, plannerOn: plannerOn() }));
+        }
         if (out.pendingVerification) return sendWithGroups(req, res, 200, (groups) => checkMailPage({ email: out.user.email }, groups));
         res.redirect(303, '../app/beregening/');
       } catch (error) { next(error); }
@@ -874,10 +994,11 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * @param {string} orderId Id uit de URL.
        * @param {string} loginPath Relatief pad naar de inlogpagina vanaf deze pagina.
        * @param {string} rootPath Relatief pad naar de startpagina vanaf deze pagina.
+       * @param {boolean} [asModel] Answer the view model of the Vue page instead of the HTML page (Melding: TAK-0179).
        * @returns {void}
        */
-      const orderAccessDenied = (req, res, orderId, loginPath, rootPath) => {
-        if (guestOrders && orders.guestAccessOf(tenantId, orderId)) return sendWithGroups(req, res, 200, (groups) => guestNoAccessPage(groups));
+      const orderAccessDenied = (req, res, orderId, loginPath, rootPath, asModel = false) => {
+        if (guestOrders && orders.guestAccessOf(tenantId, orderId)) return sendOrderPage(req, res, asModel, 200, (groups) => guestNoAccessPage(groups), (state) => OrderModels.guestNoAccessModel(state));
         if (!accounts.viewer(req)) return res.redirect(302, loginPath);
         return sendWithGroups(req, res, 404, (groups) => notFoundPage(rootPath, groups));
       };
@@ -914,6 +1035,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const viewer = accounts.viewer(req);
         return { group: groupOf(req), wholesale: wholesaleOf(viewer), ...(apiMode && viewer ? { customerId: viewer.id } : {}) };
       };
+      /**
+       * De prijsopties bij het afrekenen: die van de bezoeker plus het land en de postcode van de aflevering, zodat de
+       * verzendklassen (Melding: TAK-0080) de toeslag Waddeneilanden meerekenen. De oude bestelopslag negeert ze.
+       * @param {object} req Het verzoek.
+       * @param {object} body Het afrekenformulier (country, postcode, of deliveryPostcode bij een afwijkend afleveradres).
+       * @returns {{ group: string, wholesale: ?{ discountPct: number }, customerId?: string, country: string, postcode?: string }} De opties voor priceCart.
+       */
+      const checkoutPriceOptionsOf = (req, body) => {
+        const input = body || {};
+        const postcode = String((deliverySameOf(input) ? input.postcode : input.deliveryPostcode) || '').trim().slice(0, 10);
+        return { ...priceOptionsOf(req), country: String(input.country || 'NL').toUpperCase(), ...(postcode ? { postcode } : {}) };
+      };
 
       /**
        * Of bij deze winkelwagen de knop Offerte aanvragen getoond wordt: een ingelogde zakelijke klant met een winkelwagen vanaf het drempelbedrag.
@@ -926,8 +1059,38 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         return Boolean(quoteRequests && viewer && viewer.isCustomer && viewer.customerGroup === 'zakelijk' && quoteRequests.offered(tenantId, cart));
       };
       const quoteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `offerte:${(accounts.viewer(req) || {}).id || clientKey(req)}` });
+      /**
+       * De projectgegevens uit het offerteformulier: alleen de bekende velden, als tekst, zonder lege waarden.
+       * @param {any} body Het formulier.
+       * @returns {Record<string, string>} Bekende velden met inhoud.
+       */
+      const projectFieldsOf = (body) => {
+        const out = {};
+        for (const key of ['name', 'wish_date', 'address', 'contact_name', 'contact_phone', 'remark', 'ofa_number', 'project_list_id']) {
+          const value = String((body || {})[key] || '').trim();
+          if (value) out[key] = value;
+        }
+        return out;
+      };
+      // The form to request a quote with project details (business only and on the webshop API; otherwise the button posts directly).
+      // An account page (Melding: TAK-0176): the internal /__shop-vm/ address answers its view model for the Vue page.
+      accountRoute('/winkelwagen/offerte', async (req, res, asModel, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          if (!orderingOn()) return orderingOff(req, res);
+          if (!accounts.viewer(req)) return res.redirect(303, '../../inloggen/');
+          if (!quoteRequests || !projectListsOffered(req)) return res.redirect(303, '../');
+          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
+          const overview = await projectLists.overview(req);
+          const listId = String(req.query.lijst || '');
+          res.setHeader('Cache-Control', 'no-store');
+          const values = listId ? { project_list_id: listId } : {};
+          sendAccount(req, res, asModel, (groups) => quoteFormPage({ lists: overview.lists || [], values }, groups), (state) => AccountModels.quoteFormModel({ ...state, lists: overview.lists || [], values }));
+        } catch (error) { next(error); }
+      });
       // Een zakelijke klant vraagt een offerte aan voor zijn winkelwagen: dat maakt een concept in Offertes (nooit verstuurd) en meldt het aan het bedrijf.
-      router.post('/winkelwagen/offerte', quoteLimiter, express.urlencoded({ extended: false, limit: '2kb' }), async (req, res, next) => {
+      router.post('/winkelwagen/offerte', quoteLimiter, express.urlencoded({ extended: false, limit: '4kb' }), async (req, res, next) => {
         try {
           if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
           if (!orderingOn()) return orderingOff(req, res);
@@ -936,12 +1099,176 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (!quoteRequests || !viewer.isCustomer || viewer.customerGroup !== 'zakelijk') return res.redirect(303, '../');
           const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
           if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
+          // Met projectgegevens (het formulier): de API maakt de aanvraag met die gegevens en zet de projectlijst op "offerte aangevraagd".
+          const project = projectFieldsOf(req.body);
+          if (projectListsOffered(req) && Object.keys(project).length) {
+            const asked = await projectLists.requestQuote(req, { lines: cart.lines, project });
+            if (asked.error) {
+              if (asked.error === 'invalid' || asked.error === 'not_found') {
+                const overview = await projectLists.overview(req);
+                return sendWithGroups(req, res, 422, (groups) => quoteFormPage({ lists: overview.lists || [], values: project, error: asked.error === 'not_found' ? 'lijst' : 'ongeldig' }, groups));
+              }
+              return res.redirect(303, `../?offerte=${asked.error === 'not_possible' ? 'niet' : asked.error === 'limit' ? 'limiet' : 'fout'}`);
+            }
+            return res.redirect(303, '../?offerte=ja');
+          }
           const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart, req);
           // Een mislukte aanvraag krijgt een vaste melding op de winkelwagen (nooit de tekst van de API in het adres).
           if (made.error) return res.redirect(303, `../?offerte=${made.status === 409 ? 'niet' : made.status === 429 ? 'limiet' : 'fout'}`);
           // In de API-stand legt de API de aanvraag zelf vast (`audited`); het account bestaat dan niet in deze database.
           if (made.quote && !made.duplicate && !made.audited) onQuoteRequest(req, made.quote, viewer, made.mailed);
           res.redirect(303, '../?offerte=ja');
+        } catch (error) { next(error); }
+      });
+      // Projectlijsten (TAK-0044): alleen voor een zakelijke klant, en alleen als de shop op de webshop-API draait. De API weigert de rest.
+      /**
+       * Of dit verzoek van een zakelijke klant komt en de shop projectlijsten heeft (de API weigert de rest).
+       * @param {object} req Het verzoek.
+       * @returns {boolean} true als projectlijsten getoond worden.
+       */
+      const projectListsOffered = (req) => {
+        const viewer = accounts.viewer(req);
+        return Boolean(projectLists && viewer && viewer.isCustomer && viewer.customerGroup === 'zakelijk');
+      };
+      const listForm = express.urlencoded({ extended: false, limit: '4kb' });
+      // De winkelwagen opslaan als projectlijst.
+      router.post('/winkelwagen/projectlijst', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          if (!orderingOn()) return orderingOff(req, res);
+          if (!accounts.viewer(req)) return res.redirect(303, '../../inloggen/');
+          if (!projectListsOffered(req)) return res.redirect(303, '../');
+          const lines = readCart(req);
+          const name = String((req.body || {}).name || '').trim().slice(0, 120);
+          if (!lines.length) return res.redirect(303, '../?projectlijst=leeg');
+          if (!name) return res.redirect(303, '../?projectlijst=ongeldig');
+          const saved = await projectLists.save(req, { name, note: '', lines });
+          const codes = { limit: 'limiet', invalid: 'ongeldig' };
+          res.redirect(303, `../?projectlijst=${saved.error ? (codes[saved.error] || 'fout') : 'opgeslagen'}`);
+        } catch (error) { next(error); }
+      });
+      /**
+       * Gemeenschappelijke voorwaarden van de projectlijstpagina's: bestellen aan, ingelogd en lijsten beschikbaar.
+       * @param {object} req Het verzoek.
+       * @param {object} res Het antwoord.
+       * @param {Function} render Bouwt het antwoord als alles klopt.
+       * @param {string} depth Relatief pad van deze pagina naar de shop-startpagina (bijvoorbeeld `../../`).
+       * @returns {Promise<any>} Uitkomst van render of een doorverwijzing.
+       */
+      const listsRoot = async (req, res, render, depth) => {
+        if (!orderingOn()) return orderingOff(req, res);
+        if (!accounts.viewer(req)) return res.redirect(303, `${depth}inloggen/`);
+        if (!projectLists) return res.redirect(303, `${depth}account/`);
+        res.setHeader('Cache-Control', 'no-store');
+        return render();
+      };
+      accountRoute('/account/projectlijsten', async (req, res, asModel, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.overview(req);
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => projectListsPage(result, groups, notice), (state) => AccountModels.projectListsModel({ ...state, result, notice }));
+          }, '../../');
+        } catch (error) { next(error); }
+      });
+      accountRoute('/account/projectlijsten/:id', async (req, res, asModel, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.show(req, req.params.id);
+            if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!result.list) return res.redirect(303, '../?melding=fout');
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => projectListPage(result.list, groups, notice), (state) => AccountModels.projectListModel({ ...state, list: result.list, notice }));
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
+      // Een lijst in de winkelwagen zetten (erbij of de wagen vervangen): prijzen en voorraad worden daarna zoals altijd opnieuw berekend.
+      router.post('/account/projectlijsten/:id/winkelwagen', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await listsRoot(req, res, async () => {
+            const result = await projectLists.show(req, req.params.id);
+            if (!result.list) return res.redirect(303, '../../?melding=fout');
+            const wanted = result.list.lines.filter((line) => line.available && line.qty >= 1).map((line) => ({ code: String(line.code).toUpperCase(), qty: line.qty }));
+            const base = (req.body || {}).mode === 'replace' ? [] : readCart(req);
+            const merged = addCartLines(base, wanted);
+            writeCart(req, res, merged.lines);
+            const notOrderable = [...result.list.lines.filter((line) => !line.available).map((line) => line.code), ...merged.skipped];
+            res.redirect(303, `../../../../winkelwagen/?opnieuw=${wanted.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
+          }, '../../../../');
+        } catch (error) { next(error); }
+      });
+      router.post('/account/projectlijsten/:id/verwijderen', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await listsRoot(req, res, async () => {
+            const out = await projectLists.remove(req, req.params.id);
+            res.redirect(303, `../../?melding=${out.ok ? 'verwijderd' : 'fout'}`);
+          }, '../../../../');
+        } catch (error) { next(error); }
+      });
+      // Mijn account > Offertes (TAK-0044): overzicht, één offerte en "Akkoord, bestellen". Dezelfde voorwaarden als de projectlijsten.
+      const shopQuotes = projectLists ? projectLists.quotes : null;
+      /**
+       * Gemeenschappelijke voorwaarden van de offertepagina's: bestellen aan, ingelogd en offertes beschikbaar.
+       * @param {object} req Het verzoek.
+       * @param {object} res Het antwoord.
+       * @param {Function} render Bouwt het antwoord als alles klopt.
+       * @param {string} depth Relatief pad van deze pagina naar de shop-startpagina.
+       * @returns {Promise<any>} Uitkomst van render of een doorverwijzing.
+       */
+      const quotesRoot = async (req, res, render, depth) => {
+        if (!orderingOn()) return orderingOff(req, res);
+        if (!accounts.viewer(req)) return res.redirect(303, `${depth}inloggen/`);
+        if (!shopQuotes) return res.redirect(303, `${depth}account/`);
+        res.setHeader('Cache-Control', 'no-store');
+        return render();
+      };
+      accountRoute('/account/offertes', async (req, res, asModel, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await quotesRoot(req, res, async () => {
+            const result = await shopQuotes.overview(req);
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => shopQuotesPage(result, groups, notice), (state) => AccountModels.shopQuotesModel({ ...state, result, notice }));
+          }, '../../');
+        } catch (error) { next(error); }
+      });
+      accountRoute('/account/offertes/:id', async (req, res, asModel, next) => {
+        try {
+          if (withSlash(req, res)) return;
+          await quotesRoot(req, res, async () => {
+            const result = await shopQuotes.show(req, req.params.id);
+            if (result.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!result.quote) return res.redirect(303, '../?melding=fout');
+            const notice = String(req.query.melding || '');
+            sendAccount(req, res, asModel, (groups) => shopQuotePage(result.quote, groups, notice), (state) => AccountModels.shopQuoteModel({ ...state, quote: result.quote, notice }));
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
+      router.get('/account/offertes/:id/offerte.pdf', async (req, res, next) => {
+        try {
+          await quotesRoot(req, res, async () => {
+            const file = await shopQuotes.pdf(req, req.params.id);
+            if (file.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../', groups));
+            if (!file.body) return res.redirect(303, '../?melding=fout');
+            res.setHeader('Content-Disposition', `attachment; filename="${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.type('application/pdf').send(file.body);
+          }, '../../../');
+        } catch (error) { next(error); }
+      });
+      router.post('/account/offertes/:id/akkoord', listForm, async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          await quotesRoot(req, res, async () => {
+            const body = req.body || {};
+            const out = await shopQuotes.accept(req, req.params.id, { version: String(body.version || '').slice(0, 64), terms: String(body.terms || '') === 'ja', deliveryAddress: String(body.delivery_address || '').trim().slice(0, 400), projectNote: String(body.project_note || '').trim().slice(0, 300) });
+            if (out.error === 'not_found') return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../../', groups));
+            res.redirect(303, `../?melding=${out.ok ? 'akkoord' : (out.error || 'fout')}`);
+          }, '../../../../');
         } catch (error) { next(error); }
       });
       // Een eerdere bestelling opnieuw bestellen: de artikelen die nog te koop zijn komen bij de winkelwagen; prijzen en voorraad worden opnieuw berekend.
@@ -958,12 +1285,53 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const notOrderable = [...priced.missing, ...merged.skipped];
         res.redirect(303, `../../../winkelwagen/?opnieuw=${known.length - merged.skipped.length}${notOrderable.length ? `&niet=${encodeURIComponent(notOrderable.join(','))}` : ''}`);
       });
-      router.get('/winkelwagen', async (req, res) => {
-        if (withSlash(req, res)) return;
+      // De klant wijzigt een open bestelling in Mijn account (TAK-0041): aantallen, regels weg of een artikel erbij. Alleen met de webshop-API
+      // en een account; de API beslist wat mag. Een uitkomst komt als vaste code terug in het adres.
+      router.post('/bestelling/:id/wijzigen', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res, next) => {
+        try {
+          if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+          if (!orderingOn()) return orderingOff(req, res);
+          const access = await orderAccessOf(req, req.params.id);
+          if (!access || access.guest || !orderEdit) return orderAccessDenied(req, res, req.params.id, '../../../inloggen/', '../../../');
+          res.setHeader('Cache-Control', 'no-store');
+          const body = req.body || {};
+          const details = await orderEdit.details(req, req.params.id, access.viewer);
+          if (!details) return res.redirect(303, '../#wijzigen');
+          const changes = [];
+          for (const [index, line] of access.order.lines.entries()) {
+            line.lineId = details.lineIds[index];
+            const wanted = body[`qty:${line.lineId}`];
+            if (!line.lineId || wanted === undefined || wanted === '') continue;
+            const qty = Math.floor(Number(wanted));
+            if (!Number.isFinite(qty) || qty < 0 || qty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
+            if (qty === 0) changes.push({ op: 'remove', line_id: line.lineId });
+            else if (qty !== line.qty) changes.push({ op: 'qty', line_id: line.lineId, qty });
+          }
+          const addCode = String(body.addCode || '').trim().slice(0, 60);
+          if (addCode) {
+            const addQty = Math.floor(Number(body.addQty));
+            if (!Number.isFinite(addQty) || addQty < 1 || addQty > 99999) return res.redirect(303, '../?wijziging=invalid_quantity#wijzigen');
+            changes.push({ op: 'add', code: addCode, qty: addQty });
+          }
+          if (!changes.length) return res.redirect(303, '../#wijzigen');
+          const out = await orderEdit.change(req, req.params.id, changes);
+          res.redirect(303, `../?wijziging=${out.error ? encodeURIComponent(out.error) : 'ok'}#wijzigen`);
+        } catch (error) { next(error); }
+      });
+      /**
+       * The cart page, answered twice like the CMS pages: as HTML (the old page) and, on the internal /__shop-vm/ address,
+       * as view model for the Vue page (ADR 0154, Melding: TAK-0164).
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object) => Promise<void>} The handler.
+       */
+      const cartHandler = (internal) => async (req, res) => {
+        if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        if (!internal && withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
         const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
-        if (cart.lines.length) track(req, 'cart');
+        // A visit to the /test/ preview is no funnel step (the real address records it).
+        if (cart.lines.length && !(internal && req.get('X-Shop-Test'))) track(req, 'cart');
         /**
          * Leest een lijst artikelcodes uit de zoekopdracht (alleen veilige tekens, hoogstens 60).
          * @param {*} value De waarde uit de zoekopdracht.
@@ -973,8 +1341,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
-      });
+        const notice = req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '';
+        const extras = { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), projectList: projectListsOffered(req), projectListNotice: String(req.query.projectlijst || ''), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', quoteForm: projectListsOffered(req), reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } };
+        sendCms(req, res, internal && !isPreview(req), () => cartPage(cart, catalogOf(req).groups, notice, fromPlan, extras), (state) => cartPageModel({ cart, groups: catalogOf(req).groups, notice, fromPlan, extras, continuePath: continuePath || '', ...state }));
+      };
+      router.get('/winkelwagen', cartHandler(false));
+      router.get('/__shop-vm/winkelwagen', cartHandler(true));
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.
       router.post('/winkelwagen/samen', express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 10 }), async (req, res) => {
@@ -1101,11 +1473,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const recent = (await orders.listForUser(tenantId, viewer.id, { limit: 5 })).items.filter((order) => order.status !== 'geannuleerd');
         sendWithGroups(req, res, 200, (groups) => wholesalePage({ catalog: catalogOf(req), viewer, recent, notice, pasted }, groups));
       };
-      router.get('/groothandel', async (req, res) => {
-        if (withSlash(req, res)) return;
+      /**
+       * The wholesale window is answered twice: as HTML (the old page) and, on the internal /__shop-vm/ address, as view model for the
+       * Vue page (ADR 0154, Melding: TAK-0171). The outcomes of an action (POST) stay HTML answers of the old storefront.
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object) => Promise<void>} The handler.
+       */
+      const wholesaleHandler = (internal) => async (req, res) => {
+        if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        if (!internal && withSlash(req, res)) return;
         const viewer = wholesaleViewer(req, res);
-        if (viewer) await showWholesale(req, res, viewer);
-      });
+        if (!viewer) return;
+        if (!internal || isPreview(req)) return showWholesale(req, res, viewer);
+        res.setHeader('Cache-Control', 'no-store');
+        const recent = (await orders.listForUser(tenantId, viewer.id, { limit: 5 })).items.filter((order) => order.status !== 'geannuleerd');
+        return sendCms(req, res, true, () => '', (state) => wholesalePageModel({ catalog: catalogOf(req), viewer, recent, groups: catalogOf(req).groups, ...state }));
+      };
+      router.get('/groothandel', wholesaleHandler(false));
+      router.get('/__shop-vm/groothandel', wholesaleHandler(true));
       // Eén adres voor alle acties van het venster (veld action), zodat de pagina na een actie op dezelfde plek blijft.
       router.post('/groothandel', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 3000 }), async (req, res) => {
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -1204,23 +1589,85 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         return { number, status: found.status, checkedAt: found.checkedAt || checkedAt, ...(found.status === 'geldig' && found.name && found.name !== '---' ? { name: found.name } : {}) };
       };
 
-      router.get('/afrekenen', async (req, res) => {
-        if (withSlash(req, res)) return;
+      /**
+       * Answers a checkout or order page (Melding: TAK-0179): the old HTML page, or on the internal /__shop-vm/ address its view
+       * model for the Vue page in the new stack (storefront-vue-order-model.js), with the same status and headers.
+       * @param {object} req The request.
+       * @param {object} res The response.
+       * @param {boolean} asModel true = answer the view model as JSON instead of the HTML page.
+       * @param {number} status The status code.
+       * @param {(groups: object[]) => string} render Builds the old HTML page.
+       * @param {(state: { content: object, shop: object, groups: object[], plannerOn: boolean }) => object} model Builds the view model.
+       * @returns {void}
+       */
+      const sendOrderPage = (req, res, asModel, status, render, model) => {
+        if (!asModel) return sendWithGroups(req, res, status, render);
+        const { flags } = pageStateOf(req, res, status);
+        res.setHeader('X-Shop-View-Model', '1');
+        return res.json(model({ content: contentOf(req), shop: flags, groups: catalogOf(req).groups, plannerOn: plannerOn() }));
+      };
+      /**
+       * Answers the checkout form (checkoutPage) as HTML or as view model.
+       * @param {object} req The request.
+       * @param {object} res The response.
+       * @param {boolean} asModel true = the view model.
+       * @param {number} status The status code.
+       * @param {object} input The inputs of checkoutPage().
+       * @returns {void}
+       */
+      const sendCheckout = (req, res, asModel, status, input) => sendOrderPage(req, res, asModel, status, (groups) => checkoutPage(input, groups), (state) => OrderModels.checkoutModel({ ...input, ...state }));
+      /**
+       * Whether this form (POST) came in on the internal view model address of a checkout or order page (Laravel hands the
+       * form on there): then it needs header X-Shop-View-Model (otherwise 404). `1` asks for the view model of a re-render,
+       * `html` for the old HTML page (the page's switch is off); a preview always gets the old page.
+       * @param {object} req The request.
+       * @param {object} res The response.
+       * @returns {{ refused: boolean, asModel: boolean }} refused = 404 sent; asModel = answer the view model.
+       */
+      const internalOf = (req, res) => {
+        if (!req.path.startsWith('/__shop-vm/')) return { refused: false, asModel: false };
+        const wanted = req.get('X-Shop-View-Model');
+        if (wanted !== '1' && wanted !== 'html') { res.status(404).end(); return { refused: true, asModel: false }; }
+        return { refused: false, asModel: wanted === '1' && !isPreview(req) };
+      };
+
+      /**
+       * The checkout page (GET), also on the internal view model address.
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object) => Promise<void>} The handler.
+       */
+      const checkoutHandler = (internal) => async (req, res) => {
+        if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+        const asModel = internal && !isPreview(req);
+        if (!internal && withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
         const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
         if (!cart.lines.length || !cart.ok) return res.redirect(302, '../winkelwagen/');
         const viewer = withBusinessProfile(accounts.viewer(req));
+        /**
+         * Counts a funnel step; a visit to the /test/ preview is none (the real address records it).
+         * @param {string} step The funnel step.
+         * @returns {void}
+         */
+        const count = (step) => { if (!(internal && req.get('X-Shop-Test'))) track(req, step); };
         if (!viewer) {
           // Zonder account: kiezen (inloggen, account maken of als gast bestellen) of, na die keuze, het afrekenformulier voor een gast.
-          if (guestCheckoutOn() && req.query.gast === '1') { track(req, 'checkout'); return sendWithGroups(req, res, 200, (groups) => checkoutPage({ cart, viewer: GUEST_VIEWER, guest: true, paymentOptions: ['online'], ...checkoutChoice(cart, req.query || {}, null) }, groups)); }
-          track(req, 'checkout_login');
-          return sendWithGroups(req, res, 200, (groups) => checkoutLoginPage(groups, cart, { guestAllowed: guestCheckoutOn() }));
+          if (guestCheckoutOn() && req.query.gast === '1') { count('checkout'); return sendCheckout(req, res, asModel, 200, { cart, viewer: GUEST_VIEWER, guest: true, paymentOptions: ['online'], ...checkoutChoice(cart, req.query || {}, null) }); }
+          count('checkout_login');
+          return sendOrderPage(req, res, asModel, 200, (groups) => checkoutLoginPage(groups, cart, { guestAllowed: guestCheckoutOn() }), (state) => OrderModels.checkoutLoginModel({ ...state, cart, guestAllowed: guestCheckoutOn() }));
         }
-        track(req, 'checkout');
-        sendWithGroups(req, res, 200, (groups) => checkoutPage({ cart, viewer, paymentOptions: paymentOptionsOf(viewer), ...checkoutChoice(cart, { vatNumber: viewer.profile ? viewer.profile.vatNumber : '', ...(req.query || {}) }, viewer) }, groups));
-      });
-      router.post('/afrekenen', form, async (req, res, next) => {
+        count('checkout');
+        sendCheckout(req, res, asModel, 200, { cart, viewer, paymentOptions: paymentOptionsOf(viewer), ...checkoutChoice(cart, { vatNumber: viewer.profile ? viewer.profile.vatNumber : '', ...(req.query || {}) }, viewer) });
+      };
+      router.get('/afrekenen', checkoutHandler(false));
+      router.get('/__shop-vm/afrekenen', checkoutHandler(true));
+      // The checkout form (POST). The Vue page in the new stack posts the same form; Laravel hands it on unchanged to the
+      // internal address /__shop-vm/afrekenen/, which answers a re-render as view model and everything else (redirect, refusal) as is.
+      router.post(['/afrekenen', '/__shop-vm/afrekenen'], form, async (req, res, next) => {
+        const internal = internalOf(req, res);
+        if (internal.refused) return;
+        const asModel = internal.asModel;
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
         if (!orderingOn()) return orderingOff(req, res);
         const body = req.body || {};
@@ -1234,28 +1681,28 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         // Land wijzigen: alleen de pagina opnieuw tonen met de kosten voor dat land, zonder te bestellen.
         if (body.action === 'update') {
           res.setHeader('Cache-Control', 'no-store');
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (!cart.lines.length || !cart.ok) return res.redirect(303, '../winkelwagen/');
-          return sendWithGroups(req, res, 200, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), values: body, ...checkoutChoice(cart, body, viewer) }, groups));
+          return sendCheckout(req, res, asModel, 200, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), values: body, ...checkoutChoice(cart, body, viewer) });
         }
         // Onzichtbare captcha (alleen als hij aan staat), vóór het doorrekenen van de bestelling (B-39): bij een weigering de afrekenpagina opnieuw met alles wat is ingevuld.
         const human = await humanCheck(req, 'checkout');
         if (!human.ok) {
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (!cart.lines.length || !cart.ok) return res.redirect(303, '../winkelwagen/');
           res.setHeader('Cache-Control', 'no-store');
-          return sendWithGroups(req, res, human.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: human.message, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
+          return sendCheckout(req, res, asModel, human.status, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: human.message, values: body, ...checkoutChoice(cart, body, viewer) });
         }
         // Hoort het getoonde totaal niet bij de actuele invoer (btw-nummer, land, methode) of ontbreekt het? Dan eerst opnieuw tonen, zonder te bestellen.
         {
-          const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+          const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
           if (cart.lines.length && cart.ok) {
             const choice = checkoutChoice(cart, body, viewer);
             const shown = String(body.expectedTotal === undefined ? '' : body.expectedTotal).trim();
             const current = choice.summary ? choice.summary.totals.total : null;
             if (current !== null && (!/^\d+(\.\d+)?$/.test(shown) || Math.abs(Number(shown) - current) > 0.005)) {
               res.setHeader('Cache-Control', 'no-store');
-              return sendWithGroups(req, res, 200, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.', values: body, ...choice }, groups));
+              return sendCheckout(req, res, asModel, 200, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.', values: body, ...choice });
             }
           }
         }
@@ -1289,9 +1736,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
                 if (part.delivery) deliveryUnverified = true; else addressUnverified = true;
               } else if (!resolved.ok) {
                 res.setHeader('Cache-Control', 'no-store');
-                const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+                const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
                 const which = part.delivery ? 'het afleveradres' : 'je adres';
-                return sendWithGroups(req, res, resolved.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: `${resolved.message} Wordt ${which} niet gevonden (bijvoorbeeld nieuwbouw)? Vink dan onder het adres aan dat je het zelf invult.`, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
+                return sendCheckout(req, res, asModel, resolved.status, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: `${resolved.message} Wordt ${which} niet gevonden (bijvoorbeeld nieuwbouw)? Vink dan onder het adres aan dat je het zelf invult.`, values: body, ...checkoutChoice(cart, body, viewer) });
               } else placed = { ...placed, [key('street')]: resolved.street, [key('postcode')]: resolved.postcode, [key('city')]: resolved.city };
             }
           }
@@ -1301,7 +1748,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const approvedVatNumber = viewer.profile ? viewer.profile.vatNumber : '';
           let viesResult = null;
           {
-            const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
+            const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
             const choice = cart.lines.length ? checkoutChoice(cart, body, viewer) : null;
             // Met de webshop-API controleert de API zelf bij VIES (ADR 0092) en weigert met een melding; dan niet nog eens hier.
             if (choice && choice.summary && choice.summary.shifted && vies && !orders.checksVies) {
@@ -1309,7 +1756,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
               viesResult = await vies.check(approvedVatNumber, Vat.validVatNumber(requester) ? requester : '');
               if (viesResult.status === 'ongeldig') {
                 res.setHeader('Cache-Control', 'no-store');
-                return sendWithGroups(req, res, 409, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: `Het btw-nummer ${approvedVatNumber} is volgens VIES (de btw-database van de EU) op dit moment niet geldig, dus de btw kan niet worden verlegd. Neem contact met ons op, of laat het btw-nummer leeg om met btw te bestellen.`, values: body, ...choice }, groups));
+                return sendCheckout(req, res, asModel, 409, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: `Het btw-nummer ${approvedVatNumber} is volgens VIES (de btw-database van de EU) op dit moment niet geldig, dus de btw kan niet worden verlegd. Neem contact met ons op, of laat het btw-nummer leeg om met btw te bestellen.`, values: body, ...choice });
               }
             }
           }
@@ -1317,11 +1764,11 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const vatCheck = await vatCheckOf(account, body.vatNumber);
           // Een gast krijgt een toegangstoken voor zijn bestelling; de browser onthoudt het (cookie) en de mails bevatten de link.
           const access = guestMode ? guestOrders.newAccess(tenantId) : null;
-          const out = await orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment')));
+          const out = await withVatNumber(vatCheck, () => orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment'))));
           if (out.cart) return res.redirect(303, '../winkelwagen/');
           if (out.error) {
-            const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
-            return sendWithGroups(req, res, out.status, (groups) => checkoutPage({ cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: out.error, values: body, ...checkoutChoice(cart, body, viewer) }, groups));
+            const cart = await orders.priceCart(tenantId, readCart(req), checkoutPriceOptionsOf(req, body));
+            return sendCheckout(req, res, asModel, out.status, { cart, viewer, guest: guestMode, paymentOptions: paymentOptionsOf(viewer), error: out.error, values: body, ...checkoutChoice(cart, body, viewer) });
           }
           writeCart(req, res, []);
           if (access) { rememberGuestGrant(req, res, out.order.id, access.token); rememberGuestOrder(req, out.order.id); }
@@ -1334,21 +1781,28 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           res.redirect(303, `../bestelling/${out.order.id}/?bedankt=1`);
         } catch (error) { next(error); }
       });
-      router.get('/bestelling/:id', async (req, res, next) => {
+      /**
+       * The order page (GET), also on the internal view model address (Melding: TAK-0179).
+       * @param {boolean} internal Whether this is the view model address.
+       * @returns {(req: object, res: object, next: Function) => Promise<void>} The handler.
+       */
+      const orderHandler = (internal) => async (req, res, next) => {
         try {
-          if (withSlash(req, res)) return;
+          if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+          const asModel = internal && !isPreview(req);
+          if (!internal && withSlash(req, res)) return;
           if (!orderingOn()) return orderingOff(req, res);
           res.setHeader('Cache-Control', 'no-store');
           // De persoonlijke link uit een mail: het token wordt tegen een cookie ingewisseld en de bezoeker gaat door naar het adres zonder token
           // (zo staat het token niet in de adresbalk, de geschiedenis, de Referer of de meting van Google Analytics).
           if (req.query.k !== undefined) {
             res.setHeader('Referrer-Policy', 'no-referrer');
-            if (!guestOrders || !(await guestOrders.hasAccess(tenantId, req.params.id, req.query.k))) return sendWithGroups(req, res, 404, (groups) => guestLinkInvalidPage(groups));
+            if (!guestOrders || !(await guestOrders.hasAccess(tenantId, req.params.id, req.query.k))) return sendOrderPage(req, res, asModel, 404, (groups) => guestLinkInvalidPage(groups), (state) => OrderModels.guestLinkInvalidModel(state));
             rememberGuestGrant(req, res, req.params.id, req.query.k);
             return res.redirect(302, './');
           }
           const access = await orderAccessOf(req, req.params.id);
-          if (!access) return orderAccessDenied(req, res, req.params.id, '../../inloggen/', '../../');
+          if (!access) return orderAccessDenied(req, res, req.params.id, '../../inloggen/', '../../', asModel);
           const { viewer, guest } = access;
           let order = access.order;
           // Terug van de betaalpagina (of een open betaling): de uitkomst eerst bij Mollie opvragen, want de webhook kan nog onderweg zijn.
@@ -1363,10 +1817,16 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             : req.query.betaalfout === '2' ? 'Je bestelling stond te lang open en een of meer artikelen zijn intussen niet meer op voorraad. Betalen kan daarom nu niet. Plaats een nieuwe bestelling of neem contact met ons op.' : '';
           // Een gast zonder ingelogd account krijgt het aanbod om een account te maken, zolang de bestelling nog van niemand is.
           const accountOffer = guest && !viewer && !order.userId && order.status !== 'geannuleerd' && isPaid(order) ? {} : null;
-          const returnsHtml = await returnsHtmlOf(order);
-          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1' }));
+          const returnsView = await returnsViewOf(order);
+          // Wat de klant nog zelf mag wijzigen (TAK-0041): alleen met de webshop-API en een account.
+          const editDetails = orderEdit && !guest ? await orderEdit.details(req, order.id, viewer) : null;
+          if (editDetails) order = { ...order, edit: editDetails.edit, lines: order.lines.map((line, index) => ({ ...line, lineId: editDetails.lineIds[index] })) };
+          const options = { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1', editNotice: String(req.query.wijziging || '').replace(/[^a-z_]/g, '').slice(0, 40) };
+          sendOrderPage(req, res, asModel, 200, (groups) => orderPage(order, groups, { ...options, returnsHtml: returnsHtmlFrom(returnsView) }), (state) => OrderModels.orderModel({ ...state, order, ...options, returns: returnsView }));
         } catch (error) { next(error); }
-      });
+      };
+      router.get('/bestelling/:id', orderHandler(false));
+      router.get('/__shop-vm/bestelling/:id', orderHandler(true));
       if (payments) {
         const payLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 40, keyFn: (req) => `betalen:${clientKey(req)}` });
         const webhookLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120, keyFn: (req) => `mollie:${clientKey(req)}` });
@@ -1383,8 +1843,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           return refused;
         };
         // Naar de betaalpagina van Mollie: de lopende betaling, of een nieuwe als de vorige mislukte.
-        router.get('/bestelling/:id/betalen', async (req, res, next) => {
+        // Also on the internal address: Laravel hands the visit on unchanged and passes the redirect back (Melding: TAK-0179).
+        router.get(['/bestelling/:id/betalen', '/__shop-vm/bestelling/:id/betalen'], async (req, res, next) => {
           try {
+            if (internalOf(req, res).refused) return;
             if (withSlash(req, res)) return;
             if (!orderingOn()) return orderingOff(req, res);
             res.setHeader('Cache-Control', 'no-store');
@@ -1423,13 +1885,17 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * @returns {boolean} true bij een betaalde bestelling.
        */
       const isPaid = (order) => Boolean(order.pay && order.pay.status === 'betaald');
-      router.post('/bestelling/:id/account', form, async (req, res, next) => {
+      // Also on the internal address: the Vue order page posts the same form and Laravel hands it on (Melding: TAK-0179).
+      router.post(['/bestelling/:id/account', '/__shop-vm/bestelling/:id/account'], form, async (req, res, next) => {
         try {
+          const internal = internalOf(req, res);
+          if (internal.refused) return;
+          const asModel = internal.asModel;
           if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
           if (!orderingOn()) return orderingOff(req, res);
           res.setHeader('Cache-Control', 'no-store');
           const access = await orderAccessOf(req, req.params.id);
-          if (!access) return orderAccessDenied(req, res, req.params.id, '../../inloggen/', '../../');
+          if (!access) return orderAccessDenied(req, res, req.params.id, '../../inloggen/', '../../', asModel);
           const { order } = access;
           if (!access.guest || access.viewer || order.userId || !isPaid(order)) return res.redirect(303, './');
           req.shopBaseUrl = publicBaseUrl(req);
@@ -1442,25 +1908,32 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (out.skipped) return res.redirect(303, '../../');
           if (out.error) {
             const invoice = orderInvoices ? await orderInvoices.invoiceFor(tenantId, order.id, order) : null;
-            const returnsHtml = await returnsHtmlOf(order);
-            return sendWithGroups(req, res, out.status, (groups) => orderPage(order, groups, { invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, guest: true, accountOffer: { error: out.error } }));
+            const returnsView = await returnsViewOf(order);
+            const options = { invoice: invoice && invoice.status !== 'concept' ? invoice : null, guest: true, accountOffer: { error: out.error } };
+            return sendOrderPage(req, res, asModel, out.status, (groups) => orderPage(order, groups, { ...options, returnsHtml: returnsHtmlFrom(returnsView) }), (state) => OrderModels.orderModel({ ...state, order, ...options, returns: returnsView }));
           }
           if (apiMode || orders.attachToUser(tenantId, order.id, out.user.id)) {
             try { onGuestAccount(req, order, out.user); } catch (failure) { console.error(`Audit van gastaccount bij ${order.number} mislukt: ${failure.message}`); }
           }
           // Met de API vervalt het gasttoken bij het koppelen: zonder sessie (e-mailadres nog te bevestigen) toont de shop de bestelling nu nog
           // één keer met de bevestiging, daarna ziet de klant hem na het inloggen in zijn account.
-          if (apiMode && out.pendingVerification) return sendWithGroups(req, res, 200, (groups) => orderPage({ ...order, userId: out.user.id }, groups, { accountCreated: true }));
+          if (apiMode && out.pendingVerification) return sendOrderPage(req, res, asModel, 200, (groups) => orderPage({ ...order, userId: out.user.id }, groups, { accountCreated: true }), (state) => OrderModels.orderModel({ ...state, order: { ...order, userId: out.user.id }, accountCreated: true }));
           res.redirect(303, './?account=1');
         } catch (error) { next(error); }
       });
       /**
-       * Het blok Retourneren van een bestelling (leeg als retourneren uit staat).
-       * @param {object} order De bestelling van de ingelogde klant.
-       * @param {{ values?: object, error?: string }} [formState] Bij een fout de ingevulde waarden en de melding.
-       * @returns {Promise<string>} HTML van het blok.
+       * The data of the block Retourneren (the earlier returns and what can go back), for the old page and the Vue page alike.
+       * @param {object} order The order.
+       * @param {{ values?: object, error?: string }} [formState] On an error the filled-in values and the message.
+       * @returns {Promise<?object>} The data, or null when returning is off.
        */
-      const returnsHtmlOf = async (order, formState = {}) => (returns ? returnsBlock({ items: await returns.listForOrder(tenantId, order.id, order), eligibility: await returns.eligibility(tenantId, order), ...formState }) : '');
+      const returnsViewOf = async (order, formState = {}) => (returns ? { items: await returns.listForOrder(tenantId, order.id, order), eligibility: await returns.eligibility(tenantId, order), ...formState } : null);
+      /**
+       * The HTML of the block Retourneren from its data.
+       * @param {?object} view The data (returnsViewOf).
+       * @returns {string} HTML of the block, empty when returning is off.
+       */
+      const returnsHtmlFrom = (view) => (view ? returnsBlock(view) : '');
       /**
        * Wie een retour aanvraagt of intrekt: het ingelogde account, of een gast met de toegang tot precies deze bestelling.
        * @param {{ order: object, viewer: ?object, guest: boolean }} access De toegang tot de bestelling (orderAccessOf).
@@ -1480,9 +1953,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           returnLimiter(req, { setHeader: (name, value) => res.setHeader(name, value), status: () => ({ json: () => { refused = true; } }) }, () => {});
           return refused;
         };
-        // Een retour aanvragen voor een eigen bestelling.
-        router.post('/bestelling/:id/retour', form, async (req, res, next) => {
+        // Een retour aanvragen voor een eigen bestelling. Also on the internal address: the Vue order page posts the same form
+        // and Laravel hands it on; a refusal is then drawn again from the view model (Melding: TAK-0179).
+        router.post(['/bestelling/:id/retour', '/__shop-vm/bestelling/:id/retour'], form, async (req, res, next) => {
           try {
+            const internal = internalOf(req, res);
+            if (internal.refused) return;
             if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
             if (!orderingOn()) return orderingOff(req, res);
             const access = await orderAccessOf(req, req.params.id);
@@ -1498,16 +1974,18 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             if (out.error) {
               const order = apiMode ? access.order : orders.get(tenantId, req.params.id);
               if (!order) return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../', groups));
-              const returnsHtml = await returnsHtmlOf(order, { values: body, error: out.error });
-              return sendWithGroups(req, res, out.status || 400, (groups) => orderPage(order, groups, { guest: access.guest && !order.userId, returnsHtml }));
+              const returnsView = await returnsViewOf(order, { values: body, error: out.error });
+              const guest = access.guest && !order.userId;
+              return sendOrderPage(req, res, internal.asModel, out.status || 400, (groups) => orderPage(order, groups, { guest, returnsHtml: returnsHtmlFrom(returnsView) }), (state) => OrderModels.orderModel({ ...state, order, guest, returns: returnsView }));
             }
             try { onReturn(req, out.return); } catch (failure) { console.error(`Audit van retour ${out.return.number} mislukt: ${failure.message}`); }
             res.redirect(303, './');
           } catch (error) { next(error); }
         });
         // Een aangevraagde retour intrekken.
-        router.post('/bestelling/:id/retour/:returnId/intrekken', async (req, res, next) => {
+        router.post(['/bestelling/:id/retour/:returnId/intrekken', '/__shop-vm/bestelling/:id/retour/:returnId/intrekken'], async (req, res, next) => {
           try {
+            if (internalOf(req, res).refused) return;
             if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
             if (!orderingOn()) return orderingOff(req, res);
             const access = await orderAccessOf(req, req.params.id);
@@ -1571,6 +2049,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
          * @returns {void}
          */
         const slipGate = (req, res, next) => {
+          // The internal address (Laravel hands the upload on byte for byte, Melding: TAK-0179) only with the view model header.
+          if (internalOf(req, res).refused) return;
           if (crossSite(req)) return res.status(403).json({ message: 'Verzoek van een andere site geweigerd.' });
           if (!orderingOn()) return res.status(404).json({ message: 'Bestellen is niet beschikbaar.' });
           if (!accounts.viewer(req)) return res.status(401).json({ message: 'Log opnieuw in om de pakbon te uploaden.' });
@@ -1579,7 +2059,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           next();
         };
         // De eigen pakbon van een dropshippingbestelling uploaden of vervangen (POST met de PDF als inhoud) (alleen de eigenaar, zolang de bestelling nieuw is).
-        router.post('/bestelling/:id/pakbon', slipGate, readSlipBody, async (req, res, next) => {
+        router.post(['/bestelling/:id/pakbon', '/__shop-vm/bestelling/:id/pakbon'], slipGate, readSlipBody, async (req, res, next) => {
           try {
             const viewer = accounts.viewer(req);
             res.setHeader('Cache-Control', 'no-store');
@@ -1614,7 +2094,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         });
       }
       // De factuur van een eigen bestelling als PDF (alleen als hij definitief is).
-      router.get('/bestelling/:id/factuur.pdf', async (req, res) => {
+      // Also on the internal address, which Laravel passes on unchanged (Melding: TAK-0179).
+      router.get(['/bestelling/:id/factuur.pdf', '/__shop-vm/bestelling/:id/factuur.pdf'], async (req, res) => {
+        if (internalOf(req, res).refused) return;
         if (!orderingOn() || !orderInvoices) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
         const access = await orderAccessOf(req, req.params.id);
@@ -1625,7 +2107,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.type('application/pdf').send(pdf.body);
       });
       // De bestelhistorie van de ingelogde klant.
-      router.get('/bestellingen', async (req, res) => {
+      accountRoute('/bestellingen', async (req, res, asModel) => {
         if (withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
         res.setHeader('Cache-Control', 'no-store');
@@ -1633,7 +2115,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         if (!viewer) return res.redirect(302, '../inloggen/');
         const page = Math.max(1, Math.floor(Number(req.query.pagina)) || 1);
         const history = await orders.listForUser(tenantId, viewer.id, { limit: HISTORY_PAGE, offset: (page - 1) * HISTORY_PAGE });
-        sendWithGroups(req, res, 200, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE }));
+        const backorders = orders.backordersForUser ? await orders.backordersForUser(tenantId, viewer.id) : [];
+        sendAccount(req, res, asModel, (groups) => ordersPage(history, groups, { page, pageSize: HISTORY_PAGE, backorders }), (state) => AccountModels.ordersModel({ ...state, list: history, page, pageSize: HISTORY_PAGE, backorders }));
       });
     }
   }
@@ -1654,11 +2137,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.setHeader('Cache-Control', 'no-store');
     sendPage(req, res, status, () => contactPage({ formOn: Boolean(contact), openedAt: Date.now(), ...state }, catalogOf(req).groups));
   };
-  router.get('/contact', (req, res) => {
+  /**
+   * The contact page is answered twice: as HTML (the old page) and, on the internal /__shop-vm/ address, as view model for the
+   * Vue page (ADR 0154, Melding: TAK-0171). The outcomes of a send (POST) stay HTML answers of the old storefront.
+   * @param {boolean} internal Whether this is the view model address.
+   * @returns {(req: object, res: object) => void} The handler.
+   */
+  const contactHandler = (internal) => (req, res) => {
+    if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
     const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
-    sendContact(req, res, 200, { sent: req.query.verstuurd === '1' });
-  });
+    // A constant target (never built from the request), keeping only the one known query parameter.
+    if (!internal && !pathname.endsWith('/')) return res.redirect(302, req.query.verstuurd === '1' ? 'contact/?verstuurd=1' : 'contact/');
+    const state = { sent: req.query.verstuurd === '1' };
+    if (!internal || isPreview(req)) return sendContact(req, res, 200, state);
+    res.setHeader('Cache-Control', 'no-store');
+    return sendCms(req, res, true, () => '', (input) => contactPageModel({ groups: catalogOf(req).groups, formOn: Boolean(contact), openedAt: Date.now(), ...state, ...input }));
+  };
+  router.get('/contact', contactHandler(false));
+  router.get('/__shop-vm/contact', contactHandler(true));
   router.post('/contact', (req, res, next) => {
     if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
     return next();
@@ -1683,23 +2179,100 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     } catch (failure) { return next(failure); }
   });
 
+  /**
+   * The CMS pages (Over ons, Kennisbank, Advies, Vaste pagina's) are answered twice: as HTML (the old page) and, on the internal
+   * /__shop-vm/ address, as view model for the Vue page (ADR 0154, Melding: TAK-0161). This answers one of the two.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON instead of the HTML page.
+   * @param {() => string} html Builds the old HTML page.
+   * @param {(input: { content: object, shop: object, plannerOn: boolean }) => object} model Builds the view model.
+   * @returns {void}
+   */
+  const sendCms = (req, res, asModel, html, model) => {
+    if (!asModel) return sendPage(req, res, 200, html);
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    return res.json(model({ content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  /**
+   * A route of a CMS page: without a slash at the end the old redirect, otherwise `handle`. The internal view model address
+   * (/__shop-vm/...) answers a model only with header X-Shop-View-Model, and never in a preview (that gets the old page).
+   * @param {string} pattern The address below the shop root (e.g. '/kennisbank/:rubriek').
+   * @param {(req: object, res: object, asModel: boolean, today: string) => void} handle Answers the page.
+   * @returns {void}
+   */
+  const cmsRoute = (pattern, handle) => {
+    /**
+     * The shared part of both addresses.
+     * @param {boolean} internal Whether this is the view model address.
+     * @returns {(req: object, res: object) => void} The handler.
+     */
+    const handler = (internal) => (req, res) => {
+      if (internal && req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+      const pathname = req.originalUrl.split('?')[0];
+      if (!internal && !pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+      return handle(req, res, internal && !isPreview(req), Knowledge.todayOf());
+    };
+    router.get(pattern, handler(false));
+    router.get(`/__shop-vm${pattern}`, handler(true));
+  };
+
+  // The start page (Melding: TAK-0163): the page itself and its view model (/__shop-vm/) for the Vue page.
+  cmsRoute('/', (req, res, asModel) => sendCms(req, res, asModel, () => homePage(catalogOf(req)), (state) => homePageModel({ catalog: catalogOf(req), ...state })));
+
   // Over ons: de standaardpagina, of een eigen versie uit Beheer (pagina "over-ons").
-  router.get('/over-ons', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+  cmsRoute('/over-ons', (req, res, asModel) => {
     const own = contentOf(req).pages.find((page) => page.slug === 'over-ons');
-    sendPage(req, res, 200, () => (own ? contentPage(own, catalogOf(req).groups, '../', catalogOf(req)) : aboutPage(catalogOf(req).groups)));
+    const groups = catalogOf(req).groups;
+    if (own) return sendCms(req, res, asModel, () => contentPage(own, groups, '../', catalogOf(req)), (state) => contentPageModel({ page: own, groups, catalog: catalogOf(req), ...state }));
+    return sendCms(req, res, asModel, () => aboutPage(groups), (state) => aboutPageModel({ groups, ...state }));
+  });
+
+  // Kennisbank (TAK-0048): overzicht, rubriek en artikel; een concept of een artikel met een publicatiedatum in de toekomst is er niet (404).
+  /**
+   * Het antwoord voor een pagina van de kennisbank die niet (of nog niet) bestaat.
+   * @param {object} req Het verzoek.
+   * @param {object} res Het antwoord.
+   * @param {number} depth Hoeveel mappen diep de pagina ligt (voor het relatieve pad naar de shop).
+   * @returns {void}
+   */
+  const missing = (req, res, depth) => sendPage(req, res, 404, () => notFoundPage('../'.repeat(depth), catalogOf(req).groups));
+  cmsRoute('/kennisbank', (req, res, asModel, today) => {
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, query, today };
+    sendCms(req, res, asModel, () => KnowledgePages.knowledgeIndexPage(input), (state) => knowledgeIndexModel({ ...input, ...state }));
+  });
+  cmsRoute('/kennisbank/:rubriek', (req, res, asModel, today) => {
+    if (!Object.hasOwn(Knowledge.RUBRIEK_TITLES, req.params.rubriek)) return missing(req, res, 2);
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, rubriek: req.params.rubriek, query, today };
+    return sendCms(req, res, asModel, () => KnowledgePages.knowledgeIndexPage(input), (state) => knowledgeIndexModel({ ...input, ...state }));
+  });
+  cmsRoute('/kennisbank/:rubriek/:slug', (req, res, asModel, today) => {
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'artikel' && candidate.rubriek === req.params.rubriek && Knowledge.isShown(candidate, today));
+    if (!page) return missing(req, res, 3);
+    const input = { page, groups: catalogOf(req).groups, catalog: catalogOf(req) };
+    return sendCms(req, res, asModel, () => KnowledgePages.articlePage(input), (state) => articleModel({ ...input, ...state }));
+  });
+  cmsRoute('/advies', (req, res, asModel, today) => {
+    const input = { pages: contentOf(req).pages, groups: catalogOf(req).groups, today };
+    sendCms(req, res, asModel, () => KnowledgePages.adviceIndexPage(input), (state) => adviceIndexModel({ ...input, ...state }));
+  });
+  cmsRoute('/advies/:slug', (req, res, asModel, today) => {
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'landing' && Knowledge.isShown(candidate, today));
+    if (!page) return missing(req, res, 2);
+    const input = { page, pages: contentOf(req).pages, groups: catalogOf(req).groups, catalog: catalogOf(req), today };
+    return sendCms(req, res, asModel, () => KnowledgePages.landingPage(input), (state) => landingModel({ ...input, ...state }));
   });
 
   // Vaste pagina's uit Beheer.
-  router.get('/pagina/:slug', (req, res) => {
-    const pathname = req.originalUrl.split('?')[0];
-    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+  cmsRoute('/pagina/:slug', (req, res, asModel) => {
     const site = contentOf(req).site;
-    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug) || legalDefaults(site.contact, cookieServicesOf())[req.params.slug];
+    const page = contentOf(req).pages.find((candidate) => candidate.slug === req.params.slug && Knowledge.typeOf(candidate) === 'informatie') || legalDefaults(site.contact, cookieServicesOf())[req.params.slug];
     const groups = catalogOf(req).groups;
     if (!page) return sendPage(req, res, 404, () => notFoundPage('../../', groups));
-    sendPage(req, res, 200, () => contentPage(page, groups, '../../', catalogOf(req)));
+    return sendCms(req, res, asModel, () => contentPage(page, groups, '../../', catalogOf(req)), (state) => contentPageModel({ page, groups, catalog: catalogOf(req), ...state }));
   });
 
   // Afbeeldingen die in Beheer zijn geüpload; het id is onraadbaar en de afbeelding verandert nooit.
@@ -1738,14 +2311,53 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     res.type(file.mime).send(file.body);
   });
 
-  router.get('/groep/:slug', (req, res) => {
+  /**
+   * The specification filters of a request for the Vue pages (TAK-0162; new shop only, the old pages have none): a function
+   * that narrows a product list by the f-* parameters, or null when the data layer has no specifications.
+   * @param {object} req The request.
+   * @returns {?(products: object[]) => { products: object[], params: [string, string][], model: ?object }} The filter.
+   */
+  const specFilterOf = (req) => {
+    if (!data.specsOf || !data.articleOf) return null;
+    const specs = data.specsOf(tenantId);
+    if (!specs.attributes.length) return null;
+    return (products) => applySpecFilters({ products, specs, articleOf: (code) => data.articleOf(tenantId, code), query: req.query });
+  };
+  /**
+   * Answers a browse page (main category or category): as HTML, or as the view model for the Vue page (ADR 0154).
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @param {{ group: object, category?: ?object, products?: object[], catalog: object, options?: object }} page What the old groupPage/categoryPage get.
+   * @returns {void}
+   */
+  const sendBrowse = (req, res, asModel, { group, category = null, products = [], catalog, options = {} }) => {
+    if (!asModel) return sendPage(req, res, 200, () => (category ? categoryPage(category, products, catalog.groups, options) : groupPage(group, catalog.groups)));
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(browsePageModel({ group, category, products, groups: catalog.groups, options: { ...options, specFilter: specFilterOf(req) }, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  /**
+   * The main category page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = view model.
+   * @returns {void}
+   */
+  const groupRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/`);
     const catalog = catalogOf(req);
     const group = catalog.groups.find((candidate) => candidate.slug === req.params.slug);
     if (!group) return sendPage(req, res, 404, () => notFoundPage('../../', catalog.groups));
     if (orderingOn()) rememberList(req, res, 'groep', group.slug);
-    sendPage(req, res, 200, () => groupPage(group, catalog.groups));
+    sendBrowse(req, res, asModel, { group, catalog });
+  };
+  router.get('/groep/:slug', (req, res) => groupRoute(req, res, false));
+  // Internal only, like /__shop-vm/product/: the browse pages as view model for Laravel (ADR 0154). A preview gets the normal page.
+  router.get('/__shop-vm/groep/:slug', (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    groupRoute(req, res, !isPreview(req));
   });
 
   // Suggesties tijdens het typen: een paar producten, met een eigen (ruimere) limiet omdat het script per paar toetsaanslagen vraagt.
@@ -1757,7 +2369,14 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
   // Zoeken doorloopt de hele catalogus: een eigen, strengere limiet per bezoeker dan de algemene.
   const searchLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 40, keyFn: (req) => `zoeken:${clientKey(req)}` });
-  router.get('/zoeken', searchLimiter, (req, res) => {
+  /**
+   * The search page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @returns {void}
+   */
+  const searchRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -1765,11 +2384,34 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const onlyInStock = req.query.voorraad === '1';
     const { products: found, widened } = searchProducts(catalog.products, query, { onlyInStock });
     // Een zoekopdracht zonder enig resultaat (ook zonder voorraadfilter, en niet in het voorbeeld) telt mee voor het overzicht in Beheer.
-    if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req)) searchMisses.record(tenantId, query);
-    sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, (codes) => packagingsForMany(req, codes, catalog)));
+    // The /test/ address of the Vue page asks with X-Shop-Test: its visits are no real searches.
+    if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req) && req.get('X-Shop-Test') !== '1') searchMisses.record(tenantId, query);
+    /**
+     * The packagings the visitor may choose, for the products of this search.
+     * @param {string[]} codes The article codes shown.
+     * @returns {Map<string, object[]>} The packagings per article code.
+     */
+    const packagingsForCodes = (codes) => packagingsForMany(req, codes, catalog);
+    if (!asModel) return sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, packagingsForCodes));
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(searchPageModel({ query, products: found, groups: catalog.groups, onlyInStock, preview: isPreview(req), widened, packagingsForMany: packagingsForCodes, specFilter: specFilterOf(req), content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  router.get('/zoeken', searchLimiter, (req, res) => searchRoute(req, res, false));
+  // Internal only, like /__shop-vm/product/: the search page as view model for Laravel (ADR 0154). A preview gets the normal page.
+  router.get('/__shop-vm/zoeken', searchLimiter, (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    searchRoute(req, res, !isPreview(req));
   });
 
-  router.get('/categorie/:slug', (req, res) => {
+  /**
+   * The category page, as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = view model.
+   * @returns {void}
+   */
+  const categoryRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -1790,11 +2432,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     };
     const inCategory = catalog.products.filter((product) => product.categorySlug === category.slug);
     if (orderingOn()) rememberList(req, res, 'categorie', category.slug);
-    sendPage(req, res, 200, () => categoryPage(category, inCategory, catalog.groups, { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) }));
+    const group = catalog.groups.find((candidate) => candidate.slug === category.groupSlug) || { slug: category.groupSlug, name: category.name, categories: [category], count: category.count };
+    sendBrowse(req, res, asModel, { group, category, products: inCategory, catalog, options: { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) } });
+  };
+  router.get('/categorie/:slug', (req, res) => categoryRoute(req, res, false));
+  router.get('/__shop-vm/categorie/:slug', (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    categoryRoute(req, res, !isPreview(req));
   });
 
   // Een verpakking heeft een eigen adres (product/<naam>/<verpakking>/); ?p=<verpakking> op het artikeladres blijft werken.
-  router.get(['/product/:slug', '/product/:slug/:pack'], (req, res) => {
+  /**
+   * The product page (also for a packaging: product/<naam>/<verpakking>/), as HTML or as view model for the Vue page.
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {boolean} asModel true = answer the view model as JSON (storefront-vue-model.js) instead of the HTML page.
+   * @returns {void}
+   */
+  const productRoute = (req, res, asModel) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -1819,7 +2474,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       // Een onbekende of voor deze bezoeker verborgen verpakking heeft geen pagina.
       const subItems = product.subItems || [];
       const shownCode = subItems.length ? (subItems.find((entry) => entry.code === chosenCode) || subItems.find((entry) => entry.inStock) || subItems[0]).code : product.code;
-      if (!packagingsFor(shownCode).some((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase())) return sendPage(req, res, 404, () => notFoundPage('../../../', catalog.groups));
+      if (!packagingsFor(shownCode).some((packaging) => !packaging.staffOnly && packaging.packCode.toUpperCase() === packCode.toUpperCase())) return sendPage(req, res, 404, () => notFoundPage('../../../', catalog.groups));
     }
     // De indicatieve levertijd bij een artikel: met de eerste bezorgmethode die aan staat (anders afhalen), zie delivery-times.js.
     const leadInfo = data.leadInfoOf ? data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]) : new Map();
@@ -1852,9 +2507,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const trust = { freeFrom: firstZone ? firstZone.freeFrom : 0, online: Boolean(orders && payments && payments.optionsFor(tenantId, accounts ? accounts.viewer(req) : null).includes('online')) };
     // Gerelateerde artikelen (Past bij en Vaak samen besteld): alleen met het onderdeel aan en als er iets is; de codes komen uit het geheugen (data.relatedFor).
     const mainCode = articleGroup ? articleGroup.code : product.code;
-    const relatedEntry = featureOn('gerelateerde-artikelen') && data.relatedFor ? data.relatedFor(tenantId).get(mainCode) : null;
+    const relatedAll = featureOn('gerelateerde-artikelen') && data.relatedFor ? data.relatedFor(tenantId) : null;
+    // Een artikelgroep, het getoonde artikel en de gekozen subartikel: van elk de lijsten samen (TAK-0134: een subartikel kan zelf in Past bij-lijsten staan).
+    const relatedParts = relatedAll ? [...new Set([mainCode, product.code, subItem ? subItem.code : ''])].map((code) => relatedAll.get(code)).filter(Boolean) : [];
+    const relatedEntry = relatedParts.length ? { fits: [...new Set(relatedParts.flatMap((part) => part.fits))], together: [...new Set(relatedParts.flatMap((part) => part.together))] } : null;
     const related = relatedEntry && (relatedEntry.fits.length || relatedEntry.together.length) ? { catalog, fits: relatedEntry.fits, together: relatedEntry.together, mainCode } : null;
-    sendPage(req, res, 200, () => productPage(product, catalog.groups, chosenCode || (subItem ? subItem.code : ''), details, { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null }));
+    const pageChosenCode = chosenCode || (subItem ? subItem.code : '');
+    const options = { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null };
+    if (!asModel) return sendPage(req, res, 200, () => productPage(product, catalog.groups, pageChosenCode, details, options));
+    // The view model for the Vue page (ADR 0154): the same inputs, with the same page headers, as JSON.
+    const { flags } = pageStateOf(req, res, 200);
+    res.setHeader('X-Shop-View-Model', '1');
+    res.json(productPageModel({ product, groups: catalog.groups, chosenCode: pageChosenCode, details, options, content: contentOf(req), shop: flags, plannerOn: plannerOn() }));
+  };
+  router.get(['/product/:slug', '/product/:slug/:pack'], (req, res) => productRoute(req, res, false));
+  // Internal only (nginx answers 404 on this address from outside): the product page as view model for Laravel, which
+  // renders it with Vue (ADR 0154). A preview or a request without trailing slash gets the normal page or redirect.
+  router.get(['/__shop-vm/product/:slug', '/__shop-vm/product/:slug/:pack'], (req, res) => {
+    if (req.get('X-Shop-View-Model') !== '1') return res.status(404).end();
+    productRoute(req, res, !isPreview(req));
   });
 
   router.use((req, res) => {

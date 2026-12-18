@@ -10,6 +10,7 @@ const { version: SHOP_VERSION } = require('../../package.json');
 const { DEFAULT_SITE } = require('./shop-content');
 const { LEGAL_SLUGS, LEGAL_TITLES } = require('./legal-pages');
 const Seo = require('./seo');
+const Knowledge = require('./storefront-knowledge-core');
 const { FOOTER_METHODS } = require('./mollie');
 const { blocksOf, faqEntriesOfBlocks } = require('./page-blocks');
 const Analytics = require('./shop-analytics');
@@ -141,6 +142,32 @@ function imageHtml(root, reference, { attributes = '', sizes = '100vw' } = {}) {
 
 /** Breedte in pixels van de kleine en de grote WebP per standaardafbeelding (voor srcset). */
 const IMAGE_WIDTHS = { 'hero-tuin': [720, 1440], 'banner-druppelslang': [600, 1000], 'banner-pomp': [600, 1000] };
+
+/**
+ * The parts of imageHtml() for the Vue pages (Melding: TAK-0163): the same choice between a plain image and a WebP picture, as data
+ * with root-less addresses (the page adds its relative root).
+ * @param {string} reference 'asset:<file>' or 'media:<id>' (see imageSrc).
+ * @returns {?{ src: string, webp: ?{ sources: { src: string, width: number }[], withSizes: boolean } }} The image, or null without image; webp is set when the picture has a WebP source (one source without width, or two with their widths).
+ */
+function imageParts(reference) {
+  const marker = '\u0000';
+  const source = imageSrc(marker, reference);
+  if (!source) return null;
+  /**
+   * Removes the marker from an address.
+   * @param {string} address The address with the marker as root.
+   * @returns {string} The root-less address.
+   */
+  const strip = (/** @type {string} */ address) => address.slice(marker.length);
+  const [kind, name] = String(reference || '').split(':');
+  const stem = kind === 'asset' ? /^([a-z0-9-]+)\.(?:jpg|png)$/i.exec(name || '') : null;
+  if (!stem || !ASSET_NAMES.has(`${stem[1]}.webp`)) return { src: strip(source), webp: null };
+  const large = strip(assetUrl(marker, `${stem[1]}.webp`));
+  const small = ASSET_NAMES.has(`${stem[1]}-klein.webp`) ? strip(assetUrl(marker, `${stem[1]}-klein.webp`)) : '';
+  const widths = IMAGE_WIDTHS[stem[1]] || [];
+  const two = Boolean(small) && widths.length === 2;
+  return { src: strip(source), webp: { sources: two ? [{ src: small, width: widths[0] }, { src: large, width: widths[1] }] : [{ src: large, width: 0 }], withSizes: two } };
+}
 
 /**
  * Het adres van een productafbeelding: een eigen afbeelding ('own:<id>') komt van
@@ -346,7 +373,13 @@ function layout({ root, title, description, body, groups, query = '', wide = fal
   const phone = site.contact.phone;
   const phoneHref = phoneLink(phone);
   const nav = navigation(groups, root);
-  const footerPages = pages.filter((page) => page.footer && page.slug !== 'over-ons' && !LEGAL_SLUGS.includes(page.slug));
+  const footerColumns = Knowledge.footerColumns(pages, Knowledge.todayOf());
+  /**
+   * De links van een kolom van de voet (pagina's die de beheerder erin zette) als lijstitems.
+   * @param {'kennisbank'|'klantenservice'|'account'|'over-ons'} column De kolom.
+   * @returns {string} De li-elementen.
+   */
+  const columnItems = (column) => footerColumns[column].map((link) => `<li><a href="${root}${escapeHtml(link.path)}">${escapeHtml(link.label)}</a></li>`).join('');
   const legalLinks = LEGAL_SLUGS.map((slug) => { const own = pages.find((page) => page.slug === slug); return `<a href="${root}pagina/${slug}/">${escapeHtml(own ? own.title : LEGAL_TITLES[slug])}</a>`; }).join('');
   return `<!doctype html>
 <html lang="nl">
@@ -386,12 +419,13 @@ ${body}
 <footer class="shop-foot">
   <div class="foot-grid">
     <div><strong>Aquatechshop.nl</strong><p>${[site.contact.kvk && `K.v.k.: ${escapeHtml(site.contact.kvk)}`, site.contact.address && escapeHtml(site.contact.address), site.contact.email && `<a href="mailto:${escapeHtml(site.contact.email)}">${escapeHtml(site.contact.email)}</a>`, phone && `<a href="${phoneHref}">${escapeHtml(phone)}</a>`].filter(Boolean).join('<br>')}</p></div>
-    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li></ul></div>
-    <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li></ul></div>
-    <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerPages.length ? `<ul>${footerPages.map((page) => `<li><a href="${root}pagina/${escapeHtml(page.slug)}/">${escapeHtml(page.title)}</a></li>`).join('')}</ul>` : ''}</div>
+    ${footerColumns.kennisbank.length ? `<div><strong>Kennisbank</strong><ul>${columnItems('kennisbank')}</ul></div>` : ''}
+    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/veelgestelde-vragen/">Veelgestelde vragen</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li>${columnItems('klantenservice')}</ul></div>
+    <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li>${columnItems('account')}</ul></div>
+    <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerColumns['over-ons'].length ? `<ul>${columnItems('over-ons')}</ul>` : ''}</div>
   </div>
   <nav class="foot-legal" aria-label="Voorwaarden">${legalLinks}${activeShop.analytics || activeShop.clarity ? '<button type="button" class="link-button" data-consent-settings>Cookie-instellingen</button>' : ''}</nav>
-  <div class="foot-note"><span>${activeShop.business ? `Je ziet zakelijke prijzen: alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.` : `Alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.`}</span>${footerPayments(root)}</div>
+  <div class="foot-note"><span>© ${new Date().getFullYear()} AquaTech · Alle rechten voorbehouden</span><span>${activeShop.business ? `Je ziet zakelijke prijzen: alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.` : `Alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.`}</span>${footerPayments(root)}</div>
 </footer>
 </body>
 </html>
@@ -470,18 +504,27 @@ function productHref(root, product, subItem) {
   return `${root}product/${escapeHtml(product.slug)}/${subItem ? `?v=${encodeURIComponent(subItem.code)}` : ''}`;
 }
 
-/** Tot en met dit aantal toont de shop "Nog N op voorraad" in plaats van "Op voorraad". */
-const LOW_STOCK_MAX = 5;
-
 /**
- * De voorraadtekst bij een artikel: "Nog 3 op voorraad" bij een kleine voorraad, anders "Op voorraad" of "Niet op voorraad".
+ * De voorraadtekst bij een artikel: "12 op voorraad" met voorraad (TAK-0156), anders "Op voorraad" of "Niet op voorraad".
  * @param {boolean} inStock Of het artikel te bestellen is.
  * @param {?number} [quantity] Het aantal te bestellen stuks, of null als dat onbekend is (geen voorraadbeheer).
  * @returns {string} De tekst.
  */
 function stockText(inStock, quantity = null) {
   if (!inStock) return 'Niet op voorraad';
-  return quantity !== null && quantity >= 1 && quantity <= LOW_STOCK_MAX ? `Nog ${quantity} op voorraad` : 'Op voorraad';
+  return quantity !== null && quantity >= 1 ? `${quantity} op voorraad` : 'Op voorraad';
+}
+
+/**
+ * De voorraadregel van een product of subartikel op een kaart: de eigen weergave van het artikel (TAK-0011), anders de
+ * automatische tekst met het aantal. Eén plek voor de oude kaart en het Vue-model.
+ * @param {Record<string, any>} item Product of subartikel uit de catalogus (inStock, stockQty, stockDisplay, stockDisplayDays).
+ * @returns {{ text: string, state: 'in'|'out' }} De tekst en of de stip groen (in) of rood (out) is.
+ */
+function stockLabelOf(item) {
+  const own = StockDisplay.displayOf(item.stockDisplay, item.stockDisplayDays, item.stockQty === undefined ? null : item.stockQty);
+  if (own) return { text: own.text, state: own.available ? 'in' : 'out' };
+  return { text: stockText(Boolean(item.inStock), item.stockQty === undefined ? null : item.stockQty), state: item.inStock ? 'in' : 'out' };
 }
 
 /**
@@ -567,7 +610,7 @@ function productCard(product, root, packagings = []) {
   const selected = subItems.length ? (subItems.find((subItem) => subItem.inStock) || subItems[0]) : product;
   const href = productHref(root, product, subItems.length ? selected : null);
   const image = product.image ? `<img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy">` : '<span class="no-image" aria-hidden="true"></span>';
-  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business && activeShop.exclVat ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
+  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business && activeShop.exclVat ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-stock-label="${escapeHtml(stockLabelOf(subItem).text)}" data-stock-state="${stockLabelOf(subItem).state}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
   const picker = subItems.length ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
     <label>${escapeHtml(product.attributeName)}<select name="v" data-sub-item-select>${options}</select></label>
     <span class="sub-item-count">${subItems.length} subartikelen</span>
@@ -577,17 +620,17 @@ function productCard(product, root, packagings = []) {
   // Verpakkingskeuze (zelfde uiterlijk als de Maat-keuzelijst): per optie de totaalprijs en de regel met prijs per stuk en voordeel.
   const packagingOptions = !subItems.length && packagings.length ? packagings.map((packaging) => {
     const note = PackPrice.noteOf({ unitPrice: packaging.unitPrice, packPrice: packaging.price, factor: packaging.factor }, product.unit, formatPrice);
-    return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}">${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
+    return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}"${packaging.staffOnly ? ' disabled' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
   }).join('') : '';
   const packagingPicker = packagingOptions ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
-    <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
+    <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" data-stock-label="${escapeHtml(stockLabelOf(product).text)}" data-stock-state="${stockLabelOf(product).state}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
     <button class="button secondary sub-item-go" type="submit">Kies</button>
   </form>` : '';
   return `<article class="product-card"${subItems.length ? ' data-sub-item-row' : ''}${packagingPicker ? ' data-pack-row' : ''}>
   <a class="product-image" href="${href}" data-sub-item-link tabindex="-1" aria-hidden="true">${image}</a>
   <a class="product-name" href="${href}" data-sub-item-link title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</a>
   ${picker || packagingPicker || `<p class="card-sku">Artikelnr. ${escapeHtml(product.code)}</p>`}
-  <p class="stock ${selected.inStock ? 'in' : 'out'}" data-sub-item-stock>${selected.inStock ? 'Op voorraad' : 'Niet op voorraad'}</p>
+  <p class="stock ${stockLabelOf(selected).state}" data-sub-item-stock>${escapeHtml(stockLabelOf(selected).text)}</p>
   <div class="product-foot">
     <p class="product-price"><strong data-sub-item-price data-pack-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
     ${packagingPicker ? '<p class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>' : ''}
@@ -623,8 +666,8 @@ function groupShowcase(group, products) {
  * @returns {string} HTML van de regel.
  */
 function productRow(product, root) {
-  const cardStock = StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty === undefined ? null : product.stockQty);
-  return `<a class="product-row" href="${root}product/${escapeHtml(product.slug)}/"><span class="product-image"><img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy"></span><span class="product-row-text"><span class="product-name" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</span><span class="product-price">${priceText(product)}</span>${subItemBadge(product)}<span class="stock ${cardStock ? (cardStock.available ? 'in' : 'out') : (product.inStock ? 'in' : 'out')}">${cardStock ? escapeHtml(cardStock.text) : (product.inStock ? 'Op voorraad' : 'Niet op voorraad')}</span></span></a>`;
+  const cardStock = stockLabelOf(product);
+  return `<a class="product-row" href="${root}product/${escapeHtml(product.slug)}/"><span class="product-image"><img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy"></span><span class="product-row-text"><span class="product-name" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</span><span class="product-price">${priceText(product)}</span>${subItemBadge(product)}<span class="stock ${cardStock.state}">${escapeHtml(cardStock.text)}</span></span></a>`;
 }
 
 /**
@@ -997,7 +1040,8 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   const image = imageUrl ? `<img src="${productImageSrc(root, imageUrl)}" alt="${escapeHtml(product.name)}">` : '<span class="no-image" aria-hidden="true"></span>';
   const group = groups.find((candidate) => candidate.slug === product.groupSlug);
   const packagings = packagingsFor(shown.code);
-  const pack = packagings.find((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase()) || null;
+  // A staff-only choice (TAK-0135) is shown but never chosen: the cart would refuse it.
+  const pack = packagings.find((packaging) => !packaging.staffOnly && packaging.packCode.toUpperCase() === packCode.toUpperCase()) || null;
   const variantName = chosen ? (chosen.name || `${product.name} ${chosen.label}`) : product.name;
   const shownName = `${variantName}${pack ? ` \u2013 ${pack.name}` : ''}`;
   const picker = chosen ? `<form class="sub-item-pick" method="get" action="">
@@ -1013,7 +1057,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   // Verpakkingskeuze (per stuk, doos, pallet): de prijs en winkelwagencode volgen de keuze; het subartikel blijft behouden.
   const packagingPicker = packagings.length ? `<form class="sub-item-pick" method="get" action="">
       ${chosen ? `<input type="hidden" name="v" value="${escapeHtml(chosen.code)}">` : ''}
-      <label>Verpakking<select name="p" data-autosubmit><option value="" data-href="${escapeHtml(packHref(null))}">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}" data-href="${escapeHtml(packHref(packaging))}"${packaging === pack ? ' selected' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
+      <label>Verpakking<select name="p" data-autosubmit><option value="" data-href="${escapeHtml(packHref(null))}">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}" data-href="${escapeHtml(packHref(packaging))}"${packaging === pack ? ' selected' : ''}${packaging.staffOnly ? ' disabled' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>` : '';
   // Onder de hoofdprijs van een gekozen verpakking: de prijs per stuk en, bij voordeel, het percentage en het voordeel in euro's.
@@ -1045,7 +1089,8 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   </div>
 </article>
 ${detailsSection(shownDetails, root)}
-${related ? relatedSections(related, root, shown, product) : ''}`;
+${related ? relatedSections(related, root, shown, product) : ''}
+${readMoreSection(product, root)}`;
   const productPath = pack ? `product/${product.slug}/${Seo.packSegmentOf(pack.packCode)}/` : `product/${product.slug}/`;
   const packLabel = pack ? `${pack.name} (${pack.factor} ${product.unit})` : '';
   // Een subartikelpagina heeft één aanbieding (de eigen prijs en voorraad); een artikelgroep een prijsbereik over de subartikelen.
@@ -1318,6 +1363,20 @@ function faqEntriesOfPage(page, blocks) {
 }
 
 /**
+ * Het blok "Handig om te lezen" op een productpagina: de gepubliceerde kennisbankartikelen waar dit artikel (of een subartikel ervan) aan gekoppeld is.
+ * @param {{ code: string, subItems?: { code: string }[] }} product Het product.
+ * @param {string} root Relatief pad naar de shop-startpagina.
+ * @returns {string} HTML van het blok, of een lege tekst zonder artikelen.
+ */
+function readMoreSection(product, root) {
+  const today = Knowledge.todayOf();
+  const codes = [product.code, ...(product.subItems || []).map((subItem) => subItem.code)];
+  const articles = [...new Map(codes.flatMap((code) => Knowledge.articlesAbout(activeContent.pages, code, today)).map((page) => [page.slug, page])).values()].slice(0, 6);
+  if (!articles.length) return '';
+  return `<section class="related read-more" aria-labelledby="read-more"><h2 id="read-more">Handig om te lezen</h2><ul>${articles.map((page) => `<li><a href="${root}${escapeHtml(Knowledge.pagePathOf(page))}">${escapeHtml(page.title)}</a></li>`).join('')}</ul></section>`;
+}
+
+/**
  * Een vaste pagina uit Beheer.
  * @param {{ slug: string, title: string, description?: string, seoTitle?: string, blocks?: object[], body?: string }} page De pagina.
  * @param {object[]} groups Alle hoofdcategorieën.
@@ -1352,4 +1411,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { MAX_SEARCH_RESULTS, faqEntriesOfPage, imageParts, groupShowcase, phoneLink, PAGE_SIZE, SORTS, chainTo, productCount, isIrrigationGroup, packagingsOfShown, renderPageBlocks, productCard, productsOfBlock, imageSrc, showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, stockLabelOf, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };

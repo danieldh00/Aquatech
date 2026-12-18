@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -20,8 +20,11 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
-import { fetchPickOrder, pickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
+import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -30,11 +33,15 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
+import OrderEditBlock from './OrderEditBlock.vue'
+import OrderShipLines from './OrderShipLines.vue'
 import './web-orders.css'
 
 /**
@@ -52,8 +59,10 @@ const refunds = ref<OrderRefunds | null>(null)
 /** The order as the orderpick API knows it: shipments and what can be shipped now; null without right or shipments. */
 const pick = ref<PickOrder | null>(null)
 const trackingDraft = ref<Record<string, string>>({})
-const shipping = useSubmit()
 const trackingSaving = useSubmit()
+/** The packing slip of this order as a PDF (the same slip as the bulk print in Te picken); a link, because phones block a new tab after a wait. */
+const slipBusy = useSubmit()
+const slipLink = ref<{ url: string; filename: string } | null>(null)
 
 const order = computed(() => detail.value?.order ?? null)
 useRecordLabel(() => order.value?.number)
@@ -194,14 +203,13 @@ async function togglePartial(allow: boolean, box: HTMLInputElement): Promise<voi
 
 // Shipments: what has gone out with its tracking code, and shipping everything that can be delivered now.
 
-const readyLines = computed(() => (pick.value?.lines ?? []).filter((line) => line.ready > 0))
-
 const shipmentColumns = [
   { key: 'number', label: 'Zending' },
   { key: 'at', label: 'Verzonden' },
   { key: 'shipped_by_name', label: 'Door' },
   { key: 'carrier', label: 'Vervoerder' },
   { key: 'tracking', label: 'Volgcode' },
+  { key: 'slip', label: 'Pakbon' },
 ]
 
 /** The shipments load next to the order; an order that cannot be picked and has none just shows no block. */
@@ -216,14 +224,27 @@ async function loadPick(id: string): Promise<void> {
   }
 }
 
-async function shipAll(): Promise<void> {
+async function makeSlip(): Promise<void> {
   const current = order.value
-  const open = pick.value
-  if (current === null || open === null) return
-  const lines = readyLines.value.map((line) => ({ line_id: line.id, qty: Math.min(line.ready, line.remaining) }))
-  const ok = await shipping.run(() => pickOrder(current.id, lines, open.shipment_count))
-  if (!ok) return
-  await load(current.id)
+  if (current === null) return
+  let file: { blob: Blob; filename: string } | null = null
+  const ok = await slipBusy.run(async () => {
+    file = await downloadPrePickSlips([current.id])
+  })
+  const made = file as { blob: Blob; filename: string } | null
+  if (ok && made !== null) slipLink.value = { url: URL.createObjectURL(made.blob), filename: made.filename }
+}
+
+/** The packing slip of one shipment (the follow-up slip from the second shipment on), as the picker prints it. */
+const shipmentSlipBusy = useSubmit()
+
+async function shipmentSlip(shipmentId: string): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  await shipmentSlipBusy.run(async () => {
+    const file = await downloadPackingSlip(current.id, shipmentId)
+    saveFile(file.blob, file.filename)
+  })
 }
 
 async function saveTracking(shipmentId: string): Promise<void> {
@@ -279,6 +300,21 @@ async function confirmRefund(): Promise<void> {
   <UiPageHeader
     :title="order ? `Bestelling ${order.number}` : 'Bestelling'"
     :subtitle="order ? orderMoment(order.created_at) : undefined"
+  >
+    <template
+      v-if="detail?.picking && detail.picking.status !== 'none'"
+      #actions
+    >
+      <UiPill :tone="detail.picking.status === 'picked' ? 'success' : 'warning'">
+        {{ detail.picking.status === 'picked' ? 'Gepickt' : `In picking${detail.picking.started_by ? ` (${detail.picking.started_by})` : ''}` }}
+      </UiPill>
+    </template>
+  </UiPageHeader>
+
+  <DocumentChain
+    v-if="order"
+    :id="order.id"
+    kind="order"
   />
 
   <UiAlert
@@ -459,7 +495,7 @@ async function confirmRefund(): Promise<void> {
     </div>
 
     <UiCard
-      v-if="pick !== null && (pick.shipments.length > 0 || readyLines.length > 0)"
+      v-if="pick !== null && (pick.shipments.length > 0 || pick.lines.some((line) => line.remaining > 0))"
       title="Zendingen"
     >
       <UiTable
@@ -471,6 +507,15 @@ async function confirmRefund(): Promise<void> {
       >
         <template #cell-at="{ row }">
           {{ row.shipped_at === null ? '' : orderMoment(row.shipped_at) }}
+        </template>
+        <template #cell-slip="{ row }">
+          <UiButton
+            :busy="shipmentSlipBusy.busy.value"
+            :aria-label="`Pakbon van zending ${row.number}`"
+            @click="shipmentSlip(row.id)"
+          >
+            Pakbon
+          </UiButton>
         </template>
         <template #cell-carrier="{ row }">
           {{ pickCarrierLabel(row.carrier) }}
@@ -495,20 +540,44 @@ async function confirmRefund(): Promise<void> {
         </template>
       </UiTable>
       <p
-        v-if="trackingSaving.error.value ?? shipping.error.value"
+        v-if="shipmentSlipBusy.error.value"
         class="wo-muted"
       >
-        {{ trackingSaving.error.value ?? shipping.error.value }}
+        {{ shipmentSlipBusy.error.value }}
       </p>
-      <div v-if="pick.pickable && readyLines.length > 0">
+      <p
+        v-if="trackingSaving.error.value"
+        class="wo-muted"
+      >
+        {{ trackingSaving.error.value }}
+      </p>
+      <div v-if="pick.pickable">
         <UiButton
-          variant="primary"
-          :busy="shipping.busy.value"
-          @click="shipAll"
+          :busy="slipBusy.busy.value"
+          @click="makeSlip"
         >
-          Alles wat leverbaar is verzenden
+          Pakbon maken
         </UiButton>
+        <a
+          v-if="slipLink"
+          class="btn-link"
+          :href="slipLink.url"
+          :download="slipLink.filename"
+          target="_blank"
+          rel="noopener"
+        >Pakbon openen</a>
       </div>
+      <p
+        v-if="slipBusy.error.value"
+        class="wo-muted"
+      >
+        {{ slipBusy.error.value }}
+      </p>
+      <OrderShipLines
+        v-if="pick.pickable && pick.lines.some((line) => line.remaining > 0)"
+        :order="pick"
+        @shipped="order && load(order.id)"
+      />
     </UiCard>
 
     <UiCard title="Regels">
@@ -549,6 +618,17 @@ async function confirmRefund(): Promise<void> {
         Opmerking van de klant: {{ order.note }}
       </p>
     </UiCard>
+
+    <OrderEditBlock
+      v-if="detail && order"
+      :detail="detail"
+      @changed="load(order.id)"
+    />
+
+    <OrderSalesShipments
+      v-if="order && can('voorraad')"
+      :order-id="order.id"
+    />
 
     <SupplierOrdersBlock
       v-if="order && can('voorraad')"
@@ -603,6 +683,38 @@ async function confirmRefund(): Promise<void> {
       >
         Nog terug te betalen: {{ formatCents(refunds.refundable_cents) }}. Een retour rond je af bij Retouren.
       </p>
+    </UiCard>
+
+    <UiCard
+      v-if="detail?.quote"
+      title="Uit offerte"
+    >
+      <RouterLink :to="{ name: 'quote', params: { id: detail.quote.id } }">
+        Offerte {{ detail.quote.number }}
+      </RouterLink>
+    </UiCard>
+
+    <UiCard
+      v-if="detail?.entry"
+      title="Ingevoerd door medewerker"
+    >
+      <ul class="wo-payments">
+        <li v-if="detail.entry.customer_reference">
+          Klantreferentie: {{ detail.entry.customer_reference }}
+        </li>
+        <li v-if="detail.entry.contact_person">
+          Contactpersoon: {{ detail.entry.contact_person }}
+        </li>
+        <li v-if="detail.entry.desired_on">
+          Gewenste leverdatum: {{ detail.entry.desired_on }}
+        </li>
+        <li v-if="detail.entry.internal_note">
+          Interne notitie: {{ detail.entry.internal_note }}
+        </li>
+        <li v-if="detail.entry.source_message">
+          Bericht van de klant: {{ detail.entry.source_message }}
+        </li>
+      </ul>
     </UiCard>
 
     <UiCard

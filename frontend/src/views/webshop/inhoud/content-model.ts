@@ -111,7 +111,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = { text: 'Tekst', image: '
 export interface TextBlock { type: 'text', html: string }
 export interface ImageBlock { type: 'image', image: string, alt: string, caption: string, link: string }
 export interface ProductsBlock { type: 'products', title: string, mode: 'codes' | 'category', codes: string, category: string, limit: number }
-export interface FaqBlock { type: 'faq', title: string, items: { question: string, answer: string }[] }
+export interface FaqBlock { type: 'faq', title: string, items: { topic: string, question: string, answer: string }[] }
 export interface CtaBlock { type: 'cta', title: string, text: string, button: string, link: string }
 export type PageBlock = TextBlock | ImageBlock | ProductsBlock | FaqBlock | CtaBlock
 
@@ -123,13 +123,29 @@ export interface PageFields {
   menu: boolean
   footer: boolean
   order: number
+  type: PageType
+  rubriek: Rubriek
+  intro: string
+  cover: string
+  publishedOn: string
+  codes: string
+  categories: string
+  column: FooterColumn
 }
+
+export type PageType = 'informatie' | 'artikel' | 'landing'
+export type Rubriek = 'installatiegidsen' | 'tips' | 'blog'
+export type FooterColumn = 'niet' | 'kennisbank' | 'klantenservice' | 'account' | 'over-ons'
+
+export const PAGE_TYPE_LABELS: Record<PageType, string> = { informatie: 'Informatiepagina', artikel: 'Artikel', landing: 'Landingspagina' }
+export const RUBRIEK_LABELS: Record<Rubriek, string> = { installatiegidsen: 'Installatiegidsen', tips: 'Tips', blog: 'Blog' }
+export const COLUMN_LABELS: Record<FooterColumn, string> = { niet: 'Niet in de voet', kennisbank: 'Kennisbank', klantenservice: 'Klantenservice', account: 'Account', 'over-ons': 'Over ons' }
 
 /** A new, empty block of a kind. */
 export function newBlock(type: BlockType): PageBlock {
   if (type === 'image') return { type, image: '', alt: '', caption: '', link: '' }
   if (type === 'products') return { type, title: '', mode: 'codes', codes: '', category: '', limit: 6 }
-  if (type === 'faq') return { type, title: '', items: [{ question: '', answer: '' }] }
+  if (type === 'faq') return { type, title: '', items: [{ topic: '', question: '', answer: '' }] }
   if (type === 'cta') return { type, title: '', text: '', button: '', link: '' }
   return { type: 'text', html: '' }
 }
@@ -142,7 +158,7 @@ export function blockFrom(input: Loose): PageBlock {
     const limit = Number(input.limit)
     return { type, title: asText(input.title), mode: input.mode === 'category' ? 'category' : 'codes', codes: codesText(input.codes), category: asText(input.category), limit: Number.isFinite(limit) && limit > 0 ? limit : 6 }
   }
-  if (type === 'faq') return { type, title: asText(input.title), items: asList(input.items).map((item) => ({ question: asText(item.question), answer: asText(item.answer) })) }
+  if (type === 'faq') return { type, title: asText(input.title), items: asList(input.items).map((item) => ({ topic: asText(item.topic), question: asText(item.question), answer: asText(item.answer) })) }
   if (type === 'cta') return { type, title: asText(input.title), text: asText(input.text), button: asText(input.button), link: asText(input.link) }
   return { type: 'text', html: asText(input.html) }
 }
@@ -159,7 +175,27 @@ export function pageFields(input: Loose): PageFields {
     menu: input.menu === true,
     footer: input.footer !== false,
     order: Number.isFinite(order) && input.order !== undefined && input.order !== null ? order : 100,
+    type: pageTypeOf(input.type),
+    rubriek: input.rubriek === 'installatiegidsen' || input.rubriek === 'blog' ? input.rubriek : 'tips',
+    intro: asText(input.intro),
+    cover: asText(input.cover),
+    publishedOn: asText(input.publishedOn),
+    codes: codesText(input.codes),
+    categories: codesText(input.categories),
+    column: columnOf(input),
   }
+}
+
+/** The page type of a stored page; pages from before the types are information pages. */
+export function pageTypeOf(value: unknown): PageType {
+  return value === 'artikel' || value === 'landing' ? value : 'informatie'
+}
+
+/** The footer column of a stored page: the column, else the old footer flag (on = Over ons). */
+function columnOf(input: Loose): FooterColumn {
+  const column = asText(input.column)
+  if (column in COLUMN_LABELS) return column as FooterColumn
+  return pageTypeOf(input.type) === 'informatie' && input.footer !== false ? 'over-ons' : 'niet'
 }
 
 /** The fields a page starts with: stored, else the default About us or legal page, else empty. */
@@ -190,14 +226,24 @@ export function pageForServer(fields: PageFields): Record<string, unknown> {
     description: fields.description,
     seoTitle: fields.seoTitle,
     menu: fields.menu,
-    footer: fields.footer,
+    footer: fields.column !== 'niet',
     order: fields.order,
+    type: fields.type,
+    rubriek: fields.rubriek,
+    intro: fields.intro,
+    cover: fields.cover,
+    publishedOn: fields.publishedOn,
+    codes: fields.codes,
+    categories: fields.categories,
+    column: fields.column,
     blocks: fields.blocks.map((block) => (block.type === 'text' ? { type: 'text', html: bodyForServer(block.html) } : block)),
   }
 }
 
 /** The address of a page in the shop. */
-export function pagePath(slug: string): string {
+export function pagePath(slug: string, type: PageType = 'informatie', rubriek: Rubriek = 'tips'): string {
+  if (type === 'artikel') return `kennisbank/${rubriek}/${slug}/`
+  if (type === 'landing') return `advies/${slug}/`
   return slug === 'over-ons' ? 'over-ons/' : `pagina/${slug}/`
 }
 

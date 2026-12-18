@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type ImportRow array{code: string, counted: string, cost_price: string, date: string, note: string}
  * @phpstan-type PlanLine array{quantity: int|null, unit_cost_cents: int|null, date: string}
- * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, article: ArticleBrief|null, lines: list<PlanLine>, note: string}
+ * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: ArticleBrief|null, lines: list<PlanLine>, note: string}
  */
 final class CountImport
 {
@@ -56,7 +56,7 @@ final class CountImport
             }
             // Group on the article, not on the typed code: a code and an old number of the same article are one article.
             $key = isset($found[$code]) ? 'article:'.$found[$code]['id'] : 'code:'.$code;
-            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'article' => $found[$code] ?? null, 'lines' => [], 'note' => ''];
+            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $found[$code] ?? null, 'lines' => [], 'note' => ''];
             $group = &$groups[$key];
             $quantity = null;
             $counted = trim($row['counted']);
@@ -200,10 +200,12 @@ final class CountImport
         $costChanges = $lastCost !== null && $lastCost !== $article['cost_price_cents'];
         $changed = $costChanges;
         $changes = [];
+        $valueDifference = null;
         if ($counted !== []) {
             $total = array_sum(array_map(static fn (array $line): int => (int) $line['quantity'], $counted));
             $onHand = isset($levels[$article['id']]) ? Quantity::parse($levels[$article['id']]['on_hand']) : 0;
             $difference = $total - $onHand;
+            $valueDifference = self::valueDifference($article['cost_price_cents'], $onHand, $counted);
             if (count($counted) > 1) {
                 $changed = true;
                 foreach ($counted as $index => $line) {
@@ -223,7 +225,31 @@ final class CountImport
             $changes[] = ['label' => 'Inkoopprijs', 'from' => self::euro($article['cost_price_cents']), 'to' => self::euro($lastCost)];
         }
 
-        return [...$group, 'status' => $changed ? self::CHANGES : self::UNCHANGED, 'changes' => $changed ? $changes : []];
+        return [...$group, 'status' => $changed ? self::CHANGES : self::UNCHANGED, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueDifference : null];
+    }
+
+    /**
+     * What the count changes in the stock value, in cents: the counted lines at their price (the article price when a
+     * line has none) minus the stock now at the article price. Null when no price is known to value it with.
+     * Quantities are in ten-thousandths.
+     *
+     * @param  list<PlanLine>  $counted
+     */
+    private static function valueDifference(?int $articleCost, int $onHand, array $counted): ?int
+    {
+        $after = 0;
+        foreach ($counted as $line) {
+            $cost = $line['unit_cost_cents'] ?? $articleCost;
+            if ($cost === null) {
+                return null;
+            }
+            $after += (int) $line['quantity'] * $cost;
+        }
+        if ($articleCost === null && $onHand !== 0) {
+            return null;
+        }
+
+        return intdiv($after - $onHand * ($articleCost ?? 0), 10000);
     }
 
     /** A quantity from a cell ("40", "2,5"), in ten-thousandths; null when it is no number. */

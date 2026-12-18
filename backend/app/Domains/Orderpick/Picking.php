@@ -23,6 +23,7 @@ final class Picking
         private readonly ShipmentStock $stock,
         private readonly ArticleDirectory $articles,
         private readonly ShippingLabels $labels,
+        private readonly GoLabels $go,
         private readonly AuditLog $audit,
     ) {}
 
@@ -47,7 +48,12 @@ final class Picking
             if ($open === []) {
                 continue;
             }
-            $ready = array_sum(array_column($open, 'ready'));
+            $ready = 0;
+            $stockOrder = self::hasStockLine($order, $shipped);
+            foreach ($open as $index => $progress) {
+                // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
+                $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
+            }
             $data[] = [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -60,6 +66,7 @@ final class Picking
                 'waiting_for_stock' => $ready === 0,
                 'had_shipments' => ($counts[$order->id] ?? 0) > 0,
                 'slip_printed_at' => $order->slipPrintedAt?->toIso8601String(),
+                'picking' => self::statusOf($order)['status'],
                 'dropshipping' => $order->dropshipping,
             ];
         }
@@ -176,16 +183,26 @@ final class Picking
         $stock = $this->stock->snapshot($articleIds);
         $articles = $this->articles->byIds($articleIds);
         $packagingEans = [];
+        $packagingLocations = [];
         foreach ($this->articles->packagings($articleIds) as $packaging) {
-            $packagingEans[$packaging['article_id'].'@'.mb_strtoupper($packaging['code'])] = $packaging['ean'] ?? '';
+            $key = $packaging['article_id'].'@'.mb_strtoupper($packaging['code']);
+            $packagingEans[$key] = $packaging['ean'] ?? '';
+            $packagingLocations[$key] = $packaging['location'];
         }
+        $categories = $this->articles->mainCategoryNames($articleIds);
 
+        $hasStockLine = self::hasStockLine($order, $shipped);
         $lines = [];
+        $sortKeys = [];
         foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
             if ($progress['remaining'] <= 0) {
                 continue;
             }
             $line = $order->lines[$index];
+            if ($line->articleId === null && $hasStockLine) {
+                // Labour, discount or a free code: nothing to scan or pick, it ships with the last stock line (TAK-0097).
+                continue;
+            }
             $article = $line->articleId === null ? null : ($articles[$line->articleId] ?? null);
             $packaging = $line->packagingCode();
             $codes = $packaging === null
@@ -197,7 +214,8 @@ final class Picking
                 'code' => $line->code,
                 'name' => $line->name,
                 'unit' => $line->unit,
-                'location' => $line->articleId === null ? '' : ($stock[$line->articleId]['location'] ?? ''),
+                // A packaging without a location of its own is picked where the article is (TAK-0049).
+                'location' => $line->articleId === null ? '' : (($packaging === null ? '' : ($packagingLocations[$line->articleId.'@'.mb_strtoupper($packaging)] ?? '')) ?: ($stock[$line->articleId]['location'] ?? '')),
                 'ordered' => $line->qty,
                 'shipped' => $progress['shipped'],
                 'remaining' => $progress['remaining'],
@@ -205,18 +223,9 @@ final class Picking
                 'packaging' => $packaging === null ? null : ['code' => $packaging, 'factor' => $line->stockPer],
                 'scan_codes' => $codes,
             ];
+            $sortKeys[$line->id] = ['category' => $article === null ? '' : ($categories[$article['id']] ?? ''), 'code' => $line->baseCode];
         }
-        usort($lines, static function (array $left, array $right): int {
-            $ready = (int) ($left['ready'] === 0) <=> (int) ($right['ready'] === 0);
-            if ($ready !== 0) {
-                return $ready;
-            }
-            if (($left['location'] === '') !== ($right['location'] === '')) {
-                return $left['location'] === '' ? 1 : -1;
-            }
-
-            return strnatcasecmp($left['location'], $right['location']) ?: strcmp($left['name'], $right['name']);
-        });
+        $this->sortLines($lines, $sortKeys);
 
         return [
             'id' => $order->id,
@@ -227,10 +236,194 @@ final class Picking
             'pickable' => $order->pickable,
             'allow_partial' => $order->allowPartial,
             'shipment_count' => count($shipments),
+            'picking' => self::statusOf($order),
             'lines' => $lines,
             'shipments' => $shipments,
             'backorder_log' => $this->backorderLog($order),
             'label' => ['needed' => $this->labels->needed($order), 'available' => $this->labels->available($order)],
+            // The GO! label step (TAK-0042) is for orders without a DPD label; DPD keeps its own flow.
+            'go' => $this->goOf($order),
+        ];
+    }
+
+    /**
+     * Sorts the lines of an order for picking (TAK-0049): ready lines first, then lines with a location in walking-route
+     * order (a code outside the route after the listed ones, naturally sorted), and lines without a location at the
+     * bottom by main category and article code.
+     *
+     * @param  list<array<string, mixed>>  $lines  with `id`, `ready`, `location` and `name`
+     * @param  array<string, array{category: string, code: string}>  $keys  line id => category and article code
+     */
+    private function sortLines(array &$lines, array $keys): void
+    {
+        $route = $this->stock->routeOrder();
+        $text = static fn (mixed $value): string => is_string($value) ? $value : '';
+        usort($lines, static function (array $left, array $right) use ($route, $keys, $text): int {
+            $ready = (int) ($left['ready'] === 0) <=> (int) ($right['ready'] === 0);
+            if ($ready !== 0) {
+                return $ready;
+            }
+            $leftLocation = $text($left['location']);
+            $rightLocation = $text($right['location']);
+            if (($leftLocation === '') !== ($rightLocation === '')) {
+                return $leftLocation === '' ? 1 : -1;
+            }
+            if ($leftLocation === '') {
+                $leftKey = $keys[$text($left['id'])] ?? ['category' => '', 'code' => ''];
+                $rightKey = $keys[$text($right['id'])] ?? ['category' => '', 'code' => ''];
+                // Without a main category last, so the bottom of the list is ordered and the unknown stays at the very end.
+                if (($leftKey['category'] === '') !== ($rightKey['category'] === '')) {
+                    return $leftKey['category'] === '' ? 1 : -1;
+                }
+
+                return strnatcasecmp($leftKey['category'], $rightKey['category']) ?: strnatcasecmp($leftKey['code'], $rightKey['code']);
+            }
+            $leftPlace = $route[mb_strtolower($leftLocation)] ?? PHP_INT_MAX;
+            $rightPlace = $route[mb_strtolower($rightLocation)] ?? PHP_INT_MAX;
+
+            return $leftPlace <=> $rightPlace ?: strnatcasecmp($leftLocation, $rightLocation) ?: strcmp($text($left['name']), $text($right['name']));
+        });
+    }
+
+    /**
+     * Starts picking (TAK-0042): the order gets the status "In picking" with who and when, and is locked for edits by
+     * the customer and for changes of lines by staff. A prepaid order waits until it is paid, additional invoice
+     * included. Starting again by the same user is a no-op; another user gets 409 `picking_taken`.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function start(string $id, User $actor): array
+    {
+        $order = DB::transaction(function () use ($id, $actor): PickOrder {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if (! $order->pickable) {
+                throw new ShipmentRefused(409, 'not_pickable');
+            }
+            if ($this->orders->hasOpenSupplement($order->id)) {
+                throw new ShipmentRefused(409, 'supplement_unpaid');
+            }
+            if ($order->pickedAt !== null) {
+                throw new ShipmentRefused(409, 'already_picked');
+            }
+            if ($order->pickingStartedAt !== null) {
+                if ($order->pickingStartedBy !== $actor->id) {
+                    throw new ShipmentRefused(409, 'picking_taken');
+                }
+
+                return $order;
+            }
+            $this->orders->setPicking($order->id, now()->toImmutable(), $actor->id, null);
+            $this->audit->record('orderpick.picking_started', $actor->id, ['order' => $order->number]);
+
+            return $order;
+        });
+
+        return $this->status($order->id);
+    }
+
+    /**
+     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment. Only the picker who started it, or someone with the right Voorraad (409 `picking_not_yours`).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function cancel(string $id, User $actor): array
+    {
+        DB::transaction(function () use ($id, $actor): void {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if ($order->pickingStartedAt === null) {
+                return;
+            }
+            self::requireOwner($order, $actor);
+            if ((Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
+                throw new ShipmentRefused(409, 'picking_cancel_refused');
+            }
+            $this->orders->setPicking($order->id, null, null, null);
+            $this->audit->record('orderpick.picking_cancelled', $actor->id, ['order' => $order->number]);
+        });
+
+        return $this->status($id);
+    }
+
+    /**
+     * Finishes picking: status "Gepickt". Only after picking was started, by the same picker or someone with the right Voorraad; repeating it changes nothing.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function finish(string $id, User $actor): array
+    {
+        DB::transaction(function () use ($id, $actor): void {
+            $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if ($order->pickingStartedAt === null) {
+                throw new ShipmentRefused(409, 'picking_not_started');
+            }
+            self::requireOwner($order, $actor);
+            if ($order->pickedAt !== null) {
+                return;
+            }
+            $this->orders->setPicking($order->id, $order->pickingStartedAt, $order->pickingStartedBy, now()->toImmutable());
+            $this->audit->record('orderpick.picking_finished', $actor->id, ['order' => $order->number]);
+        });
+
+        return $this->status($id);
+    }
+
+    /**
+     * The picking status of an order: `none`, `in_picking` or `picked`, with when and by whom (user id).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ShipmentRefused
+     */
+    public function status(string $id): array
+    {
+        $order = $this->orders->find($id) ?? throw new ShipmentRefused(404, 'not_found');
+
+        return self::statusOf($order);
+    }
+
+    /**
+     * The GO! part of the detail: unavailable for a DPD label or a pickup, otherwise the state once the link is ready.
+     *
+     * @return array<string, mixed>
+     */
+    private function goOf(PickOrder $order): array
+    {
+        if ($this->labels->available($order) || $order->pickup()) {
+            return ['available' => false];
+        }
+        $available = $this->go->available($order);
+
+        return ['available' => $available, ...($available ? $this->go->state($order) : [])];
+    }
+
+    /**
+     * Only the picker who started an order, or someone with the right Voorraad, may cancel or finish its picking.
+     *
+     * @throws ShipmentRefused
+     */
+    private static function requireOwner(PickOrder $order, User $actor): void
+    {
+        if ($order->pickingStartedBy !== null && $order->pickingStartedBy !== $actor->id && ! $actor->hasRight('voorraad')) {
+            throw new ShipmentRefused(409, 'picking_not_yours');
+        }
+    }
+
+    /**
+     * @return array{status: string, started_at: string|null, started_by: string|null, picked_at: string|null}
+     */
+    private static function statusOf(PickOrder $order): array
+    {
+        return [
+            'status' => $order->pickedAt !== null ? 'picked' : ($order->pickingStartedAt !== null ? 'in_picking' : 'none'),
+            'started_at' => $order->pickingStartedAt?->toIso8601String(),
+            'started_by' => $order->pickingStartedBy,
+            'picked_at' => $order->pickedAt?->toIso8601String(),
         ];
     }
 
@@ -241,26 +434,36 @@ final class Picking
      * @param  list<array{line_id: string, qty: int}>  $picked
      * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons  why a line stays on backorder (default: too little stock)
      * @param  string|null  $clientId  key from the device: the same key again returns the first shipment and books nothing
+     * @param  string|null  $trackingCode  tracking code typed with the shipment (TAK-0056); it goes into the shipping mail for any carrier
      * @return array{shipment: array<string, mixed>, complete: bool, number: string}
      *
      * @throws ShipmentRefused
      */
-    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null): array
+    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null, ?string $trackingCode = null): array
     {
-        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId): array {
+        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId, $trackingCode): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
             if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
                 // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
                 // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
                 /** @var list<array{line_id: string, qty: int}> $earlierLines */
                 $earlierLines = $earlier['lines'];
+                // Lines without a stock article were added by the server (TAK-0097); the device never sends them.
+                $nonStock = [];
+                foreach ($order->lines as $orderLine) {
+                    if ($orderLine->articleId === null && self::hasStockLine($order)) {
+                        $nonStock[$orderLine->id] = true;
+                    }
+                }
                 $first = [];
                 foreach ($earlierLines as $line) {
-                    $first[$line['line_id']] = $line['qty'];
+                    if (! isset($nonStock[$line['line_id']])) {
+                        $first[$line['line_id']] = $line['qty'];
+                    }
                 }
                 $again = [];
                 foreach ($picked as $entry) {
-                    if ($entry['qty'] > 0) {
+                    if ($entry['qty'] > 0 && ! isset($nonStock[$entry['line_id']])) {
                         $again[$entry['line_id']] = $entry['qty'];
                     }
                 }
@@ -290,6 +493,10 @@ final class Picking
                 if (isset($wanted[$line->id])) {
                     throw new ShipmentRefused(422, 'line_twice');
                 }
+                if ($line->articleId === null && self::hasStockLine($order, $shipped)) {
+                    // Labour, discount and free-text lines only ship with the last stock line, never on their own.
+                    throw new ShipmentRefused(422, 'unknown_line');
+                }
                 $remaining = $line->qty - ($shipped[$line->id] ?? 0);
                 if ($entry['qty'] > $remaining) {
                     throw new ShipmentRefused(422, 'too_many', ['line_id' => $line->id], ['code' => $line->code, 'remaining' => $remaining]);
@@ -298,6 +505,7 @@ final class Picking
                     $wanted[$line->id] = $entry['qty'];
                 }
             }
+            $wanted = $this->withNonStockLines($order, $shipped, $wanted);
             if ($wanted === []) {
                 throw new ShipmentRefused(422, 'nothing_picked');
             }
@@ -318,7 +526,7 @@ final class Picking
                 throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
-            $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId);
+            $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId, $trackingCode);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
                 if (! $this->orders->markShipped($order->id)) {
@@ -341,6 +549,38 @@ final class Picking
         }
 
         return ['shipment' => $result['shipment'], 'complete' => $result['complete'], 'number' => $result['number']];
+    }
+
+    /**
+     * Adds the lines without a stock article (labour, discount, free code) to a pick as soon as no stock line stays
+     * behind: they ship with the last shipment and never book stock (TAK-0097).
+     *
+     * @param  array<string, int>  $shipped
+     * @param  array<string, int>  $wanted  line id => pieces
+     * @return array<string, int>
+     */
+    private function withNonStockLines(PickOrder $order, array $shipped, array $wanted): array
+    {
+        if (! self::hasStockLine($order, $shipped)) {
+            // Only labour, discount or free text: the picker confirms those lines himself.
+            return $wanted;
+        }
+        $extra = [];
+        foreach ($order->lines as $line) {
+            $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
+            if ($line->articleId !== null) {
+                if ($left > 0) {
+                    return $wanted;
+                }
+
+                continue;
+            }
+            if ($left > 0) {
+                $extra[$line->id] = $left;
+            }
+        }
+
+        return $wanted + $extra;
     }
 
     /**
@@ -383,7 +623,7 @@ final class Picking
         $corrected = [];
         foreach ($order->lines as $line) {
             $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
-            if ($left <= 0) {
+            if ($left <= 0 || $line->articleId === null) {
                 continue;
             }
             $reason = $reasons[$line->id]['reason'] ?? BackorderEntry::REASON_SHORT;
@@ -393,7 +633,7 @@ final class Picking
             }
             $before = null;
             $after = null;
-            if ($reason === BackorderEntry::REASON_WRONG && $line->articleId !== null && ! isset($corrected[$line->articleId])) {
+            if ($reason === BackorderEntry::REASON_WRONG && ! isset($corrected[$line->articleId])) {
                 // Correcting the stock is a stock action: the picker role alone may not do it.
                 if (! $actor->hasRight('voorraad')) {
                     throw new ShipmentRefused(403, 'stock_right');
@@ -409,7 +649,7 @@ final class Picking
                 }
                 $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
             }
-            if ($line->articleId !== null && isset($corrected[$line->articleId])) {
+            if (isset($corrected[$line->articleId])) {
                 $before = $corrected[$line->articleId]['before'];
                 $after = $corrected[$line->articleId]['after'];
             }
@@ -434,7 +674,8 @@ final class Picking
         foreach ($order->lines as $line) {
             $done = $shipped[$line->id] ?? 0;
             $remaining = max(0, $line->qty - $done);
-            $ready = 0;
+            // A line without a stock article (labour, discount, free code) books no stock and is always deliverable.
+            $ready = $line->articleId === null ? $remaining : 0;
             if ($line->articleId !== null && $remaining > 0) {
                 $ready = min($remaining, intdiv($free[$line->articleId] ?? 0, $line->stockPer));
                 $free[$line->articleId] = ($free[$line->articleId] ?? 0) - $ready * $line->stockPer;
@@ -443,6 +684,23 @@ final class Picking
         }
 
         return $progress;
+    }
+
+    /**
+     * Whether the order has a line with a stock article. With `$shipped` only stock lines that still have
+     * pieces to ship count, so an order whose stock is all shipped lets the picker finish the labour lines.
+     *
+     * @param  array<string, int>|null  $shipped  line id => pieces already shipped
+     */
+    private static function hasStockLine(PickOrder $order, ?array $shipped = null): bool
+    {
+        foreach ($order->lines as $line) {
+            if ($line->articleId !== null && ($shipped === null || $line->qty - ($shipped[$line->id] ?? 0) > 0)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

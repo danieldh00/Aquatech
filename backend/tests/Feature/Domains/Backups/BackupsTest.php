@@ -8,8 +8,11 @@ use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveSettings;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -63,6 +66,7 @@ final class BackupsTest extends TestCase
     public function test_everything_needs_beheer(): void
     {
         $this->getJson('/api/admin/backups')->assertUnauthorized();
+        $this->getJson('/api/admin/backups/restore-test/export')->assertUnauthorized();
         $this->postJson('/api/admin/backups/drive/sync')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/admin/backups')->assertForbidden();
@@ -71,6 +75,7 @@ final class BackupsTest extends TestCase
         $this->postJson('/api/admin/backups/drive/connect')->assertForbidden();
         $this->postJson('/api/admin/backups/drive/sync')->assertForbidden();
         $this->postJson('/api/admin/backups/check/run')->assertForbidden();
+        $this->getJson('/api/admin/backups/restore-test/export')->assertForbidden();
     }
 
     public function test_overview_lists_the_server_dumps_newest_first(): void
@@ -108,6 +113,119 @@ final class BackupsTest extends TestCase
         $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('server.configured', false)->assertJsonCount(0, 'server.items');
     }
 
+    public function test_overview_shows_the_disk_usage_written_by_the_server_task(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('disk', null);
+
+        file_put_contents($this->directory.'/schijf.json', json_encode([
+            'checked_at' => '2026-12-16T05:15:00Z',
+            'free_pct' => 21,
+            'total_mb' => 40000,
+            'used_mb' => 31600,
+            'images' => 14,
+            'parts' => [['name' => "Docker\n(images)", 'mb' => 12000], ['name' => 'Logs', 'mb' => -5], 'rommel'],
+        ], JSON_THROW_ON_ERROR));
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('disk.free_pct', 21)
+            ->assertJsonPath('disk.images', 14)
+            ->assertJsonCount(2, 'disk.parts')
+            ->assertJsonPath('disk.parts.0.name', 'Docker (images)')
+            ->assertJsonPath('disk.parts.1.mb', 0);
+
+        file_put_contents($this->directory.'/schijf.json', json_encode(['free_pct' => 500, 'checked_at' => 'gisteren'], JSON_THROW_ON_ERROR));
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('disk.free_pct', null)->assertJsonPath('disk.checked_at', '');
+    }
+
+    public function test_overview_shows_the_restore_test_written_by_the_server_task(): void
+    {
+        $this->dump('hub-20261212-031600.dump.enc', 'inhoud');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('restore_test', null);
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode([
+            'state' => 'waarschuwing',
+            'started_at' => '2026-12-12T03:30:00Z',
+            'finished_at' => '2026-12-12T03:41:00Z',
+            'backup_name' => 'hub-20261212-031600.dump.enc',
+            'backup_at' => '2026-12-12T02:16:00Z',
+            'message' => "Teruggezet, maar\n1 tabel afwijkend.",
+            'checks' => [['name' => 'Gebruikers aanwezig', 'ok' => true], ['name' => 'App start', 'ok' => false], 'rommel'],
+            'tables' => ['backup' => 80, 'production' => 81],
+            'migrations' => ['backup' => 290, 'production' => 291],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('restore_test.state', 'waarschuwing')
+            ->assertJsonPath('restore_test.finished_at', '2026-12-12T03:41:00Z')
+            ->assertJsonPath('restore_test.message', 'Teruggezet, maar 1 tabel afwijkend.')
+            ->assertJsonCount(2, 'restore_test.checks')
+            ->assertJsonPath('restore_test.checks.1.ok', false)
+            ->assertJsonPath('restore_test.tables.production', 81)
+            ->assertJsonPath('restore_test.migrations.backup', 290);
+    }
+
+    public function test_the_restore_test_exports_to_excel_and_is_404_while_it_never_ran(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/restore-test/export')->assertNotFound();
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode([
+            'state' => 'geslaagd', 'started_at' => '2026-12-12T03:30:00Z', 'finished_at' => '2026-12-12T03:41:00Z',
+            'backup_name' => 'hub-20261212-031600.dump.enc', 'backup_at' => '2026-12-12T02:16:00Z', 'message' => 'Alles teruggezet.',
+            'checks' => [['name' => 'Gebruikers aanwezig', 'ok' => true], ['name' => 'App start', 'ok' => false]],
+            'tables' => ['backup' => 80, 'production' => 80], 'migrations' => ['backup' => 290, 'production' => 290],
+        ], JSON_THROW_ON_ERROR));
+        $response = $this->get('/api/admin/backups/restore-test/export')->assertOk();
+        $this->assertStringContainsString('attachment; filename="hersteltest-', (string) $response->headers->get('Content-Disposition'));
+        $table = (new XlsxReader)->read((string) $response->getContent());
+        $this->assertSame('Onderdeel', $table['headers'][0]);
+        $this->assertSame('Uitslag', $table['rows'][0]['cells'][0]);
+        $this->assertSame('Geslaagd', $table['rows'][0]['cells'][1]);
+    }
+
+    public function test_an_unreadable_or_odd_restore_test_file_is_never_trusted(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        file_put_contents($this->directory.'/hersteltest.json', 'geen json');
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('restore_test', null);
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'geslaagd!', 'finished_at' => 'gisteren', 'tables' => ['backup' => -3]], JSON_THROW_ON_ERROR));
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('restore_test.state', 'mislukt')
+            ->assertJsonPath('restore_test.finished_at', '')
+            ->assertJsonPath('restore_test.tables.backup', 0);
+
+        unlink($this->directory.'/hersteltest.json');
+        symlink('/etc/passwd', $this->directory.'/hersteltest.json');
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('restore_test', null);
+    }
+
+    public function test_the_monitoring_check_reports_a_failed_or_overdue_restore_test(): void
+    {
+        $check = collect(app(MonitoringChecks::class)->all())->firstWhere('key', 'hersteltest');
+        $this->assertIsArray($check);
+        $run = fn (): array => $check['run'](app(MonitoringSettings::class)->config());
+        $write = fn (string $state, string $finished) => file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => $state, 'finished_at' => $finished, 'message' => 'x'], JSON_THROW_ON_ERROR));
+
+        $this->assertTrue(data_get($run(), 'skip'), 'never ran: nothing to check');
+        $write('geslaagd', '2026-12-10T03:41:00Z');
+        $this->assertTrue(data_get($run(), 'ok'));
+        $write('mislukt', '2026-12-10T03:41:00Z');
+        $this->assertSame('fout', data_get($run(), 'severity'));
+        $write('waarschuwing', '2026-12-10T03:41:00Z');
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'));
+        $write('geslaagd', '2026-11-30T03:41:00Z');
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'));
+
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-12-12T09:30:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertTrue(data_get($run(), 'ok'), 'a run that just started is fine');
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-12-12T05:00:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'), 'killed mid-run');
+        file_put_contents($this->directory.'/hersteltest.json', json_encode(['state' => 'bezig', 'started_at' => '2026-11-20T05:00:00Z', 'finished_at' => ''], JSON_THROW_ON_ERROR));
+        $this->assertSame('waarschuwing', data_get($run(), 'severity'), 'stuck for weeks');
+    }
+
     public function test_drive_settings_are_stored_without_giving_the_secret_back(): void
     {
         (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
@@ -127,6 +245,22 @@ final class BackupsTest extends TestCase
         // An empty secret keeps the stored one.
         $this->putJson('/api/admin/backups/drive', $this->driveForm(['client_secret' => '']))->assertOk()->assertJsonPath('drive.secret_set', true);
         $this->assertSame(self::SECRET, app(DriveSettings::class)->clientSecret());
+    }
+
+    public function test_switching_the_drive_copy_off_or_keeping_fewer_days_needs_the_password(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 30]))->assertOk();
+
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5]))->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['enabled' => false, 'keep_days' => 30]))->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5, 'password' => 'fout']))->assertUnprocessable();
+        $this->assertSame(30, app(DriveSettings::class)->config()['keep_days']);
+
+        // Keeping longer needs no password; keeping fewer days does, and with it the change goes through.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 60]))->assertOk();
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5, 'password' => 'password']))->assertOk()->assertJsonPath('drive.keep_days', 5);
     }
 
     public function test_connecting_stores_the_refresh_token_and_finds_the_folder(): void
@@ -154,7 +288,10 @@ final class BackupsTest extends TestCase
         // The same state cannot be used twice.
         $this->postJson('/api/admin/backups/drive/callback', ['state' => $query['state'], 'code' => 'code-1'])->assertStatus(400);
 
-        $this->postJson('/api/admin/backups/drive/disconnect')->assertOk()->assertJsonPath('drive.connected', false);
+        $this->postJson('/api/admin/backups/drive/disconnect')->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->postJson('/api/admin/backups/drive/disconnect', ['password' => 'fout'])->assertUnprocessable();
+        $this->assertSame(self::REFRESH, app(DriveSettings::class)->refreshToken());
+        $this->postJson('/api/admin/backups/drive/disconnect', ['password' => 'password'])->assertOk()->assertJsonPath('drive.connected', false);
         $this->assertSame('', app(DriveSettings::class)->refreshToken());
         Http::assertSent(fn (Request $request): bool => $request->url() === DriveClient::REVOKE);
     }

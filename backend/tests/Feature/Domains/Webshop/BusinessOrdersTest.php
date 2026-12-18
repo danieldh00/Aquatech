@@ -72,7 +72,7 @@ final class BusinessOrdersTest extends TestCase
             'name' => 'Jean Jardin',
             'email' => 'jean@example.be',
             'address' => $this->addressIn('BE'),
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 1000,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
@@ -221,6 +221,43 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/webshop/orders/00000000-0000-4000-8000-000000000000/vat-check')->assertNotFound();
     }
 
+    public function test_a_vat_number_typed_at_checkout_is_checked_and_kept_on_the_order_without_changing_the_vat(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $private = $this->customer('particulier', ['email' => 'prive@example.nl']);
+
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'be 0123.456.789', 'address' => $this->addressIn('NL')]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_shifted', false)
+            ->assertJsonPath('order.vat_number', 'BE0123456789')
+            ->assertJsonPath('order.vat_check.status', 'geldig')
+            ->assertJsonPath('order.vat_check.name', 'Jardin SA');
+
+        // VIES down: the order still goes through and is marked to check again.
+        $this->vies = 'down';
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'BE0123456789', 'lines' => [['code' => 'SPR-1', 'qty' => 3]]]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_check.status', 'onbereikbaar');
+
+        // A malformed number is invalid without asking VIES.
+        $calls = count($this->viesCalls);
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'vat_number' => 'XX123', 'lines' => [['code' => 'SPR-1', 'qty' => 4]]]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_check.status', 'ongeldig');
+        $this->assertCount($calls, $this->viesCalls);
+    }
+
+    public function test_a_guest_vat_number_is_ignored(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $this->postJson('/api/shop/orders', $this->order(['vat_number' => 'BE0123456789', 'address' => $this->addressIn('NL'), 'payment_method' => 'online']), $this->shopHeaders())
+            ->assertCreated()
+            ->assertJsonPath('order.vat_number', null)
+            ->assertJsonPath('order.vat_check', null);
+        $this->assertSame([], $this->viesCalls);
+    }
+
     public function test_an_order_without_a_vat_number_or_with_the_vat_shifted_cannot_be_checked_again(): void
     {
         $this->shopArticle('SPR-1', 1000);
@@ -248,8 +285,9 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
             ->assertCreated()->assertJsonPath('order.lines.0.unit_incl_cents', 1210);
 
-        // Wholesale: tier 5%, customer 8%, category 10%: the highest (10%), never added up.
-        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 800, 'email' => 'w@example.nl']);
+        // Wholesale: tier 5%, price group 10% (Prijsafspraken, ADR 0150): the lowest price wins, never added up.
+        $group = $this->priceGroup('Groothandel 8%', [$category->id => -1000]);
+        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 800, 'email' => 'w@example.nl', 'price_group_id' => $group]);
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $wholesale->id]), $headers)
             ->assertCreated()->assertJsonPath('order.wholesale', true)->assertJsonPath('order.lines.0.unit_excl_cents', 900);
     }
@@ -257,7 +295,7 @@ final class BusinessOrdersTest extends TestCase
     public function test_the_account_shows_wholesale_and_vat_and_a_private_customer_can_ask_for_business(): void
     {
         $register = fn (string $email) => $this->postJson('/api/shop/account/register', [
-            'name' => 'Jan Tuin', 'email' => $email, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
+            'form_ms' => 5000, 'name' => 'Jan Tuin', 'email' => $email, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
         ], $this->shopHeaders())->assertCreated()->json('session');
         $session = $register('jan@example.nl');
         $this->assertIsString($session);
@@ -266,7 +304,9 @@ final class BusinessOrdersTest extends TestCase
         $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV'], $this->shopHeaders())->assertUnauthorized();
         $this->postJson('/api/shop/account/business-request', ['company_name' => '', 'kvk_number' => '12', 'vat_number' => 'XX1'], $headers)
             ->assertUnprocessable()->assertJsonValidationErrors(['company_name', 'kvk_number', 'vat_number']);
-        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'vat_number' => 'be 0123.456.789'], $headers)
+        // VIES calls the number invalid: the request waits for staff (a valid one lands in group Basis, SignUpsTest).
+        $this->vies = 'ongeldig';
+        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'vat_number' => 'be 0123.456.789', 'form_ms' => 5000], $headers)
             ->assertOk()
             ->assertJsonPath('account.customer.business_requested', true)
             ->assertJsonPath('account.customer.group', 'particulier')
@@ -281,7 +321,7 @@ final class BusinessOrdersTest extends TestCase
             ->assertJsonPath('account.customer.wholesale', true)
             ->assertJsonPath('account.customer.wholesale_discount_bp', 1200)
             ->assertJsonPath('account.customer.vat_number', 'BE0123456789');
-        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678'], $headers)
+        $this->postJson('/api/shop/account/business-request', ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'form_ms' => 5000], $headers)
             ->assertConflict()->assertJsonPath('code', 'business_not_possible');
         $this->assertNotNull(User::query()->where('email', 'jan@example.nl')->value('id'));
     }

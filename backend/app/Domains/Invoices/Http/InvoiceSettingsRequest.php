@@ -27,6 +27,7 @@ final class InvoiceSettingsRequest extends FormRequest
             'settings.mail_text' => ['nullable', 'string', 'max:4000'],
             'settings.web_orders' => ['required', 'boolean'],
             'settings.web_orders_finalize' => ['required', 'boolean'],
+            'settings.supplement_pay_link_from_cents' => ['nullable', 'integer', 'min:1', 'max:100000000'],
             'settings.web_credit_on_approval' => ['required', 'boolean'],
             'settings.debtor_start' => ['required', 'integer', 'min:1', 'max:'.InvoiceSettings::MAX_DEBTOR_START],
             'settings.draft_on_done' => ['required', 'boolean'],

@@ -1,0 +1,6 @@
+# Stand 2026-12-17: shop forms handled in PHP, part 1 (Melding: TAK-0181)
+- What stands: Laravel handles the planner sign-up (POST /planner/), "Alles in winkelwagen" from the planner (POST /winkelwagen/planner/, new nginx location) and the return forms (ask, withdraw) itself; the old storefront handlers for these are no longer reached. Same texts, statuses, redirects, cookies and per-visitor limits as the storefront; tests ShopPlannerFormsTest and ShopReturnFormsTest.
+- Fixed on the way: error pages that borrow a storefront layout (Mijn profiel, e-mail change, form answers) now read that layout with GET; before, the form's body (with passwords) was posted to a storefront address without a handler.
+- Not yet (next thread): the checkout POST, the account form after a guest order, the payment redirect betalen/ + factuur.pdf and the packing slip upload (needs a PHP rebuild of the PDF like inspectSlip) are still forwarded to the old storefront. Page view models (GET) still come from the storefront.
+- Choices: the captcha of the PHP-handled forms follows the new-stack setting (reCAPTCHA only, the shop pages know no Turnstile), set consistently on the page (site key + CSP) and in the check. Deliberate small differences: more than 60 codes or a staff visitor on "Alles in winkelwagen" no longer gives a 500.
+- Handwork for the owner: none.

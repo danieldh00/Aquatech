@@ -32,7 +32,7 @@ final class ShopContentController
     public function saveSite(SaveShopSiteRequest $request): JsonResponse
     {
         $base = ContentSanitizer::site($this->published(ShopContent::SITE));
-        $this->content->saveDraft(ShopContent::SITE, ContentSanitizer::site($request->all(), $base), $this->actor($request)->id);
+        $this->content->saveDraft(ShopContent::SITE, ContentSanitizer::site($request->validated(), $base), $this->actor($request)->id);
         $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'blokken']);
 
         return $this->show();
@@ -54,7 +54,7 @@ final class ShopContentController
     public function savePage(SaveShopPageRequest $request, string $slug): JsonResponse
     {
         $slug = strtolower($slug);
-        $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->all()), $this->actor($request)->id);
+        $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->validated()), $this->actor($request)->id);
         $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'pagina', 'page' => $slug]);
 
         return $this->show();

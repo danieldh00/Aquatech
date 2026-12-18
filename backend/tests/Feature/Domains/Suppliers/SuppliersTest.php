@@ -21,12 +21,15 @@ final class SuppliersTest extends TestCase
         'name' => 'Bosta Beregening',
         'code' => 'BOS',
         'email' => 'inkoop@bosta.example',
+        'order_email' => 'bestel@bosta.example',
+        'country' => 'Nederland',
+        'currency' => 'EUR',
         'payment_days' => 30,
         'franco_amount_cents' => 50000,
         'default_discount_pct' => 12.5,
         'iban' => 'nl91 abna 0417 1643 00',
         'contacts' => [
-            ['name' => 'Piet Inkoop', 'role' => 'inkoop', 'email' => 'piet@bosta.example', 'phone' => '0612345678'],
+            ['name' => 'Piet Inkoop', 'role' => 'inkoop', 'email' => 'piet@bosta.example', 'phone' => '0201234567', 'mobile' => '0612345678'],
         ],
     ];
 
@@ -51,6 +54,7 @@ final class SuppliersTest extends TestCase
         $this->getJson("/api/suppliers/{$id}")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/archive")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/vat-check")->assertForbidden();
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertForbidden();
         $this->deleteJson("/api/suppliers/{$id}")->assertForbidden();
     }
 
@@ -82,6 +86,33 @@ final class SuppliersTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'suppliers.created')->where('user_id', $user->id)->exists());
     }
 
+    public function test_a_new_supplier_gets_the_next_free_code_and_codes_stay_unique(): void
+    {
+        // Melding: TAK-0054: L0001 and L0002 exist (one typed by hand), the next one is L0003.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $input = static fn (string $name, string $code = ''): array => [...self::SUPPLIER, 'name' => $name, 'code' => $code, 'contacts' => []];
+        $this->postJson('/api/suppliers', $input('Jilin Yicheng'))->assertCreated()->assertJsonPath('code', 'L0001');
+        Supplier::query()->create([...Supplier::query()->firstOrFail()->only(['order_email', 'country', 'currency']), 'name' => 'Teruplast', 'code' => 'L0002']);
+        $this->postJson('/api/suppliers', $input('Derde'))->assertCreated()->assertJsonPath('code', 'L0003');
+        // Someone without the right to choose a code gets the number, whatever was typed.
+        $this->postJson('/api/suppliers', $input('Vierde', 'ZELF'))->assertCreated()->assertJsonPath('code', 'L0004');
+
+        // A code that exists (capitals do not matter) is refused; a code on a supplier is kept when it is left empty.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/suppliers', $input('Vijfde', 'l0002'))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/suppliers', $input('Zesde', 'EIGEN'))->assertCreated()->assertJsonPath('code', 'EIGEN');
+        $this->postJson('/api/suppliers', $input('Zevende'))->assertCreated()->assertJsonPath('code', 'L0005');
+        $third = Supplier::query()->where('name', 'Derde')->firstOrFail();
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', ''))->assertOk()->assertJsonPath('code', 'L0003');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0099'))->assertOk()->assertJsonPath('code', 'L0099');
+
+        // Everyone else cannot change the code of an existing supplier, and a taken code they send is ignored, not refused.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertOk()->assertJsonPath('code', 'L0099');
+        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'ANDERS'))->assertOk()->assertJsonPath('code', 'L0099');
+    }
+
     public function test_the_financial_and_delivery_terms_are_saved_and_checked(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
@@ -95,11 +126,43 @@ final class SuppliersTest extends TestCase
         $this->getJson("/api/suppliers/{$id}")->assertOk()->assertJsonPath('incoterm', 'FOB')->assertJsonPath('production_days', 10)
             ->assertJsonPath('transport_days', 21)->assertJsonPath('bank', 'ING')->assertJsonPath('discount_note', '40% op alles');
 
-        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => '', 'currency' => ''])->assertOk()
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => ''])->assertOk()
             ->assertJsonPath('incoterm', '')->assertJsonPath('currency', 'EUR')->assertJsonPath('prepayment', false)->assertJsonPath('production_days', null);
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => 'XXX'])->assertUnprocessable()->assertJsonValidationErrors('incoterm');
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'deposit_pct' => 101])->assertUnprocessable()->assertJsonValidationErrors('deposit_pct');
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'transport_days' => 400])->assertUnprocessable()->assertJsonValidationErrors('transport_days');
+    }
+
+    public function test_country_currency_and_order_email_are_required_and_contacts_keep_both_numbers(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        foreach (['country', 'currency', 'order_email'] as $field) {
+            $input = self::SUPPLIER;
+            unset($input[$field]);
+            $this->postJson('/api/suppliers', $input)->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->postJson('/api/suppliers', [...self::SUPPLIER, $field => ''])->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+
+        $id = $this->idOf($this->postJson('/api/suppliers', [
+            ...self::SUPPLIER,
+            'contacts' => [['name' => 'Lotte Logistiek', 'role' => 'logistiek', 'phone' => '0201234567', 'mobile' => '0698765432']],
+        ])->assertCreated()
+            ->assertJsonPath('contacts.0.role', 'logistiek')
+            ->assertJsonPath('contacts.0.phone', '0201234567')
+            ->assertJsonPath('contacts.0.mobile', '0698765432'));
+
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'order_email' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('order_email');
+    }
+
+    public function test_an_older_supplier_without_these_fields_can_still_be_saved_by_a_partial_update(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER)->assertCreated());
+        Supplier::query()->whereKey($id)->update(['order_email' => '']);
+
+        $this->putJson("/api/suppliers/{$id}", ['name' => 'Bosta Beregening', 'city' => 'Ede'])->assertOk()->assertJsonPath('city', 'Ede');
     }
 
     public function test_store_rejects_wrong_input_with_422(): void
@@ -133,7 +196,7 @@ final class SuppliersTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         foreach (['Alfa', 'Beta', 'Gamma'] as $name) {
-            $this->postJson('/api/suppliers', ['name' => $name])->assertCreated();
+            $this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => $name, 'contacts' => []])->assertCreated();
         }
         $gamma = Supplier::query()->where('name', 'Gamma')->firstOrFail();
         $this->postJson("/api/suppliers/{$gamma->id}/archive")->assertOk()->assertJsonPath('archived', true);
@@ -169,7 +232,7 @@ final class SuppliersTest extends TestCase
         Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
-        $with = $this->idOf($this->postJson('/api/suppliers', ['name' => 'Met btw', 'vat_no' => 'be 0123.456.789']));
+        $with = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => 'Met btw', 'vat_no' => 'be 0123.456.789', 'contacts' => []]));
 
         $this->postJson("/api/suppliers/{$without}/vat-check")->assertUnprocessable()->assertJsonValidationErrors('vat_no');
         $this->postJson('/api/suppliers/'.(string) Str::uuid7().'/vat-check')->assertNotFound();
@@ -184,6 +247,23 @@ final class SuppliersTest extends TestCase
 
         // VIES down is a result, not an error.
         $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()->assertJsonPath('vat_status', 'onbereikbaar');
+    }
+
+    public function test_vat_lookup_for_a_new_supplier_gives_name_and_address_and_writes_nothing(): void
+    {
+        Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV', 'address' => "Industrieweg 1\n1234 AB  STAD"])->push(['valid' => true, 'name' => '---', 'address' => '---'])]);
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/suppliers/vat-lookup')->assertUnprocessable()->assertJsonValidationErrors('vat_number');
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=onzin')->assertUnprocessable();
+
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=be 0123.456.789')->assertOk()
+            ->assertJsonPath('status', 'geldig')
+            ->assertJsonPath('name', 'BOSTA BV')
+            ->assertJsonPath('address', 'Industrieweg 1, 1234 AB  STAD');
+        $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertOk()
+            ->assertJsonPath('name', null)->assertJsonPath('address', null);
+        $this->assertSame(0, Supplier::query()->count());
     }
 
     /**

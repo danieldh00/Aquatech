@@ -47,7 +47,7 @@ final class QuoteRequestController
         }
 
         // An OrderRefused renders itself (409 quote_request_not_possible).
-        $made = $requests->request($user->id, $customer, Buyer::fromProfile($profile), $request->lines());
+        $made = $requests->request($user->id, $customer, Buyer::fromProfile($profile), $request->lines(), $request->project());
         if (! $made['duplicate']) {
             foreach (array_keys($daily) as $key) {
                 RateLimiter::hit($key, 86400);

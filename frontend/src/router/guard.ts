@@ -2,7 +2,6 @@ import type { RouteLocationNormalizedLoaded, RouteLocationNormalized, RouteLocat
 
 import type { AuthFailure } from '@/api/http'
 
-import { moduleOfRoute } from '@/navigation'
 import { can, moduleOn, primeSession, session } from '@/session'
 
 /**
@@ -41,7 +40,8 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
     return { name: 'home' }
   }
   const name = typeof to.name === 'string' ? to.name : null
-  let screenModule = moduleOfRoute(name, to.path)
+  // The menu table is its own chunk (not in the main bundle); it loads in parallel with the session (router/index.ts).
+  let screenModule = (await import('@/navigation')).moduleOfRoute(name, to.path)
   if (screenModule === null && name !== null) {
     screenModule = (await import('@/beheer-modules')).moduleOfBeheerScreen(name)
   }
@@ -51,15 +51,27 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   return true
 }
 
+/** The webshop account page: where a customer account goes, because the app refuses it (TAK-0170). */
+export const SHOP_ACCOUNT_PATH = '/account/'
+
 /**
- * Where to go when the API refuses a request mid-session (expired session, 2FA required).
- * Keeps the UI consistent with the server. Returns null when the current page is already right.
+ * Where to go when the API refuses a request mid-session (expired session, 2FA required, customer account).
+ * Keeps the UI consistent with the server. Returns null when the current page is already right; for a customer account
+ * it leaves the app for the webshop account page and returns null.
  */
 export function onAuthFailure(
   reason: AuthFailure,
   current: Pick<RouteLocationNormalizedLoaded, 'name' | 'fullPath'>,
-  session: { forget: () => void; markTwoFactorMissing: () => void },
+  session: { forget: () => void; markTwoFactorMissing: () => void; leave?: (path: string) => void },
 ): RouteLocationRaw | null {
+  if (reason === 'customer-account') {
+    session.forget()
+    const leave = session.leave ?? ((path: string) => {
+      window.location.replace(path)
+    })
+    leave(SHOP_ACCOUNT_PATH)
+    return null
+  }
   if (reason === 'two-factor-required') {
     session.markTwoFactorMissing()
     return current.name === 'security' ? null : { name: 'security' }

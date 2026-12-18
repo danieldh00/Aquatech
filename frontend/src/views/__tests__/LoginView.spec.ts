@@ -43,6 +43,14 @@ describe('LoginView', () => {
     document.body.innerHTML = ''
   })
 
+  it('starts with Ingelogd blijven ticked when coming from the mobile app, and unticked otherwise', async () => {
+    const fromApp = await mountAt('/inloggen?terug=%2Fpwa%2F', {})
+    expect(fromApp.wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(true)
+    fromApp.wrapper.unmount()
+    const plain = await mountAt('/inloggen?terug=%2Fprojecten', {})
+    expect(plain.wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
+  })
+
   it('confirms a password that was just set with an invitation', async () => {
     const { wrapper } = await mountAt('/inloggen?wachtwoord=ingesteld', {})
     expect(wrapper.get('[role="status"]').text()).toContain('Je wachtwoord is ingesteld.')
@@ -73,6 +81,21 @@ describe('LoginView', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/projecten')
+  })
+
+  it('returns to the mobile app with a full page load', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign })
+    const { wrapper } = await mountAt('/inloggen?terug=/pwa/', {
+      'POST /api/auth/login': [200, { two_factor: true }],
+      'POST /api/auth/two-factor-challenge': [204],
+      'GET /api/me': [200, owner],
+    })
+    await signIn(wrapper)
+    await wrapper.get('#code').setValue('123 456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(assign).toHaveBeenCalledWith('/pwa/')
   })
 
   it('sends the choice "Ingelogd blijven" along with the password', async () => {

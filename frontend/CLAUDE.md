@@ -43,7 +43,7 @@ Fixed build rules from the first PR (ADR 0014):
 
 1. **Load in parallel.** `modulepreload` for the main bundle and the route chunk, preload fonts, and fetch the
    session (`/api/me`) and the screen data at the same time as the screen code. At most 3 consecutive network rounds.
-2. **Small main bundle**, target 50 KB gzip. No barrel imports (`components/index.ts`), no global
+2. **Small main bundle**, target 46 KB gzip (measured 44.7, `scripts/bundle-budget.mjs`; the screen table is a lazy chunk, ADR 0014). No barrel imports (`components/index.ts`), no global
    registration of components, every route lazy (`() => import()`). Heavy parts (editor, charts,
    date picker) via `defineAsyncComponent`, only on the screen that uses them.
    Header and sidebar (`AppHeader.vue` + `navigation.ts`) are their own chunk (`LazyAppHeader.ts`): a menu line costs

@@ -5,8 +5,12 @@ namespace Tests\Feature\Domains\WorkOrders;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\QuoteSource;
@@ -21,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -29,6 +34,7 @@ use Tests\TestCase;
  */
 final class WorkOrdersTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -95,6 +101,19 @@ final class WorkOrdersTest extends TestCase
             ->assertUnprocessable()->assertJsonPath('code', 'future');
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'quantity_hundredths' => 0])->assertUnprocessable();
         $this->getJson('/api/worklog?from=2025-01-01&to=2026-12-31')->assertUnprocessable()->assertJsonValidationErrors('to');
+    }
+
+    public function test_the_year_of_the_number_is_the_dutch_year(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        // 23:30 UTC on New Year's Eve is already 00:30 on 1 January in the Netherlands (TAK-0192, F-07).
+        CarbonImmutable::setTestNow('2026-12-31 23:30:00');
+        try {
+            $created = $this->postJson('/api/workorders', ['title' => 'Nieuwjaar', 'customer' => ['name' => 'Fam. Jansen', 'address' => 'Dorpsstraat 1, Nunspeet']])->assertCreated();
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertSame('WO-2027-0001', $created->json('number'));
     }
 
     public function test_save_plan_and_finish_a_work_order(): void
@@ -209,6 +228,63 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
     }
 
+    /**
+     * Melding: TAK-0185. Gereed books the plan off once; a later save of the Gereed work order books nothing again,
+     * and reopen + Gereed books only the difference. The read-only report lists earlier double bookings.
+     */
+    public function test_done_work_order_books_planned_material_off_only_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+
+        // A later save of the Gereed work order (report text) leaves the stock alone.
+        $this->putJson('/api/workorders/'.$id, ['instructions' => 'Rapport bijgewerkt'])->assertOk();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()->assertJsonPath('data.0.used', '2')->assertJsonPath('data.0.booked_off', true);
+
+        // Reopen: nothing is reserved for what Gereed already took; a bigger plan + Gereed books only the difference.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+        $materials[0]['quantity_hundredths'] = 300;
+        $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => $materials]])->assertOk();
+        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(7.0, $this->onHand($article->id));
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+
+        // Two Gereed bookings, but not more than planned: Bewaking reports nothing.
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
+    }
+
+    /** Melding: TAK-0185. Bewaking names old double Gereed bookings (from before the fix) with the excess. */
+    public function test_bewaking_lists_work_orders_that_gereed_booked_off_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
+
+        // The old behaviour: a second booking of the whole plan on the same source.
+        $number = WorkOrder::query()->whereKey($id)->value('number');
+        $this->assertIsString($number);
+        app(StockLedger::class)->book($article->id, -20000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
+
+        $result = $this->doubleBookedCheck();
+        $this->assertFalse($result['ok']);
+        $this->assertSame('waarschuwing', $result['severity'] ?? null);
+        $this->assertStringContainsString($number.' KBI.20.12 +2', $result['message'] ?? '');
+    }
+
     public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -233,6 +309,20 @@ final class WorkOrdersTest extends TestCase
             ->assertJsonPath('data.0.code', 'KBI.20.12')->assertJsonPath('data.0.planned', '4')->assertJsonPath('data.0.used', '1')
             ->assertJsonPath('data.0.reserved', '3')->assertJsonPath('data.0.on_hand', '9')->assertJsonPath('data.0.free', '6')
             ->assertJsonPath('data.0.booked_off', false);
+    }
+
+    public function test_stock_panel_lists_lines_without_stock_article(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Verdeler', 'data' => ['materials' => [['code' => 'VAL-MANIFOLD', 'description' => 'Ventielverdeler', 'quantity_hundredths' => 200, 'unit' => 'st']]],
+        ])->assertCreated());
+
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()
+            ->assertJsonPath('data', [])->assertJsonPath('choose_sub_item', [])
+            ->assertJsonPath('not_in_stock.0.code', 'VAL-MANIFOLD')->assertJsonPath('not_in_stock.0.quantity', '2')
+            ->assertJsonPath('not_in_stock.0.unit', 'st');
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
     }
 
     public function test_invoice_from_booked_hours_and_material(): void
@@ -264,7 +354,11 @@ final class WorkOrdersTest extends TestCase
         $this->deleteJson('/api/workorders/'.$id)->assertConflict()->assertJsonPath('code', 'has_registrations');
 
         $this->actingAs(User::factory()->admin()->create());
-        $this->deleteJson('/api/workorders/'.$id)->assertNoContent();
+        $number = $this->textOf($this->getJson('/api/workorders/'.$id)->assertOk()->json('number'));
+        $this->deleteJson('/api/workorders/'.$id)->assertConflict()->assertJsonPath('code', 'confirm_required');
+        $this->deleteJson('/api/workorders/'.$id.'?confirm=WO-0000')->assertConflict()->assertJsonPath('code', 'confirm_required');
+        $this->getJson('/api/workorders/'.$id)->assertOk();
+        $this->deleteJson('/api/workorders/'.$id.'?confirm='.$number)->assertNoContent();
         $this->getJson('/api/workorders/'.$id)->assertNotFound();
         $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->postJson('/api/workorders/'.$id.'/restore')->assertOk()->assertJsonPath('id', $id);
@@ -342,8 +436,8 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/'.$id.'/rezones')->assertConflict()->assertJsonPath('code', 'no_plan');
         $this->postJson('/api/workorders/'.$id.'/rematerials')->assertConflict()->assertJsonPath('code', 'no_quote');
 
-        $planId = (string) Str::uuid();
-        $quoteId = (string) Str::uuid();
+        $planId = $this->planRow();
+        $quoteId = $this->quoteRow();
         DB::table('work_orders')->where('id', $id)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
         $this->mock(PlanSource::class, function (MockInterface $mock): void {
             $mock->shouldReceive('zones')->andReturn([
@@ -378,6 +472,24 @@ final class WorkOrdersTest extends TestCase
         $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
         $this->assertStringContainsString('.xlsx', (string) $export->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    /** The head settings of the installer come as their own sheet, as in the old export (TAK-0112). */
+    public function test_work_order_export_has_the_sheet_afstelling_koppen(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $head = ['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen'], 'data' => ['heads' => [$head]]])->assertCreated());
+
+        $file = tempnam(sys_get_temp_dir(), 'wo');
+        $this->assertIsString($file);
+        file_put_contents($file, (string) $this->get('/api/workorders/'.$id.'.xlsx')->assertOk()->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file) === true);
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        unlink($file);
+        $this->assertStringContainsString('Afstelling koppen', $workbook);
     }
 
     public function test_link_by_name_links_only_an_exact_single_match(): void
@@ -457,6 +569,21 @@ final class WorkOrdersTest extends TestCase
         $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
 
         return User::factory()->create(['role_id' => $role->id]);
+    }
+
+    /**
+     * The Bewaking check "Dubbel afgeboekt materiaal van werkorders".
+     *
+     * @return array{ok: bool, skip?: bool, severity?: string, message?: string}
+     */
+    private function doubleBookedCheck(): array
+    {
+        foreach (app(MonitoringChecks::class)->all() as $check) {
+            if ($check['key'] === 'werkorder-dubbel-afgeboekt') {
+                return $check['run'](app(MonitoringSettings::class)->config());
+            }
+        }
+        $this->fail('The check werkorder-dubbel-afgeboekt is missing.');
     }
 
     private function onHand(string $articleId): float

@@ -8,6 +8,12 @@ name: Release
 # (met [skip ci], zodat er geen tweede run ontstaat). Zie changes/README.md. Faalt een stap, dan komt er
 # geen nieuw image en rolt de server (deploy/apps01/update.sh) niets uit.
 
+# Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
+# master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
+# every fragment merged in that window gets its version in this one run (the checkout picks them all up).
+# The sleeping run holds the `release` concurrency group; later pushes wait as one pending run (a newer
+# push replaces an older pending one), which then ends as a no-op after its own wait. The half-hourly
+# schedule and a manual run are a safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
 on:
   push:
     branches: [master]
@@ -15,6 +21,8 @@ on:
       - "hub/**"
       - "changes/**"
       - ".github/workflows/release.yml"
+  schedule:
+    - cron: "0,30 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -35,13 +43,18 @@ jobs:
   # terug op GITHUB_TOKEN, en de push wordt dan door de ruleset geweigerd.
   prepare:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0150)
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
+      packages: read
     outputs:
       ref: ${{ steps.bump.outputs.ref }}
+      build: ${{ steps.bump.outputs.build }}
     steps:
+      - name: Wait so merges close together share one release
+        if: ${{ github.event_name == 'push' }}
+        run: sleep 600
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: master
@@ -78,15 +91,26 @@ jobs:
             sleep $((attempt * 5))
           done
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Build only when something new exists: a fresh bump, or a version whose image is missing
+          # (a failed earlier run). Otherwise the half-hourly run ends here.
+          version=$(jq -r .version hub/backend/package.json)
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          if docker manifest inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Image $IMAGE:$version bestaat al; niets te bouwen."
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
 
   # De tests tegen PostgreSQL (de enige database).
   test:
     needs: prepare
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -114,7 +138,8 @@ jobs:
 
   publish:
     needs: [prepare, test]
-    runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0150)
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
@@ -149,6 +174,8 @@ jobs:
           fi
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
         if: steps.exists.outputs.skip == 'false'
 
       - name: Bouwen (lokaal laden voor de smoketest)
@@ -166,7 +193,7 @@ jobs:
         if: steps.exists.outputs.skip == 'false'
         run: |
           docker network create smokenet
-          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke postgres:17
+          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke mirror.gcr.io/library/postgres:17
           for i in $(seq 1 30); do docker exec smokedb pg_isready -U postgres && break; sleep 2; done
           docker run -d --name smoke --network smokenet -p 3300:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" aquatech:smoke
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3300/api/health && exit 0; sleep 2; done

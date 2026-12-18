@@ -44,8 +44,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
  * @property CarbonImmutable|null $packing_slip_printed_at
+ * @property CarbonImmutable|null $picking_started_at
+ * @property string|null $picking_started_by
+ * @property CarbonImmutable|null $picked_at
  * @property string|null $quote_id
  * @property string $source
+ * @property string|null $customer_reference
+ * @property string|null $contact_person
+ * @property string|null $desired_on
+ * @property string|null $internal_note
+ * @property string|null $source_message
  * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $stock_hold_until
  * @property array{text: string, min: int|null, max: int|null, day_type: string|null}|null $eta
@@ -55,6 +63,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $archived_at
  */
 final class WebOrder extends Model
 {
@@ -123,6 +132,9 @@ final class WebOrder extends Model
             'dropshipping' => 'boolean',
             'allow_partial' => 'boolean',
             'packing_slip_printed_at' => 'datetime',
+            'picking_started_at' => 'immutable_datetime',
+            'picked_at' => 'immutable_datetime',
+            'archived_at' => 'immutable_datetime',
             'address' => 'array',
             'billing_address' => 'array',
             'eta' => 'array',

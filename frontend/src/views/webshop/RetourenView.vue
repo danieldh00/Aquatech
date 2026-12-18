@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { orderMoment } from '@/api/webshop'
 import {
+  downloadReturns,
   fetchReturns,
   reasonLabel,
   RETURN_STATUS_LABELS,
@@ -16,6 +17,7 @@ import {
   type ReturnSummary,
 } from '@/api/webshop-returns'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
@@ -24,6 +26,8 @@ import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
@@ -52,6 +56,16 @@ const columns = [
   { key: 'status', label: 'Status' },
   { key: 'reason', label: 'Reden' },
 ]
+
+const exporting = useSubmit()
+
+/** Downloads the returns of the chosen status as Excel. */
+async function exportReturns(): Promise<void> {
+  await exporting.run(async () => {
+    const result = await downloadReturns(status.value)
+    saveFile(result.blob, result.filename)
+  })
+}
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer filter.
 let requestNumber = 0
@@ -129,6 +143,21 @@ onMounted(async () => {
           />
         </UiField>
       </UiFormGrid>
+      <UiAlert
+        v-if="exporting.error.value"
+        tone="error"
+      >
+        {{ exporting.error.value }}
+      </UiAlert>
+      <div class="actions">
+        <UiButton
+          type="button"
+          :busy="exporting.busy.value"
+          @click="exportReturns"
+        >
+          Excel-export
+        </UiButton>
+      </div>
 
       <div
         class="wo-list"

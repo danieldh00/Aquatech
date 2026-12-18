@@ -75,10 +75,14 @@ const { appBaseOf } = require('./platform/app-address');
 const { createWebPayments } = require('./webshop/web-payments');
 const { shopApiConfig, createShopApi } = require('./webshop/shop-api');
 const { createApiStorefrontData } = require('./webshop/api-storefront-data');
+const { createOrderEdit } = require('./webshop/storefront-order-edit');
+const { createProjectLists } = require('./webshop/storefront-project-lists');
+const { withVatNumberOnOrders } = require('./webshop/storefront-vat-evidence');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
 const { createApiOrderSlips } = require('./webshop/api-order-slips');
 const { createApiQuoteRequests } = require('./webshop/api-quote-requests');
 const { createApiContact } = require('./webshop/api-contact');
+const { createApiInsights } = require('./webshop/storefront-api-insights');
 const { createContact } = require('./webshop/contact');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
@@ -3354,13 +3358,15 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * @returns {Promise<void>}
    */
   app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? Promise.all([shopApiContent.warm(), shopApiData.warm(tenant.id)]).then(() => undefined) : Promise.resolve());
-  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
+  const shopApiOrders = shopApi ? createApiOrders({ api: withVatNumberOnOrders(shopApi), local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
+  // In API-stand gaan zoektermen, funnelstappen en voorraadmeldingen naar de API (TAK-0130).
+  const apiInsights = shopApi ? createApiInsights({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
       content: shopApiContent, accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
-      orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
+      orders: shopApiOrders, orderEdit: createOrderEdit({ api: shopApi }), projectLists: createProjectLists({ api: shopApi }), orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {
       accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
@@ -3368,7 +3374,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       contact: createContact({ settingsFor: (id) => settingsFor(id), mailerFor, mailBody }),
       onContact: (req, subject) => audit(req, 'webshop_contactbericht', { onderwerp: subject }, null, tenant.id),
     }),
-    stockAlerts, searchMisses, funnel,
+    ...(shopApi ? apiInsights : { stockAlerts, searchMisses, funnel }),
     featureOn: (id) => ModuleTools.isOn(moduleFlagsOf(tenant.id), id),
     vies, captcha, captchaGate,
     onOrder: (req, order) => audit(req, 'webshop_bestelling_geplaatst', { number: order.number, total: order.total, ...(order.guest ? { gast: true } : {}) }, order.userId, tenant.id),

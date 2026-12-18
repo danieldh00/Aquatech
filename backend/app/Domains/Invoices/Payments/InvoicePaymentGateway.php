@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices\Payments;
 
 use App\Domains\Webshop\Orders\PaymentProviderError;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Bind;
 
 /**
@@ -32,4 +33,14 @@ interface InvoicePaymentGateway
      * @throws PaymentProviderError
      */
     public function cancel(string $providerId): void;
+
+    /**
+     * All payments Mollie made at or after a moment, newest first (also shop payments: the caller filters on the
+     * invoice in the metadata). Used to find payments the webhook never reported (TAK-0124).
+     *
+     * @return list<ProviderInvoicePayment>
+     *
+     * @throws PaymentProviderError
+     */
+    public function since(CarbonImmutable $from): array;
 }

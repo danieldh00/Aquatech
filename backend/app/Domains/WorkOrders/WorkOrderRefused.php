@@ -30,6 +30,7 @@ final class WorkOrderRefused extends RuntimeException
         'future' => [422, 'Boeken op een datum in de toekomst kan niet.'],
         'client_conflict' => [409, 'Deze regelsleutel is al in gebruik.'],
         'has_registrations' => [409, 'Deze werkorder heeft geboekte uren, materiaal, een factuur of is gereed: alleen de planner of beheerder kan hem verwijderen.'],
+        'confirm_required' => [409, 'Deze werkorder heeft geboekte uren of materiaal. Typ het werkordernummer om te bevestigen.'],
         'already_invoiced' => [409, 'Deze werkorder heeft al een factuur.'],
         'nothing_to_invoice' => [409, 'Op deze werkorder is niets geboekt om te factureren.'],
         'stock_refused' => [409, 'De voorraad kon niet worden bijgewerkt.'],

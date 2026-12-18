@@ -58,12 +58,31 @@ const customerPageSchema = z.object({
 })
 export type CustomerPage = z.infer<typeof customerPageSchema>
 
+const cardQuoteSchema = z.object({
+  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(),
+  total_cents: z.int(), date: z.nullable(z.string()),
+})
+const cardWorkOrderSchema = z.object({
+  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), planned_date: z.nullable(z.string()),
+})
+const cardInvoiceSchema = z.object({
+  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: z.int(),
+  invoice_date: z.nullable(z.string()), due_date: z.nullable(z.string()),
+})
+export type CardQuote = z.infer<typeof cardQuoteSchema>
+export type CardWorkOrder = z.infer<typeof cardWorkOrderSchema>
+export type CardInvoice = z.infer<typeof cardInvoiceSchema>
+
 export const customerCardSchema = z.object({
   customer: customerSchema,
   /** The debtor of this customer; only with the right `facturen`. */
   debtor: z.nullable(z.object({ id: z.guid(), number: z.int() })),
   /** May change group, wholesale and the sign-in (right `beheer`). */
   may_manage: z.boolean(),
+  /** The documents of the customer; each only with its own right (offertes, werkorders, facturen). */
+  quotes: z.optional(z.array(cardQuoteSchema)),
+  work_orders: z.optional(z.array(cardWorkOrderSchema)),
+  invoices: z.optional(z.array(cardInvoiceSchema)),
 })
 export type CustomerCard = z.infer<typeof customerCardSchema>
 

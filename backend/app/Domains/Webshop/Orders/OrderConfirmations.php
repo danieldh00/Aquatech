@@ -2,7 +2,9 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\ShippingSettings;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -25,6 +27,7 @@ final class OrderConfirmations
         private readonly MailAccount $mail,
         private readonly CompanyProfile $company,
         private readonly ShippingSettings $shipping,
+        private readonly QuoteInvoices $quoteInvoices,
     ) {}
 
     public function send(string $orderId, bool $paid): void
@@ -37,7 +40,22 @@ final class OrderConfirmations
         }
     }
 
-    private function queue(string $orderId, bool $paid): void
+    /**
+     * The one mail after an acceptance of a quote (TAK-0040): the thanks for the acceptance followed by the order
+     * confirmation of the order made from it, plus the notice to the company. Replaces the separate acceptance mail and
+     * the separate order confirmation. `online` = the customer accepted online and the order followed by itself;
+     * otherwise an employee converted the quote (TAK-0144).
+     */
+    public function sendForQuote(string $orderId, string $quoteNumber, bool $online = true): void
+    {
+        try {
+            $this->queue($orderId, false, $quoteNumber, $online);
+        } catch (Throwable $exception) {
+            Log::error('Quote order confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
+        }
+    }
+
+    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true): void
     {
         if ($this->mail->source() === 'none') {
             Log::warning('Webshop confirmation not sent: mail is not set up', ['order' => $orderId]);
@@ -54,6 +72,26 @@ final class OrderConfirmations
         $companyAddress = $this->company->get()['email'];
         $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
         $customer = OrderConfirmationText::customer($confirmed);
+        if ($quoteNumber !== null) {
+            $customer['subject'] = 'Bedankt voor uw akkoord op offerte '.$quoteNumber.' - orderbevestiging '.$order->number;
+            array_splice($customer['paragraphs'], 1, 0, ['Bedankt voor uw akkoord op offerte '.$quoteNumber.'. Hieronder vindt u de orderbevestiging van verkooporder '.$order->number.'.']);
+        }
+        // An order that did not come from the shop (manual or from a quote) gets the confirmation as PDF, the quote number
+        // and the deposit invoices of the quote attached (TAK-0144); a webshop order stays as the old shop sent it.
+        $fromShop = $order->source === WebOrder::SOURCE_SHOP;
+        $orderQuoteNumber = $quoteNumber ?? ($order->quote_id === null ? null : Quote::query()->whereKey($order->quote_id)->value('number'));
+        if (is_string($orderQuoteNumber) && $orderQuoteNumber !== '') {
+            array_splice($customer['paragraphs'], $quoteNumber !== null ? 2 : 1, 0, ['Uw offerte: '.$orderQuoteNumber]);
+        }
+        $deposits = [];
+        // Only with the first order of the quote: a later partial order would send the same deposit invoices again.
+        $firstOfQuote = $order->quote_id !== null && WebOrder::query()->where('quote_id', $order->quote_id)->where('status', '!=', WebOrder::CANCELLED)
+            ->orderBy('created_at')->orderBy('id')->value('id') === $order->id;
+        foreach (! $fromShop && $firstOfQuote ? $this->quoteInvoices->forQuote((string) $order->quote_id) : [] as $invoice) {
+            if ($invoice['deposit'] && ! $invoice['credited'] && $invoice['status'] !== 'concept') {
+                $deposits[] = $invoice['id'];
+            }
+        }
         Mail::to($order->email)->queue(new OrderConfirmationMail(
             number: $order->number,
             paid: $paid,
@@ -62,9 +100,15 @@ final class OrderConfirmations
             url: $confirmed['link'],
             vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
             replyAddress: $replyTo,
+            pdfOrderId: $fromShop ? null : $order->id,
+            depositInvoiceIds: $deposits,
         ));
         if ($replyTo !== null) {
             $notice = OrderConfirmationText::company($confirmed);
+            if ($quoteNumber !== null) {
+                $notice['subject'] = $online ? 'Offerte '.$quoteNumber.' geaccepteerd, verkooporder '.$order->number.' aangemaakt' : 'Offerte '.$quoteNumber.' omgezet naar verkooporder '.$order->number;
+                array_unshift($notice['paragraphs'], $online ? 'Offerte '.$quoteNumber.' is online geaccepteerd en verkooporder '.$order->number.' is aangemaakt.' : 'Offerte '.$quoteNumber.' is omgezet naar verkooporder '.$order->number.'.');
+            }
             Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $notice['subject'], $notice['paragraphs']));
         }
     }

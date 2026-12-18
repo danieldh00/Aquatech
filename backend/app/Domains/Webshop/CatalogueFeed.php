@@ -4,6 +4,10 @@ namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\RelatedForShop;
+use App\Domains\Articles\Specifications\SpecShopFeed;
+use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Support\Money;
 
 /**
@@ -24,13 +28,19 @@ final class CatalogueFeed
         private readonly DeliveryTerms $delivery,
         private readonly ShippingSettings $shipping,
         private readonly SeoSettings $seo,
+        private readonly RelatedForShop $related,
+        private readonly Modules $modules,
+        private readonly PaymentOptions $paymentOptions,
+        private readonly PaymentGateway $payments,
+        private readonly SpecShopFeed $specs,
     ) {}
 
     /**
      * The shipping settings (ADR 0123) come along, so the shop computes the shipping costs with the values from Beheer, and
-     * whether search engines may index the shop.
+     * whether search engines may index the shop, and whether online payment works (switched on in Beheer, a Mollie key and
+     * a web address): without it the shop offers only "op rekening" and no ordering as a guest (TAK-0120).
      *
-     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}}
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}, specs: array{attributes: list<array<string, mixed>>, filters: object}}
      */
     public function build(?string $today = null): array
     {
@@ -52,6 +62,25 @@ final class CatalogueFeed
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
         $delivery = $this->delivery->forArticles($ids);
         $displays = $this->articles->stockDisplays($ids);
+        // "Past bij" and "Vaak samen besteld" (module gerelateerde-artikelen): empty when the module is off.
+        // A main product (artikelgroep) counts as published when one of its sub-articles is: a link to it stays, and its own
+        // product page gets the lists too (TAK-0169).
+        $published = array_fill_keys([...$ids, ...$groupIds], true);
+        $relatedIds = [...$ids, ...$groupIds];
+        $isRelatedOn = $this->modules->isOn('gerelateerde-artikelen');
+        $manual = $isRelatedOn ? $this->related->manual($relatedIds, $published) : [];
+        $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
+        // Shown on the product page of this article: the articles that list it as "Past bij" (TAK-0134).
+        $fittedBy = $isRelatedOn ? $this->related->fittedBy($relatedIds, $published) : [];
+        // Structured specifications (TAK-0160) for the table on the product page, and their values and filter settings for
+        // the filters on category and search pages (TAK-0162).
+        $specs = $this->specs->build(
+            array_map(static fn (array $row): array => [
+                'id' => $row['article']['id'], 'group_id' => isset($groups[$row['article']['group_id'] ?? '']) ? $row['article']['group_id'] : null,
+                'category_id' => $row['article']['category_id'], 'specifications' => $row['article']['specifications'],
+            ], $rows),
+            array_map(static fn (array $group): ?string => $group['category_id'], $groups),
+        );
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -84,6 +113,8 @@ final class CatalogueFeed
                 'ean' => $article['ean'],
                 'group_id' => isset($groups[$article['group_id'] ?? '']) ? $article['group_id'] : null,
                 'sub_values' => (object) $article['sub_values'],
+                // Order of this sub-article in its main product as set in Artikelen (0 = not set): the shop lists the variants in it (TAK-0167).
+                'sub_sort' => $article['sub_sort'],
                 'category_id' => $article['category_id'],
                 // Without an own category: the shop category names from the old app, for display only (TAK-0005).
                 'legacy_category_names' => $article['category_id'] === null ? ($terms->legacy_category_names ?? []) : [],
@@ -95,10 +126,16 @@ final class CatalogueFeed
                 'brand' => $terms->brand,
                 'seo_title' => $terms->seo_title,
                 'seo_description' => $terms->seo_description,
-                'specifications' => $article['specifications'],
+                'specifications' => $specs['rows'][$article['id']] ?? $article['specifications'],
+                'spec_values' => (object) ($specs['values'][$article['id']] ?? []),
+                // The category whose filter settings apply: the article's own, for a sub-article its artikelgroep's.
+                'spec_category_id' => ($groups[$article['group_id'] ?? '']['category_id'] ?? null) ?? $article['category_id'],
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 'image' => $media[$article['id']]['image'] ?? null,
                 'documents' => $media[$article['id']]['documents'] ?? [],
+                'related' => $manual[$article['id']] ?? [],
+                'bought_together' => $together[$article['id']] ?? [],
+                'fitted_by' => $fittedBy[$article['id']] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
                 'price' => [
                     'excl_cents' => $applied['price'],
@@ -118,7 +155,7 @@ final class CatalogueFeed
 
         $groupRows = [];
         foreach ($groups as $group) {
-            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? []];
+            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
         }
 
         return [
@@ -128,6 +165,8 @@ final class CatalogueFeed
             'articles' => $articles,
             'shipping' => $this->shipping->config(),
             'seo' => ['indexing' => $this->seo->indexing()],
+            'payments' => ['online' => $this->paymentOptions->onlineOn() && $this->payments->available()],
+            'specs' => ['attributes' => $specs['attributes'], 'filters' => (object) $specs['filters']],
         ];
     }
 

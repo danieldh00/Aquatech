@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Purchasing\StockGateway;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
@@ -46,7 +47,11 @@ trait PurchasingTestHelpers
      */
     private function article(string $code, array $extra = []): string
     {
-        return $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => 'Artikel '.$code, ...$extra]))->assertCreated());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => 'Artikel '.$code, ...$extra]))->assertCreated());
+        // The starting price of the fixture is not a change under test: the price history tests count only what they do.
+        ArticleCostHistory::query()->where('article_id', $id)->delete();
+
+        return $id;
     }
 
     /**

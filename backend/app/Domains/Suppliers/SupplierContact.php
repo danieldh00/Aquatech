@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string $role
  * @property string $email
- * @property string $phone
+ * @property string $phone Direct line.
+ * @property string $mobile
  * @property int $sort
  */
 final class SupplierContact extends Model
@@ -23,10 +24,10 @@ final class SupplierContact extends Model
     use BelongsToTenant, HasUuids;
 
     /** Roles a contact person can have, with their Dutch label. */
-    public const array ROLES = ['inkoop' => 'Inkoop', 'verkoop' => 'Verkoop', 'administratie' => 'Administratie', 'overig' => 'Overig'];
+    public const array ROLES = ['inkoop' => 'Inkoop', 'verkoop' => 'Verkoop', 'administratie' => 'Administratie', 'logistiek' => 'Logistiek', 'overig' => 'Overig'];
 
     /** @var list<string> */
-    protected $fillable = ['name', 'role', 'email', 'phone', 'sort'];
+    protected $fillable = ['name', 'role', 'email', 'phone', 'mobile', 'sort'];
 
     /**
      * @return array<string, string>

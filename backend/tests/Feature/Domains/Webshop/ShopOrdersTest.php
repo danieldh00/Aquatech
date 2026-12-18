@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\LatePaymentMail;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
@@ -13,13 +14,17 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Domains\Webshop\Orders\WebOrderPlaced;
 use App\Domains\Webshop\PaymentOptions;
+use App\Domains\Webshop\Refunds\RefundGateway;
+use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -99,7 +104,7 @@ final class ShopOrdersTest extends TestCase
             'name' => 'Jan Tuin',
             'email' => 'Jan@Example.NL',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071aa', 'city' => 'Nunspeet', 'country' => 'nl'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'online',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
@@ -436,6 +441,105 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame('geannuleerd', WebOrder::query()->whereKey($id)->value('status'));
         Event::assertNotDispatched(WebOrderPaid::class);
         $this->assertTrue(AuditEntry::query()->where('event', 'webshop_payment_after_cancel')->exists());
+    }
+
+    /**
+     * Places an online guest order and starts its payment; gives the order id and the headers of the guest.
+     *
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function orderWithPayment(): array
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $guest = $headers + ['X-Guest-Token' => $token];
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
+
+        return [$id, $guest];
+    }
+
+    private function mailOn(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+    }
+
+    public function test_a_payment_after_cancel_is_refunded_once_and_the_customer_gets_one_mail(): void
+    {
+        $this->mailOn();
+        $gateway = new FakeRefundGateway;
+        $this->app->instance(RefundGateway::class, $gateway);
+        [$id] = $this->orderWithPayment();
+        $this->mollieStatus = 'expired';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertOk();
+
+        $this->mollieStatus = 'paid';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        // The same webhook again changes nothing: one refund, one mail.
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+
+        $refund = WebOrderRefund::query()->where('web_order_id', $id)->get();
+        $this->assertCount(1, $refund);
+        $this->assertSame(1, $gateway->creates);
+        Mail::assertQueued(LatePaymentMail::class, 1);
+        Mail::assertQueued(LatePaymentMail::class, fn (LatePaymentMail $mail): bool => $mail->hasTo('jan@example.nl')
+            && str_contains(implode(' ', $mail->paragraphs), 'was al vervallen of geannuleerd')
+            && str_contains(implode(' ', $mail->paragraphs), 'wordt automatisch teruggestort'));
+    }
+
+    public function test_a_second_payment_of_a_paid_order_is_refunded_and_the_customer_hears_so(): void
+    {
+        $this->mailOn();
+        $gateway = new FakeRefundGateway;
+        $this->app->instance(RefundGateway::class, $gateway);
+        [$id, $guest] = $this->orderWithPayment();
+        // The first attempt fails, the customer tries again: two payments at Mollie.
+        $this->mollieStatus = 'failed';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
+        $this->assertSame(2, WebOrderPayment::query()->where('web_order_id', $id)->count());
+
+        // Both turn out paid: the order is paid once, the second payment goes back.
+        $this->mollieStatus = 'paid';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame('betaald', WebOrder::query()->whereKey($id)->value('pay_status'));
+        Mail::assertNotQueued(LatePaymentMail::class);
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1235'])->assertOk();
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1235'])->assertOk();
+
+        $this->assertSame(1, WebOrderRefund::query()->where('web_order_id', $id)->count());
+        $this->assertSame(1, $gateway->creates);
+        $this->assertTrue(AuditEntry::query()->where('event', 'webshop_payment_duplicate')->exists());
+        Mail::assertQueued(LatePaymentMail::class, 1);
+        Mail::assertQueued(LatePaymentMail::class, fn (LatePaymentMail $mail): bool => str_contains(implode(' ', $mail->paragraphs), 'twee keer een betaling ontvangen'));
+    }
+
+    public function test_the_refund_still_happens_when_the_late_payment_mail_fails(): void
+    {
+        $this->mailOn();
+        $gateway = new FakeRefundGateway;
+        $this->app->instance(RefundGateway::class, $gateway);
+        [$id] = $this->orderWithPayment();
+        $this->mollieStatus = 'expired';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertOk();
+
+        $broken = \Mockery::mock(MailManager::class);
+        $broken->shouldReceive('to')->andThrow(new \RuntimeException('mail down'));
+        Mail::swap($broken);
+        $this->mollieStatus = 'paid';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+
+        $this->assertSame(1, WebOrderRefund::query()->where('web_order_id', $id)->count());
+        $this->assertSame(1, $gateway->creates);
     }
 
     public function test_paying_again_after_an_expired_payment_holds_the_stock_again(): void

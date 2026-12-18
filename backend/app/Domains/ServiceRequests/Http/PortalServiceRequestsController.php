@@ -59,7 +59,8 @@ final class PortalServiceRequestsController
         $item = $this->requests->create($this->customer($request), $user, $request->fields());
         $this->audit->record('melding_aangemaakt', $user->id, ['request_id' => $item->id, 'number' => $item->number, 'kind' => $item->kind]);
 
-        return $this->json(ServiceRequests::describe($item, false), 201);
+        // Read back: a new model lacks the columns the database fills (reply, handled_by_name), which the portal checks (TAK-0122).
+        return $this->json(ServiceRequests::describe($this->requests->fresh($item->id), false), 201);
     }
 
     public function addPhoto(ServiceRequestPhotoRequest $request, string $id): JsonResponse

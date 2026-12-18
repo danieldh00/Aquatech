@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Bulk;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Articles\PriceRounding;
@@ -25,7 +26,7 @@ final class BulkPrices
     /** At most this many rows in the preview; the counts cover all articles. */
     public const int PREVIEW_ROWS = 200;
 
-    public function __construct(private readonly PriceFactors $factors) {}
+    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges) {}
 
     /**
      * What happens to each article. `patch` holds the columns that change; `skip` is the reason an article stays as it is.
@@ -37,7 +38,7 @@ final class BulkPrices
     public function plan(array $ids, array $changes): array
     {
         $articles = Article::query()
-            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
+            ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
             ->whereIn('id', $ids)->get()->keyBy('id');
         $current = $this->factors->forArticles($articles->all());
 
@@ -61,11 +62,14 @@ final class BulkPrices
     }
 
     /**
-     * Writes the planned changes in one transaction and puts the factor prices right. Returns the number of articles changed.
+     * Writes the planned changes in one transaction and puts the factor prices right. With an effective date in the
+     * future the new purchase price is not written but planned (the other fields change at once); the sale price of an
+     * article on a factor follows when the purchase price takes effect. Returns the number of articles changed or planned.
      *
      * @param  list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>  $plans
+     * @param  string|null  $costEffectiveOn  Y-m-d; a date of today or earlier (or null) means at once
      */
-    public function commit(array $plans, ?string $actorId): int
+    public function commit(array $plans, ?string $actorId, ?string $costEffectiveOn = null): int
     {
         $changed = [];
         foreach ($plans as $plan) {
@@ -73,14 +77,38 @@ final class BulkPrices
                 $changed[] = $plan;
             }
         }
-        DB::transaction(function () use ($changed, $actorId): void {
+        $later = self::isLater($costEffectiveOn);
+        DB::transaction(function () use ($changed, $actorId, $later, $costEffectiveOn): void {
             foreach ($changed as $plan) {
-                Article::query()->whereKey($plan['article']->id)->update($plan['patch']);
+                $patch = $plan['patch'];
+                if ($later && $costEffectiveOn !== null && isset($patch['cost_price_cents']) && is_int($patch['cost_price_cents'])) {
+                    $this->costChanges->schedule($plan['article']->id, $patch['cost_price_cents'], $costEffectiveOn, $actorId);
+                    unset($patch['cost_price_cents']);
+                }
+                if (isset($patch['cost_price_cents'])) {
+                    // An immediate price replaces an earlier plan of this article.
+                    $this->costChanges->cancel([$plan['article']->id]);
+                }
+                if ($patch !== []) {
+                    if (isset($patch['cost_price_cents']) && is_int($patch['cost_price_cents'])) {
+                        ArticleCostHistory::note($plan['article']->id, $plan['article']->cost_price_cents, $patch['cost_price_cents'], 'bulk', $actorId);
+                    }
+                    Article::query()->whereKey($plan['article']->id)->update($patch);
+                }
             }
-            $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $changed));
+            // A factor chosen in bulk is a direct choice: its price follows now. A changed purchase price only gives a
+            // proposal ("Prijzen na te kijken", TAK-0165).
+            $factorChosen = array_values(array_filter($changed, static fn (array $plan): bool => array_key_exists('price_factor', $plan['patch'])));
+            $this->factors->reprice($actorId, 'bulk', array_map(static fn (array $plan): string => $plan['article']->id, $factorChosen), direct: true);
         });
 
         return count($changed);
+    }
+
+    /** Whether the effective date lies after today (Europe/Amsterdam). */
+    public static function isLater(?string $effectiveOn): bool
+    {
+        return $effectiveOn !== null && $effectiveOn > ArticleCostChanges::today();
     }
 
     /**
@@ -163,11 +191,11 @@ final class BulkPrices
             $plan['after']['factor'] = $next;
             $resolvedFactor = $next;
         }
-        // The sale price of an article on a factor follows the new cost price or factor.
-        $onFactor = ($plan['patch']['price_mode'] ?? $article->price_mode) === Article::PRICE_FACTOR;
-        if ($onFactor && $plan['patch'] !== [] && $resolvedFactor !== null) {
+        // A factor chosen in bulk sets the sale price at once (Kostprijs × factor). A changed purchase price alone
+        // leaves the sale price as it is: that becomes a price proposal (Melding: TAK-0165).
+        if (array_key_exists('price_factor', $plan['patch']) && $resolvedFactor !== null) {
             $settings = PriceSettings::current();
-            $price = PriceRounding::priceFrom($cost, $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
+            $price = PriceRounding::priceFrom(Article::landedCost($cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
             if ($price !== null) {
                 $plan['after']['sale'] = $price;
             }

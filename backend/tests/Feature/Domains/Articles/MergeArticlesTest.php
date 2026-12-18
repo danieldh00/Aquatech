@@ -38,9 +38,9 @@ final class MergeArticlesTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $category = $this->category();
-        $small = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-16', 'name' => 'PE-buis 16 mm'])));
+        $small = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-16', 'name' => 'PE-buis 16 mm', 'category_id' => $category->id])));
         $middle = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-20', 'name' => 'PE-buis 20 mm', 'category_id' => $category->id])));
-        $large = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-25', 'name' => 'PE-buis 25 mm'])));
+        $large = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-25', 'name' => 'PE-buis 25 mm', 'category_id' => $category->id])));
         $this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-1', 'name' => 'Losse sproeier']))->assertCreated();
 
         $suggestion = $this->getJson('/api/articles/merge-suggestions')->assertOk()->assertJsonCount(1, 'data')->json('data.0');

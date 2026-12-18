@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing;
 
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
@@ -67,6 +68,8 @@ final class LegacyPurchasingImport
     private function importOrders(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
     {
         $existing = $this->idSet('purchase_orders', $tenantId);
+        // The webshop orders come later; their importer fills the link then (LegacyLinks::restore, Melding: TAK-0199).
+        $webOrders = LegacyLinks::existing('web_orders', $tenantId);
         $numbers = DB::table('purchase_orders')->where('tenant_id', $tenantId)->pluck('number')->map(static fn (mixed $number): string => LegacyValue::text($number, 20))->flip()->all();
         $users = $this->idSet('users', $tenantId);
 
@@ -75,6 +78,10 @@ final class LegacyPurchasingImport
         $lineColumns = ['id', 'order_id', 'item_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'qty', 'unit_cost', 'received_qty'];
         if ($legacy->hasColumn('purchase_order_lines', 'pack_name') && $legacy->hasColumn('purchase_order_lines', 'pack_qty')) {
             $lineColumns = [...$lineColumns, 'pack_name', 'pack_qty'];
+        }
+        // The manufacturer name and the note of a line (Melding: TAK-0086) exist only after the old migration that added them.
+        if ($legacy->hasColumn('purchase_order_lines', 'supplier_product_name') && $legacy->hasColumn('purchase_order_lines', 'supplier_note')) {
+            $lineColumns = [...$lineColumns, 'supplier_product_name', 'supplier_note'];
         }
         foreach ($legacy->table('purchase_order_lines')->where('tenant_id', $legacyTenantId)->orderBy('position')->get($lineColumns) as $line) {
             $lines[LegacyValue::id($line->order_id)][] = $line;
@@ -120,6 +127,7 @@ final class LegacyPurchasingImport
             if ($origin === PurchaseOrder::CUSTOMER_ORDER && $customerOrder['web_order_id'] === null) {
                 $origin = PurchaseOrder::MANUAL;
             }
+            $customerOrder['web_order_id'] = LegacyLinks::keep($customerOrder['web_order_id'] ?? '', $webOrders);
             if (! in_array($origin, [PurchaseOrder::MANUAL, PurchaseOrder::PROPOSAL, PurchaseOrder::RECEIPT, PurchaseOrder::CUSTOMER_ORDER], true)) {
                 $counts['orders_other_origin']++;
                 $origin = PurchaseOrder::MANUAL;
@@ -189,6 +197,7 @@ final class LegacyPurchasingImport
                 'quantity' => LegacyValue::quantity($quantity), 'unit_cost_cents' => LegacyValue::cents($line->unit_cost),
                 'received_quantity' => LegacyValue::quantity(is_numeric($line->received_qty) ? max(0.0, (float) $line->received_qty) : 0.0),
                 'pack_name' => $packName, 'pack_qty' => $packQty,
+                'supplier_product_name' => LegacyValue::text($line->supplier_product_name ?? '', 200), 'supplier_note' => LegacyValue::text($line->supplier_note ?? '', 1000),
             ];
         }
 

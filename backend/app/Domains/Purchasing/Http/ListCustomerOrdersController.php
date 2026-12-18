@@ -4,7 +4,6 @@ namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\CustomerOrders\CustomerOrderSupply;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
@@ -13,9 +12,8 @@ use Illuminate\Support\Collection;
  */
 final class ListCustomerOrdersController
 {
-    public function __invoke(Request $request, CustomerOrderSupply $supply, OrderData $data): JsonResponse
+    public function __invoke(ListCustomerOrdersRequest $request, CustomerOrderSupply $supply, OrderData $data): JsonResponse
     {
-        $request->validate(['web_order_id' => ['nullable', 'uuid']]);
         $webOrderId = $request->filled('web_order_id') ? $request->string('web_order_id')->toString() : null;
         $rows = $supply->list($webOrderId);
         $details = $data->details(new Collection(array_map(static fn (array $row) => $row['order'], $rows)));

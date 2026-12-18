@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\DB;
  * key to `customers` is found in the catalogue. Documents (quotes, work orders, invoices, orders, requests, plans)
  * keep the customer (as does a Visma link of its debtor), so a customer that is referred to is never deleted. Debtors and sent reminders belong to the
  * customer itself and go with it.
+ *
+ * The queries filter on the customer ids only, not on tenant_id: the callers pass ids of customers of the current
+ * organisation, and a uuid is unique over all organisations, so a row of another organisation never matches.
  */
 final class CustomerReferences
 {

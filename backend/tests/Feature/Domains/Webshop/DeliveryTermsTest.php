@@ -128,7 +128,7 @@ final class DeliveryTermsTest extends TestCase
         $order = fn (string $method, int $qty): array => [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'PAL', 'qty' => $qty]],
+            'form_ms' => 5000, 'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'PAL', 'qty' => $qty]],
         ];
         $headers = $this->shopHeaders();
 

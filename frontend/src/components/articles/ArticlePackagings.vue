@@ -9,8 +9,10 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
+import LocationOptions from './LocationOptions.vue'
 import { allMessages, inputToInt } from './submit-errors'
 
 /** Card "Verpakkingen": packagings of an article (box of 12, pallet of 40 boxes), saved as one list. */
@@ -30,6 +32,7 @@ interface Row {
   ean: string
   audience: string
   active: boolean
+  location: string
   /** Shown only: base stock divided by the factor, and the base cost times the factor. */
   stock: number | null
   cost: number | null
@@ -50,6 +53,7 @@ const columns = [
   { key: 'business', label: 'Zakelijk', sortKey: 'businessPrice' },
   { key: 'ean', label: 'EAN' },
   { key: 'audience', label: 'Voor wie' },
+  { key: 'location', label: 'Locatie' },
   { key: 'stock', label: 'Voorraad' },
   { key: 'cost', label: 'Kostprijs' },
   { key: 'active', label: 'Actief' },
@@ -59,9 +63,18 @@ const columns = [
 const rows = ref<Row[]>([])
 const localError = ref<string | null>(null)
 const submit = useSubmit()
+const block = useDirtyBlock('Verpakkingen', () => rows.value)
+/** True right after our own save; another block's save must not wipe unsaved rows. */
+let savedHere = false
 let nextKey = 1
 
+/** Id of the article the rows belong to; a different article always replaces unsaved edits. */
+let lastId: string | null = null
+
 watch(() => props.article, (article) => {
+  if (article.id === lastId && block.dirty.value && !savedHere) return
+  lastId = article.id
+  savedHere = false
   rows.value = article.packagings.map((packaging) => ({
     key: nextKey++,
     code: packaging.code,
@@ -73,9 +86,11 @@ watch(() => props.article, (article) => {
     ean: packaging.ean ?? '',
     audience: packaging.audience,
     active: packaging.active,
+    location: packaging.location,
     stock: packaging.stock,
     cost: packaging.cost_price_cents,
   }))
+  block.markClean()
 }, { immediate: true })
 
 /** "Basiseenheid" plus the codes of the other packagings. */
@@ -96,7 +111,7 @@ const splitText = computed(() => {
 })
 
 function addRow(): void {
-  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, stock: null, cost: null }]
+  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, location: '', stock: null, cost: null }]
 }
 
 function removeRow(row: Row): void {
@@ -126,18 +141,23 @@ async function save(): Promise<void> {
       ean: row.ean.trim() === '' ? null : row.ean.trim(),
       audience: row.audience,
       active: row.active,
+      location: row.location.trim(),
     })
   }
   const result: { article: Article | null } = { article: null }
   const ok = await submit.run(async () => {
     result.article = await updatePackagings(props.article.id, packagings)
   })
-  if (ok && result.article !== null) emit('saved', result.article)
+  if (ok && result.article !== null) {
+    savedHere = true
+    emit('saved', result.article)
+  }
 }
 </script>
 
 <template>
   <UiCard title="Verpakkingen">
+    <LocationOptions id="packaging-location-codes" />
     <form
       novalidate
       class="packagings"
@@ -231,6 +251,18 @@ async function save(): Promise<void> {
               v-model="row.audience"
               aria-label="Voor wie"
               :options="AUDIENCES"
+            />
+          </div>
+        </template>
+        <template #cell-location="{ row }">
+          <div class="packagings__cell">
+            <UiInput
+              v-model="row.location"
+              list="packaging-location-codes"
+              maxlength="60"
+              autocomplete="off"
+              placeholder="Zoals artikel"
+              aria-label="Locatie van de verpakking"
             />
           </div>
         </template>

@@ -34,6 +34,23 @@ final class ArticleCatalogue
     }
 
     /**
+     * Articles that have no sale price: not orderable, so not in the catalogue, but they belong in the stock list report.
+     *
+     * @return list<array{code: string, name: string, unit: string, vat_rate: int, available: int|null}>
+     */
+    public function unpriced(): array
+    {
+        $rows = $this->articles->unpriced();
+        $stock = $this->stock->available(array_map(static fn (array $row): string => $row['id'], $rows));
+        $list = [];
+        foreach ($rows as $row) {
+            $list[] = ['code' => $row['code'], 'name' => $row['name'], 'unit' => $row['unit'], 'vat_rate' => $row['vat_rate'], 'available' => $row['stock_managed'] ? ($stock[$row['id']] ?? null) : null];
+        }
+
+        return $list;
+    }
+
+    /**
      * Articles with every search word in code, name, old numbers or a sub-item; when none has all words, the ones with
      * the most words.
      *

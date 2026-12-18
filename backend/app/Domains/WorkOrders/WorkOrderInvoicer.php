@@ -53,7 +53,9 @@ final class WorkOrderInvoicer
             $fromQuote = $workOrder->quote_id === null ? null : $this->quotes->finalInvoiceDraft($workOrder->quote_id);
             if ($fromQuote !== null) {
                 $draft = $fromQuote['draft'];
-                $draft['lines'] = [...($draft['lines'] ?? []), ...$this->extraMaterial($workOrder, $draft['lines'] ?? [], $warnings)];
+                // With sales orders the final invoice holds only the labour, but the material of the quote was delivered and invoiced by the orders: it is not "Meerwerk" (TAK-0192, F-04).
+                $orderedCodes = array_values(array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $this->quotes->forCosting($fromQuote['links']['quote_id'] ?? $workOrder->quote_id)['lines'] ?? []))));
+                $draft['lines'] = [...($draft['lines'] ?? []), ...$this->extraMaterial($workOrder, $draft['lines'] ?? [], $warnings, $orderedCodes)];
                 $links = ['source' => 'werkorder', 'quote_id' => $fromQuote['links']['quote_id'] ?? $workOrder->quote_id, 'work_order_id' => $workOrder->id];
             } else {
                 $draft = $this->standalone($workOrder, $warnings);
@@ -122,12 +124,13 @@ final class WorkOrderInvoicer
      *
      * @param  list<DraftLine>  $quoted
      * @param  list<string>  $warnings
+     * @param  list<string>  $alsoQuotedCodes  upper-case codes of the quote's own lines that are not in the draft (an order invoiced them)
      * @return list<DraftLine>
      */
-    private function extraMaterial(WorkOrder $workOrder, array $quoted, array &$warnings): array
+    private function extraMaterial(WorkOrder $workOrder, array $quoted, array &$warnings, array $alsoQuotedCodes = []): array
     {
         $quotedIds = array_filter(array_map(static fn (array $line): ?string => $line['article_id'] ?? null, $quoted));
-        $quotedCodes = array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $quoted)));
+        $quotedCodes = [...array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $quoted))), ...$alsoQuotedCodes];
         $extra = [];
         foreach ($this->log->forWorkOrder($workOrder->id)['materials'] as $material) {
             if ($material->quantity_hundredths <= 0) {

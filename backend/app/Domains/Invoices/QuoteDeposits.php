@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Domains\Invoices;
+
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Support\Money;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The deposit of a quote that is not yet deducted (TAK-0144). A deposit invoice of a quote is deducted once: on the
+ * first invoice of a sales order made from the quote, or on the final invoice of the quote or its work order, whichever
+ * comes first. What is still open is the final, not credited deposit invoices of the quote minus every deposit line
+ * (`is_deposit`) on a not credited invoice of the quote or of one of its orders. Per VAT rate, incl. VAT, so an
+ * invoice in prices incl. or excl. VAT deducts the same amount and nothing is ever invoiced twice.
+ *
+ * @phpstan-type OpenDeposit array{rate: int, gross_cents: int, net_cents: int, quote_number: string}
+ */
+final class QuoteDeposits
+{
+    /**
+     * The deposit still to deduct per VAT rate, highest rate first. Inside a transaction the quote is locked for
+     * deposits until the commit, so two invoices made at the same moment never deduct the same deposit.
+     *
+     * @return list<OpenDeposit>
+     */
+    public function open(string $quoteId): array
+    {
+        if (DB::transactionLevel() > 0) {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quote-deposit:'.$quoteId]);
+        }
+        $gross = [];
+        $depositInvoices = Invoice::query()->select(['id', 'deposit', 'prices_incl'])->where('quote_id', $quoteId)->whereNotNull('deposit')->where('kind', Invoice::INVOICE)
+            ->whereNull('credited_at')->where('status', '!=', Invoice::DRAFT)->get();
+        $deposits = $depositInvoices->pluck('id')->all();
+        $depositById = $depositInvoices->keyBy('id');
+        $quoteNumber = (string) ($depositInvoices->first()?->deposit['quote_number'] ?? '');
+        foreach ($deposits === [] ? [] : InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $deposits)->get() as $line) {
+            // A deposit invoice is made in prices incl. VAT (the agreed amount exactly, TAK-0192); older ones are in prices excl. VAT.
+            $depositIncl = (bool) $depositById->get($line->invoice_id)?->prices_incl;
+            $gross[$line->vat_rate] = ($gross[$line->vat_rate] ?? 0) + ($depositIncl ? $line->amount_cents : Money::incl($line->amount_cents, $line->vat_rate));
+        }
+        if ($gross === []) {
+            return [];
+        }
+        $orders = WebOrder::query()->select('id')->where('quote_id', $quoteId);
+        $deducting = Invoice::query()->select(['id', 'prices_incl'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->whereNull('deposit')
+            ->where(static fn ($query) => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', $orders))->get()->keyBy('id');
+        if ($deducting->isNotEmpty()) {
+            foreach (InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $deducting->keys()->all())->where('is_deposit', true)->get() as $line) {
+                $pricesIncl = (bool) $deducting->get($line->invoice_id)?->prices_incl;
+                $gross[$line->vat_rate] = ($gross[$line->vat_rate] ?? 0) - ($pricesIncl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $line->vat_rate));
+            }
+        }
+        krsort($gross);
+        $open = [];
+        foreach ($gross as $rate => $amount) {
+            if ($amount > 0) {
+                $open[] = ['rate' => $rate, 'gross_cents' => $amount, 'net_cents' => self::netOf($amount, $rate), 'quote_number' => $quoteNumber];
+            }
+        }
+
+        return $open;
+    }
+
+    /**
+     * Deposit lines (negative, `is_deposit`) for an invoice, never more per VAT rate than the invoice itself has on that
+     * rate, so an invoice never goes below zero; the rest stays open for the next invoice.
+     *
+     * @param  list<OpenDeposit>  $open
+     * @param  array<int, int>  $baseByRate  the amount of the invoice per VAT rate, in the price mode of the invoice
+     * @param  callable(int): string  $description  the text of the line for a VAT rate
+     * @param  array<int, int>|null  $exactBase  the real net base per VAT rate of an invoice in prices excl. VAT without a discount: the deduction is then chosen so the total drops by exactly the deposit (TAK-0192)
+     * @return list<array{description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, revenue_group: string, is_deposit: true}>
+     */
+    public static function lines(array $open, array $baseByRate, bool $pricesIncl, callable $description, ?array $exactBase = null): array
+    {
+        $lines = [];
+        foreach ($open as $deposit) {
+            $available = max(0, $baseByRate[$deposit['rate']] ?? 0);
+            $net = isset($exactBase[$deposit['rate']]) ? self::exactNet($deposit, $exactBase[$deposit['rate']]) : $deposit['net_cents'];
+            $amount = min($pricesIncl ? $deposit['gross_cents'] : $net, $available);
+            if ($amount <= 0) {
+                continue;
+            }
+            $lines[] = [
+                'description' => $description($deposit['rate']),
+                'quantity_hundredths' => 100, 'unit_price_cents' => -$amount, 'vat_rate' => $deposit['rate'],
+                'revenue_group' => 'overig', 'is_deposit' => true,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The net amount to deduct on an invoice in prices excl. VAT so the invoice total drops by exactly the deposit incl.
+     * VAT: the VAT is figured over the whole base of the rate, so a net amount next to the plain one can fit where the
+     * plain one is a cent off (TAK-0192). Without a fit the plain net amount stays.
+     *
+     * @param  OpenDeposit  $deposit
+     */
+    private static function exactNet(array $deposit, int $base): int
+    {
+        $rate = $deposit['rate'];
+        foreach ([0, -1, 1, -2, 2, -3, 3] as $step) {
+            $net = $deposit['net_cents'] + $step;
+            if ($net > 0 && $net <= $base && $net + Money::vatOf($base, $rate) - Money::vatOf($base - $net, $rate) === $deposit['gross_cents']) {
+                return $net;
+            }
+        }
+
+        return $deposit['net_cents'];
+    }
+
+    /** The amount excl. VAT whose amount incl. VAT is exactly $gross (as the deposit split of the quote does). */
+    private static function netOf(int $gross, int $rate): int
+    {
+        $guess = Money::mulDiv($gross, 100, 100 + $rate);
+        foreach ([0, -1, 1, -2, 2] as $step) {
+            if (Money::incl($guess + $step, $rate) === $gross) {
+                return $guess + $step;
+            }
+        }
+
+        return $guess;
+    }
+}

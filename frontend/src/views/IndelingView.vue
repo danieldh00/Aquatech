@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import {
   categoryLabels,
+  categoryTreeOrder,
   cataloguePreload,
   createBrand,
   createCategory,
@@ -22,6 +23,7 @@ import {
   type Kind,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import CategoryMergeDialog from '@/components/articles/CategoryMergeDialog.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -35,9 +37,10 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 
 /**
- * Artikelen > Indeling: the categories (three levels), the brands and kinds that build the article code, and the units.
+ * Artikelen > Indeling: the categories (five levels), the brands and kinds that build the article code, and the units.
  * After every save the catalogue is read again, so counts and "in use" flags are the server's.
  */
 
@@ -64,7 +67,7 @@ async function reload(message: string): Promise<void> {
   }
 }
 
-const categories = computed(() => catalogue.value?.categories ?? [])
+const categories = computed(() => categoryTreeOrder(catalogue.value?.categories ?? []))
 const brands = computed(() => catalogue.value?.brands ?? [])
 const kinds = computed(() => catalogue.value?.kinds ?? [])
 const units = computed(() => catalogue.value?.units ?? [])
@@ -80,24 +83,48 @@ function toSort(text: string): number | null {
   return text.trim() === '' || !Number.isFinite(value) ? null : Math.trunc(value)
 }
 
+// Merging categories (TAK-0195): only for beheer, because the merged categories are deleted.
+const canMerge = computed(() => can('beheer'))
+const mergeIds = ref<string[]>([])
+const mergeOpen = ref(false)
+const mergeRows = computed(() => categories.value.filter((category) => mergeIds.value.includes(category.id)))
+
+function toggleMerge(id: string, checked: boolean): void {
+  mergeIds.value = checked ? [...mergeIds.value, id] : mergeIds.value.filter((other) => other !== id)
+}
+
+/** Opens the merge dialog for the ticked categories, or for one category from its own button. */
+function openMerge(only?: Category): void {
+  if (only !== undefined) mergeIds.value = [only.id]
+  mergeOpen.value = true
+}
+
+async function mergeDone(message: string): Promise<void> {
+  mergeIds.value = []
+  await reload(message)
+}
+
 // Categories.
-const categoryColumns = [
+const categoryColumns = computed(() => [
+  ...(canMerge.value ? [{ key: 'select', label: '', sortable: false }] : []),
   { key: 'name', label: 'Categorie' },
   { key: 'article_count', label: 'Artikelen', align: 'right' as const },
   { key: 'status', label: 'Status' },
   { key: 'actions', label: 'Acties', align: 'right' as const },
-]
+])
+/** The deepest level a category can have (backend Category::MAX_LEVEL). */
+const MAX_CATEGORY_LEVEL = 5
 const categoryOpen = ref(false)
 const categoryEditing = ref<Category | null>(null)
 const categoryForm = ref({ name: '', parent_id: '', sort: '', archived: false })
 const categorySave = useSubmit()
 const categoryConfirm = ref(false)
 
-/** Parents that can still take a child: levels 1 and 2 (never the category itself). */
+/** Parents that can still take a child: levels 1 to 4 (never the category itself). */
 const parentOptions = computed(() => [
   { value: '', label: 'Geen (hoofdcategorie)' },
   ...categories.value
-    .filter((category) => category.level < 3 && category.id !== categoryEditing.value?.id)
+    .filter((category) => category.level < MAX_CATEGORY_LEVEL && category.id !== categoryEditing.value?.id)
     .map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 const categoryGeneralError = computed(() => {
@@ -292,15 +319,26 @@ async function removeUnit(id: string, name: string): Promise<void> {
     <UiCard>
       <div class="card-head">
         <h2>Categorieën</h2>
-        <UiButton
-          variant="primary"
-          @click="openCategory(null)"
-        >
-          + Categorie
-        </UiButton>
+        <div class="card-actions">
+          <UiButton
+            v-if="canMerge"
+            :disabled="mergeIds.length === 0"
+            @click="openMerge()"
+          >
+            Samenvoegen…<template v-if="mergeIds.length > 0">
+              ({{ mergeIds.length }})
+            </template>
+          </UiButton>
+          <UiButton
+            variant="primary"
+            @click="openCategory(null)"
+          >
+            + Categorie
+          </UiButton>
+        </div>
       </div>
       <p class="hint">
-        Maximaal drie niveaus. Artikelen horen bij een categorie van niveau 2 of 3; het aantal telt de lagere niveaus mee.
+        Maximaal vijf niveaus, zoals het menu van de webshop. Artikelen horen bij een categorie van niveau 2 of dieper; het aantal telt de lagere niveaus mee.
       </p>
       <UiTable
         :columns="categoryColumns"
@@ -309,6 +347,14 @@ async function removeUnit(id: string, name: string): Promise<void> {
         caption="Categorieën"
         :empty="catalogue === null ? 'Categorieën laden…' : 'Nog geen categorieën.'"
       >
+        <template #cell-select="{ row }">
+          <input
+            type="checkbox"
+            :aria-label="`${row.name} kiezen om samen te voegen`"
+            :checked="mergeIds.includes(row.id)"
+            @change="toggleMerge(row.id, ($event.target as HTMLInputElement).checked)"
+          >
+        </template>
         <template #cell-name="{ row }">
           <span :class="`level level-${row.level}`">{{ row.name }}</span>
         </template>
@@ -324,6 +370,14 @@ async function removeUnit(id: string, name: string): Promise<void> {
             @click="openCategory(row)"
           >
             Bewerken
+          </UiButton>
+          <UiButton
+            v-if="canMerge"
+            variant="ghost"
+            :aria-label="`${row.name} samenvoegen`"
+            @click="openMerge(row)"
+          >
+            Samenvoegen
           </UiButton>
         </template>
       </UiTable>
@@ -412,14 +466,16 @@ async function removeUnit(id: string, name: string): Promise<void> {
           :key="unit.id"
           class="unit"
         >
-          <UiPill>{{ unit.name }}</UiPill>
-          <UiButton
-            variant="ghost"
+          <span class="unit-name">{{ unit.name }}</span>
+          <button
+            type="button"
+            class="unit-remove"
+            :class="{ confirm: unitConfirm === unit.id }"
             :aria-label="unitConfirm === unit.id ? `Eenheid ${unit.name} definitief verwijderen` : `Eenheid ${unit.name} verwijderen`"
             @click="removeUnit(unit.id, unit.name)"
           >
-            {{ unitConfirm === unit.id ? 'Zeker weten?' : 'Verwijderen' }}
-          </UiButton>
+            {{ unitConfirm === unit.id ? 'Zeker weten?' : '×' }}
+          </button>
         </li>
         <li v-if="units.length === 0">
           Nog geen eenheden.
@@ -564,6 +620,13 @@ async function removeUnit(id: string, name: string): Promise<void> {
       </UiButton>
     </template>
   </UiDialog>
+
+  <CategoryMergeDialog
+    v-model:open="mergeOpen"
+    :selected="mergeRows"
+    :categories="categories"
+    @done="mergeDone"
+  />
 
   <UiDialog
     v-model:open="brandOpen"
@@ -839,6 +902,12 @@ async function removeUnit(id: string, name: string): Promise<void> {
   color: var(--color-text-muted);
 }
 
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .level-2 {
   padding-left: 20px;
 }
@@ -847,19 +916,55 @@ async function removeUnit(id: string, name: string): Promise<void> {
   padding-left: 40px;
 }
 
+.level-4 {
+  padding-left: 60px;
+}
+
+.level-5 {
+  padding-left: 80px;
+}
+
 .units {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 8px;
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
 }
 
 .unit {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 36px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.unit-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.unit-remove:hover,
+.unit-remove:focus-visible,
+.unit-remove.confirm {
+  background: var(--color-danger);
+  color: var(--color-inverse-text);
 }
 
 .unit-form {

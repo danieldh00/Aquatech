@@ -11,9 +11,11 @@ import {
   type TransferPreview,
   type TransferStatus,
 } from '@/api/articleTransfer'
+import ArticleRelatedRunCard from '@/components/articles/ArticleRelatedRunCard.vue'
 import ArticleSpecRunCard from '@/components/articles/ArticleSpecRunCard.vue'
 import ArticleThumbsCard from '@/components/articles/ArticleThumbsCard.vue'
 import NewArticleImportCard from '@/components/articles/NewArticleImportCard.vue'
+import SpecTransferCard from '@/components/articles/SpecTransferCard.vue'
 import CountImportCard from '@/components/articles/CountImportCard.vue'
 import PriceListImportCard from '@/components/purchasing/PriceListImportCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -23,6 +25,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { moduleOn } from '@/session'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -282,6 +285,8 @@ function apply(): Promise<void> | undefined {
 
     <NewArticleImportCard />
 
+    <SpecTransferCard />
+
     <CountImportCard />
 
     <PriceListImportCard />
@@ -289,6 +294,8 @@ function apply(): Promise<void> | undefined {
     <ArticleThumbsCard />
 
     <ArticleSpecRunCard />
+
+    <ArticleRelatedRunCard v-if="moduleOn('gerelateerde-artikelen')" />
   </div>
 </template>
 

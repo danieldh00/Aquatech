@@ -111,7 +111,7 @@ function rowsOf(feed) {
   }));
   const articles = (feed.articles || []).map((article) => ({
     id: article.id, code: article.code, name: article.name, unit: article.unit || 'st', is_group: 0, group_id: article.group_id || null,
-    sub_values: JSON.stringify(article.sub_values || {}), stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
+    sub_values: JSON.stringify(article.sub_values || {}), sub_sort: Number(article.sub_sort) || 0, stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
     sale_price: euros(article.price.excl_cents), business_price: null, promo_kind: null, promo_value: null, promo_from: null, promo_until: null, vat_rate: article.vat_rate,
     image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: tiersJson(article.wholesale),
     stock_display: article.stock && article.stock.display ? article.stock.display : 'auto', stock_display_days: article.stock && article.stock.display_days != null ? article.stock.display_days : null, updated_at: '', categories: categoryNamesJson(categories, article.category_id, article.legacy_category_names), aliases: (article.aliases || []).join(' '),
@@ -202,12 +202,45 @@ function deliveryInfoOf(delivery) {
 }
 
 /**
+ * Zet de gerelateerde artikelen uit de catalogus van de API om naar code → { fits, together } (artikelcodes):
+ * fits = Past bij (eigen lijst plus de artikelen die dit artikel in hun lijst hebben), together = Vaak samen besteld.
+ * @param {{ articles?: Array<object>, groups?: Array<object> }} feed De catalogus van de API (artikelen en artikelgroepen met id, related, fitted_by, bought_together).
+ * @returns {Map<string, { fits: string[], together: string[] }>} Per artikelcode de codes; leeg als niets gerelateerd is.
+ */
+function relatedFromFeed(feed) {
+  const articles = Array.isArray(feed.articles) ? feed.articles : [];
+  const groups = Array.isArray(feed.groups) ? feed.groups : [];
+  // A link may point at a main product (artikelgroep): its id resolves to the group code, which the shop knows as the product code (TAK-0169).
+  const codeById = new Map([...articles, ...groups].map((entry) => [String(entry.id), String(entry.code)]));
+  /**
+   * De artikelcodes bij een lijst artikel-ids, zonder dubbelen en zonder onbekende ids.
+   * @param {unknown} ids De ids uit de feed.
+   * @returns {string[]} De codes.
+   */
+  const codesOf = (ids) => {
+    const codes = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const code = codeById.get(String(id));
+      if (code && !codes.includes(code)) codes.push(code);
+    }
+    return codes;
+  };
+  const result = new Map();
+  for (const article of [...articles, ...groups]) {
+    const fits = [...new Set([...codesOf(article.related), ...codesOf(article.fitted_by)])];
+    const together = codesOf(article.bought_together);
+    if (fits.length > 0 || together.length > 0) result.set(String(article.code), { fits, together });
+  }
+  return result;
+}
+
+/**
  * Maakt de gegevenslaag van de webshop op de API.
  * @param {{ api: { request: Function }, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
  * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
  */
 function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
-  /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object> }>} */
+  /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object>, related?: Map<string, { fits: string[], together: string[] }> }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<void>>} */
   const warming = new Map();
@@ -315,6 +348,15 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
      */
     articleOf(tenantId, code) {
       return entryOf(tenantId).byCode.get(String(code)) || null;
+    },
+    /**
+     * The specification attributes and the webshop filter settings per category from the API (Melding: TAK-0162).
+     * @param {string} tenantId The environment.
+     * @returns {{ attributes: object[], filters: Record<string, object[]> }} Empty without a feed or on an older API.
+     */
+    specsOf(tenantId) {
+      const specs = entryOf(tenantId).feed.specs;
+      return specs && Array.isArray(specs.attributes) ? { attributes: specs.attributes, filters: specs.filters || {} } : { attributes: [], filters: {} };
     },
     /**
      * Omschrijving, specificaties en openbare PDF's per artikelcode (een subartikel valt terug op zijn artikelgroep).
@@ -434,6 +476,11 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
      * @returns {Map<string, { fits: string[], together: string[] }>} Per artikelgroepcode.
      */
     relatedFor(tenantId) {
+      const entry = cache.get(tenantId);
+      if (entry) {
+        if (!entry.related) entry.related = relatedFromFeed(entry.feed);
+        if (entry.related.size > 0) return entry.related;
+      }
       return relatedCache.get(tenantId) || new Map();
     },
     /**

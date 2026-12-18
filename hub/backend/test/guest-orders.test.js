@@ -328,6 +328,62 @@ test('retour als gast: aanvragen en intrekken met de eigen toegang, niet met die
   assert.strictEqual(world.db.prepare('SELECT status FROM web_returns WHERE id = ?').get(record.id).status, 'ingetrokken');
 });
 
+test('betalen en factuur via het interne adres (Melding: TAK-0179): alleen met de kop, dezelfde toegang', async () => {
+  const world = await setup({ mollie: true });
+  const { id, guest } = await placeGuest(world);
+  const MODEL = { 'X-Shop-View-Model': '1' };
+  const own = createClient(world.base, { jar: guest.client.jar, followRedirects: false });
+  assert.strictEqual((await own.get(`/__shop-vm/bestelling/${id}/betalen/`)).status, 404, 'zonder de kop bestaat het adres niet');
+  const pay = await own.get(`/__shop-vm/bestelling/${id}/betalen/`, MODEL);
+  assert.strictEqual(pay.status, 302);
+  assert.match(pay.location, /^https:\/\//, 'naar de betaalpagina');
+  const stranger = await createClient(world.base, { followRedirects: false }).get(`/__shop-vm/bestelling/${id}/betalen/`, MODEL);
+  assert.strictEqual(stranger.status, 200, 'zonder toegang de neutrale pagina, geen betaling');
+  assert.ok(!stranger.location);
+  assert.doesNotMatch(stranger.text, new RegExp(PERSON.email.replace('.', '\\.')));
+  assert.strictEqual((await own.get(`/__shop-vm/bestelling/${id}/factuur.pdf`)).status, 404, 'zonder de kop bestaat het adres niet');
+  const invoice = await own.get(`/__shop-vm/bestelling/${id}/factuur.pdf`, MODEL);
+  assert.ok([200, 404].includes(invoice.status), `de eigen factuur of geen: ${invoice.status}`);
+  const strangerInvoice = await createClient(world.base, { followRedirects: false }).get(`/__shop-vm/bestelling/${id}/factuur.pdf`, MODEL);
+  assert.strictEqual(strangerInvoice.status, 404, 'een ander krijgt geen factuur');
+});
+
+test('retour via het interne adres (Vue-bestelpagina, Melding: TAK-0179): fout als model, aanvragen en intrekken', async () => {
+  const world = await setup({ mollie: true });
+  const { id, guest } = await placeGuest(world);
+  await payAsGuest(world, id, guest);
+  assert.strictEqual((await world.admin.post(`/app/api/admin/web-orders/${id}/status`, { status: 'verzonden' })).status, 200);
+  const MODEL = { 'X-Shop-View-Model': '1' };
+  const fields = { 'qty:BUS': '1', reason: 'defect', note: 'Kapot' };
+  assert.strictEqual((await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/`, fields)).status, 404, 'zonder de kop bestaat het adres niet');
+  assert.strictEqual((await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/`, fields, { ...MODEL, 'sec-fetch-site': 'cross-site' })).status, 403);
+  const stranger = await postForm(world.base, createClient(world.base, { followRedirects: false }), `/__shop-vm/bestelling/${id}/retour/`, fields, MODEL);
+  assert.strictEqual(stranger.status, 303);
+  assert.strictEqual(stranger.location, '../../inloggen/', 'zonder toegang naar inloggen (relatief aan het gewone adres)');
+  // Too many pieces: the form again as view model with the status of the old page and the filled-in note.
+  const excess = await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/`, { ...fields, 'qty:BUS': '5' }, MODEL);
+  assert.strictEqual(excess.status, 409);
+  const model = JSON.parse(excess.text);
+  assert.strictEqual(model.page.kind, 'order');
+  assert.ok(model.page.returns && model.page.returns.error, excess.text);
+  assert.match(excess.text, /Kapot/);
+  const old = await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/`, { ...fields, 'qty:BUS': '5' }, { 'X-Shop-View-Model': 'html' });
+  assert.strictEqual(old.status, 409);
+  assert.match(old.text, /<!doctype html>/i);
+  assert.strictEqual(world.db.prepare('SELECT COUNT(*) AS n FROM web_returns').get().n, 0);
+
+  const requested = await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/`, fields, MODEL);
+  assert.strictEqual(requested.status, 303, requested.text);
+  assert.strictEqual(requested.location, './');
+  const record = world.db.prepare('SELECT id, status FROM web_returns').get();
+  assert.strictEqual(record.status, 'aangevraagd');
+  assert.strictEqual((await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/${record.id}/intrekken/`, {})).status, 404, 'zonder de kop bestaat het adres niet');
+  const withdrawn = await postForm(world.base, guest.client, `/__shop-vm/bestelling/${id}/retour/${record.id}/intrekken/`, {}, MODEL);
+  assert.strictEqual(withdrawn.status, 303);
+  assert.strictEqual(withdrawn.location, '../../');
+  assert.strictEqual(world.db.prepare('SELECT status FROM web_returns WHERE id = ?').get(record.id).status, 'ingetrokken');
+});
+
 test('een gast maakt na de bestelling een account: de bestelling komt erin, een tweede keer kan niet', async () => {
   const world = await setup({ mollie: true });
   const { id, guest } = await placeGuest(world);

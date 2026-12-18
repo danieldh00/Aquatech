@@ -46,7 +46,7 @@ final class ShowStockArticleController
             $movements[] = StockData::movement($movement);
         }
         $reservations = [];
-        foreach (StockReservation::query()->select(['id', 'work_order_id', 'web_order_id', 'quantity'])->where('article_id', $found['id'])->orderBy('created_at')->get() as $reservation) {
+        foreach (StockReservation::query()->select(['id', 'article_id', 'work_order_id', 'web_order_id', 'quantity', 'updated_at'])->where('article_id', $found['id'])->orderBy('created_at')->get() as $reservation) {
             $reservations[] = ReservationData::of($reservation);
         }
 

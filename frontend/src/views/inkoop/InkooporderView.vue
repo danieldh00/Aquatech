@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
@@ -51,6 +51,9 @@ import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { backupText, statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
+
+// Loaded on demand so the logbook code stays out of the main bundle's preload list.
+const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purchasing/OrderTimelineCard.vue'))
 
 /**
  * One purchase order (/inkooporders/:id, or 'nieuw'). A concept is edited, ordered or thrown away; an ordered order is
@@ -127,6 +130,9 @@ const supplierChoices = computed(() => {
   return list
 })
 
+/** True when the order has received lines with a known freight share (TAK-0093). */
+const hasFreightLines = computed(() => (order.value?.lines ?? []).some((line) => line.freight_cents != null))
+
 const columns = computed(() => {
   const article = { key: 'article', label: 'Artikel' }
   if (editable.value) {
@@ -147,6 +153,12 @@ const columns = computed(() => {
     { key: 'open', label: 'Nog open', align: 'right' as const },
     { key: 'unit_cost', label: 'Prijs', align: 'right' as const },
     { key: 'amount', label: 'Bedrag', align: 'right' as const },
+    ...(hasFreightLines.value
+      ? [
+          { key: 'freight', label: 'Vracht', align: 'right' as const },
+          { key: 'cost_incl', label: 'Kostprijs per eenheid incl. vracht', align: 'right' as const },
+        ]
+      : []),
     ...(receiving.value ? [{ key: 'receive', label: 'Nu ontvangen' }] : []),
   ]
 })
@@ -754,6 +766,18 @@ onBeforeUnmount(() => {
               <span class="code">{{ row.code }}</span> {{ row.name }}
               <span class="muted">({{ row.unit }})</span>
               <div
+                v-if="row.line?.supplier_product_name"
+                class="muted"
+              >
+                Productnaam: {{ row.line.supplier_product_name }}
+              </div>
+              <div
+                v-if="row.line?.supplier_note"
+                class="muted"
+              >
+                Opmerking: {{ row.line.supplier_note }}
+              </div>
+              <div
                 v-if="row.line === null && row.packChoices.length > 0"
                 class="pack-choice"
               >
@@ -814,6 +838,12 @@ onBeforeUnmount(() => {
             </template>
             <template #cell-amount="{ row }">
               {{ formatCents(row.line?.amount_cents) }}
+            </template>
+            <template #cell-freight="{ row }">
+              {{ row.line?.freight_cents == null ? '–' : formatCents(row.line.freight_cents) }}
+            </template>
+            <template #cell-cost_incl="{ row }">
+              {{ row.line?.cost_incl_freight_cents == null ? '–' : formatCents(row.line.cost_incl_freight_cents) }}
             </template>
             <template #cell-actions="{ row }">
               <UiButton
@@ -1019,6 +1049,11 @@ onBeforeUnmount(() => {
 
       <OrderShipmentsBlock
         v-if="order && !isNew"
+        :order-id="order.id"
+      />
+
+      <OrderTimelineCard
+        v-if="order && !isNew && order.status !== 'concept'"
         :order-id="order.id"
       />
 

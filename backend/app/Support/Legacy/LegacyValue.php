@@ -17,6 +17,12 @@ final class LegacyValue
         return trim(mb_substr(str_replace("\r", '', is_scalar($value) ? (string) $value : ''), 0, $length));
     }
 
+    /** A whole number; anything else is 0. */
+    public static function int(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : 0;
+    }
+
     /** An id as text (uuid columns come back as strings); anything else is an empty string. */
     public static function id(mixed $value): string
     {

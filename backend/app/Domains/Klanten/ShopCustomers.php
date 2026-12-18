@@ -2,9 +2,13 @@
 
 namespace App\Domains\Klanten;
 
+use App\Domains\Settings\CompanyProfile;
+use App\Domains\Team\Invitation;
 use App\Domains\Team\RoleLookup;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Shop accounts as seen from the domain Klanten (ADR 0048): a shop account is a user with the role klant and a linked
@@ -17,49 +21,117 @@ final class ShopCustomers
     /** The default role of the kind klant (migration 0020). */
     private const string CUSTOMER_ROLE = 'klant';
 
-    public function __construct(private readonly RoleLookup $roles) {}
+    public function __construct(private readonly RoleLookup $roles, private readonly Invitation $invitation, private readonly CompanyProfile $company) {}
 
     /**
      * Makes the account and its customer in one transaction. A business registration stays private until an
-     * administrator approves it (business_requested_at). Null when the address already has an account or the role is
-     * missing.
+     * administrator approves it (business_requested_at). A customer that staff made or imported before (same address,
+     * no account yet) never gets the registrant's account (TAK-0152): the registrant has not proven the mailbox, and a
+     * confirmation click by the real owner must not hand the customer's data to whoever chose the password. Instead,
+     * when the shop can mail, the customer gets an account of its own with the "wachtwoord instellen" mail, exactly as
+     * Klanten > Uitnodigen does (ADR 0022), and the registration's input is discarded. Returns the account, or a code:
+     * `email_taken` (the address already has an account, or the role is missing), `customer_invited` (the existing
+     * customer got the set-password mail) or `customer_exists` (a customer with this address exists but cannot be
+     * invited here: no mail, archived or anonymised).
      *
      * @param  array{name: string, email: string, password: string, phone: string|null, company_name: string|null, kvk_number: string|null, vat_number: string|null}  $input
      */
-    public function register(array $input, bool $verified): ?User
+    public function register(array $input, bool $verified): User|string
     {
         $roleId = $this->roles->idByKey(self::CUSTOMER_ROLE);
         if ($roleId === null || User::query()->where('email', $input['email'])->exists()) {
-            return null;
+            return 'email_taken';
         }
 
-        return DB::transaction(function () use ($input, $roleId, $verified): User {
-            $user = new User;
-            $user->forceFill([
-                'name' => $input['name'],
-                'email' => $input['email'],
-                'phone' => $input['phone'],
-                'role_id' => $roleId,
-                'password' => $input['password'],
-                'must_change_password' => false,
-                'email_verified_at' => $verified ? now() : null,
-            ])->save();
+        try {
+            $outcome = DB::transaction(function () use ($input, $roleId, $verified): User|Customer|string {
+                // At most one row: customers_tenant_email_unique is on (tenant_id, lower(email)) (migration 0110).
+                $existing = Customer::query()
+                    ->whereRaw('lower(email) = ?', [$input['email']])
+                    ->lockForUpdate()
+                    ->first();
+                if ($existing !== null) {
+                    if ($existing->user_id !== null) {
+                        return 'email_taken';
+                    }
+                    if ($verified || $existing->archived_at !== null || $existing->anonymized_at !== null) {
+                        return 'customer_exists';
+                    }
 
-            $business = $input['company_name'] !== null;
-            $customer = new Customer;
-            $customer->forceFill([
-                'name' => $input['name'],
-                'company_name' => $input['company_name'],
-                'email' => $input['email'],
-                'phone' => $input['phone'],
-                'kvk_number' => $business ? $input['kvk_number'] : null,
-                'vat_number' => $business ? $input['vat_number'] : null,
-                'business_requested_at' => $business ? now() : null,
-                'user_id' => $user->id,
-            ])->save();
+                    return $this->inviteExisting($existing, $roleId);
+                }
 
-            return $user;
-        });
+                $user = new User;
+                $user->forceFill([
+                    'name' => $input['name'],
+                    'email' => $input['email'],
+                    'phone' => $input['phone'],
+                    'role_id' => $roleId,
+                    'password' => $input['password'],
+                    'must_change_password' => false,
+                    'email_verified_at' => $verified ? now() : null,
+                ])->save();
+
+                $business = $input['company_name'] !== null;
+                $customer = new Customer;
+                $customer->forceFill([
+                    'name' => $input['name'],
+                    'company_name' => $input['company_name'],
+                    'email' => $input['email'],
+                    'phone' => $input['phone'],
+                    'kvk_number' => $business ? $input['kvk_number'] : null,
+                    'vat_number' => $business ? $input['vat_number'] : null,
+                    'business_requested_at' => $business ? now() : null,
+                    'user_id' => $user->id,
+                ])->save();
+
+                return $user;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two registrations with the same address at once: the first one keeps it.
+            return 'email_taken';
+        }
+        if ($outcome instanceof Customer) {
+            /** @var User $account */
+            $account = $outcome->account;
+            $this->invitation->sendCustomer($account, $this->company->get()['name']);
+
+            return 'customer_invited';
+        }
+        if (is_string($outcome)) {
+            return $outcome;
+        }
+        // A business sign-up with a VAT number: Prijsafspraken checks it with VIES (ADR 0150).
+        if ($input['company_name'] !== null && $input['vat_number'] !== null) {
+            $customerId = Customer::query()->where('user_id', $outcome->id)->value('id');
+            if (is_string($customerId)) {
+                BusinessRequested::dispatch($customerId);
+            }
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * Gives an existing customer an account of its own, as InviteCustomerController does: nobody knows the password
+     * until the owner sets one with the link that goes to the customer's own address. Returns the customer with the
+     * account loaded; the caller sends the mail after the transaction.
+     */
+    private function inviteExisting(Customer $customer, string $roleId): Customer
+    {
+        $user = new User;
+        $user->forceFill([
+            'name' => $customer->name,
+            'email' => $customer->email,
+            'phone' => $customer->phone,
+            'role_id' => $roleId,
+            'password' => Str::random(64),
+            'must_change_password' => true,
+        ])->save();
+        $customer->forceFill(['user_id' => $user->id])->save();
+        $customer->setRelation('account', $user);
+
+        return $customer;
     }
 
     /**
@@ -122,6 +194,9 @@ final class ShopCustomers
             'vat_name' => null,
             'business_requested_at' => now(),
         ])->save();
+        if ($input['vat_number'] !== null) {
+            BusinessRequested::dispatch($customer->id);
+        }
 
         return true;
     }
@@ -146,8 +221,6 @@ final class ShopCustomers
     /** Whether the account has a role of the kind klant (else it is staff). */
     public function isCustomerAccount(User $user): bool
     {
-        $user->loadMissing('role');
-
-        return $user->role !== null && $user->role->kind === 'klant';
+        return $user->isCustomer();
     }
 }

@@ -209,7 +209,7 @@ final class Monitor
         $results[$check['key']] = [
             'status' => ($result['skip'] ?? false) ? 'overgeslagen' : ($failed ? 'open' : 'ok'),
             'severity' => $failed ? self::severity($result['severity'] ?? '') : '',
-            'message' => $failed ? MonitoringText::redact($result['message'] ?? '', 500) : '',
+            'message' => MonitoringText::redact($failed ? ($result['message'] ?? '') : ($result['info'] ?? ''), 500),
             'last_run_at' => CarbonImmutable::now()->toIso8601String(),
         ];
         $this->settings->saveState(['results' => $results]);

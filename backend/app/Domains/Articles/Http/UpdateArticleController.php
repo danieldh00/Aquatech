@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -23,9 +24,17 @@ final class UpdateArticleController
         /** @var User $actor */
         $actor = $request->user();
 
-        // The new sale prices are written in the same transaction: an article is never saved with a price of the old factor.
+        // A new sale price from a chosen factor is written in the same transaction: never saved with a price of the old factor.
         DB::transaction(function () use ($request, $article, $prices, $actor): void {
-            $article->fill(ArticleFields::values($request, $article->is_group))->save();
+            $oldCost = $article->cost_price_cents;
+            $article->fill(ArticleFields::values($request, $article->is_group));
+            // A price mode or own factor chosen here, or the first price of a new article, is a direct choice: the price
+            // follows now. A changed purchase price or a group change only gives a proposal (TAK-0165).
+            $priceChosen = ! $article->is_group && ($article->isDirty(['price_mode', 'price_factor']) || $article->getOriginal('sale_price_cents') === null);
+            $article->save();
+            if (! $article->is_group) {
+                ArticleCostHistory::note($article->id, $oldCost, $article->cost_price_cents, 'artikel', $actor->id);
+            }
             if ($article->is_group) {
                 $inherited = [];
                 foreach (self::INHERITED as $field) {
@@ -40,7 +49,7 @@ final class UpdateArticleController
                     $ids[] = $subItem->id;
                 }
             }
-            $prices->reprice($actor->id, 'artikel', $ids);
+            $prices->reprice($actor->id, 'artikel', $ids, direct: $priceChosen);
         });
 
         $audit->record('articles.updated', $actor->id, ['article' => $article->code]);

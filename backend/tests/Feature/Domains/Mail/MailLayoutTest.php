@@ -80,6 +80,17 @@ final class MailLayoutTest extends TestCase
         $this->get($url)->assertNotFound();
     }
 
+    public function test_the_hosted_logo_is_public_png_and_only_the_current_one(): void
+    {
+        $hash = (new MailLayout(new Settings))->style()['logo']['hash'] ?? '';
+        $this->assertSame(40, strlen($hash));
+
+        $response = $this->get('/api/mail-logo/'.$hash.'.png');
+        $response->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertStringStartsWith("\x89PNG", (string) $response->getContent());
+        $this->get('/api/mail-logo/'.str_repeat('a', 40).'.png')->assertNotFound();
+    }
+
     public function test_the_test_mail_goes_to_the_own_address_with_the_form_layout(): void
     {
         Mail::fake();
@@ -122,7 +133,8 @@ final class MailLayoutTest extends TestCase
         $this->assertStringContainsString('bgcolor="#102040"', $contents[0]);
         $this->assertStringContainsString('Tuinbeheer BV · 0612345678', $contents[0]);
         $this->assertStringContainsString('Eigen voet', $contents[0]);
-        $this->assertStringContainsString('src="data:image/png;base64,', $contents[0], 'the standard white logo on the band');
+        $this->assertStringNotContainsString('data:image', $contents[0], 'no inline base64 logo: it is scored as junk');
+        $this->assertMatchesRegularExpression('#<img src="[^"]+/api/mail-logo/[a-f0-9]{40}\.png"#', $contents[0], 'the standard white logo on the band, hosted');
         $this->assertSame('<!doctype html><html><body>Eigen document</body></html>', $contents[1]);
     }
 

@@ -345,7 +345,7 @@ function incidentKey(row: Incident): string {
               <template #cell-title="{ row }">
                 <strong>{{ row.title }}</strong>
                 <span
-                  v-if="row.status === 'open' && row.message !== ''"
+                  v-if="(row.status === 'open' || row.status === 'ok') && row.message !== ''"
                   class="muted block"
                 >{{ row.message }}</span>
               </template>

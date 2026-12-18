@@ -10,6 +10,7 @@ import {
   quoteMoment,
   respondPublicQuote,
   tokenFromHash,
+  type PublicLine,
   type PublicQuote,
   type QuotePreview,
   type QuoteSource,
@@ -62,6 +63,15 @@ let drawing = false
 
 const totals = computed(() => preview.value ?? quote.value)
 const showPrices = computed(() => quote.value?.layout !== 'totaal')
+/** Korting and Netto columns appear only when a line has a discount (Melding: TAK-0079). */
+const showLineDiscount = computed(() => showPrices.value && (quote.value?.lines ?? []).some((line) => (line.discount_type === 'amount' ? (line.discount_cents ?? 0) > 0 : (line.discount_bp ?? 0) > 0)))
+
+/** "10%" or "€ 2,50" for the Korting column; empty for a line without discount. */
+function lineDiscountText(line: PublicLine): string {
+  if (line.discount_type === 'amount') return (line.discount_cents ?? 0) > 0 ? formatCents(line.discount_cents) : ''
+  const bp = line.discount_bp ?? 0
+  return bp > 0 ? `${String(bp / 100).replace('.', ',')}%` : ''
+}
 
 /** "1.200 m² gazon · 20 sproeiers · 8 zones" of the linked plan; empty without a plan. */
 const designLine = computed(() => {
@@ -330,6 +340,14 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               <th class="qt-num">
                 Prijs
               </th>
+              <template v-if="showLineDiscount">
+                <th class="qt-num">
+                  Korting
+                </th>
+                <th class="qt-num">
+                  Netto
+                </th>
+              </template>
               <th class="qt-num">
                 Btw
               </th>
@@ -345,7 +363,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             <tr class="qt-doc-section">
               <td>{{ group.label }}</td>
               <td
-                v-for="empty in 5"
+                v-for="empty in showLineDiscount ? 7 : 5"
                 :key="empty"
               />
             </tr>
@@ -379,6 +397,14 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               <td class="qt-num">
                 {{ (showPrices || line.optional) && line.unit_price_cents !== null ? formatCents(line.unit_price_cents) : '' }}
               </td>
+              <template v-if="showLineDiscount">
+                <td class="qt-num">
+                  {{ lineDiscountText(line) }}
+                </td>
+                <td class="qt-num">
+                  {{ line.net_unit_price_cents !== null && line.net_unit_price_cents !== undefined ? formatCents(line.net_unit_price_cents) : '' }}
+                </td>
+              </template>
               <td class="qt-num">
                 {{ showPrices || line.optional ? `${line.vat_rate}%` : '' }}
               </td>
@@ -392,7 +418,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             >
               <td>Totaal {{ group.label.toLowerCase() }}</td>
               <td
-                v-for="empty in 4"
+                v-for="empty in showLineDiscount ? 6 : 4"
                 :key="empty"
               />
               <td class="qt-num">

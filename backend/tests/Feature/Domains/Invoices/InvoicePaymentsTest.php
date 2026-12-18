@@ -5,11 +5,16 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\Payments\InvoicePayment;
 use App\Domains\Invoices\Payments\InvoicePaymentGateway;
+use App\Domains\Invoices\Payments\InvoicePayments;
+use App\Domains\Invoices\Payments\ProviderInvoicePayment;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Team\Http\RejectCustomerAccount;
+use App\Domains\Webshop\PaymentOptions;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -28,6 +33,9 @@ final class InvoicePaymentsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Customers no longer reach the app API (TAK-0170, RejectCustomerAccountTest); the portal code stays and keeps
+        // its own tests, so it can come back without surprises.
+        $this->withoutMiddleware(RejectCustomerAccount::class);
         $this->gateway = new FakeInvoiceGateway;
         $this->app->instance(InvoicePaymentGateway::class, $this->gateway);
         app(Settings::class)->set('appPublicUrl', 'https://aquatech.test/');
@@ -158,6 +166,19 @@ final class InvoicePaymentsTest extends TestCase
         $this->assertStringNotContainsString('/pay/', $this->mailText($id));
     }
 
+    public function test_online_payment_switched_off_in_the_shop_gives_no_pay_link(): void
+    {
+        // Melding: TAK-0127. The old app paid invoices online only while "Online betalen" (Webshop > Betalen) was on.
+        $id = $this->finalInvoice();
+        $link = $this->link($id);
+
+        app(PaymentOptions::class)->save([...app(PaymentOptions::class)->all(), 'online' => false]);
+        $this->assertStringNotContainsString('/pay/', $this->mailText($id));
+        $this->assertStringNotContainsString('direct online betalen', $this->mailText($id));
+        $this->get($link)->assertStatus(409);
+        $this->assertSame(0, InvoicePayment::query()->count());
+    }
+
     public function test_portal_shows_own_invoices_and_starts_the_payment(): void
     {
         $this->getJson('/api/portal/invoices')->assertUnauthorized();
@@ -201,6 +222,60 @@ final class InvoicePaymentsTest extends TestCase
         DB::table('invoices')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $this->get($link)->assertNotFound();
         $this->post('/api/public/invoices/'.$id.'/payments', ['id' => 'tr_test1'])->assertOk();
+    }
+
+    public function test_the_old_webhook_address_marks_a_payment_started_in_the_old_app_paid(): void
+    {
+        // TAK-0124: the old app started the payment (no row here) and Mollie calls its webhook address.
+        $id = $this->finalInvoice();
+        $other = $this->finalInvoice();
+        $this->gateway->external('tr_oud1', $id, 12100, 'paid');
+        $this->gateway->external('tr_oud2', $other, 12100, 'paid');
+
+        // A payment of another invoice and one Mollie does not know: nothing happens.
+        $this->post('/api/public/invoice-payment/'.$id.'/webhook', ['id' => 'tr_oud2'])->assertOk();
+        $this->post('/api/public/invoice-payment/'.$id.'/webhook', ['id' => 'tr_onbekend'])->assertOk();
+        $this->assertSame('definitief', Invoice::query()->whereKey($id)->value('status'));
+        $this->assertSame(0, InvoicePayment::query()->count());
+
+        $this->post('/api/public/invoice-payment/'.$id.'/webhook', ['id' => 'tr_oud1'])->assertOk();
+        $this->post('/api/public/invoice-payment/'.$id.'/webhook', ['id' => 'tr_oud1'])->assertOk();
+        $this->getJson('/api/invoices/'.$id)->assertOk()->assertJsonPath('status', 'betaald')->assertJsonPath('paid_via', 'online')
+            ->assertJsonPath('online_payments.0.status', 'betaald');
+        $this->assertSame(1, InvoicePayment::query()->count());
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'factuur_betaald_online')->count());
+        $this->post('/api/public/invoice-payment/not-a-uuid/webhook', ['id' => 'tr_oud1'])->assertNotFound();
+    }
+
+    public function test_reconcile_catches_up_on_payments_the_webhook_never_reported(): void
+    {
+        // An attempt started here whose webhook got lost, and a payment of the old app nobody told us about.
+        $lost = $this->finalInvoice();
+        $this->get($this->link($lost))->assertRedirect('https://mollie.test/tr_test1');
+        $this->gateway->pay('tr_test1');
+        $old = $this->finalInvoice();
+        $this->gateway->external('tr_oud1', $old, 12100, 'paid');
+        $open = $this->finalInvoice();
+        $this->gateway->external('tr_oud2', $open, 12100);
+        // A shop payment and a payment of an unknown invoice in the same Mollie account: left alone.
+        $this->gateway->payments['tr_winkel'] = new ProviderInvoicePayment('tr_winkel', 'paid', 5000, null, null);
+        $this->gateway->external('tr_vreemd', (string) Str::uuid(), 12100, 'paid');
+
+        $counts = app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7));
+
+        $this->assertSame(['checked' => 3, 'adopted' => 2, 'paid' => 2], $counts);
+        $this->assertSame('betaald', Invoice::query()->whereKey($lost)->value('status'));
+        $this->assertSame('betaald', Invoice::query()->whereKey($old)->value('status'));
+        $this->assertSame('definitief', Invoice::query()->whereKey($open)->value('status'));
+        $this->assertSame('open', InvoicePayment::query()->where('provider_id', 'tr_oud2')->value('status'));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'factuurbetalingen_afgestemd')->count());
+
+        // Again: nothing new; the open one turns paid once Mollie says so.
+        $this->assertSame(['checked' => 1, 'adopted' => 0, 'paid' => 0], app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7)));
+        $this->gateway->pay('tr_oud2');
+        $this->assertSame(['checked' => 1, 'adopted' => 0, 'paid' => 1], app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7)));
+        $this->assertSame('betaald', Invoice::query()->whereKey($open)->value('status'));
+        $this->assertSame(3, DB::table('audit_log')->where('event', 'factuur_betaald_online')->count());
     }
 
     private function finalInvoice(?string $customerId = null): string

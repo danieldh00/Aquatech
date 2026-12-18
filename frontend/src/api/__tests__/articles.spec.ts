@@ -6,6 +6,7 @@ import {
   archiveArticle,
   articlesPath,
   categoryLabels,
+  categoryTreeOrder,
   createArticle,
   createBrand,
   createCategory,
@@ -151,6 +152,20 @@ describe('categoryLabels', () => {
     expect(labels.get(other)).toBe('Beregening › Sproeiers')
     expect(labels.get('0193a1c2-7d4e-7f00-8a00-0000000000c2')).toBe('Beregening › Sproeiers › Rotors')
     expect(labels.get('0193a1c2-7d4e-7f00-8a00-0000000000c3')).toBe('Wees')
+  })
+
+  it('orders the tree depth first by sort, five levels deep, orphans last (TAK-0140)', () => {
+    const uuid = (suffix: string): string => `0193a1c2-7d4e-7f00-8a00-0000000000${suffix}`
+    const sorted = (categoryId: string, name: string, parentId: string | null, sort: number): Category => ({ ...category(categoryId, name, parentId), sort })
+    const ordered = categoryTreeOrder([
+      sorted(uuid('d6'), 'Wees', '0193a1c2-7d4e-7f00-8a00-0000000000ff', 0),
+      sorted(uuid('d5'), 'Ebara 4″', uuid('d4'), 10),
+      sorted(uuid('d2'), 'Pomp en techniek', null, 20),
+      sorted(uuid('d1'), 'Beregening', null, 10),
+      sorted(uuid('d4'), '4″ Bronpompen compleet', uuid('d3'), 10),
+      sorted(uuid('d3'), 'Bronpompen', uuid('d2'), 10),
+    ])
+    expect(ordered.map((item) => item.name)).toEqual(['Beregening', 'Pomp en techniek', 'Bronpompen', '4″ Bronpompen compleet', 'Ebara 4″', 'Wees'])
   })
 })
 

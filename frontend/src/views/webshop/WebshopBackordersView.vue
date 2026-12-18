@@ -5,11 +5,13 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchBackorders, type BackorderLine } from '@/api/orderpick'
 import { orderMoment } from '@/api/webshop'
+import BackorderSupplierOrders from '@/components/purchasing/BackorderSupplierOrders.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { can } from '@/session'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 import { saveFile } from '@/utils/save-file'
 
@@ -150,4 +152,6 @@ onMounted(async () => {
       </template>
     </UiTable>
   </div>
+
+  <BackorderSupplierOrders v-if="can('voorraad')" />
 </template>

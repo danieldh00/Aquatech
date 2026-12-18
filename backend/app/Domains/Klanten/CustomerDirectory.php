@@ -8,20 +8,20 @@ use Illuminate\Support\Str;
  * Read-only view on customers for other domains (webshop). Plain arrays, so no other domain holds a customer model
  * (ADR 0022, modulegrenzen).
  *
- * @phpstan-type PricingProfile array{id: string, name: string, group: string, wholesale: bool, wholesale_discount_bp: int}
+ * @phpstan-type PricingProfile array{id: string, name: string, group: string, wholesale: bool, wholesale_discount_bp: int, price_group_id: string|null}
  */
 final class CustomerDirectory
 {
     /**
-     * What the price of a customer depends on: the group and, for a business customer, the wholesale mark and fixed
-     * wholesale discount. Null for an unknown, archived or anonymised customer.
+     * What the price of a customer depends on: the group and, for a business customer, the wholesale mark, the fixed
+     * wholesale discount (shown only; prices come from Prijsafspraken) and the price group. Null for an unknown, archived or anonymised customer.
      *
      * @return PricingProfile|null
      */
     public function pricingProfile(string $customerId): ?array
     {
         $customer = Customer::query()
-            ->select(['id', 'name', 'customer_group', 'wholesale', 'wholesale_discount_bp'])
+            ->select(['id', 'name', 'customer_group', 'wholesale', 'wholesale_discount_bp', 'price_group_id'])
             ->whereKey($customerId)
             ->whereNull('archived_at')
             ->whereNull('anonymized_at')
@@ -37,6 +37,8 @@ final class CustomerDirectory
             'group' => $customer->customer_group,
             'wholesale' => $business && $customer->wholesale,
             'wholesale_discount_bp' => $business && $customer->wholesale ? $customer->wholesale_discount_bp : 0,
+            // Prijsafspraken (ADR 0150): only a business customer has a price group.
+            'price_group_id' => $business ? $customer->price_group_id : null,
         ];
     }
 

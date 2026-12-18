@@ -11,7 +11,7 @@ use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
 
 /**
- * GET /api/workorders/{workOrder}.xlsx: one work order as Excel: the data, the steps per phase, the zones, the planned
+ * GET /api/workorders/{workOrder}.xlsx: one work order as Excel: the data, the steps per phase, the zones, the nozzle settings per head, the planned
  * material and the booked hours and material.
  */
 final class ExportWorkOrderController
@@ -45,6 +45,10 @@ final class ExportWorkOrderController
             }
         }
         $zones = array_map(static fn (array $zone): array => [$zone['name'], $zone['kind'], $zone['parts'], $zone['flow_lph'] / 1000, $zone['pipe_m'], $zone['pressure_bar']], $data['zones']);
+        $heads = array_map(static fn (array $head): array => [
+            $head['nr'], $head['zone'], $head['nozzle'] !== '' ? $head['nozzle'] : $head['kind'], $head['body'], $head['sector'],
+            $head['arc'] > 0 ? $head['arc'] : '', $head['r'], $head['left_text'], $head['x'], $head['y'],
+        ], $data['heads']);
         $planned = array_map(static fn (array $material): array => [$material['code'], $material['description'], $material['quantity_hundredths'] / 100, $material['unit'], $material['picked'] ? 'ja' : 'nee'], $data['materials']);
         $booked = $log->forWorkOrder($workOrder->id);
         $hours = array_map(static fn (WorkOrderHour $hour): array => [
@@ -58,6 +62,7 @@ final class ExportWorkOrderController
             ['name' => 'Werkorder', 'header' => ['Veld', 'Waarde'], 'rows' => $info],
             ['name' => 'Werkstappen', 'header' => ['Fase', 'Werkstap', 'Gepland (u)', 'Werkelijk (u)', 'Klaar'], 'rows' => $steps],
             ['name' => 'Zones', 'header' => ['Zone', 'Soort', 'Onderdelen', 'Debiet (m³/u)', 'Leiding (m)', 'Druk laatste kop (bar)'], 'rows' => $zones],
+            ['name' => 'Afstelling koppen', 'header' => ['Nr', 'Zone', 'Kop', 'Behuizing', 'Sector', 'Sproeihoek (°)', 'Worp (m)', 'Linkerrand', 'X (m)', 'Y (m)'], 'rows' => $heads],
             ['name' => 'Materialen', 'header' => ['Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid', 'Verzameld'], 'rows' => $planned],
             ['name' => 'Uren', 'header' => ['Datum', 'Medewerker', 'Begin', 'Eind', 'Pauze (min)', 'Uren', 'Opmerking'], 'rows' => $hours],
             ['name' => 'Materiaalverbruik', 'header' => ['Datum', 'Medewerker', 'Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid'], 'rows' => $used],

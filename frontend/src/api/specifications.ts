@@ -1,0 +1,183 @@
+import * as z from 'zod/mini'
+
+import { api, type ApiClient } from './http'
+import { record } from './record'
+
+/**
+ * Client for the technical specifications (Melding: TAK-0160, TAK-0162), under /api/articles: the attributes of the
+ * organisation, the attribute set per category (inherited down the tree, with the webshop filter settings) and the
+ * values per article and sub-article. Reading needs voorraad; changing the attributes and category sets needs beheer.
+ */
+
+export const SPEC_TYPES = ['getal', 'keuzelijst', 'janee', 'tekst'] as const
+export type SpecType = (typeof SPEC_TYPES)[number]
+
+export const SPEC_TYPE_LABELS: Record<SpecType, string> = {
+  getal: 'Getal',
+  keuzelijst: 'Keuzelijst',
+  janee: 'Ja/nee',
+  tekst: 'Tekst',
+}
+
+const attributeSchema = z.object({
+  id: z.guid(),
+  name: z.string(),
+  type: z.enum(SPEC_TYPES),
+  unit: z.string(),
+  choices: z.array(z.string()),
+  multiple: z.boolean(),
+})
+export type SpecAttribute = z.infer<typeof attributeSchema>
+
+const attributeListSchema = z.object({
+  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), articles: z.int() })),
+})
+export type SpecAttributeUsage = z.infer<typeof attributeListSchema>['attributes'][number]
+
+const categoryRowSchema = z.extend(attributeSchema, {
+  position: z.int(),
+  required: z.boolean(),
+  filter: z.boolean(),
+  filter_position: z.int(),
+  filter_mode: z.enum(['range', 'steps']),
+  filter_step: z.nullable(z.number()),
+  /** False when the row comes from a parent category. */
+  own: z.boolean(),
+  source_category_id: z.guid(),
+})
+export type CategorySpecRow = z.infer<typeof categoryRowSchema>
+
+const categorySpecsSchema = z.object({ category_id: z.guid(), attributes: z.array(categoryRowSchema) })
+
+const valuesSchema = record(z.array(z.string()))
+const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), values: valuesSchema })
+export type SpecGridRow = z.infer<typeof gridRowSchema>
+
+const gridSchema = z.object({
+  category_id: z.nullable(z.guid()),
+  attributes: z.array(categoryRowSchema),
+  /** The artikelgroep row ("Gelijk voor alle varianten"); null for a loose article. */
+  group: z.nullable(gridRowSchema),
+  rows: z.array(gridRowSchema),
+})
+export type SpecGrid = z.infer<typeof gridSchema>
+
+export interface SpecAttributeInput {
+  name: string
+  type: SpecType
+  unit: string
+  choices: string[]
+  multiple: boolean
+}
+
+export interface CategorySpecInput {
+  spec_attribute_id: string
+  position: number
+  required: boolean
+  filter: boolean
+  filter_position: number
+  filter_mode: 'range' | 'steps'
+  filter_step: number | null
+}
+
+/** Every attribute with in how many categories it is used and how many articles have a value. */
+export async function fetchSpecAttributes(client: ApiClient = api): Promise<SpecAttributeUsage[]> {
+  return (await client.request('/api/articles/spec-attributes', { schema: attributeListSchema })).attributes
+}
+
+export function createSpecAttribute(input: SpecAttributeInput, client: ApiClient = api): Promise<SpecAttribute> {
+  return client.request('/api/articles/spec-attributes', { method: 'POST', body: input, schema: attributeSchema })
+}
+
+export function updateSpecAttribute(id: string, input: SpecAttributeInput, client: ApiClient = api): Promise<SpecAttribute> {
+  return client.request(`/api/articles/spec-attributes/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: attributeSchema })
+}
+
+export function deleteSpecAttribute(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/articles/spec-attributes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/** The effective attribute set of a category: own rows and the ones inherited from its parents. */
+export async function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecRow[]> {
+  return (await client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })).attributes
+}
+
+/** Replaces the own rows of a category; returns the effective set again. */
+export async function saveCategorySpecs(categoryId: string, rows: CategorySpecInput[], client: ApiClient = api): Promise<CategorySpecRow[]> {
+  const path = `/api/articles/categories/${encodeURIComponent(categoryId)}/specs`
+  return (await client.request(path, { method: 'PUT', body: { rows }, schema: categorySpecsSchema })).attributes
+}
+
+/** The values of an article (and its sub-articles) per attribute of its category. */
+export function fetchArticleSpecs(articleId: string, client: ApiClient = api): Promise<SpecGrid> {
+  return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs`, { schema: gridSchema })
+}
+
+/** Saves cells: article id, attribute id, the typed text (empty clears). All or nothing; returns the grid again. */
+export function saveArticleSpecs(articleId: string, cells: Record<string, Record<string, string>>, client: ApiClient = api): Promise<SpecGrid> {
+  return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs`, { method: 'PUT', body: { cells }, schema: gridSchema })
+}
+
+export interface SpecExportQuery {
+  categoryId: string
+  brandId?: string
+  supplierId?: string
+  onlyEmpty?: boolean
+}
+
+/** The specifications of a category (and below) as an Excel file to fill in. */
+export function downloadSpecExport(query: SpecExportQuery, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams({ category_id: query.categoryId })
+  if (query.brandId) params.set('brand_id', query.brandId)
+  if (query.supplierId) params.set('supplier_id', query.supplierId)
+  if (query.onlyEmpty) params.set('only_empty', '1')
+  return client.download(`/api/articles/specs/export?${params.toString()}`)
+}
+
+export const specImportPreviewSchema = z.object({
+  rows: z.int(),
+  change_count: z.int(),
+  unchanged: z.int(),
+  error_count: z.int(),
+  /** The first 2000 changes and errors; the counts are complete. */
+  changes: z.array(z.object({ code: z.string(), attribute: z.string(), old: z.string(), new: z.string() })),
+  errors: z.array(z.object({ line: z.int(), code: z.string(), attribute: z.string(), message: z.string() })),
+})
+export type SpecImportPreview = z.infer<typeof specImportPreviewSchema>
+
+const specImportDoneSchema = z.object({ changed: z.int(), error_count: z.int() })
+
+/** Reads a filled-in specifications file; writes nothing. */
+export function previewSpecImport(file: File, client: ApiClient = api): Promise<SpecImportPreview> {
+  const form = new FormData()
+  form.set('file', file)
+  return client.request('/api/articles/specs/import', { method: 'POST', body: form, schema: specImportPreviewSchema })
+}
+
+/** Writes the changes of the same file (refused while it has errors). */
+export function applySpecImport(file: File, client: ApiClient = api): Promise<{ changed: number; error_count: number }> {
+  const form = new FormData()
+  form.set('file', file)
+  form.set('apply', '1')
+  return client.request('/api/articles/specs/import', { method: 'POST', body: form, schema: specImportDoneSchema })
+}
+
+/** Text for one stored value list: "0,37" style numbers, "Ja"/"Nee", choices joined with "; ". */
+export function cellText(attribute: Pick<SpecAttribute, 'type'>, values: readonly string[] | undefined): string {
+  if (values === undefined || values.length === 0) return ''
+  if (attribute.type === 'getal') return values.map((value) => value.replace('.', ',')).join('; ')
+  if (attribute.type === 'janee') return values.map((value) => (value === 'ja' ? 'Ja' : value === 'nee' ? 'Nee' : value)).join('; ')
+  return values.join('; ')
+}
+
+/** Is this the horsepower attribute that may be filled from the kW value (×1,36)? */
+export function isHorsepower(attribute: Pick<SpecAttribute, 'type' | 'unit'>): boolean {
+  return attribute.type === 'getal' && attribute.unit.trim().toLowerCase() === 'pk'
+}
+
+/** Horsepower from kilowatt, two decimals, Dutch comma; empty for text that is not a number. */
+export function horsepowerFromKw(kwText: string): string {
+  const kw = Number(kwText.trim().replace(/\./g, '').replace(',', '.'))
+  if (kwText.trim() === '' || !Number.isFinite(kw)) return ''
+  return (Math.round(kw * 1.36 * 100) / 100).toString().replace('.', ',')
+}

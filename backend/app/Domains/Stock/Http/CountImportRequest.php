@@ -31,6 +31,7 @@ final class CountImportRequest extends FormRequest
             'rows.*.note' => ['nullable', 'string', 'max:300'],
             'apply' => ['nullable', 'boolean'],
             'skip_errors' => ['nullable', 'boolean'],
+            'errors_file' => ['nullable', 'boolean'],
         ];
     }
 

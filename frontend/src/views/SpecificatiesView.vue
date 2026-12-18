@@ -1,0 +1,681 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+
+import { categoryLabels, categoryTreeOrder, fetchCatalogue, type Category } from '@/api/articles'
+import { ApiError } from '@/api/errors'
+import { moveItem } from '@/api/warehouseLocations'
+import {
+  createSpecAttribute,
+  deleteSpecAttribute,
+  fetchCategorySpecs,
+  fetchSpecAttributes,
+  saveCategorySpecs,
+  SPEC_TYPE_LABELS,
+  SPEC_TYPES,
+  updateSpecAttribute,
+  type CategorySpecRow,
+  type SpecAttributeUsage,
+  type SpecType,
+} from '@/api/specifications'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useSubmit } from '@/composables/useSubmit'
+
+/**
+ * Beheer > Specificaties (Melding: TAK-0160, TAK-0162): the technical attributes of the organisation and the attribute
+ * set per category. A subcategory inherits the set of its parents; changing an inherited row makes it an own row of
+ * this category ("eigen"), "Volg bovenliggende" drops that again. Per row: required, shown as webshop filter, filter
+ * order and filter classes (van–tot or fixed steps for numbers).
+ */
+
+interface EditRow extends CategorySpecRow {
+  /** Whether this category stores the row itself (new or overriding the parent). */
+  keep: boolean
+  /** The step as typed, Dutch comma allowed. */
+  stepText: string
+  /** The filter order as typed. */
+  orderText: string
+}
+
+const categories = ref<Category[]>([])
+const attributes = ref<SpecAttributeUsage[]>([])
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const categoryId = ref('')
+const rows = ref<EditRow[]>([])
+const rowsLoading = ref(false)
+const addId = ref('')
+const dragIndex = ref<number | null>(null)
+const saving = useSubmit()
+const attributeSaving = useSubmit()
+
+const dialogOpen = ref(false)
+const editingId = ref<string | null>(null)
+const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false })
+
+const labels = computed(() => categoryLabels(categories.value))
+const categoryOptions = computed(() => [
+  { value: '', label: 'Kies een categorie' },
+  ...categoryTreeOrder(categories.value.filter((category) => !category.archived)).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+])
+const typeOptions = SPEC_TYPES.map((type) => ({ value: type, label: SPEC_TYPE_LABELS[type] }))
+const modeOptions = [
+  { value: 'range', label: 'Van–tot' },
+  { value: 'steps', label: 'Vaste stappen' },
+]
+const addOptions = computed(() => {
+  const used = new Set(rows.value.map((row) => row.id))
+  return [
+    { value: '', label: 'Kenmerk toevoegen…' },
+    ...attributes.value.filter((attribute) => !used.has(attribute.id)).map((attribute) => ({ value: attribute.id, label: attributeLabel(attribute) })),
+  ]
+})
+
+onMounted(async () => {
+  try {
+    const [catalogue, list] = await Promise.all([fetchCatalogue(), fetchSpecAttributes()])
+    categories.value = catalogue.categories
+    attributes.value = list
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    loading.value = false
+  }
+})
+
+watch(categoryId, async (id) => {
+  notice.value = null
+  rows.value = []
+  if (id === '') return
+  rowsLoading.value = true
+  try {
+    rows.value = toEditRows(await fetchCategorySpecs(id))
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    rowsLoading.value = false
+  }
+})
+
+/** "Vermogen (kW)" for lists. */
+function attributeLabel(attribute: { name: string; unit: string }): string {
+  return attribute.unit === '' ? attribute.name : `${attribute.name} (${attribute.unit})`
+}
+
+function toEditRows(list: CategorySpecRow[]): EditRow[] {
+  return list.map((row) => ({ ...row, keep: row.own, stepText: row.filter_step === null ? '' : String(row.filter_step).replace('.', ','), orderText: String(row.filter_position) }))
+}
+
+/** Name of the category a row is inherited from. */
+function sourceName(row: EditRow): string {
+  return labels.value.get(row.source_category_id) ?? 'bovenliggende categorie'
+}
+
+/** Any change to a row makes it an own row of this category. */
+function touch(row: EditRow): void {
+  row.keep = true
+}
+
+function addAttribute(): void {
+  const attribute = attributes.value.find((candidate) => candidate.id === addId.value)
+  addId.value = ''
+  if (attribute === undefined) return
+  rows.value.push({
+    ...attribute,
+    position: rows.value.length,
+    required: false,
+    filter: false,
+    filter_position: 0,
+    filter_mode: 'range',
+    filter_step: null,
+    own: true,
+    source_category_id: categoryId.value,
+    keep: true,
+    stepText: '',
+    orderText: '0',
+  })
+}
+
+/** Own row that only exists here: remove it. Overriding row: follow the parent again (after saving). */
+function dropRow(index: number): void {
+  const row = rows.value[index]
+  if (row === undefined) return
+  if (row.source_category_id === categoryId.value && row.own) rows.value.splice(index, 1)
+  else row.keep = false
+}
+
+function move(from: number, to: number): void {
+  const moved = moveItem(rows.value, from, to)
+  if (moved.every((row, index) => row === rows.value[index])) return
+  for (const row of moved) row.keep = true
+  rows.value = moved
+}
+
+function drop(to: number): void {
+  const from = dragIndex.value
+  dragIndex.value = null
+  if (from !== null) move(from, to)
+}
+
+/** Whether a row only lives on in this category (removing it takes it away). */
+function onlyHere(row: EditRow): boolean {
+  return row.own && row.source_category_id === categoryId.value && !inheritedIds.value.has(row.id)
+}
+
+/** Attributes a parent category already has: those rows can only follow the parent again, not disappear. */
+const inheritedIds = ref(new Set<string>())
+watch(categoryId, async (id) => {
+  inheritedIds.value = new Set()
+  const parentId = categories.value.find((category) => category.id === id)?.parent_id ?? null
+  if (parentId === null) return
+  try {
+    inheritedIds.value = new Set((await fetchCategorySpecs(parentId)).map((row) => row.id))
+  } catch {
+    // Without the parent list every own row can be removed; the server keeps inheritance right anyway.
+  }
+})
+
+async function save(): Promise<void> {
+  notice.value = null
+  const id = categoryId.value
+  const payload = rows.value
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.keep)
+    .map(({ row, index }) => {
+      const step = Number(row.stepText.trim().replace(',', '.'))
+      return {
+        spec_attribute_id: row.id,
+        position: index,
+        required: row.required,
+        filter: row.filter,
+        filter_position: Math.max(0, Math.trunc(Number(row.orderText)) || 0),
+        filter_mode: row.type === 'getal' ? row.filter_mode : ('range' as const),
+        filter_step: row.type === 'getal' && row.filter_mode === 'steps' && row.stepText.trim() !== '' && Number.isFinite(step) ? step : null,
+      }
+    })
+  const ok = await saving.run(async () => {
+    rows.value = toEditRows(await saveCategorySpecs(id, payload))
+  })
+  if (ok) notice.value = 'De kenmerken van deze categorie zijn opgeslagen.'
+}
+
+function openNew(): void {
+  editingId.value = null
+  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false }
+  attributeSaving.error.value = null
+  attributeSaving.fieldErrors.value = {}
+  dialogOpen.value = true
+}
+
+function openEdit(attribute: SpecAttributeUsage): void {
+  editingId.value = attribute.id
+  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple }
+  attributeSaving.error.value = null
+  attributeSaving.fieldErrors.value = {}
+  dialogOpen.value = true
+}
+
+async function saveAttribute(): Promise<void> {
+  const input = {
+    name: form.value.name.trim(),
+    type: form.value.type,
+    unit: form.value.type === 'getal' ? form.value.unit.trim() : '',
+    choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
+    multiple: form.value.type === 'keuzelijst' && form.value.multiple,
+  }
+  const id = editingId.value
+  const ok = await attributeSaving.run(async () => {
+    await (id === null ? createSpecAttribute(input) : updateSpecAttribute(id, input))
+    attributes.value = await fetchSpecAttributes()
+    if (categoryId.value !== '') rows.value = toEditRows(await fetchCategorySpecs(categoryId.value))
+  })
+  if (ok) {
+    dialogOpen.value = false
+    notice.value = id === null ? `Kenmerk ${input.name} is toegevoegd.` : `Kenmerk ${input.name} is opgeslagen.`
+  }
+}
+
+async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
+  notice.value = null
+  const ok = await attributeSaving.run(async () => {
+    await deleteSpecAttribute(attribute.id)
+    attributes.value = await fetchSpecAttributes()
+  })
+  if (ok) notice.value = `Kenmerk ${attribute.name} is verwijderd.`
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Specificaties"
+    subtitle="Technische kenmerken per productcategorie. Een subcategorie neemt de kenmerken van de bovenliggende categorie over en kan ze aanvullen of anders instellen. Kenmerken met 'Filter' verschijnen als filter in de webshop."
+  />
+
+  <div class="specs">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De specificaties konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p v-else-if="loading">
+      Laden…
+    </p>
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+
+    <template v-if="!loading && !loadError">
+      <UiCard title="Kenmerken per categorie">
+        <div class="specs__pick">
+          <UiField
+            v-slot="{ id }"
+            label="Categorie"
+            hint="Kies een categorie; subcategorieën erven automatisch."
+          >
+            <UiSelect
+              :id="id"
+              v-model="categoryId"
+              :options="categoryOptions"
+            />
+          </UiField>
+          <UiField
+            v-if="categoryId !== ''"
+            v-slot="{ id }"
+            label="Kenmerk toevoegen"
+            hint="Nog niet in de lijst? Maak het hieronder aan."
+          >
+            <UiSelect
+              :id="id"
+              v-model="addId"
+              :options="addOptions"
+              @change="addAttribute"
+            />
+          </UiField>
+        </div>
+
+        <UiAlert
+          v-if="saving.error.value"
+          tone="error"
+        >
+          {{ saving.error.value }}
+        </UiAlert>
+        <p v-if="rowsLoading">
+          Laden…
+        </p>
+        <UiEmpty v-else-if="categoryId !== '' && rows.length === 0">
+          Deze categorie heeft nog geen kenmerken.
+        </UiEmpty>
+        <ol
+          v-else-if="categoryId !== ''"
+          class="specs__rows"
+        >
+          <li
+            v-for="(row, index) in rows"
+            :key="row.id"
+            class="specs__row"
+            :class="{ 'specs__row--inherited': !row.keep, 'specs__row--dragging': dragIndex === index }"
+            draggable="true"
+            @dragstart="dragIndex = index"
+            @dragend="dragIndex = null"
+            @dragover.prevent
+            @drop.prevent="drop(index)"
+          >
+            <span class="specs__name">
+              <strong>{{ attributeLabel(row) }}</strong>
+              <span class="muted">{{ SPEC_TYPE_LABELS[row.type] }}<template v-if="!row.keep"> · van {{ sourceName(row) }}</template></span>
+            </span>
+            <label class="specs__check">
+              <input
+                v-model="row.required"
+                type="checkbox"
+                @change="touch(row)"
+              >
+              Verplicht
+            </label>
+            <label class="specs__check">
+              <input
+                v-model="row.filter"
+                type="checkbox"
+                @change="touch(row)"
+              >
+              Tonen als filter
+            </label>
+            <span class="specs__filter">
+              <UiInput
+                v-model="row.orderText"
+                inputmode="numeric"
+                :disabled="!row.filter"
+                :aria-label="`Filtervolgorde ${row.name}`"
+                title="Filtervolgorde"
+                @input="touch(row)"
+              />
+              <UiSelect
+                v-if="row.type === 'getal'"
+                v-model="row.filter_mode"
+                :options="modeOptions"
+                :disabled="!row.filter"
+                :aria-label="`Filterklassen ${row.name}`"
+                @change="touch(row)"
+              />
+              <UiInput
+                v-if="row.type === 'getal' && row.filter_mode === 'steps'"
+                v-model="row.stepText"
+                inputmode="decimal"
+                :disabled="!row.filter"
+                :aria-label="`Stap ${row.name}`"
+                placeholder="Stap"
+                @input="touch(row)"
+              />
+            </span>
+            <span class="specs__actions">
+              <UiButton
+                :disabled="index === 0"
+                :aria-label="`${row.name} omhoog`"
+                @click="move(index, index - 1)"
+              >
+                ↑
+              </UiButton>
+              <UiButton
+                :disabled="index === rows.length - 1"
+                :aria-label="`${row.name} omlaag`"
+                @click="move(index, index + 1)"
+              >
+                ↓
+              </UiButton>
+              <UiButton
+                v-if="row.keep && !onlyHere(row)"
+                @click="dropRow(index)"
+              >
+                Volg bovenliggende
+              </UiButton>
+              <UiButton
+                v-else-if="onlyHere(row)"
+                variant="danger"
+                @click="dropRow(index)"
+              >
+                Weghalen
+              </UiButton>
+            </span>
+          </li>
+        </ol>
+        <div
+          v-if="categoryId !== ''"
+          class="specs__save"
+        >
+          <UiButton
+            variant="primary"
+            :busy="saving.busy.value"
+            @click="save"
+          >
+            Opslaan
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <UiCard title="Alle kenmerken">
+        <template #actions>
+          <UiButton
+            variant="primary"
+            @click="openNew"
+          >
+            + Kenmerk
+          </UiButton>
+        </template>
+        <UiAlert
+          v-if="attributeSaving.error.value && !dialogOpen"
+          tone="error"
+        >
+          {{ attributeSaving.error.value }}
+        </UiAlert>
+        <UiEmpty v-if="attributes.length === 0">
+          Nog geen kenmerken.
+        </UiEmpty>
+        <ul
+          v-else
+          class="specs__all"
+        >
+          <li
+            v-for="attribute in attributes"
+            :key="attribute.id"
+            class="specs__attribute"
+          >
+            <span class="specs__name">
+              <strong>{{ attributeLabel(attribute) }}</strong>
+              <span class="muted">{{ SPEC_TYPE_LABELS[attribute.type] }}<template v-if="attribute.choices.length > 0">: {{ attribute.choices.join(', ') }}</template></span>
+            </span>
+            <UiPill>{{ attribute.categories }} categorieën · {{ attribute.articles }} artikelen</UiPill>
+            <span class="specs__actions">
+              <UiButton @click="openEdit(attribute)">
+                Wijzigen
+              </UiButton>
+              <UiButton
+                variant="danger"
+                :disabled="attribute.articles > 0"
+                :title="attribute.articles > 0 ? 'Artikelen hebben een waarde: maak die eerst leeg' : undefined"
+                @click="removeAttribute(attribute)"
+              >
+                Verwijderen
+              </UiButton>
+            </span>
+          </li>
+        </ul>
+      </UiCard>
+    </template>
+  </div>
+
+  <UiDialog
+    v-model:open="dialogOpen"
+    :title="editingId === null ? 'Nieuw kenmerk' : 'Kenmerk wijzigen'"
+  >
+    <form
+      id="spec-attribute-form"
+      class="specs__form"
+      novalidate
+      @submit.prevent="saveAttribute"
+    >
+      <UiAlert
+        v-if="attributeSaving.error.value"
+        tone="error"
+      >
+        {{ attributeSaving.error.value }}
+      </UiAlert>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Naam"
+        hint="Bijvoorbeeld Vermogen, Spanning, Aansluiting."
+        :error="attributeSaving.fieldError('name')"
+      >
+        <UiInput
+          :id="id"
+          v-model="form.name"
+          maxlength="80"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Type"
+        :error="attributeSaving.fieldError('type')"
+      >
+        <UiSelect
+          :id="id"
+          v-model="form.type"
+          :options="typeOptions"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-if="form.type === 'getal'"
+        v-slot="{ id, describedBy, invalid }"
+        label="Eenheid"
+        hint="kW, pk, V, l/u, m, bar, mm. Leeg mag."
+        :error="attributeSaving.fieldError('unit')"
+      >
+        <UiInput
+          :id="id"
+          v-model="form.unit"
+          maxlength="20"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <template v-if="form.type === 'keuzelijst'">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Keuzes"
+          hint="Eén keuze per regel."
+          :error="attributeSaving.fieldError('choices')"
+        >
+          <UiTextarea
+            :id="id"
+            v-model="form.choices"
+            :rows="6"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <label class="specs__check">
+          <input
+            v-model="form.multiple"
+            type="checkbox"
+          >
+          Meerdere keuzes per artikel
+        </label>
+      </template>
+    </form>
+    <template #actions>
+      <UiButton @click="dialogOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        type="submit"
+        form="spec-attribute-form"
+        variant="primary"
+        :busy="attributeSaving.busy.value"
+      >
+        Opslaan
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.specs {
+  display: grid;
+  gap: 16px;
+}
+
+.specs__pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+
+.specs__rows,
+.specs__all {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.specs__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto auto minmax(0, 1.6fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  cursor: grab;
+}
+
+.specs__row--inherited {
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+.specs__row--dragging {
+  opacity: 0.5;
+}
+
+.specs__attribute {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.specs__name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.specs__check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 24px;
+  white-space: nowrap;
+}
+
+.specs__filter {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 6px;
+}
+
+.specs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.specs__save {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.specs__form {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .specs__pick,
+  .specs__row,
+  .specs__attribute {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .specs__actions {
+    justify-content: flex-start;
+  }
+}
+</style>

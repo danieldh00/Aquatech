@@ -2,13 +2,18 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use App\Domains\Invoices\Visma\VismaSettings;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\Quantity;
+use App\Domains\Webshop\Storefront\OldShopTraffic;
+use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -20,12 +25,12 @@ use Throwable;
 /**
  * The checks of the monitoring (ADR 0116), after hub/backend/src/platform/monitoring-checks.js and limited to what
  * exists in the nieuwe stack: database, disk space, server back-up, Drive copy and its check, queue, failed jobs,
- * mail, Mollie, Visma and DPD. A check returns `ok`, `skip` (nothing to check) or a problem with `severity` and
+ * mail, Mollie, Visma and DPD; disk space also from the host's own measurement and the backup schedule (TAK-0186). A check returns `ok`, `skip` (nothing to check) or a problem with `severity` and
  * `message`. Costly external checks (mail token, Mollie key) run at most once an hour per configuration.
  *
  * @phpstan-import-type MonitoringConfig from MonitoringSettings
  *
- * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string}
+ * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string, info?: string}
  * @phpstan-type Check array{key: string, title: string, interval: int, run: Closure(MonitoringConfig): Result}
  */
 final class MonitoringChecks
@@ -39,10 +44,20 @@ final class MonitoringChecks
     /** The check of the Drive copy runs weekly; older than this it is overdue. */
     private const int DRIVE_CHECK_MAX_DAYS = 9;
 
+    /** Below this free percentage of the host disk the server refuses updates (require_disk in ops/servertaken/lib.sh). */
+    private const int UPDATE_LIMIT_PCT = 20;
+
+    /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
+    private const int UPDATE_WARNING_PCT = 25;
+
+    /** A backup only starts when this percentage of the disk stays free afterwards (MIN_FREE_AFTER_PCT in back-up-lib.sh). */
+    private const int BACKUP_RESERVE_PCT = 10;
+
     public function __construct(
         private readonly MonitoringSettings $settings,
         private readonly BackupStatus $backups,
         private readonly ServerBackups $serverBackups,
+        private readonly BackupHost $backupHost,
         private readonly MailAccount $mail,
         private readonly GraphTokenProvider $graph,
         private readonly Tenancy $tenancy,
@@ -60,6 +75,8 @@ final class MonitoringChecks
             ['key' => 'schijf', 'title' => 'Vrije schijfruimte', 'interval' => 15, 'run' => $this->disk(...)],
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
+            ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
+            ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
             ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
@@ -67,6 +84,10 @@ final class MonitoringChecks
             ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
+            ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
+            ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
+            ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
+            ['key' => 'oude-winkel-verkeer', 'title' => 'Verkeer naar de oude winkel-app', 'interval' => 15, 'run' => $this->oldShopTraffic(...)],
         ];
     }
 
@@ -128,11 +149,70 @@ final class MonitoringChecks
                 $worst = [$severity, "Weinig schijfruimte bij de {$label}: {$freeMb} MB vrij ({$percent}%). Drempel: {$minMb} MB of {$minPct}%."];
             }
         }
+        $host = $this->hostDisk();
+        if ($host !== null) {
+            $measured++;
+            if ($worst === null || ($host[0] === 'fout' && $worst[0] !== 'fout')) {
+                $worst = $host;
+            }
+        }
         if ($measured === 0) {
             return self::skip();
         }
 
         return $worst === null ? self::ok() : self::problem($worst[0], $worst[1]);
+    }
+
+    /**
+     * The host disk as servertaak 0009 measured it (back-ups.json `space`): below the update limit is an error, below
+     * the early-warning line or too small for the next full backup a warning. Null when the host does not report it
+     * or all is well. Always names the expected size of the next backup, so the admin knows how much room to make.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function hostDisk(): ?array
+    {
+        $space = $this->backupHost->backups()['space'];
+        if ($space === null) {
+            return null;
+        }
+        $freePct = $space['free_mb'] / $space['total_mb'] * 100;
+        $reserveMb = intdiv($space['total_mb'] * self::BACKUP_RESERVE_PCT, 100);
+        $fitsFull = $reserveMb <= $space['free_mb'] - $space['next_full_mb'];
+        $percent = number_format($freePct, 1, ',', '');
+        $next = "Volgende volledige back-up: ongeveer {$space['next_full_mb']} MB, incrementeel ongeveer {$space['next_incremental_mb']} MB.";
+        $advice = 'Maak ruimte met servertaak 0010 (schijfruimte vrijmaken).';
+        if ($freePct < self::UPDATE_LIMIT_PCT) {
+            return ['fout', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): onder ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        }
+        if ($freePct < self::UPDATE_WARNING_PCT) {
+            return ['waarschuwing', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): bij ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        }
+        if (! $fitsFull) {
+            return ['waarschuwing', 'De volgende volledige back-up past niet met '.self::BACKUP_RESERVE_PCT."% marge: {$space['free_mb']} MB vrij. {$next} {$advice}"];
+        }
+
+        return null;
+    }
+
+    /**
+     * The last run of the backup schedule (servertaak 0009): failed is an error, skipped for lack of disk space a
+     * warning. A server without the schedule has nothing to check.
+     *
+     * @return Result
+     */
+    private function physicalBackup(): array
+    {
+        $last = $this->backupHost->backups()['last'];
+        if ($last === null) {
+            return self::skip();
+        }
+
+        return match ($last['state']) {
+            'mislukt' => self::problem('fout', 'De laatste back-up is mislukt: '.$last['message']),
+            'overgeslagen' => self::problem('waarschuwing', $last['message'] !== '' ? $last['message'] : 'De laatste back-up is overgeslagen.'),
+            default => self::ok(),
+        };
     }
 
     /**
@@ -173,6 +253,38 @@ final class MonitoringChecks
         }
         if ($drive['failing']) {
             return self::problem('waarschuwing', 'De laatste upload naar Google Drive is mislukt; hij wordt automatisch opnieuw geprobeerd.');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * The weekly restore test of the newest dump (servertaak 0007): a failed or overdue run is reported; a server
+     * where the task never ran has nothing to check yet.
+     *
+     * @return Result
+     */
+    private function restoreTest(): array
+    {
+        $restore = $this->backups->summary()['restore_test'];
+        if ($restore['state'] === '') {
+            return self::skip();
+        }
+        if ($restore['state'] === 'mislukt') {
+            return self::problem('fout', 'De hersteltest van de back-up is mislukt: '.$restore['message']);
+        }
+        if ($restore['state'] === 'overgeslagen') {
+            return self::problem('waarschuwing', 'De hersteltest is overgeslagen: '.$restore['message']);
+        }
+        if ($restore['state'] === 'waarschuwing') {
+            return self::problem('waarschuwing', 'De hersteltest van de back-up gaf een waarschuwing: '.$restore['message']);
+        }
+        if ($restore['state'] === 'bezig' && $restore['started_at'] !== '' && CarbonImmutable::parse($restore['started_at'])->diffInHours(CarbonImmutable::now(), true) > RestoreTest::MAX_RUNNING_HOURS) {
+            return self::problem('waarschuwing', 'De hersteltest staat al meer dan '.RestoreTest::MAX_RUNNING_HOURS.' uur op "bezig": de server is vermoedelijk gestopt tijdens de test (servertaak 0007).');
+        }
+        $last = $restore['at'] !== '' ? $restore['at'] : $restore['started_at'];
+        if ($last !== '' && CarbonImmutable::parse($last)->diffInDays(CarbonImmutable::now(), true) > RestoreTest::MAX_AGE_DAYS) {
+            return self::problem('waarschuwing', 'De back-up is al meer dan '.RestoreTest::MAX_AGE_DAYS.' dagen niet op herstelbaarheid getest (servertaak 0007).');
         }
 
         return self::ok();
@@ -371,6 +483,102 @@ final class MonitoringChecks
         }
 
         return self::ok();
+    }
+
+    /**
+     * Articles with packagings of which none can be chosen by a visitor in the shop (all inactive, or none for everyone):
+     * the Verpakking list is then missing on the product card and page (TAK-0135).
+     *
+     * @return Result
+     */
+    private function shopPackagings(): array
+    {
+        $rows = DB::table('article_packagings as p')
+            ->join('articles as a', 'a.id', '=', 'p.article_id')
+            ->where('p.tenant_id', $this->tenancy->id())
+            ->whereNull('a.archived_at')
+            ->groupBy('a.id', 'a.code')
+            ->havingRaw("count(*) filter (where p.active and p.audience = 'iedereen') = 0")
+            ->orderBy('a.code')
+            ->limit(11)
+            ->pluck('a.code')
+            ->all();
+        if ($rows === []) {
+            return self::ok();
+        }
+        $shown = array_map(static fn (mixed $code): string => is_scalar($code) ? (string) $code : '', array_slice($rows, 0, 10));
+        $more = count($rows) > 10 ? ' en meer' : '';
+
+        return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');
+    }
+
+    /**
+     * Links that a migration cleaned before adding a foreign key (Melding: TAK-0199, migration 0646): a link to a work
+     * order, web order, quote or plan that no longer existed. The rows are kept in `fk_orphans` (whole row of a deleted
+     * reservation, old value of an emptied link). A warning for two weeks after the cleaning, then only the count.
+     *
+     * @return Result
+     */
+    private function cleanedLinks(): array
+    {
+        $orphans = DB::table('fk_orphans')->where('tenant_id', $this->tenancy->id());
+        $total = $orphans->count();
+        if ($total === 0) {
+            return self::ok();
+        }
+        $deleted = (clone $orphans)->where('action', 'deleted')->count();
+        $lastAt = (clone $orphans)->max('created_at');
+        $message = "Bij het toevoegen van databasesleutels zijn {$total} koppeling(en) naar een werkorder, webbestelling, offerte of plan die niet meer bestond opgeruimd"
+            .($deleted > 0 ? " (waarvan {$deleted} voorraadreservering(en) zonder order verwijderd; die hielden voorraad vast voor niets)" : '')
+            .'. Elke opgeruimde rij staat met de oude waarden in de tabel fk_orphans, zodat hij na te gaan en terug te zetten is.';
+        $recent = is_string($lastAt) && CarbonImmutable::parse($lastAt)->greaterThan(CarbonImmutable::now()->subDays(14));
+
+        return $recent ? self::problem('waarschuwing', $message) : ['ok' => true, 'info' => $message];
+    }
+
+    /**
+     * Work orders whose Gereed booked planned material off more than planned (Melding: TAK-0185, before the fix every
+     * later save booked it again). Names them with the excess, so the beheerder can book a correction on the article.
+     *
+     * @return Result
+     */
+    private function doubleBookedWorkOrders(): array
+    {
+        $rows = app(DoubleBookedStock::class)->list();
+        if ($rows === []) {
+            return self::ok();
+        }
+        $shown = array_map(static fn (array $row): string => $row['number'].' '.$row['code'].' +'.Quantity::format($row['excess']), array_slice($rows, 0, 10));
+        $more = count($rows) > 10 ? ' en nog '.(count($rows) - 10).' regel(s)' : '';
+
+        return self::problem('waarschuwing', 'Bij deze werkorders is het geplande materiaal bij Gereed vaker afgeboekt dan gepland (werkorder, artikel, te veel afgeboekt): '.implode(', ', $shown).$more.'. Controleer de voorraad en boek waar nodig een Correctie bij het artikel (Voorraad). Is alles gecorrigeerd of klopt het, dan kun je deze melding negeren; nieuwe dubbele afboekingen ontstaan niet meer.');
+    }
+
+    /**
+     * Requests that still reached the old Node storefront in the last day (Melding: TAK-0183): the goal is none. Only
+     * the emergency switches (shopVue*, "Paginagegevens uit de nieuwe app" off) and the staff preview (?voorbeeld=1)
+     * still use it.
+     *
+     * @return Result
+     */
+    private function oldShopTraffic(): array
+    {
+        $summary = app(OldShopTraffic::class)->summary();
+        if ($summary['count'] === 0) {
+            return ['ok' => true, 'info' => 'Geen verzoeken naar de oude winkel-app in de laatste '.OldShopTraffic::HOURS.' uur.'];
+        }
+        $recent = array_map(
+            fn (array $entry): string => $entry['path'].' ('.CarbonImmutable::parse($entry['at'])->setTimezone('Europe/Amsterdam')->format('d-m H:i').')',
+            $summary['recent'],
+        );
+
+        return self::problem('waarschuwing', sprintf(
+            '%d %s in de laatste %d uur nog naar de oude winkel-app (noodschakelaar of voorbeeldweergave).%s',
+            $summary['count'],
+            $summary['count'] === 1 ? 'verzoek ging' : 'verzoeken gingen',
+            OldShopTraffic::HOURS,
+            $recent === [] ? '' : ' Laatste: '.implode(', ', $recent).'.',
+        ));
     }
 
     /**

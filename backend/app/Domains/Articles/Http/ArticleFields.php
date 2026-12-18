@@ -22,6 +22,12 @@ final class ArticleFields
 {
     private const int MAX_CENTS = 100_000_000_00;
 
+    /** Longest option value of an article group: as long as an article name, so a whole name fits as a value (TAK-0142). */
+    public const VALUE_MAX = 200;
+
+    /** Longest article name (the column is varchar(200)). */
+    public const NAME_MAX = 200;
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -40,7 +46,7 @@ final class ArticleFields
             'options.*' => ['array:name,values'],
             'options.*.name' => ['required', 'string', 'max:40'],
             'options.*.values' => ['required', 'array', 'min:1', 'max:60'],
-            'options.*.values.*' => ['required', 'string', 'max:40'],
+            'options.*.values.*' => ['required', 'string', 'max:'.self::VALUE_MAX],
             'vat_rate' => ['required', 'integer', Rule::in(Article::VAT_RATES)],
             'revenue_group' => ['nullable', 'string', 'max:40'],
             'cost_price_cents' => $cents,
@@ -53,6 +59,7 @@ final class ArticleFields
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
             'supplier_delivers' => ['nullable', 'boolean'],
+            'no_customer_discount' => ['nullable', 'boolean'],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'specifications' => ['nullable', 'array', 'max:50'],
@@ -63,7 +70,7 @@ final class ArticleFields
     }
 
     /**
-     * Checks that need the database: unit, category, EAN, options and the price mode.
+     * Checks that need the database: unit, category (required: a second or third level one, so the main category follows), EAN, options and the price mode.
      */
     public static function check(FormRequest $request, Validator $validator, bool $isGroup, ?string $articleId): void
     {
@@ -73,6 +80,9 @@ final class ArticleFields
         }
 
         $categoryId = $request->string('category_id')->toString();
+        if ($categoryId === '' && ! self::mayLackCategory($articleId)) {
+            $validator->errors()->add('category_id', ArticleText::get('category_required'));
+        }
         if ($categoryId !== '') {
             $category = Category::query()->select(['id', 'level', 'archived_at', 'parent_id'])->find($categoryId);
             if ($category === null || $category->level < Category::MIN_ARTICLE_LEVEL || $category->archived_at !== null) {
@@ -103,6 +113,20 @@ final class ArticleFields
         if ($request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
             $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
         }
+    }
+
+    /**
+     * A sub-article takes the category of its group, and an older article that never had one stays saveable until it is
+     * categorised (the counter on the article overview lists them); a new article or one that has a category must keep it.
+     */
+    private static function mayLackCategory(?string $articleId): bool
+    {
+        if ($articleId === null) {
+            return false;
+        }
+        $article = Article::query()->select(['id', 'group_id', 'category_id'])->find($articleId);
+
+        return $article !== null && ($article->group_id !== null || $article->category_id === null);
     }
 
     /** True when another article or any packaging already has this EAN. */
@@ -204,6 +228,10 @@ final class ArticleFields
         // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
         if ($request->exists('transport_cost_cents')) {
             $values['transport_cost_cents'] = $isGroup ? null : $optional('transport_cost_cents');
+        }
+        // "Geen klantkorting" (Prijsafspraken, ADR 0150): only changed when the caller sends the field.
+        if ($request->exists('no_customer_discount')) {
+            $values['no_customer_discount'] = $request->boolean('no_customer_discount');
         }
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {

@@ -3,14 +3,15 @@
 namespace App\Domains\Dashboard;
 
 use App\Domains\Settings\Modules;
+use App\Domains\Stock\StockDirectory;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, new webshop orders,
- * purchase proposals to approve and articles without a category. Every task needs the right and the module of its own
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, new webshop orders, unsent deposit invoices,
+ * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the right and the module of its own
  * screen; only tasks with at least one open point are returned, with at most five lines each.
  */
 final class OpenTasks
@@ -19,7 +20,7 @@ final class OpenTasks
 
     private const int NOT_INVOICED_DAYS = 30;
 
-    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly StockDirectory $stock) {}
 
     /**
      * @return list<array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}>
@@ -55,11 +56,20 @@ final class OpenTasks
             $tasks[] = $this->task('nog-niet-gefactureerd', 'Geleverd, nog niet gefactureerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.substr(Cells::text($row, 'updated_at'), 0, 10), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
+        if ($user->hasRight('facturen') && $this->modules->isOn('facturen')) {
+            // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
+            $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
+                ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');
+            $tasks[] = $this->task('aanbetaling-versturen', 'Aanbetalingsfacturen versturen', $query, '/facturen', ['id', 'number', 'customer_name', 'send_error'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => Cells::text($row, 'send_error') !== '' ? Cells::text($row, 'send_error') : 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
+        }
         if ($user->hasRight('voorraad') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
+            $noSupplier = $this->base('articles')->whereIn('id', $this->stock->belowMinimumWithoutSupplier()->select('levels.article_id'));
+            $tasks[] = $this->task('zonder-leverancier', 'Artikelen onder het minimum zonder voorkeursleverancier', $noSupplier, '/artikelen/voorraad?show=zonder-leverancier', [], null);
             $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
         }
 

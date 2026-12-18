@@ -54,8 +54,9 @@ final class KpiValues
         $from = $range['from']->toDateString();
         $to = $range['to']->toDateString();
         // Moments (timestamptz) of the period: from the start of the first day to the start of the day after the last.
-        $fromAt = $range['from']->setTimezone(self::ZONE)->startOfDay();
-        $toAt = $range['to']->setTimezone(self::ZONE)->addDay()->startOfDay();
+        // As UTC: a bound in Amsterdam time would be bound as its local clock string and read as UTC (1 or 2 hours off).
+        $fromAt = $range['from']->setTimezone(self::ZONE)->startOfDay()->utc();
+        $toAt = $range['to']->setTimezone(self::ZONE)->addDay()->startOfDay()->utc();
 
         return match ($kpi->key) {
             'openstaand' => $this->openInvoices(),

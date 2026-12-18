@@ -6,7 +6,6 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\PurchasePrices;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * GET /api/purchasing/suppliers/{supplier}/packs?article_id=: the purchase packs of one article at this supplier, so the
@@ -14,9 +13,8 @@ use Illuminate\Http\Request;
  */
 final class ListSupplierPacksController
 {
-    public function __invoke(Request $request, Supplier $supplier, PurchasePrices $prices): JsonResponse
+    public function __invoke(ListSupplierPacksRequest $request, Supplier $supplier, PurchasePrices $prices): JsonResponse
     {
-        $request->validate(['article_id' => ['required', 'uuid']]);
         $article = Article::query()->select(['id'])->findOrFail($request->string('article_id')->toString());
         $packs = $prices->supplierPacks($supplier->id, [$article->id])[$article->id] ?? [];
 

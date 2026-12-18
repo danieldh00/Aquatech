@@ -6,8 +6,10 @@ const assert = require('node:assert');
 const { createApp } = require('../src/server');
 const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
+const StockDisplay = require('../src/webshop/stock-display');
 const { buildCatalog, slugify, groupOf, createStorefrontData } = require('../src/webshop/storefront-data');
 const { decodeHtmlEntities } = require('../src/webshop/html-entities');
+const { stockLabelOf } = require('../src/webshop/storefront-pages');
 const { createLogin, createClient, listen } = require('./helpers/http-client');
 
 const SECRET = 'f'.repeat(64);
@@ -125,7 +127,7 @@ test('webshop aan: start, categorie en product zonder inloggen, zonder interne g
   const product = await anonymous.get('/product/pe-buis-25-mm-buis-25/');
   assert.strictEqual(product.status, 200);
   assert.match(product.text, /€ 1,82/);
-  assert.match(product.text, /Op voorraad/);
+  assert.match(product.text, /100 op voorraad/);
   assert.match(product.text, /https:\/\/shop\.test\/buis\.jpg/);
   assert.match(product.text, /Artikelnummer: BUIS-25/);
 
@@ -331,7 +333,7 @@ test('catalogus: subartikelen van een artikelgroep worden één regel met keuzes
   assert.deepStrictEqual(catalog.products.map((product) => product.name), ['Koppeling', 'Los artikel']);
   const group = catalog.products[0];
   assert.deepStrictEqual(group.subItems.map((subItem) => subItem.code), ['KOP-25', 'KOP-110'], 'subartikelen op maat gesorteerd');
-  assert.strictEqual(group.attributeName, 'Maat');
+  assert.strictEqual(group.attributeName, 'Variant');
   assert.strictEqual(group.priceIncl, 6.05, 'laagste prijs incl. btw');
   assert.strictEqual(group.inStock, true);
   assert.strictEqual(group.image, 'https://x.nl/k.jpg');
@@ -366,7 +368,7 @@ test('webshop: artikelgroep met subartikelen als regel met keuzelijst en eigen s
   const chosen = await anonymous.get(`/product/${slug}/?v=${encodeURIComponent(code32)}`);
   assert.strictEqual(chosen.status, 200);
   assert.match(chosen.text, /<h1>Koppeling pp 32 mm<\/h1>/, "titel toont de gekozen uitvoering (TAK-0026)");
-  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Maat: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
+  assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Variant: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
   const byCode = await anonymous.get(`/zoeken/?q=${encodeURIComponent(code32)}`);
   assert.strictEqual((byCode.text.match(/data-sub-item-row/g) || []).length, 1, 'zoeken op subartikelcode vindt de artikelgroep');
   const subItemProduct = createStorefrontData(db).catalogOf(main).subItemProducts.find((candidate) => candidate.code === code32);
@@ -403,4 +405,194 @@ test('webshop: voorraadstand uit het systeem en filter alleen op voorraad', asyn
     { id: 'B', code: 'B', name: 'Gereserveerd', unit: 'st', on_hand: 5, reserved: 5, sale_price: 1, vat_rate: 21 },
   ]);
   assert.deepStrictEqual(catalog.products.map((product) => [product.code, product.inStock]), [['B', false], ['A', true]]);
+});
+
+test('de voorraadweergave uit de nieuwe app (met_aantal) toont het aantal in de winkel (TAK-0139)', () => {
+  const catalog = buildCatalog([
+    { code: 'A', name: 'Pressflow', on_hand: 12, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'met_aantal' },
+    { code: 'B', name: 'Buis', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'op_voorraad' },
+    { code: 'C', name: 'Kabel', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]', stock_display: 'nalevering', stock_display_days: 10 },
+    { code: 'D', name: 'Auto', on_hand: 3, sale_price: 1, vat_rate: 21, categories: '[]' },
+  ]);
+  /**
+   * Returns the stock display the shop shows for one product code.
+   * @param {string} code Article code in the test catalogue.
+   * @returns {object|null} The display text object, or null for the automatic rule.
+   */
+  const shown = (code) => {
+    const product = catalog.products.find((item) => item.code === code);
+    return StockDisplay.displayOf(product.stockDisplay, product.stockDisplayDays, product.stockQty);
+  };
+  assert.strictEqual(shown('A'), null, 'met_aantal bestaat niet meer: automatisch');
+  assert.strictEqual(stockLabelOf(catalog.products.find((item) => item.code === 'A')).text, '12 op voorraad');
+  assert.strictEqual(shown('B').text, 'Op voorraad');
+  assert.strictEqual(shown('C').text, 'In nalevering, levertijd ca. 10 dagen');
+  assert.strictEqual(shown('D'), null, 'auto volgt de standaardregel');
+});
+
+test('maten van diameter en draadmaat staan als "<diameter> x <draadmaat>" in de winkel (TAK-0141)', () => {
+  const { sizeFormat } = require('../src/webshop/storefront-data');
+  assert.strictEqual(sizeFormat('16 mm 1/2'), '16 x 1/2');
+  assert.strictEqual(sizeFormat('PE t stuk binnendraad 16 mm * 1/2 " tyleen koppeling'), 'PE t stuk binnendraad 16 x 1/2 tyleen koppeling');
+  assert.strictEqual(sizeFormat('63 × 32 × 63 mm'), '63 × 32 × 63 mm', 'drie maten blijven staan');
+  const catalog = buildCatalog([
+    { id: 'g', code: 'G', name: 'Koppeling 16 mm * 1/2 "', is_group: 1, attributes: '[{"name":"Diameter","values":["20 mm"]},{"name":"Draadmaat","values":["3/4"]}]', categories: '[]' },
+    { id: 's', code: 'S', name: 'Koppeling', group_id: 'g', sub_values: '{"Diameter":"20 mm","Draadmaat":"3/4"}', on_hand: 1, sale_price: 1, vat_rate: 21, categories: '[]' },
+    { id: 't', code: 'T', name: 'Koppeling', group_id: 'g', sub_values: '{"Maat":"25 mm 1/2"}', on_hand: 1, sale_price: 1, vat_rate: 21, categories: '[]' },
+  ]);
+  const product = catalog.products[0];
+  assert.strictEqual(product.name, 'Koppeling 16 x 1/2');
+  assert.deepStrictEqual(product.subItems.map((item) => item.label), ['20 x 3/4', '25 x 1/2']);
+  assert.strictEqual(product.subItems[1].meta, 'Variant: 25 x 1/2');
+});
+
+test('view model van hoofdcategorie en categorie voor de Vue-pagina (TAK-0155): intern, met filters, voorbeeld als HTML', async () => {
+  const { db, anonymous, admin, main } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  db.prepare('INSERT INTO shop_products (tenant_id, id, name, image, categories) VALUES (?, ?, ?, ?, ?)').run(main, '77', 'x', 'https://shop.test/buis.jpg', '["Tyleen &amp; koppelingen"]');
+  db.prepare("UPDATE stock_items SET shop_product_id = '77' WHERE tenant_id = ? AND code = 'BUIS-25'").run(main);
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  // Zonder het interne kenmerk bestaat het adres niet; de gewone pagina's blijven HTML.
+  assert.strictEqual((await anonymous.get('/__shop-vm/groep/leidingen-toebehoren/')).status, 404);
+  assert.match((await anonymous.get('/groep/leidingen-toebehoren/')).type, /html/);
+
+  const group = await anonymous.get('/__shop-vm/groep/leidingen-toebehoren/', modelHeader);
+  assert.strictEqual(group.status, 200);
+  assert.strictEqual(group.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(group.body.group.slug, 'leidingen-toebehoren');
+  assert.strictEqual(group.body.hasCategory, false);
+  assert.ok(group.body.blocks.length > 0, 'blokken van de subcategorieën');
+  assert.strictEqual(group.body.list, null);
+
+  const categorySlug = group.body.blocks[0].slug;
+  const category = await anonymous.get(`/__shop-vm/categorie/${categorySlug}/?voorraad=1&sorteer=prijs-laag`, modelHeader);
+  assert.strictEqual(category.status, 200);
+  assert.strictEqual(category.body.hasCategory, true);
+  assert.deepStrictEqual(category.body.chain.map((item) => item.slug), [categorySlug]);
+  assert.strictEqual(category.body.list.onlyInStock, true);
+  assert.match(category.body.list.stockHref, /voorraad=1/);
+  assert.ok(category.body.list.cards.some((card) => card.code === 'BUIS-25'));
+
+  // Een voorbeeld en een onbekende categorie komen als gewone pagina terug.
+  const preview = await admin.get(`/__shop-vm/categorie/${categorySlug}/?voorbeeld=1`, modelHeader);
+  assert.match(preview.type, /html/);
+  const missing = await anonymous.get('/__shop-vm/categorie/bestaat-niet/', modelHeader);
+  assert.strictEqual(missing.status, 404);
+  assert.match(missing.type, /html/);
+});
+
+test('view model van de zoekpagina voor de Vue-pagina (TAK-0158): intern, resultaat, geen treffers, test telt niet mee', async () => {
+  const { db, anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/zoeken/?q=buis')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const found = await anonymous.get('/__shop-vm/zoeken/?q=buis&voorraad=1', modelHeader);
+  assert.strictEqual(found.status, 200);
+  assert.strictEqual(found.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(found.body.query, 'buis');
+  assert.strictEqual(found.body.stockFilter.onlyInStock, true);
+  assert.strictEqual(found.body.stockFilter.stockHref, './?q=buis&voorraad=1');
+  assert.ok(found.body.cards.some((card) => card.code === 'BUIS-25'));
+  assert.strictEqual(found.body.noResults, null);
+  assert.strictEqual(found.body.head.noindex, true);
+
+  const empty = await anonymous.get('/__shop-vm/zoeken/', modelHeader);
+  assert.strictEqual(empty.body.summary, null, 'zonder zoekterm alleen de uitnodiging');
+  assert.strictEqual(empty.body.stockFilter, null);
+
+  const none = await anonymous.get('/__shop-vm/zoeken/?q=zzzzqqqq', modelHeader);
+  assert.strictEqual(none.body.cards.length, 0);
+  assert.ok(none.body.noResults.groups.length > 0, 'de hoofdcategorieën als hulp');
+
+  const preview = await admin.get('/__shop-vm/zoeken/?q=buis&voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+  assert.strictEqual((await anonymous.get('/__shop-vm/zoeken?q=buis', modelHeader)).status, 200, 'zonder slash volgt de redirect van de oude pagina');
+  assert.ok(db, 'db beschikbaar');
+});
+
+test('view models van de CMS-pagina\'s voor de Vue-pagina (TAK-0161): intern, standaard Over ons, kennisbank, juridische pagina, 404', async () => {
+  const { anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/over-ons/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const about = await anonymous.get('/__shop-vm/over-ons/', modelHeader);
+  assert.strictEqual(about.status, 200);
+  assert.strictEqual(about.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(about.body.page.kind, 'about');
+  assert.strictEqual(about.body.head.title, 'Over ons \u2013 Aquatechshop.nl');
+
+  const index = await anonymous.get('/__shop-vm/kennisbank/?q=slang', modelHeader);
+  assert.strictEqual(index.body.page.kind, 'knowledge-index');
+  assert.strictEqual(index.body.canonical, false, 'een zoekopdracht in de kennisbank heeft geen canonical');
+  assert.strictEqual((await anonymous.get('/__shop-vm/advies/', modelHeader)).body.page.kind, 'advice-index');
+  assert.strictEqual((await anonymous.get('/__shop-vm/pagina/privacyverklaring/', modelHeader)).body.page.kind, 'content');
+
+  const missing = await anonymous.get('/__shop-vm/kennisbank/tips/bestaat-niet/', modelHeader);
+  assert.strictEqual(missing.status, 404);
+  assert.match(missing.type, /html/, 'een onbekende pagina komt als de oude 404-pagina terug');
+  assert.strictEqual((await anonymous.get('/__shop-vm/kennisbank/onzin/', modelHeader)).status, 404, 'onbekende rubriek');
+  const preview = await admin.get('/__shop-vm/over-ons/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+});
+
+test('view model van de startpagina voor de Vue-pagina (TAK-0163): intern, kenmerk vereist, home-model, voorbeeld als HTML', async () => {
+  const { anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+
+  const plain = await anonymous.get('/');
+  assert.strictEqual(plain.status, 200);
+  assert.match(plain.type, /html/, 'de gewone startpagina blijft HTML');
+  assert.strictEqual((await anonymous.get('/__shop-vm/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  const home = await anonymous.get('/__shop-vm/', modelHeader);
+  assert.strictEqual(home.status, 200);
+  assert.strictEqual(home.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(home.body.page.kind, 'home');
+  assert.strictEqual(home.body.canonical, true);
+  const preview = await admin.get('/__shop-vm/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
+});
+
+test('view models van inloggen en Mijn account voor de Vue-pagina (TAK-0168): intern, zelfde redirects, persoonlijk niet in cache', async () => {
+  const { base, anonymous, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } });
+  const modelHeader = { 'X-Shop-View-Model': '1' };
+  const stranger = createClient(base, { followRedirects: false });
+
+  assert.strictEqual((await anonymous.get('/__shop-vm/inloggen/')).status, 404, 'zonder het interne kenmerk bestaat het adres niet');
+  assert.match((await anonymous.get('/inloggen/')).type, /html/, 'de gewone pagina blijft HTML');
+
+  const login = await anonymous.get('/__shop-vm/inloggen/?volgende=afrekenen', modelHeader);
+  assert.strictEqual(login.status, 200);
+  assert.strictEqual(login.headers.get('x-shop-view-model'), '1');
+  assert.strictEqual(login.body.page.kind, 'login');
+  assert.strictEqual(login.body.canonical, false);
+  assert.ok(!login.body.head.canonicalPath, 'geen canonical: persoonlijke pagina');
+
+  const register = await anonymous.get('/__shop-vm/registreren/', modelHeader);
+  assert.strictEqual(register.body.page.kind, 'register');
+  assert.match(register.body.page.opened, /^\d+$/);
+
+  // Niet ingelogd: dezelfde redirect als de oude pagina, nooit persoonlijke gegevens.
+  for (const path of ['account/', 'bestellingen/', 'account/projectlijsten/', 'account/offertes/']) {
+    const page = await stranger.get(`/__shop-vm/${path}`, modelHeader);
+    const old = await stranger.get(`/${path}`);
+    assert.notStrictEqual(page.status, 200, `${path}: geen pagina zonder login`);
+    assert.strictEqual(page.status, old.status, `${path}: zelfde status`);
+    assert.strictEqual(page.location, old.location, `${path}: zelfde redirect`);
+    assert.strictEqual(page.headers.get('x-shop-view-model'), null, `${path}: geen view model zonder login`);
+  }
+
+  const account = await admin.get('/__shop-vm/account/', modelHeader);
+  assert.strictEqual(account.status, 200);
+  assert.strictEqual(account.body.page.kind, 'account');
+  assert.strictEqual(account.body.page.username, 'baas');
+  assert.strictEqual(account.headers.get('cache-control'), (await admin.get('/account/')).headers.get('cache-control'), 'zelfde cache-regel als de oude pagina');
+  assert.match(account.headers.get('cache-control') || '', /no-store/);
+
+  const preview = await admin.get('/__shop-vm/account/?voorbeeld=1', modelHeader);
+  assert.match(preview.type, /html/, 'een voorbeeld komt als gewone pagina terug');
 });

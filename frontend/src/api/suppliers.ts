@@ -22,6 +22,7 @@ export const SUPPLIER_CONTACT_ROLES = [
   { value: 'inkoop', label: 'Inkoop' },
   { value: 'verkoop', label: 'Verkoop' },
   { value: 'administratie', label: 'Administratie' },
+  { value: 'logistiek', label: 'Logistiek' },
   { value: 'overig', label: 'Overig' },
 ] as const
 
@@ -31,6 +32,7 @@ const contactSchema = z.object({
   role: z.string(),
   email: z.nullable(z.string()),
   phone: z.nullable(z.string()),
+  mobile: z.optional(z.nullable(z.string())),
 })
 
 export const supplierSchema = z.object({
@@ -140,7 +142,7 @@ export interface SupplierInput {
   franco_amount_cents: number | null
   default_discount_pct: string | null
   notes: string | null
-  contacts: { name: string; role: string; email: string | null; phone: string | null }[]
+  contacts: { name: string; role: string; email: string | null; phone: string | null; mobile: string | null }[]
 }
 
 const path = (id: string): string => `/api/suppliers/${encodeURIComponent(id)}`
@@ -164,6 +166,20 @@ export function updateSupplier(id: string, input: SupplierInput, client: ApiClie
 /** Checks the stored VAT number with VIES and keeps the result on the supplier. */
 export function checkSupplierVat(id: string, client: ApiClient = api): Promise<Supplier> {
   return client.request(`/api/suppliers/${encodeURIComponent(id)}/vat-check`, { method: 'POST', schema: supplierSchema })
+}
+
+const vatLookupSchema = z.object({
+  vat_number: z.string(),
+  status: z.enum(['geldig', 'ongeldig', 'onbereikbaar']),
+  checked_at: z.string(),
+  name: z.nullable(z.string()),
+  address: z.nullable(z.string()),
+})
+export type SupplierVatLookup = z.infer<typeof vatLookupSchema>
+
+/** Looks up a VAT number with VIES for the form, also for a supplier that is not saved yet; writes nothing. */
+export function lookupSupplierVat(vatNumber: string, client: ApiClient = api): Promise<SupplierVatLookup> {
+  return client.request(`/api/suppliers/vat-lookup?${new URLSearchParams({ vat_number: vatNumber }).toString()}`, { schema: vatLookupSchema })
 }
 
 export function archiveSupplier(id: string, client: ApiClient = api): Promise<Supplier> {

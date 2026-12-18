@@ -163,7 +163,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(11, $first['ran']);
+        $this->assertSame(17, $first['ran']);
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -183,8 +183,8 @@ final class MonitoringTest extends TestCase
             ->assertJsonPath('open_incidents.0.key', 'wachtrij')
             ->assertJsonPath('checks.0.key', 'database')
             ->assertJsonPath('checks.0.status', 'ok')
-            ->assertJsonPath('checks.5.key', 'wachtrij')
-            ->assertJsonPath('checks.5.status', 'open')
+            ->assertJsonPath('checks.7.key', 'wachtrij')
+            ->assertJsonPath('checks.7.status', 'open')
             ->assertJsonMissingPath('open_incidents.0.tenant_id');
 
         $this->getJson('/api/admin/monitoring/incidents?state=open')->assertOk()->assertJsonCount(1, 'incidents')->assertJsonPath('next', null);
@@ -225,7 +225,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 11);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 17);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)
@@ -247,6 +247,42 @@ final class MonitoringTest extends TestCase
         $this->assertSame('waarschuwing', $incident->severity);
         $this->assertSame('', $incident->notify_error, 'no mail set up is not a failed notice');
         Mail::assertNothingSent();
+    }
+
+    public function test_the_host_disk_and_a_skipped_backup_are_warned_before_updates_stop(): void
+    {
+        $status = sys_get_temp_dir().'/bewaking-status-'.bin2hex(random_bytes(4));
+        mkdir($status);
+        config(['filesystems.update_status' => $status]);
+        $write = static function (int $freeMb, string $state) use ($status): void {
+            file_put_contents($status.'/back-ups.json', json_encode([
+                'chains' => [],
+                'last' => ['state' => $state, 'message' => 'Back-up overgeslagen: te weinig vrije schijfruimte. Maak ruimte (servertaak 0010).', 'kind' => 'volledig', 'seconds' => 0, 'at' => '2026-12-12T09:00:00Z'],
+                'space' => ['free_mb' => $freeMb, 'total_mb' => 100000, 'next_full_mb' => 6000, 'next_incremental_mb' => 600],
+                'summarize_wal' => true,
+                'checked_at' => '2026-12-12T09:00:00Z',
+            ]));
+        };
+
+        $write(22000, 'overgeslagen');
+        $this->monitor()->runRound(force: true);
+        $disk = MonitorIncident::query()->where('check_key', 'schijf')->whereNull('resolved_at')->sole();
+        $this->assertSame('waarschuwing', $disk->severity, 'below 25% warns before the 20% update limit');
+        $this->assertStringContainsString('ongeveer 6000 MB', $disk->message, 'names the next full backup');
+        $this->assertStringContainsString('servertaak 0010', $disk->message);
+        $backup = MonitorIncident::query()->where('check_key', 'fysieke-back-up')->whereNull('resolved_at')->sole();
+        $this->assertSame('waarschuwing', $backup->severity, 'a skipped backup is a warning');
+
+        $write(15000, 'mislukt');
+        $this->monitor()->runRound(force: true);
+        $this->assertSame('fout', MonitorIncident::query()->where('check_key', 'schijf')->whereNull('resolved_at')->sole()->severity, 'below the update limit is an error');
+        $this->assertSame('fout', MonitorIncident::query()->where('check_key', 'fysieke-back-up')->whereNull('resolved_at')->sole()->severity);
+
+        $write(60000, 'geslaagd');
+        $this->monitor()->runRound(force: true);
+        $this->assertSame(0, MonitorIncident::query()->whereIn('check_key', ['schijf', 'fysieke-back-up'])->whereNull('resolved_at')->count(), 'enough room and a good backup close both');
+        array_map('unlink', glob($status.'/*') ?: []);
+        rmdir($status);
     }
 
     public function test_the_mollie_key_is_checked_at_most_once_an_hour(): void

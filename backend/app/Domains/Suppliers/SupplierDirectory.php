@@ -116,11 +116,11 @@ final class SupplierDirectory
      * Who gets a purchase order by mail (domain Purchasing, Melding: TAK-0022): the order address, else the general
      * address, with the contact name, customer number, country and language (nl, en, de) of the supplier. Null when the supplier does not exist.
      *
-     * @return array{id: string, name: string, contact_name: string, email: string, order_email: string, customer_no: string, country: string, language: string|null, archived: bool}|null
+     * @return array{id: string, name: string, contact_name: string, email: string, order_email: string, customer_no: string, country: string, address: string, postal_code: string, city: string, language: string|null, archived: bool}|null
      */
     public function contact(string $id): ?array
     {
-        $supplier = Supplier::query()->select(['id', 'name', 'contact_name', 'email', 'order_email', 'customer_no', 'country', 'language', 'archived_at'])->find($id);
+        $supplier = Supplier::query()->select(['id', 'name', 'contact_name', 'email', 'order_email', 'customer_no', 'country', 'language', 'archived_at', 'address', 'postal_code', 'city'])->find($id);
         if ($supplier === null) {
             return null;
         }
@@ -128,6 +128,7 @@ final class SupplierDirectory
         return [
             'id' => $supplier->id, 'name' => $supplier->name, 'contact_name' => $supplier->contact_name, 'email' => $supplier->email,
             'order_email' => $supplier->order_email, 'customer_no' => $supplier->customer_no,
+            'address' => $supplier->address, 'postal_code' => $supplier->postal_code, 'city' => $supplier->city,
             'country' => $supplier->country, 'language' => $supplier->language, 'archived' => $supplier->archived_at !== null,
         ];
     }

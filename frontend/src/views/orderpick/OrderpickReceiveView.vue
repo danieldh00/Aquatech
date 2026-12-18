@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchReceipts, lookupReceipt, type ReceiptSummary } from '@/api/receipts'
@@ -10,6 +10,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+
+import { AUTO_REFRESH_MS, inPwa, usePwaActions } from '@/pwa/in-pwa'
 
 import OrderpickModes from './OrderpickModes.vue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
@@ -22,6 +24,10 @@ import './orderpick.css'
  */
 
 const router = useRouter()
+const route = useRoute()
+/** Receiving without a purchase order is the same screen with `?zonder=1` (keeps the main bundle small). */
+const direct = computed(() => route.query.zonder === '1')
+const DirectView = defineAsyncComponent(() => import('./OrderpickReceiveDirectView.vue'))
 const orders = ref<ReceiptSummary[]>([])
 const note = ref('')
 const loading = ref(true)
@@ -84,28 +90,75 @@ function expected(date: string | null): string {
   return date === null ? '' : dateFormat.format(new Date(`${date}T12:00:00`))
 }
 
-function onVisible(): void {
-  if (document.visibilityState === 'visible') void load()
+/** Whether the list is a scan result (orders with the scanned article), which a refresh must not replace. */
+function showsScanResult(): boolean {
+  return note.value !== ''
 }
+
+/**
+ * Refreshes the list in the background: no busy state, and not while a scan result (a narrowed list with its note) is
+ * shown or a code is being typed, so the order someone is about to tap stays where it is.
+ */
+async function refreshQuietly(): Promise<void> {
+  if (document.visibilityState !== 'visible' || showsScanResult() || lookupText.value !== '') return
+  try {
+    const fresh = await fetchReceipts()
+    if (!showsScanResult()) orders.value = fresh
+  } catch {
+    // Keep the list on screen; the next round tries again.
+  }
+}
+
+function onVisible(): void {
+  void refreshQuietly()
+}
+
+/** In the mobile app: the page, which refreshes itself every minute and on return to the foreground. */
+const appPage = inPwa()
+let refreshTimer: number | undefined
+
+usePwaActions(() => appPage && !direct.value
+  ? [{ label: 'Ontvangen zonder inkooporder', primary: true, to: { name: 'orderpick-receive', query: { zonder: '1' } } }]
+  : [])
 
 onMounted(() => {
   void load()
   document.addEventListener('visibilitychange', onVisible)
+  if (appPage) refreshTimer = window.setInterval(() => { void refreshQuietly() }, AUTO_REFRESH_MS)
 })
-onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible) })
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisible)
+  window.clearInterval(refreshTimer)
+})
 </script>
 
 <template>
-  <div class="op">
+  <DirectView v-if="direct" />
+  <div
+    v-else
+    class="op"
+  >
     <OrderpickModes active="receive" />
     <div class="op-head">
       <h1>Goederen ontvangen</h1>
-      <UiButton
-        :busy="loading"
-        @click="load()"
-      >
-        Vernieuwen
-      </UiButton>
+      <div class="op-links">
+        <!-- In the mobile app this is a button in the bar above the tab bar (thumb reach, usePwaActions). -->
+        <RouterLink
+          v-if="!appPage"
+          class="op-link"
+          :to="{ name: 'orderpick-receive', query: { zonder: '1' } }"
+        >
+          Ontvangen zonder inkooporder
+        </RouterLink>
+        <!-- The app refreshes the list by itself; only the pc keeps the button. -->
+        <UiButton
+          v-if="!appPage"
+          :busy="loading"
+          @click="load()"
+        >
+          Vernieuwen
+        </UiButton>
+      </div>
     </div>
 
     <div

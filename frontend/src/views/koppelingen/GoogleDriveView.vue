@@ -41,6 +41,7 @@ interface DriveForm {
   redirect_uri: string
   folder_name: string
   keep_days: string
+  password: string
 }
 
 const route = useRoute()
@@ -76,6 +77,7 @@ function fill(answer: DriveBackup): void {
     redirect_uri: answer.redirect_uri,
     folder_name: answer.folder_name,
     keep_days: String(answer.keep_days),
+    password: '',
   }
 }
 
@@ -105,6 +107,7 @@ async function submit(): Promise<void> {
       redirect_uri: current.redirect_uri.trim(),
       folder_name: current.folder_name.trim(),
       keep_days: Number(current.keep_days),
+      ...(current.password === '' ? {} : { password: current.password }),
     }))
   })
   if (ok) notice.value = 'De instellingen van de Drive-kopie zijn opgeslagen.'
@@ -122,7 +125,7 @@ async function disconnect(): Promise<void> {
   notice.value = null
   testMessage.value = null
   const ok = await acting.run(async () => {
-    const answer = await disconnectDrive()
+    const answer = await disconnectDrive(form.value?.password ?? '')
     fill(answer.drive)
     notice.value = answer.revoked
       ? 'Verbinding verbroken en de toestemming bij Google ingetrokken. De back-ups op Drive blijven staan.'
@@ -380,6 +383,21 @@ const kinds: Record<string, string> = {
                 v-model="form.keep_days"
                 type="number"
                 inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Wachtwoord"
+              hint="Nodig om de kopie uit te zetten, minder dagen te bewaren of de verbinding te verbreken."
+              :error="saving.fieldError('password') ?? acting.fieldError('password')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.password"
+                type="password"
+                autocomplete="current-password"
                 :described-by="describedBy"
                 :invalid="invalid"
               />

@@ -3,6 +3,7 @@
 use App\Domains\Quotes\Http\ArchiveQuoteController;
 use App\Domains\Quotes\Http\CopyQuoteController;
 use App\Domains\Quotes\Http\DeleteQuoteController;
+use App\Domains\Quotes\Http\DocumentChainController;
 use App\Domains\Quotes\Http\InvoiceQuoteController;
 use App\Domains\Quotes\Http\ListQuotesController;
 use App\Domains\Quotes\Http\PreviewQuoteController;
@@ -85,3 +86,6 @@ Route::middleware(['throttle:60,1,offerte-openbaar', 'module:offertes'])->prefix
 Route::middleware(['throttle:10,1,offerte-reactie', 'module:offertes'])->prefix('public/quote')->group(function (): void {
     Route::post('/respond', [PublicQuoteController::class, 'respond'])->name('public-quote.respond');
 });
+
+// The chain quote -> orders -> work orders / invoices / shipments (TAK-0144); every part is filtered on its own right.
+Route::middleware(['auth:sanctum', 'throttle:240,1,documentketen'])->get('document-chain', DocumentChainController::class)->name('document-chain');

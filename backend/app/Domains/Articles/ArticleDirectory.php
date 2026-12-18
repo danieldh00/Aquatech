@@ -15,17 +15,17 @@ use Illuminate\Support\Facades\DB;
  * purchase price through this service (ADR 0030); a changed purchase price makes the sale price follow the factor.
  *
  * @phpstan-type ArticleBrief array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, stock_managed: bool, cost_price_cents: int|null}
- * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>}
+ * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>, no_customer_discount: bool, sub_sort: int}
  * @phpstan-type ArticleGroupRow array{id: string, code: string, name: string, unit: string, options: list<array{name: string, values: list<string>}>, category_id: string|null, description: string}
  * @phpstan-type CategoryRow array{id: string, parent_id: string|null, name: string, level: int, sort: int}
- * @phpstan-type PackagingRow array{article_id: string, code: string, name: string, factor: int, sale_price_cents: int|null, business_price_cents: int|null, ean: string|null, audience: string}
+ * @phpstan-type PackagingRow array{article_id: string, code: string, name: string, factor: int, sale_price_cents: int|null, business_price_cents: int|null, ean: string|null, audience: string, location: string}
  */
 final class ArticleDirectory
 {
     /** Columns of an orderable article. */
     private const array ARTICLE_COLUMNS = [
         'id', 'code', 'name', 'unit', 'ean', 'group_id', 'sub_values', 'vat_rate', 'sale_price_cents', 'business_price_cents',
-        'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications',
+        'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications', 'no_customer_discount', 'sub_sort',
     ];
 
     /** Whether this organisation has any article yet (the take-over of old orders waits for them). */
@@ -60,6 +60,22 @@ final class ArticleDirectory
     }
 
     /**
+     * Active articles without group and without sale price (they are not orderable, but they are in stock lists).
+     *
+     * @return list<array{id: string, code: string, name: string, unit: string, vat_rate: int, stock_managed: bool}>
+     */
+    public function unpriced(): array
+    {
+        $rows = [];
+        foreach (Article::query()->select(['id', 'code', 'name', 'unit', 'vat_rate', 'stock_managed'])->where('is_group', false)->whereNull('archived_at')
+            ->whereNull('sale_price_cents')->orderBy('name')->orderBy('code')->get() as $article) {
+            $rows[] = ['id' => $article->id, 'code' => $article->code, 'name' => $article->name, 'unit' => $article->unit, 'vat_rate' => $article->vat_rate, 'stock_managed' => (bool) $article->stock_managed];
+        }
+
+        return $rows;
+    }
+
+    /**
      * Active articles that can be sold: no group, not archived, with a sale price. Optionally only these ids or codes,
      * or only the sub-items of these article groups.
      *
@@ -87,7 +103,7 @@ final class ArticleDirectory
             $query->whereIn('group_id', $groupIds);
         }
         $rows = [];
-        foreach ($query->orderBy('name')->orderBy('code')->get() as $article) {
+        foreach ($query->orderByRaw('CASE WHEN sub_sort = 0 THEN 1 ELSE 0 END')->orderBy('sub_sort')->orderBy('name')->orderBy('code')->get() as $article) {
             $rows[] = [
                 'id' => $article->id,
                 'code' => $article->code,
@@ -105,6 +121,8 @@ final class ArticleDirectory
                 'stock_managed' => $article->stock_managed,
                 'description' => $article->description,
                 'specifications' => $article->specifications,
+                'no_customer_discount' => (bool) $article->no_customer_discount,
+                'sub_sort' => (int) $article->sub_sort,
             ];
         }
 
@@ -197,18 +215,50 @@ final class ArticleDirectory
         }
         $rows = [];
         $packagings = ArticlePackaging::query()
-            ->select(['article_id', 'code', 'name', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience'])
+            ->select(['article_id', 'code', 'name', 'factor', 'sale_price_cents', 'business_price_cents', 'ean', 'audience', 'location'])
             ->where('active', true)->whereIn('article_id', $articleIds)
             ->orderBy('factor')->orderBy('code')->get();
         foreach ($packagings as $packaging) {
             $rows[] = [
                 'article_id' => $packaging->article_id, 'code' => $packaging->code, 'name' => $packaging->name, 'factor' => $packaging->factor,
                 'sale_price_cents' => $packaging->sale_price_cents, 'business_price_cents' => $packaging->business_price_cents,
-                'ean' => $packaging->ean, 'audience' => $packaging->audience,
+                'ean' => $packaging->ean, 'audience' => $packaging->audience, 'location' => $packaging->location,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The name of the main category (level 1) per article, for sorting a picking list; a sub-article follows its group
+     * when it has no category of its own. Articles without a category are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, string>
+     */
+    public function mainCategoryNames(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $articles = Article::query()->select(['id', 'group_id', 'category_id'])->whereIn('id', $articleIds)->get();
+        $groupIds = array_values(array_unique(array_filter($articles->pluck('group_id')->all(), 'is_string')));
+        $groupCategory = $groupIds === [] ? [] : Article::query()->whereIn('id', $groupIds)->pluck('category_id', 'id')->all();
+        $categories = $this->categories();
+        $names = [];
+        foreach ($articles as $article) {
+            $categoryId = $article->category_id ?? ($article->group_id === null ? null : ($groupCategory[$article->group_id] ?? null));
+            for ($depth = 0; is_string($categoryId) && isset($categories[$categoryId]) && $depth < Category::MAX_LEVEL; $depth++) {
+                $parent = $categories[$categoryId]['parent_id'];
+                if ($parent === null || ! isset($categories[$parent])) {
+                    $names[$article->id] = $categories[$categoryId]['name'];
+                    break;
+                }
+                $categoryId = $parent;
+            }
+        }
+
+        return $names;
     }
 
     /**
@@ -426,10 +476,12 @@ final class ArticleDirectory
      */
     public function setCostPrice(string $id, int $cents, ?string $actorId, string $source): void
     {
+        $old = Article::query()->whereKey($id)->value('cost_price_cents');
         $changed = Article::query()->whereKey($id)->where('is_group', false)
             ->where(fn (Builder $other) => $other->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $cents))
             ->update(['cost_price_cents' => $cents]);
         if ($changed > 0) {
+            ArticleCostHistory::note($id, is_int($old) ? $old : null, $cents, $source, $actorId);
             $this->prices->reprice($actorId, $source, [$id]);
         }
     }

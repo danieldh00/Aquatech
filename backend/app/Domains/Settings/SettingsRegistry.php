@@ -47,17 +47,37 @@ final class SettingsRegistry
 
             // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
             'shopPublicUrl' => SettingDefinition::url(),
+            // Shop pages drawn by the new stack (Vue + SSR, ADR 0154), one switch per page; off = the old storefront page.
+            'shopVueProduct' => SettingDefinition::bool(true),
+            'shopVueBrowse' => SettingDefinition::bool(true),
+            'shopVueSearch' => SettingDefinition::bool(true),
+            'shopVueCart' => SettingDefinition::bool(true),
+            'shopVueContact' => SettingDefinition::bool(true),
+            'shopVueWholesale' => SettingDefinition::bool(true),
+            'shopVueCms' => SettingDefinition::bool(true),
+            'shopVueHome' => SettingDefinition::bool(true),
+            'shopVueAccount' => SettingDefinition::bool(true),
+            'shopVueCheckout' => SettingDefinition::bool(true),
+            // Shop page view models built by this app instead of the old storefront (Melding: TAK-0183); off = emergency stop.
+            'shopPhpModels' => SettingDefinition::bool(true),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),
             // Shipping methods and findability of the shop (ADR 0123): only via /api/webshop/shipping and /api/webshop/seo.
             'shopShipping' => SettingDefinition::internal(),
             'shopSeo' => SettingDefinition::internal(),
+            // Shipping classes (Melding: TAK-0080, ADR 0152): island postcodes and the start-set marker, only via /api/webshop/shipping-classes.
+            'shippingIslands' => SettingDefinition::internal(),
+            'shippingClassesSeeded' => SettingDefinition::internal(),
+            // Google Analytics and Clarity IDs of the shop (switch = the modules): only via /api/webshop/measurement.
+            'shopMeasurement' => SettingDefinition::internal(),
             // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
             'shopPaymentOptions' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
+            // Mobile app, Aandacht nodig (Melding: TAK-0036): days of warning before free time ends and of silence on an order.
+            'pwaAttentionDays' => SettingDefinition::int(3, 1, 30),
 
             // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
             // app with `mail:import-oud`. Without all four the values from the server environment (GRAPH_*) apply.
@@ -71,15 +91,22 @@ final class SettingsRegistry
             'webshopImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of stock and purchasing (`voorraad:import-oud --auto`, `inkoop:import-oud --auto`).
             'stockImport' => SettingDefinition::internal(),
+            'stockCountImport' => SettingDefinition::internal(),
+            // Outcome of taking over plan timeline, AI usage and audit log (historie:import-oud, TAK-0098).
+            'historyImport' => SettingDefinition::internal(),
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
             // Outcome of taking over the old price factors (part of `artikelen:import-oud --auto`, ADR 0110).
             'priceFactorsImport' => SettingDefinition::internal(),
+            // Outcome of taking over the old business discounts and delivery methods per category (artikelen:import-oud, TAK-0098).
+            'categoryRulesImport' => SettingDefinition::internal(),
             'shopTermsImport' => SettingDefinition::internal(),
             'shopCategoryNamesImport' => SettingDefinition::internal(),
             // Label templates for article labels (Beheer > Etiketten, ADR 0111).
             'labelTemplates' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
+            // Supplier PDFs and line manufacturer name/note of purchase orders (inkoop:import-oud, TAK-0098).
+            'purchaseExtrasImport' => SettingDefinition::internal(),
             'invoicesImport' => SettingDefinition::internal(),
             // Payment reminders (ADR 0053): steps, days and texts; on/off is the module Betalingsherinneringen. Only via /api/invoices/reminders.
             'paymentReminders' => SettingDefinition::internal(),
@@ -111,6 +138,10 @@ final class SettingsRegistry
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+            // Ship tracking by AIS (TAK-0088): on/off and the encrypted aisstream.io key, only via /api/admin/ais-stream.
+            'aisStream' => SettingDefinition::internal(),
+            // GO! Express link (TAK-0035): account, pickup address and limits per service; the password is stored encrypted inside it.
+            'goExpress' => SettingDefinition::internal(),
             // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
             'captcha' => SettingDefinition::internal(),
 
@@ -126,6 +157,8 @@ final class SettingsRegistry
             'quoteTemplates' => SettingDefinition::internal(),
             // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
             'mailLayout' => SettingDefinition::internal(),
+            // Own subject and text per mail template (Beheer > Mail-opmaak); only the changed templates are stored.
+            'mailTemplates' => SettingDefinition::internal(),
 
             // Visma eAccounting (ADR 0051): choices and controls, the own app registration, and the client secret and
             // refresh token (encrypted by VismaSettings, never in an answer).
@@ -142,6 +175,12 @@ final class SettingsRegistry
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),
             'backupDriveCheck' => SettingDefinition::internal(),
+
+            // Push notifications in the mobile app (ADR 0153): the VAPID key pair of the server, made on first use. The
+            // private key is encrypted (VapidKeys) and never leaves the server; only the public key goes to the app.
+            'pushVapid' => SettingDefinition::internal(),
+            // Which attention items of purchasing were already announced by push (AttentionPush).
+            'pushAttentionSeen' => SettingDefinition::internal(),
         ];
     }
 

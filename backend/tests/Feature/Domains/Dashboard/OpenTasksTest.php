@@ -44,6 +44,42 @@ final class OpenTasksTest extends TestCase
         $this->assertSame('/bestellingen/'.$id, $response->json('tasks.0.items.0.route'));
     }
 
+    public function test_an_unsent_deposit_invoice_is_a_task_until_it_is_sent(): void
+    {
+        // Melding: TAK-0129. The old dashboard showed "Aanbetalingsfacturen versturen".
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['facturen' => true]);
+        $tenantId = app(Tenancy::class)->id();
+        $unsent = $this->depositInvoice($tenantId, 'F2026-0001', ['send_error' => 'Geen e-mailadres']);
+        $this->depositInvoice($tenantId, 'F2026-0002', ['sent_at' => now()]);
+        $this->depositInvoice($tenantId, 'F2026-0003', ['paid_at' => now()]);
+        $this->depositInvoice($tenantId, 'F2026-0004', ['deposit' => null]);
+        $other = (string) Str::uuid();
+        DB::table('tenants')->insert(['id' => $other, 'name' => 'Andere', 'created_at' => now(), 'updated_at' => now()]);
+        $this->depositInvoice($other, 'F2026-0001', []);
+
+        $response = $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.key', 'aanbetaling-versturen')
+            ->assertJsonPath('tasks.0.title', 'Aanbetalingsfacturen versturen')->assertJsonPath('tasks.0.count', 1)
+            ->assertJsonPath('tasks.0.items.0.label', 'F2026-0001 · Jan Tuin')->assertJsonPath('tasks.0.items.0.meta', 'Geen e-mailadres');
+        $this->assertSame('/facturen/'.$unsent, $response->json('tasks.0.items.0.route'));
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->assertNotContains('aanbetaling-versturen', $this->taskKeys());
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function depositInvoice(string $tenantId, string $number, array $extra): string
+    {
+        $id = (string) Str::uuid();
+        DB::table('invoices')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'number' => $number, 'status' => 'definitief', 'kind' => 'factuur',
+            'invoice_date' => now()->toDateString(), 'due_date' => now()->addDays(14)->toDateString(), 'customer' => '{}', 'customer_name' => 'Jan Tuin',
+            'vat_breakdown' => '[]', 'deposit' => '{"quote_number":"O2026-0001"}', 'finalized_at' => now(), 'created_at' => now(), 'updated_at' => now(), ...$extra,
+        ]);
+
+        return $id;
+    }
+
     /** @return list<string> */
     private function taskKeys(): array
     {

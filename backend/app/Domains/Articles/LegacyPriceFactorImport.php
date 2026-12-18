@@ -3,15 +3,15 @@
 namespace App\Domains\Articles;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Settings\Legacy\LegacyMenuCategories;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Takes the old setting `priceFactors` over into the price settings of this app (ADR 0110): default factor and
  * rounding, the factor per supplier (suppliers kept their id at the article import) and the factor per category.
- * An old category was a node of the webshop menu, identified by a slug; it is matched to an article category of this
- * app on its name (or on the slug of that name). An unknown supplier or category is skipped and reported.
+ * An old category was a node of the webshop menu, identified by a slug; LegacyMenuCategories matches it to an article
+ * category of this app (TAK-0098). An unknown supplier or category is skipped and reported.
  *
  * Only fills what is still empty: a factor that was set in this app stays. Afterwards the sale prices that follow a
  * factor are put right, like after saving the price settings.
@@ -22,10 +22,10 @@ final class LegacyPriceFactorImport
 
     /**
      * @param  mixed  $old  the old value of `priceFactors`
-     * @param  array<string, string>  $slugNames  slug => name of the nodes of the old webshop menu (may be empty)
+     * @param  LegacyMenuCategories  $menu  matches a slug of the old webshop menu to an article category here
      * @return array<string, int> counts for the report
      */
-    public function run(mixed $old, array $slugNames, bool $dryRun = false): array
+    public function run(mixed $old, LegacyMenuCategories $menu, bool $dryRun = false): array
     {
         $counts = ['default' => 0, 'rounding' => 0, 'suppliers' => 0, 'suppliers_skipped' => 0, 'categories' => 0, 'categories_skipped' => 0, 'already_set' => 0, 'repriced' => 0];
         if (! is_array($old)) {
@@ -64,19 +64,15 @@ final class LegacyPriceFactorImport
         }
 
         $categories = [];
-        $byName = [];
-        foreach (Category::query()->select(['id', 'name', 'price_factor'])->get() as $category) {
-            $byName[Str::lower($category->name)][] = $category;
-            $byName['slug:'.Str::slug($category->name)][] = $category;
-        }
         foreach (self::rules($old['categories'] ?? null, 'categorySlug') as $slug => $factor) {
-            $found = $byName['slug:'.$slug] ?? (isset($slugNames[$slug]) ? ($byName[Str::lower($slugNames[$slug])] ?? []) : []);
-            if (count($found) !== 1) {
+            $categoryId = $menu->categoryOf((string) $slug);
+            $current = $categoryId === null ? null : Category::query()->select(['id', 'price_factor'])->whereKey($categoryId)->first();
+            if ($current === null) {
                 $counts['categories_skipped']++;
-            } elseif ($found[0]->price_factor !== null) {
+            } elseif ($current->price_factor !== null) {
                 $counts['already_set']++;
             } else {
-                $categories[$found[0]->id] = $factor;
+                $categories[$current->id] = $factor;
             }
         }
 

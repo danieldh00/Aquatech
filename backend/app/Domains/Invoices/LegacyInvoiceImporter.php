@@ -4,6 +4,8 @@ namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
+use App\Support\Legacy\LegacyLinks;
+use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
@@ -16,10 +18,13 @@ use Throwable;
  * customer or debtor is linked when it was imported before (klanten:import-oud). A final invoice keeps its number and
  * its stored totals: it is never recalculated (ADR 0009). Amounts of the old app (euros with decimals) become cents.
  *
- * Safe to run again: an invoice that is already here (same id) is left alone.
+ * Safe to run again: an invoice that is already here (same id) is left alone. A link to a work order, quote or web
+ * order that is not here yet stays empty; the importer of that order fills it (LegacyLinks::restore, Melding: TAK-0199).
  */
 final class LegacyInvoiceImporter
 {
+    public function __construct(private readonly Tenancy $tenancy) {}
+
     private const string NUMBER = '/^(.*?)(\d{4})-(\d+)$/';
 
     /**
@@ -41,12 +46,18 @@ final class LegacyInvoiceImporter
             $existing = Invoice::query()->pluck('id')->flip()->all();
             $customers = Customer::query()->pluck('id')->flip()->all();
             $debtors = Debtor::query()->pluck('id')->flip()->all();
+            $tenantId = $this->tenancy->id();
+            $parents = [
+                'work_orders' => LegacyLinks::existing('work_orders', $tenantId),
+                'quotes' => LegacyLinks::existing('quotes', $tenantId),
+                'web_orders' => LegacyLinks::existing('web_orders', $tenantId),
+            ];
             $credits = [];
 
             $rows = $legacy->table($schema.'.invoices')->where('tenant_id', $tenant)
                 ->select(['id', 'number', 'status', 'kind', 'credit_of', 'customer_id', 'customer_name', 'work_order_id', 'quote_id', 'invoice_date', 'due_date',
                     'subtotal', 'vat_total', 'total', 'data', 'stock_booked', 'finalized_at', 'paid_at', 'credited_at', 'exported_at', 'debtor_id',
-                    'shop_order_id', 'sent_at', 'sent_to', 'send_error', 'created_at', 'updated_at'])
+                    'shop_order_id', 'sent_at', 'sent_to', 'send_error', 'archived_at', 'created_at', 'updated_at'])
                 ->orderBy('created_at')->get();
             foreach ($rows as $row) {
                 $id = self::str($row->id);
@@ -55,7 +66,7 @@ final class LegacyInvoiceImporter
 
                     continue;
                 }
-                $this->importOne($row, $customers, $debtors, $counts);
+                $this->importOne($row, $customers, $debtors, $parents, $counts);
                 if (is_string($row->credit_of) && $row->credit_of !== '') {
                     $credits[$id] = $row->credit_of;
                 }
@@ -78,9 +89,10 @@ final class LegacyInvoiceImporter
     /**
      * @param  array<array-key, int>  $customers
      * @param  array<array-key, int>  $debtors
+     * @param  array{work_orders: array<string, true>, quotes: array<string, true>, web_orders: array<string, true>}  $parents
      * @param  array<string, int>  $counts
      */
-    private function importOne(\stdClass $row, array $customers, array $debtors, array &$counts): void
+    private function importOne(\stdClass $row, array $customers, array $debtors, array $parents, array &$counts): void
     {
         $data = json_decode(is_string($row->data ?? null) ? $row->data : '{}', true);
         $data = is_array($data) ? $data : [];
@@ -143,9 +155,9 @@ final class LegacyInvoiceImporter
             'kind' => ($row->kind ?? '') === 'credit' ? Invoice::CREDIT : Invoice::INVOICE,
             'customer_id' => $customerId,
             'debtor_id' => $debtorId,
-            'web_order_id' => $webOrderId,
-            'quote_id' => self::uuid($row->quote_id ?? null),
-            'work_order_id' => self::uuid($row->work_order_id ?? null),
+            'web_order_id' => LegacyLinks::keep(strtolower($webOrderId ?? ''), $parents['web_orders']),
+            'quote_id' => LegacyLinks::keep(strtolower(self::uuid($row->quote_id ?? null) ?? ''), $parents['quotes']),
+            'work_order_id' => LegacyLinks::keep(strtolower(self::uuid($row->work_order_id ?? null) ?? ''), $parents['work_orders']),
             'source' => 'import',
             'invoice_date' => $invoiceDate,
             'due_date' => self::date($row->due_date ?? null) ?? $invoiceDate,
@@ -179,6 +191,7 @@ final class LegacyInvoiceImporter
             'credited_at' => $row->credited_at ?? null,
             'exported_at' => $row->exported_at ?? null,
             'sent_at' => $row->sent_at ?? null,
+            'archived_at' => $row->archived_at ?? null,
             'sent_to' => self::text($row->sent_to ?? null, 254),
             'send_error' => self::text($row->send_error ?? null, 500),
             'created_at' => $row->created_at ?? CarbonImmutable::now(),

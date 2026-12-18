@@ -10,7 +10,7 @@ use App\Support\Money;
  * quote and the invoice made from it always agree: section materiaal counts as revenue group producten, arbeid as
  * arbeid, overig as overig. An option only counts when it is selected. Prices are excl. VAT.
  *
- * @phpstan-type QuoteMathLine array{section: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, optional?: bool, selected?: bool}
+ * @phpstan-type QuoteMathLine array{section: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, optional?: bool, selected?: bool, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null}
  * @phpstan-type QuoteTotals array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, amount_cents: int}>}
  */
 final class QuoteMath
@@ -31,11 +31,11 @@ final class QuoteMath
             }
             $mathLines[] = [
                 'quantity_hundredths' => $line['quantity_hundredths'],
-                'unit_price_cents' => $line['unit_price_cents'],
+                'unit_price_cents' => LineDiscount::netUnitCents($line['unit_price_cents'], $line['discount_type'] ?? null, $line['discount_bp'] ?? null, $line['discount_cents'] ?? null),
                 'vat_rate' => $line['vat_rate'],
                 'revenue_group' => self::GROUP_OF[$line['section']] ?? 'overig',
             ];
-            $sections[$line['section']] = ($sections[$line['section']] ?? 0) + InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']);
+            $sections[$line['section']] = ($sections[$line['section']] ?? 0) + LineDiscount::amount($line);
         }
         $totals = InvoiceMath::totals($mathLines, false, $discountType === 'amount' ? 'amount' : 'pct', $discountBp, $discountCents, $reverseCharge);
         $sectionRows = [];

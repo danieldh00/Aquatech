@@ -63,8 +63,10 @@ final class PersonDataService
                 array_push($retained, ...$source->retainedDebtorIds($customer));
             }
 
+            // The other domains first: they may need the customer's e-mail address or account, which the customer
+            // record erases.
             $counts = [];
-            foreach ($this->sources() as $source) {
+            foreach ([...$this->domainSources(), $this->record] as $source) {
                 foreach ($source->anonymize($customer) as $kind => $count) {
                     $counts[$kind] = ($counts[$kind] ?? 0) + $count;
                 }
@@ -78,11 +80,38 @@ final class PersonDataService
     }
 
     /**
+     * Every table a source covers, for the convention test and the documentation of what erasure reaches.
+     *
+     * @return list<string>
+     */
+    public function coveredTables(): array
+    {
+        $tables = [];
+        foreach ($this->sources() as $source) {
+            array_push($tables, ...$source->tables());
+        }
+
+        return array_values(array_unique($tables));
+    }
+
+    /**
+     * The customer record first, then every domain.
+     *
      * @return list<PersonDataSource>
      */
     private function sources(): array
     {
-        $sources = [$this->record];
+        return [$this->record, ...$this->domainSources()];
+    }
+
+    /**
+     * The sources the other domains tagged in the container.
+     *
+     * @return list<PersonDataSource>
+     */
+    private function domainSources(): array
+    {
+        $sources = [];
         foreach ($this->container->tagged(PersonDataSource::TAG) as $source) {
             if ($source instanceof PersonDataSource) {
                 $sources[] = $source;

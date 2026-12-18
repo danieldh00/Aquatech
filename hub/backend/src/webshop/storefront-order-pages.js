@@ -4,8 +4,10 @@
 
 const crypto = require('crypto');
 const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat } = require('./storefront-pages');
+const { formStamp } = require('./form-fill');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
+const { saveFormHtml, noticeHtml: projectListNoticeHtml } = require('./storefront-project-list-pages');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 
@@ -134,10 +136,10 @@ const QUOTE_ERRORS = {
  * @param {object[]} groups Alle hoofdcategorieën.
  * @param {string} [notice] Een melding bovenaan, bijvoorbeeld dat een wijziging niet meer in de wagen paste.
  * @param {?{ added: number, notOrderable: string[], otherUnit?: string[] }} [fromPlan] Uitkomst van "in winkelwagen" vanuit de planner: aantal toegevoegde artikelen, de codes die niet te bestellen zijn en de codes die de shop in een andere eenheid verkoopt.
- * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
+ * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, quoteForm?: boolean, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
  * @returns {string} De HTML-pagina.
  */
-function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', reordered = null } = {}) {
+function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', quoteForm = false, reordered = null, projectList = false, projectListNotice = '' } = {}) {
   const leadText = shipping ? `${shipping.leadText[0].toUpperCase()}${shipping.leadText.slice(1)}` : '';
   const planInfo = fromPlan ? `${fromPlan.added > 0 ? `<div class="form-info" role="status"><p>Het materiaal uit je plan staat in je winkelwagen (${fromPlan.added} ${fromPlan.added === 1 ? 'artikel' : 'artikelen'}). Controleer de aantallen en reken af.</p></div>` : ''}${fromPlan.notOrderable.length ? `<div class="form-error" role="alert"><p>Deze onderdelen uit je plan zijn niet in de webshop te bestellen: ${fromPlan.notOrderable.map(escapeHtml).join(', ')}.</p></div>` : ''}${fromPlan.otherUnit && fromPlan.otherUnit.length ? `<div class="form-error" role="alert"><p>Deze onderdelen verkopen we in een andere eenheid dan je plan (bijvoorbeeld per rol in plaats van per meter) en staan daarom niet in je winkelwagen: ${fromPlan.otherUnit.map(escapeHtml).join(', ')}. Kies zelf het aantal dat je nodig hebt.</p></div>` : ''}` : '';
   if (!cart.lines.length && !cart.missing.length) {
@@ -156,13 +158,14 @@ function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = 
   const missing = cart.missing.length ? `<div class="form-error" role="alert"><p>Niet meer te koop: ${cart.missing.map(escapeHtml).join(', ')}.</p>${cart.missing.map((code) => `<form class="inline" method="post" action="./"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" value="${escapeHtml(code)}"><button class="button secondary" type="submit">Verwijder ${escapeHtml(code)}</button></form>`).join('')}</div>` : '';
   const full = notice ? `<div class="form-error" role="alert"><p>${escapeHtml(notice)}</p></div>` : '';
   const body = `<section class="cart cart-page"><h1>Winkelwagen</h1>
-${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${QUOTE_ERRORS[quoteError] ? `<div class="form-error" role="alert"><p>${QUOTE_ERRORS[quoteError]}</p></div>` : ''}${full}${missing}
+${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${projectListNotice ? projectListNoticeHtml(projectListNotice) : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${QUOTE_ERRORS[quoteError] ? `<div class="form-error" role="alert"><p>${QUOTE_ERRORS[quoteError]}</p></div>` : ''}${full}${missing}
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${vatSuffix(showExcl, cart.pricesExcl)}</th><th>Aantal</th><th class="num">Totaal${vatSuffix(showExcl, cart.pricesExcl)}</th><th></th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${totalRows(cart.totals, cart.pricesExcl)}</tfoot></table></div>
 ${shippingBlock(shipping, Boolean(cart.pricesExcl))}
 <p class="note">${cart.pricesExcl ? 'Je ziet zakelijke prijzen. ' : ''}${showExcl ? 'De regels staan excl. btw; het totaal hieronder is het te betalen bedrag. ' : ''}${paymentNote(paymentOptions)}</p>
 <div class="cart-actions"><a class="button secondary" href="${escapeHtml(continueHref)}">Verder winkelen</a>
-${quoteRequest ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
+${projectList ? saveFormHtml() : ''}
+${quoteRequest && quoteForm ? '<a class="button secondary" href="offerte/">Offerte aanvragen</a>' : ''}${quoteRequest && !quoteForm ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
 ${cart.ok ? `<a class="button" href="${ROOT}afrekenen/">Naar afrekenen</a>` : '<span class="note">Pas eerst je winkelwagen aan om af te rekenen.</span>'}</div>
 ${trustStrip(ROOT, { leadText, freeFrom: shipping ? shipping.freeFrom : 0, business: Boolean(cart.pricesExcl), online: paymentOptions.includes('online') })}
 </section>`;
@@ -199,7 +202,18 @@ function addressLookupRow() {
  * @returns {string} Attributen voor het keuzerondje, of leeg.
  */
 function summaryData(option, summary, business) {
-  if (!summary) return '';
+  return Object.entries(summaryAttributes(option, summary, business)).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
+}
+
+/**
+ * The data attributes of summaryData() as name/value pairs (also used by the view model of the Vue checkout page).
+ * @param {{ label: string, price: number }} option The shipping option.
+ * @param {?object} summary The totals for this option, or nothing when the option is not available.
+ * @param {boolean} business true for a business customer (amounts excl. VAT).
+ * @returns {Record<string, string>} The attributes, empty without totals.
+ */
+function summaryAttributes(option, summary, business) {
+  if (!summary) return {};
   const shown = business ? summary.shipping.priceExcl : summary.shipping.price;
   const charged = option.price > 0;
   const attributes = {
@@ -210,7 +224,7 @@ function summaryData(option, summary, business) {
     'data-total-caption': totalCaption(business, summary.shifted),
     'data-note': vatNoteText(business, summary.shifted, summary.otherNumber),
   };
-  return Object.entries(attributes).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
+  return attributes;
 }
 
 /**
@@ -356,7 +370,7 @@ ${checkoutField({ name: 'name', label: 'Naam', value: value.name || '', autocomp
 ${guest ? '' : checkoutField({ name: 'company', label: business ? 'Bedrijfsnaam' : 'Bedrijfsnaam (optioneel)', value: value.company || '', autocomplete: 'organization', required: business })}
 ${!business && !guest ? `${checkoutField({ name: 'vatNumber', label: 'Btw-nummer (optioneel, voor zakelijke klanten)', value: value.vatNumber || '', autocomplete: 'off', required: false })}<p class="note" data-vat-check-status hidden></p>` : ''}
 ${business ? checkoutField({ name: 'vatNumber', label: 'Btw-nummer (optioneel, bijvoorbeeld BE0123456789)', value: value.vatNumber || '', autocomplete: 'off', required: false }) : ''}
-${viewer.email ? `<label class="form-field"><span>E-mailadres</span><input name="email" type="email" value="${escapeHtml(viewer.email)}" autocomplete="email" readonly><small>De bevestiging gaat naar het e-mailadres van je account; wijzigen kan in <a href="../app/profiel/">Mijn profiel</a>.</small></label>` : checkoutField({ name: 'email', label: guest ? 'E-mailadres (hierheen sturen we de bevestiging en de link naar je bestelling)' : 'E-mailadres', value: value.email || '', autocomplete: 'email', type: 'email' })}
+${viewer.email ? `<label class="form-field"><span>E-mailadres</span><input name="email" type="email" value="${escapeHtml(viewer.email)}" autocomplete="email" readonly><small>De bevestiging gaat naar het e-mailadres van je account; wijzigen kan in <a href="../account/profiel/">Mijn profiel</a>.</small></label>` : checkoutField({ name: 'email', label: guest ? 'E-mailadres (hierheen sturen we de bevestiging en de link naar je bestelling)' : 'E-mailadres', value: value.email || '', autocomplete: 'email', type: 'email' })}
 ${checkoutField({ name: 'phone', label: 'Telefoon (optioneel)', value: value.phone || '', autocomplete: 'tel', required: false, type: 'tel' })}
 ${shippingChoice(quote, country, method, summaries, business)}
 <h2 data-address-heading data-heading-same="Bezorg- en factuuradres" data-heading-other="Factuuradres">${deliverySame ? 'Bezorg- en factuuradres' : 'Factuuradres'}</h2>
@@ -374,6 +388,8 @@ ${addressBlock({ delivery: true, value })}
 ${guest || !business ? '' : dropshipChoice(value)}
 ${paymentChoice(paymentOptions, value.paymentMethod)}
 <label class="terms-check"><input type="checkbox" name="terms" value="ja" required${value.terms === 'ja' ? ' checked' : ''}><span>Ik ga akkoord met de <a href="${ROOT}pagina/algemene-voorwaarden/" target="_blank" rel="noopener">algemene voorwaarden</a> en heb de <a href="${ROOT}pagina/privacyverklaring/" target="_blank" rel="noopener">privacyverklaring</a> gelezen. Als consument heb je <a href="${ROOT}pagina/herroepingsrecht/" target="_blank" rel="noopener">herroepingsrecht</a>.</span></label>
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+${formStamp()}
 ${captchaFields('checkout')}
 <button class="button" type="submit" name="action" value="place">${paymentOptions.length === 1 && paymentOptions[0] === 'online' ? 'Bestellen en betalen' : 'Bestelling plaatsen'}</button>
 </form>
@@ -454,10 +470,10 @@ const formatDate = (iso) => {
  * plaatsen (`thanks`) met een bedankt, anders als onderdeel van de bestelhistorie.
  * @param {object} order De bestelling (met regels, adres, totalen en verloop).
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ thanks?: boolean, invoice?: ?{ number: string, status: string }, returnsHtml?: string, payError?: string, autoPay?: boolean, guest?: boolean, accountOffer?: ?{ error?: string }, accountCreated?: boolean }} [options] thanks: direct na het plaatsen; invoice: de definitieve factuur bij de bestelling (download als PDF); returnsHtml: het blok Retourneren (storefront-return-pages.js); payError: een melding bij het starten van de betaling; autoPay: stuur de klant meteen door naar de betaalpagina; guest: de klant bekijkt de bestelling met de persoonlijke link (zonder account); accountOffer: het aanbod om een account te maken (alleen voor een gast zonder ingelogd account; met een eventuele foutmelding); accountCreated: het account is zojuist gemaakt.
+ * @param {{ thanks?: boolean, invoice?: ?{ number: string, status: string }, returnsHtml?: string, payError?: string, autoPay?: boolean, guest?: boolean, accountOffer?: ?{ error?: string }, accountCreated?: boolean, editNotice?: string }} [options] thanks: direct na het plaatsen; invoice: de definitieve factuur bij de bestelling (download als PDF); returnsHtml: het blok Retourneren (storefront-return-pages.js); payError: een melding bij het starten van de betaling; autoPay: stuur de klant meteen door naar de betaalpagina; guest: de klant bekijkt de bestelling met de persoonlijke link (zonder account); accountOffer: het aanbod om een account te maken (alleen voor een gast zonder ingelogd account; met een eventuele foutmelding); accountCreated: het account is zojuist gemaakt; editNotice: uitkomst van een wijziging door de klant (foutcode of 'ok').
  * @returns {string} De HTML-pagina.
  */
-function orderPage(order, groups = [], { thanks = false, invoice = null, returnsHtml = '', payError = '', autoPay = false, guest = false, accountOffer = null, accountCreated = false } = {}) {
+function orderPage(order, groups = [], { thanks = false, invoice = null, returnsHtml = '', payError = '', autoPay = false, guest = false, accountOffer = null, accountCreated = false, editNotice = '' } = {}) {
   const business = order.customerGroup === 'zakelijk';
   const rows = order.lines.map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num">${escapeHtml(formatPrice(business ? line.unitExcl : line.unitIncl))}</td><td class="num">${line.qty}</td><td class="num">${escapeHtml(formatPrice(business && line.lineExcl !== undefined ? line.lineExcl : line.lineTotal))}</td></tr>`).join('');
   const vatNote = order.vat && order.vat.shifted ? `<p class="note">Btw verlegd naar de afnemer${order.vat.number ? ` (btw-nummer ${escapeHtml(order.vat.number)})` : ''}.</p>` : business && order.vat && order.vat.number ? `<p class="note">Btw-nummer: ${escapeHtml(order.vat.number)}</p>` : '';
@@ -472,12 +488,20 @@ function orderPage(order, groups = [], { thanks = false, invoice = null, returns
   const payBlock = online ? paymentBlock(order, { payError, waiting }) : '';
   const invoiceBlock = invoice ? `<p>Factuur <strong>${escapeHtml(invoice.number)}</strong>: <a href="factuur.pdf">Download als PDF</a></p>` : '';
   const history = order.history.length ? `<p class="note">Verloop: ${order.history.map((step) => `${escapeHtml(STATUS_LABELS[step.status] || step.status)} (${escapeHtml(formatDate(step.at))})`).join(' → ')}</p>` : '';
-  const body = `<section class="cart">${intro}
+  const dropship = dropshipBlock(order, thanks);
+  const statusPill = `<p class="order-status">Status: <strong class="status-pill">${escapeHtml(order.statusLabel)}</strong></p>`;
+  const body = `<section class="cart order-page">${intro}
+<div class="order-layout">
+<div class="order-main order-card">
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${business ? ' excl. btw' : ''}</th><th class="num">Aantal</th><th class="num">Totaal${business ? ' excl. btw' : ''}</th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${shippingRow(order.shipping, business)}${totalRows(order.totals, business, Boolean(order.vat && order.vat.shifted))}</tfoot></table></div>
-${vatNote}${deliveryBlock(order)}
-${dropshipBlock(order, thanks)}${payBlock}<p>Status: <strong>${escapeHtml(order.statusLabel)}</strong></p>
-${invoiceBlock}${history}
+${vatNote}</div>
+<aside class="order-side">
+<div class="order-card"><h2>Aflevering</h2>${deliveryBlock(order)}</div>
+<div class="order-card"><h2>Betaling en status</h2>${payBlock}${statusPill}${invoiceBlock}${deliveryStatusBlock(order.fulfilment)}${history}</div>
+${dropship ? `<div class="order-card">${dropship}</div>` : ''}
+</aside></div>
+${guest ? '' : editBlock(order, editNotice)}
 ${returnsHtml}
 ${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. Bevestig je e-mailadres via de mail die we je stuurden; daarna kun je inloggen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
 <div class="cart-actions"><a class="button" href="${DETAIL_ROOT}">Verder winkelen</a>${guest ? '' : ` <a class="button secondary" href="${DETAIL_ROOT}bestellingen/">Al mijn bestellingen</a>`}${order.lines.length ? `<form class="inline" method="post" action="opnieuw/"><button class="button secondary" type="submit">Opnieuw bestellen</button></form>` : ''}</div></section>`;
@@ -580,21 +604,97 @@ function guestLinkInvalidPage(groups = []) {
 }
 
 /**
+ * De verwachte leverdatum van een backorderregel als tekst: de datum, of "Levertijd volgt" zolang er geen inkooporder met datum is.
+ * @param {?string} expectedOn De verwachte datum (ISO), of niets.
+ * @returns {string} De tekst.
+ */
+const expectedText = (expectedOn) => (expectedOn ? `Verwacht ${formatDate(expectedOn)}` : 'Levertijd volgt');
+
+/**
+ * Het blok Openstaande backorders in Mijn bestellingen (TAK-0087): per regel de bestelling, het artikel, het aantal in backorder en de verwachte datum.
+ * @param {{ orderId: string, orderNumber: string, name: string, code: string, unit: string, backorder: number, expectedOn: ?string }[]} backorders De openstaande regels.
+ * @returns {string} HTML van het blok, of leeg zonder backorders.
+ */
+function backordersBlock(backorders) {
+  if (!backorders || !backorders.length) return '';
+  const rows = backorders.map((row) => `<tr><td><a href="../bestelling/${escapeHtml(row.orderId)}/">${escapeHtml(row.orderNumber)}</a></td><td>${escapeHtml(row.name)}<br><small>Artikelnr.: ${escapeHtml(row.code)}</small></td><td class="num">${row.backorder}${row.unit ? ` ${escapeHtml(row.unit)}` : ''}</td><td>${escapeHtml(expectedText(row.expectedOn))}</td></tr>`).join('');
+  return `<h2 id="backorders">Openstaande backorders</h2>
+<p class="note">Deze artikelen zijn nog niet geleverd. De verwachte datum is indicatief.</p>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Artikel</th><th class="num">In backorder</th><th>Verwacht</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/** Vaste meldingen bij een geweigerde wijziging (nooit de tekst van de API). */
+const EDIT_ERRORS = {
+  customer_edit_locked: 'Deze bestelling kan niet meer door jou worden gewijzigd. Neem contact met ons op.',
+  lines_locked: 'We zijn al begonnen met picken: je kunt alleen nog artikelen toevoegen.',
+  order_paid: 'Bij een betaalde bestelling kun je alleen artikelen toevoegen of het aantal verhogen.',
+  order_not_open: 'Deze bestelling is niet meer open. Neem contact met ons op om hem te wijzigen.',
+  payment_open: 'Er loopt nog een betaling voor deze bestelling. Rond die eerst af of wacht tot hij verlopen is.',
+  unknown_article: 'Dit artikelnummer kennen we niet. Controleer het nummer.',
+  invalid_quantity: 'Vul een geldig aantal in.',
+};
+
+/**
+ * Het blok Bestelling wijzigen in Mijn account (TAK-0041): zolang de bestelling open staat en het personeel het toestaat kan de klant
+ * aantallen aanpassen, regels verwijderen en artikelen toevoegen; bij een betaalde bestelling of als het picken is begonnen alleen
+ * erbij. Anders staat er dat hij contact moet opnemen.
+ * @param {{ status: string, lines: { lineId: ?string, name: string, code: string, qty: number }[], edit: ?{ allowed: boolean, paid: boolean, full: boolean } }} order De bestelling.
+ * @param {string} [notice] Foutcode van een eerdere poging, of 'ok' na een gelukte wijziging.
+ * @returns {string} HTML van het blok, of leeg als de bestelling niet te wijzigen valt.
+ */
+function editBlock(order, notice = '') {
+  if (!order.edit || order.status !== 'nieuw') return '';
+  const message = notice === 'ok' ? '<p class="form-info" role="status">Je bestelling is gewijzigd. We hebben je een nieuwe bevestiging gestuurd.</p>'
+    : Object.hasOwn(EDIT_ERRORS, notice) ? `<p class="form-error" role="alert">${escapeHtml(EDIT_ERRORS[notice])}</p>` : '';
+  if (!order.edit.allowed) return `<h2 id="wijzigen">Bestelling wijzigen</h2>${message}<p>Neem contact met ons op om je bestelling te wijzigen.</p>`;
+  const onlyMore = order.edit.paid || !order.edit.full;
+  const rows = order.lines.filter((line) => line.lineId).map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num"><input type="number" inputmode="numeric" name="qty:${escapeHtml(line.lineId)}" value="${line.qty}" min="${onlyMore ? line.qty : 0}" max="99999" aria-label="Aantal ${escapeHtml(line.name)}"></td></tr>`).join('');
+  const hint = order.edit.paid ? 'Je bestelling is al betaald: je kunt artikelen toevoegen of een aantal verhogen. Het extra bedrag krijg je op een aparte factuur.'
+    : order.edit.full ? 'Zet een aantal op 0 om een regel te verwijderen.' : 'We zijn al begonnen met picken: je kunt alleen nog artikelen toevoegen of een aantal verhogen.';
+  return `<h2 id="wijzigen">Bestelling wijzigen</h2>${message}
+<form method="post" action="wijzigen/"><p class="muted">${escapeHtml(hint)}</p>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Aantal</th></tr></thead><tbody>${rows}
+<tr><td><label>Artikel toevoegen<br><input type="text" name="addCode" maxlength="60" placeholder="Artikelnummer" autocomplete="off"></label></td><td class="num"><input type="number" inputmode="numeric" name="addQty" value="1" min="1" max="99999" aria-label="Aantal nieuw artikel"></td></tr></tbody></table></div>
+<button class="button" type="submit">Wijziging opslaan</button></form>`;
+}
+
+/**
+ * Het blok Levering op de pagina van een bestelling (TAK-0087): per regel geleverd en in backorder met de verwachte datum, en de zendingen met volgcode.
+ * Alleen bij een bestelling met een zending of een backorder; zonder leverstatus (oude opslag) of voor een gewone bestelling blijft het leeg.
+ * @param {?{ hasBackorder: boolean, lines: object[], shipments: object[] }} fulfilment De leverstatus uit de API.
+ * @returns {string} HTML van het blok, of leeg.
+ */
+function deliveryStatusBlock(fulfilment) {
+  if (!fulfilment || (!fulfilment.hasBackorder && !fulfilment.shipments.length)) return '';
+  /**
+   * De statustekst van één regel.
+   * @param {{ status: string, backorder: number, delivered: number }} line De regel.
+   * @returns {string} De tekst.
+   */
+  const label = (line) => (line.status === 'geleverd' ? 'Geleverd' : line.backorder > 0 && line.delivered > 0 ? 'Deels in backorder' : line.backorder > 0 ? 'In backorder' : 'In behandeling');
+  const rows = fulfilment.lines.map((line) => `<tr><td>${escapeHtml(line.name)}<br><small>Artikelnr.: ${escapeHtml(line.code)}</small></td><td class="num">${line.ordered}</td><td class="num">${line.delivered}</td><td class="num">${line.backorder}</td><td>${escapeHtml(label(line))}${line.backorder > 0 ? `<br><small>${escapeHtml(expectedText(line.expectedOn))}</small>` : ''}</td></tr>`).join('');
+  const shipments = fulfilment.shipments.length ? `<p class="note">Zendingen: ${fulfilment.shipments.map((shipment) => `${escapeHtml(shipment.number)}${shipment.shippedAt ? ` (${escapeHtml(formatDate(shipment.shippedAt))})` : ''}${shipment.trackingCode ? `, volgcode ${escapeHtml(shipment.trackingCode)}` : ''}`).join(' · ')}</p>` : '';
+  return `<h2>Levering</h2>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">In backorder</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>${shipments}`;
+}
+
+/**
  * De bestelhistorie van de ingelogde klant: een tabel met elke bestelling en een link naar het detail, met bladeren bij meer dan één pagina.
  * @param {{ items: { id: string, number: string, statusLabel: string, total: number, createdAt: string }[], total: number }} list De bestellingen van deze pagina (nieuwste eerst) en het totaal aantal.
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ page?: number, pageSize?: number }} [paging] Het paginanummer (vanaf 1) en het aantal per pagina.
+ * @param {{ page?: number, pageSize?: number, backorders?: object[] }} [paging] Het paginanummer (vanaf 1), het aantal per pagina en de openstaande backorderregels (blok Openstaande backorders).
  * @returns {string} De HTML-pagina.
  */
-function ordersPage(list, groups = [], { page = 1, pageSize = 25 } = {}) {
+function ordersPage(list, groups = [], { page = 1, pageSize = 25, backorders = [] } = {}) {
   const rows = list.items.map((order) => `<tr><td><a href="../bestelling/${escapeHtml(order.id)}/">${escapeHtml(order.number)}</a></td><td>${escapeHtml(formatDate(order.createdAt))}</td><td>${escapeHtml(order.statusLabel)}</td><td class="num">${escapeHtml(formatPrice(order.total))}</td></tr>`).join('');
   const pages = Math.max(1, Math.ceil(list.total / pageSize));
   const paging = pages > 1 ? `<p class="note">Pagina ${page} van ${pages}${page > 1 ? ` · <a href="?pagina=${page - 1}">Vorige</a>` : ''}${page < pages ? ` · <a href="?pagina=${page + 1}">Volgende</a>` : ''}</p>` : '';
   const emptyNote = list.total > 0 ? '<p>Deze pagina bevat geen bestellingen. <a href="?pagina=1">Naar de eerste pagina</a></p>' : '<p>Je hebt nog geen bestellingen geplaatst.</p>';
-  const body = `<section class="cart"><h1>Mijn bestellingen</h1>
+  const body = `<section class="cart orders-page"><h1>Mijn bestellingen</h1>
+${page === 1 ? backordersBlock(backorders) : ''}
 ${list.items.length ? `<div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th>Status</th><th class="num">Totaal</th></tr></thead><tbody>${rows}</tbody></table></div>${paging}` : emptyNote}
 <p><a class="button" href="${ROOT}">Verder winkelen</a> <a class="button secondary" href="../account/">Mijn account</a></p></section>`;
   return layout({ root: ROOT, title: 'Mijn bestellingen – Aquatechshop.nl', description: 'Je bestellingen bij Aquatechshop.nl.', body, groups });
 }
 
-module.exports = { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage };
+module.exports = { ORDER_KEY_PATTERN, STATUS_LABELS, PAYMENT_METHODS, EDIT_ERRORS, summaryAttributes, totalCaption, vatNoteText, shippingCaption, leadPhrase, analyticsItems, QUOTE_ERRORS, DISCOUNT_LABELS, paymentNote, vatSuffix, shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage, formatDate, expectedText };

@@ -12,7 +12,25 @@ export default defineConfig({
   // The SPA lives under /app/ next to the old app (ADR 0012). Hashed files go to /app/spa-assets/,
   // which the web server serves as immutable (ADR 0014).
   base: '/app/',
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      // The mobile app's manifest and icons are served at /pwa/ (nginx), but Vite puts the base in front of every
+      // public file in the HTML: /app/pwa/… goes to the old app, so the phone found no icon (Melding: TAK-0036).
+      name: 'pwa-public-urls',
+      enforce: 'post',
+      transformIndexHtml: (html: string): string => html.replaceAll('"/app/pwa/', '"/pwa/'),
+      // `vite preview` (the e2e server) serves the build only under /app/; like nginx, every /pwa/ screen gets the app's page.
+      configurePreviewServer: (server) => {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith('/pwa/') === true && !/\.[a-z0-9]+(\?|$)/i.test(req.url)) {
+            req.url = '/app/pwa/index.html'
+          }
+          next()
+        })
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -21,15 +39,21 @@ export default defineConfig({
   build: {
     assetsDir: 'spa-assets',
     rolldownOptions: {
-      // Two pages: the SPA and the Beregeningsplanner, a full-screen page outside the SPA shell (ADR 0077).
+      // Three pages: the SPA, the Beregeningsplanner (a full-screen page outside the SPA shell, ADR 0077) and the mobile
+      // app (Melding: TAK-0036), each with its own entry so neither adds to the main bundle of the SPA.
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         beregening: fileURLToPath(new URL('./beregening/index.html', import.meta.url)),
+        pwa: fileURLToPath(new URL('./pwa/index.html', import.meta.url)),
       },
       output: {
         // The base components travel as one chunk with one stylesheet: as separate files every screen waited for
         // some 26 small requests (measured 2026-12-12, ADR 0014). They stay out of the main bundle.
-        codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'ui', test: /src[\\/]components[\\/]ui[\\/]/ }] },
+        codeSplitting: { includeDependenciesRecursively: false, groups: [
+            { name: 'ui', test: /src[\\/]components[\\/]ui[\\/]/ },
+            // Vue's core travels as one file: split in two it gzips about 1 KB worse (main bundle budget).
+            { name: 'vue-core', test: /node_modules[\\/]@vue[\\/](runtime-core|reactivity|shared)[\\/]/ },
+          ] },
       },
     },
   },

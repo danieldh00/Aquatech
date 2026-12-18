@@ -32,6 +32,8 @@ final class PreviewBulkPricesController
         return new JsonResponse([
             'changing' => $changing,
             'skipped' => $skipped,
+            'cost_effective_on' => $request->costEffectiveOn(),
+            'scheduled' => BulkPrices::isLater($request->costEffectiveOn()),
             'unknown' => count($request->ids()) - count($plans),
             'rows' => $rows,
             'deviating' => BulkPrices::deviating($plans),

@@ -2,10 +2,13 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -22,6 +25,9 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
 
     public int $tries = 5;
 
+    /** Seconds before the worker stops the job; below retry_after of its connection (Melding: TAK-0190). */
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
@@ -36,6 +42,9 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
         public readonly ?string $url = null,
         public readonly ?string $vatShiftedNumber = null,
         public readonly ?string $replyAddress = null,
+        public readonly ?string $pdfOrderId = null,
+        /** @var list<string> */
+        public readonly array $depositInvoiceIds = [],
     ) {
         $this->afterCommit();
     }
@@ -48,5 +57,23 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
     public function content(): Content
     {
         return new Content(htmlString: MailTemplate::html($this->paragraphs));
+    }
+
+    /**
+     * @return list<Attachment>
+     */
+    public function attachments(): array
+    {
+        $attachments = [];
+        $order = $this->pdfOrderId === null ? null : WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($this->pdfOrderId)->first();
+        if ($order !== null) {
+            $attachments[] = Attachment::fromData(static fn (): string => app(OrderConfirmationPdf::class)->render($order), OrderConfirmationPdf::fileName($order))->withMime('application/pdf');
+        }
+        foreach ($this->depositInvoiceIds as $invoiceId) {
+            $invoice = app(InvoiceBook::class)->fresh($invoiceId);
+            $attachments[] = Attachment::fromData(static fn (): string => app(InvoicePdf::class)->render($invoice), InvoicePdf::fileName($invoice))->withMime('application/pdf');
+        }
+
+        return $attachments;
     }
 }

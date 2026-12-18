@@ -1,0 +1,473 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  createQuote,
+  fetchQuoteSettings,
+  previewQuote,
+  searchQuoteArticles,
+  searchQuoteCustomers,
+  type ArticleHit,
+  type CustomerHit,
+  type Draft,
+  type DraftLine,
+  type QuotePreview,
+  type QuoteSettings,
+} from '@/api/quotes'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import { can, moduleOn } from '@/session'
+import { formatCents } from '@/utils/money'
+
+import { usePwaActions } from '../in-pwa'
+import { screenAllowed } from '../pwa-screens'
+
+/*
+ * Snelle offerte in the mobile app (Melding: TAK-0036): pick a customer, add articles (at the customer's price) and
+ * hours, and save it as a concept. The total comes from the API preview; finishing, the PDF and sending stay on the pc.
+ * `?klant=<id>&naam=<name>` (from the customer screen) picks the customer straight away.
+ */
+const PAUSE_MS = 300
+const route = useRoute()
+const allowed = computed(() => screenAllowed('/offerte', can, moduleOn))
+
+const settings = ref<QuoteSettings | null>(null)
+const customer = ref<CustomerHit | null>(null)
+const customerText = ref('')
+const customerHits = ref<CustomerHit[]>([])
+const title = ref('')
+const lines = ref<DraftLine[]>([])
+const articleText = ref('')
+const articleHits = ref<ArticleHit[]>([])
+const hours = ref('')
+const preview = ref<QuotePreview | null>(null)
+const saving = ref(false)
+const failure = ref('')
+const saved = ref<{ number: string; total: number } | null>(null)
+let customerTimer: ReturnType<typeof setTimeout> | undefined
+let articleTimer: ReturnType<typeof setTimeout> | undefined
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The error text of a failed request. */
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.userMessage : fallback
+}
+
+function onCustomerInput(): void {
+  clearTimeout(customerTimer)
+  customerTimer = setTimeout(() => {
+    const query = customerText.value.trim()
+    if (query.length < 2) {
+      customerHits.value = []
+      return
+    }
+    searchQuoteCustomers(query).then((hits) => { customerHits.value = hits }).catch(() => { customerHits.value = [] })
+  }, PAUSE_MS)
+}
+
+function pickCustomer(hit: CustomerHit): void {
+  customer.value = hit
+  customerHits.value = []
+  customerText.value = ''
+}
+
+function onArticleInput(): void {
+  clearTimeout(articleTimer)
+  articleTimer = setTimeout(() => {
+    const query = articleText.value.trim()
+    if (query.length < 2) {
+      articleHits.value = []
+      return
+    }
+    searchQuoteArticles(query, customer.value?.id ?? null).then((hits) => { articleHits.value = hits }).catch(() => { articleHits.value = [] })
+  }, PAUSE_MS)
+}
+
+/** Adds the article as a material line of 1; the same article again raises its quantity. */
+function addArticle(hit: ArticleHit): void {
+  const existing = lines.value.find((line) => line.article_id === hit.id)
+  if (existing !== undefined) existing.quantity = String(Number(existing.quantity) + 1)
+  else lines.value.push({ article_id: hit.id, code: hit.code, description: hit.name, quantity: '1', unit: hit.unit, unit_price_cents: hit.unit_price_cents, vat_rate: hit.vat_rate, section: 'materiaal' })
+  articleHits.value = []
+  articleText.value = ''
+}
+
+/** Adds the hours at the hourly rate of the quote settings. */
+function addHours(): void {
+  const value = Number.parseFloat(hours.value.replace(',', '.'))
+  if (settings.value === null || !Number.isFinite(value) || value <= 0) return
+  lines.value.push({ description: 'Arbeid', quantity: String(value), unit: 'uur', unit_price_cents: settings.value.hourly_rate_cents, vat_rate: settings.value.vat_rate, section: 'arbeid' })
+  hours.value = ''
+}
+
+function setQuantity(index: number, text: string): void {
+  const line = lines.value[index]
+  const value = Number.parseFloat(text.replace(',', '.'))
+  if (line !== undefined && Number.isFinite(value) && value > 0) line.quantity = String(value)
+}
+
+function removeLine(index: number): void {
+  lines.value.splice(index, 1)
+}
+
+const draft = computed<Draft>(() => ({
+  customer_id: customer.value?.id ?? null,
+  title: title.value.trim() || null,
+  customer: customer.value === null ? undefined : {
+    name: customer.value.company_name ?? customer.value.name,
+    contact: customer.value.company_name ? customer.value.name : customer.value.contact,
+    address: customer.value.address,
+    email: customer.value.email,
+    phone: customer.value.phone,
+  },
+  lines: lines.value,
+}))
+
+// The total follows the lines through the API (the frontend never calculates money).
+watch(draft, () => {
+  clearTimeout(previewTimer)
+  if (lines.value.length === 0) {
+    preview.value = null
+    return
+  }
+  previewTimer = setTimeout(() => {
+    previewQuote(draft.value).then((result) => { preview.value = result }).catch(() => { preview.value = null })
+  }, PAUSE_MS)
+}, { deep: true })
+
+// One key per quote: a retry after a lost answer gets the first answer back instead of a second concept.
+let attemptKey = crypto.randomUUID()
+
+async function save(): Promise<void> {
+  // A second tap while the first request runs would store the concept twice.
+  if (saving.value) return
+  if (customer.value === null || lines.value.length === 0) {
+    failure.value = 'Kies een klant en voeg minstens één regel toe.'
+    return
+  }
+  saving.value = true
+  try {
+    const quote = await createQuote(draft.value, undefined, attemptKey)
+    attemptKey = crypto.randomUUID()
+    saved.value = { number: quote.number, total: quote.total_cents }
+    failure.value = ''
+  } catch (error) {
+    failure.value = messageOf(error, 'De offerte kon niet worden opgeslagen.')
+  }
+  saving.value = false
+}
+
+/** Starts a new quote after saving one. */
+function again(): void {
+  saved.value = null
+  customer.value = null
+  title.value = ''
+  lines.value = []
+}
+
+usePwaActions(() => (saved.value === null
+  ? [{ label: 'Concept opslaan', primary: true, disabled: saving.value || customer.value === null || lines.value.length === 0, run: () => void save() }]
+  : [{ label: 'Nieuwe offerte', primary: true, run: again }]))
+
+onMounted(async () => {
+  if (!allowed.value) return
+  settings.value = await fetchQuoteSettings().catch(() => null)
+  const id = typeof route.query.klant === 'string' ? route.query.klant : ''
+  const name = typeof route.query.naam === 'string' ? route.query.naam : ''
+  if (id === '' || name.length < 2) return
+  // The customer screen passes id and name; the quote search finds the customer by name, the id picks the right one.
+  const hit = (await searchQuoteCustomers(name).catch(() => [])).find((found) => found.id === id)
+  if (hit !== undefined) customer.value = hit
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(customerTimer)
+  clearTimeout(articleTimer)
+  clearTimeout(previewTimer)
+})
+</script>
+
+<template>
+  <div class="pwa-page">
+    <h1 class="pwa-title">
+      Snelle offerte
+    </h1>
+    <UiAlert
+      v-if="!allowed"
+      tone="warning"
+    >
+      Je rol heeft geen toegang tot offertes in de mobiele app.
+    </UiAlert>
+    <UiCard
+      v-else-if="saved !== null"
+      title="Opgeslagen"
+    >
+      <p>Concept {{ saved.number }} is opgeslagen ({{ formatCents(saved.total) }} incl. btw). Afmaken en versturen doe je op de pc bij Offertes.</p>
+    </UiCard>
+    <template v-else>
+      <UiAlert
+        v-if="failure"
+        tone="error"
+      >
+        {{ failure }}
+      </UiAlert>
+      <UiCard title="Klant">
+        <div
+          v-if="customer !== null"
+          class="pwa-chosen"
+        >
+          <span>
+            <strong>{{ customer.company_name ?? customer.name }}</strong>
+            <span
+              v-if="customer.address"
+              class="pwa-muted"
+            >{{ customer.address }}</span>
+          </span>
+          <UiButton
+            variant="ghost"
+            @click="customer = null"
+          >
+            Wijzigen
+          </UiButton>
+        </div>
+        <template v-else>
+          <UiField
+            v-slot="field"
+            label="Klant zoeken"
+          >
+            <UiInput
+              v-bind="field"
+              v-model="customerText"
+              type="search"
+              autocomplete="off"
+              @input="onCustomerInput"
+            />
+          </UiField>
+          <ul
+            v-if="customerHits.length > 0"
+            class="pwa-items pwa-hits"
+          >
+            <li
+              v-for="hit in customerHits"
+              :key="hit.id"
+            >
+              <button
+                type="button"
+                class="pwa-item"
+                @click="pickCustomer(hit)"
+              >
+                <span class="pwa-item-main">
+                  <strong>{{ hit.company_name ?? hit.name }}</strong>
+                  <span class="pwa-muted">{{ hit.address ?? '' }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+        </template>
+      </UiCard>
+      <UiCard title="Regels">
+        <div class="pwa-form">
+          <UiField
+            v-slot="field"
+            label="Titel (optioneel)"
+          >
+            <UiInput
+              v-bind="field"
+              v-model="title"
+            />
+          </UiField>
+          <ul
+            v-if="lines.length > 0"
+            class="pwa-quote-lines"
+          >
+            <li
+              v-for="(line, index) in lines"
+              :key="`${line.article_id ?? line.description}-${index}`"
+            >
+              <span class="pwa-quote-line-text">
+                <strong>{{ line.description }}</strong>
+                <span class="pwa-muted">{{ formatCents(line.unit_price_cents) }} per {{ line.unit ?? 'stuk' }}</span>
+              </span>
+              <input
+                class="pwa-quantity"
+                :value="line.quantity.replace('.', ',')"
+                inputmode="decimal"
+                :aria-label="`Aantal ${line.description}`"
+                @change="setQuantity(index, ($event.target as HTMLInputElement).value)"
+              >
+              <button
+                type="button"
+                class="pwa-remove"
+                :aria-label="`${line.description} weghalen`"
+                @click="removeLine(index)"
+              >
+                ×
+              </button>
+            </li>
+          </ul>
+          <UiField
+            v-slot="field"
+            label="Artikel toevoegen"
+          >
+            <UiInput
+              v-bind="field"
+              v-model="articleText"
+              type="search"
+              placeholder="Code of naam"
+              autocomplete="off"
+              @input="onArticleInput"
+            />
+          </UiField>
+          <ul
+            v-if="articleHits.length > 0"
+            class="pwa-items pwa-hits"
+          >
+            <li
+              v-for="hit in articleHits"
+              :key="hit.id"
+            >
+              <button
+                type="button"
+                class="pwa-item"
+                @click="addArticle(hit)"
+              >
+                <span class="pwa-item-main">
+                  <strong>{{ hit.name }}</strong>
+                  <span class="pwa-muted">{{ hit.code ?? '' }}</span>
+                </span>
+                <span class="pwa-item-side">{{ formatCents(hit.unit_price_cents) }}</span>
+              </button>
+            </li>
+          </ul>
+          <form
+            v-if="settings !== null"
+            class="pwa-hours"
+            @submit.prevent="addHours"
+          >
+            <UiField
+              v-slot="field"
+              label="Uren arbeid"
+            >
+              <UiInput
+                v-bind="field"
+                v-model="hours"
+                inputmode="decimal"
+              />
+            </UiField>
+            <UiButton type="submit">
+              Toevoegen
+            </UiButton>
+          </form>
+        </div>
+      </UiCard>
+      <UiCard
+        v-if="preview !== null"
+        title="Totaal"
+      >
+        <dl class="pwa-totals">
+          <dt>Excl. btw</dt>
+          <dd>{{ formatCents(preview.excl_cents) }}</dd>
+          <dt>Btw</dt>
+          <dd>{{ formatCents(preview.vat_cents) }}</dd>
+          <dt><strong>Totaal</strong></dt>
+          <dd><strong>{{ formatCents(preview.total_cents) }}</strong></dd>
+        </dl>
+      </UiCard>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.pwa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pwa-chosen {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pwa-chosen > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pwa-hits {
+  margin-top: 8px;
+}
+
+.pwa-quote-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-quote-lines li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pwa-quote-line-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pwa-quantity {
+  width: 64px;
+  min-height: 44px;
+  padding: 0 8px;
+  font: inherit;
+  text-align: right;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.pwa-remove {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+}
+
+.pwa-hours {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.pwa-hours > :first-child {
+  flex: 1;
+}
+
+.pwa-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.pwa-totals dd {
+  margin: 0;
+  text-align: right;
+}
+</style>

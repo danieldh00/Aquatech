@@ -7,6 +7,8 @@ const props = defineProps<{
   hint?: string
   error?: string
   required?: boolean
+  /** A short explanation behind an ⓘ next to the label (tooltip and screen reader text). */
+  info?: string
 }>()
 
 defineSlots<{
@@ -30,6 +32,14 @@ const describedBy = computed(() => {
       :for="id"
     >
       {{ label }}
+      <span
+        v-if="info"
+        class="ui-field__info"
+        role="img"
+        tabindex="0"
+        :title="info"
+        :aria-label="info"
+      >ⓘ</span>
       <span
         v-if="required"
         class="ui-field__required"
@@ -71,6 +81,12 @@ const describedBy = computed(() => {
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-text);
+}
+
+.ui-field__info {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  cursor: help;
 }
 
 .ui-field__required {

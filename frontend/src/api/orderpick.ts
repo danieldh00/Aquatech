@@ -55,6 +55,43 @@ const shipmentSchema = z.object({
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 
+const pickingSchema = z.object({
+  status: z.enum(['none', 'in_picking', 'picked']),
+  started_at: z.nullable(z.string()),
+  started_by: z.nullable(z.string()),
+  picked_at: z.nullable(z.string()),
+})
+/** The picking status of an order: not started, in picking (the order is locked for edits) or picked. */
+export type PickingStatus = z.infer<typeof pickingSchema>
+
+/** One collo or pallet as the server proposes and checks it: measures in millimetres, weight in grams. */
+const unitSchema = z.object({
+  kind: z.string(),
+  quantity: z.int(),
+  length_mm: z.nullable(z.int()),
+  width_mm: z.nullable(z.int()),
+  height_mm: z.nullable(z.int()),
+  weight_grams: z.nullable(z.int()),
+  contents: z.string(),
+  parts: z.optional(z.array(z.unknown())),
+})
+export type GoUnit = z.infer<typeof unitSchema>
+
+const goSchema = z.object({
+  available: z.boolean(),
+  registered: z.optional(z.boolean()),
+  reference: z.optional(z.string()),
+  has_label: z.optional(z.boolean()),
+  tracking_url: z.optional(z.nullable(z.string())),
+  status_text: z.optional(z.string()),
+  pending: z.optional(z.boolean()),
+  units: z.optional(z.array(unitSchema)),
+  missing: z.optional(z.array(z.string())),
+  warnings: z.optional(z.array(z.object({ index: z.int(), message: z.string(), split_into: z.nullable(z.int()) }))),
+})
+/** The GO! Express booking of an order: whether it applies, and once registered the waybill and label. */
+export type GoState = z.infer<typeof goSchema>
+
 const orderSchema = z.object({
   id: z.guid(),
   number: z.string(),
@@ -67,6 +104,10 @@ const orderSchema = z.object({
   lines: z.array(lineSchema),
   shipments: z.array(shipmentSchema),
   label: z.object({ needed: z.boolean(), available: z.boolean() }),
+  /** The GO! label step (TAK-0042); older cached answers have none. */
+  go: z.optional(goSchema),
+  /** The picking status (TAK-0042); older cached answers have none. */
+  picking: z.optional(pickingSchema),
   /** What stayed behind at earlier picks, and why (older answers have none). */
   backorder_log: z.optional(
     z.array(
@@ -114,12 +155,45 @@ export function pickOrder(
   backorder: BackorderChoice[] = [],
   clientId?: string,
   client: ApiClient = api,
+  trackingCode = '',
 ): Promise<PickResult> {
   return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
     method: 'POST',
-    body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }) },
+    body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }), ...(trackingCode === '' ? {} : { tracking_code: trackingCode }) },
     schema: pickResultSchema,
   })
+}
+
+/** Starts, cancels or finishes picking of an order (TAK-0042); start locks the order for edits. */
+export async function setPickingStatus(id: string, action: 'start' | 'cancel' | 'finish', client: ApiClient = api): Promise<PickingStatus> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/picking/${action}`, { method: 'POST', schema: z.object({ picking: pickingSchema }) })
+  return result.picking
+}
+
+/** Proposes the colli for the picked pieces and makes the shipment behind the label when it is missing. */
+export async function prepareGoLabel(orderId: string, lines: { line_id: string; qty: number }[], client: ApiClient = api): Promise<GoState> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(orderId)}/go/prepare`, { method: 'POST', body: { lines }, schema: z.object({ go: goSchema }) })
+  return result.go
+}
+
+/** Registers the shipment with GO!; `confirm` answers an oversize or unconfirmed-earlier-booking refusal. */
+export async function registerGoLabel(
+  orderId: string,
+  units: GoUnit[],
+  confirm: { oversize?: boolean; pending?: boolean } = {},
+  client: ApiClient = api,
+): Promise<GoState> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(orderId)}/go`, {
+    method: 'POST',
+    body: { units, confirm_oversize: confirm.oversize === true, confirm_pending: confirm.pending === true },
+    schema: z.object({ go: goSchema }),
+  })
+  return result.go
+}
+
+/** The GO! label PDF of an order. */
+export function downloadGoLabel(orderId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/go/label`)
 }
 
 /** Sets (or, with an empty code, clears) the tracking code of a shipment. */

@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Http;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Http\JsonResponse;
@@ -19,11 +20,12 @@ final class ArticleResponse
     public function make(Article $article, int $status = 200): JsonResponse
     {
         $article->load([
-            'aliases:id,article_id,alias,kind',
+            'aliases:id,article_id,alias,kind,created_by,created_at',
+            'aliases.creator:id,name',
             'supplierLinks:id,article_id,supplier_id,supplier_sku,cost_price_cents,order_qty,lead_days,lead_days_min,preferred,supplier_product_name,supplier_note,created_at',
             'supplierLinks.packs:id,article_supplier_id,name,qty,supplier_sku,cost_price_cents,sort',
-            'packagings:id,article_id,code,name,parent_id,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,sort',
-            'subItems:id,group_id,code,name,sub_values,sale_price_cents,archived_at',
+            'packagings:id,article_id,code,name,parent_id,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,location,sort',
+            'subItems:id,group_id,code,name,sub_values,sub_sort,sale_price_cents,archived_at',
             'articleGroup:id,code,name',
         ]);
         $supplierIds = [];
@@ -32,7 +34,24 @@ final class ArticleResponse
         }
         $names = $this->suppliers->names(array_map(strval(...), array_keys($supplierIds)));
 
-        return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article)), $status);
+        return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article), $this->lastFreight($article)), $status);
+    }
+
+    /**
+     * Where the inbound transport per unit comes from (TAK-0165): the freight source of the last delivery with freight
+     * (geschat = estimate, factuur = actual freight invoice, handmatig) and its date; null when there was none.
+     *
+     * @return array{source: string, received_at: string}|null
+     */
+    private function lastFreight(Article $article): ?array
+    {
+        if ($article->is_group) {
+            return null;
+        }
+        $last = StockLayer::query()->select(['freight_source', 'received_at'])->where('article_id', $article->id)->whereNotNull('freight_cents')
+            ->orderByDesc('received_at')->orderByDesc('created_at')->orderByDesc('id')->first();
+
+        return $last === null ? null : ['source' => $last->freight_source, 'received_at' => $last->received_at->toIso8601String()];
     }
 
     /** Stock on hand in ten-thousandths; null for an article without stock or a group. */

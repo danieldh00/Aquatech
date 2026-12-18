@@ -1,0 +1,20 @@
+import { chromium, pageAs, open, summary } from '../part5/p5-lib.mjs';
+import { verdict, db } from './p6op-lib.mjs';
+import fs from 'fs';
+const NID = JSON.parse(fs.readFileSync('/tmp/flowrun/p6op-orders.json')).new.id;
+const browser = await chromium.launch();
+const { page, events } = await pageAs(browser, 'picker'); await page.setViewportSize({ width: 375, height: 800 });
+events.reset(); await open(page, '/orderpick/' + NID);
+const btns = async () => page.evaluate(() => [...document.querySelectorAll('main button, main a')].filter((b) => b.offsetParent).map((b) => b.textContent.trim().slice(0, 28) + (b.disabled ? '(dis)' : '')));
+const scan = page.locator('input[placeholder*="Scan"]').first();
+const step = async (code) => { await scan.fill(code); await scan.press('Enter'); await page.waitForTimeout(500); const ok = page.getByRole('button', { name: /^OK$/ }); if (await ok.isEnabled().catch(() => false)) await ok.click(); await page.waitForTimeout(600); };
+console.log('initial', await btns());
+await step('FIT-ADAPT'); await step('TAPE');
+await page.getByRole('button', { name: /Niet aanwezig/ }).click(); await page.waitForTimeout(600);
+await step('VAL-24V'); console.log('after all lines', await btns(), (await page.innerText('main')).slice(0, 120).replace(/\n/g, ' | '));
+const fin = page.getByRole('button', { name: /gepickt|afronden|Klaar|verzend|bevestig/i }).filter({ hasNotText: /zonder scan/ });
+console.log('finish candidates', await fin.count());
+if (await fin.count()) { await fin.first().click(); await page.waitForTimeout(2000); console.log('after finish', (await page.innerText('main')).slice(0, 300).replace(/\n/g, ' | '), summary(events)); }
+console.log(JSON.stringify(await db.all("select l.code, coalesce((select sum(sl.qty) from hub.web_order_shipment_lines sl where sl.web_order_line_id=l.id),0) shipped, l.qty from hub.web_order_lines l where l.web_order_id=$1 order by position", [NID])));
+console.log('shipments', (await db.all("select count(*) from hub.web_order_shipments where web_order_id=$1", [NID]))[0].count, 'overflow', await page.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+await browser.close(); process.exit(0);

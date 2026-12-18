@@ -2,9 +2,11 @@
 
 namespace App\Domains\Archive;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Plan;
 use App\Domains\Quotes\Quote;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,8 +14,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * The kinds of records the Archief screen can move to the archive and back (ADR 0134): plans, quotes, work orders and
- * customers. Each kind knows its own model, which rows may be archived and how a row is shown in the archive list.
- * Invoices and web orders have no archive column in the new schema and are not part of it.
+ * customers, and (since TAK-0125) invoices and web orders. Each kind knows its own model, which rows may be archived
+ * and how a row is shown in the archive list. Invoices and web orders can be archived and restored but never purged
+ * here: invoices have a legal retention period and an order holds the links of invoices and returns.
  */
 final class ArchiveKind
 {
@@ -25,7 +28,11 @@ final class ArchiveKind
 
     public const string CUSTOMERS = 'klanten';
 
-    public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS];
+    public const string INVOICES = 'facturen';
+
+    public const string WEB_ORDERS = 'webshopbestellingen';
+
+    public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS, self::INVOICES, self::WEB_ORDERS];
 
     /**
      * Records that point to a record of a kind, as [table, column]. Most of these are `SET NULL` or have no foreign key at
@@ -38,9 +45,9 @@ final class ArchiveKind
         self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id']],
     ];
 
-    private const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers'];
+    private const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers', self::INVOICES => 'invoices', self::WEB_ORDERS => 'web_orders'];
 
-    public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten'];
+    public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten', self::INVOICES => 'Facturen', self::WEB_ORDERS => 'Webshopbestellingen'];
 
     /**
      * All rows of a kind that are not deleted, archived or not.
@@ -53,6 +60,8 @@ final class ArchiveKind
             self::PLANS => Plan::query()->whereNull('deleted_at'),
             self::QUOTES => Quote::query()->whereNull('deleted_at'),
             self::WORK_ORDERS => WorkOrder::query()->whereNull('deleted_at'),
+            self::INVOICES => Invoice::query(),
+            self::WEB_ORDERS => WebOrder::query(),
             default => Customer::query(),
         };
     }
@@ -71,6 +80,9 @@ final class ArchiveKind
             self::QUOTES => $query->whereIn('status', [Quote::ACCEPTED, Quote::REJECTED]),
             self::WORK_ORDERS => $query->whereIn('status', [WorkOrder::DONE, WorkOrder::CANCELLED]),
             self::CUSTOMERS => $query->whereNull('user_id')->whereNull('anonymized_at'),
+            // An open final invoice stays visible (debtors, reminders, Visma); a new web order still holds stock.
+            self::INVOICES => $query->where(static fn (Builder $open) => $open->where('status', '!=', Invoice::FINAL)->orWhereNotNull('credited_at')),
+            self::WEB_ORDERS => $query->where('status', '!=', WebOrder::NEW),
             default => $query,
         };
     }
@@ -97,6 +109,8 @@ final class ArchiveKind
         return match ($kind) {
             self::PLANS => ['title', 'customer_name'],
             self::QUOTES, self::WORK_ORDERS => ['number', 'title', 'customer_name'],
+            self::INVOICES => ['number', 'customer_name'],
+            self::WEB_ORDERS => ['number', 'name'],
             default => ['name', 'company_name'],
         };
     }
@@ -113,6 +127,8 @@ final class ArchiveKind
         return match ($kind) {
             self::PLANS => [$text('title'), $text('customer_name')],
             self::QUOTES, self::WORK_ORDERS => [trim($text('number').' '.$text('title')), $text('customer_name')],
+            self::INVOICES => [$text('number') === '' ? 'Concept' : $text('number'), $text('customer_name')],
+            self::WEB_ORDERS => [$text('number'), $text('name')],
             default => [$text('name'), $text('company_name')],
         };
     }
@@ -124,6 +140,9 @@ final class ArchiveKind
      */
     public static function purgeable(string $kind): Builder
     {
+        if (in_array($kind, [self::INVOICES, self::WEB_ORDERS], true)) {
+            return self::archived($kind)->whereRaw('false');
+        }
         $query = self::archived($kind);
         $table = self::TABLES[$kind];
         foreach (self::REFERENCES[$kind] as [$other, $column]) {

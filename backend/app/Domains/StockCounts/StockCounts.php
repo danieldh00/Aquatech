@@ -50,6 +50,8 @@ final class StockCounts
     public function start(string $kind, CarbonImmutable $referenceDate, array $locations, int $thresholdCents, int $thresholdPct, string $note, User $actor): StockCount
     {
         return DB::transaction(function () use ($kind, $referenceDate, $locations, $thresholdCents, $thresholdPct, $note, $actor): StockCount {
+            // Two starts at the same moment wait for each other: the open-count check and the number stay unique.
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['stock-count-start:'.$actor->tenant_id]);
             $open = StockCount::query()->select(['number'])->where('status', StockCount::COUNTING)->first();
             if ($open !== null) {
                 throw new CountConflict(CountText::get('count_open', ['number' => $open->number]), 'count_open');
@@ -411,12 +413,21 @@ final class StockCounts
         return false;
     }
 
-    /** The next count number of a calendar year: VT2026-01. */
+    /**
+     * The next count number of a calendar year: VT2026-01. Highest number so far + 1, so a deleted count never gives
+     * its number again (Melding: TAK-0190); the caller holds the start lock.
+     */
     private function nextNumber(int $year): string
     {
         $prefix = 'VT'.$year.'-';
-        $used = StockCount::query()->where('number', 'like', $prefix.'%')->count();
+        $highest = 0;
+        foreach (StockCount::query()->where('number', 'like', $prefix.'%')->pluck('number') as $number) {
+            $sequence = is_string($number) ? substr($number, strlen($prefix)) : '';
+            if (ctype_digit($sequence)) {
+                $highest = max($highest, (int) $sequence);
+            }
+        }
 
-        return $prefix.str_pad((string) ($used + 1), 2, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((string) ($highest + 1), 2, '0', STR_PAD_LEFT);
     }
 }

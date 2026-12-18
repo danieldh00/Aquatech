@@ -156,7 +156,7 @@ final class ShopMediaAndUpkeepTest extends TestCase
             'name' => 'Jan Tuin',
             'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
+            'form_ms' => 5000, 'shipping_method' => 'dpd',
             'shipping_excl_cents' => 595,
             'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],

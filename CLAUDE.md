@@ -1,6 +1,10 @@
 # AquaTech Hub — working memory
 
+> **Live stack = `backend/` (Laravel) + `frontend/` (Vue) + `ops/` (since 2026-12-14). Read `AGENTS.md` and the short `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md` first; architecture: `docs/ARCHITECTUUR-NIEUW.md`.** Everything below in this file describes the old app in `hub/` (frozen reference, nothing new is built there) and is only needed when porting behaviour. What still blocks removing `hub/`: `docs/hub-verwijderen-blokkades.md`.
+
 > Short entry point for agents: see `AGENTS.md` (map, commands, core rules). This file is the full working memory; on conflict this file wins. Fixed workflow to save usage (targeted tasks, draft PR until the work is done, run touched tests locally first, small PRs, stop after the merge): section *Zuinig werken* in `AGENTS.md`.
+
+> **Feature docs:** `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.
 
 > **Decisions and runbooks:** short decision dossiers in `docs/adr/`; key policy, incident runbook, scale limit, PostgreSQL version switch and dependencies in `docs/`. A new decision gets an ADR.
 
@@ -904,6 +908,7 @@ smoke-tests the image for amd64 and arm64. Playwright/Chromium is ready
 ## Graphify (code graph for threads, decision Daniël 2026-12-11)
 Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.claude/hooks/graphify-start.sh`) builds a knowledge graph of the code. It runs only as a session aid (SessionStart hook, ~25 s, no model, no key; the install fetches uv and graphifyy from PyPI, pinned version, no hash check; the hook skips CI (`GITHUB_ACTIONS`)); it is not in the image or the app.
 - `graphify def NAME`, `graphify callers NAME`, `graphify importers FILE`, `graphify outline FILE`, `graphify query "question"` give file:line without broad greps. A `graph-miss` or empty answer: fall back to `rg`.
+- **Scope** (Daniël 2026-12-16): the graph leaves out frozen `hub/` except `hub/backend/src/webshop`, `platform/host-tasks.js` and the shop tests (`.claude/graphifyignore-hub.txt` → `hub/.graphifyignore`, ignored by git). `GRAPHIFY_HUB=1` before the SessionStart hook puts all of `hub/` back (use when porting old behaviour). Graph ~19% smaller (44.3 → 35.9 MB json).
 - `graphify-out/` is in `.gitignore` and never committed (9.7 MB per version, rebuilds in ~12 s). After big changes: `graphify update .`.
 - **Steering**: `.claude/hooks/graphify-guard.sh` (PreToolUse on Bash|Grep and Read|Glob, plus SessionStart `compact`) gives a hint with the graph hits on a search (`graphify hook-guard`). Only a hint, never blocks and runs next to `guard.mjs` (a deny wins there); silent without graph or in CI. Test: `.claude/hooks/graphify-guard.test.mjs`. No `graphify claude install` (it writes an absolute path and its own CLAUDE.md section).
 - **Docs**: `.md` is structurally in the graph (without model); `graphify section "<heading>"` prints one section instead of the whole file (works only on real headings `#`, not on bold bullets). Paid extraction (`graphify extract`) only after Daniël's OK.

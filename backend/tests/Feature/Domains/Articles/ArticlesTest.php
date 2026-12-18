@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
@@ -104,14 +105,46 @@ final class ArticlesTest extends TestCase
             ->assertJsonPath('sub_items.0.code', 'UD.KBI.20.12')
             ->assertJsonPath('sub_items.1.code', 'UD.KBI.25.34');
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '1'])
-            ->assertUnprocessable()->assertJsonValidationErrors('values');
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
         $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '32 x 1"'], 'diameter' => '32'])
-            ->assertUnprocessable()->assertJsonValidationErrors('values');
+            ->assertCreated();
 
         $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
         $this->assertSame($id, $sub->group_id);
         $this->assertSame(['Maat' => '20 x 1/2"'], $sub->sub_values);
         $this->deleteJson("/api/articles/{$id}")->assertUnprocessable()->assertJsonValidationErrors('article');
+    }
+
+    public function test_a_category_is_required_for_a_new_article_and_for_changing_one(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/articles', $this->articleInput(['category_id' => null]))->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['category_id' => null]))->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Nieuwe naam']))->assertOk();
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$id], 'category_id' => null])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+    }
+
+    public function test_an_older_article_without_category_can_still_be_saved(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
+        Article::query()->whereKey($id)->update(['category_id' => null]);
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['category_id' => null, 'name' => 'Nog zonder categorie']))->assertOk();
+    }
+
+    public function test_a_sub_article_inherits_its_category_and_is_saved_without_one(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $kind = $this->kind();
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => null, 'sub_group_id' => $kind->id]), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['20 x 1/2"']]]])->assertCreated());
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '12'])->assertCreated();
+        $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
+        $sub->forceFill(['category_id' => null])->save();
+
+        $this->putJson("/api/articles/{$sub->id}", $this->articleInput(['code' => 'UD.KBI.20.12', 'category_id' => null, 'name' => 'Aangepast']))->assertOk();
     }
 
     public function test_store_rejects_wrong_input_with_422(): void
@@ -131,6 +164,31 @@ final class ArticlesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'options' => [['name' => 'Maat', 'values' => ['A']]]]))
             ->assertUnprocessable()->assertJsonValidationErrors('options');
+    }
+
+    public function test_a_group_without_kind_proposes_the_code_from_group_code_and_value(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Diameter', 'values' => ['16', '20 mm']]]]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '16']])->assertCreated();
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '20 mm']])->assertCreated();
+        $this->assertSame(['GRP-16', 'GRP-20-mm'], Article::query()->where('group_id', $group)->orderBy('code')->pluck('code')->all());
+    }
+
+    public function test_a_sub_article_may_have_a_new_value_and_a_missing_value_names_its_option(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['63 x 32 x 63 mm']]]]));
+
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => ''], 'code' => 'XW-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '60 x 32 x 60 mm'], 'code' => 'XW-1', 'diameter' => null, 'thread' => null, 'cost_price_cents' => 100, 'sale_price_cents' => 300])
+            ->assertCreated()->assertJsonPath('options.0.values.1', '60 x 32 x 60 mm');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '60 X 32 X 60 MM'], 'code' => 'XW-2'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.Maat');
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '75 x 50 x 75 mm'], 'code' => 'XW-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('code');
     }
 
     public function test_update_keeps_the_code_and_group_fields_flow_to_sub_items(): void
@@ -186,12 +244,61 @@ final class ArticlesTest extends TestCase
         $this->getJson('/api/articles?concept=ja')->assertUnprocessable();
     }
 
+    public function test_a_grouped_search_shows_the_group_of_a_found_sub_article_and_pickers_still_get_the_sub_article(): void
+    {
+        // Melding: TAK-0143 (point 4a of TAK-0081): the article list never shows a sub-article as a loose row.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2', 'name' => 'Koppeling'])));
+        $sub = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2.32', 'name' => 'Koppeling 32 mm'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-32', 'name' => 'Los 32 mm']))->assertCreated();
+        DB::table('articles')->where('id', $group)->update(['is_group' => true]);
+        DB::table('articles')->where('id', $sub)->update(['group_id' => $group]);
+
+        $grouped = $this->getJson('/api/articles?q=32&grouped=1')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($grouped);
+        $this->assertEqualsCanonicalizing(['GRP-2', 'LOS-32'], array_column($grouped, 'code'));
+        $picker = $this->getJson('/api/articles?q=32')->assertOk()->json('data');
+        $this->assertIsArray($picker);
+        $this->assertEqualsCanonicalizing(['GRP-2.32', 'LOS-32'], array_column($picker, 'code'));
+        $this->getJson('/api/articles?q=32&grouped=iets')->assertUnprocessable();
+    }
+
+    public function test_the_supplier_delivers_filter_lists_exactly_the_articles_with_the_option_on_also_sub_articles(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'DROP-1'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'OWN-1']))->assertCreated();
+        $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-1'])));
+        $sub = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-1.20'])));
+        DB::table('articles')->where('id', $group)->update(['is_group' => true]);
+        DB::table('articles')->where('id', $sub)->update(['group_id' => $group]);
+        DB::table('articles')->whereIn('id', [$loose, $sub])->update(['supplier_delivers' => true]);
+
+        // The sub-article is listed itself (the group never carries the option), so bulk edit can switch it off.
+        $on = $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($on);
+        $this->assertEqualsCanonicalizing(['DROP-1', 'GRP-1.20'], array_column($on, 'code'));
+        $ids = $this->getJson('/api/articles/ids?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertIsArray($ids);
+        $this->assertEqualsCanonicalizing([$loose, $sub], array_column($ids, 'id'));
+        $off = $this->getJson('/api/articles?supplier_delivers=uit')->assertOk()->json('data');
+        $this->assertIsArray($off);
+        $this->assertEqualsCanonicalizing(['GRP-1', 'OWN-1'], array_column($off, 'code'));
+        $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson('/api/articles?supplier_delivers=ja')->assertUnprocessable();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$loose, $sub], 'supplier_delivers' => false])->assertOk();
+        $this->getJson('/api/articles?supplier_delivers=aan')->assertOk()->assertJsonPath('total', 0);
+    }
+
     public function test_catalogue_gives_the_lists_and_kpis(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $category = $this->category();
         $this->postJson('/api/articles', $this->articleInput(['category_id' => $category->id]))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZONDER']))->assertCreated();
+        // An older article without category (they exist from before the rule): made by hand.
+        Article::query()->where('code', 'ZONDER')->update(['category_id' => null]);
 
         $response = $this->getJson('/api/articles/catalogue')->assertOk()
             ->assertJsonPath('kpis.articles', 2)
@@ -219,5 +326,27 @@ final class ArticlesTest extends TestCase
         $this->postJson("/api/articles/{$id}/restore")->assertOk()->assertJsonPath('archived', false);
         $this->deleteJson("/api/articles/{$id}")->assertNoContent();
         $this->assertSame(0, Article::query()->count());
+    }
+
+    public function test_cost_price_changes_on_the_article_form_keep_a_history_row_also_without_supplier(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['cost_price_cents' => 410]))->assertCreated());
+
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['cost_price_cents' => 650]))->assertOk()->assertJsonPath('cost_price_cents', 650);
+        $this->putJson("/api/articles/{$id}", $this->articleInput(['cost_price_cents' => 650]))->assertOk();
+
+        $rows = ArticleCostHistory::query()->where('article_id', $id)->orderBy('created_at')->get();
+        $this->assertCount(2, $rows);
+        $this->assertNull($rows[0]->old_cost_price_cents);
+        $this->assertSame(410, $rows[0]->cost_price_cents);
+        $this->assertSame(410, $rows[1]->old_cost_price_cents);
+        $this->assertSame(650, $rows[1]->cost_price_cents);
+        $this->assertSame('artikel', $rows[1]->source);
+
+        $history = $this->getJson("/api/purchasing/articles/{$id}/price-history")->assertOk()->assertJsonCount(2, 'history');
+        $rowsJson = $history->json('history');
+        $this->assertIsArray($rowsJson);
+        $this->assertContains(650, array_column($rowsJson, 'cost_price_cents'));
     }
 }

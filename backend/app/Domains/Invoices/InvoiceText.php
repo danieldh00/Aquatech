@@ -12,6 +12,7 @@ final class InvoiceText
         'already_final' => 'Deze factuur is al definitief.',
         'no_customer' => 'Vul de naam van de klant in.',
         'no_lines' => 'Een factuur zonder regels kan niet definitief worden.',
+        'mail_not_configured' => 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).',
         'draft_first' => 'Maak de factuur eerst definitief.',
         'final_delete' => 'Een definitieve factuur kan niet weg (bewaarplicht); maak een creditfactuur.',
         'draft_credit' => 'Een concept kun je gewoon aanpassen of verwijderen.',
@@ -27,6 +28,7 @@ final class InvoiceText
         'unknown_article' => 'Een artikel op regel :line bestaat niet.',
         'no_email' => 'Vul een e-mailadres in.',
         'web_order_line' => 'Verzendkosten (:method)',
+        'deposit_deducted' => 'Af: aanbetaling offerte :number (:rate% btw)',
         'shipping_pickup' => 'afhalen',
     ];
 

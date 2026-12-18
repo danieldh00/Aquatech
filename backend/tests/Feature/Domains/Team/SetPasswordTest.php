@@ -145,6 +145,18 @@ final class SetPasswordTest extends TestCase
         $this->assertStringContainsString('1 dag geldig', (new SetPasswordMail('Bram', 'https://hub.example.test', 1))->render());
     }
 
+    public function test_the_mail_says_who_invited_what_the_app_is_shows_the_plain_link_and_the_expiry(): void
+    {
+        $url = 'https://hub.example.test/app/wachtwoord-instellen?token=abc&email=bram%40example.com';
+        $html = (new SetPasswordMail('Bram', $url, 7, 'Tuin BV', 'Daniël'))->render();
+
+        $this->assertStringContainsString('Daniël van Tuin BV heeft een account', $html);
+        $this->assertStringContainsString('AquaTech Hub, het bedrijfsplatform', $html);
+        $this->assertStringContainsString('<br>'.str_replace('&', '&amp;', $url).'</p>', $html, 'the link as plain text too');
+        $this->assertStringContainsString('7 dagen geldig', $html);
+        $this->assertStringContainsString('Tuin BV heeft', (new SetPasswordMail('Bram', $url, 7, 'Tuin BV'))->render());
+    }
+
     /** Sends the invitation and returns the token from the link in the queued mail. */
     private function invite(User $user): string
     {

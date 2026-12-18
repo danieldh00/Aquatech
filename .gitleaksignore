@@ -8,3 +8,13 @@ aaec2cd0f843a45aa51c1913e06c66375967d675:frontend/src/views/klantdossiers/__test
 211122ef32c77dd1e65e9d53be27486d64f30545:frontend/src/views/klantdossiers/__tests__/Klantdossiers.spec.ts:generic-api-key:47
 7929edc9456a672141ce2b39f2b6345acef58730:frontend/e2e/support/api-mock.ts:generic-api-key:892
 7929edc9456a672141ce2b39f2b6345acef58730:frontend/src/views/meldingen/__tests__/Meldingen.spec.ts:generic-api-key:178
+# Parity run part 6 scripts (PR 994): fake wrong-password string and fake Mollie test key, sandbox only.
+9f60021501eff754f1811990d9598c22ef8bb8f8:scripts/omzetting/flowrun/part6/p6pl-sec.mjs:generic-api-key:66
+9f60021501eff754f1811990d9598c22ef8bb8f8:scripts/omzetting/flowrun/part6/p6pl-sec2.mjs:generic-api-key:38
+9f60021501eff754f1811990d9598c22ef8bb8f8:scripts/omzetting/flowrun/part6/p6web-config.mjs:generic-api-key:6
+6969c2350521a9a28561009059618317b49d4785:scripts/omzetting/flowrun/part6/p6pl-sec.mjs:generic-api-key:66
+6969c2350521a9a28561009059618317b49d4785:scripts/omzetting/flowrun/part6/p6pl-sec2.mjs:generic-api-key:38
+6969c2350521a9a28561009059618317b49d4785:scripts/omzetting/flowrun/part6/p6web-config.mjs:generic-api-key:6
+b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6pl-sec.mjs:generic-api-key:66
+b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6pl-sec2.mjs:generic-api-key:38
+b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6web-config.mjs:generic-api-key:6

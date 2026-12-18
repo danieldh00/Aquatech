@@ -1,0 +1,16 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { seed } from '../lib/env.mjs';
+import { verdict, brief, call } from './p5s-lib.mjs';
+import { close, one } from '../lib/db.mjs';
+const pw = seed().password;
+const o = await oldAs('beheerder'), n = await newAs('beheerder'), oI = await oldAs('installateur'), nI = await newAs('installateur');
+const t = Date.now().toString().slice(-6);
+const oid = (await call(o, 'POST', '/api/customers', { displayName: `P5 Er ${t}` })).json.customer.id;
+const nid = (await call(n, 'POST', '/api/customers', { name: `P5 Er ${t}`, customer_group: 'particulier', document_language: 'nl' })).json.id ?? null;
+const nres = await call(n, 'POST', '/api/customers', { name: `P5 Er2 ${t}`, customer_group: 'particulier', document_language: 'nl' });
+const nid2 = nres.json.customer?.id ?? nres.json.id;
+const a = await call(oI, 'POST', `/api/customers/${oid}/anonymize`, { confirm: `P5 Er ${t}`, password: pw });
+const b = await call(nI, 'POST', `/api/customers/${nid2}/anonymize`, { confirm: `P5 Er2 ${t}`, password: pw });
+console.log('inst anonymize old', brief(a).slice(0,200), 'new', brief(b).slice(0,300));
+console.log(await one("select name from hub.customers where id=$1", [nid2]));
+await close();

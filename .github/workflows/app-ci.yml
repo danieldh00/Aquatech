@@ -16,8 +16,9 @@ permissions:
   checks: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: app-ci-${{ github.event.pull_request.number || github.ref }}
+  # Only a newer push to the same PR may cancel a run, never a master push or the other CI workflow.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PHP_VERSION: '8.5'
@@ -79,7 +80,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -98,6 +99,9 @@ jobs:
           coverage: pcov
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
+      # Known security advisories in the locked packages fail the build; abandoned packages are only reported (Melding: TAK-0189).
+      - name: Composer audit (beveiligingsadviezen)
+        run: composer audit --locked --no-interaction --abandoned=report
       - name: Pint (codestijl)
         run: vendor/bin/pint --test
       - name: PHPStan / Larastan

@@ -14,6 +14,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait ArticleTestHelpers
 {
+    /** The category of articles made by `articleInput`: an article now needs one (TAK-0090). */
+    private function defaultCategoryId(): string
+    {
+        // Found again by name, so a test with a second organisation gets one in each.
+        $existing = Category::query()->where('name', 'Standaard tweede categorie')->value('id');
+
+        return is_string($existing) ? $existing : $this->category('Standaard hoofdcategorie', 'Standaard tweede categorie')->id;
+    }
+
     /** A main category with one second-level category; returns the second level. */
     private function category(string $main = 'Beregening', string $second = 'Sproeiers', ?string $factor = null): Category
     {
@@ -74,6 +83,7 @@ trait ArticleTestHelpers
             'price_mode' => 'vast',
             'cost_price_cents' => 1000,
             'sale_price_cents' => 1995,
+            'category_id' => $this->defaultCategoryId(),
             ...$extra,
         ];
     }

@@ -8,7 +8,6 @@ use App\Domains\Purchasing\Documents\SupplierDocumentReading;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * POST /api/purchasing/orders/{order}/freight-invoice/read: reads the invoice of a carrier (PDF) with the AI of the
@@ -17,11 +16,11 @@ use Illuminate\Http\Request;
  */
 final class ReadFreightInvoiceController
 {
-    public function __invoke(Request $request, PurchaseOrder $order, SupplierDocumentReading $reading, AuditLog $audit): JsonResponse
+    public function __invoke(OrderDocumentFileRequest $request, PurchaseOrder $order, SupplierDocumentReading $reading, AuditLog $audit): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $bytes = ReadOrderDocumentController::upload($request);
+        $bytes = $request->bytes();
         try {
             $read = $reading->read($bytes);
         } catch (OrderDocumentFailed $error) {

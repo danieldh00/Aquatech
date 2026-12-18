@@ -58,6 +58,12 @@ if [ -f backend/composer.json ] && [ -x scripts/php85-installeren.sh ] && [ "$(i
   fi
 fi
 
+# 1c. Enable the pre-push hook (Pint + PHPStan + ESLint on changed files): style and type errors were the most common
+# reason CI failed, and they are caught here in seconds. A clone that already sets hooksPath keeps its own value.
+if [ -d .githooks ] && [ -z "$(git config --get core.hooksPath 2>/dev/null)" ]; then
+  git config core.hooksPath .githooks 2>/dev/null && note "pre-push hook aan (lint + PHPStan op gewijzigde bestanden)"
+fi
+
 # 2. dependencies
 if [ -f frontend/package-lock.json ] && [ ! -f frontend/node_modules/.package-lock.json ]; then
   # Older npm versions can fail on a lockfile written by npm 11; fall back to npx npm@11.

@@ -49,6 +49,11 @@ return [
         'tracking_subject' => 'Volgcode van uw bestelling :number',
         'tracking_body' => 'Een deel van uw bestelling :number wordt rechtstreeks door onze leverancier verstuurd. Met deze volgcode kunt u de zending volgen: :code',
     ],
+    'price_entry' => [
+        'article_not_possible' => 'Een inkoopprijs met ingangsdatum kan niet bij een gearchiveerd artikel of een artikelgroep.',
+        'older_than_current' => 'Er geldt al een prijs sinds :date. Kies die datum of een latere.',
+        'not_linked' => 'Koppel eerst deze leverancier aan het artikel en sla op.',
+    ],
     'price_list' => [
         'no_key_column' => 'Kies de kolom met het artikelnummer van de leverancier (of de EAN of je eigen artikelcode).',
         'no_price_column' => 'Kies de kolom met de brutoprijs of de inkoopprijs.',
@@ -77,5 +82,21 @@ return [
         'fixed_price' => 'De verkoopprijs van dit artikel staat op vast en verandert niet.',
         'backup' => 'Backup-leverancier: de inkoopprijs van het artikel verandert niet.',
         'manual' => 'De inkoopprijs van het artikel is sinds de vorige prijslijst met de hand aangepast. Kies of je hem overschrijft.',
+    ],
+    'timeline' => [
+        'unknown_milestone' => 'Kies Bevestigd, Gereed of Verzonden.',
+        'not_active' => 'Alleen een geplaatste inkooporder die nog niet helemaal binnen is, krijgt een status of nieuwe datums.',
+        'status_bevestigd' => 'Status Bevestigd',
+        'status_gereed' => 'Status Gereed',
+        'status_verzonden' => 'Status Verzonden',
+        'dates_need_order' => 'Kies een inkooporder om datums te wijzigen.',
+        'other_supplier' => 'Deze inkooporder is van een andere leverancier.',
+        'unknown_supplier' => 'Kies een leverancier.',
+        'unknown_order' => 'Deze inkooporder bestaat niet.',
+    ],
+    'photos' => [
+        'invalid' => 'Dit is geen geldige foto (JPEG, PNG of WebP, hoogstens 3 MB).',
+        'invalid_thumb' => 'De verkleinde foto ontbreekt of is te groot. Probeer het opnieuw.',
+        'too_many' => 'Deze inkooporder heeft al :max foto\'s.',
     ],
 ];

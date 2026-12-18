@@ -28,6 +28,8 @@ const summarySchema = z.object({
   title: z.nullable(z.string()),
   customer_id: z.nullable(z.guid()),
   customer_name: z.string(),
+  /** `webshop` for a quote request from the webshop, empty for a quote an employee made. */
+  source: z.optional(z.nullable(z.string())),
   quote_date: z.string(),
   valid_until: z.nullable(z.string()),
   expired: z.boolean(),
@@ -65,6 +67,11 @@ const lineSchema = z.object({
   quantity: z.string(),
   unit: z.nullable(z.string()),
   unit_price_cents: z.int(),
+  /** Discount per unit on this line (Melding: TAK-0079): `pct` in basis points or `amount` in cents; the unit price stays gross. */
+  discount_type: z.optional(z.enum(['pct', 'amount'])),
+  discount_bp: z.optional(z.int()),
+  discount_cents: z.optional(z.int()),
+  net_unit_price_cents: z.optional(z.int()),
   amount_cents: z.int(),
   vat_rate: z.int(),
   optional: z.boolean(),
@@ -215,6 +222,9 @@ export interface DraftLine {
   quantity: string
   unit?: string | null
   unit_price_cents: number
+  discount_type?: 'pct' | 'amount'
+  discount_bp?: number
+  discount_cents?: number
   vat_rate: number
   section: QuoteSection
   optional?: boolean
@@ -252,6 +262,8 @@ export type ArchiveMode = 'verberg' | 'toon' | 'alleen'
 export interface QuoteQuery {
   search?: string
   status?: QuoteStatus | ''
+  /** Only the quote requests from the webshop. */
+  source?: 'webshop' | ''
   archived?: boolean
   /** Hide, also show or only show the archive (default hide). */
   archive?: ArchiveMode
@@ -270,6 +282,7 @@ export function quotesPath(query: QuoteQuery = {}): string {
   const search = query.search?.trim() ?? ''
   if (search !== '') params.set('search', search)
   if (query.status) params.set('status', query.status)
+  if (query.source) params.set('source', query.source)
   params.set('archived', query.archived === true ? '1' : '0')
   if (query.archive !== undefined) params.set('archive', query.archive)
   if (query.all !== undefined) params.set('all', query.all ? '1' : '0')
@@ -281,8 +294,8 @@ export function quotesPath(query: QuoteQuery = {}): string {
   return `${base}?${params.toString()}`
 }
 
-export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api): Promise<QuotePage> {
-  return client.request(quotesPath(query), { schema: pageSchema })
+export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<QuotePage> {
+  return client.request(quotesPath(query), { schema: pageSchema, signal })
 }
 
 /** A concept quote from an approved plan (the planner's "Offerte maken" and the plan picker of the overview). */
@@ -290,12 +303,14 @@ export function createQuoteFromPlan(planId: string, client: ApiClient = api): Pr
   return client.request(`${base}/from-plan`, { method: 'POST', body: { plan_id: planId }, schema: quoteSchema })
 }
 
-export function fetchQuote(id: string, client: ApiClient = api): Promise<Quote> {
-  return client.request(one(id), { schema: quoteSchema })
+export function fetchQuote(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Quote> {
+  return client.request(one(id), { schema: quoteSchema, signal })
 }
 
-export function createQuote(draft: Draft, client: ApiClient = api): Promise<Quote> {
-  return client.request(base, { method: 'POST', body: draft, schema: quoteSchema })
+/** Creates a quote. With `idempotencyKey` a repeated tap (or a retry after a lost answer) never makes a second quote. */
+export function createQuote(draft: Draft, client: ApiClient = api, idempotencyKey?: string): Promise<Quote> {
+  const headers = idempotencyKey === undefined ? undefined : { 'Idempotency-Key': idempotencyKey }
+  return client.request(base, { method: 'POST', body: draft, schema: quoteSchema, headers })
 }
 
 export function updateQuote(id: string, draft: Draft, client: ApiClient = api): Promise<Quote> {
@@ -354,15 +369,17 @@ export function makeDepositInvoice(id: string, client: ApiClient = api): Promise
   return client.request(`${one(id)}/deposit-invoice`, { method: 'POST', schema: invoiceMadeSchema })
 }
 
-export function searchQuoteCustomers(search: string, client: ApiClient = api): Promise<CustomerHit[]> {
+export function searchQuoteCustomers(search: string, client: ApiClient = api, signal?: AbortSignal): Promise<CustomerHit[]> {
   return client
-    .request(`${base}/customers?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(customerHitSchema) }) })
+    .request(`${base}/customers?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(customerHitSchema) }), signal })
     .then((result) => result.data)
 }
 
-export function searchQuoteArticles(search: string, client: ApiClient = api): Promise<ArticleHit[]> {
+/** Articles for a quote line; with a customer the price is that customer's price (Prijsafspraken). */
+export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api, signal?: AbortSignal): Promise<ArticleHit[]> {
+  const customer = customerId === null ? '' : `&customer_id=${encodeURIComponent(customerId)}`
   return client
-    .request(`${base}/articles?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
+    .request(`${base}/articles?q=${encodeURIComponent(search)}${customer}`, { schema: z.object({ data: z.array(articleHitSchema) }), signal })
     .then((result) => result.data)
 }
 
@@ -440,6 +457,12 @@ export function fetchQuoteMargin(draft: Draft, client: ApiClient = api): Promise
 
 export const quotesPreload = preloaded(() => fetchQuotes({ all: false }))
 
+/** The source filter of the overview. */
+export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
+  { value: '', label: 'Alle bronnen' },
+  { value: 'webshop', label: 'Webshop-aanvraag' },
+]
+
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
   { value: '', label: 'Alle statussen' },
   { value: 'concept', label: 'Concept' },
@@ -504,6 +527,9 @@ export function draftOf(quote: Quote): Draft {
       quantity: line.quantity,
       unit: line.unit,
       unit_price_cents: line.unit_price_cents,
+      discount_type: line.discount_type ?? 'pct',
+      discount_bp: line.discount_bp ?? 0,
+      discount_cents: line.discount_cents ?? 0,
       vat_rate: line.vat_rate,
       section: line.section,
       optional: line.optional,
@@ -525,6 +551,10 @@ const publicLineSchema = z.object({
   quantity: z.string(),
   unit: z.nullable(z.string()),
   unit_price_cents: z.nullable(z.int()),
+  discount_type: z.optional(z.nullable(z.enum(['pct', 'amount']))),
+  discount_bp: z.optional(z.nullable(z.int())),
+  discount_cents: z.optional(z.nullable(z.int())),
+  net_unit_price_cents: z.optional(z.nullable(z.int())),
   amount_cents: z.nullable(z.int()),
   vat_rate: z.int(),
   optional: z.boolean(),

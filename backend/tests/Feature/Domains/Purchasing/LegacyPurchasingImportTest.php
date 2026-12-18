@@ -5,21 +5,29 @@ namespace Tests\Feature\Domains\Purchasing;
 use App\Domains\Articles\Article;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\SupplierDiscountRule;
 use App\Domains\Purchasing\SupplierPrice;
 use App\Domains\Purchasing\SupplierPriceChange;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\WorkOrders\LegacyWorkOrderImport;
+use App\Support\Legacy\LegacyLinks;
+use App\Support\Legacy\LegacySchema;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /** inkoop:import-oud reads a fake old schema in the transaction of the test, so nothing is left behind. */
 final class LegacyPurchasingImportTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -106,6 +114,60 @@ final class LegacyPurchasingImportTest extends TestCase
         $this->assertSame([4550, 'Op de pakbon'], [$order->freight_cents, $order->freight_note]);
     }
 
+    public function test_the_manufacturer_name_and_note_of_a_line_come_along(): void
+    {
+        DB::statement('alter table oude_app_test.purchase_order_lines add column supplier_product_name text, add column supplier_note text');
+        $this->seedOldOrder();
+        DB::table('oude_app_test.purchase_order_lines')->update(['supplier_product_name' => 'Terugstroombeveiliging (fabrikant)', 'supplier_note' => 'Graag per doos verpakken']);
+
+        $this->import()->assertSuccessful();
+
+        $line = PurchaseOrderLine::query()->where('order_id', self::ORDER)->sole();
+        $this->assertSame(['Terugstroombeveiliging (fabrikant)', 'Graag per doos verpakken'], [$line->supplier_product_name, $line->supplier_note]);
+    }
+
+    public function test_a_later_start_fills_line_fields_and_takes_the_supplier_pdf_once(): void
+    {
+        // The first import on live: the lines came without manufacturer name and note.
+        $this->seedOldOrder();
+        $this->import(['--auto' => true])->assertSuccessful();
+        DB::statement('alter table oude_app_test.purchase_order_lines add column supplier_product_name text, add column supplier_note text');
+        DB::table('oude_app_test.purchase_order_lines')->update(['supplier_product_name' => 'Terugstroombeveiliging (fabrikant)', 'supplier_note' => 'Graag per doos verpakken']);
+        $key = random_bytes(32);
+        $documentId = '0193a1c2-7d4e-7f00-8a00-00000000d001';
+        $pdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        DB::unprepared('CREATE TABLE oude_app_test.purchase_order_documents (id uuid, tenant_id uuid, order_id uuid, name text, kind text, pages bigint, size bigint, content_hash text, data text, created_by text, created_at timestamptz)');
+        DB::table('oude_app_test.purchase_order_documents')->insert([
+            'id' => $documentId, 'tenant_id' => self::OLD_TENANT, 'order_id' => self::ORDER, 'name' => 'bevestiging.pdf', 'kind' => 'overig', 'pages' => 1,
+            'size' => strlen($pdf), 'content_hash' => hash('sha256', $pdf), 'created_by' => 'piet', 'created_at' => '2026-12-01T10:00:00Z',
+            'data' => LegacyWorkOrderImport::sealFile($pdf, $key, self::OLD_TENANT.':order-pdf:'.$documentId),
+        ]);
+        (new Settings)->forget('purchaseExtrasImport');
+
+        // Without the key the PDF waits and the step is not remembered; the line fields are filled already.
+        config(['database.legacy_master_key_file' => '']);
+        $this->import(['--auto' => true])->assertSuccessful();
+        $line = PurchaseOrderLine::query()->where('order_id', self::ORDER)->firstOrFail();
+        $this->assertSame(['Terugstroombeveiliging (fabrikant)', 'Graag per doos verpakken'], [$line->supplier_product_name, $line->supplier_note]);
+        $this->assertFalse((new Settings)->isStored('purchaseExtrasImport'));
+
+        $keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($keyFile, bin2hex($key));
+        config(['database.legacy_master_key_file' => $keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+        unlink($keyFile);
+
+        $document = PurchaseOrderDocument::query()->findOrFail($documentId);
+        $this->assertSame(self::ORDER, $document->order_id);
+        $this->assertSame($pdf, Crypt::decryptString($document->data));
+        $this->assertTrue((new Settings)->isStored('purchaseExtrasImport'));
+
+        // A note changed here is never overwritten, and the step runs once.
+        PurchaseOrderLine::query()->whereKey($line->id)->update(['supplier_note' => 'Eigen notitie']);
+        $this->import(['--auto' => true])->assertSuccessful();
+        $this->assertSame('Eigen notitie', PurchaseOrderLine::query()->findOrFail($line->id)->supplier_note);
+    }
+
     public function test_an_order_for_a_customer_order_keeps_delivery_tracking_and_mail(): void
     {
         DB::statement('alter table oude_app_test.purchase_orders add column web_order_id uuid, add column delivery_kind text, add column delivery_to text,
@@ -119,6 +181,12 @@ final class LegacyPurchasingImportTest extends TestCase
         ]);
 
         $this->import()->assertSuccessful();
+
+        // The webshop orders come over later (Melding: TAK-0199): the link waits, the order stays a customer order.
+        $order = PurchaseOrder::query()->findOrFail(self::ORDER);
+        $this->assertSame(['klantorder', null], [$order->origin, $order->web_order_id]);
+        $this->webOrderRow('0193a1c2-7d4e-7f00-8a00-00000000e001');
+        $this->assertSame(1, LegacyLinks::restore(LegacySchema::fromConfig(), self::OLD_TENANT, app(Tenancy::class)->id()));
 
         $order = PurchaseOrder::query()->findOrFail(self::ORDER);
         $this->assertSame(['klantorder', '0193a1c2-7d4e-7f00-8a00-00000000e001', 'klant', '3SABC', 'orders@bosta.test'], [$order->origin, $order->web_order_id, $order->delivery_kind, $order->tracking_code, $order->mail_sent_to]);

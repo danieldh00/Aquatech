@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { owner } from '@/__tests__/fake-api'
+
+import { loginAddress, pwaAccess } from '../access'
+import { platformOf, showInstallTip } from '../install-tip'
+import { PWA_SCREENS, screenAllowed, screensFor } from '../pwa-screens'
+import { pwaRoutes } from '../router'
+
+const withPwa = { ...owner, rights: [...owner.rights, 'pwa'], modules: {} }
+
+describe('pwaAccess', () => {
+  it('asks to sign in without a session', () => {
+    expect(pwaAccess(null)).toBe('login')
+  })
+
+  it('sends a user without 2FA to the security page first', () => {
+    expect(pwaAccess({ ...withPwa, two_factor_enabled: false })).toBe('two-factor')
+  })
+
+  it('refuses while the module is off', () => {
+    expect(pwaAccess({ ...withPwa, modules: { pwa: false } })).toBe('module-off')
+  })
+
+  it('refuses a role without the right Mobiele app', () => {
+    expect(pwaAccess({ ...withPwa, rights: owner.rights })).toBe('no-right')
+  })
+
+  it('opens the app for a role with the right while the module is on', () => {
+    expect(pwaAccess(withPwa)).toBe('ok')
+  })
+
+  it('builds a sign-in address that returns to the page', () => {
+    expect(loginAddress('/pwa/?x=1')).toBe('/app/inloggen?terug=%2Fpwa%2F%3Fx%3D1')
+  })
+})
+
+describe('screensFor', () => {
+  it('shows only the screens the role and the modules allow', () => {
+    const labels = screensFor((right) => right === 'pwa.inkoop', () => true).map((screen) => screen.label)
+    expect(labels).toEqual(['Start', 'Gesprek vastleggen', 'Inkooporders'])
+  })
+
+  it('hides a screen whose module is off', () => {
+    const labels = screensFor(() => true, (module) => module !== 'ontvangst').map((screen) => screen.label)
+    expect(labels).not.toContain('Ontvangen')
+    expect(labels).toContain('Picken')
+  })
+
+  it('opens Ontvangen only with the right Mobiele app: ontvangst', () => {
+    expect(screensFor((right) => right === 'orderpick', () => true).map((screen) => screen.label)).not.toContain('Ontvangen')
+    expect(screenAllowed('/ontvangst', (right) => right === 'pwa.ontvangst', () => true)).toBe(true)
+  })
+
+  it('hides a part switched off in Beheer > Modules, and a part whose own module is off', () => {
+    const all = (): boolean => true
+    const labels = (off: string) => screensFor(all, (module) => module !== off).map((screen) => screen.label)
+    expect(labels('pwa-planning')).not.toContain('Planning')
+    expect(labels('planning')).not.toContain('Planning')
+    expect(labels('pwa-werkbon')).not.toContain('Werkbon')
+    expect(labels('pwa-notities')).not.toContain('Notities')
+    expect(labels('facturen')).not.toContain('Facturen')
+    expect(labels('pwa-inkoop')).not.toContain('Inkooporders')
+    expect(labels('pwa-magazijn')).not.toEqual(expect.arrayContaining(['Picken']))
+    expect(labels('pwa-notities')).toContain('Planning')
+  })
+
+  it('shows each new part only with its own right', () => {
+    const only = (right: string) => screensFor((given) => given === right, () => true).map((screen) => screen.label)
+    expect(only('pwa.planning')).toEqual(['Start', 'Planning'])
+    expect(only('pwa.werkbon')).toEqual(['Start', 'Werkbon'])
+    expect(only('pwa.klanten')).toEqual(['Start', 'Klanten'])
+    expect(only('pwa.artikel')).toEqual(['Start', 'Voorraad'])
+    expect(only('pwa.offerte')).toEqual(['Start', 'Offerte'])
+    expect(only('pwa.notities')).toEqual(['Start', 'Notities'])
+    expect(only('pwa.facturen')).toEqual(['Start', 'Facturen'])
+  })
+
+  it('names only paths inside the app that its router knows', () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
+    for (const screen of PWA_SCREENS) {
+      expect(screen.to.startsWith('/app')).toBe(false)
+      expect(router.resolve(screen.to).name).not.toBe(undefined)
+      expect(router.resolve(screen.to).matched[0]?.path).not.toBe('/:rest(.*)*')
+    }
+  })
+})
+
+describe('install tip', () => {
+  it('knows the iPhone and the iPad', () => {
+    expect(platformOf('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5)).toBe('ios')
+    expect(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe('ios')
+    expect(platformOf('Mozilla/5.0 (Linux; Android 15)', 5)).toBe('other')
+  })
+
+  it('never shows when the app runs from the home screen', () => {
+    const storage = { getItem: () => null } as unknown as Storage
+    const standalone = { matchMedia: () => ({ matches: true }) as unknown as MediaQueryList, navigator: {} as Navigator, localStorage: storage }
+    expect(showInstallTip(standalone)).toBe(false)
+    expect(showInstallTip({ ...standalone, matchMedia: () => ({ matches: false }) as unknown as MediaQueryList })).toBe(true)
+  })
+})

@@ -20,6 +20,7 @@ final class LookupVatController
             'status' => $result->status,
             'checked_at' => $result->checkedAt->toIso8601ZuluString(),
             'name' => $result->name === '' ? null : $result->name,
+            'address' => $result->address === '' ? null : $result->address,
         ], 200, ['Cache-Control' => 'no-store']);
     }
 }

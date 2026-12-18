@@ -37,7 +37,126 @@
     },
     {
       "methode": "GET",
-      "pad": "/account",
+      "pad": "/__shop-vm/afrekenen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/afrekenen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/bestelling/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/bestelling/:id/account",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/bestelling/:id/betalen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/bestelling/:id/factuur.pdf",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/bestelling/:id/pakbon",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/bestelling/:id/retour",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/bestelling/:id/retour/:returnId/intrekken",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/categorie/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/contact",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/groep/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/groothandel",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/__shop-vm/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/product/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/product/:slug/:pack",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/winkelwagen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/__shop-vm/zoeken",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -45,6 +164,34 @@
     {
       "methode": "POST",
       "pad": "/account/bevestigen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/offertes/:id/akkoord",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/account/offertes/:id/offerte.pdf",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/projectlijsten/:id/verwijderen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/projectlijsten/:id/winkelwagen",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -3921,8 +4068,8 @@
       "status": "open"
     },
     {
-      "methode": "GET",
-      "pad": "/bestellingen",
+      "methode": "POST",
+      "pad": "/bestelling/:id/wijzigen",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -3963,13 +4110,6 @@
       "status": "open"
     },
     {
-      "methode": "GET",
-      "pad": "/e-mail-bevestigen",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
       "methode": "POST",
       "pad": "/e-mail-bevestigen",
       "bestand": "hub/backend/src/webshop/storefront.js",
@@ -3993,13 +4133,6 @@
     {
       "methode": "POST",
       "pad": "/groothandel",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/inloggen",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -4082,27 +4215,6 @@
       "status": "omgezet"
     },
     {
-      "methode": "GET",
-      "pad": "/over-ons",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/pagina/:slug",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/planner",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
       "methode": "POST",
       "pad": "/planner",
       "bestand": "hub/backend/src/webshop/storefront.js",
@@ -4126,13 +4238,6 @@
     {
       "methode": "GET",
       "pad": "/productfeed.xml",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/registreren",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -4194,22 +4299,8 @@
       "status": "open"
     },
     {
-      "methode": "GET",
-      "pad": "/wachtwoord-herstellen",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
       "methode": "POST",
       "pad": "/wachtwoord-herstellen",
-      "bestand": "hub/backend/src/webshop/storefront.js",
-      "domein": "webshop",
-      "status": "open"
-    },
-    {
-      "methode": "GET",
-      "pad": "/wachtwoord-vergeten",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"
@@ -4245,6 +4336,13 @@
     {
       "methode": "POST",
       "pad": "/winkelwagen/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen/projectlijst",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",
       "status": "open"

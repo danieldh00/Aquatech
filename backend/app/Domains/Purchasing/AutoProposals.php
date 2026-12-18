@@ -216,7 +216,7 @@ final class AutoProposals
     /**
      * Whether the order already has exactly these lines, in this order.
      *
-     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>  $rows
+     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null, supplier_product_name: string, supplier_note: string}>  $rows
      */
     private function sameLines(PurchaseOrder $order, array $rows): bool
     {
@@ -229,7 +229,8 @@ final class AutoProposals
             if ($line->article_id !== $row['article_id'] || $line->quantityUnits() !== Quantity::toUnits($row['quantity'])
                 || $line->unit_cost_cents !== $row['unit_cost_cents'] || $line->code !== $row['code'] || $line->name !== $row['name']
                 || $line->unit !== $row['unit'] || $line->supplier_sku !== $row['supplier_sku']
-                || $line->pack_name !== $row['pack_name'] || $line->pack_qty !== $row['pack_qty']) {
+                || $line->pack_name !== $row['pack_name'] || $line->pack_qty !== $row['pack_qty']
+                || $line->supplier_product_name !== $row['supplier_product_name'] || $line->supplier_note !== $row['supplier_note']) {
                 return false;
             }
         }

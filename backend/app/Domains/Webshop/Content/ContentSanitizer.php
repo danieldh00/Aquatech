@@ -14,7 +14,7 @@ final class ContentSanitizer
 {
     public const int MAX_HTML = 100_000;
 
-    public const int MAX_PAGES = 30;
+    public const int MAX_PAGES = 300;
 
     public const int MAX_TREE_NODES = 600;
 
@@ -47,6 +47,15 @@ final class ContentSanitizer
     private const array ENTITIES = ['amp' => '&', 'lt' => '<', 'gt' => '>', 'quot' => '"', 'apos' => "'", 'nbsp' => ' ', '#39' => "'", '#x27' => "'", '#160' => ' '];
 
     private const array BLOCK_TYPES = ['text', 'image', 'products', 'faq', 'cta'];
+
+    /** Page types: fixed information page, knowledge base article, landing page. */
+    public const array PAGE_TYPES = ['informatie', 'artikel', 'landing'];
+
+    /** Knowledge base rubrieken of an article. */
+    public const array RUBRIEKEN = ['installatiegidsen', 'tips', 'blog'];
+
+    /** Footer columns a page can be listed in. */
+    public const array FOOTER_COLUMNS = ['niet', 'kennisbank', 'klantenservice', 'account', 'over-ons'];
 
     // ---------- Small values ----------
 
@@ -474,6 +483,10 @@ final class ContentSanitizer
             throw ContentRefused::because('too_long');
         }
         $order = $given['order'] ?? null;
+        $type = in_array($given['type'] ?? null, self::PAGE_TYPES, true) ? $given['type'] : 'informatie';
+        // Without a column the old footer flag decides: on = column "over-ons" (where the footer listed these pages), off = none.
+        // Articles and landing pages are only in the footer when the admin chooses a column.
+        $column = in_array($given['column'] ?? null, self::FOOTER_COLUMNS, true) ? $given['column'] : ($type === 'informatie' && ($given['footer'] ?? null) !== false ? 'over-ons' : 'niet');
 
         return [
             'slug' => $slug,
@@ -482,9 +495,46 @@ final class ContentSanitizer
             'seoTitle' => self::seoText($given['seoTitle'] ?? null, 70),
             'blocks' => $blocks,
             'menu' => ($given['menu'] ?? null) === true,
-            'footer' => ($given['footer'] ?? null) !== false,
+            'footer' => $column !== 'niet',
             'order' => is_numeric($order) ? max(0, min(999, (int) round((float) $order))) : 100,
+            'type' => $type,
+            'rubriek' => $type === 'artikel' ? (in_array($given['rubriek'] ?? null, self::RUBRIEKEN, true) ? $given['rubriek'] : 'tips') : '',
+            'intro' => self::text($given['intro'] ?? null, 400),
+            'cover' => self::imageRef($given['cover'] ?? null, ''),
+            'publishedOn' => self::date($given['publishedOn'] ?? null),
+            'codes' => self::codes($given['codes'] ?? null, self::MAX_PRODUCTS),
+            'categories' => self::slugs($given['categories'] ?? null, 6),
+            'column' => $column,
         ];
+    }
+
+    /** A calendar date as `YYYY-MM-DD`, or an empty text when the input is not a real date. */
+    public static function date(mixed $value): string
+    {
+        if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $match) === 1 && checkdate((int) $match[2], (int) $match[3], (int) $match[1])) {
+            return $value;
+        }
+
+        return '';
+    }
+
+    /**
+     * Category slugs from a list or a text with commas: valid characters, unique, at most `$max`.
+     *
+     * @return list<string>
+     */
+    public static function slugs(mixed $value, int $max): array
+    {
+        $list = is_array($value) ? $value : (is_string($value) ? preg_split('/[,;\n]+/', $value) : []);
+        $slugs = [];
+        foreach (is_array($list) ? $list : [] as $slug) {
+            $clean = self::text(is_scalar($slug) ? (string) $slug : '', 81);
+            if (preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $clean) === 1 && ! in_array($clean, $slugs, true)) {
+                $slugs[] = $clean;
+            }
+        }
+
+        return array_slice($slugs, 0, $max);
     }
 
     /**
@@ -522,7 +572,8 @@ final class ContentSanitizer
                     $question = self::text(is_array($item) ? ($item['question'] ?? null) : null, 200);
                     $answer = self::answer(is_array($item) ? ($item['answer'] ?? null) : null);
                     if ($question !== '' && $answer !== '') {
-                        $items[] = ['question' => $question, 'answer' => $answer];
+                        $topic = self::text(is_array($item) ? ($item['topic'] ?? null) : null, 60);
+                        $items[] = $topic !== '' ? ['topic' => $topic, 'question' => $question, 'answer' => $answer] : ['question' => $question, 'answer' => $answer];
                     }
                 }
 

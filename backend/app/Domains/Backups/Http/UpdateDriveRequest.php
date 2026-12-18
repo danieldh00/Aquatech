@@ -2,13 +2,18 @@
 
 namespace App\Domains\Backups\Http;
 
+use App\Domains\Backups\DriveSettings;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 /**
- * The settings of the Google Drive copy. The client secret is optional: empty keeps the stored one.
+ * The settings of the Google Drive copy. The client secret is optional: empty keeps the stored one. Weakening the copy
+ * (switching it off or keeping fewer days) asks the own password again (TAK-0192, S-03).
  */
 final class UpdateDriveRequest extends FormRequest
 {
+    use ChecksPassword;
+
     /**
      * @return array<string, list<string>>
      */
@@ -21,7 +26,28 @@ final class UpdateDriveRequest extends FormRequest
             'redirect_uri' => ['present', 'nullable', 'string', 'max:300'],
             'folder_name' => ['present', 'nullable', 'string', 'max:100'],
             'keep_days' => ['required', 'integer', 'between:1,365'],
+            'password' => ['sometimes', 'nullable', 'string', 'max:200'],
         ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->isEmpty() && $this->weakens()) {
+                $this->checkPassword($validator);
+            }
+        }];
+    }
+
+    /** Whether the copy gets less protection than it has now: switched off, or kept for fewer days. */
+    private function weakens(): bool
+    {
+        $current = app(DriveSettings::class)->config();
+
+        return $current['enabled'] && (! $this->boolean('enabled') || $this->integer('keep_days') < $current['keep_days']);
     }
 
     /**

@@ -39,7 +39,9 @@ final class ShopShippingSettingsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/webshop/shipping')->assertOk()->assertJsonPath('shipping.carriers.dpd.zones.0.tiers.0.price_cents', 695)
-            ->assertJsonPath('shipping.carriers.pallet.enabled', false)->assertJsonPath('shipping.pickup.label', 'Afhalen in Nunspeet');
+            ->assertJsonPath('shipping.carriers.pallet.enabled', false)->assertJsonPath('shipping.pickup.label', 'Afhalen in Nunspeet')
+            // Delivery is leading: pickup is off until switched on.
+            ->assertJsonPath('shipping.pickup.enabled', false);
 
         $bad = $valid;
         $bad['carriers']['dpd']['zones'][0]['tiers'][0]['price_cents'] = -1;
@@ -91,7 +93,7 @@ final class ShopShippingSettingsTest extends TestCase
         $order = fn (string $method): array => [
             'customer_id' => $this->customer('zakelijk')->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+            'form_ms' => 5000, 'shipping_method' => $method, 'shipping_excl_cents' => 0, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
         ];
         $headers = $this->shopHeaders();
 

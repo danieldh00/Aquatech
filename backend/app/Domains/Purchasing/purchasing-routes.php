@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Http\ApproveProposalsController;
 use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
+use App\Domains\Purchasing\Http\DirectReceiptController;
 use App\Domains\Purchasing\Http\DismissProposalController;
 use App\Domains\Purchasing\Http\ExportOrdersController;
 use App\Domains\Purchasing\Http\ExportProposalController;
@@ -18,27 +19,36 @@ use App\Domains\Purchasing\Http\ListSupplierPacksController;
 use App\Domains\Purchasing\Http\LookupReceiptController;
 use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
+use App\Domains\Purchasing\Http\OrderPhotosController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
+use App\Domains\Purchasing\Http\ReachOrderMilestoneController;
 use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
 use App\Domains\Purchasing\Http\ReceiveReceiptController;
+use App\Domains\Purchasing\Http\RecognizeConversationController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\SendOrderController;
+use App\Domains\Purchasing\Http\ShowArticleIncomingController;
+use App\Domains\Purchasing\Http\ShowAttentionController;
 use App\Domains\Purchasing\Http\ShowOrderController;
 use App\Domains\Purchasing\Http\ShowOrderDocumentController;
 use App\Domains\Purchasing\Http\ShowOrderMailController;
+use App\Domains\Purchasing\Http\ShowOrderTimelineController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\ShowReceiptController;
+use App\Domains\Purchasing\Http\ShowSupplierLogbookController;
+use App\Domains\Purchasing\Http\StoreConversationController;
 use App\Domains\Purchasing\Http\StoreOrderController;
 use App\Domains\Purchasing\Http\StoreOrderDocumentController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
 use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
+use App\Domains\Purchasing\Http\UpdateOrderDatesController;
 use App\Domains\Purchasing\Http\UpdateOrderDeliveryController;
 use App\Domains\Purchasing\Http\UpdateOrderTrackingController;
 use Illuminate\Support\Facades\Route;
@@ -67,6 +77,20 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+    // Dates and logbook of an order and the logbook of a supplier (Melding: TAK-0036): reading needs only voorraad (the
+    // pc screens show them); the status buttons and date changes of the mobile app also the right Mobiele app: inkoop.
+    Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->name('purchasing.orders.timeline');
+    Route::get('/suppliers/{supplier}/logbook', ShowSupplierLogbookController::class)->whereUuid('supplier')->name('purchasing.suppliers.logbook');
+    Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.milestone');
+    Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
+    Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.recognize');
+    Route::post('/conversations', StoreConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.store');
+    // Photos of the order (packing slip, CMR, damage): seen in the logbook, added from the mobile app.
+    Route::get('/orders/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('purchasing.orders.photos.index');
+    Route::get('/orders/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('purchasing.orders.photos.show');
+    // Start screen of the mobile app: Aandacht nodig and Recent vastgelegd; the article screen: what is on the way.
+    Route::get('/attention', ShowAttentionController::class)->middleware('right:pwa.inkoop')->name('purchasing.attention');
+    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:pwa.artikel')->name('purchasing.articles.incoming');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
@@ -110,6 +134,21 @@ Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:voor
 Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::get('/', ListReceiptsController::class)->name('orderpick.receipts.index');
     Route::get('/lookup', LookupReceiptController::class)->name('orderpick.receipts.lookup');
+    // Goods without a purchase order (Melding: TAK-0093): suppliers, a scanned article and the receipt itself, no prices.
+    Route::get('/direct/suppliers', [DirectReceiptController::class, 'suppliers'])->name('orderpick.receipts.direct.suppliers');
+    Route::get('/direct/article', [DirectReceiptController::class, 'article'])->name('orderpick.receipts.direct.article');
+    Route::post('/direct', [DirectReceiptController::class, 'store'])->name('orderpick.receipts.direct.store');
     Route::get('/{order}', ShowReceiptController::class)->whereUuid('order')->name('orderpick.receipts.show');
     Route::post('/{order}/receive', ReceiveReceiptController::class)->whereUuid('order')->name('orderpick.receipts.receive');
+    // Photos of the packing slip, the CMR and damage at the receipt (Melding: TAK-0036), in the logbook of the order.
+    Route::get('/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('orderpick.receipts.photos.index');
+    Route::get('/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('orderpick.receipts.photos.show');
+});
+
+// Adding a photo of a purchase order (Melding: TAK-0036): up to 3 MB each, so its own limit of 20 per minute per user.
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:voorraad', 'right:pwa.inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('purchasing.orders.photos.store');
+});
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+    Route::post('/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('orderpick.receipts.photos.store');
 });

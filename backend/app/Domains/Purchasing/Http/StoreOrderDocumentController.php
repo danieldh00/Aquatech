@@ -8,7 +8,6 @@ use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -18,14 +17,10 @@ use Illuminate\Support\Facades\Crypt;
 final class StoreOrderDocumentController
 {
     /** Largest PDF in kilobytes. */
-    private const int MAX_KILOBYTES = 10240;
-
-    public function __invoke(Request $request, PurchaseOrder $order, AuditLog $audit): JsonResponse
+    public function __invoke(OrderDocumentFileRequest $request, PurchaseOrder $order, AuditLog $audit): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES]]);
-        $path = $request->file('file')?->getRealPath();
-        $bytes = is_string($path) ? file_get_contents($path) : false;
-        if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF-')) {
+        $bytes = $request->bytes();
+        if (! str_starts_with($bytes, '%PDF-')) {
             return new JsonResponse(['message' => __('purchasing.document_not_pdf'), 'code' => 'invalid_file'], 422);
         }
         $problem = PdfCheck::problem($bytes);

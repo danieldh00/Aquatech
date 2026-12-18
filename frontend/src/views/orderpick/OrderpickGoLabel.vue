@@ -1,0 +1,272 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import { downloadGoLabel, prepareGoLabel, registerGoLabel, type GoState, type GoUnit } from '@/api/orderpick'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+
+import { complete, draftOf, unitOf, type UnitDraft } from './go-units-core'
+
+/**
+ * The label step after "Picken afronden" (TAK-0042): "Label maken" proposes the colli from the picked pieces and, when
+ * they are complete and within the limits, books the shipment at GO! at once; otherwise the colli are shown to correct
+ * first. Then "Label printen" opens the label PDF. GO!'s own error text is shown as it is; the order stays "Gepickt"
+ * and the step can be repeated or finished from the order on the pc.
+ */
+
+const props = defineProps<{ orderId: string; go: GoState; picked: { line_id: string; qty: number }[]; ready: boolean }>()
+const emit = defineEmits<{ registered: [reference: string] }>()
+
+const state = ref<GoState>(props.go)
+const units = ref<GoUnit[]>([])
+const drafts = ref<UnitDraft[]>([])
+const busy = ref(false)
+const error = ref<string | null>(null)
+const askOversize = ref(false)
+const askPending = ref(false)
+const label = ref<{ url: string; filename: string } | null>(null)
+
+function show(proposal: GoState): void {
+  units.value = proposal.units ?? []
+  drafts.value = units.value.map(draftOf)
+}
+
+function currentUnits(): GoUnit[] {
+  return units.value.map((unit, index) => unitOf(drafts.value[index] ?? draftOf(unit), unit))
+}
+
+/** Proposes the colli; books at once when nothing needs a look. */
+async function make(): Promise<void> {
+  busy.value = true
+  error.value = null
+  try {
+    const proposal = await prepareGoLabel(props.orderId, props.picked)
+    state.value = proposal
+    if (proposal.registered === true) {
+      emit('registered', proposal.reference ?? '')
+      return
+    }
+    show(proposal)
+    if ((proposal.missing ?? []).length === 0 && (proposal.warnings ?? []).length === 0 && complete(units.value)) await register(false, false)
+  } catch (failure) {
+    error.value = failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function register(oversize: boolean, pending: boolean): Promise<void> {
+  busy.value = true
+  error.value = null
+  askOversize.value = false
+  askPending.value = false
+  try {
+    state.value = await registerGoLabel(props.orderId, currentUnits(), { oversize, pending })
+    emit('registered', state.value.reference ?? '')
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.code === 'go_oversize') askOversize.value = true
+    else if (failure instanceof ApiError && failure.code === 'go_pending') askPending.value = true
+    error.value = failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'
+  } finally {
+    busy.value = false
+  }
+}
+
+/** Fetches the label as a blob; the button becomes a link, because phones block a new tab after a wait. */
+async function fetchLabel(): Promise<void> {
+  busy.value = true
+  error.value = null
+  try {
+    const file = await downloadGoLabel(props.orderId)
+    if (label.value !== null) URL.revokeObjectURL(label.value.url)
+    label.value = { url: URL.createObjectURL(file.blob), filename: file.filename }
+  } catch (failure) {
+    error.value = failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'
+  } finally {
+    busy.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  if (label.value !== null) URL.revokeObjectURL(label.value.url)
+})
+</script>
+
+<template>
+  <UiCard title="Verzendlabel GO!">
+    <UiAlert
+      v-if="error"
+      tone="error"
+    >
+      {{ error }}
+    </UiAlert>
+
+    <template v-if="state.registered === true">
+      <p class="op-sub">
+        Aangemeld bij GO!, vrachtbrief {{ state.reference }}.
+      </p>
+      <div class="op-links">
+        <a
+          v-if="label"
+          class="op-link"
+          :href="label.url"
+          :download="label.filename"
+          target="_blank"
+          rel="noopener"
+        >Label openen</a>
+        <UiButton
+          v-if="state.has_label"
+          :busy="busy"
+          @click="fetchLabel"
+        >
+          {{ label ? 'Label opnieuw ophalen' : 'Label printen' }}
+        </UiButton>
+        <p
+          v-else
+          class="op-sub"
+        >
+          GO! gaf geen label mee. Maak het op de pc vanuit de bestelling (Zendingen).
+        </p>
+      </div>
+      <p class="op-sub">
+        Klaar? Kies "Order gepickt": de vrachtbrief gaat als volgcode mee met de zending.
+      </p>
+    </template>
+
+    <template v-else>
+      <p
+        v-if="!ready"
+        class="op-sub"
+      >
+        Rond eerst alle regels af (OK of Niet aanwezig). Daarna kun je het label maken.
+      </p>
+      <template v-if="units.length > 0">
+        <UiAlert
+          v-if="(state.missing ?? []).length > 0"
+          tone="warning"
+        >
+          Zonder maten of gewicht: {{ (state.missing ?? []).join(', ') }}. Vul de colli hieronder in.
+        </UiAlert>
+        <UiAlert
+          v-for="warning in state.warnings ?? []"
+          :key="warning.index"
+          tone="warning"
+        >
+          {{ warning.message }}
+        </UiAlert>
+        <ul class="op-shipments">
+          <li
+            v-for="(draft, index) in drafts"
+            :key="index"
+          >
+            <span class="op-strong">{{ units[index]?.kind }} {{ units[index]?.contents }}</span>
+            <div class="op-go-fields">
+              <UiField label="Aantal">
+                <template #default="{ id, describedBy, invalid }">
+                  <UiInput
+                    :id="id"
+                    v-model="draft.quantity"
+                    inputmode="numeric"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </template>
+              </UiField>
+              <UiField label="Lengte (cm)">
+                <template #default="{ id, describedBy, invalid }">
+                  <UiInput
+                    :id="id"
+                    v-model="draft.length"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </template>
+              </UiField>
+              <UiField label="Breedte (cm)">
+                <template #default="{ id, describedBy, invalid }">
+                  <UiInput
+                    :id="id"
+                    v-model="draft.width"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </template>
+              </UiField>
+              <UiField label="Hoogte (cm)">
+                <template #default="{ id, describedBy, invalid }">
+                  <UiInput
+                    :id="id"
+                    v-model="draft.height"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </template>
+              </UiField>
+              <UiField label="Gewicht (kg)">
+                <template #default="{ id, describedBy, invalid }">
+                  <UiInput
+                    :id="id"
+                    v-model="draft.weight"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                  />
+                </template>
+              </UiField>
+            </div>
+          </li>
+        </ul>
+      </template>
+      <div class="op-finish">
+        <UiButton
+          v-if="units.length === 0"
+          variant="primary"
+          :busy="busy"
+          :disabled="!ready"
+          @click="make"
+        >
+          Label maken
+        </UiButton>
+        <UiButton
+          v-else-if="!askOversize && !askPending"
+          variant="primary"
+          :busy="busy"
+          @click="register(false, false)"
+        >
+          Aanmelden bij GO!
+        </UiButton>
+        <UiButton
+          v-if="askOversize"
+          variant="danger"
+          :busy="busy"
+          @click="register(true, false)"
+        >
+          Toch aanmelden (te groot)
+        </UiButton>
+        <UiButton
+          v-if="askPending"
+          variant="danger"
+          :busy="busy"
+          @click="register(false, true)"
+        >
+          Opnieuw aanmelden (eerst bij GO! controleren)
+        </UiButton>
+      </div>
+    </template>
+  </UiCard>
+</template>
+
+<style scoped>
+.op-go-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 8px;
+}
+</style>

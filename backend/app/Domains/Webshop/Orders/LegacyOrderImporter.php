@@ -4,8 +4,11 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Stock\LegacyStockImport;
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Money;
+use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -37,7 +40,7 @@ final class LegacyOrderImporter
     /** Mollie status per pay status of the old app. Open attempts are imported as expired: nothing is "running" here. */
     private const array PROVIDER_STATUS = [WebOrder::PAY_PAID => 'paid', WebOrder::PAY_FAILED => 'failed', WebOrder::PAY_EXPIRED => 'expired', WebOrder::PAY_OPEN => 'expired'];
 
-    public function __construct(private readonly CustomerDirectory $customers, private readonly ArticleDirectory $articles, private readonly SkippedOrderStock $skippedStock) {}
+    public function __construct(private readonly CustomerDirectory $customers, private readonly ArticleDirectory $articles, private readonly SkippedOrderStock $skippedStock, private readonly LegacyStockImport $stock, private readonly Tenancy $tenancy) {}
 
     /**
      * @return array<string, int> counts of what happened, for the report
@@ -48,11 +51,15 @@ final class LegacyOrderImporter
             'orders_found' => 0, 'orders_created' => 0, 'orders_existing' => 0, 'orders_relinked' => 0, 'orders_unreadable' => 0, 'number_clashes' => 0,
             'customers_unlinked' => 0, 'guest_links_dropped' => 0, 'lines' => 0, 'lines_dropped' => 0, 'lines_fractional' => 0, 'lines_unlinked' => 0,
             'payments' => 0, 'payments_dropped' => 0, 'payments_missing' => 0, 'reservations_released' => 0,
+            'links_restored' => 0, 'reservations_restored' => 0,
         ];
 
         DB::beginTransaction();
         try {
             $this->copy($legacy, $tenantId, $counts);
+            // Reservations, purchase orders and invoices that came over before the orders get their link now (Melding: TAK-0199).
+            $counts['links_restored'] = LegacyLinks::restore($legacy, $tenantId, $this->tenancy->id());
+            $counts['reservations_restored'] = $this->stock->restoreReservations($legacy, $tenantId);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (Throwable $exception) {
             DB::rollBack();
@@ -82,7 +89,7 @@ final class LegacyOrderImporter
         $skipped = [];
 
         $legacy->table('web_orders')->where('tenant_id', $tenantId)
-            ->select(['id', 'number', 'user_id', 'status', 'customer_name', 'email', 'total', 'data', 'created_at', 'updated_at'])
+            ->select(['id', 'number', 'user_id', 'status', 'customer_name', 'email', 'total', 'data', 'archived_at', 'created_at', 'updated_at'])
             ->chunkById(self::CHUNK, function ($rows) use (&$existing, &$numbers, &$hashes, &$seen, &$skipped, &$counts): void {
                 $decoded = [];
                 foreach ($rows as $object) {
@@ -234,6 +241,7 @@ final class LegacyOrderImporter
             'guest_token_hash' => $hash,
             'paid_at' => $payStatus === WebOrder::PAY_PAID ? ($this->moment($pay['paidAt'] ?? null) ?? $updatedAt) : null,
             'cancelled_at' => $cancelledAt,
+            'archived_at' => $this->moment($row['archived_at'] ?? null),
             'created_at' => $createdAt,
             'updated_at' => $updatedAt,
         ])->save();

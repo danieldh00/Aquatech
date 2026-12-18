@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -33,6 +33,8 @@ import {
   type InvoiceArticleHit,
 } from '@/api/invoices'
 import { fetchCustomers, type Customer } from '@/api/klanten'
+/** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -229,6 +231,10 @@ function draft(): Draft {
   }
 }
 
+// Declared before the immediate route watch below: load('nieuw') schedules a preview while the setup still runs.
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewNumber = 0
+
 async function load(id: string): Promise<void> {
   notice.value = null
   if (id === 'nieuw') {
@@ -260,9 +266,6 @@ watch(
 )
 
 // Totals: asked from the server a moment after the last change, newest answer wins.
-let previewTimer: ReturnType<typeof setTimeout> | undefined
-let previewNumber = 0
-
 function schedulePreview(): void {
   if (!isDraft.value) return
   clearTimeout(previewTimer)
@@ -554,6 +557,12 @@ function lineError(index: number, field: string): string | undefined {
       </template>
     </template>
   </UiPageHeader>
+
+  <DocumentChain
+    v-if="invoice && !isNew"
+    :id="invoice.id"
+    kind="invoice"
+  />
 
   <div class="iv-stack">
     <UiAlert

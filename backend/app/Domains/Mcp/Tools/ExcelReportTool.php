@@ -165,6 +165,14 @@ final class ExcelReportTool implements McpTool
                 $rows[] = [$code, $name, $article['unit'] !== '' ? $article['unit'] : 'st', ToolInput::euros($priceCents), $article['vat_rate'], $available];
             }
         }
+        // Articles without a sale price are in stock too: the price cell stays empty.
+        foreach ($this->catalogue->unpriced() as $article) {
+            if (count($rows) >= self::MAX_ROWS) {
+                $truncated = true;
+                break;
+            }
+            $rows[] = [$article['code'], $article['name'], $article['unit'] !== '' ? $article['unit'] : 'st', null, $article['vat_rate'], $article['available']];
+        }
 
         return [
             ['name' => 'Voorraad', 'header' => ['Code', 'Naam', 'Eenheid', 'Prijs excl. btw', 'Btw %', 'Beschikbaar'], 'rows' => $rows],

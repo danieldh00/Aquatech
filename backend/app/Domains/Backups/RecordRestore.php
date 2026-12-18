@@ -1,0 +1,371 @@
+<?php
+
+namespace App\Domains\Backups;
+
+use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderRefused;
+use App\Domains\WorkOrders\WorkOrderStock;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Restoring single records from a backup (ADR 0156). Servertaak 0009 restores the chosen backup as the read-only
+ * schema `hub_herstelbron` next to the live schema (the app may only read it) and closes it after four hours. This
+ * class searches that schema, shows the difference with the live record and copies one record back in one
+ * transaction: the main row and, for kinds with lines, the lines are replaced as a whole.
+ *
+ * Only the kinds in ENTITIES can come back; never invoices (bookkeeping), users, passwords, 2FA or tokens. Every query
+ * filters on the own organisation. Table and column names come only from the register and from the catalogue of the
+ * database, never from the request.
+ *
+ * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string}>, lock: string|null, lock_message: string}
+ * @phpstan-type Field array{field: string, backup: string, current: string}
+ */
+final class RecordRestore
+{
+    /** The schema servertaak 0009 makes (the same name in the script). */
+    public const string SOURCE_SCHEMA = 'hub_herstelbron';
+
+    /** Columns that never come back over a live record (identity, organisation, timestamps of the row itself). */
+    private const array NEVER = ['id', 'tenant_id', 'created_at', 'updated_at'];
+
+    private const int MAX_RESULTS = 25;
+
+    private const int MAX_SHOWN = 300;
+
+    /** @var array<string, Entity> */
+    public const array ENTITIES = [
+        'klanten' => [
+            'label' => 'Klant', 'table' => 'customers', 'search' => ['name', 'company_name', 'email'], 'title' => 'name', 'subtitle' => 'email',
+            'never' => ['user_id'], 'children' => [], 'lock' => null, 'lock_message' => '',
+        ],
+        'artikelen' => [
+            'label' => 'Artikel', 'table' => 'articles', 'search' => ['code', 'name', 'ean'], 'title' => 'name', 'subtitle' => 'code',
+            'never' => [], 'children' => [
+                ['table' => 'article_aliases', 'key' => 'article_id', 'label' => 'oude nummers'],
+                ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
+                ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
+            ], 'lock' => null, 'lock_message' => '',
+        ],
+        'leveranciers' => [
+            'label' => 'Leverancier', 'table' => 'suppliers', 'search' => ['name', 'code', 'email'], 'title' => 'name', 'subtitle' => 'city',
+            'never' => [], 'children' => [['table' => 'supplier_contacts', 'key' => 'supplier_id', 'label' => 'contactpersonen']], 'lock' => null, 'lock_message' => '',
+        ],
+        'offertes' => [
+            'label' => 'Offerte', 'table' => 'quotes', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
+            'never' => ['share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'acceptance', 'responded_at'],
+            'children' => [['table' => 'quote_lines', 'key' => 'quote_id', 'label' => 'regels']],
+            'lock' => 'acceptance IS NOT NULL', 'lock_message' => 'Deze offerte is door de klant beantwoord; het akkoord blijft vastliggen en wordt niet overschreven.',
+        ],
+        'werkorders' => [
+            'label' => 'Werkorder', 'table' => 'work_orders', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
+            'never' => [], 'children' => [], 'lock' => null, 'lock_message' => '',
+        ],
+    ];
+
+    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderStock $workOrderStock) {}
+
+    /** Whether a source is open: the host says so and the schema exists. */
+    public function available(): bool
+    {
+        if ($this->host->source()['state'] !== 'open') {
+            return false;
+        }
+
+        return DB::selectOne('SELECT 1 AS present FROM information_schema.schemata WHERE schema_name = ?', [self::SOURCE_SCHEMA]) !== null;
+    }
+
+    /**
+     * Records of one kind in the backup that match the search, with whether they still exist live and differ.
+     *
+     * @return list<array{id: string, title: string, subtitle: string, live: bool}>
+     */
+    public function search(string $kind, string $query): array
+    {
+        $entity = self::ENTITIES[$kind];
+        $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
+        $live = self::name($this->liveSchema()).'.'.self::name($entity['table']);
+        $bindings = [$this->tenancy->id()];
+        $where = 'source.tenant_id = ?';
+        $query = trim($query);
+        if ($query !== '') {
+            $like = '%'.addcslashes(mb_substr($query, 0, 100), '%_\\').'%';
+            $parts = [];
+            foreach ($entity['search'] as $column) {
+                $parts[] = 'source.'.self::name($column).'::text ILIKE ?';
+                $bindings[] = $like;
+            }
+            $where .= ' AND ('.implode(' OR ', $parts).')';
+        }
+        $title = 'source.'.self::name($entity['title']);
+        $subtitle = 'source.'.self::name($entity['subtitle']);
+        $rows = DB::select(
+            "SELECT source.id::text AS id, COALESCE({$title}::text, '') AS title, COALESCE({$subtitle}::text, '') AS subtitle,
+                    EXISTS (SELECT 1 FROM {$live} live WHERE live.tenant_id = source.tenant_id AND live.id = source.id) AS live
+             FROM {$source} source WHERE {$where} ORDER BY {$title} LIMIT ".self::MAX_RESULTS,
+            $bindings,
+        );
+
+        $found = [];
+        foreach (self::plain($rows) as $row) {
+            $found[] = [
+                'id' => self::string($row['id'] ?? ''),
+                'title' => mb_substr(self::string($row['title'] ?? ''), 0, 200),
+                'subtitle' => mb_substr(self::string($row['subtitle'] ?? ''), 0, 200),
+                'live' => ($row['live'] ?? false) === true,
+            ];
+        }
+
+        return $found;
+    }
+
+    /**
+     * One record: the fields that differ between backup and live, the number of lines on both sides and whether the
+     * record may come back. Null when the backup does not have it.
+     *
+     * @return array{id: string, title: string, live: bool, fields: list<Field>, children: list<array{label: string, backup: int, current: int}>, locked: string}|null
+     */
+    public function show(string $kind, string $id): ?array
+    {
+        $entity = self::ENTITIES[$kind];
+        $backup = $this->row(self::SOURCE_SCHEMA, $entity['table'], $id);
+        if ($backup === null) {
+            return null;
+        }
+        $current = $this->row($this->liveSchema(), $entity['table'], $id);
+        $fields = [];
+        foreach ($this->columns($entity) as $column) {
+            $old = self::shown($backup[$column] ?? null);
+            $now = $current === null ? '' : self::shown($current[$column] ?? null);
+            if ($current === null || $old !== $now) {
+                $fields[] = ['field' => $column, 'backup' => $old, 'current' => $now];
+            }
+        }
+        $children = [];
+        foreach ($entity['children'] as $child) {
+            $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $child, $id), 'current' => $this->childCount($this->liveSchema(), $child, $id)];
+        }
+
+        return [
+            'id' => $id,
+            'title' => self::shown($backup[$entity['title']] ?? ''),
+            'live' => $current !== null,
+            'fields' => $fields,
+            'children' => $children,
+            'locked' => $this->locked($entity, $id) ? $entity['lock_message'] : '',
+        ];
+    }
+
+    /**
+     * Copies one record (and its lines) from the backup back into the live data, in one transaction.
+     *
+     * @return array{restored: bool, created: bool}|array{error: string, message: string}
+     */
+    public function restore(string $kind, string $id): array
+    {
+        $entity = self::ENTITIES[$kind];
+        $live = $this->liveSchema();
+        if ($this->row(self::SOURCE_SCHEMA, $entity['table'], $id) === null) {
+            return ['error' => 'not_found', 'message' => 'Dit record staat niet in de back-up.'];
+        }
+        if ($this->locked($entity, $id)) {
+            return ['error' => 'locked', 'message' => $entity['lock_message']];
+        }
+        $tenant = $this->tenancy->id();
+        $created = false;
+        try {
+            DB::transaction(function () use ($entity, $live, $id, $tenant, &$created): void {
+                $target = self::name($live).'.'.self::name($entity['table']);
+                $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
+                $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
+                if ($exists) {
+                    $columns = $this->columns($entity);
+                    $list = implode(', ', array_map(self::name(...), $columns));
+                    $select = implode(', ', array_map(static fn (string $column): string => 'source.'.self::name($column), $columns));
+                    $touch = in_array('updated_at', $this->tableColumns($live, $entity['table']), true) ? ', updated_at = now()' : '';
+                    DB::update("UPDATE {$target} SET ({$list}) = (SELECT {$select} FROM {$source} source WHERE source.tenant_id = ? AND source.id = ?){$touch} WHERE tenant_id = ? AND id = ?", [$tenant, $id, $tenant, $id]);
+                } else {
+                    $columns = array_values(array_diff($this->shared($entity['table']), $entity['never']));
+                    $list = implode(', ', array_map(self::name(...), $columns));
+                    DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM {$source} WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
+                    $created = true;
+                }
+                foreach ($entity['children'] as $child) {
+                    $childTarget = self::name($live).'.'.self::name($child['table']);
+                    $childSource = self::name(self::SOURCE_SCHEMA).'.'.self::name($child['table']);
+                    $key = self::name($child['key']);
+                    $list = implode(', ', array_map(self::name(...), $this->shared($child['table'])));
+                    DB::delete("DELETE FROM {$childTarget} WHERE tenant_id = ? AND {$key} = ?", [$tenant, $id]);
+                    DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$list} FROM {$childSource} WHERE tenant_id = ? AND {$key} = ?", [$tenant, $id]);
+                }
+            });
+        } catch (QueryException $error) {
+            report($error);
+
+            return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: het record verwijst naar iets dat niet meer bestaat of botst met een ander record (bijvoorbeeld een nummer of code die nu door iets anders wordt gebruikt).'];
+        }
+
+        if ($kind === 'werkorders') {
+            $this->resyncReservations($id);
+        }
+
+        return ['restored' => true, 'created' => $created];
+    }
+
+    /**
+     * A restored work order brings its status back, so its reservations (or the Gereed booking) must follow it (TAK-0192, F-08).
+     */
+    private function resyncReservations(string $workOrderId): void
+    {
+        $workOrder = WorkOrder::query()->find($workOrderId);
+        if ($workOrder === null) {
+            return;
+        }
+        try {
+            $this->workOrderStock->sync($workOrder, null);
+        } catch (WorkOrderRefused $refused) {
+            report($refused);
+        }
+    }
+
+    /**
+     * The columns that come back over a live record: in both schemas, minus identity and the entity's protected ones.
+     *
+     * @param  Entity  $entity
+     * @return list<string>
+     */
+    private function columns(array $entity): array
+    {
+        return array_values(array_diff($this->shared($entity['table']), self::NEVER, $entity['never']));
+    }
+
+    /**
+     * Columns a table has both live and in the backup (a backup of an older version can miss newer columns).
+     *
+     * @return list<string>
+     */
+    private function shared(string $table): array
+    {
+        return array_values(array_intersect($this->tableColumns($this->liveSchema(), $table), $this->tableColumns(self::SOURCE_SCHEMA, $table)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function tableColumns(string $schema, string $table): array
+    {
+        $rows = DB::select('SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND is_generated = ? ORDER BY ordinal_position', [$schema, $table, 'NEVER']);
+
+        $columns = [];
+        foreach (self::plain($rows) as $row) {
+            $columns[] = self::string($row['column_name'] ?? '');
+        }
+
+        return $columns;
+    }
+
+    /**
+     * One row of the own organisation as column => value, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function row(string $schema, string $table, string $id): ?array
+    {
+        $found = self::plain(DB::select('SELECT to_jsonb(record)::text AS data FROM '.self::name($schema).'.'.self::name($table).' record WHERE tenant_id = ? AND id = ?', [$this->tenancy->id(), $id]));
+        if ($found === []) {
+            return null;
+        }
+        $data = json_decode(self::string($found[0]['data'] ?? ''), true);
+        if (! is_array($data)) {
+            return null;
+        }
+        $row = [];
+        foreach ($data as $column => $value) {
+            $row[(string) $column] = $value;
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param  array{table: string, key: string, label: string}  $child
+     */
+    private function childCount(string $schema, array $child, string $id): int
+    {
+        $found = self::plain(DB::select('SELECT COUNT(*) AS total FROM '.self::name($schema).'.'.self::name($child['table']).' WHERE tenant_id = ? AND '.self::name($child['key']).' = ?', [$this->tenancy->id(), $id]));
+        $total = $found[0]['total'] ?? 0;
+
+        return is_int($total) ? $total : (int) self::string($total);
+    }
+
+    /**
+     * Whether the live record is locked against restoring (an answered quote).
+     *
+     * @param  Entity  $entity
+     */
+    private function locked(array $entity, string $id): bool
+    {
+        if ($entity['lock'] === null) {
+            return false;
+        }
+
+        return DB::selectOne('SELECT 1 AS present FROM '.self::name($this->liveSchema()).'.'.self::name($entity['table']).' WHERE tenant_id = ? AND id = ? AND ('.$entity['lock'].')', [$this->tenancy->id(), $id]) !== null;
+    }
+
+    private function liveSchema(): string
+    {
+        $found = self::plain(DB::select('SELECT current_schema() AS name'));
+        $name = self::string($found[0]['name'] ?? '');
+
+        return $name === '' ? 'public' : $name;
+    }
+
+    /**
+     * Database rows as plain arrays.
+     *
+     * @param  array<mixed>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function plain(array $rows): array
+    {
+        $plain = [];
+        foreach ($rows as $row) {
+            if (! is_object($row)) {
+                continue;
+            }
+            $fields = [];
+            foreach (get_object_vars($row) as $column => $value) {
+                $fields[(string) $column] = $value;
+            }
+            $plain[] = $fields;
+        }
+
+        return $plain;
+    }
+
+    private static function string(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /** A quoted identifier. */
+    private static function name(string $identifier): string
+    {
+        return '"'.str_replace('"', '""', $identifier).'"';
+    }
+
+    /** A value as the screen shows it: text, cut short; structures as JSON. */
+    private static function shown(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        if (is_bool($value)) {
+            return $value ? 'ja' : 'nee';
+        }
+        $text = is_array($value) ? (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) (is_scalar($value) ? $value : '');
+
+        return mb_substr($text, 0, self::MAX_SHOWN);
+    }
+}

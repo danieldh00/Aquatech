@@ -157,6 +157,11 @@ export async function inviteUser(id: string, client: ApiClient = api): Promise<s
   return (await client.request(`/api/team/users/${encodeURIComponent(id)}/invite`, { method: 'POST', schema: messageSchema })).message
 }
 
+/** Mails a colleague the address of the mobile app with the steps to put it on the home screen (Melding: TAK-0036). */
+export async function inviteToApp(id: string, client: ApiClient = api): Promise<string> {
+  return (await client.request(`/api/team/users/${encodeURIComponent(id)}/app-invite`, { method: 'POST', schema: messageSchema })).message
+}
+
 /** Signs a user out on every device; the account stays enabled. Returns how many sessions ended. */
 export async function logoutUser(id: string, client: ApiClient = api): Promise<number> {
   const result = await client.request(`/api/team/users/${encodeURIComponent(id)}/logout`, { method: 'POST', schema: z.object({ ended_sessions: z.number() }) })

@@ -6,7 +6,7 @@ import { forgetUser, markTwoFactorMissing, primeSession } from '@/session'
 import { reloadOnStaleChunk } from './chunk-reload'
 import { authGuard, onAuthFailure } from './guard'
 import { routes } from './routes'
-import { warmScreen } from './screens'
+import { warmScreen } from './screens-lazy'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -24,6 +24,7 @@ router.beforeEach((to) => (typeof to.query.id === 'string' ? import('./legacy-li
 router.beforeEach((to) => {
   heading = to
   void primeSession()
+  void import('@/navigation').catch(() => undefined)
   warmScreen(to.name, to.meta.public === true, to.meta.screen)
   return true
 })

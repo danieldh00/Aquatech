@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   bookMovement,
+  downloadStock,
   fetchStock,
   fetchStockArticle,
   MOVEMENT_KINDS,
@@ -28,6 +29,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
@@ -47,7 +49,9 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 const search = ref('')
-const show = ref<StockShow>('actief')
+/** The dashboard task links here with ?show=...: take over a known filter. */
+const requestedShow = ['met-voorraad', 'onder-minimum', 'zonder-leverancier', 'tekort', 'alle'].find((value) => value === new URLSearchParams(window.location.search).get('show'))
+const show = ref<StockShow>((requestedShow as StockShow | undefined) ?? 'actief')
 const page = ref(1)
 const pageSize = ref(STOCK_PER_PAGE)
 
@@ -66,6 +70,7 @@ const showOptions = [
   { value: 'actief', label: 'Alle actieve' },
   { value: 'met-voorraad', label: 'Met voorraad' },
   { value: 'onder-minimum', label: 'Onder minimum' },
+  { value: 'zonder-leverancier', label: 'Onder minimum, geen voorkeursleverancier' },
   { value: 'tekort', label: 'Tekort' },
   { value: 'alle', label: 'Inclusief gearchiveerd' },
 ]
@@ -107,6 +112,16 @@ async function load(): Promise<void> {
   }
 }
 
+/** Excel of the list with the current search and "Toon" choice, like the export of the old screen. */
+async function exportExcel(): Promise<void> {
+  try {
+    const result = await downloadStock({ search: search.value, show: show.value })
+    saveFile(result.blob, result.filename)
+  } catch (error) {
+    loadError.value = errorText(error)
+  }
+}
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(search, () => {
@@ -128,6 +143,11 @@ watch([page, pageSize], () => {
 })
 
 onMounted(async () => {
+  if (show.value !== 'actief') {
+    // The preloaded first page is the unfiltered list.
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const first = await stockPreload.take()
@@ -283,6 +303,9 @@ function dateTime(value: string): string {
         :options="showOptions"
         @update:model-value="show = $event as StockShow"
       />
+      <UiButton @click="exportExcel">
+        Excel-export
+      </UiButton>
     </div>
 
       <div

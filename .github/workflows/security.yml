@@ -43,7 +43,15 @@ jobs:
           MD_TELT_MEE: '^hub/'
         run: |
           if [ -z "${{ github.event.pull_request.number }}" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            # hub/ is frozen: a master push that leaves hub/, deploy/ and the workflows alone no longer rebuilds and scans
+            # the old image (PRs that touch them and the weekly schedule still do).
+            # A push still scans when it touches the image inputs (same file rule as for PRs below).
+            if [ "${{ github.event_name }}" = push ]; then
+              pushed=$(gh api "repos/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }}" --paginate --jq '.files[]?.filename' 2>/dev/null) || pushed=ALLES
+              if [ "$pushed" = ALLES ] || echo "$pushed" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/)'; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+            else
+              echo "code=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           # Zonder script in de basis (de eerste PR die het toevoegt) draait alles.
@@ -60,10 +68,8 @@ jobs:
             echo "Geen code gewijzigd: beveiligingsscans overgeslagen."
           fi
 
-  # Zoekt geheimen (sleutels, tokens, wachtwoorden) in de hele git-historie.
+  # Zoekt geheimen (sleutels, tokens, wachtwoorden) in de hele git-historie. Draait op elke PR (ook backend/ en frontend/), dus zonder scope-controle.
   secrets:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
@@ -72,7 +78,7 @@ jobs:
           fetch-depth: 0
       - name: gitleaks
         run: >-
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2
+          docker run --rm -v "$PWD:/repo" mirror.gcr.io/zricethezav/gitleaks:v8.21.2
           detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
 
   # Bouwt het image (amd64) en scant het op bekende kwetsbaarheden met een beschikbare oplossing.
@@ -94,12 +100,12 @@ jobs:
         env:
           EXIT_CODE: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.57.1
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" mirror.gcr.io/aquasec/trivy:0.57.1
           image --format sarif --output /out/trivy.sarif --severity CRITICAL,HIGH --ignore-unfixed --exit-code "$EXIT_CODE" hub:scan
       - name: Trivy-samenvatting
         if: always()
         run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock mirror.gcr.io/aquasec/trivy:0.57.1
           image --format table --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 hub:scan
       - name: Resultaat naar GitHub-beveiliging
         if: always() && hashFiles('trivy.sarif') != '' && !github.event.repository.private

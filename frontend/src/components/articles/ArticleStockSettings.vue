@@ -11,6 +11,8 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import LocationOptions from './LocationOptions.vue'
+
 /**
  * Card "Voorraad en locatie" on the article screen, as in the old form: location, minimum stock and "bestellen tot".
  * It saves through the stock settings route (right voorraad); the stock figures themselves stay on the Voorraad screen.
@@ -92,6 +94,7 @@ async function save(): Promise<void> {
       >
         {{ saving.error.value }}
       </UiAlert>
+      <LocationOptions id="article-location-codes" />
       <UiFormGrid :columns="3">
         <UiField
           v-slot="{ id, describedBy, invalid }"
@@ -101,6 +104,7 @@ async function save(): Promise<void> {
           <UiInput
             :id="id"
             v-model="location"
+            list="article-location-codes"
             maxlength="60"
             autocomplete="off"
             :described-by="describedBy"

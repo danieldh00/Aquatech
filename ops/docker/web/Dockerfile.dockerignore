@@ -1,7 +1,10 @@
-# Build context for the web image (repo root): only the frontend and this image's own files.
+# Build context for the web image (repo root): only the frontend, this image's own files and the webshop's own files
+# (stylesheets, scripts, pictures and fonts the old storefront served at /assets/, Melding: TAK-0184).
 *
 !frontend
 !ops/docker/web
+!hub/backend/src/webshop
+!hub/frontend/shared
 frontend/node_modules
 frontend/dist
 frontend/coverage

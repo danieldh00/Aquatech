@@ -3,6 +3,7 @@
 //  - the stock alert (hub/backend/src/webshop/web-orders-mail.js `sendStockAlert`, type `weer_op_voorraad`) -> StockAlertText;
 //  - the payment reminder of an unpaid online order (`sendPaymentReminder`, types `betalingsherinnering` and
 //    `betalingsherinnering_mislukt`) -> OrderPaymentReminderText;
+//  - the late or double payment mail (`sendLatePayment`) -> LatePaymentText;
 //  - the account mails (hub/backend/src/webshop/shop-accounts.js `sendLink`: `account_bevestigen`, `account_wachtwoord`,
 //    `account_uitnodiging`) -> AccountMailText. sendLink needs the token store, so its one line
 //    `composeFor(settings, type, { klant, bedrijf, link })` runs here with the same values.
@@ -96,6 +97,7 @@ const only = (sent) => ({ subject: sent[0].subject, paragraphs: JSON.parse(sent[
 const stock = [];
 const reminders = [];
 const accounts = [];
+const latePayments = [];
 for (let index = 0; index < CASES; index += 1) {
   const [name, code] = pick(ARTICLES);
   const withBase = random() < 0.7;
@@ -128,6 +130,12 @@ for (let index = 0; index < CASES; index += 1) {
     mail: only(sentReminder),
   });
 
+  const reason = pick(['dubbel', 'geannuleerd']);
+  const refunded = random() < 0.5;
+  const sentLate = [];
+  await mailerOf(sentLate, '', 'AquaTech Service').sendLatePayment('tenant', order, { reason, amount: total / 100, refunded });
+  latePayments.push({ input: { number: order.number, name: customerName, amount_cents: total, reason, refunded }, mail: only(sentLate) });
+
   const kind = pick(['verify', 'reset', 'invite']);
   const type = { verify: 'account_bevestigen', reset: 'account_wachtwoord', invite: 'account_uitnodiging' }[kind];
   const company = pick(['AquaTech Service', '', 'Tuin & Co B.V.']);
@@ -143,7 +151,7 @@ for (let index = 0; index < CASES; index += 1) {
  * @returns {string} JSON text.
  */
 const section = (list) => `[\n${list.map((entry) => JSON.stringify(entry)).join(',\n')}\n]`;
-const json = `{"stock_alert": ${section(stock)},\n"payment_reminder": ${section(reminders)},\n"account": ${section(accounts)}}\n`;
+const json = `{"stock_alert": ${section(stock)},\n"payment_reminder": ${section(reminders)},\n"late_payment": ${section(latePayments)},\n"account": ${section(accounts)}}\n`;
 if (process.argv.includes('--check')) {
   if (readFileSync(OUTPUT, 'utf8') !== json) {
     console.error('winkelmails.json is stale: run node scripts/omzetting/pariteit/winkelmails.mjs');
@@ -151,5 +159,5 @@ if (process.argv.includes('--check')) {
   }
 } else {
   writeFileSync(OUTPUT, json);
-  console.log(`${CASES * 3} cases -> ${path.relative(root, OUTPUT)}`);
+  console.log(`${CASES * 4} cases -> ${path.relative(root, OUTPUT)}`);
 }

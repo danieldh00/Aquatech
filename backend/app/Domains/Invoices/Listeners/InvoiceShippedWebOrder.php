@@ -16,6 +16,9 @@ final class InvoiceShippedWebOrder implements ShouldQueue
 {
     public int $tries = 5;
 
+    /** Seconds before the worker stops the job; below retry_after of its connection (Melding: TAK-0190). */
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [30, 120, 600, 1800];
 

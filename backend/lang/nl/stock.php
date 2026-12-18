@@ -24,4 +24,5 @@ return [
     'import_has_errors' => 'Het bestand bevat artikelen met fouten. Herstel ze, of verwerk alleen de goede artikelen.',
     'import_not_counted' => 'Niet geteld: Geteld aantal is leeg.',
     'import_date_single' => 'Inkoopdatum wordt bij één regel niet gebruikt; zet de regel meerdere keren voor aparte lagen.',
+    'layer_price_fixed' => 'De inkoopprijs van een ontvangst ligt vast. Alleen een onbekende prijs of de beginstand kun je invullen.',
 ];

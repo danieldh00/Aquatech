@@ -60,8 +60,8 @@ test('registreren in de shop maakt een klantaccount en logt in', async () => {
   assert.strictEqual(store.accountIdsByEmail(main, 'piet@voorbeeld.nl').length, 1);
   const account = await visitor.get('/account/');
   assert.match(account.text, /Piet Tuin/);
-  assert.match(account.text, /href="\.\.\/app\/beregening\/"/, 'knop naar de planner');
-  assert.match(account.text, /href="\.\.\/app\/portaal\/"/);
+  // A customer has no access to the app (Melding: TAK-0170): no buttons to the planner, portal or profile there.
+  assert.doesNotMatch(account.text, /href="\.\.\/app\/(beregening|portaal|profiel)\/"/, 'geen knoppen naar de app voor een klant');
   const users = (await admin.get('/app/api/admin/users')).body;
   assert.ok(JSON.stringify(users).includes('piet'));
 });

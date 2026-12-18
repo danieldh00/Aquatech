@@ -85,10 +85,20 @@ for path in "$SOURCE"/*; do
   [[ "$name" =~ $NAME_RE || "$name" == laatste-geslaagd ]] || continue
   [ -f "$path" ] && [ ! -L "$path" ] || continue
   dest="$TARGET/$name"
-  if [ -f "$dest" ] && [ ! -L "$dest" ] && [ "$(stat -c %s "$path")" = "$(stat -c %s "$dest")" ] && [ ! "$path" -nt "$dest" ]; then
+  # The mirror is a hard link to the dump: no second copy on disk (the dumps are gigabytes). It shares the inode, so the
+  # source file gets the mirror's owner and mode too (root:APP_GID 0640); the source directory itself stays 0700 root.
+  # Already the same file: nothing to do.
+  if [ -f "$dest" ] && [ ! -L "$dest" ] && [ "$path" -ef "$dest" ]; then
     continue
   fi
-  cp --preserve=timestamps "$path" "$TARGET/.$name.nieuw"
+  rm -f "$TARGET/.$name.nieuw"
+  if ! ln "$path" "$TARGET/.$name.nieuw" 2>/dev/null; then
+    # Another file system cannot link: copy, unless the copy there is already up to date.
+    if [ -f "$dest" ] && [ ! -L "$dest" ] && [ "$(stat -c %s "$path")" = "$(stat -c %s "$dest")" ] && [ ! "$path" -nt "$dest" ]; then
+      continue
+    fi
+    cp --preserve=timestamps "$path" "$TARGET/.$name.nieuw"
+  fi
   chown "root:$APP_GID" "$TARGET/.$name.nieuw"
   chmod 0640 "$TARGET/.$name.nieuw"
   mv -f "$TARGET/.$name.nieuw" "$dest"

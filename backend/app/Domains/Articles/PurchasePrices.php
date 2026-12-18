@@ -44,14 +44,14 @@ final class PurchasePrices
      * The supplier links of the given articles (or of all articles), preferred first.
      *
      * @param  list<string>|null  $articleIds
-     * @return array<string, list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, preferred: bool}>>
+     * @return array<string, list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, preferred: bool, supplier_product_name: string, supplier_note: string}>>
      */
     public function supplierLinks(?array $articleIds): array
     {
         if ($articleIds === []) {
             return [];
         }
-        $query = ArticleSupplier::query()->select(['article_id', 'supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'preferred'])
+        $query = ArticleSupplier::query()->select(['article_id', 'supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'preferred', 'supplier_product_name', 'supplier_note'])
             ->orderByDesc('preferred')->orderBy('created_at')->orderBy('id');
         if ($articleIds !== null) {
             $query->whereIn('article_id', $articleIds);
@@ -64,6 +64,8 @@ final class PurchasePrices
                 'cost_price_cents' => $link->cost_price_cents,
                 'order_qty' => $link->order_qty,
                 'preferred' => $link->preferred,
+                'supplier_product_name' => $link->supplier_product_name,
+                'supplier_note' => $link->supplier_note,
             ];
         }
 
@@ -130,7 +132,7 @@ final class PurchasePrices
      */
     public function salePriceFor(string $articleId, int $costPriceCents): ?int
     {
-        $article = Article::query()->select(['id', 'category_id', 'cost_price_cents', 'price_factor', 'price_mode'])->find($articleId);
+        $article = Article::query()->select(['id', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'price_factor', 'price_mode'])->find($articleId);
         if ($article === null || $article->price_mode !== Article::PRICE_FACTOR) {
             return null;
         }
@@ -140,17 +142,19 @@ final class PurchasePrices
     }
 
     /**
-     * Sets the purchase price of an article; the sale price follows when the article is in price mode `factor`.
+     * Sets the purchase price of an article; for an article in price mode `factor` the new price shows as a proposal (TAK-0165).
      * Returns true when the price changed. Call inside the caller's transaction.
      */
     public function recordCostPrice(string $articleId, int $costPriceCents, ?string $actorId, string $source): bool
     {
+        $old = Article::query()->whereKey($articleId)->value('cost_price_cents');
         $changed = Article::query()->whereKey($articleId)
             ->where(fn (Builder $query) => $query->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $costPriceCents))
             ->update(['cost_price_cents' => $costPriceCents]);
         if ($changed === 0) {
             return false;
         }
+        ArticleCostHistory::note($articleId, is_int($old) ? $old : null, $costPriceCents, $source, $actorId);
         $this->factors->reprice($actorId, $source, [$articleId]);
 
         return true;

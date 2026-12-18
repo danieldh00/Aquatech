@@ -124,7 +124,7 @@ const settingsSchema = z.object({
 })
 
 /** The "Toon" choice of the stock list. */
-export type StockShow = 'actief' | 'met-voorraad' | 'onder-minimum' | 'tekort' | 'alle'
+export type StockShow = 'actief' | 'met-voorraad' | 'onder-minimum' | 'zonder-leverancier' | 'tekort' | 'alle'
 
 /** The kinds of movement, with the Dutch label the screens show. */
 export const MOVEMENT_KINDS = [
@@ -154,6 +154,15 @@ export function stockPath(query: StockQuery = {}): string {
   if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
   params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
   return `/api/stock?${params.toString()}`
+}
+
+/** The stock list as an Excel file with the filters of the screen (all matching rows, not one page). */
+export function downloadStock(query: StockQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams()
+  if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
+  if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
+  const text = params.toString()
+  return client.download(text === '' ? '/api/stock/export' : `/api/stock/export?${text}`)
 }
 
 export interface MovementQuery {
@@ -227,6 +236,15 @@ export function bookMovement(id: string, input: MovementInput, client: ApiClient
 
 export function updateStockSettings(id: string, input: StockSettingsInput, client: ApiClient = api): Promise<z.infer<typeof settingsSchema>> {
   return client.request(`/api/stock/articles/${encodeURIComponent(id)}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
+}
+
+/** Fills in the purchase price (cents) of a layer whose price was unknown, or of the opening stock. */
+export function setLayerCost(articleId: string, layerId: string, unitCostCents: number, client: ApiClient = api): Promise<{ layer_id: string; unit_cost_cents: number }> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(articleId)}/layers/${encodeURIComponent(layerId)}`, {
+    method: 'PUT',
+    body: { unit_cost_cents: unitCostCents },
+    schema: z.object({ layer_id: z.guid(), unit_cost_cents: z.int() }),
+  })
 }
 
 export function fetchMovements(query: MovementQuery = {}, client: ApiClient = api): Promise<MovementPage> {

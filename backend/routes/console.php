@@ -1,8 +1,11 @@
 <?php
 
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
-use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
+use App\Domains\Backups\Jobs\CheckDriveJob;
+use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
@@ -10,6 +13,8 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
+use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
+use App\Domains\Push\AttentionPush;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
@@ -18,12 +23,15 @@ use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\OrderReservations;
+use App\Domains\Webshop\Orders\PaymentProviderError;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -74,7 +82,8 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
     ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
-Schedule::command('visma:sync')->everyTenMinutes()->withoutOverlapping();
+// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
+Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping();
 
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
@@ -83,6 +92,16 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())
     ->hourly()->name('facturen-betalingsherinneringen')->withoutOverlapping(60);
+
+// Invoice payments the webhook never reported (TAK-0124): every hour Mollie is asked about the last 7 days, so a
+// payment started in the old app around the cutover, or a webhook that got lost, still marks the invoice paid.
+Schedule::call(function (): void {
+    try {
+        app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7));
+    } catch (PaymentProviderError $error) {
+        Log::warning('Invoice payments could not be reconciled', ['error' => $error->getMessage()]);
+    }
+})->hourly()->name('facturen-betalingen-afstemmen')->withoutOverlapping(60);
 
 // Quote follow-up (ADR 0133): every hour, the round decides itself which sent quotes without an answer are due.
 Schedule::call(fn () => app(QuoteFollowUps::class)->run())
@@ -93,11 +112,16 @@ Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);
 // Back-ups (ADR 0115): copy new server dumps to Google Drive (only when connected and switched on) and, on the chosen
 // day and time, check the newest copy on Drive against the dump on the server.
-Schedule::call(fn () => app(DriveBackup::class)->sync())
-    ->hourly()->name('backups-drive-kopie')->withoutOverlapping(60);
+// Both run as a job on the queue for long work (Melding: TAK-0190), so a long upload or download never holds up the
+// other rounds of the scheduler (Bewaking, heartbeat); the jobs are unique, so a slow round is never queued twice.
+Schedule::job(new SyncDriveJob('automatisch'))
+    ->hourly()->name('backups-drive-kopie')->withoutOverlapping(10);
 
-Schedule::call(fn () => app(DriveCheck::class)->tick())
-    ->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(60);
+Schedule::call(function (): void {
+    if (app(DriveCheck::class)->due()) {
+        CheckDriveJob::dispatch('schema');
+    }
+})->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(10);
 
 // Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
 // start of the scheduler container only the heartbeat goes out.
@@ -112,10 +136,28 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
 
+// Ship tracking (TAK-0088): every hour the vessels of open shipments are looked up in the free aisstream.io feed
+// (listening at most 8 minutes, in the background so the scheduler is not held up); nothing happens without a key and the switch in Beheer > Koppelingen.
+Schedule::command('inkoop:schepen-volgen')
+    ->hourly()->name('inkoop-scheepsvolging')->runInBackground()->withoutOverlapping(15);
+
+// GO! Express status (TAK-0035): every hour registered transport orders ask GO! for their last status; a sales
+// shipment follows (track link, onderweg, afgeleverd with the customer mail of that moment). Nothing without the link.
+Schedule::call(fn () => app(GoTracking::class)->poll())
+    ->hourly()->name('transport-go-status')->withoutOverlapping(30);
+
+// Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
+Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
+    ->hourly()->name('artikelen-inkoopprijswijzigingen')->withoutOverlapping(60);
+
 // Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.
 Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)
     ->hourly()->name('inkoop-bestelvoorstellen')->withoutOverlapping(60);
+
+// Push notifications (Melding: TAK-0146): new items of "Aandacht nodig" (purchasing) go to the phones every 5 minutes.
+Schedule::call(fn () => app(AttentionPush::class)->run())
+    ->everyFiveMinutes()->name('push-aandacht')->withoutOverlapping(10);
 
 // Retention of personal data in logs (AVG, as the hourly upkeep of the old app): IP addresses after ipRetentionDays,
 // audit log entries and AI usage after auditRetentionDays.

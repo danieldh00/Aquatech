@@ -22,6 +22,12 @@ describe('visibleNavigation', () => {
     expect(result.map((group) => group.title)).toEqual([null, 'Beheer'])
   })
 
+  it('leaves the screens meant for the phone (Magazijn) out of the pc menu', () => {
+    const titles = visibleNavigation(navigation, () => true, () => true).map((group) => group.title)
+    expect(titles).not.toContain('Magazijn')
+    expect(navigation.find((group) => group.title === 'Magazijn')?.items.every((item) => item.device === 'phone')).toBe(true)
+  })
+
   it('needs both the right and the module', () => {
     expect(labels(visibleNavigation(groups, () => false, () => true))).toEqual(['Overzicht', 'Nieuws', 'Visma'])
   })
@@ -42,7 +48,7 @@ describe('visibleNavigation', () => {
   })
 
   it('keeps the old group order and hides items without the right', () => {
-    expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
+    expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Verkoop', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
     const visible = visibleBeheerMenu((right) => right === 'facturen', () => true)
     expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
     expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])

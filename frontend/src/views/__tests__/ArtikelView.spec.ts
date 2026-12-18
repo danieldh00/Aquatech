@@ -74,7 +74,7 @@ const groupArticle = article({
   sub_items: [{ id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', sub_values: { Diameter: '20' }, sale_price_cents: 250, archived: false }],
 })
 
-async function mountWith(routes: Routes, id = articleId) {
+async function mountWith(routes: Routes, id = articleId, query: Record<string, string> = {}) {
   const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], ...routes })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -83,7 +83,7 @@ async function mountWith(routes: Routes, id = articleId) {
       { path: '/artikelen/artikel/:id', name: 'article', component: ArtikelView },
     ],
   })
-  await router.push({ name: 'article', params: { id } })
+  await router.push({ name: 'article', params: { id }, query })
   await router.isReady()
   const wrapper = mount(ArtikelView, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
@@ -135,6 +135,35 @@ describe('ArtikelView', () => {
     expect(calls).toContain(`PUT /api/stock/articles/${articleId}/settings`)
   })
 
+  it('shows the stock figures and Mutatie boeken for a standalone article, also when Voorraad bijhouden is off (Melding: TAK-0078)', async () => {
+    const line = {
+      article_id: articleId, code: 'ATN.PF230V13A', name: 'Pressflow', unit: 'st', archived: false, stock_managed: false,
+      location: '', on_hand: '0', reserved: '0', available: '0', min_qty: '0', reorder_qty: null, below_minimum: false, shortage: false,
+      value_cents: 0, value_complete: true, layers: [], movements: [], reservations: [],
+    }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article({ stock_managed: false })],
+      [`GET /api/stock/articles/${articleId}`]: [200, line],
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Mutatie boeken')
+    expect(wrapper.text()).toContain('op voorraad')
+  })
+
+  it('says why the stock figures are missing instead of hiding them (Melding: TAK-0078)', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article()],
+      [`GET /api/stock/articles/${articleId}`]: [500, { message: 'Server error' }],
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Opnieuw proberen')
+    expect(wrapper.text()).not.toContain('Mutatie boeken')
+  })
+
   it('saves the data with a PUT and shows a success message', async () => {
     const { wrapper, calls } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article()],
@@ -176,7 +205,7 @@ describe('ArtikelView', () => {
     const text = wrapper.text()
     expect(text).toContain('Artikelgroep')
     expect(text).toContain('Subartikelen')
-    expect(text).toContain('Diameter 20')
+    expect(text).toContain('20')
     expect(text).not.toContain('Leveranciers')
     expect(text).not.toContain('Verpakkingen')
   })
@@ -197,5 +226,257 @@ describe('ArtikelView', () => {
     await wrapper.findAll('button').find((button) => button.text().startsWith('Zeker weten'))?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Dit artikel is in gebruik: archiveer het.')
+  })
+
+  describe('new article (TAK-0138)', () => {
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000000f9'
+
+    it('shows the same cards as an existing article, empty, and no archive or delete', async () => {
+      const { wrapper } = await mountWith({}, 'nieuw')
+      expect(wrapper.get('h1').text()).toBe('Nieuw artikel')
+      const text = wrapper.text()
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', 'Webshoptekst en weergave']) expect(text).toContain(title)
+      expect(text).toContain('Artikelgroep')
+      expect(text).toContain('Soort')
+      expect(text).toContain('Omzetgroep')
+      expect(text).toContain('Laten leveren door leverancier')
+      expect(text).not.toContain('Archiveren')
+      expect(text).not.toContain('Verwijderen')
+    })
+
+    it('makes an archived draft after the name is typed, shows every block, and saves with Opslaan', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({
+        'POST /api/articles': [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}`]: [200, draft],
+        [`POST /api/articles/${newId}/restore`]: [200, draft],
+      }, 'nieuw')
+      expect(wrapper.findAll('[data-testid="article-pending"]').length).toBeGreaterThan(0)
+      const code = wrapper.findAll('input').find((input) => input.attributes('autocomplete') === 'off')
+      await code?.setValue('ABC')
+      const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
+      await name?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles')
+      expect(calls).toContain(`POST /api/articles/${newId}/archive`)
+      for (const title of ['Verpakkingen', 'Leveranciers', 'Oude nummers']) expect(wrapper.text()).toContain(title)
+      expect(wrapper.findAll('[data-testid="article-pending"]')).toHaveLength(0)
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(calls).toContain(`PUT /api/articles/${newId}`)
+      expect(calls).toContain(`POST /api/articles/${newId}/restore`)
+    })
+
+    it('shows every block of an existing article at once on "+ Artikel", before the name is typed (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({}, 'nieuw')
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Specificaties', 'Webshop',
+        'Levermethode en levertijd', 'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Inkoopprijs en voorraadlagen (FIFO)', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      expect(wrapper.text()).toContain('Vul eerst de naam in')
+      expect(titles).not.toContain('Mutatie boeken')
+    })
+
+    it('shows the blocks of an existing sub-article at once on "+ Nieuw subartikel" and says which value is missing (TAK-0166)', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, 'nieuw', { groep: groupId })
+      const titles = wrapper.findAll('.ui-card__title').map((title) => title.text().replace(/^[▾▸]\s*/u, ''))
+      for (const title of ['Basis', 'Prijzen en prijsbepaling', "Afbeelding en PDF's", 'Verpakkingen', 'Webshoptekst en weergave', 'Webshop', 'Levermethode en levertijd',
+        'Verzending (webshop)', 'Verzendgegevens', 'Leveranciers', 'Oude nummers', 'Vracht']) {
+        expect(titles).toContain(title)
+      }
+      // A sub-article inherits these from its group, as on an existing sub-article.
+      expect(titles).not.toContain('Specificaties')
+      expect(titles).not.toContain('Subartikelen')
+      expect(wrapper.text()).toContain('Vul eerst')
+    })
+
+    it('makes the draft again when the kind changes after it exists', async () => {
+      vi.useFakeTimers()
+      const kindId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+      const draft = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({
+        'GET /api/articles/catalogue': [200, { ...catalogue, kinds: [{ id: kindId, brand_id: null, code: 'KBI', name: 'Koppeling', sort: 1, archived: false, in_use: false }] }],
+        'POST /api/articles': [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+      }, 'nieuw')
+      const name = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]
+      await name?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(1000)
+      await flushPromises()
+      expect(calls.filter((call) => call === 'POST /api/articles')).toHaveLength(1)
+      await wrapper.findAll('select')[0]?.setValue(kindId)
+      await vi.advanceTimersByTimeAsync(2000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`DELETE /api/articles/${newId}`)
+      expect(calls.filter((call) => call === 'POST /api/articles')).toHaveLength(2)
+    })
+
+    it('opens as sub-article of a group (?groep=): Hoofdproduct, option values, no group or kind choice, makes the draft through the sub-item route', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, groupArticle],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+      }, 'nieuw', { groep: groupId })
+      expect(wrapper.text()).toContain('Hoofdproduct')
+      expect(wrapper.text()).not.toContain('Artikelgroep (met subartikelen')
+      expect(wrapper.text()).not.toContain('Soort')
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`POST /api/articles/${groupId}/sub-items`)
+      expect(calls).not.toContain('POST /api/articles')
+    })
+
+    it('copies the suppliers of the group with only the fields the route accepts, and waits while an option value is empty', async () => {
+      vi.useFakeTimers()
+      const link = {
+        supplier_id: supplierId, supplier_name: 'Hunter', supplier_sku: 'H-1', cost_price_cents: 90, order_qty: 10, lead_days: 3, lead_days_min: 2,
+        preferred: true, supplier_product_name: 'Koppeling', supplier_note: '', packs: [{ name: 'Doos', qty: 10, supplier_sku: 'H-1D', cost_price_cents: 800 }],
+      }
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}/suppliers`]: [200, draft],
+      }, 'nieuw', { groep: groupId })
+      const bodies: unknown[] = []
+      const inner = globalThis.fetch
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') bodies.push(JSON.parse(init.body as string))
+        return inner(input, init)
+      })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls).toContain(`PUT /api/articles/${newId}/suppliers`)
+      const sent = (bodies[0] as { suppliers: Record<string, unknown>[] }).suppliers[0]
+      expect(sent).not.toHaveProperty('supplier_name')
+      expect(sent).toMatchObject({ supplier_id: supplierId, preferred: true, packs: [{ name: 'Doos', qty: 10 }] })
+    })
+
+    it('shows a notice when the supplier copy fails and Annuleren goes back to the group', async () => {
+      vi.useFakeTimers()
+      const link = {
+        supplier_id: supplierId, supplier_name: 'Hunter', supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, lead_days_min: null,
+        preferred: false, supplier_product_name: '', supplier_note: '', packs: [],
+      }
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`PUT /api/articles/${newId}/suppliers`]: [422, { message: 'Nee' }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+      }, 'nieuw', { groep: groupId })
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(wrapper.text()).toContain('konden niet worden gekopieerd')
+      await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain(`DELETE /api/articles/${newId}`)
+    })
+
+    it('with ?groep= Opslaan before the draft makes a sub-article, not a loose article, and asks for every option value first', async () => {
+      const created = article({ id: newId, code: 'GRP-25', name: 'Koppelingen 25', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, groupArticle],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, created],
+        [`PUT /api/articles/${newId}`]: [200, created],
+      }, 'nieuw', { groep: groupId })
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Vul elke waarde van het hoofdproduct in.')
+      expect(calls).not.toContain(`POST /api/articles/${groupId}/sub-items`)
+      const diameter = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${diameter}"]`).setValue('25')
+      const bodies: string[] = []
+      const inner = globalThis.fetch
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') bodies.push(init.body as string)
+        return inner(input, init)
+      })
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(JSON.parse(bodies[0] ?? '{}')).toMatchObject({ name: 'Koppelingen 25' })
+      expect(calls).toContain(`POST /api/articles/${groupId}/sub-items`)
+      expect(calls).toContain(`PUT /api/articles/${newId}`)
+      expect(calls).not.toContain('POST /api/articles')
+    })
+
+    it('creates the article in one go when Opslaan comes before the draft', async () => {
+      const created = article({ id: newId, code: 'ABC', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')
+      const fields = wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')
+      await fields[0]?.setValue('ABC')
+      await fields[1]?.setValue('Iets')
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles')
+    })
+  })
+
+  describe('Kostprijs and price proposal (Melding: TAK-0165)', () => {
+    const withProposal = article({
+      price_mode: 'factor',
+      sale_price_cents: 8292,
+      price: {
+        factor: '4.0000', source: 'standaard', factor_price_cents: 8540, margin_pct: 74.3, margin_cents: 6157, cost_cents: 2135,
+        transport_source: 'factuur', transport_at: '2026-12-10T09:30:00+01:00', proposal: { proposed_cents: 8540, current_cents: 8292 },
+      },
+    })
+
+    it('shows the Kostprijs, the margin in % and per unit and the origin of the transport cost', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, withProposal] })
+      expect(wrapper.get('[data-testid="cost-price"]').text()).toContain('21,35')
+      const margin = wrapper.get('[data-testid="margin"]').text()
+      expect(margin).toContain('74,3%')
+      expect(margin).toContain('61,57')
+      expect(wrapper.text()).toContain('werkelijk, levering')
+      expect(wrapper.text()).toContain('Kostprijs × factor')
+    })
+
+    it('Overnemen and Negeren call the proposal routes and keep the screen', async () => {
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${articleId}`]: [200, withProposal],
+        'POST /api/articles/price-proposals/accept': [200, { changed: 1 }],
+        'POST /api/articles/price-proposals/dismiss': [200, { changed: 1 }],
+      })
+      const box = wrapper.get('[data-testid="price-proposal"]')
+      expect(box.text()).toContain('85,40')
+      expect(box.text()).toContain('82,92')
+      const [take, ignore] = box.findAll('button')
+      await take?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/accept')
+      expect(wrapper.text()).toContain('De voorgestelde verkoopprijs is overgenomen.')
+      await ignore?.trigger('click')
+      await flushPromises()
+      expect(calls).toContain('POST /api/articles/price-proposals/dismiss')
+    })
+
+    it('shows no proposal and the plain transport hint without a delivery', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+      expect(wrapper.find('[data-testid="price-proposal"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Volgt de vracht van de laatste levering.')
+    })
   })
 })

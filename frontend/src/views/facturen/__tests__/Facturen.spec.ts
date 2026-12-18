@@ -196,6 +196,17 @@ describe('Facturen', () => {
     expect(values).toContain('12,50')
   })
 
+  it('opens a new loose invoice without a page error and runs the first totals preview', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({ 'POST /api/invoices/preview': [200, preview] })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router('/facturen/nieuw')] } })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(calls).toContain('POST /api/invoices/preview')
+    wrapper.unmount()
+  })
+
   it('shows the expiry date and lets a new payment term make it follow again', async () => {
     stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview] })
     const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
@@ -229,7 +240,7 @@ describe('Facturen', () => {
     const settings = {
       settings: {
         prefix: 'F', payment_days: 14, payment_text: '', footer: '', auto_send: false, mail_subject: 'Factuur', mail_text: 'Beste',
-        web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
+        web_orders: true, web_orders_finalize: true, supplement_pay_link_from_cents: null, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
       },
       profile: { company_name: 'AquaTech Service' },
       groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },

@@ -2,180 +2,184 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
-use App\Domains\Invoices\InvoiceSettings;
-use App\Domains\Invoices\WebOrderInvoicer;
-use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
-use App\Domains\Webshop\NoStockInformation;
-use App\Domains\Webshop\Orders\MollieGateway;
-use App\Domains\Webshop\Orders\NoOrderStock;
-use App\Domains\Webshop\Orders\OrderStock;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\WebOrder;
-use App\Domains\Webshop\StockAvailability;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
-use Tests\Concerns\WebshopOn;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
- * The order page of the shop on the webshop API (ADR 0091): the final invoice as data and PDF, and an account after a
- * paid guest order, both with the same access as the order itself.
+ * The checkout and order pages in Vue with Inertia SSR (ADR 0154, Melding: TAK-0179). The test addresses always draw
+ * the new page; the real addresses /afrekenen/ and /bestelling/<id>/ while `shopVueCheckout` is on (the default).
+ * The checkout form itself is handled in PHP (CheckoutFormTest, Melding: TAK-0181).
  */
 final class ShopOrderPageTest extends TestCase
 {
-    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
+    use AnswersWithoutOldShop, RefreshDatabase;
 
-    private const string PASSWORD = 'Tuin-Plan-2026!';
+    /** The view model the storefront returns for a page (its content does not matter here). */
+    private const MODEL = ['root' => '../', 'page' => ['kind' => 'checkout']];
 
-    /** @var array<string, string> */
-    private array $headers = [];
+    /** An order id as the storefront uses it. */
+    private const ORDER = '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c11';
+
+    /**
+     * Sends a request that keeps the trailing slash (the test client trims it from the URI, nginx never does).
+     *
+     * @param  array<string, string>  $headers
+     * @return TestResponse<Response>
+     */
+    private function sendRaw(string $method, string $uri, string $body = '', array $headers = []): TestResponse
+    {
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $server = ['REQUEST_METHOD' => $method, 'REQUEST_URI' => $uri, 'QUERY_STRING' => (string) parse_url($uri, PHP_URL_QUERY), 'SERVER_NAME' => 'localhost', 'HTTP_HOST' => 'localhost'];
+        foreach ($headers as $name => $value) {
+            $key = strtoupper(str_replace('-', '_', $name));
+            $server[$key === 'CONTENT_TYPE' ? $key : 'HTTP_'.$key] = $value;
+        }
+        $request = new Request($query, [], [], [], [], $server, $body);
+
+        return TestResponse::fromBaseResponse($this->app->handle($request));
+    }
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->app->instance(StockAvailability::class, new NoStockInformation);
-        $this->app->instance(OrderStock::class, new NoOrderStock);
-        $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
-        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
-        Http::fake(['api.pwnedpasswords.com/*' => Http::response('', 200)]);
-        Mail::fake();
-        $this->shopArticle('SPR-1', 1000);
-        $this->headers = $this->shopHeaders();
+        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
+        app(Settings::class)->set('shopPhpModels', false);
+        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
     /**
-     * A guest order paid online; returns its id and guest token.
-     *
-     * @return array{string, string}
+     * Fakes a storefront that answers a view model with the given status and an SSR server that draws it.
      */
-    private function guestOrder(bool $paid = true, string $email = 'Jan@Example.NL'): array
+    private function fakeStorefront(int $status = 200): void
     {
-        $response = $this->postJson('/api/shop/orders', [
-            'customer_id' => null,
-            'name' => 'Jan Tuin',
-            'email' => $email,
-            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd',
-            'shipping_excl_cents' => 595,
-            'payment_method' => 'online',
-            'lines' => [['code' => 'SPR-1', 'qty' => 1]],
-        ], $this->headers)->assertCreated();
-        $id = $response->json('order.id');
-        $token = $response->json('guest_token');
-        $this->assertIsString($id);
-        $this->assertIsString($token);
-        if ($paid) {
-            WebOrder::query()->whereKey($id)->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now()]);
+        Http::fake([
+            'storefront.test:8081/*' => Http::response(self::MODEL, $status, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex', 'Set-Cookie' => 'aquatech_gezien=1; Path=/']),
+            'ssr.test:13714/*' => Http::response(['head' => ['<title>Afrekenen</title>'], 'body' => '<body></body>']),
+        ]);
+    }
+
+    public function test_the_switch_is_on_by_default(): void
+    {
+        $this->assertTrue(app(Settings::class)->get('shopVueCheckout'));
+    }
+
+    public function test_the_test_addresses_draw_the_page_from_the_view_model(): void
+    {
+        $this->fakeStorefront();
+
+        $this->sendRaw('GET', '/test/afrekenen/?gast=1')->assertOk();
+        $this->sendRaw('GET', '/test/bestelling/'.self::ORDER.'/?bedankt=1')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/afrekenen/?gast=1' && $request->header('X-Shop-Test') === ['1']);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/?bedankt=1');
+        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/OrderPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
+    }
+
+    public function test_the_test_address_falls_back_to_the_real_page_when_drawing_fails(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('weg'));
+
+        $this->sendRaw('GET', '/test/afrekenen/?gast=1')->assertRedirect('/afrekenen/?gast=1');
+    }
+
+    public function test_with_the_switch_on_the_pages_are_drawn_with_the_visitors_cookie_passed_on(): void
+    {
+        $this->fakeStorefront();
+
+        $response = $this->sendRaw('GET', '/afrekenen/', '', ['Cookie' => 'aquatech_winkelwagen=abc']);
+        $response->assertOk()->assertHeaderMissing('X-Accel-Redirect')->assertHeader('X-Robots-Tag', 'noindex');
+        $this->assertStringContainsString('aquatech_gezien=1', (string) $response->headers->get('Set-Cookie'));
+        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/afrekenen/' && $request->header('Cookie') === ['aquatech_winkelwagen=abc'] && $request->header('X-Shop-Test') === []);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/');
+        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '']);
+    }
+
+    public function test_the_switch_off_hands_the_pages_to_the_old_storefront(): void
+    {
+        app(Settings::class)->set('shopVueCheckout', false);
+        Http::fake();
+
+        foreach (['/afrekenen/', '/bestelling/'.self::ORDER.'/'] as $uri) {
+            $response = $this->sendRaw('GET', $uri);
+            $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
+            $this->assertSame('', $response->getContent());
         }
-
-        return [$id, $token];
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 
-    private function finalizeWebOrders(bool $on): void
+    public function test_a_failure_of_the_page_answers_a_short_503_never_the_old_page(): void
     {
-        $settings = app(InvoiceSettings::class);
-        $settings->save([...$settings->get(), 'web_orders_finalize' => $on]);
+        Http::fake([
+            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
+            'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
+        ]);
+        self::answeredHere($this->sendRaw('GET', '/afrekenen/'), 503);
+
+        Http::fake(fn () => throw new ConnectionException('weg'));
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/'), 503);
     }
 
-    public function test_invoice_needs_a_shop_client_and_the_access_of_the_order(): void
+    public function test_an_unreachable_storefront_never_logs_a_guests_access_token(): void
     {
-        [$order, $token] = $this->guestOrder();
-        $this->getJson('/api/shop/orders/'.$order.'/invoice')->assertUnauthorized();
-        $this->getJson('/api/shop/orders/'.$order.'/invoice', $this->headers)->assertNotFound()->assertJsonPath('code', 'order_not_found');
-        $this->getJson('/api/shop/orders/'.$order.'/invoice', $this->headers + ['X-Guest-Token' => 'gst_wrong'])->assertNotFound()->assertJsonPath('code', 'order_not_found');
-        $this->getJson('/api/shop/orders/'.$order.'/invoice.pdf', $this->headers + ['X-Guest-Token' => 'gst_wrong'])->assertNotFound();
-        // Paid, but no invoice made yet.
-        $this->getJson('/api/shop/orders/'.$order.'/invoice', $this->headers + ['X-Guest-Token' => $token])->assertNotFound()->assertJsonPath('code', 'invoice_not_found');
+        Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'geheim-token-123'));
+        Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect for http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/?k=geheim-token-123 after 3 ms'));
 
-        $this->assertNotNull(app(WebOrderInvoicer::class)->invoice($order));
-        $number = $this->getJson('/api/shop/orders/'.$order.'/invoice', $this->headers + ['X-Guest-Token' => $token])->assertOk()
-            ->assertJsonPath('invoice.status', 'betaald')->assertJsonPath('invoice.date', now('Europe/Amsterdam')->toDateString())->json('invoice.number');
-        $this->assertIsString($number);
-        $pdf = $this->get('/api/shop/orders/'.$order.'/invoice.pdf', $this->headers + ['X-Guest-Token' => $token])->assertOk()
-            ->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'attachment; filename="factuur-'.$number.'.pdf"');
-        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/?k=geheim-token-123'), 503);
     }
 
-    public function test_customer_sees_only_the_invoice_of_an_own_order_and_never_a_draft(): void
+    public function test_addresses_without_slash_and_the_other_order_addresses_are_answered_here(): void
     {
-        $customer = $this->customer();
-        $order = $this->postJson('/api/shop/orders', [
-            'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
-            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening', 'lines' => [['code' => 'SPR-1', 'qty' => 1]],
-        ], $this->headers)->assertCreated()->json('order.id');
-        $this->assertIsString($order);
-        WebOrder::query()->whereKey($order)->update(['paid_at' => now()]);
-        $this->finalizeWebOrders(false);
-        $this->assertNotNull(app(WebOrderInvoicer::class)->invoice($order));
+        $this->withoutOldShop();
 
-        $this->getJson('/api/shop/orders/'.$order.'/invoice?customer_id='.$this->customer()->id, $this->headers)->assertNotFound()->assertJsonPath('code', 'order_not_found');
-        $this->getJson('/api/shop/orders/'.$order.'/invoice?customer_id='.$customer->id, $this->headers)->assertNotFound()->assertJsonPath('code', 'invoice_not_found');
-        $this->getJson('/api/shop/orders/'.$order.'/invoice.pdf?customer_id='.$customer->id, $this->headers)->assertNotFound()->assertJsonPath('code', 'invoice_not_found');
-    }
-
-    public function test_guest_makes_an_account_after_a_paid_order_and_only_that_order_is_linked(): void
-    {
-        [$unpaid, $unpaidToken] = $this->guestOrder(paid: false, email: 'ander@example.nl');
-        [$order, $token] = $this->guestOrder();
-        $body = ['password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD];
-
-        $this->postJson('/api/shop/orders/'.$order.'/account', $body)->assertUnauthorized();
-        $this->postJson('/api/shop/orders/'.$order.'/account', $body, $this->headers)->assertNotFound();
-        $this->postJson('/api/shop/orders/'.$order.'/account', $body, $this->headers + ['X-Guest-Token' => $unpaidToken])->assertNotFound();
-        $this->postJson('/api/shop/orders/'.$order.'/account', ['password' => 'kort', 'password_confirmation' => 'anders'], $this->headers + ['X-Guest-Token' => $token])
-            ->assertUnprocessable()->assertJsonValidationErrors(['password']);
-        $this->postJson('/api/shop/orders/'.$unpaid.'/account', $body, $this->headers + ['X-Guest-Token' => $unpaidToken])
-            ->assertConflict()->assertJsonPath('code', 'order_not_paid');
-
-        // Without mail the account is signed in at once, as registering.
-        $session = $this->postJson('/api/shop/orders/'.$order.'/account', $body, $this->headers + ['X-Guest-Token' => $token])->assertCreated()
-            ->assertJsonPath('pending_verification', false)->assertJsonPath('account.email', 'jan@example.nl')->json('session');
-        $this->assertIsString($session);
-        $customer = Customer::query()->where('email', 'jan@example.nl')->sole();
-        $this->assertSame($customer->id, WebOrder::query()->findOrFail($order)->customer_id);
-        $this->assertNull(WebOrder::query()->findOrFail($unpaid)->customer_id);
-        $this->assertSame('Jan Tuin', $customer->name);
-
-        // Linked once; the guest token is wiped, the new account sees the order.
-        $this->postJson('/api/shop/orders/'.$order.'/account', $body, $this->headers + ['X-Guest-Token' => $token])->assertNotFound();
-        $this->getJson('/api/shop/orders/'.$order, $this->headers + ['X-Guest-Token' => $token])->assertNotFound();
-        $this->getJson('/api/shop/orders/'.$order, $this->headers + ['X-Shop-Session' => $session])->assertOk()
-            ->assertJsonPath('order.customer_id', $customer->id)->assertJsonPath('order.guest', false);
-        $this->assertNull(WebOrder::query()->whereKey($order)->value('guest_token_sealed'));
-    }
-
-    public function test_an_address_with_an_account_is_refused_and_the_order_stays_a_guest_order(): void
-    {
-        User::factory()->create(['email' => 'jan@example.nl']);
-        [$order, $token] = $this->guestOrder();
-        $this->postJson('/api/shop/orders/'.$order.'/account', ['password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], $this->headers + ['X-Guest-Token' => $token])
-            ->assertConflict()->assertJsonPath('code', 'email_taken');
-        $this->assertNull(WebOrder::query()->findOrFail($order)->customer_id);
-        $this->assertSame(0, Customer::query()->count());
-    }
-
-    public function test_with_mail_the_address_is_confirmed_first_and_the_register_limit_applies(): void
-    {
-        $settings = app(Settings::class);
-        $settings->set('mailGraphTenantId', 'tuin.example');
-        $settings->set('mailGraphClientId', '0193a1c2-7d4e-7f00-8a00-00000000c009');
-        $settings->set('mailSender', 'winkel@example.nl');
-        $settings->set('mailGraphSecret', 'geheim-van-graph');
-        [$order, $token] = $this->guestOrder();
-        $body = ['password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD];
-        $this->postJson('/api/shop/orders/'.$order.'/account', $body, $this->headers + ['X-Guest-Token' => $token, 'X-Shop-Visitor' => 'bezoeker-1'])->assertCreated()
-            ->assertJsonPath('pending_verification', true)->assertJsonPath('session', null);
-        $this->assertNull(User::query()->where('email', 'jan@example.nl')->value('email_verified_at'));
-
-        // The same limit as registering: five per visitor per hour.
-        for ($i = 0; $i < 4; $i++) {
-            $this->postJson('/api/shop/account/register', ['name' => 'X', 'email' => 'x'.$i.'@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], $this->headers + ['X-Shop-Visitor' => 'bezoeker-1'])->assertCreated();
+        self::answeredHere($this->sendRaw('GET', '/afrekenen?gast=1'), 302)->assertHeader('Location', 'afrekenen/');
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER), 302)->assertHeader('Location', self::ORDER.'/');
+        foreach (['/bestelling/'.self::ORDER.'/onbekend/', '/afrekenen/iets/'] as $uri) {
+            self::answeredHere($this->sendRaw('GET', $uri), 404);
         }
-        [$second, $secondToken] = $this->guestOrder(email: 'piet@example.nl');
-        $this->postJson('/api/shop/orders/'.$second.'/account', $body, $this->headers + ['X-Guest-Token' => $secondToken, 'X-Shop-Visitor' => 'bezoeker-1'])->assertTooManyRequests();
+        self::answeredHere($this->sendRaw('POST', '/bestelling/'.self::ORDER.'/betalen/', 'x=1'), 404);
+    }
+
+    public function test_other_methods_on_the_form_addresses_get_the_404_page_here(): void
+    {
+        $this->withoutOldShop();
+
+        self::answeredHere($this->sendRaw('PUT', '/afrekenen/', 'a=1'), 404);
+        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/account/'), 404);
+    }
+
+    public function test_the_planner_sign_up_page_is_an_account_page_with_the_account_switch(): void
+    {
+        $this->fakeStorefront();
+
+        $this->sendRaw('GET', '/planner/?account=1')->assertOk()->assertHeaderMissing('X-Accel-Redirect');
+        $this->sendRaw('GET', '/test/planner/?account=1')->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/planner/?account=1' && $request->header('X-Shop-Test') === []);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/planner/?account=1' && $request->header('X-Shop-Test') === ['1']);
+        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '']);
+        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
+    }
+
+    public function test_the_planner_follows_the_account_switch_and_its_form_stays_in_laravel(): void
+    {
+        app(Settings::class)->set('shopVueAccount', false);
+        Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => '../app/beregening/'])]);
+
+        $this->sendRaw('GET', '/planner/?account=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
+        self::answeredHere($this->sendRaw('GET', '/planner'), 302)->assertHeader('Location', 'planner/');
+        // The sign-up form is handled by Laravel itself (Melding: TAK-0181): nothing goes to the storefront, also with the
+        // switch off (ShopPlannerFormsTest covers the form itself).
+        $this->sendRaw('POST', '/planner/', 'displayName=Jan&email=jan%40example.test', ['Content-Type' => 'application/x-www-form-urlencoded']);
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 }

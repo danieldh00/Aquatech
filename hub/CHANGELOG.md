@@ -1,5 +1,780 @@
 # Changelog
 
+## 1.98.1
+
+Databasesleutels op de koppelingen naar werkorders en webbestellingen (TAK-0199, vervolg op TAK-0193):
+- Migratie 0646: foreign keys van facturen (werkorder, webbestelling, levering, retour, wijziging), voorraadreserveringen, voorraadmutaties, inkooporders (klantorder) en werkorders (offerte, plan). Verwijzingen naar een rij die niet meer bestaat worden eerst opgeruimd (reservering weg, andere koppeling leeg). Elke opgeruimde rij wordt eerst met de oude waarden bewaard in de tabel `fk_orphans` en Beheer > Systeem > Bewaking toont het aantal (controle *Opgeruimde koppelingen*). Daarna komt de sleutel er `NOT VALID` en wordt hij gevalideerd.
+- Overnemen uit de oude app: een koppeling naar een werkorder, webbestelling, offerte of plan die nog niet is overgenomen blijft eerst leeg; de import van die werkorders, bestellingen, offertes of plannen vult hem daarna aan (`LegacyLinks`). Reserveringen komen mee met hun order.
+
+## 1.98.0
+
+Opruiming zonder gedragsverandering (TAK-0193 deel 4):
+- `OfferteView` (2150 -> 489 regels) en `WerkorderView` (2130 -> 424): de logica staat in `useQuoteEditor` / `useWorkOrderEditor` (provide/inject), grote blokken zijn eigen componenten (`Quote*Card`, `QuoteDialogs`, `WorkOrder*Card`, `WorkOrderDialogs`). De gerenderde DOM is voor en na vergeleken en gelijk.
+- 16 controllers valideren via een FormRequest (baseline inline-validatie 22 -> 6; over zijn alleen de HTML-formulieren van de winkel).
+- `ShopContentController` geeft de gevalideerde invoer door in plaats van `$request->all()`; elke `DB::table()` zonder `tenant_id` heeft nu een reden of een filter (`CustomerOrderChanges` filtert op `tenant_id`). Beide baselines leeg.
+- Offertes, werkorders en planning breken hun GET-verzoeken af bij verlaten van het scherm (`signal` op 7 fetch-functies).
+
+## 1.97.9
+
+Voet: link `pagina/veelgestelde-vragen/` in ShopFooter.vue. Sticky footer in storefront.css: body flex-kolom met min-height 100vh, `#app` display contents, `.shop-main` flex 1. Migratie 0645 maakt de gepubliceerde pagina `veelgestelde-vragen` (FAQ-blok) voor elke organisatie met shop_content, alleen als hij nog niet bestaat; voorheen was dit een 404 tot iemand hem in Beheer schreef.
+
+## 1.97.8
+
+`content.css`: `.sc-form` is een flex-kolom met vaste gap; `.sc-pair` lijnt onderaan uit; ruimere `.pb-block`, `.pb-fields`, toolbar en toevoeg-knoppen.
+
+## 1.97.7
+
+IndelingView: eenheden als chip met ×-knop (aria-label ongewijzigd), tweestapsbevestiging behouden.
+
+## 1.97.6
+
+Opruiming zonder gedragsverandering (TAK-0193): composable `useLeaveSignal` (AbortSignal die afgaat bij verlaten van het scherm) en `isAbortError`; eerste gebruik in Prijsfactor (`fetchPriceOverview(client, signal)`). ArticleSuppliers-verpakkingsrijen kregen een stabiele key in PR 1122.
+
+## 1.97.5
+
+Opruiming zonder gedragsverandering (TAK-0193): de inline `$request->validate([...])` van 31 controllers is verplaatst naar een eigen FormRequest naast de controller (zelfde regels, zelfde 422-antwoorden). De baseline van `ConventionsTest` is korter geworden. Overgeslagen met reden: controllers met dynamische regels, meerdere validaties of een check vóór de validatie (andere volgorde van 403 en 422).
+
+## 1.97.4
+
+- Melding: TAK-0192, TAK-0191, TAK-0193.
+- F-03: deposit invoice lines are gross (`prices_incl`), the final invoice deducts the exact net that gives the same gross (`QuoteDeposits::exactNet`).
+- F-04: `WorkOrderInvoicer` ignores quote codes that sales orders already invoiced when it looks for "Meerwerk".
+- F-07: `Quote::isExpired` and `WorkOrderBook` use Europe/Amsterdam.
+- F-08: `RecordRestore` restores article aliases, suppliers and packagings and re-syncs work order reservations.
+- F-01/F-02/F-06/F-09: migration 0644 adds the safe missing foreign keys (quotes, plans; orphans cleaned first, DEFERRABLE) and lookup indexes.
+- S-03: `UpdateDriveRequest`, `DisconnectDriveRequest` and `ScheduleRequest` ask the own password when weakening (`ChecksPassword::checkPassword`); S-08: `verify_dump` refuses a server dump without `.hmac`.
+- T-09: php-fpm `pm.max_children` 6 (container 512 MB).
+- TAK-0193: convention guards (`ConventionsTest`, `conventions.spec.ts`) with baselines that only get shorter.
+- TAK-0191: `docs/hub-verwijderen-blokkades.md`, new-stack sections in the PostgreSQL version switch and scale limit docs, root `CLAUDE.md` and `AGENTS.md` point to the live stack.
+
+## 1.97.3
+
+- TAK-0186: `back-up-lib.sh` estimates the size of a backup/restore test (`estimate_backup_kb`, `estimate_restore_kb`, `enough_space_for`); 0009 and 0007 skip with state `overgeslagen` when less than 10% of the disk would stay free; back-ups.json carries `space`. New servertaak `0010-schijfruimte-vrijmaken.sh` (dry run, `--uitvoeren`, daily timer; fixed retention, never chains, key or pgdata). Bewaking: host disk below 25% = waarschuwing, below 20% = fout, next full backup does not fit = waarschuwing; new check `fysieke-back-up`. Host task 033.
+- TAK-0187: 0002 (production, new app image) makes or reuses a backup of the last hour and runs `php artisan migrate` of the new image on a throw-away copy (internal network, 600 s limit) before anything changes; a failure stops the update and marks the images failed. `MIGRATION_DRYRUN=off` skips only the dry run. 0006 shows the preparation in run.json. `0009 --noodherstel <file>` and runbook `docs/noodherstel-nieuwe-stack.md` (ADR 0158).
+- TAK-0188: `PersonDataSource` for quotes, work orders, service requests, plans, webshop and invoices (tagged); export has a sheet per domain, erase blocks on open work and keeps final invoices; convention test: every table with a personal column is covered or exempt.
+
+## 1.97.2
+
+- Melding: TAK-0196.
+- `ShopCatalogue::rowsOf` read `sub_values` only when it was an array, but `CatalogueFeed::build` writes it as an object (so an empty one stays `{}` in JSON). Since the shop pages are built in-process from that feed (TAK-0183 parts 3 and 4) it stayed a `stdClass`, every sub-article looked like it had no values and the label fell back to the article code. New `ShopCatalogue::mapOf` accepts both. Test: `ShopCatalogueInProcessFeedTest`.
+- Docblock of `NativeShopPages::missing()` back above the function (review note on TAK-0194/0195).
+
+## 1.97.1
+
+- Melding: TAK-0194, TAK-0195.
+- `POST /api/articles/merge-groups` (right `voorraad`, `MergeGroupsController`/`MergeGroupsRequest`, `SubItemLinks::mergeGroups`): sub-articles of the chosen groups go under the group that stays, in the given order with an option value each (case-insensitive unique, a list that differs from the groups' real sub-articles is refused); the other groups are archived. Id, code, stock, prices and history of the sub-articles stay.
+- `POST /api/articles/categories/merge/preview` and `/merge` (right `beheer`, `CategoryMerge`): articles and sub-articles move to the target, subcategories of a merged category move under it (levels shift, max five, a name already under the target refuses), merged categories are deleted (rules that hang on them cascade: price factor, discounts, freight, specification attributes; the preview counts them). The target cannot be (inside) a merged category and must be level 2 or deeper when articles move.
+- Migration 0643 `shop_redirects` and `ShopRedirects`: merged groups and categories get a permanent redirect (301) from their old shop address (`/product/…`, `/groep/…`, `/categorie/…`) to the page that replaced them; `NativeShopPages` answers it where it used to answer 404. Redirects that pointed at a page that now moves are repointed.
+- Frontend: `ArticleGroupsMergeDialog` (selection bar), `CategoryMergeDialog` and a checkbox column in `IndelingView`.
+
+## 1.97.0
+
+- TAK-0185: `WorkOrderStock` counts earlier Gereed bookings (source `gereed:<number>`) as booked off; no second booking on a later save, reopen + Gereed books only the difference. Bewaking check `werkorder-dubbel-afgeboekt` names old double bookings (read-only).
+- TAK-0190: queue connection `database_long` (retry_after 3900 s) with its own worker in the `queue` container for Drive, AI lookups and Visma; every queued class sets `$tries` and `$timeout` (convention test); Drive jobs `ShouldBeUnique`; scheduler dispatches Drive work and runs `visma:sync` in the background; stock count number = highest + 1 under an advisory lock (ADR 0157).
+- TAK-0189: Composer patch updates (Symfony 7.4.27, serializer 8.1.15, Guzzle 8.8.1; `composer audit` clean); Laravel trusts only X-Forwarded-For/-Proto; nginx no longer passes client X-Forwarded-Host/-Port/-Prefix; `TRUSTED_PROXIES` = private ranges; CORS only for `api/mcp` and `api/oauth/*`.
+
+## 1.96.9
+
+Back-ups: `UiPager` (10/25/50) op de Drive- en servertabel; keuzelijst Back-up beperkt nachtelijke items tot de nieuwste 10 met schakelaar voor alles.
+
+## 1.96.8
+
+- App-image (`ops/docker/app/Dockerfile`): PHP-basisimage `php:8.5-fpm-alpine` van 8.5.13 naar 8.5.14 (beveiligingsrelease van 17 december 2026), vastgezet op de nieuwe digest.
+
+## 1.96.7
+
+- Melding: TAK-0183 (part 6). Laravel builds the view models of /afrekenen/ and /bestelling/<id>/ (OrderPageModel), the planner sign-up page (AccountPageModel::planner) and the default legal pages (ShopLegalPages, ShopCookieNotice), proven equal to the old storefront on 440 checkout/order and 120 legal page cases.
+- ShopFallback answers every other shop address like the old app: 404 page, no-slash redirects, old app addresses, /sw.js; /api/health from Laravel. nginx: @shop_fallback for location / and every 418, no more 5xx fallback to the old storefront.
+- Bewaking check oude-winkel-verkeer (nginx mirror of @old_shop and :8082 view models to /__old_shop_seen) replaces shop-ssr-snelheid.
+- Security: POST /api/shop/prices with a shop session (X-Shop-Session) prices only for that session's customer; without the header (the old storefront's server call) unchanged until that storefront is removed.
+- The product funnel counts a visit only after the page was drawn.
+
+## 1.96.6
+
+- Melding: TAK-0183 (part 5). Laravel builds the view models of /winkelwagen/, /zoeken/, /groothandel/ and the account pages (also under /test/) itself: CartPageModel, SearchPageModel (+ NativeShopPages::search with the 40/min limit and search-miss recording) (+ CartPrices, CheckoutCarts::fromPriced), WholesalePageModel and AccountPageModel; NativeShopPages::cart, ::wholesale, ::account and ::frame. Refused wholesale, account and quote forms and the account login wall redraw from these models, without the old storefront.
+- Proven equal to the old storefront on generated cases: 240 cart, 200 search, 120 wholesale and 240 account cases (winkelmodellen.mjs -> winkelmodellen-winkelwagen.json, -zoeken.json, -groothandel.json, -account.json).
+- Fix: the last-list cookie length counts UTF-16 units like the storefront did. Pickup is off by default (ShippingSettings).
+
+## 1.96.5
+
+- Melding: TAK-0184. nginx serves the shop's static files from the web image (`shop-assets.mjs` copies them at build time, same Cache-Control as the storefront); Laravel serves artikelfoto, media, artikel-pdf, robots.txt, sitemap.xml, llms.txt, productfeed.xml, zoeken/suggesties, adres, btw and uitloggen (ShopFileController, ShopUtilityController, ShopSeoController, ShopLookupController, ShopGate).
+- Catalogue\ShopSearch is a port of the storefront search (stems, typo distance, tiers); Catalogue\ShopSeoFiles builds sitemap, llms.txt and the Merchant Center feed. Proven byte-equal to the old storefront on 30 generated cases and 180 searches (scripts/omzetting/pariteit/zoekenenseo.mjs + ZoekenEnSeoTest).
+- Same answers, limits (240/min, suggesties 120/min, adres 30/min, btw 10/min), 405/404 behaviour, weak ETag/304 and headers as the storefront. Deviations are listed in docs/stand/2026-12-17-shop-routes-zonder-oude-app.md.
+- Form POSTs of the shop are Laravel's (nginx 419 -> @shop_form): ShopAccountFormController, ShopCartFormController, ShopContactFormController, ShopWholesaleFormController, through the same API controllers in-process (ShopAccountApi). Vue WholesalePage shows the action outcome and keeps the pasted list.
+
+## 1.96.4
+
+- Melding: TAK-0183 (part 4). Laravel builds the view model of /product/<slug>/ and /product/<slug>/<verpakking>/ (also under /test/) itself: ProductPageModel (port of productRoute + productPageModel + relatedModelOf in API mode) and ShopProductFeed (detailsOf, leadInfoOf, relatedFromFeed, shippingSettingOf + the parts of sanitizeShipping the page reads). ShopModelSource caches the product parts of the feed next to the catalogue (cache key version 3). A visit counts in the funnel (step product), not for robots or staff.
+- Proven equal to the old storefront on 260 generated product cases (subartikelen, packaging pages incl. hidden and staff-only, descriptions, specifications, EAN, PDFs, delivery rules, lead times, related articles and bundle, stock alerts, VAT choice, odd addresses) (winkelmodellen.mjs -> winkelmodellen-producten.json, WinkelmodellenProductenTest).
+- Still from the old storefront: an unknown product or packaging (404 page) and a preview (?voorbeeld=1).
+
+## 1.96.3
+
+- Melding: TAK-0183 (part 3). Laravel builds the view model of /groep/<slug>/ and /categorie/<slug>/ (also under /test/) itself: BrowsePageModel (port of groupRoute/categoryRoute + browsePageModel), ShopSpecFilters (applySpecFilters/specQuery), ShopListPackagings (packagingsForMany in API mode), ShopQuery + JsList + QueryObject (the address query exactly as Express/qs read it). The page remembers itself as last list (cookie aquatech_laatste_lijst) when ordering is on. ShopModelSource also caches the list-page parts of the feed (articles by code, specification attributes and filters).
+- Proven equal to the old storefront on 220 generated category cases (filters, prices, stock, sorting, paging, packagings incl. staff-only, specification filters, odd addresses) and 1500 query strings (winkelmodellen.mjs -> winkelmodellen-lijsten.json, WinkelmodellenLijstenTest).
+- Still from the old storefront: an unknown category (404 page) and a preview (?voorbeeld=1).
+
+## 1.96.2
+
+- Melding: TAK-0183 (part 2). Laravel builds the view models of the home page (HomePageModel) and the CMS pages (CmsPageModel: over-ons, kennisbank index/rubriek/artikel, advies index/landing, pagina/<slug> of kind informatie) itself, with shared helpers JsValue, ShopImages, ShopCards, ShopKnowledge and ShopPrices; ShopModelSource now caches the whole catalogue (30 s).
+- Proven equal to the old storefront on 160 generated home and CMS cases (winkelmodellen.mjs cmsCases + WinkelmodellenTest).
+- Still from the old storefront: default legal pages without own page (pagina/algemene-voorwaarden etc.), previews and 404 pages.
+
+## 1.96.1
+
+- Melding: TAK-0183 (part 1). Laravel builds the view model of the contact page itself (NativeShopPages, Storefront/Models) instead of fetching it from the old storefront's /__shop-vm/: catalogue from the API feed (ShopCatalogue, port of catalogFromFeed/buildCatalog/placeIn), published content (ShopPublicContent), layout and head (ShopLayout), visitor flags and page headers (ShopPageState, AppStaffSession).
+- Proven equal to the old storefront on generated feeds, menus, content and visitor flags (scripts/omzetting/pariteit/winkelmodellen.mjs + Pariteit/WinkelmodellenTest).
+- ShopPageRenderer::draw draws a model built here; new setting shopPhpModels (default on, emergency off); a preview (?voorbeeld=1) keeps the storefront path.
+
+## 1.96.0
+
+- Melding: TAK-0182. ADR 0156. Servertaak 0009 (schema, incrementele PostgreSQL 17-back-ups, volledig terugzetten, bronschema voor terugzetten per record) en 0007 herschreven (volledig systeem in een wegwerp-compose-project, tijden per stap, historie). Hosttaak 032 installeert beide.
+
+## 1.95.1
+
+- Melding: TAK-0181 (part 3, last part). Laravel handles POST /afrekenen/ itself (CheckoutFormController) instead of forwarding it to the old storefront: same order of checks, texts, statuses, limits, redirects and cookies; placing goes through OrderPlacer with an idempotency key.
+- New Webshop/Checkout (ShippingQuote, CheckoutTotals, CheckoutCarts, CheckoutFields, CheckoutView): PHP port of the storefront's shipping quote and order totals, incl. shipping classes and Waddeneilanden; proven equal to the storefront on 200 generated carts (scripts/omzetting/pariteit/afrekenen.mjs + Pariteit/AfrekenenTest).
+- The checkout page shows the shipping options and totals worked out in PHP, so the shown total is the checked total.
+- PdfRebuildTest: deeply nested objects are refused without exhausting the stack.
+
+## 1.95.0
+
+- Melding: TAK-0181 (part 2). Laravel handles GET /bestelling/<id>/betalen/ and factuur.pdf (OrderPaymentFormController), POST /bestelling/<id>/pakbon (PackingSlipFormController) and POST /bestelling/<id>/account (GuestAccountFormController) itself instead of forwarding them to the old storefront; same texts, statuses, redirects, cookies and limits.
+- New App\Support\Pdf\PdfRebuild (+ PdfReader): PHP equivalent of the storefront's inspectSlip; rebuilds an uploaded packing slip from its page tree only (no annotations, actions, forms, metadata, embedded files), refuses non-Flate filters, compression bombs and odd page sizes. Verified against the storefront on real and generated PDFs.
+- Accounts/GuestAccounts shared by the shop API and the order page form.
+
+## 1.94.9
+
+- Melding: TAK-0181. Laravel handles POST /planner/ (PlannerSignupController), POST /winkelwagen/planner/ (PlannerCartController, new nginx location) and POST /bestelling/<id>/retour[/<rid>/intrekken]/ (ReturnFormController) itself instead of forwarding them to the old storefront; same texts, statuses, redirects, cookies and limits.
+- Shared registration service Accounts/ShopRegistration (shop API and planner form); ShopCaptcha follows the new-stack captcha setting (reCAPTCHA) on the page (site key + CSP) and in the check.
+- Fix: error pages drawn with the layout of a storefront page (Mijn profiel, e-mail change, form answers) read that layout with GET; before, a form's body was posted to the storefront address, which has no handler there.
+- Vue: "Bevestig je e-mailadres" answer (kind check-mail) in AccountFormAnswer, equal to checkMailPage.
+
+## 1.94.8
+
+- Checkout `/afrekenen/`, order page `/bestelling/<id>/` and planner sign-up `/planner/` drawn with Vue + Inertia SSR (Melding: TAK-0179): setting `shopVueCheckout` (default on), planner follows `shopVueAccount`; previews under `/test/`. The checkout, guest-account, return, return-withdraw, packing slip upload and planner forms go through Laravel to the old handler at `/__shop-vm/<address>` byte for byte; a re-render comes back as view model, everything else passes through. nginx `@shop_form` has no error interception, so a POST is never re-sent; a failure is a 502 page. The payment redirect `betalen/` and the invoice PDF go the same way (no fallback).
+- Checkout at 375 px no longer 460-530 px wide: `.address-lookup` grid columns `minmax(0, 1fr)` (Melding: TAK-0180).
+
+## 1.94.7
+
+Melding: TAK-0177. `storefront.css`: `.cart-actions form.inline` is een flexrij met label, tekstveld (zelfde padding, rand en radius als `.button`) en knop; onder 720 px staat het onder elkaar. Edge en web nginx: `keepalive_timeout` 120 s (langer dan de 90 s idle-timeout van cloudflared), tegen af en toe hangende assetverzoeken die de rooktests lieten falen (issue 1099).
+
+## 1.94.6
+
+- Shop quote request form `/winkelwagen/offerte/` in Vue (Melding: TAK-0176): `accountRoute` with view model `quoteFormModel` (storefront-vue-account-model.js), Vue component `AccountQuoteForm.vue`, Laravel route under switch `shopVueAccount`, test address `/test/winkelwagen/offerte/`, nginx exact locations (GET/HEAD to Laravel, the form POST stays with the old storefront). DOM equality in `account-page.test.ts`, routing in `ShopAccountPageTest`, inventory rows proven.
+- Shop account forms in Laravel, live without switch (Melding: TAK-0176): `backend/app/Domains/Webshop/Storefront/Forms/` handles POST `/account/projectlijsten/<id>/winkelwagen|verwijderen/`, GET `/account/offertes/<id>/offerte.pdf`, POST `/account/offertes/<id>/akkoord/`, POST `/bestelling/<id>/opnieuw|wijzigen/`, GET `/bestelling/<id>/pakbon.pdf` (account forms also under `/test/`) with the redirects, notices and cart cookie of the old storefront; ownership, cross-site check and per-account limits on the server. `CustomerOrderChanges` shared with the shop API. nginx sends these paths to Laravel for every method. Tests `ShopFormsTest`.
+
+## 1.94.5
+
+- Settings `shopVueProduct|Browse|Search|Cart|Contact|Wholesale|Cms|Home|Account` default to on (Melding: TAK-0178); a value saved in Beheer still wins, so the switches stay an emergency off. `btw-wissel.js` no longer morphs `.card-order` forms: `kaartaantal.js` wraps the quantity field in buttons and the morph added a second plain field next to it. Test in `vat-switch.test.ts`.
+
+## 1.94.4
+
+- New shop pages (Melding: TAK-0174): `provideShop` fills `layout.can` from the visitor flags when the storefront that built the view model is older than the page (separate releases); a missing flag counts as no right. `ssr.ts` now fails the render when a component reports an error (`render-guard.ts`), because Vue's server renderer otherwise returns a cut-off page with status 200. Tests in `render-guard.test.ts`.
+
+## 1.94.3
+
+- New shop script `btw-wissel.js` (Melding: TAK-0173): a click on the VAT switch stores the choice through the same `btw/incl|excl/` link (cookie stays the only source, `redirect: manual`), fetches the current page again and morphs only the differences into the page (new parts are added, vanished VAT parts removed, nodes added by other scripts stay), so scroll, typed input and the other scripts stay. The sub-article and packaging selects get a `change` event to recompute. Without script, with a modified click or on any error the link works as before. Only the new shop head loads it; the DOM comparison tests ignore this one script tag. Test `vat-switch.test.ts`.
+
+## 1.94.2
+
+Layout only. `AccountProfile.vue`: three `.profile-block` cards in `.profile-grid` (3 columns from 900 px). `orderPage()` in `storefront-order-pages.js`: `.order-layout` with the lines card and an aside (Aflevering, Betaling en status, dropshipping); status shown as pill. New CSS at the end of `storefront.css`. Same content and forms as before.
+
+## 1.94.1
+
+- Contact and wholesale pages behind settings `shopVueContact` and `shopVueWholesale` (default off, ADR 0154 addendum, Melding: TAK-0171): nginx exact locations to Laravel, `Live*PageController` draws `Shop/ContactPage`/`Shop/WholesalePage` with SSR when on, otherwise (and on failure, POST, other paths) `X-Accel-Redirect: @old_shop`. View models on `/__shop-vm/contact/` and `/__shop-vm/groothandel/`; the old GET routes became `contactHandler`/`wholesaleHandler`.
+- Rights in the new shop (Melding: TAK-0171): the view model layout carries a server-computed `can` map (`beheer`, `stock`, `businessPrices`, `wholesale`); Vue pages hide by it (Beheer button, article edit link, wholesale menu item). Business price fields (`priceBusiness`, `priceBusinessIncl`) are left out of every item for visitors who are not business customers. Test `shop-vm-rechten.test.js` proves per role (visitor, private, business, staff) the model content and that personal answers are `private, no-store`.
+
+## 1.94.0
+
+- Melding: TAK-0170. `RejectCustomerAccount` middleware (403 `customer_account` on the api group for klant-role users, except `api/shop/*`, `api/public/*`); Fortify login refuses klant-role users; SPA forwards to `/account/`.
+- Melding: TAK-0166. New article/sub-article screen shows all blocks with a pending card until the draft exists.
+- Melding: TAK-0165. Kostprijs = purchase + transport per unit as factor base and margin base; migration 0174 `articles.price_proposal_dismissed_cents`; `PriceProposals` + `GET|POST /api/articles/price-proposals[/accept|/dismiss]`; indirect reprices become proposals; screen Prijzen na te kijken.
+
+## 1.93.9
+
+- Mijn profiel for shop customers at `/account/profiel/` (Melding: TAK-0172), new stack only: `ProfilePageController` + `EmailChangePageController` (`/account/profiel/e-mail/`), `ShopProfile` (session from the storefront cookie, own account, customers only), Vue `AccountProfile.vue`/`AccountEmailChange.vue` via `Shop/AccountPage` (SSR, layout borrowed from the `e-mail-bevestigen/` view model, query not forwarded), nginx `location ^~ /account/profiel/`. Cross-site forms refused (Sec-Fetch-Site/Origin), limits per account and visitor, audit events, mail templates `account_email_change` and `account_email_change_notice`. `ShopPageRenderer::render()` takes an optional model transform.
+- Old storefront: Mijn account shows *Mijn profiel* (`profiel/`) for customers; the checkout e-mail hint links to `../account/profiel/`.
+
+## 1.93.8
+
+- Account pages behind setting `shopVueAccount` (default off, ADR 0154 addendum, Melding: TAK-0168): nginx regex locations for `/inloggen/`, `/registreren/`, `/wachtwoord-vergeten/`, `/wachtwoord-herstellen/`, `/e-mail-bevestigen/`, `/account/`, `/bestellingen/` (and `/test/…`) to Laravel; `LiveAccountPageController` draws `Shop/AccountPage` with SSR when on, otherwise (and on failure, POST, `offerte.pdf`, deeper paths) `X-Accel-Redirect: @old_shop`. View models `storefront-vue-account-model.js` on `/__shop-vm/<address>`; the old GET routes became `accountRoute`/`sendAccount`. Login page timed in `shop-ssr-snelheid`.
+- Mijn account: Naar de planner and Mijn profiel only for staff, Mijn portaal removed (Melding: TAK-0170).
+
+## 1.93.7
+
+- Shop catalogue feed carries `sub_sort` per article; the shop sorts sub-articles by it (set order first, rest by value as before) (Melding: TAK-0167).
+- Artikelgroepen count as published for "Past bij" when a sub-article is; the feed gives groups their own `related` and `fitted_by`, and the shop maps group ids to the group code (Melding: TAK-0169).
+
+## 1.93.6
+
+- Cart page behind setting `shopVueCart` (default off, ADR 0154 addendum, Melding: TAK-0164): nginx `location = /winkelwagen/` and `= /test/winkelwagen/` to Laravel, `LiveCartPageController` draws `Shop/CartPage` with SSR when on, otherwise (and on failure, POST, every other path below `/winkelwagen/`) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-cart-model.js` on `/__shop-vm/winkelwagen/`; the old GET route became `cartHandler`. Forms on the `/test/` page post to the real cart. The cart has no timing sample in `shop-ssr-snelheid` (it needs a visitor's cookie).
+
+## 1.93.5
+
+- Migration 0642: `spec_attributes`, `category_spec_attributes` (required, filter, filter order, filter mode range/steps), `article_spec_values` (Melding: TAK-0160). API under `/api/articles`: `spec-attributes`, `categories/{id}/specs`, `{article}/specs`, `specs/export`, `specs/import` (preview, then apply).
+- Shop catalogue feed: structured rows in `specifications`, `spec_values`, `spec_category_id` per article and `specs` (attributes, filters per category). `XlsxWriter` sheets can carry drop-down lists.
+- New shop only (Melding: TAK-0162): `storefront-spec-filters.js`, `specFilters` in the browse and search view models, `SpecFilters.vue`/`SpecFilterChips.vue`; `api-storefront-data.js` gets `specsOf` (owner approval in the thread).
+
+## 1.93.4
+
+- Home page behind setting `shopVueHome` (default off, ADR 0154 addendum, Melding: TAK-0163): nginx `location = /` and `= /test/` to Laravel, `LiveHomePageController` draws `Shop/HomePage` with SSR when on, otherwise (and on failure, other methods) `X-Accel-Redirect: @old_shop`. View model `storefront-vue-home-model.js` on `/__shop-vm/`; the old `/` route became `cmsRoute('/')`. Check `shop-ssr-snelheid` also times the home page.
+
+## 1.93.3
+
+Mobiele app: het scherm is zelf de scroller tussen de bovenbalk en de tabbalk, de pagina erachter beweegt niet (Melding: TAK-0150).
+
+## 1.93.2
+
+- CMS pages behind setting `shopVueCms` (default off, ADR 0154 addendum, Melding: TAK-0161): nginx locations for `/over-ons/`, `/pagina/`, `/kennisbank/`, `/advies/` (and `/test/…`) to Laravel, `LiveCmsPageController` draws `Shop/CmsPage` with SSR when on, otherwise (and on failure, other methods, deeper addresses, no trailing slash) `X-Accel-Redirect: @old_shop`. View models in `storefront-vue-cms-model.js` on the internal `/__shop-vm/…`; the old routes became `cmsRoute`/`sendCms` (same redirect, 404 and visibility rules).
+- Monitoring check `shop-ssr-snelheid` (`ShopSsrTiming`): hourly median of the old and the new page per kind, shown on the Bewaking screen (a passing check can now carry an `info` line), warning above +100 ms.
+
+## 1.93.1
+
+- Melding: TAK-0156, TAK-0157, TAK-0159. Migration 0641 limits `articles.stock_display` to auto, op_voorraad, nalevering, niet_leverbaar (rows on met_aantal/samengesteld become auto). Shop: `stockText` without the cap of 5, `stockLabelOf` (card, product page, Vue model `stockLabel`, card option data attributes for the switch script), `shopStockDisplay` maps removed choices to auto; heading and meta of sub-article choices fixed to "Variant". Backend: `PUT /api/articles/{id}/sub-value`, optional `attribute_name` on link, regroup and merge, `SubItemInheritance` on a new sub-article and when linking. Frontend: inline edit and preview in `ArticleSubItems`, label "Optiewaarde in dropdown" with `UiField` info, no option-name field in the merge dialogs.
+
+## 1.93.0
+
+- Real `/zoeken/` page behind setting `shopVueSearch` (default off, ADR 0154 addendum, Melding: TAK-0158): nginx `location = /zoeken/` to Laravel, `LiveSearchPageController` draws with SSR (`Shop/SearchPage`) when on, otherwise (and on failure, other methods, other paths such as the suggestions, an address without trailing slash) `X-Accel-Redirect: @old_shop`. View model `searchPageModel` on the internal `/__shop-vm/zoeken/`; `/test/zoeken/` sends `X-Shop-Test` so test visits are not recorded as searches without result. `ShopPageRenderer` answers `Server-Timing`. The "Alles / Alleen op voorraad" line is now the shared component `StockFilter`.
+
+## 1.92.9
+
+- Real `/groep/<name>/` and `/categorie/<name>/` pages behind setting `shopVueBrowse` (default off, ADR 0154 addendum, Melding: TAK-0155): nginx location to Laravel, `LiveBrowsePageController` draws with SSR (`Shop/BrowsePage`) when on, otherwise (and on failure, other methods, other paths, an address without trailing slash) `X-Accel-Redirect: @old_shop` serves the old storefront. View model `browsePageModel` on the internal `/__shop-vm/groep|categorie/`. `ShopPageRenderer` is shared with the product page; product cards in lists get the Verpakking choice as a Vue component. The product page switch now also hands an address without trailing slash to the old storefront (it redirects). Inventory of the old shop (`docs/shop-ssr/`) with a guard test.
+
+## 1.92.8
+
+- Shop registration: an existing customer without account with the same address gets its own set-password mail (409 `customer_invited`, registrant's input discarded), else 409 `customer_exists`; shop API 500s get a Dutch message (Melding: TAK-0152).
+- Shipping classes: migration 0495 (class limits, `articles.shipping_class_auto`), `AutoClass`, reasons per unit on the article card, bulk and Excel value `automatisch` (Melding: TAK-0153).
+
+## 1.92.7
+
+- Real `/product/` page behind setting `shopVueProduct` (default off, ADR 0154 addendum, Melding: TAK-0154): nginx `location /product/` to Laravel, `LiveProductPageController` draws with SSR when on, otherwise (and on failure, other methods, other paths) `X-Accel-Redirect: @old_shop` serves the old storefront for the same request. Shop locations include `laravel-fastcgi.conf` without nginx noindex, so the storefront decides indexing. `ProductPageRenderer` shared with the test address.
+
+## 1.92.6
+
+- App image: `icu-data-full` added, because Alpine ships English ICU data only and the SSR container (and PHP intl) fell back to a decimal point for `nl-NL`; smoke test checks Dutch number formatting in the `ssr` container (Melding: TAK-0151).
+
+## 1.92.5
+
+- Shop product page as Vue components with Inertia SSR on `/test/product/<slug>/` (ADR 0154, Melding: TAK-0151): storefront view model on internal `/__shop-vm/product/...` (`storefront-vue-model.js`, nginx `:8082` only), Laravel `ProductPageController` (no `web` middleware, headers of the storefront copied, 302 to the old page on failure), SSR container `ssr` (`hub-ssr:13714`), DOM equality test old vs new, servertaak 031 rolls out the compose change.
+
+## 1.92.4
+
+Melding: TAK-0150 (vervolg). `PwaInvoiceView.vue` + route `/facturen/:id` (alleen lezen, `fetchInvoice`, pdf via `downloadInvoicePdf`); `PwaInvoicesView.vue` linkt elke rij naar de factuur. `PwaApp.vue`: `.pwa-account-card` links uitgelijnd, `touch-action: pan-x pan-y`. `main.ts` stopt de iOS `gesture*` events.
+ `LoginView.vue`: `Ingelogd blijven` standaard aan als `terug` met `/pwa` begint.
+
+## 1.92.3
+
+Melding: TAK-0135. `packagingsForMany` in storefront.js prijst voor een medewerker (shopaccount of app-sessie) de verpakkingen met doelgroep zakelijk apart als zakelijke klant en voegt ze met label toe aan de keuzes; de weergave voor gasten en klanten blijft gelijk.
+
+## 1.92.2
+
+Melding: TAK-0150. `PwaApp.vue`: `.app-main` is een flex-kolom met `min-height: 100dvh`, `.pwa-content` en `.pwa-start` vullen met `flex: 1 0 auto` in plaats van een calc() die de safe-area één keer te weinig aftrok. `PwaActionBar.vue`: zonder acties alleen een ronde terugknop (`pwa-actionbar--bare`). Tests: `e2e/pwa-shell.spec.ts`, `src/pwa/__tests__/pwa-shell-css.spec.ts`.
+
+## 1.92.1
+
+- Categorieën tot vijf niveaus (Melding: TAK-0140): `Category::MAX_LEVEL` = 5, check `item_categories_level_check` 1-5; artikelfilter neemt alle onderliggende niveaus mee, Excel-import nieuwe artikelen accepteert een dieper pad in "Categorie".
+- Migratie 0640 bouwt per organisatie met webshopgegevens de categorieboom uit het gepubliceerde webshopmenu (anders het standaardmenu), voegt bestaande categorieën met dezelfde naam samen en plaatst artikelen zonder categorie op de diepste passende menuplek (`ShopCategoryTree`). Wat er veranderde staat in `category_tree_imports`; `down()` zet alles exact terug.
+- Indeling toont de boom in diepte-eerst volgorde (`categoryTreeOrder`), ook in het categoriefilter van de artikellijst.
+
+## 1.92.0
+
+Melding: TAK-0148. Dagen in `SalesReport`, `KpiValues` en de datumfilters van Logboek, Archief en Inkoop-aandacht werden als Amsterdamse klokstring aan UTC-kolommen gebonden (1-2 uur verschoven). Grenzen gaan nu als UTC-moment mee. Test met vaste klok om 23:30 UTC.
+
+## 1.91.9
+
+- Deelomzetting offerte (Melding: TAK-0144): `POST /api/quotes/{id}/order` neemt `lines` [{line_id, quantity_hundredths}] en `mail`; `GET` geeft `orders` en `open` (per regel besteld en open). `web_order_lines.quote_line_id` + `quote_hundredths` (migratie 0639), de unieke index één order per offerte is vervangen door een gewone index. Arbeid gaat via `WorkOrderOnAcceptance::create(..., labourOnly: true)` naar de werkorder; alleen een werkorder met materiaal blokkeert omzetten.
+- Aanbetaling (Melding: TAK-0144): `Invoices\QuoteDeposits` rekent per btw-tarief het nog open bedrag uit (aanbetalingsfacturen min alle `is_deposit`-regels op facturen van offerte en orders, advisory lock per offerte); `WebOrderInvoicer` en `QuoteInvoicer` trekken het af, nooit meer dan de factuur zelf bevat. Eindfactuur van de offerte naast verkooporders: alleen arbeid.
+- Orderbevestiging (Melding: TAK-0144): `OrderConfirmationPdf`, bijlagen in `OrderConfirmationMail` (PDF + aanbetalingsfacturen) voor orders die niet uit de webshop komen; "Uw offerte" op orderbevestiging en factuur-PDF.
+- Documentketen (Melding: TAK-0144): `GET /api/document-chain?kind=&id=` (`Quotes\DocumentChain`), per document alleen met het recht van dat scherm; `DocumentChain.vue` op offerte, bestelling, werkorder, factuur en verkoopzending.
+- Slepen (Melding: TAK-0143): `useDragOrder` met invoegplekken (bovenste/onderste helft van een regel, de kop = eerste plek) en een invoeglijn (`markOf`); `ArticleToGroupDialog` en `ArticleSubItems`.
+- Zoeken (Melding: TAK-0143): `grouped=1` op `/api/articles` geeft bij een zoekterm de artikelgroep van een gevonden subartikel; de artikellijst klapt die open. Kiezers zoeken zonder en krijgen nog steeds subartikelen.
+- Samenvoegen (Melding: TAK-0143): kaart "Zelf samenstellen" met `ArticlePicker` op `ArtikelenSamenvoegenView`.
+- Artikellijst (Melding: TAK-0145): filter `supplier_delivers=aan|uit` op `/api/articles` en `/api/articles/ids`; bij `aan` staan subartikelen zelf in de lijst.
+
+## 1.91.8
+
+- Web Push in de mobiele app (Melding: TAK-0146, ADR 0153): eigen RFC 8291/VAPID-versleuteling op PHP openssl (geen nieuwe dependency), tabel `push_subscriptions` (migratie 0638, versleuteld), routes `/api/push`, module-onderdelen `pwa-push`, `pwa-push-werkorders`, `pwa-push-aandacht`, `pwa-push-meldingen`, job `SendWebPush` (versleuteld in de wachtrij), triggers bij inplannen/verzetten van een werkorder, een nieuwe melding en elke 5 minuten Aandacht nodig. Scherm `/pwa/meldingen`, service worker toont meldingen.
+- Mobiele app (Melding: TAK-0147): Inkooporder, Artikel en Gesprek in de stijl van deel 8; werkbon-stap kan na wisselen van werkbon niet meer op de verkeerde werkbon landen; Snelle offerte en Notities sturen een `Idempotency-Key` (dubbel tikken of opnieuw proberen slaat niet twee keer op).
+
+## 1.91.7
+
+Melding: TAK-0137 (deel B). `ArtikelView.vue` leest `?groep=<id>`, maakt het concept via `POST /api/articles/{groep}/sub-items` en kopieert de leveranciers van de groep. `ArticleSubItems.vue` krijgt de knop en verliest het inline formulier.
+
+## 1.91.6
+
+- PWA (Melding: TAK-0036): `PwaActionBar.vue` (terugpijl + `#pwa-action-slot` boven de tabbalk, niet op Start); schermen teleporteren hun hoofdacties (`ACTION_SLOT`, `inPwa()` in `src/pwa/in-pwa.ts`). Bovenste terugpijl en de links "← …" in de schermen vervallen.
+- Startscherm: lezen bovenin, tegels (met icoon) en zoeken onderin, sticky boven de tabbalk.
+- Avatar met initialen in de bovenbalk; popup met naam en Uitloggen.
+- Orderpick-schermen in de app: geen Vernieuwen, verversen elke minuut en bij terugkeer naar de voorgrond; op de pc ongewijzigd.
+- Tabbalk max. 5 plekken; meer schermen = "Meer" met een lijst boven de balk.
+
+## 1.91.5
+
+- PWA deel 8 (Melding: TAK-0036): schermen Planning, Werkbon, Klanten, Voorraad, Snelle offerte, Notities en Facturen onder /pwa; hergebruiken bestaande API's.
+- Moduleonderdelen `pwa-planning`, `pwa-werkbon`, `pwa-klanten`, `pwa-voorraad`, `pwa-offerte`, `pwa-notities`, `pwa-facturen`, `pwa-inkoop`, `pwa-magazijn` met eigen schakelaar.
+- Rechten `pwa.planning`, `pwa.werkbon`, `pwa.klanten`, `pwa.offerte`, `pwa.notities`, `pwa.facturen`; de beheerdersrol krijgt ze via een migratie.
+- Nieuwe tabel `notes` (eigen taken en notities met versleutelde foto) en routes `/api/notes`.
+- Instelling `pwaAttentionDays` (standaard 3) voor Aandacht nodig; /pwa-schermen in de e2e-lay-out- en axe-controle; vinkjes in de app 24 px.
+
+## 1.91.4
+
+- Nieuw: `GET /api/purchasing/suppliers/{supplier}/logbook` (recht voorraad): logboekregels van alle orders van de leverancier en gesprekken op de leverancier zelf, nieuwste eerst, max. 200, met `order_id` en `order_number` (Melding: TAK-0036).
+- `GET /api/purchasing/orders/{order}/timeline` vraagt nu alleen recht voorraad (lezen); statusknoppen en datums blijven `pwa.inkoop`.
+- Frontend: `OrderTimelineCard.vue` op het inkooporderscherm, `SupplierLogbook.vue` in het leveranciersvenster, gedeelde `PurchaseLogbookList.vue`; `src/pwa/api/timeline.ts` verhuisd naar `src/api/order-timeline.ts`.
+
+## 1.91.3
+
+TAK-0142: variantwaarden tot 200 tekens (`ArticleFields::VALUE_MAX`), melding met artikelcode, voorstel in stijl van bestaande subartikelen, bredere dialoog. TAK-0139: voorraadweergave `op_voorraad`/`met_aantal` van de nieuwe app wordt in `storefront-data.js` vertaald naar de namen van de winkelpagina's. TAK-0141: `SizeFormat`, maatnotatie in de winkel en kaart "Maten omzetten" met voorbeeldlijst.
+
+## 1.91.2
+
+- PWA (Melding: TAK-0036): `apple-touch-startup-image` per iPhone-maat (`frontend/public/pwa/icon-splash-*.png`) en `apple-mobile-web-app-capable`.
+- Service worker `/pwa/sw.js` (cache `aquatech-pwa-v2`): app-pagina network-first met terugval na 2,5 s op de laatste kopie, `/app/spa-assets/` en fonts uit de cache, `huisstijl.css`/`app-shell.css`/`/api/theme.css`/logo stale-while-revalidate. Geen andere API-antwoorden in de cache. Opent de app uit de kopie terwijl er een nieuwe release live is, dan meldt de service worker dat (`aquatech-pwa-new-build`) en laadt de app direct de nieuwe versie (`watchServiceWorker` in app-update.ts). De cache heeft een versie in de naam; een nieuwe naam ruimt de oude op.
+
+## 1.91.1
+
+Melding: TAK-0134. De catalogus-feed heeft per artikel `fitted_by` (artikelen die dit artikel in hun Past bij-lijst hebben, op naam, `RelatedForShop::fittedBy`). De shop toont ze in het blok Past bij van de productpagina (max. 8, alleen leverbaar); `relatedFor` leest de feed in plaats van de oude opslag.
+
+## 1.91.0
+
+Melding: TAK-0137 (deel A). `POST /api/articles/{id}/copy` (`CopySubItemController`, `CopySubItemRequest` op basis van `StoreSubItemRequest`), `SubItemLinks::placeAfter`, dialoog `ArticleSubItemCopy.vue`, `nameForValue` voor de naam.
+
+## 1.90.9
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
+## 1.90.8
+
+Melding: TAK-0135. Nieuwe controle `webshop-verpakkingen` in `MonitoringChecks` (elk uur): niet-gearchiveerde artikelen met verpakkingen zonder één actieve verpakking voor iedereen. De bewaking telt nu 13 controles.
+
+## 1.90.7
+
+Melding: TAK-0136. `StoreSubItemRequest` accepteert een waarde die niet in de lijst van de optie staat en vult de opties van de groep aan (`grownOptions`); fouten staan onder `values.<optie>`. Het formulier toont per veld de reden (`fieldErrorText`).
+
+## 1.90.6
+
+Pagina's in `shop_content` (`page:<slug>`) krijgen de velden `type` (informatie|artikel|landing), `rubriek`, `intro`, `cover`, `publishedOn`, `codes`, `categories` en `column` (voetkolom; zonder kolom beslist de oude voetvlag). `ContentSanitizer::page` en `SaveShopPageRequest` kennen ze, de limiet van 30 pagina's is 300. Beheer: soort/rubriek/omslag/koppelingen/voetkolom in de paginaeditor, lijst met zoeken en filters, drie knoppen voor nieuwe pagina's. Shop (alleen storefront*): `storefront-knowledge-core.js` (zichtbaarheid, adressen, voetkolommen), `storefront-knowledge.js` (overzicht, artikel, advies, landing), routes /kennisbank/, /kennisbank/<rubriek>/, /kennisbank/<rubriek>/<naam>/, /advies/, /advies/<naam>/, voet met kolom Kennisbank en copyright, "Handig om te lezen" op de productpagina en sitemap. Concept en toekomstige publicatiedatum geven 404; /pagina/ toont alleen informatiepagina's. `normalizePage` in shop-content.js bewaart de nieuwe velden (zelfde regels als de PHP-sanitizer). Melding: TAK-0048.
+
+## 1.90.5
+
+- Artikelen: `POST /api/articles/bulk` (actie `set`) neemt `shipping_class_id` en `shipping_class_clear`; `GET /api/articles/catalogue` geeft `shipping_classes` voor de keuzelijst. Excel-export/import heeft kolom Verzendklasse (`ArticleImport::fields`, klassennaam of "volgt", onbekende naam geeft een fout in de controle). Melding: TAK-0080 (deel 4).
+
+## 1.90.4
+
+Melding: TAK-0049 en TAK-0042 (restpunten). Migratie 0635: `stock_locations` (code uniek per organisatie, `position`) en `article_packagings.location`. `WarehouseLocations` (lijst, toevoegen, hernoemen verplaatst artikelen en verpakkingen mee, verwijderen alleen als ongebruikt, herordenen), routes `/api/stock/locations` (lezen `voorraad`, wijzigen `beheer`), poortmethode `ShipmentStock::routeOrder`, `ArticleDirectory::mainCategoryNames`. `Picking::detail` sorteert gereed eerst, dan op looproute (code buiten de route daarna natuurlijk), zonder locatie onderaan op hoofdcategorie en code; de verpakkingslocatie gaat voor de artikellocatie. Bestelscherm: `picking` in `GET /api/webshop/orders/{order}` en pil. Review-restpunten GO!: `goOf` rekent beschikbaarheid één keer, extra tests voor 404 andere organisatie en onvolledig adres.
+
+## 1.90.3
+
+- Webshop (shop op de webshop-API): `priceCart` stuurt land en postcode van de aflevering mee naar `POST shop/prices` en neemt `shipping_class` over; `shippingQuote` zet de klasse over de bezorgopties (prijs, gratis-drempel, geblokkeerd). Het afrekenscherm stuurt de postcode mee bij het bijwerken van het totaal. De API rekent bij het plaatsen zelf de klassekosten en weigert met 409 `shipping_class_blocked` als de klassen bezorgen uitsluiten. Uitzondering op de bevroren `api-web-orders.js` met akkoord van de eigenaar. Melding: TAK-0080 (deel 2b).
+
+## 1.90.2
+
+- Nieuw: verzendklassen (`Webshop\ShippingClasses\*`, ADR 0152): tabel `shipping_classes` (migratie 0493) en kolommen `articles.shipping_class_id|shipping_switch_qty|shipping_switch_class_id|shipping_packaging_classes`, `item_categories.shipping_class_id` (migratie 0494). Routes `GET|PUT /api/webshop/shipping-classes` (recht `beheer`, audit `webshop.shipping_classes_updated`) en `GET|PUT /api/articles/{id}/shipping-class` (recht `voorraad`, audit `articles.shipping_class_updated`). Instellingen `shippingIslands` en `shippingClassesSeeded` (intern). Rekenkern `ClassResolver` (klasse per regel: zwaarste van verpakking, artikel en aantalgrens; artikel volgt artikelgroep en categorieketen) en `ClassShipping` (zwaarste klasse één keer, drempel per klanttype, alleen afhalen, Waddeneilanden). Schermen: kaart `ShippingClassesCard.vue` op Verzenden, kaart `ArticleShippingClass.vue` op het artikel. Melding: TAK-0080 (deel 1).
+
+## 1.90.1
+
+- Nieuw: `POST /api/quotes/shipping-class` (recht `offertes`) en `POST /api/webshop/manual-orders/shipping-class` (recht `beheer`) rekenen de verzendklasse van de regels (`CartShipping`, alleen Nederland; slaat niets op). Offerte-editor: regel met code `VERZENDKOSTEN` in Overig volgt de berekening tot er een ander bedrag staat; Nieuwe bestelling vult het veld Verzendkosten. Gedeelde weergave `ClassShippingHint.vue`. Melding: TAK-0080 (deel 3).
+
+## 1.90.0
+
+Melding: TAK-0036. `frontend/src/pwa/PwaTabBar.vue` vervangt `PwaMenu.vue`; `PwaApp.vue`: terugpijl, gecentreerd logo, accountpopup met uitloggen, balkhoogte via `--pwa-bar-h`; router `scrollBehavior` naar boven; `OrderpickModes.vue` verbergt de schakelaar in de app; `orderpick.css` kop wrapt; icons en favicon uit `hub/frontend/shared/icons`.
+
+## 1.89.9
+
+Melding: TAK-0042. Poort `Orderpick\GoLabels` (implementatie `Webshop\SalesShipments\GoOrderLabels`), routes `/api/orderpick/orders/{order}/go[/prepare|/label]`, `UnitProposal::for` met aantallen per orderregel, kaart `OrderpickGoLabel` in het pickscherm.
+
+## 1.89.8
+
+Melding: TAK-0133. `frontend/index.html` en `frontend/pwa/index.html`: viewport met `minimum-scale=1.0`. `frontend/public/app-shell.css`: `overflow-x: clip` op html/body, en onder 900 px krijgen datum- en tijdvelden `min-width: 0; max-width: 100%; appearance: none` (iOS Safari maakte ze breder dan het scherm). Commentaar in app-shell.css naar het Engels vertaald.
+
+## 1.89.7
+
+Melding: TAK-0036. `GET /api/purchasing/attention` (aandacht + recent, recht `pwa.inkoop`) en `GET /api/purchasing/articles/{article}/incoming` (open aantal per geplaatste magazijnorder, rechten `voorraad` en `pwa.artikel`). Recht `pwa.artikel` (vereist `pwa` en `voorraad`), migratie 0633 zet het bij de beheerdersrol; migratie 0634: index voor Recent vastgelegd. Scherm `/pwa/artikelen/:id`; zoektreffers naar artikelen en inkooporders openen in de app.
+
+## 1.89.6
+
+Melding: TAK-0036. Menu en snelknoppen uit `frontend/src/pwa/pwa-screens.ts` (vervangt `menu-links.ts` en `quick-links.ts`); Picken, Ontvangen en Tellen tonen de orderpick-schermen in de app (`PwaWarehouseView`). Zoektreffers die de app niet opent vallen weg. Installatie-uitleg `PwaInstallTip` (onthouden in localStorage, niet getoond als de app van het beginscherm draait). `POST /api/team/users/{user}/app-invite` (recht `beheer`, module `pwa`, eigen limiet 5 per minuut, 422 als de rol het recht `pwa` niet heeft), mail `AppInviteMail` met `app.url` + `/pwa/`, audit `team.user_app_invited`. Datumvelden in de app met `appearance: none`, en `overflow-x: clip` op de pagina. Nieuwe versie: `frontend/src/pwa/app-update.ts` vergelijkt `GET /api/status` bij terugkeer naar de voorgrond en elke 10 minuten, `PwaUpdateBanner` laadt opnieuw (bij invoer eerst een tikbalk). Manifest en icoon in `pwa/index.html` wijzen weer naar `/pwa/` (Vite zette er `/app/` voor; plugin `pwa-public-urls` in vite.config.ts, smoke-test controleert het).
+
+## 1.89.5
+
+Melding: TAK-0132. `NavItem.device: 'phone'`: `visibleNavigation` laat zulke items weg in het pc-menu. De mobiele app heeft een eigen menu met Picken, Ontvangen en Tellen. Groep Magazijn gemarkeerd. Routes en rechten ongewijzigd.
+
+## 1.89.4
+
+- Nieuw: `Transport\Go\GoTracking` (uurtaak `transport-go-status`): leest de status per vrachtbrief (max. 200 per ronde, 30 dagen), vertaalt die naar een vaste status en laat de verkoopzending volgen via `SalesShipments::update` (volglink, onderweg, afgeleverd met klantmail). Een geweigerde inlog stopt de ronde. Melding: TAK-0035 (deel 4).
+
+## 1.89.3
+
+TAK-0079: `quote_lines.discount_type|discount_bp|discount_cents` (migratie 0322), `Quotes/LineDiscount`, netto prijs per stuk in totalen, marge, PDF, openbare offerte en in de factuur/bestelling/werkorder uit de offerte.
+
+## 1.89.2
+
+TAK-0075: staffels bewerken in `ArticleShopTerms`. TAK-0077: `SupplierQuickAdd` dialoog in `ArticleSuppliers`. TAK-0053: `useUnsavedChanges` (router-guard, beforeunload, per-blok vergelijking met de laatste opgeslagen stand) op het artikelscherm en nieuw artikel; alleen frontend.
+
+## 1.89.1
+
+- Nieuw: GO! Express (`Transport\Go\*`): instelling `goExpress` (intern, wachtwoord versleuteld), routes `GET|PUT /api/admin/go-express` + `POST …/test` (recht `beheer`), `GET /api/purchasing/transport-orders/{id}/go[/label]` en `POST …/go/register|cancel` (recht `voorraad`, eigen limiet). Kolommen `carrier_*` op `shipment_transport_orders` (migratie 0632); label versleuteld opgeslagen. `CarrierLimits` haalt de grenzen uit de koppeling. Uitgaand verkeer naar ws.api.general-overnight.com en ws-tst.api.general-overnight.com toegestaan. Scherm `GoExpressView.vue`, paneel `GoPanel.vue`. Melding: TAK-0035 (deel 3).
+
+## 1.89.0
+
+Melding: TAK-0036. Tabel `purchase_order_photos` (migratie 0630: soort pakbon/cmr/schade, opmerking, beeld en miniatuur versleuteld, hoogstens 50 per order) met per foto een regel `foto` in `purchase_order_events`; tijdlijn geeft `photo_id`. Routes `GET|POST …/photos` en `GET …/photos/{photo}` onder `/api/orderpick/receipts/{order}` (recht `orderpick`) en `/api/purchasing/orders/{order}` (recht `voorraad`, toevoegen ook `pwa.inkoop`). Nieuw recht `pwa.ontvangst` (heeft `pwa` en `orderpick` nodig; migratie 0631 geeft het de vaste rol beheerder). Scherm `/pwa/ontvangst[/:id]` toont de ontvangstschermen van de orderpick-app; blok Foto's op de ontvangst en op de inkooporder in de app.
+
+## 1.88.9
+
+- Nieuw: `shipment_transport_orders.units` (jsonb, migratie 0629). Routes `GET|PUT /api/purchasing/transport-orders/{id}/units`, `POST …/units/suggest` en `POST /api/purchasing/transport-units/stack` (recht `voorraad`). Service `Transport\Units\ShipmentUnits` (opschonen, gordelmaat, stapelingen, controle per dienst), `UnitProposal` (voorstel uit verkooporderregels of openstaande inkoopregels, rollen in elkaar), poort `CarrierLimits` (nu zonder grenzen; de GO!-koppeling vult die). Paneel `TransportUnitsPanel.vue` lazy in beide transportkaarten. Melding: TAK-0035 (deel 2).
+
+## 1.88.8
+
+Melding: TAK-0036. `POST /api/purchasing/conversations/recognize` (schrijft niets; leverancier via ordernummer, telefoonnummer van leverancier of contactpersoon, naam zonder rechtsvorm of contactpersoon; met open orders) en `POST /api/purchasing/conversations` (regel `gesprek` in `purchase_order_events`, met order wijzigen de aangevinkte datums; order moet van die leverancier en open zijn, anders 409). Beide met de rechten `voorraad` en `pwa.inkoop`. Migratie 0627: kolom `topic` (nieuwe_datum, afspraak, prijs, opmerking). Scherm `/pwa/gesprek`, `share_target` in het manifest, datums lezen in de browser (`conversation-text.ts`).
+
+## 1.88.7
+
+- Nieuw: `articles.shipping_specs` (jsonb, migratie 0627) met per eenheid vorm en maten in mm; het gewicht van de basiseenheid blijft `articles.weight_grams`. Routes `GET|PUT /api/articles/{id}/shipping` (recht `voorraad`), service `Articles\ShippingSpecs` (validatie, terugval artikelgroep en verpakking, buitenmaat). Kaart `ArticleShipping.vue` op het artikelscherm. Melding: TAK-0035 (deel 1).
+
+## 1.88.6
+
+- Migration `0624_add_milestones_and_events_to_purchase_orders` renamed to `0626_…`: it shared number 0624 with `0624_create_sales_shipments_tables` (two PRs merged at the same time), which fails `MigrationNumberingTest`. Every step now checks whether the columns and table already exist, so an installation that ran it under the old name skips it. Melding: TAK-0036.
+
+## 1.88.5
+
+Melding: TAK-0034. Migratie 0624: `sales_shipments`, `sales_shipment_mails`; `shipment_transport_orders` krijgt `sales_shipment_id`, `kind` en de statussen prijsaanvraag/offerte_ontvangen/niet_gekozen (`shipment_id` nullable, precies één van de twee). API onder `/api/webshop/sales-shipments`; mailtekst in `SalesShipmentText`.
+
+## 1.88.4
+
+Melding: TAK-0036. Inkooporders krijgen de datums bevestigd/gereed/verzonden en een mijlpaal, plus een logboek `purchase_order_events` (migratie 0624); routes `GET /api/purchasing/orders/{id}/timeline`, `POST …/milestone`, `PUT …/dates` (rechten `voorraad` en `pwa.inkoop`). Nieuw recht `pwa.inkoop` (heeft `pwa` en `voorraad` nodig; migratie 0625 voor de rol beheerder). Schermen `/pwa/inkooporders` en `/pwa/inkooporders/{id}`.
+
+## 1.88.3
+
+Melding: TAK-0044. `GET /api/shop/account/quotes/{quote}/pdf` (eigen offerte, JSON met base64) en shoproute `/account/offertes/:id/offerte.pdf` met knop "Download als PDF" op de offertepagina. Tests: `ShopQuotesTest`, `storefront-shop-quotes.test.js`.
+
+## 1.88.2
+
+Melding: TAK-0039. `search.js`: extra score per zoekwoord dat in de productnaam staat (`NAME_WORD_BONUS`), zodat een naamtreffer boven een treffer op zoekwoorden/oude nummers (`aliases`) komt. Test in `shop-search.test.js`.
+
+## 1.88.1
+
+Melding: TAK-0036. Eigen pagina `/pwa/` van de frontend-build (entry `pwa/index.html`, `src/pwa/`), manifest/iconen/service worker in `public/pwa/`, nginx-locaties voor `/pwa`. Module `pwa` en recht `pwa` (migratie 0623 voor de rol beheerder). ADR 0151.
+
+## 1.88.0
+
+Melding: TAK-0131. `ArticleExport` laat de kolommen leeg die een artikelgroep niet heeft (`ArticleImport::NOT_FOR_GROUP`). Test in `ArticleTransferTest`.
+
+## 1.87.9
+
+Melding: TAK-0039. `POST /api/webshop/articles/{article}/seo-suggestion` (recht voorraad) via `SeoSuggester` (Anthropic, eigen sleutel van de organisatie, dagelijks AI-maximum), opgeschoond door `SeoSuggestion::clean`; slaat niets op. Gebruik als feature `zoekwoorden_voorstel`.
+
+## 1.87.8
+
+Melding: TAK-0044. API `GET /api/shop/account/quotes[/{quote}]` en `POST …/{quote}/accept` (`ShopQuoteController`; alleen zakelijk, eigen offertes, module webshop-offerte). Het akkoord loopt via `QuoteFlow::respond` (via `webshop`, zonder handtekening); adres en notitie staan in het akkoordbewijs (`order_address`, `order_note`) en gaan naar de bestelling (`QuoteOrderConverter`, `QuoteOrderPlacer`). Shop: `storefront-shop-quotes.js` en `storefront-shop-quote-pages.js`, routes `/account/offertes/`.
+
+## 1.87.7
+
+Melding: TAK-0130. In API-stand (`SHOP_API_URL`) stuurt de Node-shop zoektermen zonder resultaat, funnelstappen en voorraadmeldingen naar `POST /api/shop/search-misses|events|stock-alerts` in plaats van naar de oude database (`webshop/storefront-api-insights.js`, bedraad in `server.js`). Zonder `SHOP_API_URL` verandert niets. Uitrolvolgorde: eerst of tegelijk het shop-image (deze wijziging), want de API-routes bestaan al.
+
+## 1.87.6
+
+Melding: TAK-0039. `Zoekwoorden` is nu een gewoon importveld (`ArticleImport::fields()`), geschoond via `KeywordLists::clean` (max. 500 tekens), geschreven naar `shop_article_terms.keywords`; de export zet de kolom bij de veldkolommen.
+
+## 1.87.5
+
+Melding: TAK-0044. Migratie 0622 `quotes.source` (`webshop` of leeg, gezet bij het aanmaken; bestaande aanvragen herkend aan de notitie). Filter `source=webshop` op `GET /api/quotes`, veld `source` in de offerte, melding bovenaan de offerte-editor.
+
+## 1.87.4
+
+Melding: TAK-0041. `OrderEditor::change`: staff `add` on a `verzonden` order reopens it (`nieuw`, picking columns and pre-pick slip reset) and dispatches `WebOrderSupplemented`; `WebOrderInvoicer::supplement` only counts a whole-order invoice (`web_order_shipment_id` null) as original, so shipment-invoiced orders invoice the added line with the next shipment. Order screen: `edit.open` also for `verzonden`. No migration.
+
+## 1.87.3
+
+Melding: TAK-0039. Export: kolom `Zoekwoorden` (info-kolom, niet ingelezen; `ArticleExport`, `ArticleImport::INFO_HEADINGS`).
+
+## 1.87.2
+
+Melding: TAK-0129. `OpenTasks` telt definitieve facturen met `deposit` zonder `sent_at`, `paid_at` en `credited_at` (recht en module `facturen`), zoals `unsentDeposits` in de oude app. Test in `OpenTasksTest`.
+
+## 1.87.1
+
+Melding: TAK-0044 deel 3a. `POST /api/shop/account/quote-requests` neemt optioneel `project` {name, wish_date, address, contact_name, contact_phone, remark, ofa_number, project_list_id} aan (`QuoteRequests::request`, geen migratie): titel, `reference` (OFA), leveradres en interne notitie "Bron: Webshop-aanvraag"; een lijst van een andere klant geeft 404; de lijst gaat op `offerte_aangevraagd`. Shop: formulier `GET/POST /winkelwagen/offerte/` (`quoteFormPage`, `requestQuote` in `storefront-project-lists.js`); zonder projectgegevens blijft de oude directe aanvraag werken.
+
+## 1.87.0
+
+Melding: TAK-0128. `QuoteOrderConverter` zoekt voor regels zonder `article_id` het artikel op code via `ArticleDirectory::byCodes` (oude nummers tellen mee; geen artikelgroep of gearchiveerd artikel). Test in `QuoteOrderTest`.
+
+## 1.86.9
+
+Melding: TAK-0127. `InvoicePayments::enabled` vraagt nu ook `PaymentOptions::onlineOn()` (zoals `configOf(...).online` in de oude app); geldt voor mail, betaallink en portaal. Test in `InvoicePaymentsTest`.
+
+## 1.86.8
+
+Melding: TAK-0126. `DrawingSubmissions::pruneStale` rekent vanaf `review_requested_at`, slaat plannen over met `updated_at > review_requested_at` en plannen met een offerte voorbij concept (zelfde eigenaar of `plan_id`); indienen zet `updated_at` gelijk aan het aanvraagmoment. Test in `DrawingSubmissionTest`.
+
+## 1.86.7
+
+- Takeover (TAK-0098): new step `historie:import-oud` (entrypoint after `import:nieuws`, `historyImport`, Beheer > Overname step "historie") copies old `history` to `plan_history`, `ai_usage` and `audit` to `audit_log` with the same ids; idempotent by id. Staff matched on e-mail, customers stay without user; old audit actions as `oud.<action>`, nested detail flattened to JSON text.
+- Takeover: the stock count step now records its failure under its own step key `tellingen`.
+
+## 1.86.6
+
+Melding: TAK-0042. `Picking::cancel`/`finish` weigeren met 409 `picking_not_yours` als iemand anders dan de starter (zonder recht `voorraad`) het probeert; test in `PickingStatusTest`.
+
+## 1.86.5
+
+- Takeover (TAK-0098): `artikelen:import-oud` also reads old `stock_units` (own units no article uses yet); `--auto` takes the units once more on an installation that already ran the step (`units_retried_at`).
+- `inkoop:import-oud --auto` runs `LegacyPurchaseOrderExtras` once after the orders (`purchaseExtrasImport`): old `purchase_order_documents` (opened with LEGACY_MASTER_KEY_FILE, same id, one per order here, waits for the key) and `supplier_product_name`/`supplier_note` of lines that are still empty here.
+- Stock layers: only open layers (remaining > 0) are taken over by design (ADR 0037); the parity difference 44 | 43 is a used-up layer.
+
+## 1.86.4
+
+Projectlijsten deel 2 (Melding: TAK-0044): shoppagina's `/account/projectlijsten/`, `/account/projectlijsten/<id>/` en acties winkelwagen/verwijderen, formulier `winkelwagen/projectlijst/`; logica in `storefront-project-lists.js` en `storefront-project-list-pages.js`, bedraden in `storefront.js` en `server.js`; praat met `/api/shop/account/project-lists`.
+
+## 1.86.3
+
+- Takeover (TAK-0098): `LegacyMenuCategories` matches an old webshop menu slug to an article category on the slug of its name, else on the name of the old menu node (published, else draft, else the default tree in `ContentDefaults`).
+- Business discounts and delivery rules per category are taken over by `artikelen:import-oud --auto` after the categories exist (`categoryRulesImport`); the settings step runs before the articles and found no categories. Unmatched slugs are reported.
+- Price factors per category: a run that skipped categories retries only the category factors once (`categories_retried_at`), filling only empty factors.
+
+## 1.86.2
+
+- Melding: TAK-0122. `POST /api/portal/requests` geeft de melding opnieuw gelezen terug (`reply`/`handled_by_name` waren `null` en braken het schema in de SPA, waarna de foto's niet volgden). `PortalMeldingForm` onthoudt de gemaakte melding en het aantal verstuurde foto's: opnieuw proberen maakt geen tweede melding.
+- `.pt-page` één kolom `minmax(0, 1fr)`: een brede tabel scrolt in zijn eigen vak; vinkje en link "Alle plannen" 24 px (WCAG doelgrootte). Samenvoegen: tabel in een eigen scrollvak.
+- e2e-mock: de klant heeft tweestapsverificatie aan, zodat de schermcontrole echt Mijn portaal meet (daarvoor kwam de test op de 2FA-pagina uit).
+
+## 1.86.1
+
+- Melding: TAK-0121. `PlanStore::find` en `PlanView::list` tellen naast `owner_id` ook plannen van de klantkaart van het account (`customer_id` via `customers.user_id`, niet geanonimiseerd); verwijderen door de eigenaar volgt dezelfde regel (`PlanStore::isOwner`). Een andere klant krijgt nog steeds 404.
+
+## 1.86.0
+
+- Melding: TAK-0120. `GET /api/shop/catalogue` geeft `payments.online` (aan in Beheer > Webshop > Betalen, Mollie-sleutel en webadres van de winkel); de Node-winkel las die sleutel al en bood zonder alleen "op rekening" en geen gastbestelling.
+
+## 1.85.9
+
+New background round for "Past bij" links (migration 0619, `related_looked_up_at`), ceiling `relatedAiDailyItems`. Melding: TAK-0106.
+
+## 1.85.8
+
+Migration 0620 `archived_at` on invoices and web_orders; kinds `facturen` and `webshopbestellingen` in ArchiveKind (no purge); invoice and order lists skip archived rows; the legacy importers keep `archived_at`. Melding: TAK-0125.
+
+## 1.85.7
+
+Placing a sign-up or saving a customer's price group sets `customers.wholesale` from the group (name starts with Groothandel; an unchanged group leaves a hand-set mark). Melding: TAK-0123.
+
+## 1.85.6
+
+- Melding: TAK-0124. Het oude webhookadres `/app/api/public/invoice-payment/{id}/webhook` gaat via nginx naar Laravel (`invoices.payments.webhook-old`, zelfde controller). Een betaling zonder rij in `invoice_payments` wordt overgenomen als Mollie zelf bevestigt dat hij bij die factuur hoort (metadata, bedrag > 0, definitieve factuur).
+- Nieuwe ronde `facturen-betalingen-afstemmen` (elk uur, 7 dagen terug): open pogingen en onbekende betalingen van onze facturen worden bij Mollie nagevraagd (`InvoicePaymentGateway::since`, alleen pagina's op api.mollie.com); idempotent, audit `factuurbetalingen_afgestemd` met aantallen.
+- Mollie-betaling voor een factuur vraagt `locale: nl_NL`, zoals de oude app.
+- Rooktest controleert dat het oude webhookadres Laravel bereikt.
+
+## 1.85.5
+
+Zoekwoorden deel 2 (Melding: TAK-0039): `GET /api/webshop/keyword-lists` (voorvertoning) en `POST /api/webshop/keyword-lists {ids}` (verplaatsen), recht `voorraad`; scherm `KeywordListsCard`; `KeywordLists` herberekent per gekozen artikel uit de database.
+
+## 1.85.4
+
+Projectlijsten deel 1 (Melding: TAK-0044): migration 0618 `shop_project_lists` en `shop_project_list_lines`; `GET|POST /api/shop/account/project-lists`, `GET|PUT|DELETE /api/shop/account/project-lists/{list}`, `POST …/{list}/copy` (alleen zakelijke klant met shopsessie, prijzen altijd actueel).
+
+## 1.85.3
+
+`McpLookups::quoteStatus|recentQuotes`, `StatusTool` soort offerte, `CustomerDetailsTool` recenteOffertes, `ArticleCatalogue::unpriced` in `ExcelReportTool::stockList` (Melding: TAK-0108).
+
+## 1.85.2
+
+`ExportLocationsController` bouwt de bladen Locaties en Klantdossiers; `ArtikelenOmzettenView` exporteert de regels via `loadExcel` (Melding: TAK-0112).
+
+## 1.85.1
+
+New table `article_cost_history` (migration 0618) written by the article form, receipts, counts, bulk changes and imports; the price history of an article shows it. Melding: TAK-0118.
+
+## 1.85.0
+
+`GET /api/customers/{customer}` geeft `quotes`, `work_orders` en `invoices` per recht (`CustomerCard::documents`); blok `CustomerDocumentsCard.vue` (Melding: TAK-0104).
+
+## 1.84.9
+
+`DELETE /api/workorders/{id}` answers 409 `confirm_required` when hours or material are booked and `?confirm=<number>` does not match; the work order screen asks for the number. Melding: TAK-0115.
+
+## 1.84.8
+
+`SupplierDirectory::contact` geeft adres, postcode en plaats; `PurchaseOrderPdf` tekent ze onder de naam en gebruikt `supplier_sku` tussen haakjes (Melding: TAK-0107).
+
+## 1.84.7
+
+`StoreSubItemRequest::proposedCode` stelt `<groepscode>-<waarden>` voor als er geen code is getypt; een uitgegeven code verandert nooit (Melding: TAK-0119).
+
+## 1.84.6
+
+Quote and invoice send return 409 `mail_not_configured` when no mail server is set up; auto-send of invoices skips silently. Melding: TAK-0114.
+
+## 1.84.5
+
+FactuurView: `previewTimer` declared before the immediate route watch (ReferenceError on client-side navigation to /facturen/nieuw). Melding: TAK-0117.
+
+## 1.84.4
+
+`ShowStockArticleController` selecteert `article_id` en `updated_at` van reserveringen; `UpdateVismaSettingsController` leest `articles` via `$request->array()` (Melding: TAK-0109).
+
+## 1.84.3
+
+`GET /api/workorders/{id}/stock` geeft ook `not_in_stock` en `choose_sub_item` (`WorkOrderStock::unreserved`); blok Voorraad in `WerkorderView.vue` (Melding: TAK-0105).
+
+## 1.84.2
+
+Orderpick status (Melding: TAK-0042, deel 1): migration 0617 `web_orders.picking_started_at|picking_started_by|picked_at`; `POST /api/orderpick/orders/{order}/picking/{start|cancel|finish}` (recht `orderpick`), `OrderSource::setPicking|hasOpenSupplement`, lock in `OrderEditor` and shop order response; component `OrderpickPickingBar`.
+
+## 1.84.1
+
+Kolommen en bladen van `ExportProposalController`, `ExportOrdersController` (inkoop en webshop) en `ExportCustomersController`, header-test per export (Melding: TAK-0112, deel 2). Nog open: Klantdossiers/Locaties (Klantaccount, Laatste activiteit, tweede blad) en Bestaande omzetten.
+
+## 1.84.0
+
+Taak `zonder-leverancier` in `OpenTasks`, filter `show=zonder-leverancier` op `GET /api/stock` en de export, Voorraad leest `?show=` (Melding: TAK-0100).
+
+## 1.83.9
+
+`Customer::account` laadt `phone`, `two_factor_confirmed_at` en `created_at`; test met strikte modellen (Melding: TAK-0102).
+
+## 1.83.8
+
+Kaart `ArticleDelivery` op het artikelscherm met `GET|PUT /api/articles/{id}/delivery` (Melding: TAK-0101).
+
+## 1.83.7
+
+`QuoteSender::send` vervangt de tijdelijke tekst `QuoteSender::LINK_PLACEHOLDER` uit het concept door de echte link (Melding: TAK-0110).
+
+## 1.83.6
+
+`GET /api/stock/export` (`ExportStockController`) en blad `Afstelling koppen` in `ExportWorkOrderController` (Melding: TAK-0112, deel 1). Nog open: Bestelvoorstel/Inkooporders/Webshop-orders/Klanten/Klantdossiers/Bestaande omzetten.
+
+## 1.83.5
+
+Kolom Pakbon in het blok Zendingen van `BestellingView` via `downloadPackingSlip` (Melding: TAK-0113). De pakbon van de hele bestelling bestond al (Pakbon maken).
+
+## 1.83.4
+
+`MollieGateway` en `MollieInvoiceGateway` lezen naast `metadata.order_id` / `invoice_id` ook `orderId` / `invoiceId` van de oude app (Melding: TAK-0111). Idempotency-Key, locale en refund-metadata niet aangepast.
+
+## 1.83.3
+
+Prijsafspraken deel 5 (Melding: TAK-0043, ADR 0150): `GET /api/price-agreements/sign-ups`, `POST /api/price-agreements/sign-ups/{customer}` (recht `beheer`); event `BusinessRequested` bij registratie of aanvraag met btw-nummer, listener `PlaceSignUpByVat` (slaat alleen de VIES-uitslag op); scherm `NieuweAanmeldingenView`.
+
+## 1.83.2
+
+TAK-0098 (deel 1): `tellingen:import-oud --auto` (stap `tellingen` in de overname, setting `stockCountImport`) neemt `stock_counts`, `stock_count_lines` en `stock_count_entries` over met dezelfde id's; herhaalbaar, een tweede lopende telling of een tweede jaartelling van hetzelfde jaar wordt overgeslagen. De inkoopimport neemt voortaan ook de fabrikantsnaam en de notitie van een orderregel mee (alleen bij een nieuwe inkoopimport; bestaande regels worden niet aangepast). Nog open in TAK-0098: inkooporder-documenten, planhistorie, AI-gebruik, eigen eenheden, auditlog, een laag, zakelijke kortingen en prijsfactor per categorie.
+
+## 1.83.1
+
+Prijsafspraken deel 4 (Melding: TAK-0043, ADR 0150): `ShopPricer` rekent zakelijke klanten met klantkaart via `CustomerPriceRules`; `GET /api/quotes/articles?customer_id=` geeft de klantprijs (`CustomerPrices`); artikelveld `no_customer_discount`; migratie 0551 zet categoriekortingen en vaste groothandelskortingen om naar prijsgroepen.
+
+## 1.83.0
+
+Prijsafspraken deel 3 (Melding: TAK-0043, ADR 0150): API `GET|PUT /api/customers/{customer}/price-agreements` en `POST /api/customers/{customer}/price-check` (recht `beheer`, alleen zakelijke klanten); blok `CustomerPriceAgreementsCard` op `KlantView` met afsprakenregels en controletabel.
+
+## 1.82.9
+
+TAK-0088: `ShipTracking` (uurlijks commando `inkoop:schepen-volgen`), `WebSocketAisFeed`, migratie 0616 (AIS-kolommen op etappes en zendingen), `ais_eta_on` in `ShipmentSchedule`, instellingen `aisStream`, host `stream.aisstream.io` in de uitgang.
+
+## 1.82.8
+
+TAK-0095: `POST /api/shop/orders` accepteert `vat_number`; `VatShift::typed` controleert het bij VIES (ongeldig formaat = ongeldig zonder VIES-vraag, storing = onbereikbaar) en `OrderPlacer` bewaart nummer + `vat_check` op de bestelling. Gasten blijven particulier: hun `vat_number` wordt genegeerd. De Node-shop (`storefront-vat-evidence.js`) stuurt het ingevulde nummer van een ingelogde particuliere klant mee.
+
+## 1.82.7
+
+Prijsafspraken deel 2 (Melding: TAK-0043, ADR 0150): migratie 0550 maakt de standaardgroepen; API `GET /api/price-agreements`, `PUT /api/price-agreements/rules`, `POST|PATCH|DELETE /api/price-agreements/groups` (recht `beheer`, verwijderen met `move_to` als de groep klanten heeft); scherm `PrijsafsprakenView` met matrix, overerving grijs, korting en opslag in een eigen kleur.
+
+## 1.82.6
+
+TAK-0096: `GET /api/stock/count-sheet` kent `supplier`, `brand` en `only_with_stock`; `CountSheet` leest ook de kop "Inkoopprijs per eenheid (excl. btw)"; de preview van `POST /api/stock/count-import` geeft `value_difference_cents` per regel en `totals`; `errors_file=1` geeft de foutregels als xlsx. De bestaande tellijst-indeling blijft (de 24-koloms voorraadexport is niet uitgebreid).
+
+## 1.82.5
+
+TAK-0099: `InvoicePdf` zet Debiteurnummer en Werkorder (NL en EN) in het gegevensblok; `CompanyProfile` valt terug op de website `aquatechservice.nl` als er geen bedrijfsprofiel is opgeslagen (geldt ook voor inkooporder-, telstaat- en telformulier-PDF).
+
+## 1.82.4
+
+Prijsafspraken deel 1 (Melding: TAK-0043, ADR 0150): tabellen `price_groups`, `price_group_rules`, `customer_price_agreements`, kolommen `customers.price_group_id` en `articles.no_customer_discount` (migratie 0549), en de prijsregel `PriceAgreements\CustomerPriceRules` (klant+artikel > klant+categorie > zakelijke prijs > prijsgroep+categorie > normaal; opslag zonder actie of staffel). Nog nergens in gebruik.
+
+## 1.82.3
+
+TAK-0093: `DirectReceiptController` (leveranciers, artikel op scan, boeken via `PurchaseOrders::createReceived`), scherm `OrderpickReceiveDirectView`, `FreightInvoices::linesForSource` en `freight_cents`/`cost_incl_freight_cents` per regel in `OrderData::detail`.
+
+## 1.82.2
+
+TAK-0041 deel 3: formulier "Bestelling wijzigen" op de bestelpagina (`storefront-order-pages.js`, `POST /bestelling/:id/wijzigen`) naar de webshop-API `POST /api/shop/account/orders/:id/changes`. Vaste foutmeldingen, geen prijs van de klant.
+
+## 1.82.1
+
+TAK-0092: `article_cost_changes` (migratie 0615) + uurlijkse ronde, `cost_effective_on` op de bulk-prijzen, `GET /api/articles/ids` met gedeelde `ArticleListFilter`.
+
+## 1.82.0
+
+- Mail-logo via publiek adres `/api/mail-logo/{hash}.png` in plaats van base64 in de HTML.
+- Uitnodigingsmail (SetPasswordMail) met uitnodiger, bedrijfsnaam, uitleg en link als tekst.
+
+## 1.81.9
+
+TAK-0071: `GET /api/webshop/returns/export` (status filter, max 5000 retouren) en `GET /api/admin/backups/restore-test/export` (404 zolang de test nooit draaide), beide rechts `beheer`. De export van het prijsfactor-overzicht bestond al (`GET /api/articles/price-overview/export`). De hersteltest bewaart één run (geen historie), dus de export bevat alleen de laatste run.
+
+## 1.81.8
+
+TAK-0094: `BackorderSupplierOrders` in `WebshopBackordersView`, gebruikt `GET /api/purchasing/customer-orders`.
+
+## 1.81.7
+
+TAK-0073: `GET /api/suppliers/vat-lookup?vat_number=` (recht `voorraad`, eigen limiet leveranciers-vies) zoekt een btw-nummer op zonder iets op te slaan; `VatCheckResult` en de klanten-lookup geven nu ook het VIES-adres. Op een opgeslagen, ongewijzigd nummer blijft de knop het resultaat bewaren. De herhaalde VIES-controle op een webbestelling bestond al; de bulkprijswijziging valt onder TAK-0051.
+
+## 1.81.6
+
+`BusinessDecisionMail` gebruikt `MailTexts::resolve` (sjablonen `business_approved|rejected`), `MailTemplateCatalog` uitgebreid, link-sectie in `MailTemplatesPanel`.
+
+## 1.81.5
+
+- Servertaak 0002 (`resolve`): een mislukte `cosign verify` op de kanaal-tag wordt tot 3 keer geprobeerd (wachttijd `HUB_SIGN_RETRY_DELAY`, standaard 20 s) voordat de run stopt met "handtekening … niet bevestigd". Vangt tijdelijke fouten van Rekor/TUF/registry en het korte venster waarin `images.yml` de tag `master` al had gepusht maar nog niet ondertekend. Test in `ops/servertaken/tests/0002.test.sh`.
+
+## 1.81.4
+
+TAK-0056: `POST /api/orderpick/orders/{order}/pick` accepteert optioneel `tracking_code`, die op de zending wordt gezet. De verzendmail toont een volgcode voor elke vervoerder (zonder link buiten DPD). Het bestaande verzenden per regel, de volgcode achteraf en de annulering blijven; geen vrije statuswijziging (voorraad en reserveringen blijven zo kloppen).
+
+## 1.81.3
+
+Instelling `mailTemplates` (alleen gewijzigde sjablonen), `MailTexts::resolve` in de tekstklassen, `MailTemplateCatalog`, routes `/api/admin/mail-templates`.
+
+## 1.81.2
+
+TAK-0068: `FreightInvoices::book` vergrendelt eerst de ontvangstlagen (vaste volgorde) en telt daarna pas de facturen per laag op, zodat twee gelijktijdige vrachtfacturen geen update verliezen. Een dubbel factuurnummer dat langs de controle glipt (unieke index) geeft 409 `duplicate_invoice` in plaats van 500. Tests toegevoegd.
+
+## 1.81.1
+
+TAK-0070: knop Pakbon maken in `BestellingView` (zelfde `POST /api/orderpick/packing-slips` als Te picken, dus dezelfde dropshipping-regel). Bulk-PDF van een selectie bestond al in Te picken.
+
+## 1.81.0
+
+`InviteUserController` zet `must_change_password` (TAK-0066 gap): een beheerder-reset forceert een nieuw wachtwoord. Test toegevoegd.
+
+## 1.80.9
+
+Melding: TAK-0066. API: `LoginDelay` (stijgende wachttijd per account+bezoeker en per bezoeker na 5 resp. 20 mislukte pogingen, 60 s oplopend tot 15 min; IPv6 per /64), middleware `DelayFailedLogins` op de inlogroute (429 `login_delayed`, `Retry-After`), `RecordLoginDelay` telt `Failed` en wist het account bij een geslaagde login. De limiters `login`, `fortify` en `two-factor` gebruiken dezelfde bezoeker. `RequirePasswordChange` (api-groep, vóór de 2FA-poort): 403 `password_change_required` voor een gebruiker met `must_change_password`, behalve `account.me`, `status` en het thema; `UpdateUserPassword` wist de vlag. De SPA toont de melding van die 403; een aparte omleiding past niet in het hoofdbundelbudget.
+
+## 1.80.8
+
+Melding: TAK-0065. Migratie 0611 `supplier_price_history` (alleen een nieuwe tabel). `PriceListImport::commit` schrijft elke doorgevoerde prijs naar de geschiedenis (bron `prijslijst` of `handmatig`); `enterPrice` voert een getypte prijs direct door of zet hem klaar in `supplier_price_changes` (zonder prijslijst). Routes `POST /api/purchasing/articles/{article}/prices` en `GET …/price-history` (recht `voorraad`). Frontend: kaart `ArticlePriceHistory` op het artikel. Prijzen van vóór deze wijziging staan niet in de geschiedenis.
+
+## 1.80.7
+
+Filterselects in `.art-filters` krijgen `max-width: 100%` en mogen krimpen; e2e-test `art-filters.spec.ts`.
+
+## 1.80.6
+
+Melding: TAK-0064. Storefront (Node): het formulier *Zakelijk account aanvragen* op Mijn account heeft een verborgen veld `opened` (`formStamp`) en `api-shop-accounts.js` `requestBusiness` stuurt `website` (leeg) en `form_ms` mee. API: `BusinessRequestController` roept `SpamGuard` aan (actie `business_request`, invultijd verplicht, captcha niet verplicht); `UpdateCustomerController` mailt de klant via `BusinessDecisionNotice`/`BusinessDecisionMail` als een beheerder een openstaande aanvraag goedkeurt of afwijst (alleen bij een open aanvraag en met mailinstellingen). De mail naar het bedrijf bij een aanvraag bestond al (`BusinessRequestNotice`).
+
+## 1.80.5
+
+Melding: TAK-0063. Storefront (Node): `form-fill.js` (`formStamp`, `fillMsOf`) zet een verborgen veld `opened` in de formulieren Registreren, Planner-aanmelding, Wachtwoord vergeten en Afrekenen; `api-shop-accounts.js` en `api-web-orders.js` sturen `website` (leeg) en `form_ms` mee. De captcha controleert de shop zelf (een token kan maar één keer worden gecontroleerd) en wordt niet doorgestuurd. API: `SpamGuard::check(…, $required, $captchaRequired)`; register, forgot-password en gastbestelling zijn `required` (invultijd verplicht), zonder captchatoken verplicht.
+
+## 1.80.4
+
+Webshop (Melding: TAK-0087): `api-web-orders.js` neemt het blok `fulfilment` van de bestelling en `backordersForUser` (`shop/customers/{id}/backorders`) over; `storefront-order-pages.js` toont het blok Openstaande backorders in de bestelhistorie en het blok Levering op de bestelpagina. Een fout bij het ophalen van de backorders laat de historie gewoon laden. Factuur- en pakbondownloads per bestelling volgen later.
+
 ## 1.80.3
 
 - Migratie 0490: `web_orders.source` (default `webshop`, bestaande bestellingen uit een offerte krijgen `offerte`). `GET /api/webshop/orders` en de Excel-export kennen `source`; zoeken (`q`) zoekt ook op het offertenummer. Melding: TAK-0040 (deel 1; handmatig bestelling invoeren, VO-nummering, automatisch aanmaken bij online akkoord en gecombineerde mail volgen).

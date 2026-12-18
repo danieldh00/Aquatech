@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
   archiveSupplier,
   checkSupplierVat,
+  lookupSupplierVat,
   createSupplier,
   deleteSupplier,
   fetchSupplier,
@@ -33,7 +34,13 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
+
+import { countryOptions } from './supplier-countries'
+
+// Loaded on demand so the logbook code stays out of the main bundle's preload list.
+const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
 
 /**
  * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.
@@ -152,6 +159,9 @@ const TEXT_FIELDS = [
   { key: 'discount_note', label: 'Notitie over de korting', type: 'text', full: true },
 ] as const
 
+/** Fields the supplier form cannot be saved without (the server checks the same). */
+const REQUIRED_FIELDS: readonly string[] = ['name', 'country', 'currency', 'order_email']
+
 const incotermOptions = [
   { value: '', label: 'Geen' },
   ...['EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'].map((value) => ({ value, label: value })),
@@ -176,6 +186,7 @@ interface ContactRow {
   role: string
   email: string
   phone: string
+  mobile: string
 }
 
 interface SupplierForm {
@@ -219,7 +230,7 @@ function formOf(supplier: Supplier): SupplierForm {
     productionDays: supplier.production_days == null ? '' : String(supplier.production_days),
     transportDays: supplier.transport_days == null ? '' : String(supplier.transport_days),
     incoterm: supplier.incoterm ?? '',
-    contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '' })),
+    contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '', mobile: contact.mobile ?? '' })),
   }
 }
 
@@ -228,15 +239,22 @@ const editing = ref<Supplier | null>(null)
 const form = ref<SupplierForm>(emptyForm())
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
+/** Only an admin may choose or change the supplier code; everyone else gets the next free number (Melding: TAK-0054). */
+const canEditCode = computed(() => can('beheer'))
+/** Set once the admin has seen the warning about a changed code and saves again. */
+const codeChangeConfirmed = ref(false)
 const confirmDelete = ref(false)
 const vatBusy = ref(false)
 const vatError = ref<string | null>(null)
+/** The outcome of a lookup on a number that is not saved yet (a new supplier or an edited number). */
+const lookupNote = ref<string | null>(null)
 
-/** The VIES check works on the saved number: not on a new supplier and not while the field has an unsaved change. */
+/** The check that keeps its result works on the saved number; a new supplier or an edited number is only looked up. */
 const canCheckVat = computed(() => editing.value !== null && editing.value.vat_no !== null && editing.value.vat_no.trim() !== '' && form.value.text.vat_no.trim() === editing.value.vat_no.trim())
 
 /** The last result of the check as one sentence, with the name VIES knows next to the supplier's own name. */
 const vatNote = computed(() => {
+  if (lookupNote.value !== null) return lookupNote.value
   const supplier = editing.value
   if (supplier === null || supplier.vat_status === null) return null
   const when = supplier.vat_checked_at === null ? '' : ` (${new Date(supplier.vat_checked_at).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' })})`
@@ -246,15 +264,33 @@ const vatNote = computed(() => {
 })
 
 async function checkVat(): Promise<void> {
-  if (editing.value === null) return
   vatBusy.value = true
   vatError.value = null
+  lookupNote.value = null
   try {
-    editing.value = await checkSupplierVat(editing.value.id)
+    if (editing.value !== null && canCheckVat.value) {
+      editing.value = await checkSupplierVat(editing.value.id)
+    } else {
+      await lookupVat()
+    }
   } catch (error) {
     vatError.value = errorText(error)
   } finally {
     vatBusy.value = false
+  }
+}
+
+/** Looks the typed number up and fills an empty name and address with what VIES knows; nothing is saved. */
+async function lookupVat(): Promise<void> {
+  const result = await lookupSupplierVat(form.value.text.vat_no)
+  if (result.status === 'geldig') {
+    if (form.value.text.name.trim() === '' && result.name !== null) form.value.text.name = result.name
+    if (form.value.text.address.trim() === '' && result.address !== null) form.value.text.address = result.address
+    lookupNote.value = result.name === null ? 'VIES: geldig btw-nummer.' : `VIES: geldig, op naam van ${result.name}. Lege velden zijn aangevuld; controleer het adres.`
+  } else if (result.status === 'ongeldig') {
+    lookupNote.value = 'VIES: dit btw-nummer bestaat niet.'
+  } else {
+    lookupNote.value = 'VIES is nu niet bereikbaar. Probeer het later opnieuw.'
   }
 }
 
@@ -272,7 +308,9 @@ const generalError = computed(() => {
 
 function openNew(): void {
   editing.value = null
+  codeChangeConfirmed.value = false
   vatError.value = null
+  lookupNote.value = null
   form.value = emptyForm()
   resetErrors()
   dialogOpen.value = true
@@ -289,7 +327,9 @@ async function openEdit(summary: SupplierSummary): Promise<void> {
     return
   }
   editing.value = result.supplier
+  codeChangeConfirmed.value = false
   vatError.value = null
+  lookupNote.value = null
   form.value = formOf(result.supplier)
   dialogOpen.value = true
 }
@@ -332,6 +372,9 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   }
   const productionDays = dayCount(current.productionDays, 'production_days')
   const transportDays = dayCount(current.transportDays, 'transport_days')
+  for (const field of TEXT_FIELDS) {
+    if (REQUIRED_FIELDS.includes(field.key) && current.text[field.key].trim() === '') errors[field.key] = 'Dit veld is verplicht.'
+  }
   localErrors.value = errors
   if (Object.keys(errors).length > 0) return null
 
@@ -352,7 +395,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     incoterm: current.incoterm === '' ? null : current.incoterm,
     contacts: current.contacts
       .filter((contact) => contact.name.trim() !== '')
-      .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone) })),
+      .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone), mobile: emptyToNull(contact.mobile) })),
   }
 }
 
@@ -362,6 +405,12 @@ async function submit(): Promise<void> {
   const input = inputOf(form.value)
   if (input === null) return
   const current = editing.value
+  // A changed code can break references: warn once, the second click on Opslaan goes through.
+  if (current !== null && canEditCode.value && !codeChangeConfirmed.value && form.value.text.code.trim() !== '' && form.value.text.code.trim() !== (current.code ?? '')) {
+    localErrors.value = { code: 'Een andere leverancierscode kan verwijzingen breken. Klik nogmaals op Opslaan om te bevestigen.' }
+    codeChangeConfirmed.value = true
+    return
+  }
   const result: { saved: Supplier | null } = { saved: null }
   const ok = await saving.run(async () => {
     result.saved = current === null ? await createSupplier(input) : await updateSupplier(current.id, input)
@@ -373,7 +422,7 @@ async function submit(): Promise<void> {
 }
 
 function addContact(): void {
-  form.value.contacts.push({ name: '', role: 'inkoop', email: '', phone: '' })
+  form.value.contacts.push({ name: '', role: 'inkoop', email: '', phone: '', mobile: '' })
 }
 
 function removeContact(index: number): void {
@@ -534,26 +583,33 @@ async function onDelete(): Promise<void> {
           v-slot="{ id, describedBy, invalid }"
           :class="{ full: field.full }"
           :label="field.label"
-          :required="field.key === 'name'"
+          :required="REQUIRED_FIELDS.includes(field.key)"
           :error="errorOf(field.key)"
         >
+          <UiSelect
+            v-if="field.key === 'country'"
+            :id="id"
+            v-model="form.text.country"
+            :described-by="describedBy"
+            :options="countryOptions(form.text.country)"
+          />
           <UiInput
+            v-else
             :id="id"
             v-model="form.text[field.key]"
             :type="field.type"
             :described-by="describedBy"
             :invalid="invalid"
+            :disabled="field.key === 'code' && !canEditCode"
+            :placeholder="field.key === 'code' && editing === null ? 'Wordt automatisch ingevuld' : undefined"
             autocomplete="off"
           />
         </UiField>
-        <div
-          v-if="editing"
-          class="full vat-check"
-        >
+        <div class="full vat-check">
           <UiButton
             variant="secondary"
             :busy="vatBusy"
-            :disabled="!canCheckVat"
+            :disabled="form.text.vat_no.trim() === ''"
             @click="checkVat"
           >
             Btw-nummer controleren (VIES)
@@ -766,11 +822,23 @@ async function onDelete(): Promise<void> {
             </UiField>
             <UiField
               v-slot="{ id, describedBy }"
-              label="Telefoon"
+              label="Telefoon direct"
             >
               <UiInput
                 :id="id"
                 v-model="contact.phone"
+                type="tel"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Mobiel"
+            >
+              <UiInput
+                :id="id"
+                v-model="contact.mobile"
                 type="tel"
                 :described-by="describedBy"
                 autocomplete="off"
@@ -826,6 +894,11 @@ async function onDelete(): Promise<void> {
     <SupplierDiscountRules
       v-if="editing"
       :key="editing.id"
+      :supplier-id="editing.id"
+    />
+    <SupplierLogbook
+      v-if="editing"
+      :key="`log-${editing.id}`"
       :supplier-id="editing.id"
     />
     <template #actions>

@@ -18,9 +18,9 @@ final class ApplyBulkPricesController
         /** @var User $actor */
         $actor = $request->user();
         $plans = $prices->plan($request->ids(), $request->changes());
-        $done = $prices->commit($plans, $actor->id);
-        $audit->record('articles.bulk_prices', $actor->id, ['fields' => implode(',', array_keys($request->changes())), 'done' => $done]);
+        $done = $prices->commit($plans, $actor->id, $request->costEffectiveOn());
+        $audit->record('articles.bulk_prices', $actor->id, ['fields' => implode(',', array_keys($request->changes())), 'done' => $done, 'effective_on' => $request->costEffectiveOn()]);
 
-        return new JsonResponse(['done' => $done, 'skipped' => count(array_filter($plans, static fn (array $plan): bool => $plan['skip'] !== null))]);
+        return new JsonResponse(['done' => $done, 'scheduled' => BulkPrices::isLater($request->costEffectiveOn()), 'skipped' => count(array_filter($plans, static fn (array $plan): bool => $plan['skip'] !== null))]);
     }
 }

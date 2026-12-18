@@ -7,10 +7,12 @@ use App\Domains\Webshop\Http\Accounts\ListMyBackordersController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\Http\Accounts\LogoutController;
+use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
 use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
+use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
 use App\Domains\Webshop\Http\Accounts\ShowAccountController;
 use App\Domains\Webshop\Http\Accounts\ShowAppStaffController;
 use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
@@ -26,15 +28,21 @@ use App\Domains\Webshop\Http\Insights\ListSearchMissesController;
 use App\Domains\Webshop\Http\Insights\RecordSearchMissController;
 use App\Domains\Webshop\Http\Insights\RecordShopEventController;
 use App\Domains\Webshop\Http\Insights\ShowFunnelController;
+use App\Domains\Webshop\Http\KeywordListsController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
+use App\Domains\Webshop\Http\Orders\ChangeMyOrderController;
+use App\Domains\Webshop\Http\Orders\ChangeOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerBackordersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
+use App\Domains\Webshop\Http\Orders\OrderDraftsController;
+use App\Domains\Webshop\Http\Orders\OrderEntryLookupController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
+use App\Domains\Webshop\Http\Orders\PriceManualOrderController;
 use App\Domains\Webshop\Http\Orders\RecheckOrderVatController;
 use App\Domains\Webshop\Http\Orders\ShopOrderInvoicePdfController;
 use App\Domains\Webshop\Http\Orders\ShowOrderController;
@@ -42,8 +50,10 @@ use App\Domains\Webshop\Http\Orders\ShowOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
 use App\Domains\Webshop\Http\Orders\StartPaymentController;
+use App\Domains\Webshop\Http\Orders\StoreManualOrderController;
 use App\Domains\Webshop\Http\Orders\StoreOrderSlipController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
+use App\Domains\Webshop\Http\Orders\UpdateOrderCustomerEditController;
 use App\Domains\Webshop\Http\Orders\UpdateOrderPartialController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
@@ -52,15 +62,18 @@ use App\Domains\Webshop\Http\ShopArticleImageController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
 use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\ShowDeliveryRulesController;
+use App\Domains\Webshop\Http\ShowMeasurementController;
 use App\Domains\Webshop\Http\ShowPaymentOptionsController;
 use App\Domains\Webshop\Http\ShowSeoController;
 use App\Domains\Webshop\Http\ShowShippingController;
 use App\Domains\Webshop\Http\StockAlerts\SubscribeStockAlertController;
 use App\Domains\Webshop\Http\StoreShopClientController;
+use App\Domains\Webshop\Http\SuggestSeoController;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
 use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
 use App\Domains\Webshop\Http\UpdateDeliveryRulesController;
+use App\Domains\Webshop\Http\UpdateMeasurementController;
 use App\Domains\Webshop\Http\UpdatePaymentOptionsController;
 use App\Domains\Webshop\Http\UpdateSeoController;
 use App\Domains\Webshop\Http\UpdateShippingController;
@@ -125,6 +138,17 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
     Route::get('/backorders', ListMyBackordersController::class)->name('shop.account.backorders');
+    Route::post('/orders/{order}/changes', ChangeMyOrderController::class)->whereUuid('order')->middleware(ThrottleShopVisitors::class.':order-changes,20,3000')->name('shop.account.order-changes');
+    Route::get('/project-lists', [ProjectListController::class, 'index'])->name('shop.account.project-lists.index');
+    Route::post('/project-lists', [ProjectListController::class, 'store'])->name('shop.account.project-lists.store');
+    Route::get('/project-lists/{list}', [ProjectListController::class, 'show'])->whereUuid('list')->name('shop.account.project-lists.show');
+    Route::put('/project-lists/{list}', [ProjectListController::class, 'update'])->whereUuid('list')->name('shop.account.project-lists.update');
+    Route::post('/project-lists/{list}/copy', [ProjectListController::class, 'copy'])->whereUuid('list')->name('shop.account.project-lists.copy');
+    Route::delete('/project-lists/{list}', [ProjectListController::class, 'destroy'])->whereUuid('list')->name('shop.account.project-lists.destroy');
+    Route::get('/quotes', [ShopQuoteController::class, 'index'])->name('shop.account.quotes.index');
+    Route::get('/quotes/{quote}', [ShopQuoteController::class, 'show'])->whereUuid('quote')->name('shop.account.quotes.show');
+    Route::get('/quotes/{quote}/pdf', [ShopQuoteController::class, 'pdf'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-pdf,20,500')->name('shop.account.quotes.pdf');
+    Route::post('/quotes/{quote}/accept', [ShopQuoteController::class, 'accept'])->whereUuid('quote')->middleware(ThrottleShopVisitors::class.':quote-accept,10,500')->name('shop.account.quotes.accept');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 
@@ -175,6 +199,8 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::put('/payment', UpdatePaymentOptionsController::class)->name('webshop.payment.update');
     Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
     Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
+    Route::get('/measurement', ShowMeasurementController::class)->name('webshop.measurement.show');
+    Route::put('/measurement', UpdateMeasurementController::class)->name('webshop.measurement.update');
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
     Route::get('/orders.xlsx', ExportOrdersController::class)->name('webshop.orders.export');
     Route::get('/search-misses', ListSearchMissesController::class)->name('webshop.search-misses.index');
@@ -184,9 +210,25 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/report', ShowReportController::class)->name('webshop.report.show');
     Route::get('/report.xlsx', ExportReportController::class)->name('webshop.report.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
+    Route::post('/orders/{order}/changes', ChangeOrderController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.changes');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
+    Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.customer-edit');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
+});
+
+// Verkoop > Bestellingen > Nieuwe bestelling (TAK-0040): an order entered by hand. The price preview and the searches are
+// called while typing, so this group has a roomier limit than the rest of the order screens.
+Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:beheer'])->prefix('webshop')->group(function (): void {
+    Route::get('/order-entry/customers', [OrderEntryLookupController::class, 'customers'])->name('webshop.order-entry.customers');
+    Route::get('/order-entry/articles', [OrderEntryLookupController::class, 'articles'])->name('webshop.order-entry.articles');
+    Route::post('/order-entry/price', PriceManualOrderController::class)->name('webshop.order-entry.price');
+    Route::post('/manual-orders', StoreManualOrderController::class)->name('webshop.manual-orders.store');
+    Route::get('/order-drafts', [OrderDraftsController::class, 'index'])->name('webshop.order-drafts.index');
+    Route::post('/order-drafts', [OrderDraftsController::class, 'store'])->name('webshop.order-drafts.store');
+    Route::get('/order-drafts/{draft}', [OrderDraftsController::class, 'show'])->whereUuid('draft')->name('webshop.order-drafts.show');
+    Route::put('/order-drafts/{draft}', [OrderDraftsController::class, 'update'])->whereUuid('draft')->name('webshop.order-drafts.update');
+    Route::delete('/order-drafts/{draft}', [OrderDraftsController::class, 'destroy'])->whereUuid('draft')->name('webshop.order-drafts.destroy');
 });
 
 // Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree, pages and pictures, with draft and publish. A slug is checked
@@ -211,4 +253,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('we
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
     Route::get('/articles/{article}/terms', ShowArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.show');
     Route::put('/articles/{article}/terms', UpdateArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.update');
+    Route::post('/articles/{article}/seo-suggestion', SuggestSeoController::class)->middleware('throttle:20,1,webshop-seo-suggestion')->whereUuid('article')->name('webshop.article-seo-suggestion');
+    Route::get('/keyword-lists', [KeywordListsController::class, 'preview'])->name('webshop.keyword-lists.preview');
+    Route::post('/keyword-lists', [KeywordListsController::class, 'apply'])->name('webshop.keyword-lists.apply');
 });

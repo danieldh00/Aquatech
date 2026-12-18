@@ -69,6 +69,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_managed: z.boolean(),
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
+  no_customer_discount: z.optional(z.boolean()),
   stock_display: z.string(),
   stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
@@ -78,9 +79,17 @@ export const articleSchema = z.extend(articleSummarySchema, {
     source: z.nullable(z.string()),
     factor_price_cents: z.nullable(z.int()),
     margin_pct: z.nullable(z.number()),
+    /** Kostprijs = purchase price + inbound transport per unit; the margin is on it (Melding: TAK-0165). */
+    margin_cents: z.optional(z.nullable(z.int())),
+    cost_cents: z.optional(z.nullable(z.int())),
+    /** Freight source of the last delivery: geschat, handmatig, factuur or beginstand, and when it came in. */
+    transport_source: z.optional(z.nullable(z.string())),
+    transport_at: z.optional(z.nullable(z.string())),
+    /** Open price proposal: Kostprijs × factor differs from the sale price and waits for Overnemen or Negeren. */
+    proposal: z.optional(z.nullable(z.object({ proposed_cents: z.int(), current_cents: z.nullable(z.int()) }))),
   }),
   group: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
-  aliases: z.array(z.object({ alias: z.string(), kind: z.string() })),
+  aliases: z.array(z.object({ alias: z.string(), kind: z.string(), created_at: z.optional(z.nullable(z.string())), by: z.optional(z.nullable(z.string())) })),
   suppliers: z.array(z.object({
     supplier_id: z.guid(),
     supplier_name: z.string(),
@@ -107,6 +116,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
+    location: z.string(),
     stock: z.nullable(z.int()),
     cost_price_cents: z.nullable(z.int()),
   })),
@@ -156,6 +166,8 @@ export const catalogueSchema = z.object({
   units: z.array(z.object({ id: z.guid(), name: z.string() })),
   suppliers: z.array(z.object({ id: z.guid(), name: z.string(), archived: z.boolean() })),
   vat_rates: z.array(z.int()),
+  /** The shipping classes for the bulk edit; absent on an older server. */
+  shipping_classes: z.optional(z.array(z.object({ id: z.guid(), name: z.string() }))),
   kpis: z.object({
     articles: z.int(),
     article_groups: z.int(),
@@ -205,8 +217,12 @@ export interface ArticleQuery {
   withoutCategory?: boolean
   /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
   concept?: boolean
+  /** "Laten leveren": only articles the supplier delivers (aan) or not (uit); empty = all (TAK-0145). */
+  supplierDelivers?: string
   /** List the sub-articles of this article group. */
   group?: string
+  /** The article list: a search shows the group of a matching sub-article, never the sub-article as a loose row. */
+  grouped?: boolean
   page?: number
   perPage?: number
 }
@@ -228,7 +244,9 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
   if (query.concept === true) params.set('concept', '1')
+  if (query.supplierDelivers === 'aan' || query.supplierDelivers === 'uit') params.set('supplier_delivers', query.supplierDelivers)
   if (query.group !== undefined && query.group !== '') params.set('group', query.group)
+  if (query.grouped === true && search !== '') params.set('grouped', '1')
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
@@ -259,6 +277,7 @@ export interface ArticleInput {
   stock_managed: boolean
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
+  no_customer_discount?: boolean
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null
@@ -298,6 +317,7 @@ export interface PackagingInput {
   ean: string | null
   audience: string
   active: boolean
+  location: string
 }
 
 export interface SubItemInput {
@@ -322,6 +342,23 @@ const articlePath = (id: string): string => `/api/articles/${encodeURIComponent(
 
 export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticlePage> {
   return client.request(articlesPath(query), { schema: articlePageSchema })
+}
+
+const articleIdsSchema = z.object({
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: z.nullable(z.number()), is_group: z.boolean() })),
+  total: z.int().check(z.nonnegative()),
+  max: z.int(),
+})
+export type ArticleIds = z.infer<typeof articleIdsSchema>
+
+/** The articles within the current filter (id and group flag only, at most `max`), for "select all within the filter". */
+export function fetchArticleIds(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticleIds> {
+  const params = new URLSearchParams(articlesPath(query).split('?')[1] ?? '')
+  params.delete('page')
+  params.delete('per_page')
+  const text = params.toString()
+  const path = text === '' ? '/api/articles/ids' : `/api/articles/ids?${text}`
+  return client.request(path, { schema: articleIdsSchema })
 }
 
 export function fetchCatalogue(client: ApiClient = api): Promise<Catalogue> {
@@ -358,7 +395,37 @@ export function createSubItem(groupId: string, input: SubItemInput, client: ApiC
   return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
 }
 
+/** Copies a sub-article (TAK-0137) into a new one with a new option value, name, code and prices; returns the new article. */
+export function copySubItem(id: string, input: SubItemInput, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/copy`, { method: 'POST', body: input, schema: articleSchema })
+}
+
+/** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
+export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
+}
+
+/** Changes the option value ("Optiewaarde in dropdown") of one sub-article; the answer is its group with all sub-articles (TAK-0157). */
+export function setSubValue(id: string, value: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/sub-value`, { method: 'PUT', body: { value }, schema: articleSchema })
+}
+
+/** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */
+export function reorderSubItems(groupId: string, ids: readonly string[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })
+}
+
+/** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */
+export function regroupSubItem(id: string, target: { group_id: string; attribute_name: string; value: string } | null, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: target ?? {}, schema: articleSchema })
+}
+
 /** Replaces the old numbers (search names) of an article. */
+/** Gives an article another code (admin only); the old code stays searchable as old number and open documents follow. */
+export function changeArticleCode(id: string, code: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/change-code`, { method: 'POST', body: { code }, schema: articleSchema })
+}
+
 export function updateAliases(id: string, aliases: string[], client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(id)}/aliases`, { method: 'PUT', body: { aliases }, schema: articleSchema })
 }
@@ -485,6 +552,32 @@ export function categoryLabels(categories: readonly Category[]): Map<string, str
   return labels
 }
 
+/** The categories in tree order: every category followed by the ones below it, each level by sort and name. */
+export function categoryTreeOrder<T extends Category>(categories: readonly T[]): T[] {
+  const children = new Map<string | null, T[]>()
+  for (const category of categories) {
+    const siblings = children.get(category.parent_id) ?? []
+    siblings.push(category)
+    children.set(category.parent_id, siblings)
+  }
+  for (const siblings of children.values()) {
+    siblings.sort((left, right) => left.sort - right.sort || left.name.localeCompare(right.name, 'nl'))
+  }
+  const ordered: T[] = []
+  const seen = new Set<string>()
+  const visit = (parentId: string | null): void => {
+    for (const category of children.get(parentId) ?? []) {
+      if (seen.has(category.id)) continue
+      seen.add(category.id)
+      ordered.push(category)
+      visit(category.id)
+    }
+  }
+  visit(null)
+  // A category whose parent is missing still shows, at the end.
+  return [...ordered, ...categories.filter((category) => !seen.has(category.id))]
+}
+
 /** First data of the Artikelen screen: the first page and the catalogue (filters, KPI's) together. */
 export const articlesPreload = preloaded(() => Promise.all([fetchArticles({ perPage: ARTICLE_LIST_PAGE_SIZE }), fetchCatalogue()]))
 
@@ -505,16 +598,57 @@ const bulkArticlesResultSchema = z.object({
 })
 export type BulkArticlesResult = z.infer<typeof bulkArticlesResultSchema>
 
-/** What a bulk `set` changes: a field that is absent stays as it is; an empty category clears it. */
+/**
+ * What a bulk `set` changes: a field that is absent stays as it is. `brand_clear` and `promo_clear` remove the brand or
+ * the temporary price change; `promo.percent` is signed (-15 = 15% lower).
+ */
 export interface BulkArticleChanges {
   category_id?: string | null
   unit?: string
   stock_managed?: boolean
+  stock_display?: string
+  stock_display_days?: number
+  supplier_delivers?: boolean
+  brand?: string
+  brand_clear?: boolean
+  promo?: { percent: number; from?: string; until?: string }
+  promo_clear?: boolean
+  shipping_class_id?: string
+  /** The class follows the article group or category again. */
+  shipping_class_clear?: boolean
 }
 
 /** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */
 export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
+}
+
+const bulkArticlesPreviewSchema = z.object({
+  action: z.enum(BULK_ARTICLE_ACTIONS),
+  changing: z.int().check(z.nonnegative()),
+  blocked: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), reason: z.string() })),
+  /** The first articles with old and new value per changed field; `changing` counts all of them. */
+  rows: z.array(z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    fields: z.array(z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })),
+  })),
+})
+export type BulkArticlesPreview = z.infer<typeof bulkArticlesPreviewSchema>
+
+/** What the same call would do, without writing anything: the check step of the bulk dialog. */
+export function previewBulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesPreview> {
+  return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, preview: true, ...changes }, schema: bulkArticlesPreviewSchema })
+}
+
+/** Sets one picture on up to 100 articles; an existing picture is replaced. */
+export function bulkSetImage(ids: readonly string[], image: File, thumb: File | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
+  const body = new FormData()
+  for (const id of ids) body.append('ids[]', id)
+  body.append('image', image)
+  if (thumb !== null) body.append('thumb', thumb)
+  return client.request('/api/articles/bulk-image', { method: 'POST', body, schema: z.object({ done: z.int(), unknown: z.int() }) })
 }
 
 const priceOverviewRowSchema = z.object({
@@ -534,12 +668,40 @@ const priceOverviewRowSchema = z.object({
 export type PriceOverviewRow = z.infer<typeof priceOverviewRowSchema>
 
 /** Every article that follows the factor, with the price it gets and its margin; remarks first. */
-export async function fetchPriceOverview(client: ApiClient = api): Promise<PriceOverviewRow[]> {
-  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }) })
+export async function fetchPriceOverview(client: ApiClient = api, signal?: AbortSignal): Promise<PriceOverviewRow[]> {
+  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }), signal })
   return result.data
 }
 
 /** The same overview as an Excel file. */
 export function downloadPriceOverview(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/articles/price-overview/export')
+}
+
+const priceProposalRowSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  cost_cents: z.nullable(z.number()),
+  current_cents: z.nullable(z.number()),
+  proposed_cents: z.number(),
+  difference_pct: z.nullable(z.number()),
+})
+export type PriceProposalRow = z.infer<typeof priceProposalRowSchema>
+
+/** "Prijzen na te kijken": factor articles whose Kostprijs × factor differs from the sale price; `truncated` when rows were left out (Melding: TAK-0165). */
+export function fetchPriceProposals(client: ApiClient = api): Promise<{ data: PriceProposalRow[]; truncated: boolean }> {
+  return client.request('/api/articles/price-proposals', { schema: z.object({ data: z.array(priceProposalRowSchema), truncated: z.boolean() }) })
+}
+
+/** Overnemen: the proposed price becomes the sale price of these articles; answers how many changed. */
+export async function acceptPriceProposals(ids: readonly string[], client: ApiClient = api): Promise<number> {
+  const result = await client.request('/api/articles/price-proposals/accept', { method: 'POST', body: { ids }, schema: z.object({ changed: z.int() }) })
+  return result.changed
+}
+
+/** Negeren: the sale price stays and this proposal is hidden until the Kostprijs or factor changes again. */
+export async function dismissPriceProposals(ids: readonly string[], client: ApiClient = api): Promise<number> {
+  const result = await client.request('/api/articles/price-proposals/dismiss', { method: 'POST', body: { ids }, schema: z.object({ changed: z.int() }) })
+  return result.changed
 }

@@ -28,6 +28,19 @@ import { useSubmit } from '@/composables/useSubmit'
  * away for a moment during the restart is normal.
  */
 
+/**
+ * The fixed servertaken command (same as the old app): run it as root on the Proxmox host. It always fetches the newest
+ * master commit and runs the open tasks of that commit, so the command itself never changes.
+ */
+const SERVERTAKEN_COMMAND = [
+  'if [ -x /usr/local/sbin/aquatech-servertaken ]; then /usr/local/sbin/aquatech-servertaken;',
+  "else REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master)",
+  '&& T=$(mktemp) && trap \'rm -f "$T"\' EXIT',
+  '&& curl -fsSL "https://raw.githubusercontent.com/danieldh00/Aquatech/$REF/deploy/apps01/pve/aquatech-servertaken.sh" -o "$T"',
+  '&& bash -n "$T" && install -m 755 -o root -g root "$T" /usr/local/sbin/aquatech-servertaken',
+  '&& TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi',
+].join(' ')
+
 const POLL_MS = 4000
 const AWAIT_MAX_MS = 20 * 60 * 1000
 
@@ -401,12 +414,34 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
             </UiButton>
           </div>
         </UiCard>
+        <UiCard title="Servertaken">
+          <p class="muted">
+            Staat er server-werk open, dan draai je dit ene vaste commando als root op de Proxmox-host. Het haalt zelf de
+            nieuwste taken op en voert alleen uit wat nog open staat.
+          </p>
+          <pre
+            class="command"
+            data-testid="servertaken-command"
+          >{{ SERVERTAKEN_COMMAND }}</pre>
+        </UiCard>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
+.command {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+  font-size: 0.85rem;
+  background: var(--surface-muted, #f3f5f8);
+  border-radius: 8px;
+}
+
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

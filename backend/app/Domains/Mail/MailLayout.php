@@ -15,7 +15,7 @@ use App\Support\Pdf\PngImage;
  * the theme, so a mail always matches the documents of the organisation.
  *
  * @phpstan-type Layout array{logoMode: string, logo: string, logoPosition: string, logoHeight: int, headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, showCompanyInFooter: bool, footerText: string}
- * @phpstan-type Style array{headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, logo: array{data_url: string, width: int, height: int}|null, logoPosition: string, showCompanyInFooter: bool, footerText: string}
+ * @phpstan-type Style array{headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, logo: array{data_url: string, hash: string, width: int, height: int}|null, logoPosition: string, showCompanyInFooter: bool, footerText: string}
  */
 final class MailLayout
 {
@@ -113,7 +113,7 @@ final class MailLayout
             'headerColor' => $layout['headerColor'] !== '' ? $layout['headerColor'] : (Colors::hex($document['headerColor']) ?? $theme['navy']),
             'buttonColor' => $layout['buttonColor'] !== '' ? $layout['buttonColor'] : $theme['green'],
             'accentColor' => $layout['accentColor'] !== '' ? $layout['accentColor'] : (Colors::hex($document['accentColor']) ?? $theme['teal']),
-            'logo' => $logo === null ? null : ['data_url' => $logo['data_url'], 'height' => $layout['logoHeight'], 'width' => (int) round($layout['logoHeight'] * $logo['ratio'])],
+            'logo' => $logo === null ? null : ['data_url' => $logo['data_url'], 'hash' => $logo['hash'], 'height' => $layout['logoHeight'], 'width' => (int) round($layout['logoHeight'] * $logo['ratio'])],
             'logoPosition' => $layout['logoPosition'],
             'showCompanyInFooter' => $layout['showCompanyInFooter'],
             'footerText' => $layout['footerText'],
@@ -126,7 +126,7 @@ final class MailLayout
      *
      * @param  Layout  $layout
      * @param  array<string, bool|int|string>  $document
-     * @return array{data_url: string, ratio: float}|null
+     * @return array{data_url: string, hash: string, ratio: float}|null
      */
     private function logo(array $layout, array $document): ?array
     {
@@ -151,6 +151,6 @@ final class MailLayout
         }
         $size = PngImage::size($bytes);
 
-        return $size === null ? null : ['data_url' => $dataUrl, 'ratio' => $size['width'] / $size['height']];
+        return $size === null ? null : ['data_url' => $dataUrl, 'hash' => substr(hash('sha256', $bytes), 0, 40), 'ratio' => $size['width'] / $size['height']];
     }
 }

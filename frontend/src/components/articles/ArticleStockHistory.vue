@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { MOVEMENT_KINDS, type StockArticle } from '@/api/stock'
+import { ref } from 'vue'
+
+import { MOVEMENT_KINDS, setLayerCost, type StockArticle } from '@/api/stock'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { formatCents } from '@/utils/money'
+import { useSubmit } from '@/composables/useSubmit'
+import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity } from '@/utils/quantity'
 
 /**
@@ -10,7 +15,29 @@ import { formatQuantity } from '@/utils/quantity'
  * work orders and the movements of this article. All data comes from the stock line the screen already loaded.
  */
 
-defineProps<{ stock: StockArticle }>()
+const props = defineProps<{ stock: StockArticle }>()
+const emit = defineEmits<{ saved: [] }>()
+
+// A layer with an unknown price (or the opening stock) can be priced here; the rest of the stock then recalculates.
+const priceDraft = ref<Record<string, string>>({})
+const priceError = ref<string | null>(null)
+const pricing = useSubmit()
+
+/** True for a layer whose price may still be filled in: unknown, or from the opening stock. */
+function priceable(layer: StockArticle['layers'][number]): boolean {
+  return layer.unit_cost_cents === null || layer.source === 'beginstand'
+}
+
+async function savePrice(layerId: string): Promise<void> {
+  priceError.value = null
+  const cents = inputToCents(priceDraft.value[layerId] ?? '')
+  if (cents === undefined || cents === null) {
+    priceError.value = 'Vul een bedrag in, bijvoorbeeld 12,50.'
+    return
+  }
+  const ok = await pricing.run(() => setLayerCost(props.stock.article_id, layerId, cents))
+  if (ok) emit('saved')
+}
 
 const kindLabels = new Map<string, string>(MOVEMENT_KINDS.map((kind) => [kind.value, kind.label]))
 
@@ -62,9 +89,32 @@ function dateTime(value: string): string {
         {{ formatQuantity(row.remaining) }}
       </template>
       <template #cell-unit_cost_cents="{ row }">
-        {{ row.unit_cost_cents === null ? 'onbekend' : formatCents(row.unit_cost_cents) }}
+        <span v-if="!priceable(row)">{{ formatCents(row.unit_cost_cents ?? 0) }}</span>
+        <span
+          v-else
+          class="layer-price"
+        >
+          <span>{{ row.unit_cost_cents === null ? 'onbekend' : formatCents(row.unit_cost_cents) }}</span>
+          <UiInput
+            v-model="priceDraft[row.id]"
+            :aria-label="`Inkoopprijs invullen voor de partij van ${dateTime(row.received_at)}`"
+            placeholder="0,00"
+          />
+          <UiButton
+            :busy="pricing.busy.value"
+            @click="savePrice(row.id)"
+          >
+            Opslaan
+          </UiButton>
+        </span>
       </template>
     </UiTable>
+    <p
+      v-if="priceError ?? pricing.error.value"
+      class="muted"
+    >
+      {{ priceError ?? pricing.error.value }}
+    </p>
   </UiCard>
   <UiCard title="Gereserveerd op werkorders">
     <UiTable
@@ -107,5 +157,12 @@ function dateTime(value: string): string {
 .muted {
   margin: 0 0 8px;
   color: var(--color-text-muted);
+}
+.layer-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
 }
 </style>

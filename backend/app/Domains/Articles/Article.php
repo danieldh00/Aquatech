@@ -32,11 +32,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $revenue_group
  * @property int|null $cost_price_cents
  * @property int|null $transport_cost_cents
+ * @property int|null $price_proposal_dismissed_cents proposed price the user chose to ignore (Negeren, TAK-0165)
  * @property bool $supplier_delivers
+ * @property int $sub_sort order of a sub-article in its group, set by dragging (0 = not set)
  * @property string $stock_display
  * @property int|null $stock_display_days
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
+ * @property bool $no_customer_discount
  * @property string $price_mode
  * @property string|null $price_factor
  * @property int|null $weight_grams
@@ -46,7 +49,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<array{method: string, min_qty: int, max_qty: int|null}> $delivery_rules
  * @property int|null $lead_days_min
  * @property int|null $lead_days_max
+ * @property list<array<string, mixed>> $shipping_specs
+ * @property bool $shipping_class_auto
  * @property CarbonImmutable|null $specs_looked_up_at
+ * @property CarbonImmutable|null $related_looked_up_at
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -62,14 +68,25 @@ final class Article extends Model
     /** VAT rates an article can have. */
     public const array VAT_RATES = [21, 9, 0];
 
-    /** How the stock shows in the shop; `auto` follows the stock (a sub-article then follows its group). */
-    public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'met_aantal', 'nalevering', 'niet_leverbaar', 'samengesteld'];
+    /**
+     * The Kostprijs per unit (Melding: TAK-0165): the most recent net purchase price plus the inbound transport per unit
+     * from the last delivery. Without transport it is the purchase price; without a purchase price there is none. The
+     * price factor and the margin work on this; stock value and cost of goods sold keep the FIFO layer cost.
+     */
+    public static function landedCost(?int $costCents, ?int $transportCents): ?int
+    {
+        return $costCents === null ? null : $costCents + max(0, $transportCents ?? 0);
+    }
+
+    /** How the stock shows in the shop; `auto` follows the stock and shows the quantity (a sub-article then follows its group); met_aantal and samengesteld were removed (TAK-0156). */
+    public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'nalevering', 'niet_leverbaar'];
 
     /** The fields that can be changed after creation (the code, kind and group type stay). */
     public const array EDITABLE = [
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
         'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers',
+        'no_customer_discount',
     ];
 
     /** @var list<string> */
@@ -87,19 +104,25 @@ final class Article extends Model
             'vat_rate' => 'integer',
             'cost_price_cents' => 'integer',
             'transport_cost_cents' => 'integer',
+            'price_proposal_dismissed_cents' => 'integer',
             'stock_display_days' => 'integer',
+            'sub_sort' => 'integer',
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',
             'price_factor' => 'decimal:4',
             'weight_grams' => 'integer',
             'unit_content' => 'decimal:4',
             'stock_managed' => 'boolean',
+            'no_customer_discount' => 'boolean',
             'supplier_delivers' => 'boolean',
             'specifications' => 'array',
             'delivery_rules' => 'array',
+            'shipping_specs' => 'array',
+            'shipping_class_auto' => 'boolean',
             'lead_days_min' => 'integer',
             'lead_days_max' => 'integer',
             'specs_looked_up_at' => 'immutable_datetime',
+            'related_looked_up_at' => 'immutable_datetime',
             'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

@@ -30,7 +30,7 @@ final class ForgotPasswordController
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254) {
             throw ValidationException::withMessages(['email' => [__('validation.email', ['attribute' => 'e-mailadres'])]]);
         }
-        $refusal = $spam->check($request, 'forgot_password', ThrottleShopVisitors::visitorOf($request), null, false);
+        $refusal = $spam->check($request, 'forgot_password', ThrottleShopVisitors::visitorOf($request), null, true, false);
         if ($refusal !== null) {
             return SpamGuard::response($refusal);
         }

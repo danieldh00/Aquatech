@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,7 @@ use Tests\TestCase;
  */
 final class DashboardKpisTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
 
     private string $tenantId;
@@ -228,7 +230,7 @@ final class DashboardKpisTest extends TestCase
         app(Modules::class)->update(['webshop' => true]);
         $this->allOn();
         for ($i = 0; $i < 101; $i++) {
-            $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => (string) Str::uuid(), 'source' => 'werkorder']);
+            $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => $this->workOrderRow(), 'source' => 'werkorder']);
         }
 
         $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', $this->text($this->tiles()['winst']['detail']));

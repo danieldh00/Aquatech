@@ -3,6 +3,9 @@ import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { mailLayoutPreload, previewMailLayout, sendMailLayoutTest, updateMailLayout, type MailLayout, type MailLayoutOverview } from '@/api/mail-layout'
+import { previewPageProblem } from '@/api/mail-templates'
+import MailTemplatesPanel from '@/components/mail/MailTemplatesPanel.vue'
+import MailPreviewFrame from '@/components/mail/MailPreviewFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -45,6 +48,7 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const logoError = ref<string | null>(null)
 const previewUrl = ref<string | null>(null)
+const previewProblem = ref<string | null>(null)
 const saving = useSubmit()
 const previewing = useSubmit()
 const testing = useSubmit()
@@ -119,8 +123,12 @@ async function showPreview(): Promise<void> {
   notice.value = null
   const current = layout.value
   if (current === null) return
+  previewUrl.value = null
+  previewProblem.value = null
   await previewing.run(async () => {
-    previewUrl.value = (await previewMailLayout(current)).url
+    const url = (await previewMailLayout(current)).url
+    previewProblem.value = await previewPageProblem(url)
+    if (previewProblem.value === null) previewUrl.value = url
   })
 }
 
@@ -357,6 +365,12 @@ function reset(): void {
           {{ previewing.error.value }}
         </UiAlert>
         <UiAlert
+          v-if="previewProblem"
+          tone="error"
+        >
+          {{ previewProblem }}
+        </UiAlert>
+        <UiAlert
           v-if="testing.error.value"
           tone="error"
         >
@@ -378,13 +392,11 @@ function reset(): void {
             Testmail naar mij
           </UiButton>
         </div>
-        <iframe
+        <MailPreviewFrame
           v-if="previewUrl"
-          class="preview"
+          :url="previewUrl"
           title="Voorbeeld van een mail"
-          sandbox=""
-          referrerpolicy="no-referrer"
-          :src="previewUrl"
+          @close="previewUrl = null"
         />
       </UiCard>
 
@@ -410,6 +422,8 @@ function reset(): void {
         </UiButton>
       </div>
     </form>
+
+    <MailTemplatesPanel v-if="!loadError" />
   </div>
 </template>
 
@@ -456,13 +470,6 @@ function reset(): void {
   font: inherit;
 }
 
-.preview {
-  width: 100%;
-  height: 560px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-column);
-}
 
 .toggle {
   display: flex;

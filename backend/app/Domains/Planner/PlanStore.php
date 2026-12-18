@@ -2,7 +2,9 @@
 
 namespace App\Domains\Planner;
 
+use App\Domains\Klanten\Customer;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -24,10 +26,33 @@ final class PlanStore
         }
         $query = Plan::query()->select(Plan::COLUMNS)->whereKey($id)->whereNull('deleted_at');
         if (! $user->hasRight('plannen.alle')) {
-            $query->where('owner_id', $user->id);
+            self::ownedBy($query, $user);
         }
 
         return $query->first();
+    }
+
+    /**
+     * Limits a plan query to the plans of this user: the ones he made, and the ones of his customer card. A plan the
+     * old app took over for a customer has no owner, only `customer_id` (LegacyPlanImport, TAK-0121).
+     *
+     * @param  Builder<Plan>  $query
+     */
+    public static function ownedBy(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $own) => $own->where('owner_id', $user->id)
+            ->orWhereIn('customer_id', Customer::query()->select('id')->where('user_id', $user->id)->whereNull('anonymized_at')));
+    }
+
+    /** Whether this user owns the plan (made it, or it is a plan of his customer card). */
+    public static function isOwner(Plan $plan, User $user): bool
+    {
+        if ($plan->owner_id === $user->id) {
+            return true;
+        }
+
+        return $plan->customer_id !== null
+            && Customer::query()->whereKey($plan->customer_id)->where('user_id', $user->id)->whereNull('anonymized_at')->exists();
     }
 
     /**
@@ -80,7 +105,7 @@ final class PlanStore
     {
         $plan = $this->find($user, $id);
         // Deleting stays with the owner or a beheerder (as in the old app): plannen.alle may see and edit, not delete.
-        if ($plan === null || ($plan->owner_id !== $user->id && ! $user->hasRight('beheer'))) {
+        if ($plan === null || (! self::isOwner($plan, $user) && ! $user->hasRight('beheer'))) {
             return false;
         }
         DB::transaction(function () use ($plan, $user): void {

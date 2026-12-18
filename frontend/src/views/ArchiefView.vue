@@ -28,7 +28,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * Beheer > Systeem > Archief (ADR 0134): oude plannen, offertes, werkorders en klanten naar het archief, terughalen en
+ * Beheer > Systeem > Archief (ADR 0134): oude plannen, offertes, werkorders, klanten, facturen en webshopbestellingen naar het archief, terughalen en
  * definitief verwijderen. Archiveren verandert niets aan een record, het verdwijnt alleen uit de lijsten. Definitief
  * verwijderen vraagt het woord VERWIJDEREN, je wachtwoord en je code.
  */
@@ -169,7 +169,7 @@ onMounted(() => {
 <template>
   <UiPageHeader
     title="Archief"
-    subtitle="Oude plannen, offertes, werkorders en klanten gaan naar het archief: ze verdwijnen uit de lijsten maar blijven bewaard en kunnen terug. Alleen wat afgerond is, kan naar het archief."
+    subtitle="Oude plannen, offertes, werkorders, klanten, facturen en webshopbestellingen gaan naar het archief: ze verdwijnen uit de lijsten maar blijven bewaard en kunnen terug. Alleen wat afgerond is, kan naar het archief."
   />
 
   <div class="stack">
@@ -411,7 +411,7 @@ onMounted(() => {
   >
     <p>
       {{ selected.length }} {{ labelOf(listKind).toLowerCase() }} worden voorgoed verwijderd. Dit kan niet ongedaan worden gemaakt.
-      Een record waar nog iets naar verwijst (een klant met offertes, plannen of facturen), bijvoorbeeld een factuur, blijft staan.
+      Een record waar nog iets naar verwijst (een klant met offertes, plannen of facturen), bijvoorbeeld een factuur, blijft staan. Facturen (bewaarplicht) en webshopbestellingen worden hier nooit definitief verwijderd.
     </p>
     <UiAlert
       v-if="purging.error.value"

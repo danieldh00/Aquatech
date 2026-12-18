@@ -319,8 +319,8 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
 /** The first page the Werkorders screen shows: everything still open. */
 export const FIRST_PAGE_PATH = workOrdersPath({ status: 'open_all' })
 
-export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = api): Promise<WorkOrderPage> {
-  return client.request(workOrdersPath(query), { schema: pageSchema })
+export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrderPage> {
+  return client.request(workOrdersPath(query), { schema: pageSchema, signal })
 }
 
 /** The list as Excel: the same filters, no paging. */
@@ -353,8 +353,8 @@ export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrd
   return client.request('/api/workorders-deleted', { schema: pageSchema })
 }
 
-export function fetchWorkOrder(id: string, client: ApiClient = api): Promise<WorkOrder> {
-  return client.request(one(id), { schema: workOrderSchema })
+export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrder> {
+  return client.request(one(id), { schema: workOrderSchema, signal })
 }
 
 export function createWorkOrder(input: WorkOrderInput, client: ApiClient = api): Promise<WorkOrder> {
@@ -375,8 +375,9 @@ export function refreshMaterials(id: string, client: ApiClient = api): Promise<W
   return client.request(`${one(id)}/rematerials`, { method: 'POST', schema: workOrderSchema })
 }
 
-export function deleteWorkOrder(id: string, client: ApiClient = api): Promise<void> {
-  return client.request(one(id), { method: 'DELETE' })
+/** Deletes a work order; with booked hours or material the server wants the work order number as `confirm`. */
+export function deleteWorkOrder(id: string, confirm?: string, client: ApiClient = api): Promise<void> {
+  return client.request(confirm ? `${one(id)}?confirm=${encodeURIComponent(confirm)}` : one(id), { method: 'DELETE' })
 }
 
 /** Wipes a work order for good, with photos, hours and material (right beheer). */
@@ -392,8 +393,8 @@ export function invoiceWorkOrder(id: string, client: ApiClient = api): Promise<z
   return client.request(`${one(id)}/invoice`, { method: 'POST', schema: invoiceResultSchema })
 }
 
-export function fetchStaff(client: ApiClient = api): Promise<StaffMember[]> {
-  return client.request('/api/workorder-staff', { schema: staffSchema }).then((result) => result.data)
+export function fetchStaff(client: ApiClient = api, signal?: AbortSignal): Promise<StaffMember[]> {
+  return client.request('/api/workorder-staff', { schema: staffSchema, signal }).then((result) => result.data)
 }
 
 export function addHours(id: string, input: HoursInput, client: ApiClient = api): Promise<WorkOrderHour> {
@@ -427,9 +428,21 @@ const stockRowSchema = z.object({
 })
 export type StockRow = z.infer<typeof stockRowSchema>
 
-/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse. */
-export function fetchStockPanel(id: string, client: ApiClient = api): Promise<StockRow[]> {
-  return client.request(`${one(id)}/stock`, { schema: z.object({ data: z.array(stockRowSchema) }) }).then((result) => result.data)
+const unreservedLineSchema = z.object({ code: z.string(), description: z.string(), quantity: z.string(), unit: z.string() })
+export type UnreservedLine = z.infer<typeof unreservedLineSchema>
+
+/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse, plus the lines that reserve nothing. */
+export function fetchStockPanel(
+  id: string,
+  client: ApiClient = api,
+  signal?: AbortSignal,
+): Promise<{ rows: StockRow[]; notInStock: UnreservedLine[]; chooseSubItem: UnreservedLine[] }> {
+  const schema = z.object({
+    data: z.array(stockRowSchema),
+    not_in_stock: z.array(unreservedLineSchema),
+    choose_sub_item: z.array(unreservedLineSchema),
+  })
+  return client.request(`${one(id)}/stock`, { schema, signal }).then((result) => ({ rows: result.data, notInStock: result.not_in_stock, chooseSubItem: result.choose_sub_item }))
 }
 
 /** Changes a booked material line. */

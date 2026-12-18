@@ -13,14 +13,20 @@ export const owner = {
 }
 
 /** Who the mocked API thinks is visiting. */
-export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer'
+export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer' | 'app-user'
+
+/** The owner with every right of the mobile app (/pwa, Melding: TAK-0036). */
+export const appUser = {
+  ...owner,
+  rights: [...owner.rights, 'pwa', 'pwa.inkoop', 'pwa.ontvangst', 'pwa.artikel', 'pwa.planning', 'pwa.werkbon', 'pwa.klanten', 'pwa.offerte', 'pwa.notities', 'pwa.facturen'],
+}
 
 /** A customer with an account (Mijn portaal, ADR 0083). */
 export const customerUser = {
   id: '0193a1c2-7d4e-7f00-8a00-000000000002',
   name: 'Jan Tuin',
   email: 'jan@example.com',
-  two_factor_enabled: false,
+  two_factor_enabled: true,
   role: { key: 'klant', name: 'Klant', kind: 'klant' },
   rights: ['plannen', 'offertes.klant', 'portaal'],
 }
@@ -54,6 +60,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
       return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } })
     }
     if (state.visitor === 'customer') return route.fulfill({ json: customerUser })
+    if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
   await page.route('**/api/account/profile', (route) =>
@@ -74,6 +81,31 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockFreight(page)
   await mockOrderpick(page)
   await mockWebshopSettings(page)
+  await page.route((url) => url.pathname.endsWith('/api/notes'), (route) =>
+    route.fulfill({
+      json: {
+        open: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', kind: 'taak', body: 'Klant terugbellen over de offerte', due_on: '2026-12-18', done_at: null, has_photo: false, created_at: '2026-12-16T09:00:00+00:00' }],
+        done: [],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/incoming'), (route) => route.fulfill({ json: { open: '0', orders: [] } }))
+  await page.route((url) => url.pathname.endsWith('/api/push'), (route) =>
+    route.fulfill({
+      json: {
+        on: true,
+        public_key: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        quiet: true,
+        devices: 0,
+        topics: [
+          { key: 'werkorders', label: 'Werkorders', on: true, available: true },
+          { key: 'aandacht', label: 'Aandacht nodig bij inkoop', on: true, available: true },
+          { key: 'meldingen', label: 'Nieuwe meldingen', on: true, available: true },
+        ],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/purchasing/attention'), (route) => route.fulfill({ json: { attention: [], recent: [] } }))
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)
@@ -297,6 +329,20 @@ async function mockCustomers(page: Page): Promise<void> {
     },
   )
   await page.route(
+    (url) => /\/api\/customers\/[0-9a-f-]{36}\/price-agreements$/.test(url.pathname),
+    (route) => route.fulfill({ json: {
+      price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0102',
+      groups: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M' }],
+      agreements: [
+        {
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0201', target: 'artikel', category_id: null, article_id: '0193a1c2-7d4e-7f00-8a00-0000000e0301',
+          article_code: 'WC-5915', article_name: 'Rainbird 5004+', kind: 'netto', value_bp: null, net_price_cents: 1250,
+          project: 'Project Ede', valid_until: '2027-03-31', note: null, expired: false, group_bp: null, group_price_cents: 1442,
+        },
+      ],
+    } }),
+  )
+  await page.route(
     (url) => url.pathname.endsWith('/api/debtors'),
     (route) => route.fulfill({ json: { data: debtors, total: debtors.length, page: 1, per_page: 25 } }),
   )
@@ -459,7 +505,7 @@ const article = {
   ...articleSummary,
   description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
   business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null,
-  price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4 },
+  price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4, margin_cents: 108, cost_cents: 120, transport_source: 'geschat', transport_at: '2026-12-10T09:30:00+01:00', proposal: { proposed_cents: 228, current_cents: 250 } },
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
   suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, lead_days_min: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
@@ -489,6 +535,14 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
+  await page.route('**/api/articles/price-proposals', (route) =>
+    route.fulfill({
+      json: {
+        data: [{ id: articleId, code: 'ATN.PF230V13A', name: 'Pompfilter 230 V met een lange omschrijving', cost_cents: 2135, current_cents: 8292, proposed_cents: 8540, difference_pct: 3 }],
+        truncated: false,
+      },
+    }),
+  )
   await page.route('**/api/articles/price-settings', (route) =>
     route.fulfill({
       json: {
@@ -781,6 +835,31 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/price-agreements'), (route) =>
+    route.fulfill({ json: {
+      groups: [
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis', sort: 0, customer_count: 14 },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M', sort: 1, customer_count: 9 },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0103', name: 'Installatieservice', sort: 2, customer_count: 2 },
+      ],
+      rules: [
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', category_id: categoryId, adjustment_bp: -500 },
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', category_id: categoryId, adjustment_bp: -1500 },
+        { price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0103', category_id: categoryId, adjustment_bp: 1000 },
+      ],
+    } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/price-agreements/sign-ups'), (route) =>
+    route.fulfill({ json: {
+      groups: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', name: 'Basis' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0102', name: 'Installateur M' }],
+      data: [
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0201', name: 'Piet Groen', company_name: 'Groen Installatie B.V.', email: 'info@groen.example', kvk_number: '12345678',
+          vat_number: 'NL001234567B01', vat_status: 'geldig', requested_at: '2026-12-13T09:00:00Z', customer_group: 'zakelijk', price_group_id: '0193a1c2-7d4e-7f00-8a00-0000000e0101' },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000e0202', name: 'J. Jansen', company_name: null, email: 'jansen@example.nl', kvk_number: null,
+          vat_number: 'NL009999999B01', vat_status: 'onbereikbaar', requested_at: '2026-12-12T09:00:00Z', customer_group: 'particulier', price_group_id: null },
+      ],
+    } }),
   )
   await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>

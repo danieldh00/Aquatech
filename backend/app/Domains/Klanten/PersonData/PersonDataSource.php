@@ -15,6 +15,14 @@ interface PersonDataSource
     public const string TAG = 'klanten.person-data-source';
 
     /**
+     * The tables whose personal data this source exports and erases. A convention test requires every table with a
+     * personal-data column (name, e-mail, phone, address, ...) to be covered by a source or explicitly exempted.
+     *
+     * @return list<string>
+     */
+    public function tables(): array;
+
+    /**
      * What this domain knows of the person, as sheets for the access export (Excel). Reads only.
      *
      * @return list<PersonSheet>
@@ -38,7 +46,8 @@ interface PersonDataSource
 
     /**
      * Anonymises or deletes the personal data of the person in this domain, and keeps what the retention duty
-     * protects. Runs inside one database transaction of the caller.
+     * protects. Runs inside one database transaction of the caller, before the customer record itself is erased, so
+     * the customer's own e-mail address and account are still readable here.
      *
      * @return array<string, int> a count per kind of thing that was anonymised, deleted or (`kept_...`) kept
      */

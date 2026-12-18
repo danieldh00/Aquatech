@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Purchasing\Http\ExportOrdersController;
+use App\Domains\Purchasing\Http\ExportProposalController;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\WorkbookText;
 use Tests\TestCase;
 
 /**
@@ -78,5 +81,25 @@ final class OrderExportTest extends TestCase
         $export->assertOk();
         $this->assertStringContainsString('bestelvoorstel.xlsx', (string) $export->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', $export->getContent() ?: '');
+    }
+
+    /** Old columns and sheets are back: location, reserved, order-up-to, backorder, "Besteld op" and "Per leverancier" (TAK-0112). */
+    public function test_the_workbooks_have_the_old_columns_and_the_supplier_sheet(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 200]);
+        $this->order($supplier, [['article_id' => $article, 'quantity' => '2']]);
+        $this->fakeStock([$article => ['on_hand' => '1', 'reserved' => '0', 'min_qty' => '5', 'reorder_qty' => null]]);
+
+        $orders = (string) $this->get('/api/purchasing/orders/export')->assertOk()->getContent();
+        $this->assertSame(ExportOrdersController::HEADER, WorkbookText::header($orders));
+        $this->assertSame(['Inkooporders', 'Per leverancier'], WorkbookText::sheetNames($orders));
+        $this->assertSame(ExportOrdersController::SUPPLIER_HEADER, WorkbookText::header($orders, 2));
+
+        $proposal = (string) $this->get('/api/purchasing/proposal/export')->assertOk()->getContent();
+        $this->assertSame(ExportProposalController::HEADER, WorkbookText::header($proposal));
+        $this->assertSame(['Bestelvoorstel', 'Per leverancier'], WorkbookText::sheetNames($proposal));
+        $this->assertSame(ExportProposalController::SUPPLIER_HEADER, WorkbookText::header($proposal, 2));
     }
 }

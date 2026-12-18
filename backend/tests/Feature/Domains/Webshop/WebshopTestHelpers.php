@@ -6,9 +6,13 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
+use App\Domains\PriceAgreements\PriceGroup;
+use App\Domains\PriceAgreements\PriceGroupRule;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\ShopClient;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
@@ -49,6 +53,23 @@ trait WebshopTestHelpers
     }
 
     /**
+     * A price group of Prijsafspraken (ADR 0150) with signed adjustments in basis points per category; returns its id.
+     *
+     * @param  array<string, int>  $rules  adjustment by category id (-1000 = 10% discount)
+     */
+    private function priceGroup(string $name, array $rules): string
+    {
+        $group = new PriceGroup;
+        $group->forceFill(['name' => $name, 'sort' => 99])->save();
+        foreach ($rules as $categoryId => $adjustmentBp) {
+            $rule = new PriceGroupRule;
+            $rule->forceFill(['price_group_id' => $group->id, 'category_id' => $categoryId, 'adjustment_bp' => $adjustmentBp])->save();
+        }
+
+        return $group->id;
+    }
+
+    /**
      * An article; published in the shop unless `published` is false. Terms go in `terms`.
      *
      * @param  array<string, mixed>  $fields
@@ -84,5 +105,22 @@ trait WebshopTestHelpers
         $customer->forceFill(['name' => 'Klant', 'customer_group' => $group, ...$fields])->save();
 
         return $customer;
+    }
+
+    /**
+     * The shop API headers with a session of this customer's account (made when the customer has none): only with it
+     * may POST /api/shop/prices price for the customer (Melding: TAK-0183).
+     *
+     * @return array<string, string>
+     */
+    private function customerSession(Customer $customer): array
+    {
+        if ($customer->user_id === null) {
+            $user = User::factory()->create(['email' => 'klant-'.Str::random(8).'@example.test']);
+            $customer->forceFill(['user_id' => $user->id])->save();
+        }
+        $user = User::query()->findOrFail($customer->user_id);
+
+        return ['Authorization' => 'Bearer '.$this->shopToken(), ShopSessions::HEADER => app(ShopSessions::class)->start($user)];
     }
 }

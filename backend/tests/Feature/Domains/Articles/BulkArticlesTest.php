@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Webshop\ShippingClasses\ShippingClasses;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -119,5 +121,104 @@ final class BulkArticlesTest extends TestCase
 
         $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$article, $unknown]])
             ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $unknown);
+    }
+
+    public function test_a_group_never_gets_supplier_delivers_in_bulk(): void
+    {
+        // Melding: TAK-0145. The article form never sets it on a group; the bulk edit must not either.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group], 'supplier_delivers' => true])
+            ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $group);
+        $this->assertTrue((bool) Article::query()->findOrFail($article)->supplier_delivers);
+        $this->assertFalse((bool) Article::query()->findOrFail($group)->supplier_delivers);
+        // Switching it off may include a group: nothing to refuse.
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group], 'supplier_delivers' => false])->assertOk()->assertJsonPath('done', 2);
+    }
+
+    public function test_set_stock_status_dropship_brand_and_offer_in_one_go(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
+
+        $this->postJson('/api/articles/bulk', [
+            'action' => 'set', 'ids' => [$first, $second], 'stock_display' => 'nalevering', 'stock_display_days' => 5,
+            'supplier_delivers' => true, 'brand' => 'Rain Bird', 'promo' => ['percent' => -15, 'from' => '2026-12-20', 'until' => '2026-12-31'],
+        ])->assertOk()->assertJsonPath('done', 2);
+
+        $article = Article::query()->findOrFail($first);
+        $this->assertSame('nalevering', $article->stock_display);
+        $this->assertSame(5, $article->stock_display_days);
+        $this->assertTrue($article->supplier_delivers);
+        $terms = ShopArticleTerms::query()->where('article_id', $second)->firstOrFail();
+        $this->assertSame('Rain Bird', $terms->brand);
+        $this->assertSame('pct', $terms->promo_kind);
+        $this->assertSame(-1500, $terms->promo_value);
+        $this->assertFalse($terms->published);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first], 'brand_clear' => true, 'promo_clear' => true])->assertOk();
+        $cleared = ShopArticleTerms::query()->where('article_id', $first)->firstOrFail();
+        $this->assertNull($cleared->brand);
+        $this->assertNull($cleared->promo_kind);
+        $this->assertSame('Rain Bird', ShopArticleTerms::query()->where('article_id', $second)->firstOrFail()->brand);
+    }
+
+    public function test_stock_status_nalevering_needs_days(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'stock_display' => 'nalevering'])->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
+    }
+
+    public function test_preview_shows_old_and_new_and_writes_nothing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'supplier_delivers' => true, 'brand' => 'Hunter', 'preview' => true])
+            ->assertOk()->assertJsonPath('changing', 1)->assertJsonPath('rows.0.code', 'A-1')
+            ->assertJsonPath('rows.0.fields.0.field', 'supplier_delivers')->assertJsonPath('rows.0.fields.0.after', true)
+            ->assertJsonPath('rows.0.fields.1.field', 'brand')->assertJsonPath('rows.0.fields.1.before', null)->assertJsonPath('rows.0.fields.1.after', 'Hunter');
+        $this->assertFalse(Article::query()->findOrFail($article)->supplier_delivers);
+        $this->assertSame(0, ShopArticleTerms::query()->count());
+    }
+
+    public function test_the_shipping_class_is_set_and_cleared_in_bulk(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_id' => $classes['Europallet'], 'preview' => true])
+            ->assertOk()->assertJsonPath('changing', 2)->assertJsonPath('rows.0.fields.0.field', 'shipping_class_id')->assertJsonPath('rows.0.fields.0.after', $classes['Europallet']);
+        $this->assertNull(Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_id' => $classes['Europallet']])->assertOk()->assertJsonPath('done', 2);
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first], 'shipping_class_clear' => true])->assertOk()->assertJsonPath('done', 1);
+        $this->assertNull(Article::query()->findOrFail($first)->getAttribute('shipping_class_id'));
+        $this->assertFalse(Article::query()->findOrFail($first)->shipping_class_auto);
+        $this->assertSame($classes['Europallet'], Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+
+        // TAK-0153: back to automatic (from weight and measures).
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$first, $second], 'shipping_class_auto' => true])->assertOk()->assertJsonPath('done', 2);
+        $this->assertNull(Article::query()->findOrFail($second)->getAttribute('shipping_class_id'));
+        $this->assertTrue(Article::query()->findOrFail($first)->shipping_class_auto);
+    }
+
+    public function test_an_unknown_shipping_class_is_refused(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'shipping_class_id' => (string) Str::uuid7()])
+            ->assertUnprocessable()->assertJsonValidationErrors('shipping_class_id');
     }
 }

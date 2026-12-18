@@ -34,7 +34,7 @@ final class StoreUserController
                 'must_change_password' => true,
             ])->save();
 
-            $invitation->send($user);
+            $invitation->send($user, $actor);
             $audit->record('team.user_created', $actor->id, ['target' => $user->id, 'role' => $request->roleKey()]);
 
             return $user;

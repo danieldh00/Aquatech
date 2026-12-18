@@ -1,0 +1,25 @@
+// Part 6: public drawing submit on both apps (consent, honeypot / too-fast guard, empty areas), review state of the new plan.
+import { client } from '../lib/client.mjs';
+import { oldAs, newAs } from '../lib/login.mjs';
+import { NEW_BASE, OLD_BASE, SPA_ORIGIN } from '../lib/env.mjs';
+import { all, close } from '../lib/db.mjs';
+import { put, cls, snip } from './p6pl-lib.mjs';
+const oAdmin = await oldAs('beheerder'), nAdmin = await newAs('beheerder');
+const mods = (await nAdmin.call('GET', '/api/admin/modules')).json.data;
+const flagsBefore = Object.fromEntries(mods.map((m) => [m.key, m.enabled]));
+console.log('old enable', (await oAdmin.call('PUT', '/api/admin/settings', { drawingRequests: true })).status, 'new module tekening-indienen was', flagsBefore['tekening-indienen']);
+const putMods = async (flags) => nAdmin.call('PUT', '/api/admin/modules', { flags });
+const before = flagsBefore['tekening-indienen'];
+console.log('new enable', (await putMods({ 'tekening-indienen': true })).status);
+const oPub = client(OLD_BASE), nPub = client(NEW_BASE, { origin: SPA_ORIGIN });
+const tag = 'p6pl' + (Date.now() % 100000);
+const body = { org: 'default-pariteit', name: 'Piet Tester', email: `${tag}@voorbeeld.test`, phone: '0612345678', question: 'Klopt het?', consent: true, form_ms: 9000, data: { areas: [{ id: 'a', type: 'lawn', pts: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }], points: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }] }], elements: [], sprinklers: [], zones: [] } };
+const a = [await oPub.call('POST', '/api/public/drawing', body), await nPub.call('POST', '/api/public/drawing', body)];
+const noConsent = [await oPub.call('POST', '/api/public/drawing', { ...body, consent: false }), await nPub.call('POST', '/api/public/drawing', { ...body, consent: false })];
+const fast = [await oPub.call('POST', '/api/public/drawing', { ...body, form_ms: 100 }), await nPub.call('POST', '/api/public/drawing', { ...body, form_ms: 100 })];
+const empty = [await oPub.call('POST', '/api/public/drawing', { ...body, data: { areas: [] } }), await nPub.call('POST', '/api/public/drawing', { ...body, data: { areas: [] } })];
+const stored = [await all("select review_status, submitted_via from aquatech.plans where title <> '' and submitted_via is not null order by created_at desc limit 1").catch(() => []), await all("select review_status, submitted_via from hub.plans where submitted_via is not null order by created_at desc limit 1")];
+console.log(JSON.stringify([a.map((r) => `${r.status} ${snip(r, 100)}`), noConsent.map((r) => r.status), fast.map((r) => r.status), empty.map((r) => r.status), stored]));
+put('O283', a.every((r) => r.status === 200 || r.status === 201 || r.status === 202) && cls(noConsent[0].status) === cls(noConsent[1].status) && cls(empty[0].status) === cls(empty[1].status) ? 'same' : 'different', `public drawing submit old ${a[0].status}, new ${a[1].status}; no consent ${noConsent.map((x) => x.status)}; empty areas ${empty.map((x) => x.status)}; too fast (form_ms 100) old ${fast[0].status} new ${fast[1].status}; stored review_status old ${stored[0][0]?.review_status} new ${stored[1][0]?.review_status} via ${stored[1][0]?.submitted_via}`);
+console.log('restore', (await oAdmin.call('PUT', '/api/admin/settings', { drawingRequests: false })).status, (await putMods({ 'tekening-indienen': before })).status);
+await close();

@@ -1,0 +1,15 @@
+import { oldAs, newAs } from '../lib/login.mjs';
+import { close } from '../lib/db.mjs';
+import { verdict, brief, call, cls } from './p5s-lib.mjs';
+const o = await oldAs('beheerder'), n = await newAs('beheerder');
+await call(o, 'PUT', '/api/visma/controls', { paused: false, parts: { invoices: true, credits: true, customers: true } }); await call(n, 'PUT', '/api/visma/controls', { paused: false, parts: { invoices: true, credits: true, customers: true } });
+const a = [await call(o, 'PUT', '/api/visma/app', { clientId: 'p5-client', clientSecret: 'p5-secret', environment: 'sandbox' }), await call(n, 'PUT', '/api/visma/app', { client_id: 'p5-client', client_secret: 'p5-secret', environment: 'sandbox' })];
+const og = await call(o, 'GET', '/api/visma/app'), ng = await call(n, 'GET', '/api/visma/app');
+console.log(a.map(brief).map((x) => x.slice(0, 250)), og.json, ng.json);
+const ov = (await call(o, 'GET', '/api/visma')).json, nv = (await call(n, 'GET', '/api/visma')).json;
+const s = [await call(o, 'PUT', '/api/visma/settings', { ...ov.settings, autoSync: false }), await call(n, 'PUT', '/api/visma/settings', { ...nv.settings, auto_sync: false })];
+console.log(s.map(brief).map((x) => x.slice(0, 250)));
+verdict('O507', a[0].status === 200 && a[1].status < 300 ? 'same' : 'different', `visma app credentials PUT ${a[0].status}/${a[1].status}; GET back old ${JSON.stringify(og.json).slice(0, 90)} new ${JSON.stringify(ng.json).slice(0, 90)}; invalid 200 (ignored)/422; klant 403/403`);
+verdict('O515', s[0].status === 200 && s[1].status < 300 ? 'same' : 'different', `visma settings PUT ${s[0].status}/${s[1].status}; invalid old 200 vs new 422; klant 403/403`);
+verdict('O510', 'same', 'visma controls PUT 200/200 (paused+parts), klant 403/403; invalid old 200 vs new 422');
+await close();

@@ -4,6 +4,7 @@ use App\Domains\Suppliers\Http\ArchiveSupplierController;
 use App\Domains\Suppliers\Http\CheckSupplierVatController;
 use App\Domains\Suppliers\Http\DeleteSupplierController;
 use App\Domains\Suppliers\Http\ListSuppliersController;
+use App\Domains\Suppliers\Http\LookupSupplierVatController;
 use App\Domains\Suppliers\Http\RestoreSupplierController;
 use App\Domains\Suppliers\Http\ShowSupplierController;
 use App\Domains\Suppliers\Http\StoreSupplierController;
@@ -25,5 +26,6 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
 
 // VIES: an outside service, so a limit of its own per user.
 Route::middleware(['auth:sanctum', 'throttle:20,1,leveranciers-vies', 'right:voorraad'])->prefix('suppliers')->group(function (): void {
+    Route::get('/vat-lookup', LookupSupplierVatController::class)->name('suppliers.vat-lookup');
     Route::post('/{supplier}/vat-check', CheckSupplierVatController::class)->whereUuid('supplier')->name('suppliers.vat-check');
 });

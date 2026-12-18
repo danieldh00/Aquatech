@@ -1,0 +1,113 @@
+/* Styles of Nieuwe bestelling (TAK-0040): the customer block, search results, the order lines and the totals. */
+.ne-customer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ne-hits {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.ne-hits li + li {
+  border-top: 1px solid var(--color-line-soft);
+}
+
+.ne-hits button {
+  display: block;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ne-hits button:hover {
+  background: var(--color-popup-hover);
+}
+
+.ne-hits .ne-pack {
+  padding-left: 28px;
+  color: var(--color-text-muted);
+}
+
+.ne-lines {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.ne-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 110px auto;
+  gap: 8px;
+  align-items: start;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-line-soft);
+}
+
+.ne-line-name {
+  grid-column: 1 / -1;
+}
+
+.ne-line-total {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+
+.ne-vat {
+  min-width: 0;
+}
+
+.ne-short {
+  color: var(--color-warn-text);
+}
+
+.ne-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 24px;
+  margin-top: 16px;
+  max-width: 360px;
+  margin-left: auto;
+}
+
+.ne-totals strong {
+  text-align: right;
+}
+
+.ne-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 0;
+}
+
+.ne-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .ne-line {
+    grid-template-columns: minmax(0, 1fr) 72px 110px 90px 140px auto;
+    align-items: center;
+  }
+
+  .ne-line-name {
+    grid-column: auto;
+  }
+}

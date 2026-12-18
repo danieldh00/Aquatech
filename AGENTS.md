@@ -7,11 +7,16 @@ Short entry point for AI agents. Details: `CLAUDE.md` (full working memory per a
 
 **Hourly run builds dashboard items itself (Daniël 2026-12-14, hard rule).** Dashboard items (meldingen and tasks) are picked up one at a time, at most one per hour, by the hourly run; no separate threads for them (max 1 thread total). Big approved meldingen go in order TAK-0045, 0040, 0041, 0043, 0042, 0044 (TAK-0034/0035/0036 stay parked), one PR-sized slice per run; the next run continues the same melding until it is done.
 
+**Searching:** `hub/` is frozen reference. Do not Grep/Glob it by default (only for porting behaviour, the storefront `hub/backend/src/webshop/storefront*`, shop tests or `host-tasks.js`). Search `backend/`, `frontend/`, `docs/features/` first. Graphify omits `hub/` except the storefront; set `GRAPHIFY_HUB=1` for porting work.
+
 ## What this is
 AquaTech Hub: multitenant SaaS for irrigation experts, built from modules (dashboard → modules, e.g. Beregeningsplanner, offertes, werkorders, planning, facturen, artikelen/voorraad/inkoop, klanten, portaal, orderpick, webshop).
 Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs as a plain web server in Docker (port 3300); nothing depends on Home Assistant. **UI text stays in Dutch.** Code comments and docs: English from 2026-12-13 (see *Language policy* in `CLAUDE.md`).
 
 ## Codebase map
+**Live stack (work here):** `backend/` Laravel (`app/Domains/<topic>/`, migrations `database/migrations/NNNN_*.php`, tests `tests/`), `frontend/` Vue 3 SPA + SSR shop, `ops/` containers and servertaken (`ops/servertaken/`), `docs/ARCHITECTUUR-NIEUW.md`, `docs/features/`, `docs/stand/` (status per PR), `docs/adr/`. Rules per folder: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md`. What still ties the repo to `hub/`: `docs/hub-verwijderen-blokkades.md`.
+
+**Old app (frozen reference, table below):**
 | Path | Contents |
 |---|---|
 | `hub/backend/src/server.js` | Express app, route assembly, `identify()`, CSP (platform-admin routes `/api/platform` live in `platform/platform-routes.js`) |
@@ -69,6 +74,7 @@ node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # 
 ## Workflow and PRs
 - General workflow: `docs/WERKWIJZE.md` (project-independent); AquaTech context: `docs/AQUATECH-CONTEXT.md`. **Whoever changes the workflow updates `docs/WERKWIJZE.md` in the same PR** (the copy in the project files, `werkwijze/WERKWIJZE.md`, is kept in sync by the coordinator).
 - Never work directly on `master`. Branch fresh from `origin/master` (`feature/<name>` or `claude/<name>`), small PRs, one topic per PR.
+- `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.
 - Order: change → `npm test` → `changes/<name>.md` (if `hub/` changes) → update `README.md` for features/setup → push → PR → CI green + mandatory **Claude code review** and **Claude security review** → fix findings before auto-merge.
 - **Never touch the version, `CHANGELOG.md` or `frontend/nieuws/releases.js` yourself**; `release.yml` does that after the merge. Docs/CI with no effect only: PR label `geen-releasenotes`. Only exception: adding a forgotten audience (`for: [...]`) to an existing item in `releases.js` is allowed in a PR (`audienceOnlyChange`); existing audiences, text, versions and new items stay refused.
 - No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat.
@@ -100,7 +106,7 @@ If Daniël must do something on the server after a PR (rerun a server script, in
 - **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
 
 ## Deploy in brief
-After a merge with a fragment, `release.yml` builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
+A push to master starts `release.yml` after a 10 min wait (merges in that window share one release; a 30 min cron and manual run are the safety net). It gives all pending fragments a version and builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
 
 ## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
 1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.

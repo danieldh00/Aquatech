@@ -39,6 +39,12 @@ final class WebOrderInvoiceDocuments implements OrderInvoices
         return ['name' => InvoicePdf::fileName($full), 'body' => $this->pdf->render($full)];
     }
 
+    public function hasOpenSupplement(string $orderId): bool
+    {
+        return Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)
+            ->whereNotNull('web_order_change_id')->where('status', '!=', Invoice::PAID)->exists();
+    }
+
     private function finalInvoice(string $orderId): ?Invoice
     {
         return Invoice::query()->select(['id', 'number', 'status', 'invoice_date', 'total_cents'])

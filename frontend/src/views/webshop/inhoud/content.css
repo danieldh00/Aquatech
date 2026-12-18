@@ -41,7 +41,15 @@
 }
 
 .sc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
+}
+
+.sc-form > p,
+.sc-form > .sc-block {
+  margin: 0;
 }
 
 .sc-block {
@@ -117,8 +125,13 @@
 .sc-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 8px 14px;
-  align-items: start;
+  gap: 12px 16px;
+  align-items: end;
+}
+
+/* Checkbox row lines up with the inputs next to it (inputs are 34px high). */
+.sc-pair > .sc-check {
+  min-height: 34px;
 }
 
 .sc-picker {
@@ -188,8 +201,7 @@
 .sc-toolbar-rich {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0;
+  gap: 8px;
 }
 
 .sc-editor {
@@ -308,7 +320,7 @@
 }
 
 .pb-title {
-  margin: 18px 0 4px;
+  margin: 8px 0 0;
   font-size: 1.1rem;
 }
 
@@ -316,12 +328,12 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 8px 0;
+  margin: 0;
 }
 
 .pb-block {
   min-width: 0;
-  padding: 10px 14px 14px;
+  padding: 14px 16px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -333,7 +345,7 @@
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .pb-tools {
@@ -345,7 +357,7 @@
 .pb-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 10px 14px;
+  gap: 12px 16px;
   align-items: start;
 }
 
@@ -366,7 +378,9 @@
 }
 
 .pb-add {
-  margin: 8px 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .sc-table-wrap {

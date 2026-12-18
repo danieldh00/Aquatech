@@ -136,4 +136,12 @@ describe('UpdatesView', () => {
     expect(JSON.parse(windowCall?.[1]?.body as string)).toEqual({ enabled: true, start: '23:00', end: '05:00' })
     expect(wrapper.text()).toContain('Het venster is nu dicht; automatisch installeren wacht tot 23:00.')
   })
+
+  it('shows the fixed servertaken command', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer()] })
+    const text = wrapper.find('[data-testid="servertaken-command"]').text()
+    expect(text).toContain('/usr/local/sbin/aquatech-servertaken')
+    expect(text).toContain('TASKS_REF="$REF"')
+    wrapper.unmount()
+  })
 })

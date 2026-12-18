@@ -46,7 +46,7 @@ final class WebReturnCreditor
             return null;
         }
         $originalId = Invoice::query()->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)
-            ->where('status', '!=', Invoice::DRAFT)->value('id');
+            ->whereNull('web_order_change_id')->where('status', '!=', Invoice::DRAFT)->orderBy('created_at')->orderBy('id')->value('id');
         if (! is_string($originalId)) {
             // No final invoice (yet): the beheerder credits by hand in Facturen once it is there.
             Log::info('Retour zonder definitieve factuur: geen creditnota gemaakt', ['return' => $return->number]);

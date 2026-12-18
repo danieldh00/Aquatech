@@ -19,7 +19,7 @@ For PRs of the migration (`backend/`, `frontend/`, `ops/`). If the PR touches on
 3. Status: **one own status file per PR** in `docs/stand/` (`docs/stand/<date>-<short-name>.md`: what was
    done, what is frozen or migrated, what follows). Do not edit a shared status file: that causes conflicts
    between parallel PRs.
-4. Docs: a new decision gets an ADR in `docs/adr/` (skill `/adr-toevoegen`; it re-checks the number at merge time). If a domain is in migration from this PR on, it goes
+4. Docs: `docs/features/` updated (add or update the one file of the feature in this PR). A new decision gets an ADR in `docs/adr/` (skill `/adr-toevoegen`; it re-checks the number at merge time). If a domain is in migration from this PR on, it goes
    in `docs/omzetting/bevroren.json` (the guardrail `frozen-domain` then blocks changes in `hub/`).
 5. Size: PRs of the migration **may be big** (a whole domain with backend, frontend and tests in one
    PR); split only where that really helps the review. One domain per PR.

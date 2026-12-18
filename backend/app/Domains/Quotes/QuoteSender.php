@@ -5,6 +5,7 @@ namespace App\Domains\Quotes;
 use App\Domains\Account\ProfileData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Mail\MailAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 
@@ -15,12 +16,16 @@ use Illuminate\Support\Facades\Mail;
  */
 final class QuoteSender
 {
+    /** Shown in the draft while the quote has no link yet; send() swaps it for the real link. */
+    public const LINK_PLACEHOLDER = '(de link wordt bij het versturen gemaakt)';
+
     public function __construct(
         private readonly QuoteSettings $settings,
         private readonly InvoiceSettings $invoiceSettings,
         private readonly QuoteFlow $flow,
         private readonly QuoteLink $link,
         private readonly AuditLog $audit,
+        private readonly MailAccount $mail,
     ) {}
 
     /**
@@ -36,7 +41,7 @@ final class QuoteSender
             'klant' => (string) ($quote->customer['contact'] ?? $quote->customer['name'] ?? $quote->customer_name),
             'nummer' => $quote->number,
             'titel' => $quote->title !== '' ? ' – '.$quote->title : '',
-            'link' => $link ?? $this->link->url($quote) ?? '(de link wordt bij het versturen gemaakt)',
+            'link' => $link ?? $this->link->url($quote) ?? self::LINK_PLACEHOLDER,
             'geldig_tot' => $quote->valid_until->format('d-m-Y'),
             'bedrijf' => $company,
         ];
@@ -62,6 +67,10 @@ final class QuoteSender
         if ($quote->lines->isEmpty()) {
             throw QuoteRefused::text('no_lines', status: 422);
         }
+        if (! $this->mail->credentials()->complete()) {
+            // Queued mail would never leave: refuse before the quote is shared or marked sent (TAK-0114).
+            throw QuoteRefused::text('mail_not_configured');
+        }
         if ($this->link->base() === '') {
             throw QuoteRefused::text('no_public_url');
         }
@@ -71,7 +80,8 @@ final class QuoteSender
             throw QuoteRefused::text('no_public_url');
         }
         $draft = $this->draft($shared, $link);
-        $body = $text ?? $draft['text'];
+        // The screen sends the draft back unchanged: the placeholder must become the real link.
+        $body = str_replace(self::LINK_PLACEHOLDER, $link, $text ?? $draft['text']);
         if (! str_contains($body, $link)) {
             // An own text without the link still gives the customer the way to accept online.
             $body .= "\n\n".$link;

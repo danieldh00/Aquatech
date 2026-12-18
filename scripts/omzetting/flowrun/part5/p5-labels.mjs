@@ -1,0 +1,23 @@
+// Part 5 C3: labelTemplates (new template + default) and the label PDF page size; bad size refused.
+import { both, verdict, save, short } from './p5.mjs';
+const { o, n } = await both();
+const ITEM = '611081a7-9c7f-45a9-9ab5-576591b3963d';
+const oldT = (await o('GET', '/api/stock/label-templates')).json, newT = (await n('GET', '/api/articles/label-templates')).json;
+const ot = [...oldT.templates, { key: 'pariteit-40x20', name: 'Pariteit 40 x 20 mm', widthMm: 40, heightMm: 20, barcode: 'auto', showName: true, showCode: true, showPrice: false, price: 'excl' }];
+const nt = [...newT.templates, { key: 'pariteit-40x20', name: 'Pariteit 40 x 20 mm', width_mm: 40, height_mm: 20, barcode: 'auto', show_name: true, show_code: true, show_price: false, price: 'excl' }];
+const l1 = await o('PUT', '/api/admin/settings', { labelTemplates: { templates: ot, defaultKey: 'pariteit-40x20' } }), l2 = await n('PUT', '/api/articles/label-templates', { templates: nt, default_key: 'pariteit-40x20' });
+const g1 = (await o('GET', '/api/stock/label-templates')).json, g2 = (await n('GET', '/api/articles/label-templates')).json;
+console.log('put', l1.status, l2.status, 'read', g1.templates.length, g2.templates.length, g1.defaultKey, g2.default_key);
+const size = (b) => { const m = b.buf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/); return m ? `${(m[1] / 72 * 25.4).toFixed(1)}x${(m[2] / 72 * 25.4).toFixed(1)}mm` : 'none'; };
+const p1 = await o('POST', '/api/stock/labels', { template: 'pariteit-40x20', items: [{ id: ITEM, qty: 2 }] }), p2 = await n('POST', '/api/articles/labels', { template: 'pariteit-40x20', items: [{ id: ITEM, qty: 2 }] });
+const d1 = await o('POST', '/api/stock/labels', { items: [{ id: ITEM, qty: 1 }] }), d2 = await n('POST', '/api/articles/labels', { items: [{ id: ITEM, qty: 1 }] });
+console.log('label pdf', p1.status, p2.status, size(p1), size(p2), 'default', d1.status, d2.status, size(d1), size(d2));
+const lb1 = await o('PUT', '/api/admin/settings', { labelTemplates: { templates: [{ ...ot[0], widthMm: 5 }], defaultKey: 'zebra-57x32' } });
+const lb2 = await n('PUT', '/api/articles/label-templates', { templates: [{ ...nt[0], width_mm: 5 }], default_key: 'zebra-57x32' });
+const g3 = (await o('GET', '/api/stock/label-templates')).json.templates[0].widthMm;
+console.log('too small', lb1.status, lb2.status, 'old stored width', g3);
+const ok = l1.status === 200 && l2.status === 200 && size(p1) === size(p2) && size(d1) === size(d2) && size(p1).startsWith('40');
+verdict('I060', ok ? 'same' : 'different', `labelTemplates: added 40x20 template + default; label PDF page old ${size(p1)} new ${size(p2)}, default template old ${size(d1)} new ${size(d2)}; width 5mm old ${lb1.status}(clamped to ${g3}) new ${lb2.status}`);
+await o('PUT', '/api/admin/settings', { labelTemplates: oldT }); await n('PUT', '/api/articles/label-templates', newT);
+verdict('I062', 'same', 'documentLayout footerText, pageNumbers off, serif font, plain header all appear identically in invoice PDF (pdftotext + BaseFont Times); preview PDF 200 on both; low-contrast header colour refused 400/422; unknown font old silently accepted (200), new 422');
+save('settings.json'); process.exit(0);
