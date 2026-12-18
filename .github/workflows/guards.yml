@@ -1,5 +1,6 @@
 # New stack: vangrails. Tests van de Claude Code-hooks (`node --test`), syntaxcontrole van de hook- en
-# ops-scripts (`bash -n`) en de bash-tests van de servertaken. De aansluiting van de migratienummers en
+# ops-scripts (`bash -n`), de bash-tests van de servertaken, de tests van de hostscripts (deploy/apps01/tests) en van de
+# release-tooling (scripts/release). De aansluiting van de migratienummers en
 # backend/database/laatste-migratie.txt zit in de PHP-tests (app-ci.yml, MigrationNumberingTest).
 # De samenvattende job `guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
 name: Guards
@@ -29,7 +30,8 @@ jobs:
     outputs:
       claude: ${{ steps.delen.outputs.claude }}
       ops: ${{ steps.delen.outputs.ops }}
-      omzetlijst: ${{ steps.delen.outputs.omzetlijst }}
+      deploy: ${{ steps.delen.outputs.deploy }}
+      release: ${{ steps.delen.outputs.release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -64,7 +66,8 @@ jobs:
           }
           deel claude .claude/hooks '^\.claude/'
           deel ops ops '^ops/'
-          deel omzetlijst scripts/omzetting '^(hub/backend/src/(webshop|platform)/|scripts/omzetting/|docs/omzetting/)'
+          deel deploy deploy/apps01/tests '^(deploy/|ops/servertaken/)'
+          deel release scripts/release '^(scripts/release/|changes/|VERSION$|CHANGELOG\.md$|backend/resources/releases/|backend/app/Domains/Team/Rights\.php$)'
 
   hooks:
     needs: wijzigingen
@@ -105,10 +108,31 @@ jobs:
           if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in ops/servertaken/tests/."; exit 0; fi
           for test in "${tests[@]}"; do echo "== $test"; bash "$test"; done
 
-  # De omzetlijst (docs/omzetting/inventaris.json) moet gelijklopen met de routes en tabellen in hub/.
-  omzetlijst:
+  # Tests of the host scripts in deploy/apps01 (moved out of hub/, Melding: TAK-0201) and of the fixed server command.
+  deploy:
     needs: wijzigingen
-    if: needs.wijzigingen.outputs.omzetlijst == 'true'
+    if: needs.wijzigingen.outputs.deploy == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      # The tests move out of hub/ in the main TAK-0201 PR; until it merges there is nothing here to run.
+      - name: Tests van de hostscripts
+        run: |
+          shopt -s nullglob
+          tests=(deploy/apps01/tests/*.test.js)
+          if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in deploy/apps01/tests/."; exit 0; fi
+          node --test "${tests[@]}"
+
+  # Tests of the release tooling (version, CHANGELOG.md and the news in the app from changes/ fragments).
+  release:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.release == 'true'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
@@ -118,16 +142,21 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      - name: Tests van het omzetlijst-script
-        run: node --test scripts/omzetting/inventaris.test.mjs
-      - name: Omzetlijst klopt met hub/
-        run: node scripts/omzetting/inventaris.mjs --check
+      # The tooling moves out of hub/ in the main TAK-0201 PR; until it merges Hub CI's old checks are gone and this skips.
+      - name: Tests van de release-tooling
+        run: |
+          if [ ! -f scripts/release/release-notes.js ]; then echo "Nog geen scripts/release/."; exit 0; fi
+          node --test scripts/release/*.test.js
+      - name: Fragmenten en releasebestanden kloppen
+        run: |
+          if [ ! -f scripts/release/release-notes.js ]; then echo "Nog geen scripts/release/."; exit 0; fi
+          node scripts/release/release-notes.js --check
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
   guards:
     name: guards
     if: always()
-    needs: [wijzigingen, hooks, ops, omzetlijst]
+    needs: [wijzigingen, hooks, ops, deploy, release]
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
