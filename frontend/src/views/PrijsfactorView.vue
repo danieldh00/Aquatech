@@ -20,6 +20,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, formatFactor, inputToFactor } from '@/utils/money'
@@ -35,6 +36,7 @@ const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const leaveSignal = useLeaveSignal()
 
 const defaultFactor = ref('')
 const roundingMode = ref('')
@@ -98,8 +100,9 @@ onMounted(async () => {
 async function loadOverview(): Promise<void> {
   overviewError.value = false
   try {
-    overview.value = await fetchPriceOverview()
-  } catch {
+    overview.value = await fetchPriceOverview(undefined, leaveSignal)
+  } catch (error) {
+    if (isAbortError(error)) return
     overview.value = []
     overviewError.value = true
   }

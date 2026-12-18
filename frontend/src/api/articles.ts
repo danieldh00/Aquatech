@@ -668,8 +668,8 @@ const priceOverviewRowSchema = z.object({
 export type PriceOverviewRow = z.infer<typeof priceOverviewRowSchema>
 
 /** Every article that follows the factor, with the price it gets and its margin; remarks first. */
-export async function fetchPriceOverview(client: ApiClient = api): Promise<PriceOverviewRow[]> {
-  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }) })
+export async function fetchPriceOverview(client: ApiClient = api, signal?: AbortSignal): Promise<PriceOverviewRow[]> {
+  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }), signal })
   return result.data
 }
 
