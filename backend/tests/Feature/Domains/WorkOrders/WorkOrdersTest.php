@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\PendingCommand;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -207,6 +208,46 @@ final class WorkOrdersTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
         $this->assertSame(6.0, $this->onHand($article->id));
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+    }
+
+    /**
+     * Melding: TAK-0185. Gereed books the plan off once; a later save of the Gereed work order books nothing again,
+     * and reopen + Gereed books only the difference. The read-only report lists earlier double bookings.
+     */
+    public function test_done_work_order_books_planned_material_off_only_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+
+        // A later save of the Gereed work order (report text) leaves the stock alone.
+        $this->putJson('/api/workorders/'.$id, ['instructions' => 'Rapport bijgewerkt'])->assertOk();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()->assertJsonPath('data.0.used', '2')->assertJsonPath('data.0.booked_off', true);
+
+        // Reopen: nothing is reserved for what Gereed already took; a bigger plan + Gereed books only the difference.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+        $materials[0]['quantity_hundredths'] = 300;
+        $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => $materials]])->assertOk();
+        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(7.0, $this->onHand($article->id));
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+
+        // Two Gereed bookings, but not more than planned: the report shows the line without an excess.
+        $this->pendingCommand()->expectsOutputToContain('1 regel(s)')->assertSuccessful();
+    }
+
+    public function test_double_booked_report_says_so_when_nothing_was_booked_twice(): void
+    {
+        $this->pendingCommand()->expectsOutputToContain('Geen werkorders')->assertSuccessful();
     }
 
     public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
@@ -493,6 +534,15 @@ final class WorkOrdersTest extends TestCase
         $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
 
         return User::factory()->create(['role_id' => $role->id]);
+    }
+
+    /** The read-only report of double Gereed bookings, as a pending command to assert on. */
+    private function pendingCommand(): PendingCommand
+    {
+        $command = $this->artisan('werkorders:dubbel-afgeboekt');
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
     }
 
     private function onHand(string $articleId): float
