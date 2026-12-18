@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.96.9
+
+Back-ups: `UiPager` (10/25/50) op de Drive- en servertabel; keuzelijst Back-up beperkt nachtelijke items tot de nieuwste 10 met schakelaar voor alles.
+
 ## 1.96.8
 
 - App-image (`ops/docker/app/Dockerfile`): PHP-basisimage `php:8.5-fpm-alpine` van 8.5.13 naar 8.5.14 (beveiligingsrelease van 17 december 2026), vastgezet op de nieuwe digest.
