@@ -16,12 +16,14 @@ final class ShopCatalogueInProcessFeedTest extends TestCase
         /** @var array{feeds: list<array<string, mixed>>} $golden */
         $golden = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen-producten.json'), true, 512, JSON_THROW_ON_ERROR);
         $decoded = $golden['feeds'][0];
-        $inProcess = $decoded;
-        $inProcess['articles'] = array_map(static function (array $article): array {
-            $article['sub_values'] = (object) ($article['sub_values'] ?? []);
-
-            return $article;
-        }, $decoded['articles']);
+        $articles = [];
+        foreach (is_array($decoded['articles'] ?? null) ? $decoded['articles'] : [] as $article) {
+            if (is_array($article)) {
+                $article['sub_values'] = (object) (is_array($article['sub_values'] ?? null) ? $article['sub_values'] : []);
+                $articles[] = $article;
+            }
+        }
+        $inProcess = [...$decoded, 'articles' => $articles];
 
         $expected = $this->labels(ShopCatalogue::build($decoded, []));
         $this->assertNotSame([], $expected, 'the fixture has a main product with variants');
@@ -37,10 +39,16 @@ final class ShopCatalogueInProcessFeedTest extends TestCase
     private function labels(array $catalogue): array
     {
         $labels = [];
-        foreach ((array) $catalogue['products'] as $product) {
-            if (is_array($product) && is_array($product['subItems'] ?? null) && $product['subItems'] !== []) {
-                $labels[(string) $product['slug']] = array_map(static fn (mixed $subItem): string => is_array($subItem) ? (string) $subItem['label'] : '', $product['subItems']);
+        $products = is_array($catalogue['products'] ?? null) ? $catalogue['products'] : [];
+        foreach ($products as $product) {
+            if (! is_array($product) || ! is_array($product['subItems'] ?? null) || $product['subItems'] === []) {
+                continue;
             }
+            $productLabels = [];
+            foreach ($product['subItems'] as $subItem) {
+                $productLabels[] = is_array($subItem) && is_string($subItem['label'] ?? null) ? $subItem['label'] : '';
+            }
+            $labels[is_string($product['slug'] ?? null) ? $product['slug'] : ''] = $productLabels;
         }
 
         return $labels;
