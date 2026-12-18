@@ -19,9 +19,8 @@ container after a final backup.
 | 11 | Documentation and work rules | `CLAUDE.md`, `AGENTS.md`, `README.md`, `ops/README.md`, `docs/WERKWIJZE.md` rewritten for the stack without hub/. |
 
 ## Follow-up (own meldingen)
-- `?voorbeeld=1` preview of unpublished shop content (the old storefront showed concept content; now published content).
-- `/api/shop/prices` and `/api/shop/orders`: require a shop session; drop the shop key path the old storefront used.
-- Remove the `*:import-oud` commands and the old schema `aquatech` (after an archive decision).
-- Remove the obsolete test environment `hub-proef` (`compose.proef.yaml`, 0003, `OLD_APP_IMAGE` in 0002).
-- Old database scripts in `deploy/apps01/` (`local-db.sh`, `pitr-restore.sh`, `runtime-role.sh`, `update.sh`, `setup-app-update.sh`) still name the service `aquatech`; retire or retarget them.
-- Guard hooks in `.claude/hooks/` still carry rules for hub/ paths (harmless, never match); retarget them to the new release files.
+- Done in TAK-0203: `?voorbeeld=1` concept preview (staff with `beheer`); `/api/shop/prices` and `/api/shop/orders` need the shop session; `*:import-oud` and `import:nieuws` code removed; test environment `hub-proef` (`compose.proef.yaml`, 0003, `OLD_APP_IMAGE` in 0002) removed; review prompts retargeted; Hub CI `ci.yml` removed (workflow PR).
+- Still open: drop the old schema `aquatech` (only after Daniël's OK, via a servertaak with a backup first).
+- Still open: old database scripts in `deploy/apps01/` (`local-db.sh`, `pitr-restore.sh`, `wal-setup.sh`, `runtime-role.sh`, `update.sh`, `setup-app-update.sh`) and the subcommands `update`/`migraties`/`status` of `pve/servertaken.sh` still target the old app; WAL/PITR checks still read schema `aquatech`. Needs a short design (retarget to `hub-prod` and schema `hub`, or retire), because WAL/PITR and the fixed command are live.
+- Still open: guard hooks in `.claude/hooks/` carry rules for hub/ paths (harmless, never match); changing hooks needs Daniël's OK.
+- Still open: `ops/docker/web/egress.proef.conf` stays until `ops/smoke-test.sh` stops checking it.

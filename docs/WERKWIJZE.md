@@ -42,6 +42,8 @@ General agreements for working with Claude in a project with a coordinator and t
 - Bundle updates: not a message at every step, but at a result, blocker or question.
 - Big item: a short spec first, then build.
 - Bundle small tasks in one thread.
+- **Chat asks become a melding (Daniël 2026-12-18 14:52).** Every code request in the project chat is filed as a melding on the dashboard (skill `melding-maken`) and built by the hourly run, not in its own thread. Exception: urgent work (production down or broken, security, data loss, or the user says urgent) gets its own thread right away. Questions, lookups and mockups stay direct. Reason: CI must not overflow; one PR per builder thread.
+- **One PR per builder thread.** A builder thread bundles all its meldingen and tasks in one PR and keeps pushing follow-up work into it. Workflow-file changes (`.github/workflows`) go in a separate PR that the user merges.
 
 ## User reports
 Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from colleagues who phrase things functionally and sometimes vaguely. Before building, these rules apply:
