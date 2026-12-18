@@ -1,21 +1,5 @@
 {
   "inline_validate": [
-    "app/Domains/Archive/Http/ArchiveController.php",
-    "app/Domains/Orderpick/Http/PrePickSlipsController.php",
-    "app/Domains/Purchasing/Http/DirectReceiptController.php",
-    "app/Domains/Purchasing/Http/ReadOrderDocumentController.php",
-    "app/Domains/Purchasing/Http/StoreConversationController.php",
-    "app/Domains/Purchasing/Http/StoreOrderDocumentController.php",
-    "app/Domains/Purchasing/Http/UpdateOrderDatesController.php",
-    "app/Domains/Purchasing/Http/UpdateOrderTrackingController.php",
-    "app/Domains/Purchasing/Shipments/Ais/AisStreamController.php",
-    "app/Domains/Purchasing/Shipments/ShipmentDocumentController.php",
-    "app/Domains/Quotes/Http/StoreQuoteFromPlanController.php",
-    "app/Domains/ServiceRequests/Http/SeasonRemindersController.php",
-    "app/Domains/Stock/Http/WarehouseLocationsController.php",
-    "app/Domains/Webshop/Http/KeywordListsController.php",
-    "app/Domains/Webshop/SalesShipments/SalesShipmentController.php",
-    "app/Domains/Webshop/SalesShipments/SalesTransportOrderController.php",
     "app/Domains/Webshop/Storefront/Forms/CheckoutFormController.php",
     "app/Domains/Webshop/Storefront/Forms/GuestAccountFormController.php",
     "app/Domains/Webshop/Storefront/Forms/PlannerSignupController.php",
@@ -23,19 +7,6 @@
     "app/Domains/Webshop/Storefront/Forms/ShopCartFormController.php",
     "app/Domains/Webshop/Storefront/ProfilePageController.php"
   ],
-  "raw_db_without_tenant": [
-    "app/Domains/Account/EndOtherSessionsController.php",
-    "app/Domains/Auth/Console/ResetTwoFactorCommand.php",
-    "app/Domains/Auth/Console/RevokeSessionsCommand.php",
-    "app/Domains/Klanten/CustomerReferences.php",
-    "app/Domains/Klanten/PersonData/CustomerRecordSource.php",
-    "app/Domains/Monitoring/ErrorRetention.php",
-    "app/Domains/ServiceRequests/Season/SeasonReminderMail.php",
-    "app/Domains/Team/UserAccess.php",
-    "app/Domains/Webshop/Orders/CustomerOrderChanges.php",
-    "app/Support/Legacy/LegacySchema.php"
-  ],
-  "request_all": [
-    "app/Domains/Webshop/Http/Content/ShopContentController.php"
-  ]
+  "raw_db_without_tenant": [],
+  "request_all": []
 }

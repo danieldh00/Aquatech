@@ -18,14 +18,13 @@ use Illuminate\Support\Facades\Crypt;
 final class ShipmentDocumentController
 {
     /** Largest PDF in kilobytes. */
-    private const int MAX_KILOBYTES = 10240;
+    public const int MAX_KILOBYTES = 10240;
 
     /** Most documents on one shipment. */
     private const int MAX_DOCUMENTS = 20;
 
-    public function store(Request $request, Shipment $shipment, ShipmentData $data, AuditLog $audit): JsonResponse
+    public function store(StoreShipmentDocumentRequest $request, Shipment $shipment, ShipmentData $data, AuditLog $audit): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES], 'name' => ['sometimes', 'nullable', 'string', 'max:120']]);
         $path = $request->file('file')?->getRealPath();
         $bytes = is_string($path) ? file_get_contents($path) : false;
         if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF-')) {
@@ -71,9 +70,9 @@ final class ShipmentDocumentController
         ]);
     }
 
-    public function update(Request $request, ShipmentDocument $document, ShipmentData $data): JsonResponse
+    public function update(UpdateShipmentDocumentRequest $request, ShipmentDocument $document, ShipmentData $data): JsonResponse
     {
-        $input = $request->validate(['with_transport_order' => ['required', 'boolean']]);
+        $input = $request->validated();
         $document->forceFill(['with_transport_order' => (bool) $input['with_transport_order']])->save();
 
         return new JsonResponse($data->detail(Shipment::query()->findOrFail($document->shipment_id)));

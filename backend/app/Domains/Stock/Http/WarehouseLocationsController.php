@@ -49,9 +49,9 @@ final class WarehouseLocationsController
         return new JsonResponse(['data' => $this->locations->list()]);
     }
 
-    public function reorder(Request $request): JsonResponse
+    public function reorder(ReorderWarehouseLocationsRequest $request): JsonResponse
     {
-        $validated = $request->validate(['ids' => ['required', 'array', 'max:500'], 'ids.*' => ['required', 'uuid']]);
+        $validated = $request->validated();
         $raw = $validated['ids'];
         $ids = is_array($raw) ? array_values(array_filter($raw, is_string(...))) : [];
         $this->locations->reorder($ids);

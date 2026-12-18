@@ -33,6 +33,7 @@ final class RevokeSessionsCommand extends Command
             return self::FAILURE;
         }
 
+        // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         $deleted = DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->forceFill(['remember_token' => null])->save();
         $audit->record('auth.sessions_revoked', $user->id, ['sessions' => $deleted, 'via' => 'cli']);

@@ -7,7 +7,6 @@ use App\Domains\Orderpick\Picking;
 use App\Domains\Orderpick\PrePickSlips;
 use App\Domains\Settings\DocumentFrames;
 use App\Models\User;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -19,10 +18,10 @@ final class PrePickSlipsController
 {
     public const int MAX_ORDERS = 100;
 
-    public function __invoke(Request $request, Picking $picking, DocumentFrames $frames, AuditLog $audit): Response
+    public function __invoke(PrePickSlipsRequest $request, Picking $picking, DocumentFrames $frames, AuditLog $audit): Response
     {
         /** @var array{ids: list<string>} $data */
-        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ORDERS], 'ids.*' => ['required', 'uuid']]);
+        $data = $request->validated();
         $ids = array_values(array_unique(array_map(strtolower(...), $data['ids'])));
         $entries = $picking->slipEntries($ids);
         $pdf = PrePickSlips::make($frames->make('Pakbonnen'), $entries);

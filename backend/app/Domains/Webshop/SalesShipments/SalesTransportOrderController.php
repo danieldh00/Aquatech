@@ -28,9 +28,8 @@ final class SalesTransportOrderController
     }
 
     /** One button: the answered price request becomes the order at the agreed price; with `send` it is mailed as an order at once. */
-    public function convert(Request $request, TransportOrder $transportOrder, TransportOrders $orders, TransportOrderMailer $mailer, ShipmentData $shipmentData, TransportOrderController $parent, AuditLog $audit): JsonResponse
+    public function convert(ConvertTransportOrderRequest $request, TransportOrder $transportOrder, TransportOrders $orders, TransportOrderMailer $mailer, ShipmentData $shipmentData, TransportOrderController $parent, AuditLog $audit): JsonResponse
     {
-        $request->validate(['send' => ['sometimes', 'boolean']]);
         $order = $orders->convert($transportOrder);
         $audit->record('sales.transport_order_converted', $this->actor($request)->id, ['number' => $order->number]);
         if ($request->boolean('send')) {

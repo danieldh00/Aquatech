@@ -118,6 +118,7 @@ final class CustomerRecordSource implements PersonDataSource
             ])->save();
             $counts['accounts'] = 1;
             $counts['sessions'] = $this->access->revoke($account);
+            // The framework's reset tokens have no tenant_id; they are keyed by the (old) email address of this account.
             DB::table('password_reset_tokens')->where('email', $oldEmail)->delete();
         }
 

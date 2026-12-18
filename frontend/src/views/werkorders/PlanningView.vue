@@ -23,6 +23,7 @@ import { saveFile } from '@/utils/save-file'
 
 import { HOUR_PX, layoutBlocks, lengthOf, minuteAt, timeRange, toMinutes, toPixels, toTime, weekNumber } from './planningGrid'
 import './workorders.css'
+import { useLeaveSignal } from '@/composables/useLeaveSignal'
 
 /**
  * Planning (ADR 0081): the agenda like the old app: a time grid per day (installers as columns) or work week, a month
@@ -229,12 +230,15 @@ const periodLabel = computed(() => (view.value === 'dag' ? 'deze dag' : view.val
 
 const anotherMoment = computed(() => visible.value.filter((item) => item.appointment_state === 'ander_moment' && item.status !== 'gereed'))
 
+/** Aborts the loads of this screen when the user leaves it. */
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   loading.value = true
   try {
     const [page, open] = await Promise.all([
-      fetchWorkOrders({ from: period.value.from, to: period.value.to, perPage: 500 }),
-      fetchWorkOrders({ unplanned: true, perPage: 200 }),
+      fetchWorkOrders({ from: period.value.from, to: period.value.to, perPage: 500 }, undefined, leaveSignal),
+      fetchWorkOrders({ unplanned: true, perPage: 200 }, undefined, leaveSignal),
     ])
     items.value = page.data
     unplanned.value = open.data
@@ -359,7 +363,7 @@ watch([view, anchor, weekend], () => {
 onMounted(() => {
   void Promise.all([
     load(),
-    fetchStaff().then((list) => { staff.value = list }).catch(() => undefined),
+    fetchStaff(undefined, leaveSignal).then((list) => { staff.value = list }).catch(() => undefined),
   ])
 })
 </script>

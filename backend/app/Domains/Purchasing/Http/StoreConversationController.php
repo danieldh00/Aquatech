@@ -3,15 +3,12 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\PurchaseOrder;
-use App\Domains\Purchasing\PurchaseOrderEvent;
 use App\Domains\Purchasing\PurchaseOrderTimeline;
 use App\Domains\Purchasing\PurchasingText;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,21 +18,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class StoreConversationController
 {
-    public function __invoke(Request $request, PurchaseOrderTimeline $timeline): JsonResponse
+    public function __invoke(StoreConversationRequest $request, PurchaseOrderTimeline $timeline): JsonResponse
     {
-        $rules = [
-            'supplier_id' => ['required', 'uuid'],
-            'purchase_order_id' => ['nullable', 'uuid'],
-            'topic' => ['required', 'string', Rule::in(array_keys(PurchaseOrderEvent::TOPICS))],
-            'channel' => ['required', 'string', Rule::in(PurchaseOrderEvent::CHANNELS)],
-            'body' => ['required', 'string', 'max:5000'],
-            'occurred_at' => ['required', 'date', 'after:2000-01-01', 'before:+1 day'],
-            'dates' => ['nullable', 'array:'.implode(',', array_keys(PurchaseOrderTimeline::DATE_FIELDS))],
-        ];
-        foreach (array_keys(PurchaseOrderTimeline::DATE_FIELDS) as $field) {
-            $rules['dates.'.$field] = ['nullable', 'date_format:Y-m-d', 'after:2000-01-01', 'before:2100-01-01'];
-        }
-        $request->validate($rules);
 
         $supplier = Supplier::query()->whereNull('archived_at')->find($request->string('supplier_id')->toString(), ['id']);
         if (! $supplier instanceof Supplier) {

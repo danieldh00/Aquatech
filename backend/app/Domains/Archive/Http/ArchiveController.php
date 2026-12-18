@@ -12,7 +12,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Throwable;
@@ -25,7 +24,7 @@ use Throwable;
 final class ArchiveController
 {
     /** The most records one purge removes. */
-    private const int PURGE_MAX = 200;
+    public const int PURGE_MAX = 200;
 
     public function __construct(private readonly AuditLog $audit) {}
 
@@ -75,13 +74,8 @@ final class ArchiveController
     }
 
     /** GET /api/admin/archive/list: a page of the archived records of one kind, most recently archived first. */
-    public function list(Request $request): JsonResponse
+    public function list(ArchiveListRequest $request): JsonResponse
     {
-        $request->validate([
-            'kind' => ['required', Rule::in(ArchiveKind::KINDS)],
-            'q' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
         $kind = $request->string('kind')->toString();
         $query = ArchiveFilterRequest::search(ArchiveKind::archived($kind), $kind, $request->string('q')->toString());
         $page = $query->orderByDesc('archived_at')->orderBy('id')->paginate(50);
@@ -101,11 +95,10 @@ final class ArchiveController
     }
 
     /** POST /api/admin/archive/restore: brings archived records back. */
-    public function restore(Request $request): JsonResponse
+    public function restore(ArchiveRestoreRequest $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $request->validate(['kind' => ['required', Rule::in(ArchiveKind::KINDS)], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid']]);
         $kind = $request->string('kind')->toString();
         $changed = ArchiveKind::archived($kind)->whereIn('id', $this->ids($request))->update(['archived_at' => null]);
         if ($changed > 0) {
@@ -116,18 +109,10 @@ final class ArchiveController
     }
 
     /** POST /api/admin/archive/purge: removes archived records for good. */
-    public function purge(Request $request): JsonResponse
+    public function purge(ArchivePurgeRequest $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $request->validate([
-            'kind' => ['required', Rule::in(ArchiveKind::KINDS)],
-            'ids' => ['required', 'array', 'min:1', 'max:'.self::PURGE_MAX],
-            'ids.*' => ['uuid'],
-            'confirm' => ['required', 'string'],
-            'password' => ['required', 'string'],
-            'code' => ['nullable', 'string', 'max:20'],
-        ]);
         if ($request->string('confirm')->toString() !== 'VERWIJDEREN') {
             throw ValidationException::withMessages(['confirm' => 'Typ VERWIJDEREN om te bevestigen.']);
         }

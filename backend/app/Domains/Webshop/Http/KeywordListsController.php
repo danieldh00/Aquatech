@@ -5,7 +5,6 @@ namespace App\Domains\Webshop\Http;
 use App\Domains\Webshop\KeywordLists;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Keyword lists in the description for search engines (TAK-0039): `GET /api/webshop/keyword-lists` previews what would
@@ -18,9 +17,9 @@ final class KeywordListsController
         return new JsonResponse($lists->preview(), 200, ['Cache-Control' => 'no-store']);
     }
 
-    public function apply(Request $request, KeywordLists $lists): JsonResponse
+    public function apply(ApplyKeywordListsRequest $request, KeywordLists $lists): JsonResponse
     {
-        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.KeywordLists::LIMIT], 'ids.*' => ['required', 'uuid']]);
+        $data = $request->validated();
         /** @var User $actor */
         $actor = $request->user();
         /** @var list<string> $ids */

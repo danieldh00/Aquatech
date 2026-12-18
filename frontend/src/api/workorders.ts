@@ -319,8 +319,8 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
 /** The first page the Werkorders screen shows: everything still open. */
 export const FIRST_PAGE_PATH = workOrdersPath({ status: 'open_all' })
 
-export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = api): Promise<WorkOrderPage> {
-  return client.request(workOrdersPath(query), { schema: pageSchema })
+export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrderPage> {
+  return client.request(workOrdersPath(query), { schema: pageSchema, signal })
 }
 
 /** The list as Excel: the same filters, no paging. */
@@ -353,8 +353,8 @@ export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrd
   return client.request('/api/workorders-deleted', { schema: pageSchema })
 }
 
-export function fetchWorkOrder(id: string, client: ApiClient = api): Promise<WorkOrder> {
-  return client.request(one(id), { schema: workOrderSchema })
+export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrder> {
+  return client.request(one(id), { schema: workOrderSchema, signal })
 }
 
 export function createWorkOrder(input: WorkOrderInput, client: ApiClient = api): Promise<WorkOrder> {
@@ -393,8 +393,8 @@ export function invoiceWorkOrder(id: string, client: ApiClient = api): Promise<z
   return client.request(`${one(id)}/invoice`, { method: 'POST', schema: invoiceResultSchema })
 }
 
-export function fetchStaff(client: ApiClient = api): Promise<StaffMember[]> {
-  return client.request('/api/workorder-staff', { schema: staffSchema }).then((result) => result.data)
+export function fetchStaff(client: ApiClient = api, signal?: AbortSignal): Promise<StaffMember[]> {
+  return client.request('/api/workorder-staff', { schema: staffSchema, signal }).then((result) => result.data)
 }
 
 export function addHours(id: string, input: HoursInput, client: ApiClient = api): Promise<WorkOrderHour> {
@@ -435,13 +435,14 @@ export type UnreservedLine = z.infer<typeof unreservedLineSchema>
 export function fetchStockPanel(
   id: string,
   client: ApiClient = api,
+  signal?: AbortSignal,
 ): Promise<{ rows: StockRow[]; notInStock: UnreservedLine[]; chooseSubItem: UnreservedLine[] }> {
   const schema = z.object({
     data: z.array(stockRowSchema),
     not_in_stock: z.array(unreservedLineSchema),
     choose_sub_item: z.array(unreservedLineSchema),
   })
-  return client.request(`${one(id)}/stock`, { schema }).then((result) => ({ rows: result.data, notInStock: result.not_in_stock, chooseSubItem: result.choose_sub_item }))
+  return client.request(`${one(id)}/stock`, { schema, signal }).then((result) => ({ rows: result.data, notInStock: result.not_in_stock, chooseSubItem: result.choose_sub_item }))
 }
 
 /** Changes a booked material line. */

@@ -22,7 +22,6 @@
     "src/views/NieuwsView.vue": 2,
     "src/views/inkoop/ShipmentExtrasCard.vue": 1,
     "src/views/klantdossiers/KlantdossierView.vue": 4,
-    "src/views/offertes/OfferteView.vue": 1,
     "src/views/orderpick/OrderpickGoLabel.vue": 1,
     "src/views/orderpick/OrderpickOrderView.vue": 1,
     "src/views/portaal/PortalDossier.vue": 3,
