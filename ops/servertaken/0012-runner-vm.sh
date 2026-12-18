@@ -5,6 +5,9 @@
 #            never apps01: CI runs arbitrary code with access to the Docker socket and must not share a machine with
 #            production. Ubuntu 24.04 cloud image, cloud-init installs Docker, QEMU (arm64 builds) and the runner.
 # Gebruik:   sudo RUNNER_TOKEN=<registration token> bash 0012-runner-vm.sh [--aanmaken|--opruimen|--status]
+#              --wizard    interactive, everything in one go: asks VMID/storage/DNS and the token (hidden), turns on the
+#                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
+#                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
@@ -40,9 +43,47 @@ log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
 MODE="${1:---aanmaken}"
-[[ "$MODE" =~ ^(--aanmaken|--opruimen|--status)$ ]] || die "gebruik --aanmaken, --opruimen of --status"
+[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen of --status"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
+
+if [ "$MODE" = "--wizard" ]; then
+  [ -r /dev/tty ] || die "--wizard heeft een terminal nodig"
+  ask() { local answer; read -r -p "$1" answer </dev/tty; printf '%s' "${answer:-$2}"; }
+  command -v pvesm >/dev/null 2>&1 && command -v pvesh >/dev/null 2>&1 || die "'pvesm'/'pvesh' ontbreken"
+  log "Runner-VM wizard (ADR 0159). Opslag voor VM-schijven:"
+  pvesm status --content images || true
+  CIVM_VMID="$(ask "VM-id [$(pvesh get /cluster/nextid 2>/dev/null | tr -d '"')]: " "$(pvesh get /cluster/nextid 2>/dev/null | tr -d '"')")"
+  CIVM_STORAGE="$(ask "Opslag [${CIVM_STORAGE:-local-lvm}]: " "${CIVM_STORAGE:-local-lvm}")"
+  default_dns="$(awk '/^nameserver [0-9.]+$/{printf "%s%s", sep, $2; sep=","}' /etc/resolv.conf)"
+  CIVM_DNS="$(ask "LAN-DNS-server(s), komma-gescheiden [$default_dns]: " "${CIVM_DNS:-$default_dns}")"
+  printf 'Registratietoken (GitHub > Settings > Actions > Runners > New self-hosted runner; invoer verborgen): '
+  read -rs RUNNER_TOKEN </dev/tty; printf '\n'
+  export CIVM_VMID CIVM_STORAGE CIVM_DNS RUNNER_TOKEN
+  # Snippets must be allowed on the snippet storage (the cloud-init file lives there).
+  snip="${CIVM_SNIPPET_STORAGE:-local}"
+  content="$(pvesh get "/storage/$snip" --output-format json 2>/dev/null | jq -r '.content // empty')"
+  if [[ ",$content," != *,snippets,* ]]; then
+    log "inhoudstype 'snippets' aanzetten op opslag $snip"
+    pvesm set "$snip" --content "${content:+$content,}snippets"
+  fi
+  if ! grep -q '^enable: 1' "${CIVM_FW_DIR:-/etc/pve/firewall}/cluster.fw" 2>/dev/null; then
+    echo "De cluster-firewall staat uit; de VM-regels werken pas als hij aan staat. Standaard blijven Proxmox-web (8006) en SSH vanaf het lokale netwerk open."
+    [ "$(ask "Cluster-firewall nu aanzetten? [j/N]: " n)" = j ] || die "zet de cluster-firewall aan (Datacenter > Firewall > Options) en start opnieuw"
+    pvesh set /cluster/firewall/options --enable 1
+  fi
+  bash "$0" --aanmaken
+  log "wachten tot de runner-service actief is (max 20 min)"
+  for _ in $(seq 1 120); do
+    if qm guest exec "$CIVM_VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null | grep -q '"out-data" *: *"active'; then ready=1; break; fi
+    sleep 10
+  done
+  [ "${ready:-0}" = 1 ] || die "runner niet actief na 20 min: kijk met 'qm terminal $CIVM_VMID' in /var/log/aquatech-runner-setup.log; het token blijft in het snippet tot --opruimen"
+  bash "$0" --opruimen
+  bash "$0" --status
+  log "klaar. Controleer in GitHub (Settings > Actions > Runners) dat 'aquatech' Idle is; zet daarna RUNS_ON."
+  exit 0
+fi
 
 VMID="${CIVM_VMID:-}"
 [[ "$VMID" =~ ^[0-9]{3,9}$ ]] || die "CIVM_VMID ontbreekt of is ongeldig"
