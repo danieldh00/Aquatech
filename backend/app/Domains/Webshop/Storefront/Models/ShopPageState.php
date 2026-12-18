@@ -64,12 +64,14 @@ final class ShopPageState
         $measurement = app(MeasurementSettings::class)->forShop();
         $choice = ShopVisitor::cookie($request, self::VAT_COOKIE);
         $answer = $request->query('aanvraag');
+        // A concept preview is never indexed or measured (pageStateOf in storefront.js).
+        $preview = app(ShopPreview::class)->active($request);
 
         return [
-            'indexing' => app(SeoSettings::class)->indexing() && $baseUrl !== '',
+            'indexing' => ! $preview && app(SeoSettings::class)->indexing() && $baseUrl !== '',
             'baseUrl' => $baseUrl,
-            'analytics' => $measurement['analytics_id'] ?? '',
-            'clarity' => $measurement['clarity_id'] ?? '',
+            'analytics' => $preview ? '' : ($measurement['analytics_id'] ?? ''),
+            'clarity' => $preview ? '' : ($measurement['clarity_id'] ?? ''),
             'captcha' => app(ShopCaptcha::class)->siteKey(),
             'footerMethods' => self::footerMethods(app(ParkedSettings::class)->value('shopPayment')),
             'ordering' => $ordering,
@@ -120,6 +122,10 @@ final class ShopPageState
         // A business customer's or staff member's page is personal and never shared.
         if ($flags['business'] || $flags['staff']) {
             $cache = 'private, no-store';
+        }
+        // A concept preview is never stored (Melding: TAK-0203).
+        if (app(ShopPreview::class)->active($request)) {
+            $cache = 'no-store';
         }
         $headers->set('Cache-Control', $cache);
     }
