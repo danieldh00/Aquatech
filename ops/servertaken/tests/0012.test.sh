@@ -14,6 +14,7 @@ cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_STATE/qm"
 [ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
+[ "$1" = guest ] && { echo '{"exitcode" : 0}'; exit 0; }
 [ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; exit 0; }
 exit 0
 SH
@@ -38,8 +39,10 @@ grep -q 'cicustom user=local:snippets/aquatech-runner-9100.yaml' "$FAKE_STATE/qm
 grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "token in snippet"
 [ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"
 grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
-grep -qF 'used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "disk guard in hook"
-grep -q "docker builder prune -af --filter until=168h" "$WORK/snippets/aquatech-runner-9100.yaml" || fail "weekly builder prune"
+hook_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-completed.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
+case "$hook_text" in *'df --output=pcent'*) ;; *) fail "disk guard in hook" ;; esac
+cron_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/etc/cron.d/aquatech-docker-prune" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
+case "$cron_text" in *"docker builder prune -af --filter until=168h"*) ;; *) fail "weekly builder prune" ;; esac
 
 grep -q '^policy_in: DROP' "$WORK/fw/9100.fw" || fail "fw policy"
 grep -q 'OUT ACCEPT -dest 192.168.1.1 -p udp -dport 53' "$WORK/fw/9100.fw" || fail "fw dns"
@@ -70,4 +73,8 @@ bash "$TASK" >/dev/null 2>&1 && fail "bad checksum"
 wizard_out="$(setsid -w bash "$TASK" --wizard </dev/null 2>&1 || true)"
 case "$wizard_out" in *"heeft een terminal nodig"*) ;; *) fail "wizard terminal message: $wizard_out" ;; esac
 grep -q -- "--wizard" "$TASK" || fail "wizard missing"
+# in-place update of an existing VM needs only the VM id and goes through the guest agent
+touch "$FAKE_STATE/exists"
+( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken"
+grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must use guest exec"
 echo "0012: ok"

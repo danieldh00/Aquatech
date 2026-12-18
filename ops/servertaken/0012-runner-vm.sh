@@ -9,6 +9,7 @@
 #                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
 #                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
+#              --bijwerken update an EXISTING VM in place (no recreate): rewrites the job-completed hook and the weekly prune cron through the guest agent. Only needs CIVM_VMID.
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
@@ -43,7 +44,7 @@ log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
 MODE="${1:---aanmaken}"
-[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen of --status"
+[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status|--bijwerken)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen, --status of --bijwerken"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
 # Check the tools this task needs before any prompt (apt-get install -y <package> when one is missing).
@@ -121,7 +122,9 @@ fi
 VMID="${CIVM_VMID:-}"
 [[ "$VMID" =~ ^[0-9]{3,9}$ ]] || die "CIVM_VMID ontbreekt of is ongeldig"
 STORAGE="${CIVM_STORAGE:-}"
-[[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "CIVM_STORAGE ontbreekt of is ongeldig"
+# Storage and DNS only matter when a VM is created.
+CREATING=0; [[ "$MODE" =~ ^(--wizard|--aanmaken)$ ]] && CREATING=1
+[ "$CREATING" = 1 ] && { [[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "CIVM_STORAGE ontbreekt of is ongeldig"; }
 BRIDGE="${CIVM_BRIDGE:-vmbr0}"
 NAME="${CIVM_NAME:-aquatech-runner}"
 CORES="${CIVM_CORES:-2}"
@@ -134,13 +137,28 @@ IMAGE_BASE="${CIVM_IMAGE_BASE:-https://cloud-images.ubuntu.com/noble/current}"
 IMAGE_FILE="noble-server-cloudimg-amd64.img"
 FW_DIR="${CIVM_FW_DIR:-/etc/pve/firewall}"
 DNS="${CIVM_DNS:-}"
-[[ "$DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "CIVM_DNS is verplicht (IPv4-adressen, komma-gescheiden)"
+[ "$CREATING" = 1 ] && { [[ "$DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "CIVM_DNS is verplicht (IPv4-adressen, komma-gescheiden)"; }
 SNIPPET_NAME="aquatech-runner-$VMID.yaml"
 SNIPPET_DIR="${CIVM_SNIPPET_DIR:-/var/lib/vz/snippets}"
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "CIVM_NAME ongeldig"
 [[ "$LABELS" =~ ^[A-Za-z0-9,_.-]+$ ]] || die "CIVM_LABELS ongeldig"
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO ongeldig"
 for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || die "CORES, MEMORY_MB en DISK_GB moeten getallen zijn"; done
+
+# Hook and cron text live here once; the cloud-init script (new VM) and --bijwerken (existing VM) both write them from base64.
+HOOK_B64="$(base64 -w0 <<'HOOK'
+#!/usr/bin/env bash
+# After every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
+docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
+find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
+# Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
+used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
+if [ "${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
+HOOK
+)"
+# Weekly clean-up of images and build cache so the disk never fills up.
+CRON_B64="$(printf '%s\n' '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1; docker builder prune -af --filter until=168h >/dev/null 2>&1' | base64 -w0)"
 
 vm_exists() { qm status "$VMID" >/dev/null 2>&1; }
 
@@ -156,6 +174,12 @@ case "$MODE" in
     if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
     grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
     qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+    exit 0 ;;
+  --bijwerken)
+    vm_exists || die "VM $VMID bestaat niet"
+    log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
+    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env)" 2>&1)" || die "guest exec mislukt: $update_out"
+    case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: nieuwe hook actief bij de volgende job, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
     exit 0 ;;
   --opruimen)
     vm_exists || die "VM $VMID bestaat niet"
@@ -233,22 +257,13 @@ write_files:
       rm -f /usr/local/sbin/aquatech-runner-setup
       find /var/lib/cloud -type f \( -name 'user-data*' -o -name 'cloud-config*' -o -path '*/scripts/*' \) -delete
       install -d -o ci -g ci /home/ci/hooks
-      cat >/home/ci/hooks/job-completed.sh <<'HOOK'
-      #!/usr/bin/env bash
-      # After every job: forget registry logins and leftover files so the next job (another branch) starts clean.
-      rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
-      docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
-      find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
-      # Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
-      used="\$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
-      if [ "\${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
-      HOOK
+      echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh
       chmod 0755 /home/ci/hooks/job-completed.sh
       echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.
-      echo '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1; docker builder prune -af --filter until=168h >/dev/null 2>&1' >/etc/cron.d/aquatech-docker-prune
+      echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune
 runcmd:
   - [ bash, -c, "/usr/local/sbin/aquatech-runner-setup >>/var/log/aquatech-runner-setup.log 2>&1" ]
 YAML
