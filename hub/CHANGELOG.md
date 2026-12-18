@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.97.4
+
+- Melding: TAK-0192, TAK-0191, TAK-0193.
+- F-03: deposit invoice lines are gross (`prices_incl`), the final invoice deducts the exact net that gives the same gross (`QuoteDeposits::exactNet`).
+- F-04: `WorkOrderInvoicer` ignores quote codes that sales orders already invoiced when it looks for "Meerwerk".
+- F-07: `Quote::isExpired` and `WorkOrderBook` use Europe/Amsterdam.
+- F-08: `RecordRestore` restores article aliases, suppliers and packagings and re-syncs work order reservations.
+- F-01/F-02/F-06/F-09: migration 0644 adds the safe missing foreign keys (quotes, plans; orphans cleaned first, DEFERRABLE) and lookup indexes.
+- S-03: `UpdateDriveRequest`, `DisconnectDriveRequest` and `ScheduleRequest` ask the own password when weakening (`ChecksPassword::checkPassword`); S-08: `verify_dump` refuses a server dump without `.hmac`.
+- T-09: php-fpm `pm.max_children` 6 (container 512 MB).
+- TAK-0193: convention guards (`ConventionsTest`, `conventions.spec.ts`) with baselines that only get shorter.
+- TAK-0191: `docs/hub-verwijderen-blokkades.md`, new-stack sections in the PostgreSQL version switch and scale limit docs, root `CLAUDE.md` and `AGENTS.md` point to the live stack.
+
 ## 1.97.3
 
 - TAK-0186: `back-up-lib.sh` estimates the size of a backup/restore test (`estimate_backup_kb`, `estimate_restore_kb`, `enough_space_for`); 0009 and 0007 skip with state `overgeslagen` when less than 10% of the disk would stay free; back-ups.json carries `space`. New servertaak `0010-schijfruimte-vrijmaken.sh` (dry run, `--uitvoeren`, daily timer; fixed retention, never chains, key or pgdata). Bewaking: host disk below 25% = waarschuwing, below 20% = fout, next full backup does not fit = waarschuwing; new check `fysieke-back-up`. Host task 033.

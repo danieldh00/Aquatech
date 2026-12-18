@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.4',
+      date: '2026-12-18',
+      title: 'Aanbetalingsfactuur klopt op de cent, kleine auditpunten en documentatie',
+      items: [
+        { text: 'Een aanbetalingsfactuur toont nu precies het afgesproken bedrag; de eindfactuur trekt dat bedrag er tot op de cent weer vanaf.' },
+        { text: 'Werkorders en offertes rekenen het jaar en de verloopdatum in Nederlandse tijd.' },
+        { text: 'Materiaal dat al via een verkooporder is gefactureerd, verschijnt niet meer als "Meerwerk" op de eindfactuur van de werkorder.' },
+        { text: 'Een artikel dat uit een back-up wordt teruggezet, krijgt ook zijn oude nummers, leveranciers en verpakkingen terug; een teruggezette werkorder herberekent zijn voorraadreservering.' },
+        { text: 'Het uitzetten of inkorten van de Google Drive-kopie, het verbreken van de verbinding en het korter bewaren van back-ups vragen nu je wachtwoord.' },
+      ],
+    },
+    {
       version: '1.97.3',
       date: '2026-12-18',
       title: 'Schijfruimte, veiliger updaten en privacy over alle onderdelen',
