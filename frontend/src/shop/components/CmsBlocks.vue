@@ -58,10 +58,10 @@ function textOf(html: string): string {
     <section v-else-if="block.type === 'products'" class="cms-products"><h2 v-if="block.title">{{ block.title }}</h2><div class="product-grid"><ProductCard v-for="card in block.cards" :key="card.code" :product="card" /></div></section>
     <section v-else-if="block.type === 'faq'" class="cms-faq"><h2 v-if="block.title">{{ block.title }}</h2>
       <template v-if="faqGroups(block.items)">
-        <nav class="faq-topics" aria-label="Onderwerpen"><a v-for="(group, index) in faqGroups(block.items)" :key="index" :href="`#faq-${position}-${index}`">{{ group.topic || 'Overig' }}</a></nav>
-        <div v-for="(group, index) in faqGroups(block.items)" :id="`faq-${position}-${index}`" :key="index" class="faq-group"><h3>{{ group.topic || 'Overig' }}</h3><details v-for="(item, row) in group.items" :key="row"><summary>{{ item.question }}</summary><p v-for="(lines, part) in item.paragraphs" :key="part"><template v-for="(line, lineRow) in lines" :key="lineRow"><br v-if="lineRow">{{ line }}</template></p></details></div>
+        <nav class="faq-topics" aria-label="Onderwerpen"><a v-for="(group, groupRow) in faqGroups(block.items)" :key="group.topic" :href="`#faq-${position}-${groupRow}`">{{ group.topic || 'Overig' }}</a></nav>
+        <div v-for="(group, groupRow) in faqGroups(block.items)" :id="`faq-${position}-${groupRow}`" :key="group.topic" class="faq-group"><h3>{{ group.topic || 'Overig' }}</h3><details v-for="(item, row) in group.items" :key="row"><summary>{{ item.question }}</summary><p v-for="(lines, part) in item.paragraphs" :key="part"><template v-for="(line, lineRow) in lines" :key="lineRow"><br v-if="lineRow">{{ line }}</template></p></details></div>
       </template>
-      <details v-for="(item, index) in (faqGroups(block.items) ? [] : block.items)" :key="index"><summary>{{ item.question }}</summary><p v-for="(lines, part) in item.paragraphs" :key="part"><template v-for="(line, row) in lines" :key="row"><br v-if="row">{{ line }}</template></p></details></section>
+      <details v-for="(item, itemRow) in (faqGroups(block.items) ? [] : block.items)" :key="itemRow"><summary>{{ item.question }}</summary><p v-for="(lines, part) in item.paragraphs" :key="part"><template v-for="(line, row) in lines" :key="row"><br v-if="row">{{ line }}</template></p></details></section>
     <aside v-else class="cms-cta"><h2 v-if="block.title">{{ block.title }}</h2><p v-if="block.text">{{ block.text }}</p><a v-if="hrefOf(block.link) && block.button" class="button" :href="hrefOf(block.link)">{{ block.button }}</a></aside>
   </template>
 </template>
