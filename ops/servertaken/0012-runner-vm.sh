@@ -13,7 +13,7 @@
 #              CIVM_VMID (required, free id)      CIVM_STORAGE (required, e.g. local-lvm)   CIVM_BRIDGE (default vmbr0)
 #              CIVM_NAME (default aquatech-runner) CIVM_CORES (4)  CIVM_MEMORY_MB (6144)  CIVM_DISK_GB (80)
 #              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user; SSH is closed by the firewall, use `qm terminal`)
-#              CIVM_DNS (LAN DNS servers to allow, comma separated)  CIVM_FW_DIR (default /etc/pve/firewall)
+#              CIVM_DNS (REQUIRED: IPv4 LAN DNS servers to allow, comma separated)  CIVM_FW_DIR (default /etc/pve/firewall)
 #              CIVM_SNIPPET_STORAGE (default local; must have content type "snippets")  CIVM_LABELS (default aquatech)
 #              REPO (default danieldh00/Aquatech)
 #            Run it from your own checkout of a fixed commit, on the Proxmox host (this one task is the exception to
@@ -144,7 +144,8 @@ write_files:
       ./bin/installdependencies.sh
       sudo -u ci ./config.sh --unattended --replace --url "https://github.com/$REPO" --token "$RUNNER_TOKEN" --name "$NAME" --labels "$LABELS" --work _work
       # The one-hour token is only needed above; remove this script and cloud-init's copies of the user data.
-      rm -f /usr/local/sbin/aquatech-runner-setup /var/lib/cloud/instance/user-data.txt /var/lib/cloud/instance/cloud-config.txt /var/lib/cloud/instance/scripts/* /var/lib/cloud/instances/*/user-data.txt /var/lib/cloud/instances/*/cloud-config.txt
+      rm -f /usr/local/sbin/aquatech-runner-setup
+      find /var/lib/cloud -type f \( -name 'user-data*' -o -name 'cloud-config*' -o -path '*/scripts/*' \) -delete
       install -d -o ci -g ci /home/ci/hooks
       cat >/home/ci/hooks/job-completed.sh <<'HOOK'
       #!/usr/bin/env bash
