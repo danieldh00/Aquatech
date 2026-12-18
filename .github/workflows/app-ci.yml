@@ -99,6 +99,9 @@ jobs:
           coverage: pcov
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
+      # Known security advisories in the locked packages fail the build (Melding: TAK-0189).
+      - name: Composer audit (beveiligingsadviezen)
+        run: composer audit --locked --no-interaction
       - name: Pint (codestijl)
         run: vendor/bin/pint --test
       - name: PHPStan / Larastan
