@@ -27,7 +27,7 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.delen.outputs.backend }}
@@ -68,7 +68,7 @@ jobs:
   scan:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -99,7 +99,7 @@ jobs:
           --sarif --output semgrep.sarif
           backend
       - name: Resultaat naar GitHub-beveiliging
-        if: always() && hashFiles('semgrep.sarif') != ''
+        if: always() && hashFiles('semgrep.sarif') != '' && !github.event.repository.private
         uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
         with:
           sarif_file: semgrep.sarif
@@ -110,7 +110,7 @@ jobs:
     name: semgrep
     if: always()
     needs: [wijzigingen, scan]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

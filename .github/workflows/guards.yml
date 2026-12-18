@@ -24,7 +24,7 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       claude: ${{ steps.delen.outputs.claude }}
@@ -69,7 +69,7 @@ jobs:
   hooks:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.claude == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -88,7 +88,7 @@ jobs:
   ops:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.ops == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -109,7 +109,7 @@ jobs:
   omzetlijst:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.omzetlijst == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -128,7 +128,7 @@ jobs:
     name: guards
     if: always()
     needs: [wijzigingen, hooks, ops, omzetlijst]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

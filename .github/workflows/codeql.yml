@@ -22,7 +22,9 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    # Code scanning on a private repository needs GitHub Advanced Security; without it the job is skipped (Semgrep + Trivy stay).
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:
       contents: read
