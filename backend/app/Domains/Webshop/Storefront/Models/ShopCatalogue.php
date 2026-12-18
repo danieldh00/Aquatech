@@ -230,7 +230,8 @@ final class ShopCatalogue
                 'id' => $article['id'] ?? null, 'code' => $article['code'] ?? null, 'name' => $article['name'] ?? null,
                 'unit' => self::truthy($article['unit'] ?? null) ? $article['unit'] : 'st', 'is_group' => false,
                 'group_id' => self::truthy($article['group_id'] ?? null) ? $article['group_id'] : null,
-                'sub_values' => is_array($article['sub_values'] ?? null) ? $article['sub_values'] : [],
+                // The feed writes it as an object (so an empty one stays {} in JSON); built in-process it is still a stdClass.
+                'sub_values' => self::mapOf($article['sub_values'] ?? null),
                 'sub_sort' => self::number($article['sub_sort'] ?? 0),
                 'stock_managed' => $stock !== null && self::truthy($stock['managed'] ?? null),
                 'on_hand' => $stock !== null ? self::number($stock['available'] ?? 0) : 0,
@@ -981,6 +982,20 @@ final class ShopCatalogue
     private static function valuesOf(mixed $value): array
     {
         return is_array($value) ? array_values($value) : [];
+    }
+
+    /**
+     * A key-value map from the feed: an array as is, an object (the feed's own `(object)` cast) as an array, anything else empty.
+     *
+     * @return array<mixed>
+     */
+    private static function mapOf(mixed $value): array
+    {
+        if (is_object($value)) {
+            return get_object_vars($value);
+        }
+
+        return is_array($value) ? $value : [];
     }
 
     /** The values of a list from the feed joined with spaces, as JavaScript's join(' '); anything else is empty. */
