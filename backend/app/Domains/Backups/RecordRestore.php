@@ -2,6 +2,9 @@
 
 namespace App\Domains\Backups;
 
+use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderRefused;
+use App\Domains\WorkOrders\WorkOrderStock;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +42,11 @@ final class RecordRestore
         ],
         'artikelen' => [
             'label' => 'Artikel', 'table' => 'articles', 'search' => ['code', 'name', 'ean'], 'title' => 'name', 'subtitle' => 'code',
-            'never' => [], 'children' => [], 'lock' => null, 'lock_message' => '',
+            'never' => [], 'children' => [
+                ['table' => 'article_aliases', 'key' => 'article_id', 'label' => 'oude nummers'],
+                ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
+                ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
+            ], 'lock' => null, 'lock_message' => '',
         ],
         'leveranciers' => [
             'label' => 'Leverancier', 'table' => 'suppliers', 'search' => ['name', 'code', 'email'], 'title' => 'name', 'subtitle' => 'city',
@@ -57,7 +64,7 @@ final class RecordRestore
         ],
     ];
 
-    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderStock $workOrderStock) {}
 
     /** Whether a source is open: the host says so and the schema exists. */
     public function available(): bool
@@ -199,7 +206,27 @@ final class RecordRestore
             return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: het record verwijst naar iets dat niet meer bestaat of botst met een ander record (bijvoorbeeld een nummer of code die nu door iets anders wordt gebruikt).'];
         }
 
+        if ($kind === 'werkorders') {
+            $this->resyncReservations($id);
+        }
+
         return ['restored' => true, 'created' => $created];
+    }
+
+    /**
+     * A restored work order brings its status back, so its reservations (or the Gereed booking) must follow it (TAK-0192, F-08).
+     */
+    private function resyncReservations(string $workOrderId): void
+    {
+        $workOrder = WorkOrder::query()->find($workOrderId);
+        if ($workOrder === null) {
+            return;
+        }
+        try {
+            $this->workOrderStock->sync($workOrder, null);
+        } catch (WorkOrderRefused $refused) {
+            report($refused);
+        }
     }
 
     /**

@@ -101,6 +101,19 @@ final class WorkOrdersTest extends TestCase
         $this->getJson('/api/worklog?from=2025-01-01&to=2026-12-31')->assertUnprocessable()->assertJsonValidationErrors('to');
     }
 
+    public function test_the_year_of_the_number_is_the_dutch_year(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        // 23:30 UTC on New Year's Eve is already 00:30 on 1 January in the Netherlands (TAK-0192, F-07).
+        CarbonImmutable::setTestNow('2026-12-31 23:30:00');
+        try {
+            $created = $this->postJson('/api/workorders', ['title' => 'Nieuwjaar', 'customer' => ['name' => 'Fam. Jansen', 'address' => 'Dorpsstraat 1, Nunspeet']])->assertCreated();
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertSame('WO-2027-0001', $created->json('number'));
+    }
+
     public function test_save_plan_and_finish_a_work_order(): void
     {
         $admin = User::factory()->admin()->create();

@@ -364,6 +364,21 @@ final class BackupRestoreTest extends TestCase
         $this->assertSame(['Klaas', 'Piet'], DB::table('supplier_contacts')->where('supplier_id', $supplier)->orderBy('name')->pluck('name')->all());
     }
 
+    public function test_an_article_comes_back_with_its_old_numbers(): void
+    {
+        $tenant = app(Tenancy::class)->id();
+        $article = (string) Str::uuid();
+        $this->openSource(['articles', 'article_aliases', 'article_suppliers', 'article_packagings']);
+        $row = ['id' => $article, 'tenant_id' => $tenant, 'code' => 'KBI.20.12', 'name' => 'Knie', 'unit' => 'st', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('articles')->insert($row);
+        DB::table('hub_herstelbron.articles')->insert($row);
+        DB::table('hub_herstelbron.article_aliases')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant, 'article_id' => $article, 'alias' => 'OUD-123', 'kind' => 'oud', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame(['OUD-123'], DB::table('article_aliases')->where('article_id', $article)->pluck('alias')->all());
+    }
+
     public function test_records_need_an_open_source(): void
     {
         $this->actingAs(User::factory()->admin()->create());

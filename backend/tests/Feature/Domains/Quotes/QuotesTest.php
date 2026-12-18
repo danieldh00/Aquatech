@@ -405,6 +405,24 @@ final class QuotesTest extends TestCase
         $this->deleteJson('/api/quotes/'.$id.'?confirm=x')->assertConflict()->assertJsonPath('code', 'has_invoice');
     }
 
+    public function test_a_deposit_invoice_says_exactly_the_agreed_amount_and_the_final_invoice_deducts_it_to_the_cent(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        // 100,00 incl. 21% VAT has no whole-cent net amount: it used to come out as 99,99 (TAK-0192, F-03).
+        $draft = [...$this->draft(), 'deposit' => ['on' => true, 'type' => 'amount', 'bp' => 3000, 'cents' => 10000]];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+
+        $deposit = Invoice::query()->where('quote_id', $id)->whereNotNull('deposit')->firstOrFail();
+        $this->assertTrue($deposit->prices_incl);
+        $this->assertSame(10000, $deposit->total_cents);
+
+        $invoiceId = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoiceId);
+        $this->assertSame(13008, $deposit->total_cents + Invoice::query()->findOrFail($invoiceId)->total_cents);
+    }
+
     public function test_work_order_from_an_accepted_quote_and_its_final_invoice(): void
     {
         Mail::fake();
