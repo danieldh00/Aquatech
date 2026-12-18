@@ -33,6 +33,8 @@ if ! command -v gh >/dev/null 2>&1; then
       jq -r "$filter" <<<"$body" || { rm -f "$headers"; return 1; }
       url=$(sed -n 's/^[Ll]ink:.*<\([^>]*\)>; rel="next".*/\1/p' "$headers" | head -1)
       rm -f "$headers"
+      # The token only goes to api.github.com, never to a host named in a Link header.
+      [ -z "$url" ] || [ "${url#https://api.github.com/}" != "$url" ] || return 1
     done
   }
 fi
