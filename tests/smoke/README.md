@@ -1,7 +1,7 @@
 # Rooktests na een uitrol
 
 Playwright-tests tegen de live omgeving, alleen lezen. De workflow `.github/workflows/rooktests.yml` start na elke
-geslaagde *Release*, wacht tot de server de nieuwe versie draait (`wait-for-version.js`, tot 30 min; de server rolt
+geslaagde *Release*, wacht tot de server de nieuwe versie draait (`wait-for-version.js`, tot 30 min, een nieuwere live versie telt ook; de server rolt
 binnen ~15 min uit) en voert dan `rooktests.spec.js` uit. Bij een fout faalt de run en komt er een GitHub-issue
 (label `rooktest`), of een opmerking bij het open issue.
 

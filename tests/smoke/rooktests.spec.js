@@ -5,6 +5,7 @@
  */
 const crypto = require('node:crypto');
 const { test, expect } = require('@playwright/test');
+const { liveIsAtLeast } = require('./version-compare');
 
 const username = process.env.SMOKE_USERNAME || '';
 const password = process.env.SMOKE_PASSWORD || '';
@@ -98,7 +99,7 @@ test.describe('Openbaar', () => {
     const body = await response.json();
     expect(body.ok).toBe(true);
     expect(body.maintenance).toBe(false);
-    if (expectedVersion) expect(body.version).toBe(expectedVersion);
+    if (expectedVersion) expect(liveIsAtLeast(body.version, expectedVersion)).toBe(true);
   });
 
   test('webshop-startpagina laadt zonder scriptfouten', async ({ page }) => {
