@@ -261,7 +261,7 @@ export type CmsBlock =
   | { type: 'text'; html: string }
   | { type: 'image'; src: string; alt: string; link: string; caption: string }
   | { type: 'products'; title: string; cards: CardItem[] }
-  | { type: 'faq'; title: string; items: { question: string; paragraphs: string[][] }[] }
+  | { type: 'faq'; title: string; items: { topic?: string; question: string; paragraphs: string[][] }[] }
   | { type: 'cta'; title: string; text: string; link: string; button: string }
 
 /** A card of the knowledge base overview. */
