@@ -8,7 +8,7 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/state" "$WORK/snippets" "$WORK/fw"
 printf '[OPTIONS]\nenable: 1\n' >"$WORK/fw/cluster.fw"
 export FAKE_STATE="$WORK/state" CIVM_ENV_FILE="$WORK/none.env" CIVM_SNIPPET_DIR="$WORK/snippets"
-export CIVM_FW_DIR="$WORK/fw" CIVM_DNS=192.168.1.1 CIVM_VMID=9100 CIVM_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
+export CIVM_FAKE_AVAILABLE_MB=100000 CIVM_FW_DIR="$WORK/fw" CIVM_DNS=192.168.1.1 CIVM_VMID=9100 CIVM_STORAGE=local-lvm RUNNER_TOKEN=ABCDEFGHIJKLMNOPQRSTUVWXYZ012
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
@@ -53,6 +53,8 @@ bash "$TASK" >/dev/null
 touch "$FAKE_STATE/exists"
 bash "$TASK" --opruimen >/dev/null
 [ ! -e "$WORK/snippets/aquatech-runner-9100.yaml" ] || fail "snippet kept"
+# refuses when the host lacks free RAM
+CIVM_FAKE_AVAILABLE_MB=3000 bash "$TASK" >/dev/null 2>&1 && fail "low RAM must be refused"
 # refuses an existing VM
 bash "$TASK" >/dev/null 2>&1 && fail "existing VM must be refused"
 rm "$FAKE_STATE/exists"

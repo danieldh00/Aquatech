@@ -14,7 +14,7 @@
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
 #            only needed for --aanmaken). Settings come from /etc/aquatech/runner-vm.env (or the environment):
 #              CIVM_VMID (required, free id)      CIVM_STORAGE (required, e.g. local-lvm)   CIVM_BRIDGE (default vmbr0)
-#              CIVM_NAME (default aquatech-runner) CIVM_CORES (4)  CIVM_MEMORY_MB (6144)  CIVM_DISK_GB (80)
+#              CIVM_NAME (default aquatech-runner) CIVM_CORES (2)  CIVM_MEMORY_MB (4096)  CIVM_DISK_GB (40)  CIVM_ALLOW_LOW_RAM (1 = skip the free-RAM check)
 #              CIVM_VLAN (optional tag)  CIVM_SSH_KEY_FILE (optional public key for the `ci` user; SSH is closed by the firewall, use `qm terminal`)
 #              CIVM_DNS (REQUIRED: IPv4 LAN DNS servers to allow, comma separated)  CIVM_FW_DIR (default /etc/pve/firewall)
 #              CIVM_SNIPPET_STORAGE (default local; must have content type "snippets")  CIVM_LABELS (default aquatech)
@@ -100,9 +100,9 @@ STORAGE="${CIVM_STORAGE:-}"
 [[ "$STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "CIVM_STORAGE ontbreekt of is ongeldig"
 BRIDGE="${CIVM_BRIDGE:-vmbr0}"
 NAME="${CIVM_NAME:-aquatech-runner}"
-CORES="${CIVM_CORES:-4}"
-MEMORY_MB="${CIVM_MEMORY_MB:-6144}"
-DISK_GB="${CIVM_DISK_GB:-80}"
+CORES="${CIVM_CORES:-2}"
+MEMORY_MB="${CIVM_MEMORY_MB:-4096}"
+DISK_GB="${CIVM_DISK_GB:-40}"
 SNIPPET_STORAGE="${CIVM_SNIPPET_STORAGE:-local}"
 LABELS="${CIVM_LABELS:-aquatech}"
 REPO="${REPO:-danieldh00/Aquatech}"
@@ -138,6 +138,11 @@ esac
 
 # --aanmaken
 vm_exists && die "VM $VMID bestaat al; er wordt niets aangepast"
+# The host also runs production: refuse a VM that does not leave 1 GiB of headroom.
+FREE_MB="${CIVM_FAKE_AVAILABLE_MB:-$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)}"
+if [ "$MEMORY_MB" -gt $((FREE_MB - 1024)) ] && [ "${CIVM_ALLOW_LOW_RAM:-0}" != 1 ]; then
+  die "host heeft ${FREE_MB} MiB beschikbaar; de VM wil ${MEMORY_MB} MiB en er moet 1 GiB over blijven. Maak eerst RAM vrij (bijv. HAOS verlagen) of kies CIVM_MEMORY_MB kleiner"
+fi
 RUNNER_TOKEN="${RUNNER_TOKEN:-}"
 [[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9]{20,100}$ ]] || die "RUNNER_TOKEN ontbreekt of is ongeldig (registratietoken uit GitHub, één uur geldig)"
 command -v pvesm >/dev/null 2>&1 || die "'pvesm' ontbreekt"
@@ -187,6 +192,8 @@ write_files:
       systemctl enable --now qemu-guest-agent docker
       version="\$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r .tag_name | sed 's/^v//')"
       [[ "\$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\$ ]]
+      # Swap file: the VM is small and arm64 image builds (QEMU) peak in memory.
+      if [ ! -e /swapfile ]; then fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >>/etc/fstab; fi
       install -d -o ci -g ci /home/ci/runner
       cd /home/ci/runner
       sudo -u ci curl -fsSL "https://github.com/actions/runner/releases/download/v\$version/actions-runner-linux-x64-\$version.tar.gz" -o runner.tgz
