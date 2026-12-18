@@ -3,7 +3,6 @@
     "src/components/AppHeader.vue": 1,
     "src/components/articles/ArticleDelivery.vue": 1,
     "src/components/articles/ArticleShopTerms.vue": 1,
-    "src/components/articles/ArticleSuppliers.vue": 1,
     "src/components/articles/DescriptionEditor.vue": 6,
     "src/components/purchasing/SupplierDiscountRules.vue": 1,
     "src/components/shipping/TransportUnitsPanel.vue": 1,
