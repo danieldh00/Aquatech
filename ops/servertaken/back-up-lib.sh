@@ -219,6 +219,77 @@ wait_pg() { # <container>
   return 1
 }
 
+# ---------- free disk space (Melding: TAK-0186) ----------
+# A backup or restore test never fills the disk: before it starts, the size it needs is estimated from the backups
+# already made and the work only starts when at least MIN_FREE_AFTER_PCT percent of the disk stays free afterwards.
+
+# Free and total KB of the filesystem that holds <path> (or its nearest existing parent); empty when unknown.
+disk_kb() { # <path> <avail|total>
+  local path="$1" column=4
+  [ "$2" = total ] && column=2
+  while [ ! -e "$path" ] && [ "$path" != / ] && [ -n "$path" ]; do path="$(dirname "$path")"; done
+  df -Pk "${path:-/}" 2>/dev/null | awk -v column="$column" 'NR == 2 { print $column }'
+}
+
+# Size of a file in KB, rounded up; 0 when it is missing.
+file_kb() { # <file>
+  local bytes
+  bytes="$(stat -c %s "$1" 2>/dev/null || echo 0)"
+  echo $(( (bytes + 1023) / 1024 ))
+}
+
+# KB a new physical backup of <kind> will take. Full: the newest full backup plus 20% (the database grows); without one
+# the size of the cluster. Incremental: twice the newest incremental one, at least a tenth of the full backup.
+estimate_backup_kb() { # <volledig|incrementeel>
+  local full="" incremental="" rel base increment=0
+  while read -r rel; do
+    case "$rel" in *-volledig) full="$rel" ;; *-incrementeel) incremental="$rel" ;; esac
+  done < <(list_physical)
+  if [ -n "$full" ]; then
+    base="$(file_kb "$PHYS_DIR/$full/data.tar.enc")"
+  else
+    base="$(prod_psql -c "SELECT sum(pg_database_size(datname)) FROM pg_database" </dev/null 2>/dev/null | head -n1 || true)"
+    [[ "$base" =~ ^[0-9]+$ ]] || base=0
+    base=$(( base / 1024 ))
+  fi
+  if [ "$1" = volledig ] || [ -z "$full" ]; then
+    echo $(( base * 12 / 10 ))
+    return 0
+  fi
+  [ -z "$incremental" ] || increment=$(( $(file_kb "$PHYS_DIR/$incremental/data.tar.enc") * 2 ))
+  (( increment >= base / 10 )) || increment=$(( base / 10 ))
+  echo "$increment"
+}
+
+# KB the restore test of <chain>/<backup> needs: every part decrypted, plus the combined data directory (about the
+# size of the full backup again), plus 10%.
+estimate_restore_kb() { # <chain>/<backup>
+  local rel total=0 first=""
+  while read -r rel; do
+    [ -n "$first" ] || first="$rel"
+    total=$(( total + $(file_kb "$PHYS_DIR/$rel/data.tar.enc") ))
+  done < <(chain_until "$1")
+  [ -z "$first" ] || total=$(( total + $(file_kb "$PHYS_DIR/$first/data.tar.enc") ))
+  echo $(( total * 11 / 10 ))
+}
+
+# Checks that <needed KB> fits on the disk of <path> with MIN_FREE_AFTER_PCT (default 10) percent left free afterwards.
+# Sets SPACE_ERROR (Dutch, for the status in the app) when it does not, or when the free space cannot be measured.
+enough_space_for() { # <needed KB> <path> <what>
+  local need="$1" free total reserve pct="${MIN_FREE_AFTER_PCT:-10}"
+  free="$(disk_kb "$2" avail)"; total="$(disk_kb "$2" total)"
+  if ! [[ "$free" =~ ^[0-9]+$ && "$total" =~ ^[0-9]+$ ]] || (( total == 0 )); then
+    SPACE_ERROR="de vrije schijfruimte bij $2 kon niet worden bepaald"
+    return 1
+  fi
+  reserve=$(( total * pct / 100 ))
+  if (( free - need < reserve )); then
+    SPACE_ERROR="te weinig vrije schijfruimte voor $3: nodig ongeveer $(( need / 1024 )) MB, vrij $(( free / 1024 )) MB en er moet $pct% van de schijf vrij blijven"
+    return 1
+  fi
+  return 0
+}
+
 # ---------- restore sources ----------
 
 # The encrypted file of a dump source: `server` (pg-backup.sh dump) or `bestand` (uploaded or fetched from Drive by the

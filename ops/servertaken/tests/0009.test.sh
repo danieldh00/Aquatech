@@ -61,6 +61,17 @@ case "$1" in
 esac
 exit 0
 DOCKER
+REAL_DF="$(command -v df)"
+cat >"$WORK/bin/df" <<DF
+#!/usr/bin/env bash
+# Fake df: a nearly full disk when FAKE_DF_AVAIL_KB is set, otherwise the real df.
+if [ -n "\${FAKE_DF_AVAIL_KB:-}" ]; then
+  echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+  echo "/dev/fake \${FAKE_DF_TOTAL_KB:-1000000} 0 \$FAKE_DF_AVAIL_KB 99% /"
+  exit 0
+fi
+exec "$REAL_DF" "\$@"
+DF
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
 
@@ -136,6 +147,16 @@ FAKE_BASEBACKUP_FAIL=1 run hub-prod --aanvraag && fail "failed backup"
 grep -q '"state":"mislukt"' "$STATUS_DIR/back-ups.json" || fail "failed backup in the status"
 [ -z "$(find "$STACK_DIR/fysiek" -name '.bezig-*')" ] || fail "half backup removed"
 pass "a failed backup is reported and leaves nothing half-written"
+
+before="$(chains | wc -l)"
+request "{\"id\":\"$ID\",\"action\":\"back-up-nu\",\"kind\":\"volledig\"}"
+FAKE_DF_AVAIL_KB=50000 FAKE_DF_TOTAL_KB=1000000 run hub-prod --aanvraag && fail "backup on a full disk"
+grep -q '"state":"overgeslagen"' "$STATUS_DIR/back-ups.json" || fail "skipped backup in the status"
+grep -q 'te weinig vrije schijfruimte' "$STATUS_DIR/back-ups.json" || fail "space message"
+grep -q '"space":{"free_mb":48' "$STATUS_DIR/back-ups.json" || fail "free space in the status"
+grep -q pg_basebackup "$FAKE_STATE/calls" && fail "no backup started on a full disk"
+[ "$(chains | wc -l)" = "$before" ] || fail "no chain added"
+pass "a backup is skipped (overgeslagen, with free space) when the disk would get too full"
 
 printf '{"fullDay":%d,"fullTime":"00:00","incrementalTime":"23:59","keepChains":4,"testEnabled":true,"testDay":%d,"testTime":"00:00"}\n' "$(( (today + 3) % 7 ))" "$today" >"$REQUEST_DIR/back-up-schema.json"
 run hub-prod --timer || fail "test due"

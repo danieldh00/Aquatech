@@ -65,6 +65,17 @@ case "$1" in
 esac
 exit 0
 DOCKER
+REAL_DF="$(command -v df)"
+cat >"$WORK/bin/df" <<DF
+#!/usr/bin/env bash
+# Fake df: a nearly full disk when FAKE_DF_AVAIL_KB is set, otherwise the real df.
+if [ -n "\${FAKE_DF_AVAIL_KB:-}" ]; then
+  echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+  echo "/dev/fake \${FAKE_DF_TOTAL_KB:-1000000} 0 \$FAKE_DF_AVAIL_KB 99% /"
+  exit 0
+fi
+exec "$REAL_DF" "\$@"
+DF
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
 
@@ -143,6 +154,11 @@ state_is overgeslagen || fail "low memory = overgeslagen"; grep -q 'vrij geheuge
 grep -q 'compose -p hub-hersteltest .* up' "$FAKE_STATE/calls" && fail "nothing started with low memory"
 printf 'MemAvailable: 4000000 kB\n' >"$MEMINFO"
 pass "too little free memory skips the test without starting anything"
+
+FAKE_DF_AVAIL_KB=50000 FAKE_DF_TOTAL_KB=1000000 run hub-prod || fail "full disk is not a failure"
+state_is overgeslagen || fail "full disk = overgeslagen"; grep -q 'te weinig vrije schijfruimte' "$RESULT" || fail "disk message"
+grep -q 'compose -p hub-hersteltest .* up' "$FAKE_STATE/calls" && fail "nothing started on a full disk"
+pass "too little free disk space skips the test without starting anything"
 
 FAKE_UP_FAIL=1 run hub-prod && fail "unhealthy system"
 state_is mislukt || fail "unhealthy = mislukt"; grep -q 'niet gezond' "$RESULT" || fail "unhealthy message"

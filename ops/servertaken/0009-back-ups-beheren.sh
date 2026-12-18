@@ -103,7 +103,13 @@ write_backups_status() { # [state] [message] [kind] [seconds]
   elif [ -f "$STATUS_DIR/back-ups.json" ]; then
     last="$(grep -o '"last":{[^}]*}' "$STATUS_DIR/back-ups.json" | head -n1 | sed 's/^"last"://')"
   fi
-  write_status back-ups.json "{\"chains\":[$chains],\"last\":${last:-null},\"summarize_wal\":$([ "$summarize" = on ] && echo true || echo false),\"checked_at\":\"$(now_utc)\"}"
+  # Free space and the expected size of the next backups, for the disk warning in Bewaking (Melding: TAK-0186).
+  local free total space
+  free="$(disk_kb "$PHYS_DIR" avail)"; total="$(disk_kb "$PHYS_DIR" total)"
+  [[ "$free" =~ ^[0-9]+$ ]] || free=0
+  [[ "$total" =~ ^[0-9]+$ ]] || total=0
+  space="{\"free_mb\":$(( free / 1024 )),\"total_mb\":$(( total / 1024 )),\"next_full_mb\":$(( $(estimate_backup_kb volledig) / 1024 )),\"next_incremental_mb\":$(( $(estimate_backup_kb incrementeel) / 1024 ))}"
+  write_status back-ups.json "{\"chains\":[$chains],\"last\":${last:-null},\"space\":$space,\"summarize_wal\":$([ "$summarize" = on ] && echo true || echo false),\"checked_at\":\"$(now_utc)\"}"
 }
 
 # Makes one physical backup with a lock, records the outcome and prunes old chains.
@@ -113,6 +119,14 @@ run_backup() { # <volledig|incrementeel>
   flock -n 8 || { log "er loopt al een back-up"; return 0; }
   prod_healthy || { write_backups_status mislukt "De database draait niet (healthy); geen back-up gemaakt." "$1" 0; return 1; }
   started="$(date +%s)"
+  # Never fill the disk: a full disk stops PostgreSQL for both apps (Melding: TAK-0186).
+  SPACE_ERROR=""
+  if ! enough_space_for "$(estimate_backup_kb "$1")" "$PHYS_DIR" "een $1 back-up"; then
+    log "back-up overgeslagen: $SPACE_ERROR"
+    write_backups_status overgeslagen "Back-up overgeslagen: $SPACE_ERROR. Maak ruimte (servertaak 0010)." "$1" 0
+    flock -u 8
+    return 1
+  fi
   BACKUP_ERROR=""; BACKUP_MADE=""
   take_physical_backup "$1" || rc=1
   if [ "$rc" = 0 ]; then
