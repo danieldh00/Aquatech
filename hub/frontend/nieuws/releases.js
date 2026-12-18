@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.1',
+      date: '2026-12-18',
+      title: 'Koppelingen naar werkorders en webbestellingen beveiligd in de database',
+      items: [],
+    },
+    {
       version: '1.98.0',
       date: '2026-12-18',
       title: 'Offerte- en werkorderscherm opgeschoond, geen zichtbare verandering',
