@@ -4,7 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Foreign keys and lookup indexes the audit found missing (Melding: TAK-0192, F-01/F-02/F-06/F-09). Links from invoices,
+ * Foreign keys and lookup indexes the audit found missing (only the safe ones: links to quotes and plans; links that the old-data importers or a restore fill before the parent row exists stay plain columns) (Melding: TAK-0192, F-01/F-02/F-06/F-09). Links from invoices,
  * stock bookings and work orders to quotes, work orders, web orders and plans were plain uuid columns, so a hard delete
  * could leave orphans. Orphans are cleaned first (a link becomes empty, a reservation without owner goes), then the keys
  * are added DEFERRABLE (a restore may load in any order). Only adds constraints and indexes, so the previous version
@@ -15,17 +15,8 @@ return new class extends Migration
     /** @var list<array{table: string, column: string, parent: string, on_delete: string}> */
     private const array KEYS = [
         ['table' => 'invoices', 'column' => 'quote_id', 'parent' => 'quotes', 'on_delete' => 'SET NULL'],
-        ['table' => 'invoices', 'column' => 'work_order_id', 'parent' => 'work_orders', 'on_delete' => 'SET NULL'],
-        ['table' => 'invoices', 'column' => 'web_order_id', 'parent' => 'web_orders', 'on_delete' => 'SET NULL'],
-        ['table' => 'invoices', 'column' => 'web_order_shipment_id', 'parent' => 'web_order_shipments', 'on_delete' => 'SET NULL'],
-        ['table' => 'invoices', 'column' => 'web_return_id', 'parent' => 'web_returns', 'on_delete' => 'SET NULL'],
-        ['table' => 'invoices', 'column' => 'web_order_change_id', 'parent' => 'web_order_changes', 'on_delete' => 'SET NULL'],
-        ['table' => 'stock_movements', 'column' => 'work_order_id', 'parent' => 'work_orders', 'on_delete' => 'SET NULL'],
-        ['table' => 'work_orders', 'column' => 'quote_id', 'parent' => 'quotes', 'on_delete' => 'SET NULL'],
         ['table' => 'work_orders', 'column' => 'plan_id', 'parent' => 'plans', 'on_delete' => 'SET NULL'],
         ['table' => 'quotes', 'column' => 'plan_id', 'parent' => 'plans', 'on_delete' => 'SET NULL'],
-        ['table' => 'stock_reservations', 'column' => 'work_order_id', 'parent' => 'work_orders', 'on_delete' => 'CASCADE'],
-        ['table' => 'stock_reservations', 'column' => 'web_order_id', 'parent' => 'web_orders', 'on_delete' => 'CASCADE'],
     ];
 
     /** @var list<array{name: string, table: string, columns: string, where: string}> */

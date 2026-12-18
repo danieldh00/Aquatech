@@ -15,7 +15,7 @@ titel: Aanbetalingsfactuur klopt op de cent, kleine auditpunten en documentatie
 - F-04: `WorkOrderInvoicer` ignores quote codes that sales orders already invoiced when it looks for "Meerwerk".
 - F-07: `Quote::isExpired` and `WorkOrderBook` use Europe/Amsterdam.
 - F-08: `RecordRestore` restores article aliases, suppliers and packagings and re-syncs work order reservations.
-- F-01/F-02/F-06/F-09: migration 0644 adds missing foreign keys (orphans cleaned first, DEFERRABLE) and lookup indexes.
+- F-01/F-02/F-06/F-09: migration 0644 adds the safe missing foreign keys (quotes, plans; orphans cleaned first, DEFERRABLE) and lookup indexes.
 - S-03: `UpdateDriveRequest`, `DisconnectDriveRequest` and `ScheduleRequest` ask the own password when weakening (`ChecksPassword::checkPassword`); S-08: `verify_dump` refuses a server dump without `.hmac`.
 - T-09: php-fpm `pm.max_children` 6 (container 512 MB).
 - TAK-0193: convention guards (`ConventionsTest`, `conventions.spec.ts`) with baselines that only get shorter.
