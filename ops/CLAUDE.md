@@ -1,8 +1,8 @@
 # ops/CLAUDE.md
 
-Docker setup and server work for the new stack (Laravel + Vue behind nginx), next to the old app.
-Instructions for the admin: `ops/README.md`. The old app lives in `deploy/apps01/`; that folder is not
-part of this work.
+Docker setup and server work for the stack (Laravel + Vue behind nginx). Instructions for the admin: `ops/README.md`.
+The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/apps/aquatech`, scripts in
+`deploy/apps01/`) still runs the database container, backups, WAL and the tunnel.
 
 ## Rules
 
@@ -10,19 +10,19 @@ part of this work.
   (`<host>`). Everything that differs per server lives in `<stackmap>/.env` and `<stackmap>/secrets/` on the server.
 - Claude never runs commands on the server. Server work = a numbered, idempotent server task
   `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), which the
-  admin runs from a fixed commit SHA, plus a line in the checklist of `README.md` and a test
+  admin runs from a fixed commit SHA, plus a line in the table of `README.md` and a test
   in `servertaken/tests/` (mocked `docker`).
-- Phase 0: nothing is installed in production. Backups, timers and the tunnel are under *Nog niet*.
 - **Exceptions at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0003-proef-verversen.sh` reads production
   (only `pg_dump`) and `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
   read access to schema `aquatech` (+ `BYPASSRLS`, for the takeover), installs `pg-backup.sh` and
-  `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`. Nothing else on the old app.
-- Never touch the old app: no change in `deploy/`, never start, stop or clean up a container, network or volume of project
-  `aquatech` (no `docker image prune` either). Stack names are `hub-test` and
-  `hub-prod`; a service or alias is never named `aquatech` or `postgres`.
-- nginx (`docker/web/`): responses of the old app get no headers and are not modified. A screen
-  to the SPA = one line in `spa-routes.conf`. `add_header` in a `location` replaces inherited headers:
-  use `spa-headers.conf`.
+  `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`.
+- `0013-oude-app-verwijderen.sh` (servertaak 034, TAK-0201) is the only task that removes something of project
+  `aquatech`: after a final backup the old app container, its images and units; it revokes the `aquatech` rights of
+  `app_migrate`. Never touch the database container, its volumes, the backups, WAL or the tunnel of that project
+  (no `docker image prune` either). Stack names are `hub-test` and `hub-prod`; a service or alias is never named
+  `aquatech` or `postgres`.
+- nginx (`docker/web/`): every `/app/` path goes to the SPA, everything else to Laravel; nginx proxies to nothing else.
+  `add_header` in a `location` replaces inherited headers: use `spa-headers.conf`.
 - PostgreSQL only. Laravel uses its own schema `hub` with role `app` (DML only); only `migrate`
   uses `app_migrate` (DDL). Never rights on schema `aquatech`.
 - Migrations are backward compatible with the previous image (add first, remove later), so

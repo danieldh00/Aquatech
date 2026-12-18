@@ -1,6 +1,6 @@
 # Shop page data built in Laravel
 
-What: the data (view model) of a shop page is built by Laravel itself instead of fetched from the old Node storefront (`/__shop-vm/`), step by step per page, so the old storefront can go. Melding: TAK-0183. ADR 0154 (addendum).
+What: the data (view model) of a shop page is built by Laravel itself instead of fetched from the old Node storefront (gone since TAK-0201). Melding: TAK-0183. ADR 0154 (addendum).
 
 Where: `backend/app/Domains/Webshop/Storefront/Models/`:
 - `ShopCatalogue`: the catalogue from the API feed (`CatalogueFeed::build`): products, subartikelen, categories, main categories with counts, featured products, prices from the feed (port of `catalogFromFeed`/`buildCatalog`/`placeIn`). The menu groups are kept 30 s in the file cache (`ShopModelSource::groups`), like the storefront's catalogue cache.
@@ -20,7 +20,7 @@ Pages built here so far: contact page (`/contact/`), home page (`/`), Over ons, 
 
 Every other shop address is answered here too (`ShopFallback`, nginx `@shop_fallback`, Melding: TAK-0183): an unknown category, product, packaging or CMS page and every unknown address get the shop's 404 page; an address without slash is redirected as the old storefront did; old app addresses (`/winkel/…` 301, `/admin`, `/login`, `/openbaar/…`, module folders, `/manifest.json`) go to `/app/…`; `/sw.js` retires the old service worker; `/api/health` answers `{ok, version, maintenance}`. A failing page gives a short 503 (`ShopFallback::unavailable`), never the old page.
 
-Switch: `shopPhpModels` (Beheer > Instellingen > Webshop: nieuwe techniek, "Paginagegevens uit de nieuwe app", default on) is an emergency off only: off, the pages fetch their model from the old storefront again. A preview of unpublished content (`?voorbeeld=1`) always keeps the old path.
+No switch any more (Melding: TAK-0201): the old storefront and the `shopPhpModels` emergency switch are gone. `?voorbeeld=1` now shows the published content (the old storefront showed concept content; a follow-up melding restores a concept preview).
 
 Settings now come from this app's Beheer (web address, indexing, Google Analytics/Clarity, captcha, payment methods in the footer, modules), not from the old storefront's copy.
 
