@@ -4,15 +4,15 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 export HUB_ROOT="$WORK/root" FAKE_LOG="$WORK/calls"
-mkdir -p "$WORK/bin" "$HUB_ROOT/hub-prod" "$HUB_ROOT/hub-proef"
+mkdir -p "$WORK/bin" "$HUB_ROOT/hub-prod" "$HUB_ROOT/hub-test"
 echo "APP_IMAGE=ghcr.io/x/app@sha256:cur" >"$HUB_ROOT/hub-prod/images.env"
 echo "APP_IMAGE=ghcr.io/x/app@sha256:old" >"$HUB_ROOT/hub-prod/images.prev.env"
-echo "APP_IMAGE=ghcr.io/x/app@sha256:proef" >"$HUB_ROOT/hub-proef/images.env"
+echo "APP_IMAGE=ghcr.io/x/app@sha256:other" >"$HUB_ROOT/hub-test/images.env"
 cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG"
 case "$1 $2" in
-  "image ls") printf 'sha256:i1 <none> sha256:cur\nsha256:i2 <none> sha256:old\nsha256:i3 <none> sha256:proef\nsha256:i4 <none> sha256:stale1\nsha256:i5 <none> sha256:stale2\nsha256:i6 prev-hub-prod sha256:p\nsha256:i7 <none> sha256:running\n' ;;
+  "image ls") printf 'sha256:i1 <none> sha256:cur\nsha256:i2 <none> sha256:old\nsha256:i3 <none> sha256:other\nsha256:i4 <none> sha256:stale1\nsha256:i5 <none> sha256:stale2\nsha256:i6 prev-hub-prod sha256:p\nsha256:i7 <none> sha256:running\n' ;;
   "ps -aq") echo c1 ;;
   "inspect --format") echo sha256:i7 ;;
 esac

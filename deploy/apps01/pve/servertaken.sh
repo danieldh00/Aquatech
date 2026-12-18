@@ -584,37 +584,10 @@ hosttask_024_wal_archivering_inrichten() {
   rm -rf "$dir"
   return "$rc"
 }
-# Taak 025: proefomgeving van de nieuwe stack (Laravel + Vue) naast de live app, op een kopie van productie
-# (ops/servertaken/0001 + 0003 op de vaste commit). Productie wordt alleen gelezen (pg_dump); alleen `web` van de proef
-# komt in het netwerk van de tunnel, als hub-proef-web. Daarna: knop "Proefomgeving verversen" in Beheer > Systeem > Updates.
-hosttask_025_proefomgeving_nieuwe_stack() {
-  local dir rc=0 network host="${PROEF_HOST:-aquatech-proef.den-hollander.com}"
-  network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' aquatech-cloudflared 2>/dev/null | awk '{print $1}')"
-  [[ -n "$network" ]] || { echo "FOUT: netwerk van de tunnel niet gevonden (container aquatech-cloudflared)." >&2; return 1; }
-  dir="$(mktemp -d)"
-  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
-    || { rm -rf "$dir"; return 1; }
-  APP_URL="https://$host" APP_DOMAIN="$host" DB_MODE=proef OLD_APP_NETWORK="$network" OLD_APP_UPSTREAM=oudeapp:3300 \
-    bash "$dir/0001-stack-aanmaken.sh" hub-proef "$TASKS_REF" || rc=$?
-  rm -rf "$dir"
-  [[ "$rc" -eq 0 ]] || return "$rc"
-  OLD_APP_DIR="$APP_DIR" bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-proef/repo/ops/servertaken/0003-proef-verversen.sh" hub-proef --installeren
-}
-# Taak 026: de servertaken van de proefomgeving op de vaste commit zetten (0001 zet alleen de repo-checkout, .env en
-# geheimen blijven) en de proef meteen bijwerken. Daarna haalt de bijwerk-timer ook nieuwe versies van de oude app
-# (service oudeapp) op; tot nu toe bleef die op het image van de eerste start staan.
-hosttask_026_proefomgeving_oude_app_bijwerken() {
-  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-proef"
-  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen proefomgeving gevonden; draai eerst taak 025." >&2; return 1; }
-  dir="$(mktemp -d)"
-  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
-    || { rm -rf "$dir"; return 1; }
-  bash "$dir/0001-stack-aanmaken.sh" hub-proef "$TASKS_REF" || rc=$?
-  rm -rf "$dir"
-  [[ "$rc" -eq 0 ]] || return "$rc"
-  # Wait for a running timer update instead of skipping it, so "done" means the test stack really was updated.
-  HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
-}
+# Taak 025 en 026 (proefomgeving hub-proef): vervallen. De proefomgeving en servertaak 0003 zijn verwijderd (TAK-0203);
+# 0013 zette hun units al uit.
+hosttask_025_proefomgeving_nieuwe_stack() { echo "Taak vervallen: de proefomgeving bestaat niet meer (TAK-0203)."; }
+hosttask_026_proefomgeving_oude_app_bijwerken() { hosttask_025_proefomgeving_nieuwe_stack; }
 # Taak 027: overstap van productie naar de nieuwe app (docs/omzetting/cutover.md, ADR 0095). Maakt de stack hub-prod
 # naast de oude app op de BESTAANDE PostgreSQL (DB_MODE=bestaand, schema hub) en draait daarna 0004-overstap.sh:
 # versleutelde back-up, proef stoppen, rollen, leesrecht op het oude schema, migraties en overname, shopsleutel,
@@ -656,7 +629,8 @@ install_updaten_vanuit_de_app() {
   dir="$(mktemp -d)"
   fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
     || { rm -rf "$dir"; return 1; }
-  for stack in hub-proef hub-prod; do
+  # Only hub-prod: the test environment hub-proef is gone (TAK-0203), even if its folder is still on the server.
+  for stack in hub-prod; do
     [[ -f "$root/$stack/.env" ]] || continue
     found=1
     bash "$dir/0001-stack-aanmaken.sh" "$stack" "$TASKS_REF" || { rc=$?; continue; }
@@ -664,7 +638,7 @@ install_updaten_vanuit_de_app() {
     bash "$root/$stack/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh" "$stack" --diagnose || true
   done
   rm -rf "$dir"
-  [[ "$found" -eq 1 ]] || { echo "FOUT: geen nieuwe stack gevonden; draai eerst taak 025." >&2; return 1; }
+  [[ "$found" -eq 1 ]] || { echo "FOUT: geen stack hub-prod gevonden." >&2; return 1; }
   return "$rc"
 }
 # Task 029: task 028 again, for the stack that did not exist (or did not work) at 028. The cutover (0004) only installs a

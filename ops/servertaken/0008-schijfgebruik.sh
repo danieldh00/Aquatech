@@ -56,7 +56,7 @@ report() {
 unused_hub_images() {
   local keep="" key file ref repo line
   for file in images.env images.prev.env; do
-    for key in APP_IMAGE WEB_IMAGE OLD_APP_IMAGE; do
+    for key in APP_IMAGE WEB_IMAGE; do
       ref="$(env_get "$key" "$STACK_DIR/$file" 2>/dev/null || true)"
       [ -n "$ref" ] && keep+=" ${ref#*@}"
     done

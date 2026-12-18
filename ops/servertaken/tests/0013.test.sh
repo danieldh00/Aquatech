@@ -72,7 +72,7 @@ nothing_changed() {
 }
 
 reset
-if run hub-proef; then fail "other stack"; fi; grep -q 'alleen voor hub-prod' "$WORK/out" || fail "stack error"
+if run hub-test; then fail "other stack"; fi; grep -q 'alleen voor hub-prod' "$WORK/out" || fail "stack error"
 pass "only the stack hub-prod is accepted"
 
 reset; echo unhealthy >"$FAKE_STATE/health"

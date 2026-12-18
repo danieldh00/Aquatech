@@ -4,27 +4,26 @@
 #            van de app laten werken, met dezelfde bestandskoppeling als de oude app (deploy/apps01/update.sh):
 #              <stack>/update/request/  (de app schrijft: request.json = controleren of installeren, policy.json)
 #              <stack>/update/status/   (dit script en 0002 schrijven: status.json, run.json; de app leest alleen)
-#            De app rolt zelf niets uit (geen Docker-socket, geen root). Deze taak vervangt de kwartiertimer van 0003
-#            (die riep 0002 rechtstreeks aan) door een run die policy.json respecteert.
-# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh <hub-proef|hub-prod> [--installeren|--aanvraag|--timer|--diagnose]
+#            De app rolt zelf niets uit (geen Docker-socket, geen root). De kwartiertimer draait een run die policy.json
+#            respecteert.
+# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh hub-prod [--installeren|--aanvraag|--timer|--diagnose]
 #              --installeren  mappen + units zetten (hub-<stack>-aanvraag.path, hub-<stack>-bijwerken.timer en .service;
-#                             de bestaande unitnamen van 0003 worden overschreven), 0002 --force draait één keer zodat
+#                             bestaande units met die naam worden overschreven), 0002 --force draait één keer zodat
 #                             de app de nieuwe mounts krijgt, en meteen een controle.
 #              --aanvraag     aangeroepen door de path-unit: handelt request.json af (eerst weggehaald)
 #              --diagnose     alleen lezen: toont of de units actief zijn, de laatste regels van hun log, de rechten van
 #                             update/request en welke mappen de app-container echt gemount heeft (waarom doet een knop niets?)
 #              --timer        aangeroepen door de timer: controleert; installeert alleen als automatisch aan staat en
 #                             het uitrolvenster open is
-# Vereist:   root; 0001 uitgevoerd (de stackmap met repo, .env en geheimen); voor hub-proef servertaak 0003.
+# Vereist:   root; 0001 uitgevoerd (de stackmap met repo, .env en geheimen).
 # Idempotent: ja. De aanvraagmap is door de app beschrijfbaar: niets daarin wordt vertrouwd (geen symlinks, kleine
 #            bestanden, de versie moet gelijk zijn aan wat het kanaal nu oplevert).
-# Terugdraaien: `systemctl disable --now hub-<stack>-aanvraag.path hub-<stack>-bijwerken.timer`, de units weghalen en
-#            0003 --installeren opnieuw draaien (zet de oude timer terug).
+# Terugdraaien: `systemctl disable --now hub-<stack>-aanvraag.path hub-<stack>-bijwerken.timer` en de units weghalen.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
-[[ "$STACK" =~ ^hub-(proef|prod)$ ]] || die "deze taak is voor hub-proef of hub-prod"
+[ "$STACK" = hub-prod ] || die "deze taak is voor hub-prod"
 MODE="${2:-}"
 [[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose)$ ]] || die "geef --installeren, --aanvraag, --timer of --diagnose"
 [ "$(id -u)" = 0 ] || die "draai als root"
@@ -206,12 +205,7 @@ UNIT
     systemctl enable --now "$STACK-aanvraag.path" "$STACK-bijwerken.timer"
     log "units $STACK-aanvraag.path en $STACK-bijwerken.timer staan aan"
     # One run now: the app gets the new mounts (--force recreates it) and the screen gets its first status.
-    # A stopped proef stays stopped (0003 starts it).
-    if [ "$STACK" = hub-proef ] && [ -z "$(compose ps -q 2>/dev/null || true)" ]; then
-      log "proefomgeving staat uit; verversen (0003) start hem"
-    else
-      HUB_UPDATE_WAIT=900 bash "$UPDATE_TASK" "$STACK" --force
-    fi
+    HUB_UPDATE_WAIT=900 bash "$UPDATE_TASK" "$STACK" --force
     ;;
   --aanvraag)
     ensure_dirs
@@ -238,8 +232,6 @@ UNIT
     ;;
   --timer)
     ensure_dirs
-    # Nothing to roll out for a stopped proef: 0003 starts it.
-    if [ "$STACK" = hub-proef ] && [ -z "$(compose ps -q 2>/dev/null || true)" ]; then log "proefomgeving staat uit"; exit 0; fi
     check_only || exit 1
     [ "$(status_value available)" != "$(status_value current)" ] || { log "geen nieuwe versie"; exit 0; }
     auto_enabled || { log "automatisch bijwerken staat uit; versie $(status_value available) wacht op Nu updaten"; exit 0; }
