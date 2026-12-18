@@ -23,6 +23,7 @@ final class UserAccess
         if (config('session.driver') !== 'database') {
             return 0;
         }
+        // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         $table = config('session.table');
 
         return DB::table(is_string($table) ? $table : 'sessions')->where('user_id', $user->id)->delete();

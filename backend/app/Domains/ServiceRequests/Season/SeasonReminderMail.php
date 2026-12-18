@@ -58,6 +58,7 @@ final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, Sh
 
     public function failed(?Throwable $error): void
     {
+        // The claim id is the uuid of this job's own row, so no tenant_id filter is needed (a queued job has no tenancy).
         DB::table('season_reminders_sent')->where('id', $this->claimId)->where('skipped', false)->delete();
     }
 }

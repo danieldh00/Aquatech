@@ -31,6 +31,7 @@ final class EndOtherSessionsController
         // A new token makes every remember cookie, also the one of this browser, worthless.
         $user->forceFill(['remember_token' => Str::random(60)])->save();
 
+        // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         $table = config('session.table');
         $sessions = DB::table(is_string($table) ? $table : 'sessions')
             ->where('user_id', $user->id)

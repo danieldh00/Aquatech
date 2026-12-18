@@ -39,6 +39,7 @@ final class ResetTwoFactorCommand extends Command
             'two_factor_confirmed_at' => null,
             'remember_token' => null,
         ])->save();
+        // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $audit->record('2fa.reset', $user->id, ['via' => 'cli']);
 

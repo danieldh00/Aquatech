@@ -35,10 +35,10 @@ final class CustomerOrderChanges
             unset($op['unit_excl_cents']);
             $clean[] = $op;
         }
-        $logged = DB::table('web_order_changes')->where('web_order_id', $order->id)->count();
+        $logged = DB::table('web_order_changes')->where('tenant_id', $order->tenant_id)->where('web_order_id', $order->id)->count();
         $changed = $this->editor->change($order->id, $clean, ['kind' => OrderEditor::CUSTOMER, 'id' => $user->id, 'name' => $user->name]);
         // A repeated request changes nothing: no second mail.
-        if (DB::table('web_order_changes')->where('web_order_id', $order->id)->count() === $logged) {
+        if (DB::table('web_order_changes')->where('tenant_id', $order->tenant_id)->where('web_order_id', $order->id)->count() === $logged) {
             return $changed;
         }
         if (trim($changed->email) !== '') {

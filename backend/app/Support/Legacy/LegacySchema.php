@@ -31,6 +31,7 @@ final class LegacySchema
             throw new RuntimeException("Invalid table name: {$name}");
         }
 
+        // The old app's schema is read as a whole (one organisation, ADR 0011); the importers set tenant_id on what they write.
         return DB::table($this->schema.'.'.$name);
     }
 

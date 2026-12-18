@@ -25,7 +25,7 @@ final class ErrorRetention
         $days = $this->settings->int('logErrorRetentionDays');
 
         return [
-            // Framework table without a tenant column: there is one organisation (ADR 0011).
+            // Framework table without a tenant_id column: there is one organisation (ADR 0011).
             'failed_jobs' => DB::table('failed_jobs')->where('failed_at', '<', CarbonImmutable::now()->subDays($days))->delete(),
             'incidents' => $this->monitor->prune($days),
             'log_lines' => $this->pruneLog($days),

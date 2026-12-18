@@ -7,17 +7,6 @@
     "app/Domains/Webshop/Storefront/Forms/ShopCartFormController.php",
     "app/Domains/Webshop/Storefront/ProfilePageController.php"
   ],
-  "raw_db_without_tenant": [
-    "app/Domains/Account/EndOtherSessionsController.php",
-    "app/Domains/Auth/Console/ResetTwoFactorCommand.php",
-    "app/Domains/Auth/Console/RevokeSessionsCommand.php",
-    "app/Domains/Klanten/CustomerReferences.php",
-    "app/Domains/Klanten/PersonData/CustomerRecordSource.php",
-    "app/Domains/Monitoring/ErrorRetention.php",
-    "app/Domains/ServiceRequests/Season/SeasonReminderMail.php",
-    "app/Domains/Team/UserAccess.php",
-    "app/Domains/Webshop/Orders/CustomerOrderChanges.php",
-    "app/Support/Legacy/LegacySchema.php"
-  ],
+  "raw_db_without_tenant": [],
   "request_all": []
 }
