@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.1',
+      date: '2026-12-18',
+      title: 'Hoofdproducten en categorieën samenvoegen',
+      items: [
+        { text: 'Twee of meer hoofdproducten kies je in de artikellijst en voeg je samen met "Groepen samenvoegen": je kiest welk hoofdproduct blijft, ziet alle subartikelen met hun optiewaarde, sleept ze in de gewenste volgorde en moet dubbele waarden eerst aanpassen. De andere hoofdproducten worden gearchiveerd en hun webshopadres stuurt door.', for: ['voorraad'] },
+        { text: 'In Artikelen > Indeling vink je categorieën aan en voeg je ze samen in één categorie ("Samenvoegen…"). Artikelen en onderliggende categorieën gaan mee, de lege categorieën verdwijnen en hun webshopadres stuurt door naar de gekozen categorie.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.97.0',
       date: '2026-12-18',
       title: 'Voorraad bij gereed werkorders en veiligere achtergrondtaken',
