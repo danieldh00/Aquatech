@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.3',
+      date: '2026-12-18',
+      title: 'Schijfruimte, veiliger updaten en privacy over alle onderdelen',
+      items: [
+        { text: 'Back-ups en de hersteltest slaan zichzelf over als de schijf van de server te vol zou raken; de back-upkaart toont de vrije ruimte en de verwachte grootte van de volgende back-up. Bewaking waarschuwt al onder 25% vrij, ruim vóór updates bij 20% stoppen.', for: ['beheer'] },
+        { text: 'Elke update maakt eerst een back-up en test de migraties op een wegwerpkopie van de gegevens. Mislukt dat, dan blijft de huidige versie draaien en staat de reden in Systeem > Updates.', for: ['beheer'] },
+        { text: 'Een klant wissen (AVG) of zijn gegevens exporteren neemt nu ook offertes, werkorders, meldingen, beregeningsplannen, webshopbestellingen en facturen mee. Definitieve facturen blijven bewaard (fiscale bewaarplicht).', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.97.2',
+      date: '2026-12-18',
+      title: 'Webshop: variantkeuze toont weer de optiewaarde',
+      items: [
+        { text: 'Op productkaarten en productpagina\'s met varianten toont de keuzelijst "Variant" weer de maat of waarde van elk subartikel in plaats van de artikelcode.' },
+      ],
+    },
+    {
       version: '1.97.1',
       date: '2026-12-18',
       title: 'Hoofdproducten en categorieën samenvoegen',

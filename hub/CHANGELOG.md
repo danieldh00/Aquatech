@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.97.3
+
+- TAK-0186: `back-up-lib.sh` estimates the size of a backup/restore test (`estimate_backup_kb`, `estimate_restore_kb`, `enough_space_for`); 0009 and 0007 skip with state `overgeslagen` when less than 10% of the disk would stay free; back-ups.json carries `space`. New servertaak `0010-schijfruimte-vrijmaken.sh` (dry run, `--uitvoeren`, daily timer; fixed retention, never chains, key or pgdata). Bewaking: host disk below 25% = waarschuwing, below 20% = fout, next full backup does not fit = waarschuwing; new check `fysieke-back-up`. Host task 033.
+- TAK-0187: 0002 (production, new app image) makes or reuses a backup of the last hour and runs `php artisan migrate` of the new image on a throw-away copy (internal network, 600 s limit) before anything changes; a failure stops the update and marks the images failed. `MIGRATION_DRYRUN=off` skips only the dry run. 0006 shows the preparation in run.json. `0009 --noodherstel <file>` and runbook `docs/noodherstel-nieuwe-stack.md` (ADR 0158).
+- TAK-0188: `PersonDataSource` for quotes, work orders, service requests, plans, webshop and invoices (tagged); export has a sheet per domain, erase blocks on open work and keeps final invoices; convention test: every table with a personal column is covered or exempt.
+
+## 1.97.2
+
+- Melding: TAK-0196.
+- `ShopCatalogue::rowsOf` read `sub_values` only when it was an array, but `CatalogueFeed::build` writes it as an object (so an empty one stays `{}` in JSON). Since the shop pages are built in-process from that feed (TAK-0183 parts 3 and 4) it stayed a `stdClass`, every sub-article looked like it had no values and the label fell back to the article code. New `ShopCatalogue::mapOf` accepts both. Test: `ShopCatalogueInProcessFeedTest`.
+- Docblock of `NativeShopPages::missing()` back above the function (review note on TAK-0194/0195).
+
 ## 1.97.1
 
 - Melding: TAK-0194, TAK-0195.
