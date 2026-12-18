@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.0',
+      date: '2026-12-18',
+      title: 'Offerte- en werkorderscherm opgeschoond, geen zichtbare verandering',
+      items: [],
+    },
+    {
       version: '1.97.9',
       date: '2026-12-18',
       title: 'Veelgestelde vragen in de voet en voet blijft onderaan',
