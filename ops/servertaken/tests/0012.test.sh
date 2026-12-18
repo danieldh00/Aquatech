@@ -47,7 +47,10 @@ grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "v
 hook_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-completed.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
 case "$hook_text" in *'df --output=pcent'*) ;; *) fail "disk guard in hook" ;; esac
 case "$hook_text" in *'sudo -n find /home/ci/runner/_work'*) ;; *) fail "workspace must be removed with sudo (root-owned container files)" ;; esac
-grep -qF 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "hook must also run before a job"
+grep -qF 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "separate job-started hook"
+start_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-started.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
+case "$start_text" in *'chown -R ci:ci'*) ;; *) fail "job-started hook must chown the workspace" ;; esac
+case "$start_text" in *'rm -rf'*) fail "job-started hook must not delete the workspace the runner just created" ;; esac
 cron_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/etc/cron.d/aquatech-docker-prune" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
 case "$cron_text" in *"docker builder prune -af --filter until=168h"*) ;; *) fail "weekly builder prune" ;; esac
 

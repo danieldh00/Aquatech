@@ -141,7 +141,7 @@ for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || 
 # Hook and cron text live here once; the cloud-init script (new VM) and --bijwerken (existing VM) both write them from base64.
 HOOK_B64="$(base64 -w0 <<'HOOK'
 #!/usr/bin/env bash
-# Runs before AND after every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+# Runs after every job: forget registry logins and leftover files so the next job (another branch) starts clean.
 # The workspace is removed with sudo: containers (docker, compose) leave root-owned files in it that user ci cannot delete,
 # and a half-removed workspace makes the next checkout fail with "Permission denied".
 rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
@@ -151,6 +151,13 @@ sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name
 used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
 if [ "${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
 HOOK
+)"
+# Runs before every job (the runner has already created the workspace by then, so nothing is deleted here): give the
+# workspace back to user ci, in case containers of an earlier job left root-owned files that make the checkout fail.
+START_B64="$(base64 -w0 <<'START'
+#!/usr/bin/env bash
+sudo -n chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true
+START
 )"
 # Weekly clean-up of images and build cache so the disk never fills up.
 CRON_B64="$(printf '%s\n' '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1; docker builder prune -af --filter until=168h >/dev/null 2>&1' | base64 -w0)"
@@ -186,7 +193,7 @@ case "$MODE" in
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
-    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && (grep -q ACTIONS_RUNNER_HOOK_JOB_STARTED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && chown -R ci:ci /home/ci/runner/_work 2>/dev/null; rm -rf /home/ci/runner/_work/Aquatech; systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
+    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && chown -R ci:ci /home/ci/runner/_work 2>/dev/null; rm -rf /home/ci/runner/_work/Aquatech; systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
     case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
     exit 0 ;;
   --opruimen)
@@ -265,7 +272,9 @@ write_files:
       echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh
       chmod 0755 /home/ci/hooks/job-completed.sh
       echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
-      echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
+      echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh
+      chmod 0755 /home/ci/hooks/job-started.sh
+      echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.
