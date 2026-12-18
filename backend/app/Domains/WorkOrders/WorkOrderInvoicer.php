@@ -54,7 +54,7 @@ final class WorkOrderInvoicer
             if ($fromQuote !== null) {
                 $draft = $fromQuote['draft'];
                 // With sales orders the final invoice holds only the labour, but the material of the quote was delivered and invoiced by the orders: it is not "Meerwerk" (TAK-0192, F-04).
-                $orderedCodes = array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $this->quotes->forCosting($fromQuote['links']['quote_id'] ?? $workOrder->quote_id)['lines'] ?? [])));
+                $orderedCodes = array_values(array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $this->quotes->forCosting($fromQuote['links']['quote_id'] ?? $workOrder->quote_id)['lines'] ?? []))));
                 $draft['lines'] = [...($draft['lines'] ?? []), ...$this->extraMaterial($workOrder, $draft['lines'] ?? [], $warnings, $orderedCodes)];
                 $links = ['source' => 'werkorder', 'quote_id' => $fromQuote['links']['quote_id'] ?? $workOrder->quote_id, 'work_order_id' => $workOrder->id];
             } else {
