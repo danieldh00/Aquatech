@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.97.9
+
+Voet: link `pagina/veelgestelde-vragen/` in ShopFooter.vue. Sticky footer in storefront.css: body flex-kolom met min-height 100vh, `#app` display contents, `.shop-main` flex 1. Migratie 0645 maakt de gepubliceerde pagina `veelgestelde-vragen` (FAQ-blok) voor elke organisatie met shop_content, alleen als hij nog niet bestaat; voorheen was dit een 404 tot iemand hem in Beheer schreef.
+
+## 1.97.8
+
+`content.css`: `.sc-form` is een flex-kolom met vaste gap; `.sc-pair` lijnt onderaan uit; ruimere `.pb-block`, `.pb-fields`, toolbar en toevoeg-knoppen.
+
+## 1.97.7
+
+IndelingView: eenheden als chip met ×-knop (aria-label ongewijzigd), tweestapsbevestiging behouden.
+
 ## 1.97.6
 
 Opruiming zonder gedragsverandering (TAK-0193): composable `useLeaveSignal` (AbortSignal die afgaat bij verlaten van het scherm) en `isAbortError`; eerste gebruik in Prijsfactor (`fetchPriceOverview(client, signal)`). ArticleSuppliers-verpakkingsrijen kregen een stabiele key in PR 1122.

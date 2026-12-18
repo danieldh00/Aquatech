@@ -13,6 +13,28 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.9',
+      date: '2026-12-18',
+      title: 'Veelgestelde vragen in de voet en voet blijft onderaan',
+      items: [
+        { text: 'Onder Klantenservice in de voet van de webshop staat nu een link naar Veelgestelde vragen.' },
+        { text: 'De pagina Veelgestelde vragen wordt automatisch aangemaakt (antwoorden uit de voorwaarden en het herroepingsrecht); je kunt hem in Beheer aanpassen.' },
+        { text: 'Op korte pagina\'s (zoals Pagina niet gevonden) staat de voet nu onderaan het scherm.' },
+      ],
+    },
+    {
+      version: '1.97.8',
+      date: '2026-12-18',
+      title: 'Pagina bewerken bij Webshop-inhoud heeft nette tussenruimte',
+      items: [],
+    },
+    {
+      version: '1.97.7',
+      date: '2026-12-18',
+      title: 'Eenheden op de Indeling-pagina staan netjes als compacte labels',
+      items: [],
+    },
+    {
       version: '1.97.6',
       date: '2026-12-18',
       title: 'Prijsoverzicht stopt met laden als je het scherm verlaat',
