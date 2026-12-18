@@ -12,8 +12,8 @@ use Illuminate\Queue\InteractsWithQueue;
 
 /**
  * One round of the Drive copy in the queue (ADR 0115): "Nu uploaden" and the hourly round, because an upload can take
- * longer than a web request may and must not hold up the scheduler (Melding: TAK-0190). Unique: a round that is still
- * waiting or running is not queued twice. The outcome lands in the log of the screen.
+ * longer than a web request may and must not hold up the scheduler (Melding: TAK-0190). Unique per source: a round
+ * that is still waiting or running is not queued twice. The outcome lands in the log of the screen.
  */
 final class SyncDriveJob implements ShouldBeUnique, ShouldQueue
 {
@@ -32,6 +32,12 @@ final class SyncDriveJob implements ShouldBeUnique, ShouldQueue
     public function __construct(public readonly string $source = 'handmatig')
     {
         $this->onConnection(LongQueue::connection());
+    }
+
+    /** One waiting round per source, so "Nu uploaden" is never swallowed by the hourly round. */
+    public function uniqueId(): string
+    {
+        return $this->source;
     }
 
     public function handle(DriveBackup $drive): void
