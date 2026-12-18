@@ -120,16 +120,59 @@ docker_login() {
 verify() {
   local code visibility body
   body="$(mktemp)"
-  trap 'rm -f "$body"' RETURN
   [ -f "$NETRC_FILE" ] || die "geen token geïnstalleerd; draai --installeren"
   code="$(curl -sS -m 30 -o "$body" -w '%{http_code}' --netrc-file "$NETRC_FILE" "$API_BASE/repos/$REPO" 2>/dev/null || echo 000)"
   if [ "$code" = 200 ]; then
     visibility="$(grep -o '"private": *\(true\|false\)' "$body" | head -n1 | tr -d ' ' || true)"
     log "GitHub accepteert het token voor $REPO ($visibility)"
   fi
+  rm -f "$body"
   [ "$code" = 200 ] || die "GitHub antwoordt $code voor $REPO: token verlopen, verkeerde repository of geen leesrecht op Contents"
 }
 
+
+# Shows what is installed and whether GitHub accepts it (read-only).
+run_status() {
+  local file
+  for file in "$TOKEN_FILE" "$GHCR_FILE" "$NETRC_FILE"; do
+    if [ -f "$file" ]; then log "aanwezig: $file ($(stat -c '%a %U' "$file"))"; else log "ontbreekt: $file"; fi
+  done
+  if grep -qF "$BEGIN_MARK" "$CURLRC" 2>/dev/null; then log "curl: blok aanwezig in $CURLRC"; else log "curl: blok ontbreekt in $CURLRC"; fi
+  verify
+}
+
+# Installs the tokens (asks for the ones that are missing, or both when MODE is --vervangen) and verifies.
+# A function, not top-level code: the wizard runs it in-process and sends its source to apps01 (declare -f), because
+# the script itself cannot be re-read when it was started as `bash <(curl ...)`.
+run_install() {
+
+  if [ "$MODE" = "--vervangen" ] || [ ! -f "$TOKEN_FILE" ]; then
+    read_token "Fine-grained GitHub-token (alleen deze repository, Contents: Read-only)" GITHUB_TOKEN_FILE
+    write_secret "$TOKEN_FILE" "$REPLY_TOKEN"
+    log "github-token opgeslagen (0600)"
+  fi
+  if [ "$MODE" = "--vervangen" ] || [ ! -f "$GHCR_FILE" ]; then
+    read_token "Classic GitHub-token met alleen de scope read:packages" GHCR_TOKEN_FILE
+    write_secret "$GHCR_FILE" "$REPLY_TOKEN"
+    log "ghcr-token opgeslagen (0600)"
+  fi
+
+  write_netrc
+  write_curlrc
+  log "curl: alleen GitHub-hosts krijgen het token (netrc in $NETRC_FILE)"
+  write_git_helper
+  docker_login
+  verify
+  log "klaar. Controle: sudo bash 0011-github-toegang.sh --status"
+}
+
+# The installer as a standalone script text (functions + settings from this run), for apps01.
+remote_task() {
+  printf '%s\n' 'set -euo pipefail'
+  declare -f log die read_token write_secret write_netrc write_curlrc write_git_helper docker_login verify run_install run_status
+  declare -p AQ_ETC CURLRC GHCR_USER REPO API_BASE TOKEN_FILE GHCR_FILE NETRC_FILE BEGIN_MARK END_MARK
+  printf '%s\n' 'MODE=--vervangen; run_install; run_status'
+}
 
 # --wizard: both tokens once, installed here and (after a yes) on apps01 through ssh.
 if [ "$MODE" = "--wizard" ]; then
@@ -147,46 +190,24 @@ TXT
   chmod 0700 "$scratch"
   printf '%s\n' "$GH_VALUE" >"$scratch/gh"; printf '%s\n' "$GHCR_VALUE" >"$scratch/ghcr"
   log "installeren op deze machine"
-  GITHUB_TOKEN_FILE="$scratch/gh" GHCR_TOKEN_FILE="$scratch/ghcr" bash "$0" --vervangen
-  bash "$0" --status
+  ( GITHUB_TOKEN_FILE="$scratch/gh" GHCR_TOKEN_FILE="$scratch/ghcr" MODE=--vervangen; run_install; run_status )
   APPS01="${APPS01_SSH:-daniel@apps01}"
   [[ "$APPS01" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]] || die "APPS01_SSH ongeldig"
   answer="j"
   if [ -z "${AQ_ASSUME_YES:-}" ] && { exec 3</dev/tty; } 2>/dev/null; then read -r -p "Nu ook op $APPS01 installeren? [J/n]: " answer <&3 || answer=j; fi
   if [ "${answer:-j}" = n ] || [ "${answer:-j}" = N ]; then log "apps01 overgeslagen: draai deze wizard daar later zelf"; exit 0; fi
   # Runs as root on apps01: reads the two tokens from the first two stdin lines and the task from the rest, installs, shows status.
-  remote_program='umask 077; d="$(mktemp -d)"; trap "rm -rf \"\$d\"" EXIT; IFS= read -r a; IFS= read -r b; printf "%s\n" "$a" >"$d/g"; printf "%s\n" "$b" >"$d/c"; cat >"$d/task.sh"; GITHUB_TOKEN_FILE="$d/g" GHCR_TOKEN_FILE="$d/c" bash "$d/task.sh" --vervangen && bash "$d/task.sh" --status'
+  remote_program='umask 077; d="$(mktemp -d)"; trap "rm -rf \"\$d\"" EXIT; IFS= read -r a; IFS= read -r b; printf "%s\n" "$a" >"$d/g"; printf "%s\n" "$b" >"$d/c"; cat >"$d/task.sh"; GITHUB_TOKEN_FILE="$d/g" GHCR_TOKEN_FILE="$d/c" bash "$d/task.sh"'
   log "installeren op $APPS01 (via ssh)"
-  { printf '%s\n%s\n' "$GH_VALUE" "$GHCR_VALUE"; cat "$0"; } | ssh -o BatchMode=yes "$APPS01" "sudo -n bash -c $(printf '%q' "$remote_program")" \
+  { printf '%s\n%s\n' "$GH_VALUE" "$GHCR_VALUE"; remote_task; } | ssh -o BatchMode=yes "$APPS01" "sudo -n bash -c $(printf '%q' "$remote_program")" \
     || die "installatie op $APPS01 mislukt (ssh-sleutel of passwordless sudo aanwezig?)"
   log "klaar op beide machines. Daarna kun je de repo private zetten (ADR 0159, stap 5)."
   exit 0
 fi
 
 if [ "$MODE" = "--status" ]; then
-  for file in "$TOKEN_FILE" "$GHCR_FILE" "$NETRC_FILE"; do
-    if [ -f "$file" ]; then log "aanwezig: $file ($(stat -c '%a %U' "$file"))"; else log "ontbreekt: $file"; fi
-  done
-  if grep -qF "$BEGIN_MARK" "$CURLRC" 2>/dev/null; then log "curl: blok aanwezig in $CURLRC"; else log "curl: blok ontbreekt in $CURLRC"; fi
-  verify
+  run_status
   exit 0
 fi
 
-if [ "$MODE" = "--vervangen" ] || [ ! -f "$TOKEN_FILE" ]; then
-  read_token "Fine-grained GitHub-token (alleen deze repository, Contents: Read-only)" GITHUB_TOKEN_FILE
-  write_secret "$TOKEN_FILE" "$REPLY_TOKEN"
-  log "github-token opgeslagen (0600)"
-fi
-if [ "$MODE" = "--vervangen" ] || [ ! -f "$GHCR_FILE" ]; then
-  read_token "Classic GitHub-token met alleen de scope read:packages" GHCR_TOKEN_FILE
-  write_secret "$GHCR_FILE" "$REPLY_TOKEN"
-  log "ghcr-token opgeslagen (0600)"
-fi
-
-write_netrc
-write_curlrc
-log "curl: alleen GitHub-hosts krijgen het token (netrc in $NETRC_FILE)"
-write_git_helper
-docker_login
-verify
-log "klaar. Controle: $0 --status"
+run_install

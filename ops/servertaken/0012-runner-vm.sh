@@ -9,7 +9,8 @@
 #                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
 #                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
-#              --bijwerken update an EXISTING VM in place (no recreate): rewrites the job-completed hook and the weekly prune cron through the guest agent. Only needs CIVM_VMID.
+#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): rewrites both hooks and the weekly prune cron through the guest agent and first does a full clean-up (docker prune incl. volumes, tool and package caches). Only needs CIVM_VMID.
+#              --disk-vergroten  grow the disk of an EXISTING VM by CIVM_DISK_GROW_GB (default 40) GiB: checks the free space of the storage first, runs qm resize and then growpart + resize2fs inside the VM. Refuses while a job runs.
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
@@ -44,7 +45,7 @@ log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
 MODE="${1:---aanmaken}"
-[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status|--bijwerken)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen, --status of --bijwerken"
+[[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status|--bijwerken|--disk-vergroten)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen, --status, --bijwerken of --disk-vergroten"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
 # Check the tools this task needs before any prompt (apt-get install -y <package> when one is missing).
@@ -106,17 +107,10 @@ if [ "$MODE" = "--wizard" ]; then
     [ "$(ask "Cluster-firewall nu aanzetten? [j/N]: " n)" = j ] || die "zet de cluster-firewall aan (Datacenter > Firewall > Options) en start opnieuw"
     pvesh set /cluster/firewall/options --enable 1
   fi
-  bash "$0" --aanmaken
-  log "wachten tot de runner-service actief is (max 20 min)"
-  for _ in $(seq 1 120); do
-    if qm guest exec "$CIVM_VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null | grep -q '"out-data" *: *"active'; then ready=1; break; fi
-    sleep 10
-  done
-  [ "${ready:-0}" = 1 ] || die "runner niet actief na 20 min: kijk met 'qm terminal $CIVM_VMID' in /var/log/aquatech-runner-setup.log; het token blijft in het snippet tot --opruimen"
-  bash "$0" --opruimen
-  bash "$0" --status
-  log "klaar. Controleer in GitHub (Settings > Actions > Runners) dat 'aquatech' Idle is; zet daarna RUNS_ON."
-  exit 0
+  # Fall through to the normal --aanmaken flow below, in this same shell: the script cannot be re-read when it was
+  # started as `bash <(curl ...)`, so it must never call itself ($0 is then a pipe). The follow-up steps run at the end.
+  WIZARD=1
+  MODE="--aanmaken"
 fi
 
 VMID="${CIVM_VMID:-}"
@@ -148,44 +142,87 @@ for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || 
 # Hook and cron text live here once; the cloud-init script (new VM) and --bijwerken (existing VM) both write them from base64.
 HOOK_B64="$(base64 -w0 <<'HOOK'
 #!/usr/bin/env bash
-# After every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+# Runs after every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+# The workspace is removed with sudo: containers (docker, compose) leave root-owned files in it that user ci cannot delete,
+# and a half-removed workspace makes the next checkout fail with "Permission denied".
 rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
-find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
-# Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
+# CI smoke tests create a fixed-name network; a leftover one would fail the next job.
+docker network prune -f >/dev/null 2>&1 || true
+sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
+docker volume prune -af >/dev/null 2>&1 || true
+# Disk guard (the VM disk is thin-provisioned on the host): from 60% used drop all unused images and the whole build
+# cache; from 80% also the tool, npm and composer caches (they are downloaded again by the next job).
 used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
-if [ "${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
+if [ "${used:-0}" -ge 60 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
+if [ "${used:-0}" -ge 80 ]; then rm -rf /home/ci/.npm /home/ci/.cache /home/ci/.composer /home/ci/runner/_work/_tool 2>/dev/null || true; fi
 HOOK
+)"
+# Runs before every job (the runner has already created the workspace by then, so nothing is deleted here): give the
+# workspace back to user ci, in case containers of an earlier job left root-owned files that make the checkout fail.
+START_B64="$(base64 -w0 <<'START'
+#!/usr/bin/env bash
+sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec chown -R ci:ci {} + 2>/dev/null || true
+START
 )"
 # Weekly clean-up of images and build cache so the disk never fills up.
 CRON_B64="$(printf '%s\n' '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1; docker builder prune -af --filter until=168h >/dev/null 2>&1' | base64 -w0)"
 
 vm_exists() { qm status "$VMID" >/dev/null 2>&1; }
 
+# Shows the VM state, thin pool usage, firewall rules and the runner service.
+do_status() {
+  vm_exists || die "VM $VMID bestaat niet"
+  qm status "$VMID"
+  # LVM thin pools overcommit: warn when a pool is above 80% (a full pool freezes every VM on it).
+  if command -v lvs >/dev/null 2>&1; then
+    lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ && $3+0 >= 80 {printf "WAARSCHUWING: thin pool %s is %s%% vol: ruim ruimte op of vergroot de pool\n", $1, $3}' >&2 || true
+    lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
+  fi
+  if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
+  grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
+  qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+}
+
+# Removes the cloud-init snippet (it holds the registration token) from the host.
+do_opruimen() {
+  vm_exists || die "VM $VMID bestaat niet"
+  qm set "$VMID" --delete cicustom >/dev/null
+  rm -f "$SNIPPET_DIR/$SNIPPET_NAME"
+  log "cloud-init snippet met het registratietoken verwijderd"
+}
+
 case "$MODE" in
   --status)
-    vm_exists || die "VM $VMID bestaat niet"
-    qm status "$VMID"
-    # LVM thin pools overcommit: warn when a pool is above 80% (a full pool freezes every VM on it).
-    if command -v lvs >/dev/null 2>&1; then
-      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ && $3+0 >= 80 {printf "WAARSCHUWING: thin pool %s is %s%% vol: ruim ruimte op of vergroot de pool\n", $1, $3}' >&2 || true
-      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
-    fi
-    if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
-    grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
-    qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+    do_status
     exit 0 ;;
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
-    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env)" 2>&1)" || die "guest exec mislukt: $update_out"
-    case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: nieuwe hook actief bij de volgende job, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
+    update_out="$(qm guest exec "$VMID" -- bash -c "set -e; if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi; { docker system prune -af --volumes >/dev/null 2>&1 || true; rm -rf /home/ci/.npm /home/ci/.cache /home/ci/.composer /home/ci/runner/_work/_tool; } && install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && { chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true; } && rm -rf /home/ci/runner/_work/Aquatech && systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
+    case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
+    exit 0 ;;
+  --disk-vergroten)
+    vm_exists || die "VM $VMID bestaat niet"
+    GROW_GB="${CIVM_DISK_GROW_GB:-40}"
+    [[ "$GROW_GB" =~ ^[0-9]{1,3}$ ]] && [ "$GROW_GB" -ge 1 ] && [ "$GROW_GB" -le 200 ] || die "CIVM_DISK_GROW_GB moet 1-200 zijn"
+    disk_line="$(qm config "$VMID" | grep '^scsi0:' || true)"
+    [ -n "$disk_line" ] || die "scsi0 van VM $VMID niet gevonden"
+    disk_storage="${disk_line#scsi0: }"; disk_storage="${disk_storage%%:*}"
+    [[ "$disk_storage" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "opslagnaam van scsi0 onleesbaar"
+    free_kib="$(pvesm status --storage "$disk_storage" 2>/dev/null | awk 'NR==2{print $6}')"
+    [[ "$free_kib" =~ ^[0-9]+$ ]] || die "vrije ruimte van opslag $disk_storage niet te lezen"
+    # The host also runs production: keep 10 GiB free on the storage after growing (thin pools overcommit, a full pool freezes every VM).
+    [ "$free_kib" -ge $(( (GROW_GB + 10) * 1024 * 1024 )) ] || die "opslag $disk_storage heeft $((free_kib / 1024 / 1024)) GiB vrij; nodig: $((GROW_GB + 10)) GiB (vergroting + 10 GiB marge). Kies een kleinere CIVM_DISK_GROW_GB of ruim eerst op"
+    log "opslag $disk_storage: $((free_kib / 1024 / 1024)) GiB vrij; schijf van VM $VMID +${GROW_GB} GiB"
+    guard_out="$(qm guest exec "$VMID" -- bash -c "if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi" 2>&1)" || die "guest exec mislukt: $guard_out"
+    case "$guard_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) ;; *) die "er loopt een job; probeer later opnieuw: $guard_out" ;; esac
+    qm resize "$VMID" scsi0 "+${GROW_GB}G" >/dev/null
+    grow_out="$(qm guest exec "$VMID" -- bash -c "set -e; src=\$(findmnt -no SOURCE /); disk=\$(lsblk -no PKNAME \"\$src\"); part=\$(cat /sys/class/block/\$(basename \"\$src\")/partition); growpart /dev/\$disk \$part || true; resize2fs \"\$src\"; df -h /" 2>&1)" || die "schijf vergroten in de VM mislukt: $grow_out"
+    case "$grow_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: schijf vergroot en bestandssysteem uitgebreid" ;; *) die "schijf vergroten in de VM mislukt: $grow_out" ;; esac
     exit 0 ;;
   --opruimen)
-    vm_exists || die "VM $VMID bestaat niet"
-    qm set "$VMID" --delete cicustom >/dev/null
-    rm -f "$SNIPPET_DIR/$SNIPPET_NAME"
-    log "cloud-init snippet met het registratietoken verwijderd"
+    do_opruimen
     exit 0 ;;
 esac
 
@@ -260,6 +297,9 @@ write_files:
       echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh
       chmod 0755 /home/ci/hooks/job-completed.sh
       echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
+      echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh
+      chmod 0755 /home/ci/hooks/job-started.sh
+      echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.
@@ -290,4 +330,16 @@ qm set "$VMID" --scsi0 "$VOLUME" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" 
 qm resize "$VMID" scsi0 "${DISK_GB}G" >/dev/null
 qm start "$VMID"
 log "VM $VMID gestart. Over ~5 minuten staat de runner op Idle in GitHub (Settings > Actions > Runners)."
-log "Daarna: sudo bash $0 --opruimen   (haalt het snippet met het registratietoken van de host weg)"
+if [ "${WIZARD:-0}" = 1 ]; then
+  log "wachten tot de runner-service actief is (max 20 min)"
+  for _ in $(seq 1 120); do
+    if qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null | grep -q '"out-data" *: *"active'; then ready=1; break; fi
+    sleep 10
+  done
+  [ "${ready:-0}" = 1 ] || die "runner niet actief na 20 min: kijk met 'qm terminal $VMID' in /var/log/aquatech-runner-setup.log; het token blijft in het snippet tot --opruimen"
+  do_opruimen
+  do_status
+  log "klaar. Controleer in GitHub (Settings > Actions > Runners) dat 'aquatech' Idle is; zet daarna RUNS_ON."
+else
+  log "Daarna: sudo bash $0 --opruimen   (haalt het snippet met het registratietoken van de host weg)"
+fi

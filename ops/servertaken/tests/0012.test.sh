@@ -14,11 +14,24 @@ cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_STATE/qm"
 [ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
-[ "$1" = guest ] && { echo '{"exitcode" : 0}'; exit 0; }
-[ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; exit 0; }
+[ "$1" = create ] && [ -n "${FAKE_CREATE_EXISTS:-}" ] && touch "$FAKE_STATE/exists"
+[ "$1" = guest ] && [ -n "${FAKE_JOB_ACTIVE:-}" ] && { case "$*" in *Runner.Worker*) echo '{"exitcode" : 3}'; exit 0 ;; esac; }
+[ "$1" = guest ] && { case "$*" in *is-active*) echo '"out-data" : "active\n"' ;; *) echo '{"exitcode" : 0}' ;; esac; exit 0; }
+[ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; echo "scsi0: local-lvm:vm-9100-disk-0,size=40G"; exit 0; }
 exit 0
 SH
-printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/pvesm"
+cat >"$WORK/bin/pvesm" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = status ] && [ "${2:-}" = --storage ]; then
+  echo "Name Type Status Total Used Available %"
+  echo "$3 lvmthin active 209715200 104857600 ${FAKE_FREE_KIB:-104857600} 50.00%"
+fi
+exit 0
+SH
+cat >"$WORK/bin/pvesh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in *nextid*) echo 9100 ;; *) echo '{"content": "images,snippets"}' ;; esac
+SH
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
@@ -40,7 +53,13 @@ grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-ru
 [ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"
 grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
 hook_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-completed.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
+case "$hook_text" in *'-ge 60'*'-ge 80'*) ;; *) fail "hook cleans from 60% (images) and 80% (caches)" ;; esac
 case "$hook_text" in *'df --output=pcent'*) ;; *) fail "disk guard in hook" ;; esac
+case "$hook_text" in *'sudo -n find /home/ci/runner/_work'*) ;; *) fail "workspace must be removed with sudo (root-owned container files)" ;; esac
+grep -qF 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "separate job-started hook"
+start_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-started.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
+case "$start_text" in *'chown -R ci:ci'*) ;; *) fail "job-started hook must chown the workspace" ;; esac
+case "$start_text" in *'rm -rf'*) fail "job-started hook must not delete the workspace the runner just created" ;; esac
 cron_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/etc/cron.d/aquatech-docker-prune" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
 case "$cron_text" in *"docker builder prune -af --filter until=168h"*) ;; *) fail "weekly builder prune" ;; esac
 
@@ -77,4 +96,50 @@ grep -q -- "--wizard" "$TASK" || fail "wizard missing"
 touch "$FAKE_STATE/exists"
 ( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken"
 grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must use guest exec"
+grep -q 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$FAKE_STATE/qm" || fail "--bijwerken must add the job-started hook"
+grep -q "systemctl restart" "$FAKE_STATE/qm" || fail "--bijwerken must restart the runner so .env is re-read"
+grep -q 'docker system prune -af --volumes' "$FAKE_STATE/qm" || fail "--bijwerken must clean up first"
+# a running job blocks both in-place modes: no restart, no resize
+rm -f "$FAKE_STATE/qm"
+( unset CIVM_STORAGE CIVM_DNS; FAKE_JOB_ACTIVE=1 bash "$TASK" --bijwerken >/dev/null 2>&1 ) && fail "--bijwerken must refuse while a job runs"
+rm -f "$FAKE_STATE/qm"
+( unset CIVM_STORAGE CIVM_DNS; FAKE_JOB_ACTIVE=1 bash "$TASK" --disk-vergroten >/dev/null 2>&1 ) && fail "--disk-vergroten must refuse while a job runs"
+grep -q '^resize' "$FAKE_STATE/qm" && fail "no qm resize while a job runs"
+# disk grow: refuses without enough free space, otherwise resizes and grows the filesystem inside the VM
+rm -f "$FAKE_STATE/qm"
+( FAKE_FREE_KIB=20971520 bash "$TASK" --disk-vergroten >/dev/null 2>&1 ) && fail "--disk-vergroten must refuse with too little free space"
+grep -q '^resize' "$FAKE_STATE/qm" 2>/dev/null && fail "no qm resize when space is short"
+( unset CIVM_STORAGE CIVM_DNS; CIVM_DISK_GROW_GB=40 bash "$TASK" --disk-vergroten >/dev/null ) || fail "--disk-vergroten"
+grep -q '^resize 9100 scsi0 +40G' "$FAKE_STATE/qm" || fail "qm resize +40G"
+grep -q 'growpart' "$FAKE_STATE/qm" || fail "growpart in the guest"
+grep -q 'resize2fs' "$FAKE_STATE/qm" || fail "resize2fs in the guest"
+# full wizard on a pty, started as `bash <(cat task)` like `bash <(curl ...)`: the script must never call itself ($0 is a pipe)
+rm -rf "$FAKE_STATE/exists" "$FAKE_STATE/badsum" "$FAKE_STATE/qm" "$WORK/snippets/"* "$WORK/fw/9100.fw"
+FAKE_CREATE_EXISTS=1 WIZ_OUT="$WORK/wizard.out" WIZ_TASK="$TASK" python3 - <<'PY' || fail "wizard on a pty failed"
+import os, pty, sys, time, select
+task = os.environ["WIZ_TASK"]
+answers = [(b"VM-id", b"9100\n"), (b"Opslagnaam", b"local-lvm\n"), (b"DNS-server", b"192.168.1.1\n"), (b"Registratietoken", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ012\n")]
+for key in ("CIVM_VMID", "CIVM_STORAGE", "CIVM_DNS", "RUNNER_TOKEN"):
+    os.environ.pop(key, None)
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", 'bash <(cat "$1") --wizard', "x", task])
+out = b""; pending = list(answers); end = time.time() + 120
+while time.time() < end:
+    ready, _, _ = select.select([fd], [], [], 1)
+    if ready:
+        try: chunk = os.read(fd, 4096)
+        except OSError: break
+        if not chunk: break
+        out += chunk
+        if pending and pending[0][0] in out.split(b"\n")[-1] + b"" or (pending and pending[0][0] in out[-200:]):
+            os.write(fd, pending.pop(0)[1])
+_, status = os.waitpid(pid, 0)
+open(os.environ["WIZ_OUT"], "wb").write(out)
+sys.exit(0 if os.waitstatus_to_exitcode(status) == 0 else 1)
+PY
+case "$(cat "$WORK/wizard.out")" in *"command not found"*) fail "wizard lost a function" ;; esac
+grep -q "klaar. Controleer in GitHub" "$WORK/wizard.out" || { cat "$WORK/wizard.out" >&2; fail "wizard did not finish"; }
+grep -q '^create 9100 ' "$FAKE_STATE/qm" || fail "wizard did not create the VM"
+[ ! -e "$WORK/snippets/aquatech-runner-9100.yaml" ] || fail "wizard left the token snippet"
 echo "0012: ok"
