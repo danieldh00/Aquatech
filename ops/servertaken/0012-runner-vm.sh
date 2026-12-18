@@ -162,7 +162,7 @@ HOOK
 # workspace back to user ci, in case containers of an earlier job left root-owned files that make the checkout fail.
 START_B64="$(base64 -w0 <<'START'
 #!/usr/bin/env bash
-sudo -n chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true
+sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec chown -R ci:ci {} + 2>/dev/null || true
 START
 )"
 # Weekly clean-up of images and build cache so the disk never fills up.

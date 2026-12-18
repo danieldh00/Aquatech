@@ -15,6 +15,7 @@ cat >"$WORK/bin/qm" <<'SH'
 echo "$*" >>"$FAKE_STATE/qm"
 [ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
 [ "$1" = create ] && [ -n "${FAKE_CREATE_EXISTS:-}" ] && touch "$FAKE_STATE/exists"
+[ "$1" = guest ] && [ -n "${FAKE_JOB_ACTIVE:-}" ] && { case "$*" in *Runner.Worker*) echo '{"exitcode" : 3}'; exit 0 ;; esac; }
 [ "$1" = guest ] && { case "$*" in *is-active*) echo '"out-data" : "active\n"' ;; *) echo '{"exitcode" : 0}' ;; esac; exit 0; }
 [ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; echo "scsi0: local-lvm:vm-9100-disk-0,size=40G"; exit 0; }
 exit 0
@@ -98,6 +99,12 @@ grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must
 grep -q 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$FAKE_STATE/qm" || fail "--bijwerken must add the job-started hook"
 grep -q "systemctl restart" "$FAKE_STATE/qm" || fail "--bijwerken must restart the runner so .env is re-read"
 grep -q 'docker system prune -af --volumes' "$FAKE_STATE/qm" || fail "--bijwerken must clean up first"
+# a running job blocks both in-place modes: no restart, no resize
+rm -f "$FAKE_STATE/qm"
+( unset CIVM_STORAGE CIVM_DNS; FAKE_JOB_ACTIVE=1 bash "$TASK" --bijwerken >/dev/null 2>&1 ) && fail "--bijwerken must refuse while a job runs"
+rm -f "$FAKE_STATE/qm"
+( unset CIVM_STORAGE CIVM_DNS; FAKE_JOB_ACTIVE=1 bash "$TASK" --disk-vergroten >/dev/null 2>&1 ) && fail "--disk-vergroten must refuse while a job runs"
+grep -q '^resize' "$FAKE_STATE/qm" && fail "no qm resize while a job runs"
 # disk grow: refuses without enough free space, otherwise resizes and grows the filesystem inside the VM
 rm -f "$FAKE_STATE/qm"
 ( FAKE_FREE_KIB=20971520 bash "$TASK" --disk-vergroten >/dev/null 2>&1 ) && fail "--disk-vergroten must refuse with too little free space"
