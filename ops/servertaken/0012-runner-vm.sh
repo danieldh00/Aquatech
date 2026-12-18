@@ -141,10 +141,12 @@ for value in "$CORES" "$MEMORY_MB" "$DISK_GB"; do [[ "$value" =~ ^[0-9]+$ ]] || 
 # Hook and cron text live here once; the cloud-init script (new VM) and --bijwerken (existing VM) both write them from base64.
 HOOK_B64="$(base64 -w0 <<'HOOK'
 #!/usr/bin/env bash
-# After every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+# Runs before AND after every job: forget registry logins and leftover files so the next job (another branch) starts clean.
+# The workspace is removed with sudo: containers (docker, compose) leave root-owned files in it that user ci cannot delete,
+# and a half-removed workspace makes the next checkout fail with "Permission denied".
 rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
-find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
+sudo -n find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
 # Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
 used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
 if [ "${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
@@ -184,8 +186,8 @@ case "$MODE" in
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
-    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env)" 2>&1)" || die "guest exec mislukt: $update_out"
-    case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: nieuwe hook actief bij de volgende job, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
+    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && (grep -q ACTIONS_RUNNER_HOOK_JOB_STARTED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && chown -R ci:ci /home/ci/runner/_work 2>/dev/null; rm -rf /home/ci/runner/_work/Aquatech; systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
+    case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
     exit 0 ;;
   --opruimen)
     do_opruimen
@@ -263,6 +265,7 @@ write_files:
       echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh
       chmod 0755 /home/ci/hooks/job-completed.sh
       echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
+      echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.

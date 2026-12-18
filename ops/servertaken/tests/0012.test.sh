@@ -46,6 +46,8 @@ grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-ru
 grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
 hook_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/home/ci/hooks/job-completed.sh" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
 case "$hook_text" in *'df --output=pcent'*) ;; *) fail "disk guard in hook" ;; esac
+case "$hook_text" in *'sudo -n find /home/ci/runner/_work'*) ;; *) fail "workspace must be removed with sudo (root-owned container files)" ;; esac
+grep -qF 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "hook must also run before a job"
 cron_text="$(grep -o "echo '[A-Za-z0-9+/=]*' | base64 -d >/etc/cron.d/aquatech-docker-prune" "$WORK/snippets/aquatech-runner-9100.yaml" | sed "s/^echo '//; s/' | base64.*//" | base64 -d)"
 case "$cron_text" in *"docker builder prune -af --filter until=168h"*) ;; *) fail "weekly builder prune" ;; esac
 
@@ -82,6 +84,8 @@ grep -q -- "--wizard" "$TASK" || fail "wizard missing"
 touch "$FAKE_STATE/exists"
 ( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken"
 grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must use guest exec"
+grep -q 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$FAKE_STATE/qm" || fail "--bijwerken must add the job-started hook"
+grep -q "systemctl restart" "$FAKE_STATE/qm" || fail "--bijwerken must restart the runner so .env is re-read"
 # full wizard on a pty, started as `bash <(cat task)` like `bash <(curl ...)`: the script must never call itself ($0 is a pipe)
 rm -rf "$FAKE_STATE/exists" "$FAKE_STATE/badsum" "$FAKE_STATE/qm" "$WORK/snippets/"* "$WORK/fw/9100.fw"
 FAKE_CREATE_EXISTS=1 WIZ_OUT="$WORK/wizard.out" WIZ_TASK="$TASK" python3 - <<'PY' || fail "wizard on a pty failed"
