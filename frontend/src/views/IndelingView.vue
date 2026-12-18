@@ -948,8 +948,8 @@ async function removeUnit(id: string, name: string): Promise<void> {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
-  height: 28px;
+  min-width: 36px;
+  height: 36px;
   padding: 0 8px;
   border: 0;
   border-radius: 999px;
@@ -964,7 +964,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
 .unit-remove:focus-visible,
 .unit-remove.confirm {
   background: var(--color-danger);
-  color: #fff;
+  color: var(--color-inverse-text);
 }
 
 .unit-form {
