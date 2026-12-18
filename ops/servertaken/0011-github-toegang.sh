@@ -8,7 +8,11 @@
 #                               -> curl (via a netrc file that only matches GitHub hosts) and git (credential helper)
 #              2. ghcr-token    classic token with only the scope read:packages -> `docker login ghcr.io`
 #            Neither token can write anything. Never paste a token in chat or in a ticket.
-# Gebruik:    sudo bash 0011-github-toegang.sh [--installeren|--vervangen|--status]
+# Gebruik:    sudo bash 0011-github-toegang.sh [--wizard|--installeren|--vervangen|--status]
+#              --wizard       everything in one go from the Proxmox host: shows where to create the two tokens, asks for them
+#                             ONCE (hidden), installs them here, then on apps01 over ssh (APPS01_SSH, default daniel@apps01,
+#                             needs key login and passwordless sudo there; tokens travel over the ssh stdin, never as an
+#                             argument), and prints --status for both machines. Does nothing on apps01 after a "n".
 #              --installeren  (default) asks for a token that is not installed yet, then verifies everything
 #              --vervangen    asks for both tokens again (token expired or rotated)
 #              --status       read-only: shows what is installed and whether GitHub accepts it
@@ -40,7 +44,7 @@ log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
 MODE="${1:---installeren}"
-[[ "$MODE" =~ ^(--installeren|--vervangen|--status)$ ]] || die "gebruik --installeren, --vervangen of --status"
+[[ "$MODE" =~ ^(--wizard|--installeren|--vervangen|--status)$ ]] || die "gebruik --wizard, --installeren, --vervangen of --status"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v curl >/dev/null 2>&1 || die "'curl' ontbreekt"
 
@@ -125,6 +129,38 @@ verify() {
   fi
   [ "$code" = 200 ] || die "GitHub antwoordt $code voor $REPO: token verlopen, verkeerde repository of geen leesrecht op Contents"
 }
+
+
+# --wizard: both tokens once, installed here and (after a yes) on apps01 through ssh.
+if [ "$MODE" = "--wizard" ]; then
+  cat >&2 <<'TXT'
+Maak eerst twee tokens aan in GitHub (alleen lezen), en houd ze bij de hand:
+  1. Fine-grained token:  https://github.com/settings/personal-access-tokens/new
+     Repository access: Only select repositories > danieldh00/Aquatech; Permissions: Contents = Read-only. Geen andere rechten.
+  2. Classic token:       https://github.com/settings/tokens/new?scopes=read:packages
+     Alleen de scope read:packages.
+TXT
+  read_token "Fine-grained GitHub-token (Contents: Read-only)" GITHUB_TOKEN_FILE; GH_VALUE="$REPLY_TOKEN"
+  read_token "Classic GitHub-token met alleen read:packages" GHCR_TOKEN_FILE; GHCR_VALUE="$REPLY_TOKEN"
+  scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT
+  chmod 0700 "$scratch"
+  printf '%s\n' "$GH_VALUE" >"$scratch/gh"; printf '%s\n' "$GHCR_VALUE" >"$scratch/ghcr"
+  log "installeren op deze machine"
+  GITHUB_TOKEN_FILE="$scratch/gh" GHCR_TOKEN_FILE="$scratch/ghcr" bash "$0" --vervangen
+  bash "$0" --status
+  APPS01="${APPS01_SSH:-daniel@apps01}"
+  [[ "$APPS01" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]] || die "APPS01_SSH ongeldig"
+  answer="j"
+  if [ -z "${AQ_ASSUME_YES:-}" ] && { exec 3</dev/tty; } 2>/dev/null; then read -r -p "Nu ook op $APPS01 installeren? [J/n]: " answer <&3 || answer=j; fi
+  if [ "${answer:-j}" = n ] || [ "${answer:-j}" = N ]; then log "apps01 overgeslagen: draai deze wizard daar later zelf"; exit 0; fi
+  # Runs as root on apps01: reads the two tokens from the first two stdin lines and the task from the rest, installs, shows status.
+  remote_program='umask 077; d="$(mktemp -d)"; trap "rm -rf \"\$d\"" EXIT; IFS= read -r a; IFS= read -r b; printf "%s\n" "$a" >"$d/g"; printf "%s\n" "$b" >"$d/c"; cat >"$d/task.sh"; GITHUB_TOKEN_FILE="$d/g" GHCR_TOKEN_FILE="$d/c" bash "$d/task.sh" --vervangen && bash "$d/task.sh" --status'
+  log "installeren op $APPS01 (via ssh)"
+  { printf '%s\n%s\n' "$GH_VALUE" "$GHCR_VALUE"; cat "$0"; } | ssh -o BatchMode=yes "$APPS01" "sudo -n bash -c $(printf '%q' "$remote_program")" \
+    || die "installatie op $APPS01 mislukt (ssh-sleutel of passwordless sudo aanwezig?)"
+  log "klaar op beide machines. Daarna kun je de repo private zetten (ADR 0159, stap 5)."
+  exit 0
+fi
 
 if [ "$MODE" = "--status" ]; then
   for file in "$TOKEN_FILE" "$GHCR_FILE" "$NETRC_FILE"; do

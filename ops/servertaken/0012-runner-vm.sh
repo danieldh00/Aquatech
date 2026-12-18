@@ -53,10 +53,29 @@ if [ "$MODE" = "--wizard" ]; then
   command -v pvesm >/dev/null 2>&1 && command -v pvesh >/dev/null 2>&1 || die "'pvesm'/'pvesh' ontbreken"
   log "Runner-VM wizard (ADR 0159). Opslag voor VM-schijven:"
   pvesm status --content images || true
-  CIVM_VMID="$(ask "VM-id [$(pvesh get /cluster/nextid 2>/dev/null | tr -d '"')]: " "$(pvesh get /cluster/nextid 2>/dev/null | tr -d '"')")"
-  CIVM_STORAGE="$(ask "Opslag [${CIVM_STORAGE:-local-lvm}]: " "${CIVM_STORAGE:-local-lvm}")"
-  default_dns="$(awk '/^nameserver [0-9.]+$/{printf "%s%s", sep, $2; sep=","}' /etc/resolv.conf)"
-  CIVM_DNS="$(ask "LAN-DNS-server(s), komma-gescheiden [$default_dns]: " "${CIVM_DNS:-$default_dns}")"
+  default_id="$(pvesh get /cluster/nextid 2>/dev/null | tr -d '"')"
+  for _ in 1 2 3; do
+    CIVM_VMID="$(ask "VM-id (nummer) [$default_id]: " "$default_id")"
+    [[ "$CIVM_VMID" =~ ^[0-9]{3,9}$ ]] && ! qm status "$CIVM_VMID" >/dev/null 2>&1 && break
+    echo "Geen geldig of vrij VM-id." >&2; CIVM_VMID=""
+  done
+  [ -n "$CIVM_VMID" ] || die "geen geldig VM-id"
+  echo "De schijf van de VM is vast ${CIVM_DISK_GB:-40} GB; je kiest hieronder alleen de NAAM van de opslag." >&2
+  for _ in 1 2 3; do
+    CIVM_STORAGE="$(ask "Opslagnaam, zoals in de lijst hierboven [${CIVM_STORAGE:-local-lvm}]: " "${CIVM_STORAGE:-local-lvm}")"
+    [[ "$CIVM_STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && pvesm status --storage "$CIVM_STORAGE" >/dev/null 2>&1 && break
+    echo "Opslag '$CIVM_STORAGE' bestaat niet; kies een naam uit de lijst." >&2; CIVM_STORAGE=""
+  done
+  [ -n "$CIVM_STORAGE" ] || die "geen geldige opslagnaam"
+  # Propose a LAN resolver; skip loopback, Tailscale (100.64/10) and link-local ones: they do not work inside the VM.
+  default_dns="$(awk '/^nameserver [0-9.]+$/ && $2 !~ /^(127\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)/ {printf "%s%s", sep, $2; sep=","}' /etc/resolv.conf)"
+  default_dns="${default_dns:-1.1.1.1}"
+  for _ in 1 2 3; do
+    CIVM_DNS="$(ask "DNS-server(s) voor de VM, komma-gescheiden [${CIVM_DNS:-$default_dns}]: " "${CIVM_DNS:-$default_dns}")"
+    [[ "$CIVM_DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] && break
+    echo "Geef IPv4-adressen, bijvoorbeeld 192.168.1.1 of 1.1.1.1." >&2; CIVM_DNS=""
+  done
+  [ -n "$CIVM_DNS" ] || die "geen geldige DNS-server"
   printf 'Registratietoken (GitHub > Settings > Actions > Runners > New self-hosted runner; invoer verborgen): '
   read -rs RUNNER_TOKEN </dev/tty; printf '\n'
   # Validate everything before the first change to the host.

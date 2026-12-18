@@ -57,4 +57,15 @@ rm "$FAKE_STATE/loginfail"
 rm -rf "$AQ_ETC"; echo 'kort' >"$WORK/gh"
 bash "$TASK" >/dev/null 2>&1 && fail "short token must fail"
 [ ! -e "$AQ_ETC/github-token" ] || fail "bad token was written"
+
+# wizard: both tokens once, local install and (faked) apps01 over ssh
+rm -rf "$AQ_ETC"; printf 'github_pat_abcdefghijklmnopqrstuvwxyz0123\n' >"$WORK/gh"
+printf '#!/usr/bin/env bash\nwhile [ "${1:-}" = -o ]; do shift 2; done\nshift\necho "$1" >"$FAKE_STATE/ssh-cmd"\nbash -c "$1"\n' >"$WORK/bin/ssh"
+printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' >"$WORK/bin/sudo"
+chmod +x "$WORK/bin/ssh" "$WORK/bin/sudo"
+AQ_ASSUME_YES=1 APPS01_SSH=daniel@apps01 bash "$TASK" --wizard >/dev/null 2>&1 || fail "wizard must succeed"
+[ -f "$AQ_ETC/github-token" ] || fail "wizard did not install"
+grep -q 'sudo -n bash -c' "$FAKE_STATE/ssh-cmd" || fail "wizard did not call apps01 through sudo"
+if grep -q 'github_pat_' "$FAKE_STATE/ssh-cmd"; then fail "token leaked into the ssh command line"; fi
+AQ_ASSUME_YES=1 APPS01_SSH='bad host' bash "$TASK" --wizard >/dev/null 2>&1 && fail "bad APPS01_SSH must fail"
 echo "0011: ok"
