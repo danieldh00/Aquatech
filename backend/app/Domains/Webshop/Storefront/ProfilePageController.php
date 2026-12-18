@@ -46,7 +46,7 @@ final class ProfilePageController
         'e-mail-gewijzigd' => 'Je e-mailadres is gewijzigd.',
     ];
 
-    public function __construct(private readonly ShopPageRenderer $renderer, private readonly ShopProfile $profile) {}
+    public function __construct(private readonly ShopProfile $profile) {}
 
     /**
      * Shows the profile.
@@ -219,7 +219,7 @@ final class ProfilePageController
             'emailVerified' => $user->email_verified_at !== null,
         ];
 
-        return self::draw($this->renderer, $request, '../../', 'Mijn profiel', 'Je profiel bij', $content, $status);
+        return self::draw($request, '../../', 'Mijn profiel', 'Je profiel bij', $content, $status);
     }
 
     /**
@@ -234,7 +234,7 @@ final class ProfilePageController
      *                                     and Content-Security-Policy come from this captcha instead of the storefront's.
      * @param  string  $script  An extra page script from the shop assets (e.g. account-link.js), as the storefront's model names it.
      */
-    public static function draw(ShopPageRenderer $renderer, Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false, ?ShopCaptcha $captcha = null, string $script = ''): Response
+    public static function draw(Request $request, string $root, string $title, string $description, array $content, int $status = 200, bool $exactDescription = false, ?ShopCaptcha $captcha = null, string $script = ''): Response
     {
         $transform = static function (array $model) use ($root, $title, $description, $content, $exactDescription, $captcha, $script): array {
             if ($captcha !== null) {
@@ -256,10 +256,8 @@ final class ProfilePageController
         // must never go to it. Cookies and headers stay, so the header shows the same visitor.
         $layout = $request->duplicate();
         $layout->setMethod('GET');
-        // The frame is built here (Melding: TAK-0183) unless the emergency switch sends it back to the old storefront.
-        $native = app(NativeShopPages::class);
-        $response = $native->handles($layout) ? $native->frame($layout, $transform) : null;
-        $response ??= $renderer->render($layout, self::VIEW_MODEL_PATH, 'Shop/AccountPage', '', false, $transform);
+        // The frame is built here (Melding: TAK-0183).
+        $response = app(NativeShopPages::class)->frame($layout, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

@@ -33,19 +33,15 @@ final class ShopFormsTest extends TestCase
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 
-    /** The layout view model the storefront returns (its content does not matter here). */
-    private const MODEL = ['root' => '../', 'head' => ['title' => 'x', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [], 'page' => ['kind' => 'verify']];
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store']),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>x</title>'],
                 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>',
@@ -370,14 +366,12 @@ final class ShopFormsTest extends TestCase
         // The form with a project list that is not the customer's: the form again with its fixed error.
         Http::swap(new Factory);
         Http::fake([
-            'storefront.test:8081/*' => Http::response(['root' => '../../', 'head' => ['title' => 'x', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [], 'page' => ['kind' => 'quote-form', 'error' => '', 'values' => [], 'lists' => []]], 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>x</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>']),
         ]);
         $form = ['name' => 'Villa', 'project_list_id' => Str::uuid()->toString()];
         $this->send('/winkelwagen/offerte/', 'POST', $form, [$login, self::cartCookie([['SPR-1', 3]])])
             ->assertStatus(422)->assertSee('Die projectlijst bestaat niet (meer)', false)->assertSee('"name":"Villa"', false);
         // The form's model is built here (Melding: TAK-0183): the old storefront is never asked.
-        Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'storefront.test'));
         $this->assertSame(1, DB::table('quotes')->count());
     }
 

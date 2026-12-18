@@ -31,14 +31,12 @@ final class ShopWholesaleFormTest extends TestCase
     {
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
-            'storefront.test:8081/*' => Http::response(['root' => '../', 'head' => ['title' => 'x', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [], 'page' => ['kind' => 'wholesale', 'discount' => 0, 'categories' => [], 'recent' => [], 'rows' => []]], 200, ['X-Shop-View-Model' => '1']),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response(['head' => ['<title>x</title>'], 'body' => '<body>'.json_encode(data_get($request->data(), 'props.model.page')).'</body>']),
         ]);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
-        app(Settings::class)->set('shopPhpModels', true);
         $this->shopArticle('SP-100', 450);
         $this->shopArticle('DR-16', 85, [], ['pack_size' => 25, 'min_qty' => 50]);
     }
@@ -130,7 +128,6 @@ final class ShopWholesaleFormTest extends TestCase
             ->assertSee('"from":60,"to":75', false);
         $this->assertSame([['SP-100', 5], ['DR-16', 75]], self::cartOf($pasted));
         // The page is built here (Melding: TAK-0183) and its header already counts the new cart.
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'storefront.test'));
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'ssr.test') && data_get($request->data(), 'props.model.layout.shop.cartCount') === 80);
 
         $this->send('action=plakken&lijst=', [$login])->assertOk()->assertSee('Er staan geen artikelcodes in de lijst.', false);
