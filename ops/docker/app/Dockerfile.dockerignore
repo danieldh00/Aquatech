@@ -11,8 +11,6 @@
 !frontend/tsconfig*.json
 !frontend/env.d.ts
 !frontend/src/shop
-# The release notes file for the version log of Nieuws.
-!hub/frontend/nieuws/releases.js
 backend/vendor
 backend/node_modules
 backend/.env

@@ -48,8 +48,6 @@ COPY ops/docker/app/entrypoint.sh /usr/local/bin/app-entrypoint
 COPY --from=vendor --chown=root:root /var/www/html /var/www/html
 COPY --chown=root:root frontend/src/planner/kern /var/www/html/resources/planner/kern
 COPY --from=shop-ssr --chown=root:root /build/dist-shop-ssr/ssr.mjs /var/www/html/resources/shop-ssr/ssr.mjs
-# The release notes of the app (written by the release workflow); `nieuws:versies-bijwerken` turns them into the version log of Nieuws.
-COPY --chown=root:root hub/frontend/nieuws/releases.js /var/www/html/resources/releases/releases.js
 # Code is read-only for the runtime user; only storage/ and bootstrap/cache/ are writable.
 RUN chmod 0755 /usr/local/bin/app-entrypoint \
     && chown -R www-data:www-data storage bootstrap/cache
