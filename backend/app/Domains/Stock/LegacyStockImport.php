@@ -3,6 +3,7 @@
 namespace App\Domains\Stock;
 
 use App\Domains\Stock\Freight\LegacyFreightImport;
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
@@ -32,7 +33,7 @@ final class LegacyStockImport
         $counts = [
             'levels' => 0, 'levels_existing' => 0, 'levels_without_article' => 0,
             'layers' => 0, 'layers_beginstand' => 0, 'layers_surplus' => 0,
-            'movements' => 0, 'movements_without_article' => 0, 'reservations' => 0, 'reservations_skipped' => 0,
+            'movements' => 0, 'movements_without_article' => 0, 'reservations' => 0, 'reservations_skipped' => 0, 'reservations_waiting' => 0,
         ];
         if (! $legacy->has('stock_items')) {
             return $counts;
@@ -54,6 +55,25 @@ final class LegacyStockImport
         }
 
         return $counts;
+    }
+
+    /**
+     * Imports the reservations of the old app whose work order or web order was not here yet when the stock came over
+     * (Melding: TAK-0199). The importers of work orders and web orders call this after their own rows are in, inside
+     * their own transaction. Safe to run any number of times.
+     *
+     * @return int the number of reservations added
+     */
+    public function restoreReservations(LegacySchema $legacy, string $legacyTenantId): int
+    {
+        if (! $legacy->has('stock_reservations')) {
+            return 0;
+        }
+        $counts = ['reservations' => 0, 'reservations_skipped' => 0, 'reservations_waiting' => 0];
+        $tenantId = $this->tenancy->id();
+        $this->importReservations($legacy, $legacyTenantId, $tenantId, $this->articleCosts($tenantId), $counts);
+
+        return $counts['reservations'];
     }
 
     /**
@@ -165,6 +185,8 @@ final class LegacyStockImport
     {
         $existing = DB::table('stock_movements')->where('tenant_id', $tenantId)->pluck('id')->mapWithKeys(static fn (mixed $id): array => [LegacyValue::id($id) => true])->all();
         $users = DB::table('users')->where('tenant_id', $tenantId)->pluck('id')->mapWithKeys(static fn (mixed $id): array => [LegacyValue::id($id) => true])->all();
+        // A work order that is not here yet gets its link when the work orders come over (LegacyLinks::restore).
+        $workOrders = LegacyLinks::existing('work_orders', $tenantId);
         $kinds = ['ontvangst', 'afboeking', 'retour', 'correctie', 'telling'];
         $batch = [];
         $query = $legacy->table('stock_movements')->where('tenant_id', $legacyTenantId)->orderBy('created_at');
@@ -180,11 +202,10 @@ final class LegacyStockImport
                 continue;
             }
             $userId = LegacyValue::id($old->user_id);
-            $workOrderId = LegacyValue::id($old->work_order_id);
             $batch[] = [
                 'id' => $id, 'tenant_id' => $tenantId, 'article_id' => $articleId, 'kind' => $old->kind, 'quantity' => LegacyValue::quantity($old->qty),
                 'balance' => LegacyValue::quantity($old->balance), 'source' => LegacyValue::text($old->source, 80) ?: 'handmatig', 'note' => LegacyValue::text($old->note, 300),
-                'work_order_id' => $workOrderId === '' ? null : $workOrderId, 'user_id' => isset($users[$userId]) ? $userId : null,
+                'work_order_id' => LegacyLinks::keep(LegacyValue::id($old->work_order_id), $workOrders), 'user_id' => isset($users[$userId]) ? $userId : null,
                 'user_name' => LegacyValue::text($old->user_name, 120), 'created_at' => LegacyValue::moment($old->created_at) ?? now(),
             ];
             $counts['movements']++;
@@ -199,7 +220,8 @@ final class LegacyStockImport
     }
 
     /**
-     * Open reservations of work orders and web orders. Quantities above zero only; one row per owner and article.
+     * Open reservations of work orders and web orders. Quantities above zero only; one row per owner and article. A
+     * reservation whose order is not here yet waits: the order's importer adds it (restoreReservations).
      *
      * @param  array<string, int|null>  $articles
      * @param  array<string, int>  $counts
@@ -211,6 +233,8 @@ final class LegacyStockImport
         foreach (DB::table('stock_reservations')->where('tenant_id', $tenantId)->get(['article_id', 'work_order_id', 'web_order_id']) as $row) {
             $existing[LegacyValue::id($row->article_id).'|'.LegacyValue::id($row->work_order_id ?? $row->web_order_id)] = true;
         }
+        $workOrders = LegacyLinks::existing('work_orders', $tenantId);
+        $webOrders = LegacyLinks::existing('web_orders', $tenantId);
         $columns = ['item_id', 'work_order_id', 'qty', 'updated_at'];
         if ($hasWebOrders) {
             $columns[] = 'web_order_id';
@@ -224,6 +248,11 @@ final class LegacyStockImport
             $quantity = is_numeric($old->qty) ? (float) $old->qty : 0.0;
             if (! array_key_exists($articleId, $articles) || $owner === '' || ($workOrderId !== '' && $webOrderId !== '') || $quantity <= 0 || isset($existing[$articleId.'|'.$owner])) {
                 $counts['reservations_skipped']++;
+
+                continue;
+            }
+            if (! isset(($workOrderId !== '' ? $workOrders : $webOrders)[$owner])) {
+                $counts['reservations_waiting']++;
 
                 continue;
             }

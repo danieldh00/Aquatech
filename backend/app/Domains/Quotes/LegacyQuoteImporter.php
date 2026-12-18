@@ -8,7 +8,9 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
+use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,11 +24,15 @@ use Throwable;
  * The totals are computed again; of an answered quote the totals the customer agreed to stay when they differ.
  * The old company profile (`quoteProfile`) and the quote settings come along when they are not here yet.
  *
- * Safe to run again: a quote that is already here (same id) is left alone.
+ * Safe to run again: a quote that is already here (same id) is left alone. A plan that is not here yet leaves the link
+ * empty; the plan import fills it (LegacyLinks::restore, Melding: TAK-0199).
  */
 final class LegacyQuoteImporter
 {
-    public function __construct(private readonly ArticleDirectory $articles, private readonly Settings $settings) {}
+    /** @var array<string, true> ids of the plans that are here (a quote's plan may come later, Melding: TAK-0199) */
+    private array $plans = [];
+
+    public function __construct(private readonly ArticleDirectory $articles, private readonly Settings $settings, private readonly Tenancy $tenancy) {}
 
     /**
      * @return array<string, int>
@@ -34,7 +40,7 @@ final class LegacyQuoteImporter
     public function run(LegacySchema $legacy, string $tenantId, ?string $masterKey, bool $dryRun = false): array
     {
         $counts = ['quotes_created' => 0, 'quotes_existing' => 0, 'lines_created' => 0, 'customer_links_dropped' => 0, 'owners_dropped' => 0,
-            'links_kept' => 0, 'links_without_token' => 0, 'totals_kept_old' => 0, 'settings' => 0];
+            'links_kept' => 0, 'links_without_token' => 0, 'totals_kept_old' => 0, 'settings' => 0, 'links_restored' => 0];
 
         DB::beginTransaction();
         try {
@@ -42,6 +48,7 @@ final class LegacyQuoteImporter
             $existing = Quote::query()->pluck('id')->flip()->all();
             $customers = Customer::query()->pluck('id')->flip()->all();
             $users = User::query()->pluck('id')->flip()->all();
+            $this->plans = LegacyLinks::existing('plans', $this->tenancy->id());
             $rows = $legacy->table('quotes')->where('tenant_id', $tenantId)
                 ->select(['id', 'tenant_id', 'owner_id', 'plan_id', 'number', 'status', 'title', 'total_excl', 'total_incl', 'data', 'created_at', 'updated_at',
                     'deleted_at', 'customer_id', 'share_hash', 'share_token', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at', 'sent_to',
@@ -57,6 +64,8 @@ final class LegacyQuoteImporter
                 $this->importOne($row, $customers, $users, $masterKey, $counts);
                 $counts['quotes_created']++;
             }
+            // Invoices and work orders that came over before the quotes get their link now.
+            $counts['links_restored'] = LegacyLinks::restore($legacy, $tenantId, $this->tenancy->id());
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (Throwable $exception) {
             DB::rollBack();
@@ -216,7 +225,7 @@ final class LegacyQuoteImporter
             'deposit_type' => $depositType,
             'deposit_bp' => $depositType === 'pct' ? max(100, min(9000, (int) round(self::num($deposit['pct'] ?? 30) * 100))) : 3000,
             'deposit_cents' => $depositType === 'amount' ? max(0, (int) round(self::num($deposit['amount'] ?? 0) * 100)) : 0,
-            'plan_id' => self::uuid($row->plan_id ?? $data['planId'] ?? null),
+            'plan_id' => LegacyLinks::keep(strtolower(self::uuid($row->plan_id ?? $data['planId'] ?? null) ?? ''), $this->plans),
             'plan_title' => self::text($data['planTitle'] ?? null, 200),
             'subtotal_cents' => $totals['subtotal_cents'],
             'discount_total_cents' => $totals['discount_total_cents'],

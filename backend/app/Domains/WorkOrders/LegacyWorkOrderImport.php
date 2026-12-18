@@ -3,6 +3,8 @@
 namespace App\Domains\WorkOrders;
 
 use App\Domains\Mail\LegacyMailImport;
+use App\Domains\Stock\LegacyStockImport;
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
@@ -17,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * article that is not here is dropped and counted.
  *
  * Material that the old app booked off the stock (it has a stock movement) is marked as booked, so a later change in
- * the new app books only the difference; the stock itself and the reservations come with the stock import.
+ * the new app books only the difference; the stock itself comes with the stock import. Links that had to wait for the
+ * work orders (reservations, stock movements and invoices that came over first) are filled at the end (Melding: TAK-0199).
  * The appointment link (hash, moments, answers) and the photos come along too (ADR 0081): the old link keeps working
  * because only its SHA-256 is looked up. The token itself and the photos are sealed with the master key of the old
  * app; without that key the link comes without its token (the office cannot show it again, the customer can still
@@ -26,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class LegacyWorkOrderImport
 {
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly LegacyStockImport $stock) {}
 
     /**
      * @return array<string, int> counts for the report
@@ -36,7 +39,7 @@ final class LegacyWorkOrderImport
         $counts = [
             'work_orders' => 0, 'work_orders_existing' => 0, 'hours' => 0, 'hours_existing' => 0, 'materials' => 0, 'materials_existing' => 0,
             'users_dropped' => 0, 'customers_dropped' => 0, 'articles_unknown' => 0,
-            'appointment_links' => 0, 'appointment_tokens_unreadable' => 0, 'photos' => 0, 'photos_existing' => 0, 'photos_unreadable' => 0, 'photos_waiting' => 0,
+            'links_restored' => 0, 'reservations_restored' => 0, 'appointment_links' => 0, 'appointment_tokens_unreadable' => 0, 'photos' => 0, 'photos_existing' => 0, 'photos_unreadable' => 0, 'photos_waiting' => 0,
         ];
         if (! $legacy->has('work_orders')) {
             return $counts;
@@ -54,6 +57,8 @@ final class LegacyWorkOrderImport
             $this->importMaterials($legacy, $legacyTenantId, $tenantId, $users, $articles, $imported, $counts);
             $this->importAppointments($legacy, $legacyTenantId, $tenantId, $masterKey, $counts);
             $this->importPhotos($legacy, $legacyTenantId, $tenantId, $users, $imported, $masterKey, $counts);
+            $counts['links_restored'] = LegacyLinks::restore($legacy, $legacyTenantId, $tenantId);
+            $counts['reservations_restored'] = $this->stock->restoreReservations($legacy, $legacyTenantId);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
@@ -73,6 +78,9 @@ final class LegacyWorkOrderImport
     {
         $here = self::idSet(DB::table('work_orders')->where('tenant_id', $tenantId)->pluck('id')->all());
         $customers = self::idSet(DB::table('customers')->where('tenant_id', $tenantId)->pluck('id')->all());
+        // A quote or plan that is not here yet gets its link when it comes over (LegacyLinks::restore).
+        $quotes = LegacyLinks::existing('quotes', $tenantId);
+        $plans = LegacyLinks::existing('plans', $tenantId);
         $columns = ['id', 'owner_id', 'quote_id', 'plan_id', 'number', 'status', 'title', 'address', 'planned_date', 'assignee_id', 'data', 'created_at', 'updated_at', 'deleted_at'];
         if ($legacy->hasColumn('work_orders', 'customer_id')) {
             $columns[] = 'customer_id';
@@ -113,8 +121,8 @@ final class LegacyWorkOrderImport
                 'title' => LegacyValue::text($old->title !== '' ? $old->title : ($raw['title'] ?? ''), 200),
                 'owner_id' => isset($users[$owner]) ? $owner : null, 'assignee_id' => isset($users[$assignee]) ? $assignee : null,
                 'customer_id' => isset($customers[$customerId]) ? $customerId : null,
-                'quote_id' => preg_match('/^[0-9a-f-]{36}$/', $quoteId) === 1 ? $quoteId : null, 'quote_number' => LegacyValue::text($raw['quoteNumber'] ?? '', 40) ?: null,
-                'plan_id' => preg_match('/^[0-9a-f-]{36}$/', $planId) === 1 ? $planId : null, 'plan_title' => LegacyValue::text($raw['planTitle'] ?? '', 200) ?: null,
+                'quote_id' => LegacyLinks::keep($quoteId, $quotes), 'quote_number' => LegacyValue::text($raw['quoteNumber'] ?? '', 40) ?: null,
+                'plan_id' => LegacyLinks::keep($planId, $plans), 'plan_title' => LegacyValue::text($raw['planTitle'] ?? '', 200) ?: null,
                 'customer' => json_encode($customerFields, JSON_THROW_ON_ERROR), 'customer_name' => $customerFields['name'],
                 'address' => LegacyValue::text($old->address !== '' ? $old->address : $customerFields['address'], 400),
                 'planned_date' => LegacyValue::day($old->planned_date) ?? LegacyValue::day($raw['plannedDate'] ?? null),

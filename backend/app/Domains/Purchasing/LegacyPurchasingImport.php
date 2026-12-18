@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing;
 
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
@@ -67,6 +68,8 @@ final class LegacyPurchasingImport
     private function importOrders(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
     {
         $existing = $this->idSet('purchase_orders', $tenantId);
+        // The webshop orders come later; their importer fills the link then (LegacyLinks::restore, Melding: TAK-0199).
+        $webOrders = LegacyLinks::existing('web_orders', $tenantId);
         $numbers = DB::table('purchase_orders')->where('tenant_id', $tenantId)->pluck('number')->map(static fn (mixed $number): string => LegacyValue::text($number, 20))->flip()->all();
         $users = $this->idSet('users', $tenantId);
 
@@ -124,6 +127,7 @@ final class LegacyPurchasingImport
             if ($origin === PurchaseOrder::CUSTOMER_ORDER && $customerOrder['web_order_id'] === null) {
                 $origin = PurchaseOrder::MANUAL;
             }
+            $customerOrder['web_order_id'] = LegacyLinks::keep($customerOrder['web_order_id'] ?? '', $webOrders);
             if (! in_array($origin, [PurchaseOrder::MANUAL, PurchaseOrder::PROPOSAL, PurchaseOrder::RECEIPT, PurchaseOrder::CUSTOMER_ORDER], true)) {
                 $counts['orders_other_origin']++;
                 $origin = PurchaseOrder::MANUAL;
