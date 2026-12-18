@@ -9,7 +9,7 @@
 #                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
 #                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
-#              --bijwerken update an EXISTING VM in place (no recreate): rewrites the job-completed hook and the weekly prune cron through the guest agent. Only needs CIVM_VMID.
+#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): rewrites the job-completed hook and the weekly prune cron through the guest agent. Only needs CIVM_VMID.
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
@@ -195,7 +195,7 @@ case "$MODE" in
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
-    update_out="$(qm guest exec "$VMID" -- bash -c "install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && chown -R ci:ci /home/ci/runner/_work 2>/dev/null; rm -rf /home/ci/runner/_work/Aquatech; systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
+    update_out="$(qm guest exec "$VMID" -- bash -c "set -e; if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi; install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && { chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true; } && rm -rf /home/ci/runner/_work/Aquatech && systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
     case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
     exit 0 ;;
   --opruimen)
