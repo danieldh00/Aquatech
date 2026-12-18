@@ -48,7 +48,7 @@ MODE="${1:---aanmaken}"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
 
 if [ "$MODE" = "--wizard" ]; then
-  [ -r /dev/tty ] || die "--wizard heeft een terminal nodig"
+  ( exec </dev/tty ) 2>/dev/null || die "--wizard heeft een terminal nodig"
   ask() { local answer; read -r -p "$1" answer </dev/tty; printf '%s' "${answer:-$2}"; }
   command -v pvesm >/dev/null 2>&1 && command -v pvesh >/dev/null 2>&1 || die "'pvesm'/'pvesh' ontbreken"
   log "Runner-VM wizard (ADR 0159). Opslag voor VM-schijven:"
@@ -59,6 +59,12 @@ if [ "$MODE" = "--wizard" ]; then
   CIVM_DNS="$(ask "LAN-DNS-server(s), komma-gescheiden [$default_dns]: " "${CIVM_DNS:-$default_dns}")"
   printf 'Registratietoken (GitHub > Settings > Actions > Runners > New self-hosted runner; invoer verborgen): '
   read -rs RUNNER_TOKEN </dev/tty; printf '\n'
+  # Validate everything before the first change to the host.
+  [[ "$CIVM_VMID" =~ ^[0-9]{3,9}$ ]] || die "VM-id ongeldig"
+  qm status "$CIVM_VMID" >/dev/null 2>&1 && die "VM $CIVM_VMID bestaat al"
+  [[ "$CIVM_STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && pvesm status --storage "$CIVM_STORAGE" >/dev/null 2>&1 || die "opslag ongeldig of onbekend"
+  [[ "$CIVM_DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "DNS ongeldig: geef IPv4-adressen, komma-gescheiden"
+  [[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9]{20,100}$ ]] || die "registratietoken ongeldig"
   export CIVM_VMID CIVM_STORAGE CIVM_DNS RUNNER_TOKEN
   # Snippets must be allowed on the snippet storage (the cloud-init file lives there).
   snip="${CIVM_SNIPPET_STORAGE:-local}"
@@ -68,6 +74,9 @@ if [ "$MODE" = "--wizard" ]; then
     pvesm set "$snip" --content "${content:+$content,}snippets"
   fi
   if ! grep -q '^enable: 1' "${CIVM_FW_DIR:-/etc/pve/firewall}/cluster.fw" 2>/dev/null; then
+    if grep -q '^policy_in: DROP' "${CIVM_FW_DIR:-/etc/pve/firewall}/cluster.fw" 2>/dev/null; then
+      die "cluster.fw heeft policy_in: DROP; aanzetten kan apps01 en de Proxmox-UI afsluiten. Zet de firewall zelf aan na controle van de regels (Datacenter > Firewall) en start opnieuw"
+    fi
     echo "De cluster-firewall staat uit; de VM-regels werken pas als hij aan staat. Standaard blijven Proxmox-web (8006) en SSH vanaf het lokale netwerk open."
     [ "$(ask "Cluster-firewall nu aanzetten? [j/N]: " n)" = j ] || die "zet de cluster-firewall aan (Datacenter > Firewall > Options) en start opnieuw"
     pvesh set /cluster/firewall/options --enable 1

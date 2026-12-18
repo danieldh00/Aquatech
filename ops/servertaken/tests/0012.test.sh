@@ -62,6 +62,7 @@ CIVM_DNS= bash "$TASK" >/dev/null 2>&1 && fail "empty CIVM_DNS must be refused"
 grep -q "find /var/lib/cloud" "$TASK" || fail "cloud-init copy not removed"
 touch "$FAKE_STATE/badsum"
 bash "$TASK" >/dev/null 2>&1 && fail "bad checksum"
-bash "$TASK" --wizard </dev/null >/dev/null 2>&1 && fail "wizard needs a terminal"
+wizard_out="$(setsid -w bash "$TASK" --wizard </dev/null 2>&1 || true)"
+case "$wizard_out" in *"heeft een terminal nodig"*) ;; *) fail "wizard terminal message: $wizard_out" ;; esac
 grep -q -- "--wizard" "$TASK" || fail "wizard missing"
 echo "0012: ok"
