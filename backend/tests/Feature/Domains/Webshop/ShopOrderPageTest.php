@@ -2,28 +2,20 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
-use App\Domains\Settings\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
  * The checkout and order pages in Vue with Inertia SSR (ADR 0154, Melding: TAK-0179). The test addresses always draw
- * the new page; the real addresses /afrekenen/ and /bestelling/<id>/ while `shopVueCheckout` is on (the default).
- * The checkout form itself is handled in PHP (CheckoutFormTest, Melding: TAK-0181).
+ * the new page; the real addresses /afrekenen/ and /bestelling/<id>/ the same. The checkout form itself is handled in
+ * PHP (CheckoutFormTest, Melding: TAK-0181).
  */
 final class ShopOrderPageTest extends TestCase
 {
     use AnswersWithoutOldShop, RefreshDatabase;
-
-    /** The view model the storefront returns for a page (its content does not matter here). */
-    private const MODEL = ['root' => '../', 'page' => ['kind' => 'checkout']];
 
     /** An order id as the storefront uses it. */
     private const ORDER = '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c11';
@@ -50,91 +42,7 @@ final class ShopOrderPageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
-        app(Settings::class)->set('shopPhpModels', false);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
-    }
-
-    /**
-     * Fakes a storefront that answers a view model with the given status and an SSR server that draws it.
-     */
-    private function fakeStorefront(int $status = 200): void
-    {
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, $status, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex', 'Set-Cookie' => 'aquatech_gezien=1; Path=/']),
-            'ssr.test:13714/*' => Http::response(['head' => ['<title>Afrekenen</title>'], 'body' => '<body></body>']),
-        ]);
-    }
-
-    public function test_the_switch_is_on_by_default(): void
-    {
-        $this->assertTrue(app(Settings::class)->get('shopVueCheckout'));
-    }
-
-    public function test_the_test_addresses_draw_the_page_from_the_view_model(): void
-    {
-        $this->fakeStorefront();
-
-        $this->sendRaw('GET', '/test/afrekenen/?gast=1')->assertOk();
-        $this->sendRaw('GET', '/test/bestelling/'.self::ORDER.'/?bedankt=1')->assertOk();
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/afrekenen/?gast=1' && $request->header('X-Shop-Test') === ['1']);
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/?bedankt=1');
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/OrderPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
-    }
-
-    public function test_the_test_address_falls_back_to_the_real_page_when_drawing_fails(): void
-    {
-        Http::fake(fn () => throw new ConnectionException('weg'));
-
-        $this->sendRaw('GET', '/test/afrekenen/?gast=1')->assertRedirect('/afrekenen/?gast=1');
-    }
-
-    public function test_with_the_switch_on_the_pages_are_drawn_with_the_visitors_cookie_passed_on(): void
-    {
-        $this->fakeStorefront();
-
-        $response = $this->sendRaw('GET', '/afrekenen/', '', ['Cookie' => 'aquatech_winkelwagen=abc']);
-        $response->assertOk()->assertHeaderMissing('X-Accel-Redirect')->assertHeader('X-Robots-Tag', 'noindex');
-        $this->assertStringContainsString('aquatech_gezien=1', (string) $response->headers->get('Set-Cookie'));
-        $this->sendRaw('GET', '/bestelling/'.self::ORDER.'/')->assertOk();
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/afrekenen/' && $request->header('Cookie') === ['aquatech_winkelwagen=abc'] && $request->header('X-Shop-Test') === []);
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/');
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '']);
-    }
-
-    public function test_the_switch_off_hands_the_pages_to_the_old_storefront(): void
-    {
-        app(Settings::class)->set('shopVueCheckout', false);
-        Http::fake();
-
-        foreach (['/afrekenen/', '/bestelling/'.self::ORDER.'/'] as $uri) {
-            $response = $this->sendRaw('GET', $uri);
-            $response->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop')->assertHeader('X-Robots-Tag', 'noindex');
-            $this->assertSame('', $response->getContent());
-        }
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
-    }
-
-    public function test_a_failure_of_the_page_answers_a_short_503_never_the_old_page(): void
-    {
-        Http::fake([
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1']),
-            'ssr.test:13714/*' => Http::response(['error' => 'kapot'], 500),
-        ]);
-        self::answeredHere($this->sendRaw('GET', '/afrekenen/'), 503);
-
-        Http::fake(fn () => throw new ConnectionException('weg'));
-        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/'), 503);
-    }
-
-    public function test_an_unreachable_storefront_never_logs_a_guests_access_token(): void
-    {
-        Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'geheim-token-123'));
-        Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect for http://storefront.test:8081/__shop-vm/bestelling/'.self::ORDER.'/?k=geheim-token-123 after 3 ms'));
-
-        self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/?k=geheim-token-123'), 503);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
     }
 
     public function test_addresses_without_slash_and_the_other_order_addresses_are_answered_here(): void
@@ -155,31 +63,5 @@ final class ShopOrderPageTest extends TestCase
 
         self::answeredHere($this->sendRaw('PUT', '/afrekenen/', 'a=1'), 404);
         self::answeredHere($this->sendRaw('GET', '/bestelling/'.self::ORDER.'/account/'), 404);
-    }
-
-    public function test_the_planner_sign_up_page_is_an_account_page_with_the_account_switch(): void
-    {
-        $this->fakeStorefront();
-
-        $this->sendRaw('GET', '/planner/?account=1')->assertOk()->assertHeaderMissing('X-Accel-Redirect');
-        $this->sendRaw('GET', '/test/planner/?account=1')->assertOk();
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/planner/?account=1' && $request->header('X-Shop-Test') === []);
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://storefront.test:8081/__shop-vm/planner/?account=1' && $request->header('X-Shop-Test') === ['1']);
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '']);
-        Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/AccountPage' && $request['props'] === ['model' => self::MODEL, 'rootPrefix' => '../']);
-    }
-
-    public function test_the_planner_follows_the_account_switch_and_its_form_stays_in_laravel(): void
-    {
-        app(Settings::class)->set('shopVueAccount', false);
-        Http::fake(['storefront.test:8081/*' => Http::response('', 303, ['Location' => '../app/beregening/'])]);
-
-        $this->sendRaw('GET', '/planner/?account=1')->assertStatus(503)->assertHeader('X-Accel-Redirect', '@old_shop');
-        self::answeredHere($this->sendRaw('GET', '/planner'), 302)->assertHeader('Location', 'planner/');
-        // The sign-up form is handled by Laravel itself (Melding: TAK-0181): nothing goes to the storefront, also with the
-        // switch off (ShopPlannerFormsTest covers the form itself).
-        $this->sendRaw('POST', '/planner/', 'displayName=Jan&email=jan%40example.test', ['Content-Type' => 'application/x-www-form-urlencoded']);
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/__shop-vm/planner/'));
     }
 }

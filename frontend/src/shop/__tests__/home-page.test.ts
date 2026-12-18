@@ -2,11 +2,11 @@
 // Melding: TAK-0163): the same inputs go through the old renderer and through the view model, and both documents are
 // compared as normalized DOM; the view model carries every decision the old page makes.
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { golden } from './golden'
 import HomePage from '../pages/HomePage.vue'
 import { homePageHead } from '../pages/home-head'
 import { shopDocument, stripVueMarkers } from '../render'
@@ -14,51 +14,7 @@ import type { HomePageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
 import { homeScenarios, type HomeScenario } from './home-fixtures'
 
-const require = createRequire(import.meta.url)
-// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Pages = require(`${WEBSHOP}storefront-pages.js`) as {
-  renderWith: (content: unknown, render: () => string, shop: unknown) => string
-  homePage: (catalog: unknown) => string
-}
-const { homePageModel } = require(`${WEBSHOP}storefront-vue-home-model.js`) as { homePageModel: (input: unknown) => HomePageModel }
-const { DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as { DEFAULT_SITE: Record<string, unknown> }
-
-/**
- * The planner promotion exactly as sendPage() writes it (copied from storefront.js so the test fails when they drift).
- * @param root The relative root.
- * @returns The HTML.
- */
-function promoHtml(root: string): string {
-  const source = require('node:fs').readFileSync(require.resolve(`${WEBSHOP}storefront.js`), 'utf8') as string
-  const match = /plannerOn\(\) \? `(<section class="planner-promo">[\s\S]*?<\/section>)`/.exec(source)
-  if (!match?.[1]) throw new Error('planner promotion not found in storefront.js')
-  return match[1].replace('${root}', root)
-}
-
-/**
- * The old page as sendPage() sends it: planner link and promotion filled in.
- * @param scenario The inputs.
- * @returns The HTML.
- */
-function oldPage(scenario: HomeScenario): string {
-  const html = Pages.renderWith(scenario.content, () => Pages.homePage(scenario.catalog), scenario.shop)
-  const planner = html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
-  return planner.replace(/<!--planner-promo:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? promoHtml(root) : ''))
-}
-
-/**
- * The view model through JSON, as Laravel passes it.
- * @param scenario The inputs.
- * @returns The model.
- */
-function modelOf(scenario: HomeScenario): HomePageModel {
-  const model = homePageModel({ catalog: scenario.catalog, content: scenario.content, shop: scenario.shop, plannerOn: scenario.plannerOn })
-  return JSON.parse(JSON.stringify(model)) as HomePageModel
-}
+const DEFAULT_SITE = golden<[], Record<string, unknown>>('home-page', 'DEFAULT_SITE')()
 
 /**
  * The new page rendered by Vue.
@@ -73,6 +29,9 @@ async function newPage(scenario: HomeScenario): Promise<string> {
 }
 
 const scenarios = homeScenarios({ site: DEFAULT_SITE })
+
+const oldPage = golden<[HomeScenario], string>('home-page', 'oldPage')
+const modelOf = golden<[HomeScenario], HomePageModel>('home-page', 'modelOf')
 
 describe('Home page in Vue equals the old page', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {
@@ -126,7 +85,7 @@ describe('Price switch without reload on a whole page (Melding: TAK-0173)', () =
       const answer = answers.shift() ?? { ok: false, url: '', text: '' }
       return Promise.resolve({ ok: answer.ok, url: answer.url, text: () => Promise.resolve(answer.text) })
     }))
-    window.eval(readFileSync(resolve(__dirname, '../../../../hub/backend/src/webshop/storefront-vat-switch.js'), 'utf8'))
+    window.eval(readFileSync(resolve(__dirname, '../../../shop-assets/btw-wissel.js'), 'utf8'))
     const menu = document.querySelector('nav')
     ;(document.querySelectorAll('.vat-switch a')[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
     for (let round = 0; round < 10; round += 1) await new Promise((done) => setTimeout(done, 0))

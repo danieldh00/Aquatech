@@ -3,7 +3,6 @@
 namespace App\Domains\Webshop\Storefront\Forms;
 
 use App\Domains\Webshop\Storefront\ProfilePageController;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,8 +15,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ShopFormPages
 {
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
-
     /**
      * "Pagina niet gevonden" with status 404.
      *
@@ -25,7 +22,7 @@ final class ShopFormPages
      */
     public function notFound(Request $request, string $root): Response
     {
-        return ProfilePageController::draw($this->renderer, $request, $root, 'Pagina niet gevonden', 'Deze pagina bestaat niet.', ['kind' => 'not-found', 'home' => $root !== '' ? $root : './'], 404, true);
+        return ProfilePageController::draw($request, $root, 'Pagina niet gevonden', 'Deze pagina bestaat niet.', ['kind' => 'not-found', 'home' => $root !== '' ? $root : './'], 404, true);
     }
 
     /**
@@ -35,7 +32,7 @@ final class ShopFormPages
      */
     public function noOrderAccess(Request $request, string $root): Response
     {
-        return ProfilePageController::draw($this->renderer, $request, $root, 'Je bestelling', 'Je bestelling bij', ['kind' => 'no-order-access', 'home' => $root]);
+        return ProfilePageController::draw($request, $root, 'Je bestelling', 'Je bestelling bij', ['kind' => 'no-order-access', 'home' => $root]);
     }
 
     /**

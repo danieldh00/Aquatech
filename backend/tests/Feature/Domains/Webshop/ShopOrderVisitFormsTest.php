@@ -41,15 +41,6 @@ final class ShopOrderVisitFormsTest extends TestCase
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 
-    /** The order page view model the storefront returns: a paid guest order with the account offer. */
-    private const array MODEL = [
-        'root' => '../../', 'head' => ['title' => 'Bestelling W1 – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => [],
-        'shop' => ['captcha' => 'oude-sleutel'],
-        'page' => ['kind' => 'order', 'guest' => true, 'accountCreated' => false, 'invoice' => 'F1', 'returns' => null, 'edit' => null,
-            'thanksText' => ' We hebben je betaling ontvangen en sturen een bevestiging met de link naar deze bestelling naar jan@example.nl.',
-            'accountOffer' => ['email' => 'jan@example.nl', 'error' => '']],
-    ];
-
     private string $orderId = '';
 
     private string $token = '';
@@ -59,26 +50,15 @@ final class ShopOrderVisitFormsTest extends TestCase
 
     private int $payments = 0;
 
-    /** The view model requests that reached the storefront. */
-    private int $modelReads = 0;
-
     protected function setUp(): void
     {
         parent::setUp();
-        // These tests prove the path over the old storefront's view model (shopPhpModels off); the native pages have their own tests.
-        app(Settings::class)->set('shopPhpModels', false);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([
-            'storefront.test:8081/*' => function (ClientRequest $request) {
-                $this->modelReads++;
-                self::assertSame('GET', $request->method());
-
-                return Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store']);
-            },
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>x</title>'],
-                'body' => '<body>'.json_encode(['shop' => data_get($request->data(), 'props.model.shop'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
+                'body' => '<body>'.json_encode(['shop' => data_get($request->data(), 'props.model.layout.shop'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',
             ]),
             // The leaked-password check of the password rules: nothing found.
             '*' => Http::response('', 200),

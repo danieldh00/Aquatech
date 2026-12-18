@@ -16,7 +16,6 @@ use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -49,8 +48,6 @@ final class ShopCartFormController
     private const QUOTE_BUCKET = ['quote-requests', 5, 500];
 
     private const ACCOUNT_BUCKET = ['account', 120, 12000];
-
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
 
     /** The storefront's body limit of the cart form (express.urlencoded 4kb). */
     private const CART_BODY_BYTES = 4096;
@@ -321,9 +318,7 @@ final class ShopCartFormController
             return $model;
         };
         $rootPrefix = str_starts_with($request->getPathInfo(), '/test/') ? '../' : '';
-        $native = app(NativeShopPages::class);
-        $response = $native->handles($page) ? $native->account($page, 'winkelwagen/offerte/', $rootPrefix, $transform) : null;
-        $response ??= $this->renderer->render($page, 'winkelwagen/offerte/', 'Shop/AccountPage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
+        $response = app(NativeShopPages::class)->account($page, 'winkelwagen/offerte/', $rootPrefix, $transform);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

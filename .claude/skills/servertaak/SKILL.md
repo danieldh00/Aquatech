@@ -1,12 +1,12 @@
 ---
 name: servertaak
-description: NEW stack (ops/). Record server work as a version-controlled server task in ops/servertaken/ with a checklist, instead of loose commands. For the existing hub server use /servertaak-toevoegen.
+description: NEW stack (ops/). Record server work as a version-controlled server task in ops/servertaken/ with a checklist, instead of loose commands. To run it on the server, add a task to the fixed command with /servertaak-toevoegen.
 ---
 
 # Server task (new stack)
 
-Only for the new stack (`ops/`). Server work for the existing app (`deploy/`, `HOST_TASKS`) goes via
-`/servertaak-toevoegen`.
+Scripts live in `ops/servertaken/`; the fixed command on the PVE host (`deploy/apps01/pve/servertaken.sh`) runs them
+through a numbered task, added with `/servertaak-toevoegen`.
 
 Claude never runs commands on a server itself (guardrail `server-commands`). Server work becomes a
 server task that the owner runs on the server from a fixed commit SHA.

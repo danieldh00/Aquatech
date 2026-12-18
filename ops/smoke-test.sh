@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Smoke test of the new stack (CI, or locally): starts compose.yaml + compose.db.yaml with throwaway
-# secrets and a fake old app (compose.smoke.yaml) and checks:
+# Smoke test of the stack (CI, or locally): starts compose.yaml + compose.db.yaml with throwaway secrets and checks:
 #   - the chain web (nginx) -> app (PHP-FPM) -> db: /up and /api/status
-#   - the strangler bridge: SPA screen paths give the SPA, everything else reaches the old-app upstream untouched
+#   - routing: every /app/ screen gives the SPA, the old app's API is gone, every shop address is answered by Laravel,
+#     and nginx has no upstream other than PHP-FPM (the old app is removed, Melding: TAK-0201)
 #   - security headers and noindex on SPA answers, cache headers per kind of file
 #   - the edge in front of web (ADR 0155): forwards unchanged, and gives a 503 maintenance page (HTML or JSON) while web is gone
 #   - the database roles and Laravel's own schema
@@ -25,7 +25,7 @@ for s in db_superuser_password db_migrate_password db_app_password graph_client_
 done
 chmod 444 "$SECRETS_DIR"/*
 
-compose() { docker compose -f "$OPS/compose.yaml" -f "$OPS/compose.db.yaml" -f "$OPS/compose.smoke.yaml" "$@"; }
+compose() { docker compose -f "$OPS/compose.yaml" -f "$OPS/compose.db.yaml" "$@"; }
 cleanup() {
   status=$?
   if [ $status -ne 0 ]; then compose logs --no-color --tail=80 || true; fi
@@ -117,12 +117,18 @@ for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/twees
   '/app/wachtwoord-instellen?token=abc&email=a%40example.com' \
   /app/ /app/login /app/werkorders '/app/werkorders/?id=1' /app/planning /app/portaal /app/meldingen /app/klantdossiers /app/orderpick/ontvangen \
   /app/bestellingen /app/retouren /app/zendingen /app/inkoop/vracht /app/profiel /app/eerste-start /app/openbaar/afspraak.html \
-  /app/artikelen/samenvoegen /app/beheer/systeem/overname /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd; do
+  /app/artikelen/samenvoegen /app/beheer/systeem/overname /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd \
+  /app/beheer/ /app/hoofdbeheer/ /app/inloggenx /app/bestaat/niet; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
-  if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
 done
-ok "SPA screen paths (spa-routes.conf) give the SPA's index.html, also below the path and with a query"
+out="$(get /app -O /dev/null)" || true
+has "$out" 'location: /app/' || fail "/app must redirect to /app/: $out"
+for path in /app/api/me /app/api/health /app/api/public/quote; do
+  out="$(get "$path" -O /dev/null)" || true
+  has "$out" 'HTTP/1.[01] 404' || fail "$path (the old app's API) must be 404: $out"
+done
+ok "every address under /app/ gives the SPA's index.html (also below a path and with a query), /app redirects, /app/api/ is 404"
 out="$(get /app/inloggen)"
 has "$out" "$CSP" || fail "CSP missing or different on the SPA"
 has "$out" 'x-content-type-options: nosniff' || fail "nosniff missing"
@@ -141,12 +147,12 @@ has "$out" 'cache-control: public, max-age=300' || fail "huisstijl.css must be c
 out="$(get /app/app-shell.css)" || fail "/app/app-shell.css"
 for file in logo-white.png logo-icon.png icon.svg; do
   out="$(get "/app/$file" -O /dev/null)" || fail "/app/$file"
-  has "$out" 'content-type: image/' || fail "/app/$file is not an image (old app answered?)"
+  has "$out" 'content-type: image/' || fail "/app/$file is not an image"
 done
 font="$(compose exec -T web sh -c 'ls /srv/app/fonts/*.woff2 | head -n1')"
 out="$(get "/app/fonts/${font##*/}" -O /dev/null)" || fail "font ${font##*/}"
 has "$out" 'cache-control: public, max-age=2592000' || fail "fonts must be cached long"
-if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must be 404, not the old app or the SPA"; fi
+if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must be 404, not the SPA"; fi
 ok "hashed assets immutable, css short, fonts long, missing asset is 404"
 
 # Beregeningsplanner (ADR 0077): own page with its own CSP, also with ?tekenen; vendor files below it.
@@ -182,39 +188,30 @@ out="$(get /pwa/icon-192.png -O /dev/null)" || fail "/pwa/icon-192.png"
 has "$out" 'content-type: image/png' || fail "icon is not a png"
 ok "mobile app page, manifest, service worker and icons"
 
-# The shop pages in Vue are on by default (Daniël 2026-12-17); the hand-over checks below need them off, so switch them
-# off in the test database and wait until the switch cache (5 s) has expired.
-compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); foreach (["Product", "Browse", "Search", "Cart", "Contact", "Wholesale", "Cms", "Home", "Account", "Checkout"] as $page) { app(App\Domains\Settings\Settings::class)->set("shopVue".$page, false); } echo "switches off";' 2>&1 | grep -q 'switches off' || fail "could not switch the shop pages off for the hand-over checks"
-sleep 7
-# The old app under /app/ (and the shop pages while their switch is off) reach the old app, with Host and X-Forwarded-*
-# kept, and without our headers.
-for path in / /app/beheer/ /app/beheer/beheer.js /app/hoofdbeheer/ /app/inloggenx /app/api/me; do
-  out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
-  has "$out" "nep-oude-app uri=$path host=hub.example.test proto=https " || fail "$path did not reach the old app unchanged: $out"
-  if has "$out" 'content-security-policy'; then fail "$path: old-app answer got our CSP"; fi
-  if has "$out" 'x-robots-tag'; then fail "$path: old-app answer got our X-Robots-Tag"; fi
+# No old app behind nginx any more (Melding: TAK-0201): its only upstream is PHP-FPM.
+conf="$(compose exec -T web nginx -T 2>/dev/null)"
+has "$conf" 'fastcgi_pass' || fail "nginx -T did not print the config"
+for word in proxy_pass old_app_upstream old_shop 'listen 8082' X-Accel; do
+  if has "$conf" "$word"; then fail "nginx config still holds '$word' (old app or storefront)"; fi
 done
-ok "the old app under /app/ and the webshop root with its switch off reach the old app, unchanged and without our headers"
+ok "nginx has no upstream but PHP-FPM: no proxy_pass, no @old_shop, no :8082"
 # Every other address on / is the shop's, answered by Laravel (Melding: TAK-0183): its 404 page, the redirects of old app
-# addresses and of addresses without slash, /sw.js and /api/health. Never the old app (a redirect may land there).
+# addresses and of addresses without slash, /sw.js and /api/health.
 for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afrekenen /planner /kennisbank /bestelling/abc /bestelling/abc/betalen /bestelling/abc/retour/ /bestelling/abc/account/ /winkel/product/x/ /admin /login /sw.js /manifest.json /api/health; do
   out="$(get "$path" || true)"
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
-  if has "$out" "nep-oude-app uri=$path "; then fail "$path reached the old app: $out"; fi
 done
 out="$(get /api/health)" || fail "/api/health"
 has "$out" '"ok":true' || fail "/api/health did not answer from Laravel: $out"
-# Other methods on page addresses: Laravel's 404 page, never the old app with the body.
+# Other methods on page addresses: Laravel's 404 page.
 for path in /product/x/ /groep/x/ /zoeken/ /pagina/verzenden/ / /bestelling/abc/ /bestelling/abc/retour/; do
   out="$(get "$path" --post-data 'q=1' || true)"
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST $path got no answer: $out"
-  if has "$out" 'nep-oude-app'; then fail "POST $path went to the old app: $out"; fi
 done
-# A Laravel error is answered as it is: no location hands a 5xx to the old app any more.
-conf="$(compose exec -T web nginx -T 2>/dev/null)"
-if has "$conf" 'error_page 418 500'; then fail "a location still hands Laravel errors to the old app"; fi
+# A Laravel error is answered as it is: no location hands a 5xx elsewhere.
+if has "$conf" 'error_page 418 500'; then fail "a location still hands Laravel errors elsewhere"; fi
 if has "$conf" 'fastcgi_intercept_errors on'; then fail "a location still intercepts Laravel errors"; fi
-ok "every other shop address, other methods and /api/health are answered by Laravel, never the old app"
+ok "every other shop address, other methods and /api/health are answered by Laravel"
 
 # Cutover: the old app's MCP and OAuth addresses reach Laravel; old module addresses redirect; the old service worker
 # is replaced by one that retires itself.
@@ -223,12 +220,10 @@ has "$out" '"issuer"' || fail "/.well-known/oauth-authorization-server did not r
 out="$(get /.well-known/oauth-protected-resource/app/mcp)" || fail "resource metadata"
 has "$out" '"resource"' || fail "/.well-known/oauth-protected-resource/app/mcp did not reach Laravel: $out"
 out="$(get /app/mcp)" || true
-if has "$out" 'nep-oude-app'; then fail "/app/mcp reached the old app"; fi
-# GET is refused by Laravel's MCP route itself (405, POST only); the fake old app would answer 200.
+# GET is refused by Laravel's MCP route itself (405, POST only); the SPA would answer 200.
 has "$out" '405 Method Not Allowed' || fail "/app/mcp did not reach Laravel: $out"
 # The old invoice webhook address goes to Laravel (TAK-0124); GET is refused there (405, POST only).
 out="$(get /app/api/public/invoice-payment/00000000-0000-4000-8000-000000000000/webhook)" || true
-if has "$out" 'nep-oude-app'; then fail "the old invoice webhook reached the old app"; fi
 has "$out" '405 Method Not Allowed' || fail "the old invoice webhook did not reach Laravel: $out"
 for pair in /app/artikelen/=/app/artikelen/overzicht /app/klantdossier/=/app/klantdossiers /app/webshop-bestellingen/=/app/bestellingen; do
   out="$(get "${pair%%=*}" -O /dev/null)" || true
@@ -239,145 +234,49 @@ has "$out" 'registration.unregister' || fail "/app/sw.js is not the retiring wor
 has "$out" 'cache-control: no-cache' || fail "/app/sw.js must be no-cache"
 ok "old MCP/OAuth addresses reach Laravel, old module addresses redirect, old service worker retires"
 
-# Shop pages in Vue (ADR 0154): view models only on the internal :8082, the SSR renderer answers on `web`.
+# Shop pages in Vue (ADR 0154): the SSR renderer answers on `app` only. The old storefront's view model address is gone.
 out="$(get /__shop-vm/product/x/ --header 'X-Shop-View-Model: 1')" || true
-has "$out" '404 Not Found' || fail "/__shop-vm/ must be 404 on :8080: $out"
-if has "$out" 'nep-oude-app'; then fail "/__shop-vm/ on :8080 reached the old app"; fi
-out="$(get /__SHOP-VM/product/x/ --header 'X-Shop-View-Model: 1')" || true
-has "$out" '404 Not Found' || fail "/__SHOP-VM/ (other case) must be 404 on :8080: $out"
-out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/__shop-vm/product/x/ 2>&1)" || true
-has "$out" 'nep-oude-app' || fail ":8082 /__shop-vm/ must reach the old app: $out"
-out="$(compose exec -T web wget -S -qO- http://127.0.0.1:8082/app/ 2>&1)" || true
-has "$out" '404 Not Found' || fail ":8082 must serve /__shop-vm/ only: $out"
+has "$out" 'HTTP/1.[01] 404' || fail "/__shop-vm/ must be Laravel's 404: $out"
 out="$(compose exec -T app php -r 'echo @file_get_contents("http://hub-ssr:13714/health");' 2>&1)" || fail "SSR server not reachable from app: $out"
 has "$out" 'OK' || fail "SSR server health from app: $out"
 if compose exec -T web wget -qO- -T 3 http://hub-ssr:13714/health >/dev/null 2>&1; then fail "web must not reach the SSR server"; fi
 out="$(compose exec -T ssr node -e 'process.stdout.write((1234.5).toLocaleString("nl-NL", { minimumFractionDigits: 2 }))' 2>&1)" || fail "SSR node failed: $out"
 [ "$out" = "1.234,50" ] || fail "SSR node lacks Dutch ICU data (got '$out', want '1.234,50')"
-ok "shop view models internal only (:8082), SSR server reachable from app only (hub-ssr)"
-# The real product page goes through Laravel; with its switch off (default) nginx serves the old page for the same
-# request via X-Accel-Redirect @old_shop, unchanged and without our headers (ADR 0154 addendum).
-out="$(get '/product/x/?v=A1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/product/x/"
-has "$out" 'nep-oude-app uri=/product/x/?v=A1 host=hub.example.test proto=https ' || fail "/product/ with the switch off did not reach the old app unchanged: $out"
-if has "$out" 'x-accel-redirect'; then fail "/product/: X-Accel-Redirect leaked to the visitor"; fi
-if has "$out" 'x-robots-tag'; then fail "/product/: old-app answer got our X-Robots-Tag"; fi
-ok "/product/ with the switch off is the old page, unchanged"
-# Every request that still reaches the old storefront is counted for Bewaking (mirror to Laravel, TAK-0183).
-out="$(compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo "count=", app(App\Domains\Webshop\Storefront\OldShopTraffic::class)->summary()["count"];' 2>&1)" || fail "could not read the old shop counter: $out"
-has "$out" 'count=[1-9]' || fail "requests to the old storefront are not counted: $out"
-# The category pages (TAK-0155) follow the same pattern with their own switch.
-out="$(get '/categorie/x/?voorraad=1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/categorie/x/"
-has "$out" 'nep-oude-app uri=/categorie/x/?voorraad=1 host=hub.example.test proto=https ' || fail "/categorie/ with the switch off did not reach the old app unchanged: $out"
-ok "/groep/ and /categorie/ with the switch off are the old page, unchanged"
-# The search page (TAK-0158): the page itself falls back like the others; the suggestions are Laravel's (TAK-0184).
-out="$(get '/zoeken/?q=slang' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/zoeken/"
-has "$out" 'nep-oude-app uri=/zoeken/?q=slang host=hub.example.test proto=https ' || fail "/zoeken/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/zoeken/suggesties/?q=sl')" || true
-has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "/zoeken/suggesties/ got no answer: $out"
-if has "$out" 'nep-oude-app'; then fail "/zoeken/suggesties/ reached the old app"; fi
-ok "/zoeken/ with the switch off is the old page, unchanged"
-out="$(get '/winkelwagen/' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/winkelwagen/"
-has "$out" 'nep-oude-app uri=/winkelwagen/ host=hub.example.test proto=https ' || fail "/winkelwagen/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/winkelwagen/offerte/')" || fail "/winkelwagen/offerte/"
-has "$out" 'nep-oude-app uri=/winkelwagen/offerte/ ' || fail "/winkelwagen/offerte/ did not go to the old app: $out"
-# The cart actions, Vaak samen besteld, the stock alert, the quote request, the project list and the contact form are
-# Laravel's (TAK-0184), with and without slash.
-for form_path in /winkelwagen/ /winkelwagen /winkelwagen/samen/ /voorraadmelding/ /winkelwagen/offerte/ /winkelwagen/offerte /winkelwagen/projectlijst/ /contact/ /contact /groothandel/ /groothandel; do
+ok "no view model address, SSR server reachable from app only (hub-ssr)"
+# Every shop page and its /test/ preview reaches Laravel (any status: the test database has no articles or orders).
+for path in / /test/ /product/x/ /groep/x/ /categorie/x/ '/zoeken/?q=slang' /winkelwagen/ /winkelwagen/offerte/ /contact/ /groothandel/ \
+  /over-ons/ /pagina/verzenden/ /kennisbank/ /advies/ '/inloggen/?volgende=%2Faccount%2F' /registreren/ /account/ /bestellingen/ \
+  '/afrekenen/?gast=1' '/bestelling/abc/?betaald=1' /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf /planner/ \
+  /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf /test/product/x/ /test/winkelwagen/; do
+  out="$(get "$path" || true)"
+  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
+done
+# Every shop form POST is handled by Laravel itself through @shop_form (never re-sent), with and without slash.
+for form_path in /winkelwagen/ /winkelwagen /winkelwagen/samen/ /voorraadmelding/ /winkelwagen/offerte/ /winkelwagen/offerte \
+  /winkelwagen/projectlijst/ /contact/ /contact /groothandel/ /groothandel /inloggen/ /inloggen /registreren/ /wachtwoord-vergeten/ \
+  /wachtwoord-herstellen/ /e-mail-bevestigen/ /account/bevestigen/ /account/zakelijk/ /afrekenen/ /bestelling/abc/retour \
+  /bestelling/abc/opnieuw/ /planner/ /winkelwagen/planner/; do
   out="$(get "$form_path" --post-data 'action=add&code=X&qty=1' || true)"
-  has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
-  ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
+  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST $form_path got no answer: $out"
 done
-ok "/winkelwagen/ with the switch off is the old page, unchanged"
-out="$(get '/contact/' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/contact/"
-has "$out" 'nep-oude-app uri=/contact/ host=hub.example.test proto=https ' || fail "/contact/ with the switch off did not reach the old app unchanged: $out"
-ok "/contact/ with the switch off is the old page, unchanged"
-out="$(get '/groothandel/' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/groothandel/"
-has "$out" 'nep-oude-app uri=/groothandel/ host=hub.example.test proto=https ' || fail "/groothandel/ with the switch off did not reach the old app unchanged: $out"
-ok "/groothandel/ with the switch off is the old page, unchanged"
-# The login and Mijn account pages (TAK-0168): with the switch off every page is the old one, the forms keep their body.
-out="$(get '/inloggen/?volgende=%2Faccount%2F' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/inloggen/"
-has "$out" 'nep-oude-app uri=/inloggen/?volgende=%2Faccount%2F host=hub.example.test proto=https ' || fail "/inloggen/ with the switch off did not reach the old app unchanged: $out"
-# The account forms and PDFs (TAK-0176) are answered by Laravel itself, never by the old app (any status is fine here).
-for form_path in /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf; do
-  out="$(get "$form_path" || true)"
-  has "$out" 'HTTP/1.1 ' || fail "$form_path gave no answer: $out"
-  ! has "$out" 'nep-oude-app' || fail "$form_path went to the old app: $out"
-done
-out="$(get /bestelling/abc/opnieuw/ --post-data 'x=1' || true)"
-! has "$out" 'nep-oude-app' || fail "POST /bestelling/abc/opnieuw/ went to the old app: $out"
-# The account forms are Laravel's too (TAK-0184): with and without slash, never the old app.
-for form_path in /inloggen/ /inloggen /registreren/ /wachtwoord-vergeten/ /wachtwoord-herstellen/ /e-mail-bevestigen/ /account/bevestigen/ /account/zakelijk/; do
-  out="$(get "$form_path" --post-data 'login=a&password=b' || true)"
-  has "$out" 'HTTP/1.1 ' || fail "POST $form_path gave no answer: $out"
-  ! has "$out" 'nep-oude-app' || fail "POST $form_path went to the old app: $out"
-done
-ok "/inloggen/ and Mijn account with the switch off are the old pages, unchanged"
-# The CMS pages (TAK-0161): with the switch off every page is the old one, other methods too, and a Laravel failure falls back.
-out="$(get '/kennisbank/tips/waterdruk/?q=a' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/kennisbank/"
-has "$out" 'nep-oude-app uri=/kennisbank/tips/waterdruk/?q=a host=hub.example.test proto=https ' || fail "/kennisbank/ with the switch off did not reach the old app unchanged: $out"
-for cms_path in /over-ons/ /pagina/verzenden/ /advies/; do
-  out="$(get "$cms_path")" || fail "$cms_path"
-  has "$out" "nep-oude-app uri=$cms_path " || fail "$cms_path did not reach the old app: $out"
-done
-ok "CMS pages with the switch off are the old pages, unchanged"
-# The home page (TAK-0163): with the switch off / is the old page, a POST too, and a Laravel failure falls back.
-out="$(get / --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/"
-has "$out" 'nep-oude-app uri=/ host=hub.example.test proto=https ' || fail "/ with the switch off did not reach the old app unchanged: $out"
-ok "home page with the switch off is the old page, unchanged"
-# Checkout and the order page (TAK-0179): with the switch off the pages are the old ones; the checkout form goes through
-# Laravel to the storefront's internal address with its body, and that location never falls back (no second submit).
-out="$(get '/afrekenen/?gast=1' --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "/afrekenen/"
-has "$out" 'nep-oude-app uri=/afrekenen/?gast=1 host=hub.example.test proto=https ' || fail "/afrekenen/ with the switch off did not reach the old app unchanged: $out"
-out="$(get '/bestelling/abc/?betaald=1')" || fail "/bestelling/abc/"
-has "$out" 'nep-oude-app uri=/bestelling/abc/?betaald=1 ' || fail "/bestelling/abc/ with the switch off did not reach the old app: $out"
-# The payment redirect and the invoice PDF are handled by Laravel itself (TAK-0181): any answer, never the storefront's handler.
-for order_path in /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf; do
-  out="$(get "$order_path" || true)"
-  has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$order_path got no answer: $out"
-  if has "$out" "uri=/__shop-vm$order_path"; then fail "$order_path went to the storefront's handler: $out"; fi
-  if has "$out" "nep-oude-app uri=$order_path "; then fail "$order_path went to the old app: $out"; fi
-done
-# The checkout form is handled by Laravel itself (TAK-0181): it reaches Laravel (any answer) and never the storefront
-# or the old app with its body.
-out="$(get /afrekenen/ --post-data 'name=Jan&email=jan%40example.test' || true)"
-has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /afrekenen/ got no answer: $out"
-if has "$out" 'method=POST'; then fail "POST /afrekenen/ went to the storefront or the old app with its body: $out"; fi
-# The return form and the packing slip upload are handled by Laravel itself (TAK-0181): they reach Laravel (any answer)
-# and never the storefront with their body.
-out="$(get /bestelling/abc/retour --post-data 'q=1' || true)"
-has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /bestelling/abc/retour got no answer: $out"
-if has "$out" 'method=POST'; then fail "POST /bestelling/abc/retour went to the old app with its body: $out"; fi
 out="$(get /bestelling/abc/pakbon --header 'Content-Type: application/pdf' --post-data '%PDF-1.7' || true)"
 has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /bestelling/abc/pakbon got no answer: $out"
-if has "$out" 'method=POST'; then fail "POST /bestelling/abc/pakbon went to the old app with its body: $out"; fi
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/afrekenen\/ \{/,/^        \}/')"
 has "$conf" 'error_page 419 = @shop_form;' || fail "/afrekenen/: the form does not go to Laravel without fallback"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location @shop_form \{/,/^        \}/')"
 if has "$conf" 'fastcgi_intercept_errors'; then fail "@shop_form intercepts errors: a failed form could be sent twice"; fi
-ok "checkout and order page with the switch off are the old pages; the checkout form, the order forms, payment redirect and invoice stay in Laravel"
-out="$(get '/planner/?account=1')" || fail "/planner/"
-has "$out" 'nep-oude-app uri=/planner/?account=1 ' || fail "/planner/ with the account switch off did not reach the old app: $out"
-# The sign-up form and "Alles in winkelwagen" are handled by Laravel itself (TAK-0181): never the storefront with a body.
-out="$(get /planner/ --post-data 'displayName=Jan' || true)"
-has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /planner/ got no answer: $out"
-if has "$out" 'method=POST'; then fail "POST /planner/ went to the old app with its body: $out"; fi
-out="$(get /winkelwagen/planner/ --post-data 'q%3AABC=1' || true)"
-has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /winkelwagen/planner/ got no answer: $out"
-if has "$out" 'method=POST'; then fail "POST /winkelwagen/planner/ went to the old app with its body: $out"; fi
-ok "planner sign-up page with the switch off is the old page; its forms stay in Laravel"
+ok "every shop page, preview and form POST is answered by Laravel; forms are never sent twice"
 
-# Shop files and small shop routes leave the old app (Melding: TAK-0184): nginx serves the storefront's static files with
-# the storefront's headers; pictures, PDFs, media, the VAT choice, robots.txt and sign-out are Laravel's.
+# Shop files and small shop routes (Melding: TAK-0184): nginx serves the shop's static files with the shop's headers;
+# pictures, PDFs, media, the VAT choice, robots.txt and sign-out are Laravel's.
 out="$(get '/assets/winkel.css?v=1' -O /dev/null)" || fail "/assets/winkel.css"
 has "$out" 'content-type: text/css' || fail "shop css has the wrong content type: $out"
 has "$out" 'cache-control: public, max-age=31536000, immutable' || fail "versioned shop css must be immutable: $out"
 has "$out" 'x-frame-options: DENY' || fail "shop css lacks the storefront headers: $out"
-if has "$out" 'nep-oude-app'; then fail "/assets/winkel.css reached the old app"; fi
 out="$(get /assets/winkel.css -O /dev/null)" || fail "/assets/winkel.css without version"
 has "$out" 'cache-control: public, max-age=300' || fail "unversioned shop css must be cached briefly: $out"
 out="$(get /assets/bestaat-niet.css -O /dev/null)" || true
 has "$out" 'HTTP/1.[01] 404' || fail "unknown shop asset must be 404: $out"
-if has "$out" 'nep-oude-app'; then fail "unknown shop asset reached the old app"; fi
 out="$(get /assets/winkel.css --post-data=x -O /dev/null)" || true
 has "$out" 'HTTP/1.[01] 405' || fail "POST to a shop asset must be 405: $out"
 font="$(compose exec -T web sh -c 'ls /srv/shop-assets/fonts/*.woff2 | head -n1')"
@@ -386,11 +285,10 @@ has "$out" 'content-type: font/woff2' || fail "shop font has the wrong content t
 for path in /artikelfoto/x/ /artikel-pdf/x/y.pdf /media/x /btw/incl/ /btw/ /adres/ /robots.txt /sitemap.xml /llms.txt /productfeed.xml /zoeken/suggesties /uitloggen/; do
   out="$(get "$path" -O /dev/null)" || true
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
-  if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
 done
 out="$(get /uitloggen/ --post-data=x -O /dev/null)" || true
-if has "$out" 'nep-oude-app'; then fail "POST /uitloggen/ reached the old app"; fi
-ok "shop static files from nginx; pictures, PDFs, media, VAT choice, search-engine files, suggestions and sign-out never reach the old app"
+has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /uitloggen/ got no answer: $out"
+ok "shop static files from nginx; pictures, PDFs, media, VAT choice, search-engine files, suggestions and sign-out from Laravel"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

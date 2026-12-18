@@ -42,7 +42,6 @@ use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopFallback;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
-use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,11 +50,8 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Shop pages whose view model this app builds itself instead of asking the old storefront (Melding: TAK-0183).
- *
- * The switch `shopPhpModels` (Beheer > Instellingen, default on) is only an emergency stop: off, every page fetches its
- * model from the old storefront again as before. A preview of unpublished content (?voorbeeld=1) also keeps the old
- * path, because only the old storefront knows the beheer session that may see the concept.
+ * The shop pages: this app builds their view model and draws them (Melding: TAK-0183; the old storefront and its
+ * emergency switch are gone, TAK-0201).
  *
  * @phpstan-import-type Flags from ShopPageState
  * @phpstan-import-type Input from CmsPageModel
@@ -68,9 +64,6 @@ final class NativeShopPages
     /** How long an order page waits before it asks the payment provider again for the same order. */
     private const int PAY_SYNC_SECONDS = 5;
 
-    /** The switch setting. */
-    public const string SWITCH = 'shopPhpModels';
-
     /** Orders per page of Mijn bestellingen (HISTORY_PAGE in storefront.js). */
     private const int HISTORY_PAGE = 25;
 
@@ -79,18 +72,7 @@ final class NativeShopPages
 
     public function __construct(
         private readonly ShopPageRenderer $renderer,
-        private readonly ShopSwitch $switch,
     ) {}
-
-    /**
-     * Whether this request gets a model built by this app.
-     *
-     * @param  Request  $request  The visitor's request.
-     */
-    public function handles(Request $request): bool
-    {
-        return $request->query('voorbeeld') !== '1' && $this->switch->on(self::SWITCH);
-    }
 
     /**
      * The contact page /contact/ (contactHandler in storefront.js): the tiles from Beheer, the form, the outcome of a send.

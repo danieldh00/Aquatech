@@ -1,14 +1,18 @@
-# Releasenotes per wijziging
+# Release notes per change
 
-Een PR verhoogt het versienummer niet en past `CHANGELOG.md` en `frontend/nieuws/releases.js` niet aan (uitzondering: een vergeten doelgroep `for: [...]` toevoegen aan een bestaand punt in `releases.js`).
-Voeg in plaats daarvan één bestand toe: `changes/<korte-naam>.md`. Na het mergen geeft `release.yml`
-de wijziging het volgende versienummer (patch + 1; na x.y.9 komt x.(y+1).0), zet de notes in
-`CHANGELOG.md` en `releases.js`, verwijdert het bestand en bouwt het image.
+A PR does not raise the version number and does not change `VERSION`, `CHANGELOG.md` or
+`backend/resources/releases/releases.js` (exception: adding a forgotten audience `for: [...]` to an existing item in
+`releases.js`). Instead it adds one file: `changes/<short-name>.md`. After the merge `release.yml`
+(`scripts/release/release-notes.js`) gives the change the next version number (patch + 1; after x.y.9 comes x.(y+1).0),
+puts the notes in `CHANGELOG.md` and `releases.js` (the version log of the page Nieuws), removes the file and commits
+to master. A PR that changes `backend/` or `frontend/` needs such a file.
+
+The file itself is written in Dutch (its text is shown to users):
 
 ```
 ---
 titel: Korte titel voor de pagina Nieuws
-bump: minor        (optioneel; alleen patch of minor, standaard patch)
+bump: minor        (optional; only patch or minor, default patch)
 ---
 
 ## Nieuws
@@ -19,6 +23,7 @@ bump: minor        (optioneel; alleen patch of minor, standaard patch)
 Technische beschrijving (markdown), komt onder "## <versie>" in CHANGELOG.md.
 ```
 
-- `## Nieuws` mag leeg zijn of ontbreken (een wijziging zonder zichtbaar effect); `## Changelog` is verplicht.
-- Alleen docs/CI zonder effect op de app: geef de PR het label `geen-releasenotes`, dan is geen bestand nodig.
-- Een major-versie verhoogt alleen de beheerder met de hand.
+- `## Nieuws` may be empty or missing (a change without a visible effect); `## Changelog` is required.
+- The rights between `[..]` are keys of `backend/app/Domains/Team/Rights.php`.
+- Docs or CI only, without effect on the app: give the PR the label `geen-releasenotes`; then no file is needed.
+- Only the owner raises a major version, by hand.

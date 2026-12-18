@@ -1,76 +1,19 @@
 // Proves that the Vue CMS pages draw exactly the same document as the old renderers in the Node storefront (ADR 0154,
 // Melding: TAK-0161): fixed pages, Over ons, the knowledge base, advice and landing pages are rendered from the same
 // inputs and compared as normalized DOM; the view model carries every decision the old page makes.
-import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
+import { golden } from './golden'
 import CmsPage from '../pages/CmsPage.vue'
 import { cmsPageHead } from '../pages/cms-head'
 import { shopDocument, stripVueMarkers } from '../render'
 import type { CmsPageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
-import { CATALOG, GROUPS, TODAY, cmsScenarios, type CmsScenario } from './cms-fixtures'
+import { cmsScenarios, type CmsScenario } from './cms-fixtures'
 
-const require = createRequire(import.meta.url)
-// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Pages = require(`${WEBSHOP}storefront-pages.js`) as {
-  renderWith: (content: unknown, render: () => string, shop: unknown) => string
-  contentPage: (...args: unknown[]) => string
-  aboutPage: (groups: unknown) => string
-}
-const KnowledgePages = require(`${WEBSHOP}storefront-knowledge.js`) as Record<'knowledgeIndexPage' | 'articlePage' | 'adviceIndexPage' | 'landingPage', (input: unknown) => string>
-const Models = require(`${WEBSHOP}storefront-vue-cms-model.js`) as Record<'contentPageModel' | 'aboutPageModel' | 'knowledgeIndexModel' | 'articleModel' | 'adviceIndexModel' | 'landingModel', (input: unknown) => CmsPageModel>
-const { normalizePage, DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as {
-  normalizePage: (slug: string, fields: Record<string, unknown>) => { page: Record<string, unknown> }
-  DEFAULT_SITE: Record<string, unknown>
-}
-
-/**
- * The old page as sendPage() sends it: planner link filled in.
- * @param scenario The inputs.
- * @returns The HTML.
- */
-function oldPage(scenario: CmsScenario): string {
-  const { page, content } = scenario
-  const common = { groups: GROUPS, catalog: CATALOG, today: TODAY, pages: content.pages }
-  const render = (): string => {
-    switch (scenario.kind) {
-      case 'content': return Pages.contentPage(page, GROUPS, page?.slug === 'over-ons' ? '../' : '../../', CATALOG)
-      case 'about': return Pages.aboutPage(GROUPS)
-      case 'knowledge': return KnowledgePages.knowledgeIndexPage({ ...common, rubriek: scenario.rubriek ?? '', query: scenario.query ?? '' })
-      case 'article': return KnowledgePages.articlePage({ ...common, page })
-      case 'advice': return KnowledgePages.adviceIndexPage(common)
-      default: return KnowledgePages.landingPage({ ...common, page })
-    }
-  }
-  const html = Pages.renderWith(content, render, scenario.shop)
-  return html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
-}
-
-/**
- * The view model through JSON, as Laravel passes it.
- * @param scenario The inputs.
- * @returns The model.
- */
-function modelOf(scenario: CmsScenario): CmsPageModel {
-  const { page, content } = scenario
-  const common = { groups: GROUPS, catalog: CATALOG, today: TODAY, pages: content.pages, content, shop: scenario.shop, plannerOn: scenario.plannerOn }
-  let model: CmsPageModel
-  switch (scenario.kind) {
-    case 'content': model = Models.contentPageModel({ ...common, page }); break
-    case 'about': model = Models.aboutPageModel(common); break
-    case 'knowledge': model = Models.knowledgeIndexModel({ ...common, rubriek: scenario.rubriek ?? '', query: scenario.query ?? '' }); break
-    case 'article': model = Models.articleModel({ ...common, page }); break
-    case 'advice': model = Models.adviceIndexModel(common); break
-    default: model = Models.landingModel({ ...common, page })
-  }
-  return JSON.parse(JSON.stringify(model)) as CmsPageModel
-}
+const normalizePage = golden<[string, Record<string, unknown>], { page: Record<string, unknown> }>('cms-page', 'normalizePage')
+const DEFAULT_SITE = golden<[], Record<string, unknown>>('cms-page', 'DEFAULT_SITE')()
 
 /**
  * The new page rendered by Vue.
@@ -85,6 +28,9 @@ async function newPage(scenario: CmsScenario): Promise<string> {
 }
 
 const scenarios = cmsScenarios({ normalizePage, site: DEFAULT_SITE })
+
+const oldPage = golden<[CmsScenario], string>('cms-page', 'oldPage')
+const modelOf = golden<[CmsScenario], CmsPageModel>('cms-page', 'modelOf')
 
 describe('CMS pages in Vue equal the old pages', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {

@@ -1,3 +1,3 @@
-# Wholesale window via the new technique
+# Wholesale window in Vue
 
-Switch `shopVueWholesale` (default off). On: `/groothandel/` is drawn by Laravel + Vue SSR (`Shop/WholesalePage`, model `storefront-vue-wholesale-model.js`). Access rules (login redirect, 404 for accounts without wholesale) stay in the old storefront model route; page is `noindex`, `private, no-store`. Quick order list and paste list post to the real `groothandel/` (old storefront). Preview at `/test/groothandel/`. Prices come from `Wholesale.wholesalePrice` (highest of tier, customer and category discount). Melding: TAK-0171. See ADR 0154.
+`/groothandel/` is drawn by Laravel + Vue SSR (`Shop/WholesalePage`). Access rules (login redirect, 404 for accounts without wholesale) and the page data are built in Laravel (Melding: TAK-0183); the page is `noindex`, `private, no-store`. Quick order list and paste list post to `groothandel/`, handled by `ShopWholesaleFormController` (TAK-0184). Preview at `/test/groothandel/`. Prices: highest of tier, customer and category discount. Melding: TAK-0171. See ADR 0154. The old storefront is gone (TAK-0201).

@@ -1,10 +1,10 @@
 // Proves that the Vue category page draws exactly the same document as the old browsePage() in the Node storefront
 // (ADR 0154, Melding: TAK-0155): both are rendered from the same inputs and compared as normalized DOM, and the
 // view model carries every decision the old page makes (filter, sort, paging, links, analytics events, head).
-import { createRequire } from 'node:module'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
+import { golden } from './golden'
 import BrowsePage from '../pages/BrowsePage.vue'
 import { browsePageHead } from '../pages/browse-head'
 import { shopDocument, stripVueMarkers } from '../render'
@@ -12,57 +12,8 @@ import type { BrowsePageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
 import { browseScenarios, type BrowseScenario } from './browse-fixtures'
 
-const require = createRequire(import.meta.url)
-// The old storefront loads the mailer through contact.js; the frontend has no nodemailer and the page never mails.
-const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown }
-const originalLoad = Module._load
-Module._load = (request: string, ...rest: unknown[]) => (request === 'nodemailer' ? {} : originalLoad(request, ...rest))
-const WEBSHOP = '../../../../hub/backend/src/webshop/'
-const Pages = require(`${WEBSHOP}storefront-pages.js`) as {
-  renderWith: (content: unknown, render: () => string, shop: unknown) => string
-  groupPage: (...args: unknown[]) => string
-  categoryPage: (...args: unknown[]) => string
-}
-const { browsePageModel } = require(`${WEBSHOP}storefront-vue-model.js`) as { browsePageModel: (input: unknown) => BrowsePageModel }
-const { normalizePage, DEFAULT_SITE } = require(`${WEBSHOP}shop-content.js`) as {
-  normalizePage: (slug: string, fields: Record<string, unknown>) => { page: unknown }
-  DEFAULT_SITE: Record<string, unknown>
-}
-
-/**
- * The old page as sendPage() sends it: planner link and planner promotion filled in.
- * @param scenario The inputs.
- * @returns The HTML.
- */
-function oldPage(scenario: BrowseScenario): string {
-  const render = scenario.category
-    ? () => Pages.categoryPage(scenario.category, scenario.products, scenario.groups, scenario.options)
-    : () => Pages.groupPage(scenario.group, scenario.groups)
-  const html = Pages.renderWith(scenario.content, render, scenario.shop)
-  const planner = html.replace(/<!--planner:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''))
-  return planner.replace(/<!--planner-promo:([^>]*)-->/g, (_, root: string) => (scenario.plannerOn ? promoHtml(root) : ''))
-}
-
-/**
- * The planner promotion exactly as sendPage() writes it (copied from storefront.js so the test fails when they drift).
- * @param root The relative root.
- * @returns The HTML.
- */
-function promoHtml(root: string): string {
-  const source = require('node:fs').readFileSync(require.resolve(`${WEBSHOP}storefront.js`), 'utf8') as string
-  const match = /plannerOn\(\) \? `(<section class="planner-promo">[\s\S]*?<\/section>)`/.exec(source)
-  if (!match?.[1]) throw new Error('planner promotion not found in storefront.js')
-  return match[1].replace('${root}', root)
-}
-
-/**
- * The view model through JSON, as Laravel passes it.
- * @param scenario The inputs.
- * @returns The model.
- */
-function modelOf(scenario: BrowseScenario): BrowsePageModel {
-  return JSON.parse(JSON.stringify(browsePageModel({ group: scenario.group, category: scenario.category, products: scenario.products, groups: scenario.groups, options: scenario.options, content: scenario.content, shop: scenario.shop, plannerOn: scenario.plannerOn }))) as BrowsePageModel
-}
+const normalizePage = golden<[string, Record<string, unknown>], { page: unknown }>('browse-page', 'normalizePage')
+const DEFAULT_SITE = golden<[], Record<string, unknown>>('browse-page', 'DEFAULT_SITE')()
 
 /**
  * The new page rendered by Vue.
@@ -77,6 +28,9 @@ async function newPage(scenario: BrowseScenario): Promise<string> {
 }
 
 const scenarios = browseScenarios({ normalizePage, site: DEFAULT_SITE })
+
+const oldPage = golden<[BrowseScenario], string>('browse-page', 'oldPage')
+const modelOf = golden<[BrowseScenario], BrowsePageModel>('browse-page', 'modelOf')
 
 describe('category page in Vue equals the old page', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {

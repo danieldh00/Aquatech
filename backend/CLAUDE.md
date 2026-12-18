@@ -1,7 +1,7 @@
 # backend/CLAUDE.md
 
 Backend of AquaTech Hub in the new stack (ADR 0010): Laravel 13 (PHP 8.5) as a pure JSON API. No Blade, no web routes.
-Everything under `/api`, plus `/sanctum/csrf-cookie` and `/up`. The old app in `hub/` runs next to it (ADR 0012); the root `CLAUDE.md` applies to `hub/`.
+Everything under `/api`, plus `/sanctum/csrf-cookie` and `/up`. The old app (`hub/`) is gone (Melding: TAK-0201).
 
 Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.md`.
 

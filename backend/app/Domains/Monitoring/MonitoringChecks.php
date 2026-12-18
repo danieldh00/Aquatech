@@ -12,7 +12,6 @@ use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\Quantity;
-use App\Domains\Webshop\Storefront\OldShopTraffic;
 use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -87,7 +86,6 @@ final class MonitoringChecks
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
             ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
             ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
-            ['key' => 'oude-winkel-verkeer', 'title' => 'Verkeer naar de oude winkel-app', 'interval' => 15, 'run' => $this->oldShopTraffic(...)],
         ];
     }
 
@@ -552,33 +550,6 @@ final class MonitoringChecks
         $more = count($rows) > 10 ? ' en nog '.(count($rows) - 10).' regel(s)' : '';
 
         return self::problem('waarschuwing', 'Bij deze werkorders is het geplande materiaal bij Gereed vaker afgeboekt dan gepland (werkorder, artikel, te veel afgeboekt): '.implode(', ', $shown).$more.'. Controleer de voorraad en boek waar nodig een Correctie bij het artikel (Voorraad). Is alles gecorrigeerd of klopt het, dan kun je deze melding negeren; nieuwe dubbele afboekingen ontstaan niet meer.');
-    }
-
-    /**
-     * Requests that still reached the old Node storefront in the last day (Melding: TAK-0183): the goal is none. Only
-     * the emergency switches (shopVue*, "Paginagegevens uit de nieuwe app" off) and the staff preview (?voorbeeld=1)
-     * still use it.
-     *
-     * @return Result
-     */
-    private function oldShopTraffic(): array
-    {
-        $summary = app(OldShopTraffic::class)->summary();
-        if ($summary['count'] === 0) {
-            return ['ok' => true, 'info' => 'Geen verzoeken naar de oude winkel-app in de laatste '.OldShopTraffic::HOURS.' uur.'];
-        }
-        $recent = array_map(
-            fn (array $entry): string => $entry['path'].' ('.CarbonImmutable::parse($entry['at'])->setTimezone('Europe/Amsterdam')->format('d-m H:i').')',
-            $summary['recent'],
-        );
-
-        return self::problem('waarschuwing', sprintf(
-            '%d %s in de laatste %d uur nog naar de oude winkel-app (noodschakelaar of voorbeeldweergave).%s',
-            $summary['count'],
-            $summary['count'] === 1 ? 'verzoek ging' : 'verzoeken gingen',
-            OldShopTraffic::HOURS,
-            $recent === [] ? '' : ' Laatste: '.implode(', ', $recent).'.',
-        ));
     }
 
     /**

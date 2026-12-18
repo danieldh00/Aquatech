@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const script = readFileSync(resolve(__dirname, '../../../../hub/backend/src/webshop/storefront-vat-switch.js'), 'utf8')
+const script = readFileSync(resolve(__dirname, '../../../shop-assets/btw-wissel.js'), 'utf8')
 
 const page = (excl: boolean, extra = ''): string => `<body><nav class="vat-switch"><a href="btw/incl/" ${excl ? '' : 'aria-current="true"'}>Incl.</a><a href="btw/excl/" ${excl ? 'aria-current="true"' : ''}>Excl.</a></nav><main><p class="price">${excl ? '10,00' : '12,10'}</p><input name="q"><select data-sub-item-select><option value="a" data-price="${excl ? '10,00' : '12,10'}" selected>A</option></select>${extra}</main></body>`
 

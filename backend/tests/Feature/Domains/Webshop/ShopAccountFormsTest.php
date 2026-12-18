@@ -29,20 +29,15 @@ final class ShopAccountFormsTest extends TestCase
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 
-    /** The layout view model the storefront returns for a form page. */
-    private const MODEL = ['root' => '../', 'shop' => ['captcha' => ''], 'head' => ['title' => 'x – Aquatechshop.nl', 'description' => 'x', 'noindex' => true, 'seo' => null], 'scripts' => ['page' => ''], 'page' => ['kind' => 'verify']];
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         Http::fake([
             'api.pwnedpasswords.com/*' => Http::response('', 200),
             'ec.europa.eu/*' => Http::response(['valid' => true, 'name' => 'TUINBEDRIJF DE GROENE BV', 'address' => "Straat 1\n1234 AB Plaats"]),
-            'storefront.test:8081/__shop-vm/account/' => Http::response([...self::MODEL, 'page' => ['kind' => 'account', 'business' => ['kind' => 'form', 'error' => '', 'viesName' => '', 'values' => ['companyName' => '', 'kvkNumber' => '', 'vatNumber' => ''], 'opened' => '1']]], 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store']),
-            'storefront.test:8081/*' => Http::response(self::MODEL, 200, ['X-Shop-View-Model' => '1', 'Cache-Control' => 'no-store', 'Content-Security-Policy' => "default-src 'self'"]),
             'ssr.test:13714/*' => fn (ClientRequest $request) => Http::response([
                 'head' => ['<title>'.Arr::string($request->data(), 'props.model.head.title').'</title>'],
                 'body' => '<body>'.json_encode(['script' => data_get($request->data(), 'props.model.scripts.page'), 'page' => data_get($request->data(), 'props.model.page')]).'</body>',

@@ -2,12 +2,12 @@
 
 AquaTech Hub is een modulair, ERP-achtig pakket voor beregeningsbedrijven, met een eigen webshop. Na het inloggen
 kom je op een dashboard met een tegel per module (beheerders krijgen een zijbalk), voor beheerders een blok *KPI's* (een catalogus van vaste KPI's: openstaand bedrag, vervallen facturen, gefactureerd, open en geaccepteerde offertes, open werkorders, webshopbestellingen en -omzet, voorraad onder het minimum, inkooporders onderweg en bezetting; per omgeving kies je in Beheer > Modules > *Dashboard: KPI's* welke aan staan, in welke volgorde en over welke periode; `GET /api/kpis`, per tegel het eigen recht en de module moet aan staan) en een blok *Openstaande taken*
-(webshopbestellingen verwerken, bestelvoorstellen goedkeuren; volgt de rechten, `GET /api/tasks`; hetzelfde aantal staat als belletje met teller in de kopbalk). Alles draait als één
-webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen container naast de app, of een externe server zoals Supabase).
+(webshopbestellingen verwerken, bestelvoorstellen goedkeuren; volgt de rechten, `GET /api/tasks`; hetzelfde aantal staat als belletje met teller in de kopbalk). Alles draait in Docker
+(Laravel-backend, Vue-frontend, nginx) met PostgreSQL als enige database.
 
 | Onderdeel | Wat het doet |
 |---|---|
-| **Webshop** (`/`) | Eigen winkel met categoriemenu, zoeken, artikelkaarten met aantal en winkelwagenknop (ook voor artikelen met subartikelen) en verpakkingskeuze op de productpagina (elke verpakking heeft een eigen link `product/<naam>/<verpakking>/` met eigen titel en canonical), groothandelsvenster, een schakelaar in de kop om prijzen incl. of excl. btw te tonen (keuze wordt onthouden; zakelijke klanten zien standaard excl.), kortingen per productcategorie voor zakelijke klanten (Beheer > Webshop > Zakelijke kortingen), online betalen (Mollie), op rekening, bestellen als gast (zonder account, als particulier en met direct online betalen; persoonlijke link in de bevestigingsmail, na de bestelling optioneel een account maken; een nieuw account kan pas inloggen na het bevestigen van het e-mailadres (zodra mailserver en webadres zijn ingesteld); Beheer > Webshop > Betalen; daar kies je ook welke betaalmethoden, incl. Bitcoin, onderaan de webshop staan), retouren, SEO (eigen titel en omschrijving voor zoekmachines per artikel, categorie en pagina, merk en EAN in de gestructureerde gegevens, sitemap, JSON-LD, productfeed; de webshop blijft op `noindex` en robots.txt blokkeert alles tot je zoekmachines vrijgeeft in Beheer > Webshop > Zoekmachines), zoeken met relevantievolgorde (exacte artikelnummer eerst) en een ruimere ronde voor meervouden, verwante woorden en typefouten, suggesties onder het zoekveld en een overzicht van zoektermen zonder resultaat (Beheer > Webshopbestellingen > Zoektermen), een eigen koopfunnelteller zonder persoonsgegevens (Beheer > Webshopbestellingen > Funnel), eigen pagina's zonder code bouwen uit blokken (tekst, afbeelding, artikelen, veelgestelde vragen met FAQPage-gegevens en een knop; Beheer > Webshop-inhoud > Pagina's, ook in llms.txt zodra de webshop is vrijgegeven), een cookiebanner volgens de AVG (Accepteren en Weigeren gelijkwaardig, categorieën Noodzakelijk en Analytisch, keuze met datum en versie bewaard en via *Cookie-instellingen* in te trekken; de pagina Cookieverklaring beschrijft per dienst en cookie wat er gebruikt wordt en noemt alleen wat aan staat), Google Analytics 4 met koopfunnel-meting (Beheer > Webshop > Google Analytics) en Microsoft Clarity (Beheer > Webshop > Microsoft Clarity); zonder toestemming van de bezoeker wordt er niets van Google of Microsoft geladen, onzichtbare captcha (Google reCAPTCHA v3, Beheer > Toegang & beveiliging > Onzichtbare captcha; zonder sleutels werken alle formulieren zoals voorheen). Winkelwagen en afrekenen tonen vooraf verzendkosten, levertijd en een drempelbalk naar gratis bezorging, verzendmethodes als keuzekaarten, een vertrouwensstrook (levertijd, gratis vanaf, bedenktijd, telefoon, betalen), het aantal werkt direct bij en *Verder winkelen* keert terug naar de laatst bekeken lijst. De productpagina toont "Nog N op voorraad" bij een kleine voorraad (per artikel te vervangen door een vaste voorraadweergave: op voorraad, met aantal, in nalevering met levertijd, niet leverbaar of wordt samengesteld; Artikelen > artikel > Voorraadweergave in de webshop) en een voorraadmelding ("Mail mij als hij weer binnen is") bij een uitverkocht artikel; het adres wordt na de ene mail gewist. Een niet afgeronde online betaling krijgt na een uur één herinneringsmail zolang de reservering loopt: een account op het bevestigde adres, een gast op het adres dat bij het afrekenen is ingevuld (hoogstens één per adres per 24 uur; uit te zetten in Beheer > Webshop > Betalen). Een zakelijke klant met een winkelwagen vanaf een instelbaar bedrag (standaard 500 euro excl. btw; Beheer > Webshop > Betalen) kan een offerte aanvragen (maakt een concept in Offertes) en elke klant kan een eerdere bestelling opnieuw bestellen. De startpagina en de beregeningscategorieën prijzen de gratis planner aan (verdwijnt als de planner uit staat). Staat standaard uit; dan stuurt `/` door naar de app. Een contactpagina (`/contact/`) heeft een balk om te bellen of mailen en een formulier dat als mail op het bedrijfsadres binnenkomt (lokveld, minimale invultijd, limieten en captcha tegen spam; er wordt niets bewaard). Ingelogde medewerkers en beheerders zien in de kop een knop *Beheer* naar `/app/`. Met `SHOP_API_URL` en een shopsleutel haalt de shop catalogus, prijzen, bestellingen, betalingen en accounts uit de nieuwe webshop-API (ADR 0061; een aantal onderdelen staat dan nog uit). De productpagina bestaat ook als Vue-pagina met server-side rendering (Inertia SSR), pixelgelijk aan de oude: altijd te bekijken op `/test/product/<naam>/` en op het echte adres `/product/` zodra Beheer > Instellingen > Webshop: nieuwe techniek > *Productpagina via nieuwe techniek* aan staat (standaard uit; uit = de oude pagina, ADR 0154). Ook de pagina's van hoofdcategorieën en categorieën bestaan als Vue-pagina (`/test/groep/<naam>/`, `/test/categorie/<naam>/`; echt zodra *Categoriepagina's via nieuwe techniek* aan staat), en de zoekpagina (`/test/zoeken/?q=<zoekterm>`; echt zodra *Zoekpagina via nieuwe techniek* aan staat). Ook inloggen, registreren, wachtwoord vergeten, Mijn account en Mijn bestellingen bestaan als Vue-pagina (`/test/inloggen/`, `/test/account/`; echt zodra *Inloggen en Mijn account via nieuwe techniek* aan staat, altijd `noindex` en nooit in een cache). Klanten zien in Mijn account geen knoppen naar de app; medewerkers houden de planner en hun profiel. Klanten wijzigen hun naam, telefoonnummer, e-mailadres (met bevestigingslink op het nieuwe adres) en wachtwoord in *Mijn profiel* in de webshop zelf (`/account/profiel/`, altijd via de nieuwe app). Ook afrekenen, de bestelpagina en de aanmeldpagina van de planner bestaan als Vue-pagina (`/test/afrekenen/`, `/test/bestelling/<id>/`, `/test/planner/`; echt zodra *Afrekenen en bestelpagina via nieuwe techniek* aan staat, standaard aan); hun formulieren gaan via de nieuwe app ongewijzigd naar de bestaande afhandeling. |
+| **Webshop** (`/`) | Eigen winkel met categoriemenu, zoeken, artikelkaarten met aantal en winkelwagenknop (ook voor artikelen met subartikelen) en verpakkingskeuze op de productpagina (elke verpakking heeft een eigen link `product/<naam>/<verpakking>/` met eigen titel en canonical), groothandelsvenster, een schakelaar in de kop om prijzen incl. of excl. btw te tonen (keuze wordt onthouden; zakelijke klanten zien standaard excl.), kortingen per productcategorie voor zakelijke klanten (Beheer > Webshop > Zakelijke kortingen), online betalen (Mollie), op rekening, bestellen als gast (zonder account, als particulier en met direct online betalen; persoonlijke link in de bevestigingsmail, na de bestelling optioneel een account maken; een nieuw account kan pas inloggen na het bevestigen van het e-mailadres (zodra mailserver en webadres zijn ingesteld); Beheer > Webshop > Betalen; daar kies je ook welke betaalmethoden, incl. Bitcoin, onderaan de webshop staan), retouren, SEO (eigen titel en omschrijving voor zoekmachines per artikel, categorie en pagina, merk en EAN in de gestructureerde gegevens, sitemap, JSON-LD, productfeed; de webshop blijft op `noindex` en robots.txt blokkeert alles tot je zoekmachines vrijgeeft in Beheer > Webshop > Zoekmachines), zoeken met relevantievolgorde (exacte artikelnummer eerst) en een ruimere ronde voor meervouden, verwante woorden en typefouten, suggesties onder het zoekveld en een overzicht van zoektermen zonder resultaat (Beheer > Webshopbestellingen > Zoektermen), een eigen koopfunnelteller zonder persoonsgegevens (Beheer > Webshopbestellingen > Funnel), eigen pagina's zonder code bouwen uit blokken (tekst, afbeelding, artikelen, veelgestelde vragen met FAQPage-gegevens en een knop; Beheer > Webshop-inhoud > Pagina's, ook in llms.txt zodra de webshop is vrijgegeven), een cookiebanner volgens de AVG (Accepteren en Weigeren gelijkwaardig, categorieën Noodzakelijk en Analytisch, keuze met datum en versie bewaard en via *Cookie-instellingen* in te trekken; de pagina Cookieverklaring beschrijft per dienst en cookie wat er gebruikt wordt en noemt alleen wat aan staat), Google Analytics 4 met koopfunnel-meting (Beheer > Webshop > Google Analytics) en Microsoft Clarity (Beheer > Webshop > Microsoft Clarity); zonder toestemming van de bezoeker wordt er niets van Google of Microsoft geladen, onzichtbare captcha (Google reCAPTCHA v3, Beheer > Toegang & beveiliging > Onzichtbare captcha; zonder sleutels werken alle formulieren zoals voorheen). Winkelwagen en afrekenen tonen vooraf verzendkosten, levertijd en een drempelbalk naar gratis bezorging, verzendmethodes als keuzekaarten, een vertrouwensstrook (levertijd, gratis vanaf, bedenktijd, telefoon, betalen), het aantal werkt direct bij en *Verder winkelen* keert terug naar de laatst bekeken lijst. De productpagina toont "Nog N op voorraad" bij een kleine voorraad (per artikel te vervangen door een vaste voorraadweergave: op voorraad, met aantal, in nalevering met levertijd, niet leverbaar of wordt samengesteld; Artikelen > artikel > Voorraadweergave in de webshop) en een voorraadmelding ("Mail mij als hij weer binnen is") bij een uitverkocht artikel; het adres wordt na de ene mail gewist. Een niet afgeronde online betaling krijgt na een uur één herinneringsmail zolang de reservering loopt: een account op het bevestigde adres, een gast op het adres dat bij het afrekenen is ingevuld (hoogstens één per adres per 24 uur; uit te zetten in Beheer > Webshop > Betalen). Een zakelijke klant met een winkelwagen vanaf een instelbaar bedrag (standaard 500 euro excl. btw; Beheer > Webshop > Betalen) kan een offerte aanvragen (maakt een concept in Offertes) en elke klant kan een eerdere bestelling opnieuw bestellen. De startpagina en de beregeningscategorieën prijzen de gratis planner aan (verdwijnt als de planner uit staat). Staat standaard uit; dan stuurt `/` door naar de app. Een contactpagina (`/contact/`) heeft een balk om te bellen of mailen en een formulier dat als mail op het bedrijfsadres binnenkomt (lokveld, minimale invultijd, limieten en captcha tegen spam; er wordt niets bewaard). Ingelogde medewerkers en beheerders zien in de kop een knop *Beheer* naar `/app/`. Alle webshoppagina's zijn Vue-pagina's met server-side rendering (Inertia SSR, ADR 0154); klanten wijzigen hun gegevens in *Mijn profiel* (`/account/profiel/`). Een voorbeeld van een pagina (`/test/<pagina>/`) toont de pagina met `noindex`. |
 | **App** (`/app/`) | Dashboard en modules. Openbare offerte- en afspraaklinks staan ook onder `/app/`. |
 | Beregening | De beregeningsplanner (hieronder), met *Alles in winkelwagen* vanuit de stuklijst. |
 | Plannen, Offertes, Facturen | Plannen met goedkeuring, bulkacties in de offertelijst (selectie exporteren, mailen of afsluiten) en het factuuroverzicht (selectie mailen of exporteren), offertesjablonen met vaste inleiding, voorwaarden en standaardregels om te kiezen in plaats van te typen (bewaren door de beheerder), digitale offerte met akkoord, met automatische opvolging als de klant niet reageert (Beheer > Instellingen > Offerte-opvolging: een herinneringsmail na een instelbaar aantal dagen, één of twee keer, nooit voor een beantwoorde of verlopen offerte) (klant kiezen of meteen aanmaken vult de gegevens in; btw verleggen naar een EU-klant met VIES-controle; betaaltermijn en documenttaal NL/EN per klant op offerte, factuur en mails; interne notitie per offerte (nooit voor de klant); afwijkend afleveradres naast het factuuradres, ook bij afrekenen in de webshop; korting als percentage of vast bedrag met bijschrift; een geaccordeerde offerte omzetten naar een bestelling (status Omgezet, link naar beide kanten, één keer); aanbetaling op de offerte (percentage of vast bedrag: bij akkoord gaat automatisch een aanbetalingsfactuur met betaallink weg, de eindfactuur trekt hem af; uit te zetten in Beheer > Modules); marge in de offerte-editor (per regel en in totaal, met waarschuwing onder een instelbare minimummarge; alleen intern, met het recht Nacalculatie); concept-offerte maken vanuit Claude of ChatGPT via de AI-koppeling, die bij onduidelijkheid eerst terugvraagt), facturen (een conceptfactuur komt klaar zodra een werkorder Gereed gaat, uit te zetten in de factuurinstellingen; PDF, mail, automatische betalingsherinnering en aanmaningen bij vervallen facturen (Beheer > Modules, teksten in Mail-opmaak, per klant uit te zetten, per factuur zichtbaar), Visma eAccounting met overzicht van de toestemmingen, een logboek en bediening: pauzeren, onderdelen aan/uit, intrekken), debiteuren. |
@@ -98,12 +98,7 @@ Webapplicatie om een automatische tuinberegening te ontwerpen, geïnspireerd op 
 
 De openbare planner (`?tekenen`, zonder account) is ook een verkoopkanaal: bij de stuklijst staat een prijsindicatie incl. btw, met *Materiaal bestellen* (winkelwagen, alleen als de webshop open staat en bestellen aan is) en *Offerte voor aanleg aanvragen*. Elke ingediende tekening wordt een lead met een concept-offerte (alleen met de module Offertes aan; hoogstens 20 per organisatie per uur, daarboven komt de tekening wel binnen maar zonder offerte).
 
-De planner zelf is volledig client-side (HTML/JS, geen build-stap). Er zijn twee manieren om hem te draaien:
-
-| Manier | Hoe |
-|---|---|
-| **Eigen server** (Docker) | `docker compose up -d --build` in de root → `http://<server>:3300/app/`; bij de eerste aanmelding maak je het eerste beheerdersaccount aan. Zie *Server (Docker)* in `hub/DOCS.md`. |
-| **Lokaal** | `hub/frontend/index.html` (dashboard) of `hub/frontend/beregening/index.html` direct in de browser openen |
+De planner draait in de app (`/app/`, menu Beregeningsplanner) en als openbare tekenpagina zonder account.
 
 ## Stappen
 
@@ -136,92 +131,47 @@ Het `.xlsx`-bestand bevat de tabbladen:
 
 ## Aanpassen
 
-- **Artikelen en prijzen**: `hub/frontend/beregening/js/catalog.js` → `C.articles` (prijzen zijn indicatief, excl. btw).
-- **Sproeiertypes, druppelslang, buizen en hydraulische uitgangspunten**: eveneens in `hub/frontend/beregening/js/catalog.js`.
+- **Artikelen, prijzen, sproeiertypes, druppelslang, buizen en hydraulische uitgangspunten**: `frontend/src/planner/kern/catalog.js` (prijzen zijn indicatief, excl. btw). Met een eigen assortiment kiest de planner alleen artikelen die in Artikelen bestaan.
 
 ## Opslag
 
 Ingelogd wordt een plan op de server bewaard (met historie); zonder server wordt het project in de browser (localStorage) bewaard. Met **Opslaan/Openen** werk je met een `.aquaplan.json`-bestand, zodat je projecten kunt archiveren of delen.
 
-## Nieuwe module toevoegen
-
-1. Maak `hub/frontend/<id>/index.html` met eigen css/js in die
-   map en laad `../shared/brand.css` voor de huisstijl, `../shared/common.js` in de `<head>`, daarna
-   `../dashboard/modules.js` en `../shared/sidebar.js`. Alle URL's relatief; terug naar het dashboard met `href="../"`.
-2. Zet de module in `hub/frontend/dashboard/modules.js` op
-   `status: 'actief'` met `href: '<id>/'`.
-3. Klaar: de server serveert elke map met een `index.html` als module (ook
-   `<id>` zonder slash en diepe paden). Tests controleren de verwijzingen.
-4. Heeft de module eigen instellingen in Beheer of eigen instellings-API's? Vul dan `configuration` in
-   `modules.js` in (`sections`, `settings`, `routes`). Staat de module uit (Beheer > Modules aan/uit), dan
-   verdwijnen die secties uit Beheer en weigert de server wijzigingen daarvan (409 `module_off`). Bewaarde waarden
-   blijven staan.
-5. Is de functie niet essentieel? Geef haar een schakelaar in Beheer > Modules: `category` + `summary` op de module, of een regel
-   in `FEATURES` voor een onderdeel zonder eigen pagina (standaard aan). De server volgt hem met `ModuleTools.isOn`.
-
 ## Structuur
 
 ```
-docker-compose.yml, .env.example     de server als Docker-container (poort 3300)
-deploy/apps01/                       uitrol op de server (update.sh, compose.yml)
-changes/                             releasenotes per PR (worden bij de release versie + changelog)
-hub/                               de app (AquaTech Hub; de planner is module `frontend/beregening/`)
-  Dockerfile, CHANGELOG.md, DOCS.md
-  backend/
-    src/server.js                    Express: pagina's, modules, login en alle /api-routes
-    src/backup.js                    versleutelde back-ups (ook als opdracht: node src/backup.js create)
-    src/paths.js                     vaste mappen (frontend, pagina's)
-    src/paginas/                     inloggen, eerste beheerder, wachtwoord wijzigen
-    src/database/                    PostgreSQL: verbinding, schema en migraties, rijen uitvoeren/inlezen (back-ups)
-    src/beveiliging/                 sessies, versleuteling, limieten, netwerkcontrole, meekijken
-    src/platform/                    gebruikers/tenants (store), instellingen, rollen, mail, nieuws, foutmeldingen, testdata
-    src/beregening/                  plan herkennen (AI), geleerde herkenning, tekening indienen, sproeiers
-    src/verkoop/                     offertes, facturen (+ PDF en mail), debiteuren, Visma
-    src/webshop/                     eigen webshop (storefront-*), betalen (Mollie), bestellingen, retouren, SEO, WooCommerce
-    src/uitvoering/                  werkorders, uren/materiaal, foto's, uitbesteden, meldingen, klantportaal
-    src/artikelen/                    artikelen en voorraad
-    test/                            node --test (ook tegen PostgreSQL met TEST_DATABASE_URL)
-    tools/codestyle.js               controle op de codestijl (npm run codestyle)
-    tools/typecheck.js               typecontrole met // @ts-check en tsc (npm run typecheck)
-    tools/generate-row-types.js      genereert src/database/row-types.js uit het schema (npm run row-types)
-    tools/tenant-filter.js           controle dat elke query op tenant_id filtert (npm run tenant-filter)
-  frontend/                          alle paden relatief, gewone <script>-tags (werkt ook via file://)
-    index.html, dashboard/           startpagina en moduleregister (dashboard/modules.js)
-    shared/                          huisstijl, zijbalk, rollen, thema, offline, gedeelde hulpfuncties
-    sw.js, manifest.json             offline werken (PWA)
-    beregening/                      de beregeningsplanner (index.html, css/, js/, vendor/)
-    beheer/, hoofdbeheer/            beheer van de organisatie en van het platform
-    offertes/, facturen/             verkoop (rekenkern: quote-core.js, invoice-core.js)
-    werkorders/, planning/           uitvoering (rekenkern: workorder-core.js, worklog-core.js)
-    artikelen/, webshop-bestellingen/, uitbesteden/, meldingen/, klantdossier/, plannen/, nieuws/, profiel/, portaal/
-    openbaar/                        pagina's zonder login (digitale offerte, afspraak)
+backend/                 Laravel: JSON-API (/api), webshoppagina's (Inertia SSR), mail, PDF, achtergrondtaken
+  app/Domains/<Onderwerp>/   één map per domein (Quotes, Invoices, Webshop, Stock, WorkOrders, ...)
+  database/migrations/       migraties (NNNN_*.php), alleen PostgreSQL
+  resources/releases/        releases.js: nieuws in de app en het versienummer (/api/health)
+  tests/                     PHPUnit tegen PostgreSQL
+frontend/                Vue 3 + TypeScript: de app onder /app/ (SPA) en de Vue-pagina's van de webshop
+  src/views/, src/components/, src/api/, src/router/, src/shop/, src/planner/
+ops/                     Docker-images (app, web, edge), compose-bestanden en servertaken (ops/servertaken/)
+deploy/apps01/           hostscripts op apps01: databasecontainer, back-ups, WAL, het vaste servertakencommando
+scripts/release/         releasenotes: changes/ -> VERSION, CHANGELOG.md, releases.js
+changes/                 releasenotes per PR (worden bij de release versie + changelog)
+tests/smoke/             rooktests tegen de live omgeving
+docs/                    features/, adr/, stand/, runbooks
 ```
 
-Elke module is een map onder `frontend/` met een eigen `index.html`; de
-serverkant van een module staat in de map van het onderwerp onder
-`backend/src/`. Een `*-core.js` in de frontend is UMD en wordt ook door de
-server geladen (dezelfde berekening aan beide kanten).
+De oude app (`hub/`, Node/Express) is verwijderd (Melding: TAK-0201); hij staat nog in de git-geschiedenis.
 
 ## Ontwikkelen
 
 ```sh
-cd hub/backend && npm install
-# PostgreSQL is verplicht (docker compose up -d postgres in de root start er een; zie docker-compose.yml)
-DATABASE_URL=postgres://aquatech:<wachtwoord>@127.0.0.1:5432/aquatech DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # http://localhost:3300/app/ -> eerste beheerder aanmaken
-# Optioneel (aanvalsanalyse AV-11): DATABASE_MIGRATE_URL=<eigenaar> migreert bij de start; DATABASE_URL is dan een rol die alleen gegevens leest en schrijft.
-TEST_DATABASE_URL=postgres://… npm test         # node --test tegen PostgreSQL (zonder TEST_DATABASE_URL falen de tests met een duidelijke melding)
+cd backend && composer install && php artisan test          # tegen PostgreSQL (zie backend/CLAUDE.md)
+cd frontend && npm ci && npm test && npm run type-check && npm run lint
 ```
 
-- `master` is productie. Elke wijziging gaat via een eigen branch en een pull request; een wijziging in
-  `hub/` vraagt een bestand `changes/<naam>.md` met releasenotes (zie `changes/README.md`); het
-  versienummer, `CHANGELOG.md` en `frontend/nieuws/releases.js` worden na het mergen automatisch bijgewerkt. Werk dit README bij als een PR features of de installatie wijzigt.
-- Een PR merget pas als de tests (tegen PostgreSQL), de releasenotes-controle en de verplichte controles **Claude code
-  review** en **Claude security review** (`.github/workflows/claude-review.yml`) groen zijn. CodeRabbit is uitgeschakeld;
-  vóór go-live volgt eenmalig een handmatige deep scan met CodeRabbit.
-- **Beveiligingsscans** (`.github/workflows/security.yml`): gitleaks (geheimen in de historie) en een Trivy-scan van het image (hoog/kritiek met beschikbare oplossing); bij code-wijzigingen in een PR, op master en wekelijks. CodeQL (`.github/workflows/codeql.yml`, JavaScript/TypeScript en de workflows, regelset security-extended, bij elke PR, op master en wekelijks) is weer terug (besluit Daniël 2026-11-26, naast de Claude security review). Secret scanning en push protection staan in de GitHub-repo-instellingen (Settings > Code security).
-- **Rooktests na elke uitrol** (`tests/smoke`, workflow `rooktests.yml`): Playwright tegen de live omgeving, alleen lezen; secrets en werking in `tests/smoke/README.md`.
-- Elk half uur (gebundeld, niet per PR) verhoogt `release.yml` de versie (+1 patch) en bouwt het image `ghcr.io/danieldh00/aquatech:<versie>`; de server
-  (`deploy/apps01/`) rolt het binnen 15 minuten uit (of meteen met *Nu updaten* in Beheer; automatisch bijwerken kan
-  daar uit), met onderhoudsmodus, een back-up vooraf en rollback bij een fout.
-- **Omgevingsvariabelen** staan met type, standaard en uitleg in `hub/backend/src/config.js`; een foute waarde stopt het opstarten (`PORT`) of staat als waarschuwing in het log. `npm run coverage` geeft een dekkingsrapport, `tools/module-boundaries.js` bewaakt de afhankelijkheden tussen backendmappen en de layoutcheck test de shopschermen met axe-core op toegankelijkheid. `tests/layout/e2e-flows.js` (`npm run e2e`, met `TEST_DATABASE_URL`) loopt twee volledige klantreizen in een echte browser: bestellen als gast met betalen (nagebootste Mollie) en een offerte ondertekenen tot en met de factuur.
-- Werkafspraken (codestijl, queries, beveiliging, mappen) staan in `CLAUDE.md`.
+- `master` is productie. Elke wijziging gaat via een eigen branch en een pull request met een bestand
+  `changes/<naam>.md` (zie `changes/README.md`); `VERSION`, `CHANGELOG.md` en `backend/resources/releases/releases.js`
+  worden na het mergen automatisch bijgewerkt (`release.yml`). Werk dit README bij als een PR features of de installatie wijzigt.
+- Een PR merget pas als de tests, de releasenotes-controle en de verplichte controles **Claude code review** en
+  **Claude security review** (`.github/workflows/claude-review.yml`) groen zijn.
+- **Beveiligingsscans**: gitleaks (`security.yml`), Trivy op de app-images (`images.yml`), Semgrep en CodeQL.
+- **Rooktests na elke release** (`tests/smoke`, workflow `rooktests.yml`): Playwright tegen de live omgeving, alleen lezen.
+- **Uitrol**: elke push naar master bouwt de images `aquatech-app` en `aquatech-web`; de server (stack `hub-prod`) haalt
+  ze elk kwartier op met servertaak 0002 (back-up en proefmigratie vooraf, terugrollen bij een mislukte start).
+  Runbook: `ops/README.md`.
+- Werkafspraken staan in `AGENTS.md`, `CLAUDE.md` en de `CLAUDE.md` per map.

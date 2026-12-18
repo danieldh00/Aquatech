@@ -9,7 +9,6 @@ use App\Domains\Webshop\Storefront\Models\JsValue;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
-use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -35,8 +34,6 @@ final class ShopWholesaleFormController
 
     /** Words of a header line of a pasted list ("Artikelcode;Aantal", HEADER_WORDS in wholesale.js). */
     private const HEADER_WORDS = ['artikel', 'artikelnr', 'artikelnummer', 'artikelcode', 'nr', 'nummer', 'no', 'code', 'sku', 'item', 'aantal', 'qty', 'quantity', 'stuks', 'hoeveelheid'];
-
-    public function __construct(private readonly ShopPageRenderer $renderer) {}
 
     /**
      * POST /groothandel/: one action of the window.
@@ -310,20 +307,8 @@ final class ShopWholesaleFormController
             $cookies = array_filter(array_map('trim', explode(';', (string) $request->headers->get('cookie', ''))), static fn (string $pair): bool => $pair !== '' && ! str_starts_with($pair, ShopCart::COOKIE.'='));
             $page->headers->set('cookie', implode('; ', [...$cookies, ShopCart::COOKIE.'='.ShopCart::encode($cart)]));
         }
-        $transform = static function (array $model) use ($notice, $pasted): array {
-            $content = is_array($model['page'] ?? null) ? $model['page'] : [];
-            if (($content['kind'] ?? null) === 'wholesale') {
-                $content['notice'] = $notice;
-                $content['pasted'] = $pasted;
-            }
-            $model['page'] = $content;
-
-            return $model;
-        };
         $rootPrefix = str_starts_with($request->getPathInfo(), '/test/') ? '../' : '';
-        $native = app(NativeShopPages::class);
-        $response = $native->handles($page) ? $native->wholesale($page, $rootPrefix, ['notice' => $notice, 'pasted' => $pasted]) : null;
-        $response ??= $this->renderer->render($page, 'groothandel/', 'Shop/WholesalePage', $rootPrefix, $rootPrefix !== '', $transform, true, null, '');
+        $response = app(NativeShopPages::class)->wholesale($page, $rootPrefix, ['notice' => $notice, 'pasted' => $pasted]);
         if ($response === null || $response->getStatusCode() !== 200) {
             return response('Deze pagina is even niet beschikbaar. Probeer het over een paar minuten opnieuw.', 503, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex', 'Retry-After' => '60']);
         }

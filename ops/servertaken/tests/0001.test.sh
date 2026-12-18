@@ -30,7 +30,7 @@ export PATH="$WORK/bin:$PATH" DOCKER_DATA_ROOT="$WORK"
 run() {
   local vars=()
   while [ "$1" != -- ]; do vars+=("$1"); shift; done; shift
-  env -u APP_URL -u APP_DOMAIN -u DB_MODE -u DB_HOST -u DB_NETWORK -u OLD_APP_NETWORK -u OLD_APP_UPSTREAM \
+  env -u APP_URL -u APP_DOMAIN -u DB_MODE -u DB_HOST -u DB_NETWORK -u OLD_APP_NETWORK \
     "${vars[@]}" bash "$TASK" "$@" >"$WORK/out" 2>&1
 }
 pass() { echo "ok - $*"; }
@@ -51,7 +51,6 @@ grep -q 'DB_MODE moet' "$WORK/out" || fail "DB_MODE error"
 if run "${GOOD[@]}" DB_MODE=bestaand -- hub-test "$SHA"; then fail "bestaand without DB_HOST"; fi
 grep -q 'DB_HOST ontbreekt' "$WORK/out" || fail "DB_HOST error"
 if run "${GOOD[@]}" DB_MODE=bestaand DB_HOST=postgres DB_NETWORK=net -- hub-test "$SHA"; then fail "bestaand without OLD_APP_NETWORK"; fi
-if run "${GOOD[@]}" 'OLD_APP_UPSTREAM=http://x' -- hub-test "$SHA"; then fail "invalid upstream"; fi
 refused "invalid settings"
 pass "missing or invalid required environment is refused before anything is created"
 
@@ -67,7 +66,7 @@ done
 grep -q '^base64:' "$STACK_DIR/secrets/app_key" || fail "app_key format"
 [ -f "$STACK_DIR/secrets/graph_client_secret" ] && [ ! -s "$STACK_DIR/secrets/graph_client_secret" ] || fail "graph placeholder"
 for line in STACK_NAME=hub-test IMAGE_CHANNEL=master APP_URL=https://hub.example.test APP_DOMAIN=hub.example.test \
-  "SECRETS_DIR=$STACK_DIR/secrets" DB_MODE=eigen DB_SCHEMA=hub OLD_APP_UPSTREAM=aquatech:3300 \
+  "SECRETS_DIR=$STACK_DIR/secrets" DB_MODE=eigen DB_SCHEMA=hub \
   APP_IMAGE_REPO=ghcr.io/danieldh00/aquatech-app WEB_IMAGE_REPO=ghcr.io/danieldh00/aquatech-web; do
   grep -qx "$line" "$STACK_DIR/.env" || fail ".env line $line"
 done
@@ -87,10 +86,10 @@ grep -q "checkout --quiet $SHA2" "$FAKE_STATE/git" || fail "second run moves the
 pass "second run is idempotent: only the checkout moves, secrets and .env stay"
 
 run APP_URL=https://hub.example.test APP_DOMAIN=hub.example.test DB_MODE=bestaand DB_HOST=postgres \
-  DB_NETWORK=oud_default OLD_APP_NETWORK=oud_default OLD_APP_UPSTREAM=oud:3300 -- hub-prod "$SHA" || fail "bestaand run"
+  DB_NETWORK=oud_default OLD_APP_NETWORK=oud_default -- hub-prod "$SHA" || fail "bestaand run"
 PROD="$HUB_ROOT/hub-prod"
 for line in STACK_NAME=hub-prod IMAGE_CHANNEL=stable DB_MODE=bestaand DB_HOST=postgres DB_NETWORK=oud_default \
-  OLD_APP_NETWORK=oud_default OLD_APP_UPSTREAM=oud:3300; do
+  OLD_APP_NETWORK=oud_default; do
   grep -qx "$line" "$PROD/.env" || fail "prod .env line $line"
 done
 [ ! -e "$PROD/secrets/db_superuser_password" ] || fail "no superuser password for an existing server"

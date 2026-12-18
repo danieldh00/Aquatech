@@ -31,10 +31,8 @@ final class ShopCartNativePageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.storefront.url' => 'http://storefront.test:8081', 'inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-        app(Settings::class)->set('shopPhpModels', true);
-        app(Settings::class)->set('shopVueCart', true);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-offerte' => true]);
         // 10.00 excl. VAT = 12.10 incl.
         $this->shopArticle('SPR-1', 1000);
@@ -107,7 +105,6 @@ final class ShopCartNativePageTest extends TestCase
         $response = $this->visit('/winkelwagen/?plan=2&niet=ONB-1,X%3Cy', [self::cart([['SPR-1', 3], ['ONB-9', 1]]), 'aquatech_laatste_lijst='.$remembered])->assertOk();
 
         $response->assertHeader('Cache-Control', 'no-store, private');
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://storefront.test:8081'));
         $drawn = self::drawn();
         $this->assertSame('', $drawn['rootPrefix']);
         $page = $drawn['model']['page'];
