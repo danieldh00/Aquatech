@@ -18,7 +18,19 @@ final class GroupShopFaqPageTest extends TestCase
     {
         $migration = require database_path('migrations/'.$file);
         $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertTrue(method_exists($migration, 'up'));
         $migration->up();
+    }
+
+    /** @return array{title: string, blocks: list<array{type: string, link?: string, items?: list<array{topic: string}>}>} */
+    private function published(string $tenantId): array
+    {
+        $value = DB::table('shop_content')->where('tenant_id', $tenantId)->where('key', 'page:veelgestelde-vragen')->value('published');
+        $page = json_decode(is_string($value) ? $value : '', true);
+        $this->assertIsArray($page);
+
+        /** @var array{title: string, blocks: list<array{type: string, link?: string, items?: list<array{topic: string}>}>} $page */
+        return $page;
     }
 
     public function test_default_page_is_grouped_and_an_edited_page_stays(): void
@@ -32,11 +44,14 @@ final class GroupShopFaqPageTest extends TestCase
 
         $this->migrate('0647_group_shop_faq_page.php');
 
-        $page = json_decode((string) DB::table('shop_content')->where('tenant_id', $default)->where('key', 'page:veelgestelde-vragen')->value('published'), true);
-        $topics = array_values(array_unique(array_column($page['blocks'][0]['items'], 'topic')));
-        $this->assertSame(['Bezorgen', 'Betalen & btw', 'Retourneren', 'Defect & klachten'], $topics);
+        $page = $this->published($default);
+        $topics = [];
+        foreach ($page['blocks'][0]['items'] ?? [] as $item) {
+            $topics[$item['topic']] = true;
+        }
+        $this->assertSame(['Bezorgen', 'Betalen & btw', 'Retourneren', 'Defect & klachten'], array_keys($topics));
         $this->assertSame('cta', $page['blocks'][1]['type']);
-        $this->assertSame('contact/', $page['blocks'][1]['link']);
-        $this->assertSame('Mijn tekst', json_decode((string) DB::table('shop_content')->where('tenant_id', $edited)->where('key', 'page:veelgestelde-vragen')->value('published'), true)['title']);
+        $this->assertSame('contact/', $page['blocks'][1]['link'] ?? null);
+        $this->assertSame('Mijn tekst', $this->published($edited)['title']);
     }
 }

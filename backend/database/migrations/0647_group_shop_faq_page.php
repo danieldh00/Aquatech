@@ -28,18 +28,20 @@ return new class extends Migration
     {
         $rows = DB::table('shop_content')->where('key', self::KEY)->whereNull('updated_by')->whereNull('published_by')->get(['id', 'published']);
         foreach ($rows as $row) {
-            $page = json_decode((string) $row->published, true);
-            $block = $page['blocks'][0] ?? null;
-            if (! is_array($block) || ($block['type'] ?? null) !== 'faq' || count($page['blocks']) !== 1) {
+            $page = json_decode(is_string($row->published) ? $row->published : '', true);
+            $blocks = is_array($page) && is_array($page['blocks'] ?? null) ? $page['blocks'] : [];
+            $block = $blocks[0] ?? null;
+            if (! is_array($block) || ($block['type'] ?? null) !== 'faq' || count($blocks) !== 1 || ! is_array($block['items'] ?? null)) {
                 continue;
             }
             $items = [];
             foreach ($block['items'] as $item) {
-                $topic = self::TOPICS[$item['question'] ?? ''] ?? null;
+                $question = is_array($item) && is_string($item['question'] ?? null) ? $item['question'] : '';
+                $topic = self::TOPICS[$question] ?? null;
                 if ($topic === null) {
                     continue 2; // The text was changed: leave the page alone.
                 }
-                if ($topic !== '') {
+                if ($topic !== '' && is_array($item)) {
                     $items[] = ['topic' => $topic, ...$item];
                 }
             }
