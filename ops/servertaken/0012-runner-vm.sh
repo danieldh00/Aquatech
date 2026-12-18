@@ -46,6 +46,10 @@ MODE="${1:---aanmaken}"
 [[ "$MODE" =~ ^(--wizard|--aanmaken|--opruimen|--status)$ ]] || die "gebruik --wizard, --aanmaken, --opruimen of --status"
 [ "$(id -u)" = 0 ] || die "draai als root"
 command -v qm >/dev/null 2>&1 || die "'qm' ontbreekt: dit draait op de Proxmox-host"
+# Check the tools this task needs before any prompt (apt-get install -y <package> when one is missing).
+if [ "$MODE" = "--wizard" ] || [ "$MODE" = "--aanmaken" ]; then
+  for tool in curl awk sed grep tr sha256sum; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt: installeer het met apt-get install -y $( [ "$tool" = sha256sum ] && echo coreutils || echo "$tool" )"; done
+fi
 
 if [ "$MODE" = "--wizard" ]; then
   ( exec </dev/tty ) 2>/dev/null || die "--wizard heeft een terminal nodig"
@@ -78,16 +82,17 @@ if [ "$MODE" = "--wizard" ]; then
   [ -n "$CIVM_DNS" ] || die "geen geldige DNS-server"
   printf 'Registratietoken (GitHub > Settings > Actions > Runners > New self-hosted runner; invoer verborgen): '
   read -rs RUNNER_TOKEN </dev/tty; printf '\n'
+  RUNNER_TOKEN="$(printf '%s' "$RUNNER_TOKEN" | tr -d '[:space:]')"
   # Validate everything before the first change to the host.
   [[ "$CIVM_VMID" =~ ^[0-9]{3,9}$ ]] || die "VM-id ongeldig"
   qm status "$CIVM_VMID" >/dev/null 2>&1 && die "VM $CIVM_VMID bestaat al"
   [[ "$CIVM_STORAGE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && pvesm status --storage "$CIVM_STORAGE" >/dev/null 2>&1 || die "opslag ongeldig of onbekend"
   [[ "$CIVM_DNS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || die "DNS ongeldig: geef IPv4-adressen, komma-gescheiden"
-  [[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9]{20,100}$ ]] || die "registratietoken ongeldig"
+  [[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9_=-]{20,200}$ ]] || die "registratietoken ongeldig (${#RUNNER_TOKEN} tekens ontvangen; verwacht het lange token uit 'New self-hosted runner', zonder spaties)"
   export CIVM_VMID CIVM_STORAGE CIVM_DNS RUNNER_TOKEN
   # Snippets must be allowed on the snippet storage (the cloud-init file lives there).
   snip="${CIVM_SNIPPET_STORAGE:-local}"
-  content="$(pvesh get "/storage/$snip" --output-format json 2>/dev/null | jq -r '.content // empty')"
+  content="$(pvesh get "/storage/$snip" --output-format json 2>/dev/null | grep -o '"content" *: *"[^"]*"' | head -n1 | sed 's/.*: *"//; s/"$//')"
   if [[ ",$content," != *,snippets,* ]]; then
     log "inhoudstype 'snippets' aanzetten op opslag $snip"
     pvesm set "$snip" --content "${content:+$content,}snippets"
@@ -162,8 +167,8 @@ FREE_MB="${CIVM_FAKE_AVAILABLE_MB:-$(awk '/^MemAvailable:/{print int($2/1024)}' 
 if [ "$MEMORY_MB" -gt $((FREE_MB - 1024)) ] && [ "${CIVM_ALLOW_LOW_RAM:-0}" != 1 ]; then
   die "host heeft ${FREE_MB} MiB beschikbaar; de VM wil ${MEMORY_MB} MiB en er moet 1 GiB over blijven. Maak eerst RAM vrij (bijv. HAOS verlagen) of kies CIVM_MEMORY_MB kleiner"
 fi
-RUNNER_TOKEN="${RUNNER_TOKEN:-}"
-[[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9]{20,100}$ ]] || die "RUNNER_TOKEN ontbreekt of is ongeldig (registratietoken uit GitHub, één uur geldig)"
+RUNNER_TOKEN="$(printf '%s' "${RUNNER_TOKEN:-}" | tr -d '[:space:]')"
+[[ "$RUNNER_TOKEN" =~ ^[A-Za-z0-9_=-]{20,200}$ ]] || die "RUNNER_TOKEN ontbreekt of is ongeldig (registratietoken uit GitHub, één uur geldig)"
 command -v pvesm >/dev/null 2>&1 || die "'pvesm' ontbreekt"
 pvesm status --storage "$STORAGE" >/dev/null 2>&1 || die "opslag $STORAGE bestaat niet"
 [ -d "$SNIPPET_DIR" ] || die "$SNIPPET_DIR bestaat niet: zet op opslag $SNIPPET_STORAGE het inhoudstype 'Snippets' aan (Datacenter > Storage)"

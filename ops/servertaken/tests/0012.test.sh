@@ -59,6 +59,7 @@ CIVM_FAKE_AVAILABLE_MB=3000 bash "$TASK" >/dev/null 2>&1 && fail "low RAM must b
 bash "$TASK" >/dev/null 2>&1 && fail "existing VM must be refused"
 rm "$FAKE_STATE/exists"
 # refuses a bad token and a bad checksum
+RUNNER_TOKEN=" ABCDEFGHIJKLMNOPQRSTUVWXYZ012 " bash "$TASK" >/dev/null 2>&1 || fail "token with surrounding spaces must be accepted"
 RUNNER_TOKEN=kort bash "$TASK" >/dev/null 2>&1 && fail "bad token"
 CIVM_DNS= bash "$TASK" >/dev/null 2>&1 && fail "empty CIVM_DNS must be refused"
 grep -q "find /var/lib/cloud" "$TASK" || fail "cloud-init copy not removed"

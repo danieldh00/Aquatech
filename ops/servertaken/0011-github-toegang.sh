@@ -133,6 +133,7 @@ verify() {
 
 # --wizard: both tokens once, installed here and (after a yes) on apps01 through ssh.
 if [ "$MODE" = "--wizard" ]; then
+  command -v ssh >/dev/null 2>&1 || die "'ssh' ontbreekt: installeer het met apt-get install -y openssh-client"
   cat >&2 <<'TXT'
 Maak eerst twee tokens aan in GitHub (alleen lezen), en houd ze bij de hand:
   1. Fine-grained token:  https://github.com/settings/personal-access-tokens/new
