@@ -25,7 +25,11 @@ final class PlaceOrderController
     {
         $input = $request->order();
         // With a shop session the customer comes from the session, never from the body (ADR 0048). A header that does
-        // not open a session is refused rather than turned into a guest order.
+        // not open a session is refused rather than turned into a guest order. A customer order needs the session: a body
+        // `customer_id` without it is refused (Melding: TAK-0203), so the shop client token alone never orders for a customer.
+        if (! $request->hasHeader(ShopSessions::HEADER) && $input['customer_id'] !== null) {
+            return new JsonResponse(['message' => __('webshop.session_required'), 'code' => 'shop_session_required'], 401);
+        }
         if ($request->hasHeader(ShopSessions::HEADER)) {
             $user = $sessions->userOf($request);
             if ($user === null) {

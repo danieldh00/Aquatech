@@ -20,7 +20,7 @@ Pages built here so far: contact page (`/contact/`), home page (`/`), Over ons, 
 
 Every other shop address is answered here too (`ShopFallback`, nginx `@shop_fallback`, Melding: TAK-0183): an unknown category, product, packaging or CMS page and every unknown address get the shop's 404 page; an address without slash is redirected as the old storefront did; old app addresses (`/winkel/…` 301, `/admin`, `/login`, `/openbaar/…`, module folders, `/manifest.json`) go to `/app/…`; `/sw.js` retires the old service worker; `/api/health` answers `{ok, version, maintenance}`. A failing page gives a short 503 (`ShopFallback::unavailable`), never the old page.
 
-No switch any more (Melding: TAK-0201): the old storefront and the `shopPhpModels` emergency switch are gone. `?voorbeeld=1` now shows the published content (the old storefront showed concept content; a follow-up melding restores a concept preview).
+No switch any more (Melding: TAK-0201): the old storefront and the `shopPhpModels` emergency switch are gone. `?voorbeeld=1` shows the concept content again (Melding: TAK-0203, `ShopPreview`): only for staff with `beheer` signed in to the app; the page is `no-store`, noindex and not measured. Links inside the preview do not carry `?voorbeeld=1` along.
 
 Settings now come from this app's Beheer (web address, indexing, Google Analytics/Clarity, captcha, payment methods in the footer, modules), not from the old storefront's copy.
 

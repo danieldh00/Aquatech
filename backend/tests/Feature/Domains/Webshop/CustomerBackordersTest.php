@@ -12,6 +12,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -48,7 +49,7 @@ final class CustomerBackordersTest extends TestCase
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'KK-32', 'qty' => 10]],
-        ], $this->headers)->assertCreated()->json('order.id');
+        ], ShopCustomerSession::headers($this->headers, $customerId))->assertCreated()->json('order.id');
         $this->assertIsString($id);
 
         return $id;
@@ -70,16 +71,17 @@ final class CustomerBackordersTest extends TestCase
         $article = $this->shopArticle('KK-32', 500);
         $customer = $this->customer();
         $order = $this->order($customer->id);
-        $url = '/api/shop/orders/'.$order.'?customer_id='.$customer->id;
+        $url = '/api/shop/orders/'.$order;
+        $headers = ShopCustomerSession::headers($this->headers, $customer->id);
 
         // Nothing shipped: no backorder, just open.
-        $this->getJson($url, $this->headers)->assertOk()->assertJsonPath('order.fulfilment.has_backorder', false)
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('order.fulfilment.has_backorder', false)
             ->assertJsonPath('order.fulfilment.lines.1.status', 'open')->assertJsonPath('order.fulfilment.lines.1.backorder', 0);
 
         $this->ship($order, 'SPR-1', 2);
         $this->ship($order, 'KK-32', 4, 'TT123');
         $this->expected[$article->id] = '2026-12-28';
-        $response = $this->getJson($url, $this->headers)->assertOk()
+        $response = $this->getJson($url, $headers)->assertOk()
             ->assertJsonPath('order.fulfilment.has_backorder', true)
             ->assertJsonPath('order.fulfilment.lines.0.code', 'SPR-1')
             ->assertJsonPath('order.fulfilment.lines.0.status', 'geleverd')
@@ -94,7 +96,7 @@ final class CustomerBackordersTest extends TestCase
 
         // No purchase order with a date: the shop shows "Levertijd volgt".
         $this->expected = [];
-        $this->getJson($url, $this->headers)->assertOk()->assertJsonPath('order.fulfilment.lines.1.expected_on', null);
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('order.fulfilment.lines.1.expected_on', null);
     }
 
     public function test_list_labels_orders_with_an_open_backorder_and_the_overview_lists_the_open_lines(): void
@@ -110,7 +112,7 @@ final class CustomerBackordersTest extends TestCase
         $this->ship($done, 'KK-32', 10);
         $this->expected[$article->id] = '2026-12-28';
 
-        $orders = $this->getJson('/api/shop/customers/'.$customer->id.'/orders', $this->headers)->assertOk()->json('data');
+        $orders = $this->getJson('/api/shop/account/orders', ShopCustomerSession::headers($this->headers, $customer->id))->assertOk()->json('data');
         $this->assertIsArray($orders);
         $flags = [];
         foreach ($orders as $row) {
@@ -122,7 +124,7 @@ final class CustomerBackordersTest extends TestCase
         $this->assertFalse($flags[$untouched]);
         $this->assertFalse($flags[$done]);
 
-        $lines = $this->getJson('/api/shop/customers/'.$customer->id.'/backorders', $this->headers)->assertOk()->json('data');
+        $lines = $this->getJson('/api/shop/account/backorders', ShopCustomerSession::headers($this->headers, $customer->id))->assertOk()->json('data');
         $this->assertIsArray($lines);
         $this->assertCount(2, $lines);
         $this->assertSame([$partly, $partly], array_column($lines, 'order_id'));
@@ -140,8 +142,11 @@ final class CustomerBackordersTest extends TestCase
         $order = $this->order($customer->id);
         $this->ship($order, 'KK-32', 4);
 
-        $this->getJson('/api/shop/orders/'.$order.'?customer_id='.$other->id, $this->headers)->assertNotFound();
-        $this->getJson('/api/shop/customers/'.$other->id.'/backorders', $this->headers)->assertOk()->assertJsonPath('data', []);
-        $this->getJson('/api/shop/customers/'.$customer->id.'/backorders')->assertUnauthorized();
+        $this->getJson('/api/shop/orders/'.$order, ShopCustomerSession::headers($this->headers, $other->id))->assertNotFound();
+        $this->getJson('/api/shop/account/backorders', ShopCustomerSession::headers($this->headers, $other->id))->assertOk()->assertJsonPath('data', []);
+        $this->getJson('/api/shop/account/backorders')->assertUnauthorized();
+        // The shop client token alone no longer names a customer (Melding: TAK-0203).
+        $this->getJson('/api/shop/account/backorders', $this->headers)->assertUnauthorized();
+        $this->getJson('/api/shop/customers/'.$customer->id.'/backorders', $this->headers)->assertNotFound();
     }
 }

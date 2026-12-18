@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -98,14 +99,14 @@ final class ShopShippingSettingsTest extends TestCase
         $headers = $this->shopHeaders();
 
         // Not yet set here: the shop still decides (old value).
-        $this->postJson('/api/shop/orders', $order('eigen'), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('eigen'), ShopCustomerSession::forBody($headers, $body))->assertCreated();
 
         $config = ShippingSettings::defaults();
         $config['pickup']['enabled'] = false;
         app(ShippingSettings::class)->save($config);
-        $this->postJson('/api/shop/orders', $order('eigen'), $headers)->assertConflict()->assertJsonPath('code', 'shipping_method_off');
-        $this->postJson('/api/shop/orders', $order('ophalen'), $headers)->assertConflict()->assertJsonPath('code', 'shipping_method_off');
-        $this->postJson('/api/shop/orders', $order('dpd'), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('eigen'), ShopCustomerSession::forBody($headers, $body))->assertConflict()->assertJsonPath('code', 'shipping_method_off');
+        $this->postJson('/api/shop/orders', $body = $order('ophalen'), ShopCustomerSession::forBody($headers, $body))->assertConflict()->assertJsonPath('code', 'shipping_method_off');
+        $this->postJson('/api/shop/orders', $body = $order('dpd'), ShopCustomerSession::forBody($headers, $body))->assertCreated();
     }
 
     public function test_cleaning_keeps_values_within_bounds(): void

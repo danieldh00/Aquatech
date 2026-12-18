@@ -7,9 +7,9 @@ use App\Domains\Webshop\Accounts\ShopSessions;
 use Illuminate\Http\Request;
 
 /**
- * Which order the shop may see on behalf of its visitor (ADR 0046): the order of the signed-in customer (query or body
- * `customer_id`), or a guest order with its token (header X-Guest-Token). The shop client is trusted, but a wrong
- * visitor still gets 404, never another customer's order.
+ * Which order the shop may see on behalf of its visitor (ADR 0046): the order of the customer of the shop session (header
+ * X-Shop-Session, ADR 0048), or a guest order with its token (header X-Guest-Token). A customer order is never opened by
+ * naming the customer (Melding: TAK-0203): a wrong or missing session gets 404, never another customer's order.
  */
 final class OrderAccess
 {
@@ -18,13 +18,9 @@ final class OrderAccess
     public static function allows(WebOrder $order, Request $request): bool
     {
         if ($order->customer_id !== null) {
-            // With a shop session only its own customer counts (ADR 0048); without one the shop names the customer.
-            if ($request->hasHeader(ShopSessions::HEADER)) {
-                $user = app(ShopSessions::class)->userOf($request);
-                $customerId = $user === null ? null : (app(ShopCustomers::class)->ofUser($user->id)['id'] ?? null);
-            } else {
-                $customerId = $request->input('customer_id');
-            }
+            // Only the customer of the shop session counts (ADR 0048).
+            $user = app(ShopSessions::class)->userOf($request);
+            $customerId = $user === null ? null : (app(ShopCustomers::class)->ofUser($user->id)['id'] ?? null);
 
             return is_string($customerId) && hash_equals($order->customer_id, $customerId);
         }

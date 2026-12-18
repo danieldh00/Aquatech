@@ -12,8 +12,7 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
   `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), which the
   admin runs from a fixed commit SHA, plus a line in the table of `README.md` and a test
   in `servertaken/tests/` (mocked `docker`).
-- **Exceptions at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0003-proef-verversen.sh` reads production
-  (only `pg_dump`) and `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
+- **Exception at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
   read access to schema `aquatech` (+ `BYPASSRLS`, for the takeover), installs `pg-backup.sh` and
   `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`.
 - `0013-oude-app-verwijderen.sh` (servertaak 034, TAK-0201) is the only task that removes something of project

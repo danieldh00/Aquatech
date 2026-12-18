@@ -3,7 +3,7 @@
 # Doel:      kanaal-tag (master of stable) oplossen naar een digest; bij een nieuwe digest: pull,
 #            migraties (service migrate, in het eigen schema van Laravel), herstart en healthcheck.
 #            Faalt de start, dan terug naar de vorige digests. De oude app wordt niet aangeraakt.
-# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod|hub-proef> [--force|--controleren]
+# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod> [--force|--controleren]
 #              --controleren  alleen kijken: lost het kanaal op, zet de uitkomst in update/status/status.json (voor
 #                             Beheer > Systeem > Updates, servertaak 0006) en installeert niets
 # Vereist:   0001 uitgevoerd; root (de stackmap en .env zijn alleen voor root leesbaar). Bij
@@ -24,7 +24,7 @@ FORCE="${2:-}"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker flock
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001"
-# Servertaak 0003 (proef verversen) holds this lock itself while it calls this task.
+# A caller that already holds the lock sets HUB_UPDATE_LOCKED=1 (servertaak 0004).
 if [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
   exec 9>"$STACK_DIR/.update.lock"
   # HUB_UPDATE_WAIT (seconds): wait for a running update instead of skipping (a server task must really run).
@@ -35,18 +35,6 @@ if [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
   fi
 fi
 require_disk
-
-# The test stack is (re)started only by 0003 (fresh copy, memory check). The timer only updates it while it runs.
-# compose needs every image variable to read the files; a stack from before a variable existed (OLD_APP_IMAGE) must
-# not look "stopped", so placeholders here (the shell environment wins over images.env) and a compose error stops.
-if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
-  running="$(APP_IMAGE="${APP_IMAGE:-placeholder.invalid/app}" WEB_IMAGE="${WEB_IMAGE:-placeholder.invalid/web}" \
-    OLD_APP_IMAGE="${OLD_APP_IMAGE:-placeholder.invalid/oud}" compose ps -q)" || die "compose ps mislukt; proefomgeving niet bijgewerkt"
-  if [ -z "$running" ]; then
-    log "proefomgeving staat uit; verversen (0003) start hem"
-    exit 0
-  fi
-fi
 
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
 APP_IMAGE_REPO="$(env_get APP_IMAGE_REPO "$STACK_DIR/.env")"
@@ -71,9 +59,6 @@ if [ "$DB_MODE" = bestaand ]; then
   for network in "$DB_NETWORK" "$OLD_APP_NETWORK"; do
     docker network inspect "$network" >/dev/null 2>&1 || die "Docker-netwerk $network bestaat niet"
   done
-fi
-if [ "$DB_MODE" = proef ]; then
-  docker network inspect "$OLD_APP_NETWORK" >/dev/null 2>&1 || die "Docker-netwerk $OLD_APP_NETWORK (tunnel) bestaat niet"
 fi
 for name in app_key db_migrate_password db_app_password; do
   [ -s "$STACK_DIR/secrets/$name" ] || die "secrets/$name ontbreekt of is leeg; draai eerst 0001"
@@ -126,34 +111,6 @@ resolve_or_die() {
 new_app="$(resolve_or_die "$APP_IMAGE_REPO")" || exit 1
 new_web="$(resolve_or_die "$WEB_IMAGE_REPO")" || exit 1
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
-# The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
-# app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
-# :latest only moves when production updates.
-# Like production (deploy/apps01/update.sh), the old app only runs with a valid cosign signature from release.yml
-# on master: the test stack holds a copy of the production database and the old master key. cosign resolves
-# :latest and verifies that digest; only then is exactly that digest pulled, so no unverified image ever lands
-# locally under a tag compose could use. No verified digest = keep the previous one; never a first start without.
-verified_old_app() {
-  local output digest
-  command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt" >&2; return 1; }
-  output="$(cosign verify \
-    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/release\.yml@refs/heads/master$' \
-    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:latest" 2>/dev/null)" \
-    || { log "handtekening van $1:latest niet bevestigd; oude app niet bijgewerkt" >&2; return 1; }
-  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "geen eenduidige digest uit cosign; oude app niet bijgewerkt" >&2; return 1; }
-  docker pull --quiet "$1@$digest" >/dev/null || { log "pull van $1@$digest mislukt; oude app niet bijgewerkt" >&2; return 1; }
-  printf '%s@%s' "$1" "$digest"
-}
-new_old=""
-if [ "$DB_MODE" = proef ]; then
-  OLD_APP_IMAGE_REPO="$(env_get OLD_APP_IMAGE_REPO "$STACK_DIR/.env" 2>/dev/null || true)"
-  OLD_APP_IMAGE_REPO="${OLD_APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech}"
-  new_old="$(env_get OLD_APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
-  if candidate="$(verified_old_app "$OLD_APP_IMAGE_REPO")"; then new_old="$candidate"; fi
-  [ -n "$new_old" ] || die "geen gecontroleerde versie van de oude app; de proefomgeving is niet bijgewerkt"
-  new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
-fi
 
 # Beheer > Systeem > Updates (servertaak 0006): what runs and what is available, as short build names (the commit the
 # image was built from, see APP_VERSION in the Dockerfile). Only when the status directory exists; never fatal.
@@ -179,7 +136,7 @@ fi
 # Production only (Melding: TAK-0187): a fresh backup first, then the new image migrates a throw-away copy of it. A
 # failure stops here, before anything changes: the running version keeps running and the images are marked failed,
 # so the quarter-hour timer does not make a backup every round. MIGRATION_DRYRUN=off in .env skips the dry run
-# (emergency only, logged); the backup always runs. Not for hub-test/hub-proef (own or copied data, no rollback need).
+# (emergency only, logged); the backup always runs. Not for hub-test (own data, no rollback need).
 # A first install (no version running yet, e.g. the switch-over in 0004) has nothing to keep and is left alone.
 current_app="$(env_get APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
 if [ "$DB_MODE" = bestaand ] && [ -n "$current_app" ] && [ "$new_app" != "$current_app" ]; then
@@ -210,13 +167,9 @@ fi
 # (a --force on the same digests must not overwrite images.prev.env).
 if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
-  # A previous version from before the old app was pinned: roll back with the verified old app, never without one.
-  if [ -n "$new_old" ] && grep -q '^APP_IMAGE=' "$STACK_DIR/images.prev.env" 2>/dev/null && ! grep -q '^OLD_APP_IMAGE=' "$STACK_DIR/images.prev.env"; then
-    printf 'OLD_APP_IMAGE=%s\n' "$new_old" >>"$STACK_DIR/images.prev.env"
-  fi
 fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
-log "nieuw: ${new_app##*@} / ${new_web##*@}${new_old:+ / oude app ${new_old##*@}}"
+log "nieuw: ${new_app##*@} / ${new_web##*@}"
 
 # `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
@@ -229,7 +182,7 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   # `image prune` from removing them. Then drop the dangling images (older builds without a tag or container)
   # and the build cache, so the disk does not fill up update after update. Dangling only: the old app's tagged
   # images stay.
-  for key in APP_IMAGE WEB_IMAGE OLD_APP_IMAGE; do
+  for key in APP_IMAGE WEB_IMAGE; do
     ref="$(env_get "$key" "$STACK_DIR/images.prev.env" 2>/dev/null || true)"
     [ -z "$ref" ] || docker tag "$ref" "${ref%@*}:prev-$STACK" || log "kon $ref niet als prev taggen"
   done

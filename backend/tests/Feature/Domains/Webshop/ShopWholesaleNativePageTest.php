@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -105,7 +106,7 @@ final class ShopWholesaleNativePageTest extends TestCase
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SP-100', 'qty' => 2]],
-        ], $this->shopHeaders())->assertCreated()->json('order.id');
+        ], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))->assertCreated()->json('order.id');
         $this->assertIsString($id);
 
         return $id;

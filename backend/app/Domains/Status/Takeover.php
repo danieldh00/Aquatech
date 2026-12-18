@@ -3,13 +3,11 @@
 namespace App\Domains\Status;
 
 use App\Domains\Settings\Settings;
-use Illuminate\Database\QueryException;
-use Throwable;
 
 /**
- * The automatic first-start take-over from the old app, in the order the container runs it (docs/omzetting/cutover.md):
- * each step remembers its outcome in an internal setting. This class only reads those, for Beheer; the order here and
- * in `ops/docker/app/entrypoint.sh` is the same list.
+ * The outcome of the one-time take-over from the old app (docs/omzetting/cutover.md), for Beheer: each step remembered
+ * its outcome in an internal setting. The import commands themselves are gone (Melding: TAK-0203); this list only shows
+ * what they recorded.
  */
 final class Takeover
 {
@@ -36,35 +34,6 @@ final class Takeover
         ['key' => 'nieuws', 'label' => 'Nieuwsberichten', 'setting' => 'newsImport'],
         ['key' => 'historie', 'label' => 'Plangeschiedenis, AI-gebruik en auditlog', 'setting' => 'historyImport'],
     ];
-
-    /**
-     * Remembers that a step failed at this start (moment only, shown in Beheer) and returns a description that is safe
-     * for the container log (`$record` is false for a manual or dry run, which must not change the screen): for a database error only the SQLSTATE, because its message holds the SQL with the values
-     * (customer and article data).
-     */
-    public static function failed(string $key, Throwable $exception, bool $record = true): string
-    {
-        if ($record) {
-            // Never an error of its own: the database may be exactly what failed, and the start must go on.
-            try {
-                $settings = new Settings;
-                $settings->set('takeoverFailures', [...$settings->array('takeoverFailures'), $key => now()->toIso8601String()]);
-            } catch (Throwable) {
-                // Nothing more to do: the step is tried again at the next start anyway.
-            }
-        }
-
-        return $exception instanceof QueryException ? 'databasefout (SQLSTATE '.$exception->getCode().')' : $exception->getMessage();
-    }
-
-    /** Clears the failure of a step that now ran. */
-    public static function succeeded(string $key): void
-    {
-        $settings = new Settings;
-        $failures = $settings->array('takeoverFailures');
-        unset($failures[$key]);
-        $settings->set('takeoverFailures', $failures);
-    }
 
     /**
      * `state` is `done` (ran), `failed` (failed at the last start, tried again at the next) or `waiting` (not yet: no old data,

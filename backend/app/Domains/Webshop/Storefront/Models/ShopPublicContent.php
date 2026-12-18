@@ -31,6 +31,16 @@ final class ShopPublicContent
     }
 
     /**
+     * The concept content for a preview (ShopPreview): each part's draft before its published version.
+     *
+     * @return Content
+     */
+    public function preview(): array
+    {
+        return self::from($this->content->forShop(true));
+    }
+
+    /**
      * The content from the shape ShopContent::forShop gives.
      *
      * @param  array<string, mixed>  $data  { site, menu, pages } (site and menu null without a published version).

@@ -35,13 +35,18 @@ final class ShopModelSource
     private static ?string $version = null;
 
     /**
-     * The published content (once per request).
+     * The published content, or the concept content in a preview (ShopPreview, `?voorbeeld=1` by staff); once per request.
      *
      * @return Content
      */
     public function content(): array
     {
-        return $this->content ??= app(ShopPublicContent::class)->published();
+        if ($this->content !== null) {
+            return $this->content;
+        }
+        $content = app(ShopPublicContent::class);
+
+        return $this->content = app(ShopPreview::class)->active(request()) ? $content->preview() : $content->published();
     }
 
     /**

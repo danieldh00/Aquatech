@@ -17,6 +17,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -132,14 +133,14 @@ final class DeliveryTermsTest extends TestCase
         ];
         $headers = $this->shopHeaders();
 
-        $this->postJson('/api/shop/orders', $order('dpd', 12), $headers)->assertConflict()->assertJsonPath('code', 'shipping_method_not_allowed');
+        $this->postJson('/api/shop/orders', $body = $order('dpd', 12), ShopCustomerSession::forBody($headers, $body))->assertConflict()->assertJsonPath('code', 'shipping_method_not_allowed');
         // Own transport is lighter than pallet, the heaviest allowed: ruled out too; pickup always goes.
-        $this->postJson('/api/shop/orders', $order('eigen', 12), $headers)->assertConflict();
-        $this->postJson('/api/shop/orders', $order('pallet', 12), $headers)->assertCreated();
-        $this->postJson('/api/shop/orders', $order('ophalen', 12), $headers)->assertCreated();
-        $this->postJson('/api/shop/orders', $order('dpd', 3), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('eigen', 12), ShopCustomerSession::forBody($headers, $body))->assertConflict();
+        $this->postJson('/api/shop/orders', $body = $order('pallet', 12), ShopCustomerSession::forBody($headers, $body))->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('ophalen', 12), ShopCustomerSession::forBody($headers, $body))->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('dpd', 3), ShopCustomerSession::forBody($headers, $body))->assertCreated();
         // A heavier method than everything allowed takes the order along.
-        $this->postJson('/api/shop/orders', $order('pallet', 3), $headers)->assertCreated();
+        $this->postJson('/api/shop/orders', $body = $order('pallet', 3), ShopCustomerSession::forBody($headers, $body))->assertCreated();
     }
 
     public function test_blocked_methods_follow_the_old_shop(): void

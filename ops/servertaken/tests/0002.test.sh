@@ -31,7 +31,6 @@ cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1
-    [[ "${@: -1}" != *aquatech@* || ! -e "$FAKE_STATE/oldpullfail" ]] || exit 1
     [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
   image) echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
@@ -54,11 +53,6 @@ case "$1" in
     exit 0 ;;
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
-    # Like ${OLD_APP_IMAGE:?} in compose.proef.yaml: the proef overlay needs OLD_APP_IMAGE (shell or images.env).
-    if [[ " $* " == *compose.proef.yaml* && -z "${OLD_APP_IMAGE:-}" ]]; then
-      envfile="$(grep -oE -- '--env-file [^ ]*images.env' <<<"$*" | awk '{print $2}')"
-      grep -q '^OLD_APP_IMAGE=' "$envfile" 2>/dev/null || { echo "OLD_APP_IMAGE ontbreekt" >&2; exit 1; }
-    fi
     if [[ " $* " == *" ps "* ]]; then cat "$FAKE_STATE/psout" 2>/dev/null; exit 0; fi
     if [[ " $* " == *" up "* ]]; then echo up >>"$FAKE_STATE/ups"; [ ! -e "$FAKE_STATE/fail" ] || exit 1; fi
     exit 0 ;;
@@ -66,21 +60,15 @@ case "$1" in
 esac
 SH
 chmod +x "$WORK/bin/docker"
-# Fake cosign: verifies the tag and prints the verified digest like cosign's JSON: the old app's from
-# $FAKE_STATE/olddigest (fails when $FAKE_STATE/cosignfail exists), the new stack's from $FAKE_STATE/digest (fails
-# when $FAKE_STATE/newcosignfail exists). A pull of an old-app tag (instead of a digest) exits 9 in fake docker.
+# Fake cosign: verifies the tag and prints the verified digest like cosign's JSON, from $FAKE_STATE/digest (fails
+# when $FAKE_STATE/newcosignfail exists).
 cat >"$WORK/bin/cosign" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_STATE/cosign"
-if [[ "${@: -1}" == *aquatech:latest ]]; then
-  [ ! -e "$FAKE_STATE/cosignfail" ] || exit 1; source_file=olddigest
-else
-  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1
-  # newcosignfailonce: the first verify fails (transient error or not yet signed), the next one succeeds.
-  [ ! -e "$FAKE_STATE/newcosignfailonce" ] || { rm "$FAKE_STATE/newcosignfailonce"; exit 1; }
-  source_file=digest
-fi
-printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(cat "$FAKE_STATE/$source_file")"
+[ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1
+# newcosignfailonce: the first verify fails (transient error or not yet signed), the next one succeeds.
+[ ! -e "$FAKE_STATE/newcosignfailonce" ] || { rm "$FAKE_STATE/newcosignfailonce"; exit 1; }
+printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(cat "$FAKE_STATE/digest")"
 SH
 chmod +x "$WORK/bin/cosign"
 # Fake id: root unless $FAKE_STATE/uid says otherwise.
@@ -219,61 +207,6 @@ pass "a missing secret is refused"
 rm -f "$STACK_DIR/secrets/graph_client_secret"; echo keep >"$STACK_DIR/secrets/graph_client_secret"; run || true
 grep -qx keep "$STACK_DIR/secrets/graph_client_secret" || fail "existing graph secret overwritten"
 pass "empty graph_client_secret placeholder is created once and never overwritten"
-# hub-proef: the timer only updates a running test stack; starting it is 0003's job (fresh copy, memory check).
-PROEF="$HUB_ROOT/hub-proef"; mkdir -p "$PROEF/repo/ops" "$PROEF/secrets"
-cp "$STACK_DIR/.env" "$PROEF/.env"; sed -i 's#^DB_MODE=.*#DB_MODE=proef#; s#^OLD_APP_NETWORK=.*#OLD_APP_NETWORK=tunnelnet#' "$PROEF/.env"
-touch "$PROEF/images.env"
-n=$(ups); bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef stopped"
-grep -q 'proefomgeving staat uit' "$WORK/out" || fail "proef stopped message"; [ "$(ups)" = "$n" ] || fail "stopped proef must not start"
-pass "a stopped test stack is left off by the update timer"
-
-# hub-proef runs its own copy of the old app: only a cosign-verified digest, and a new signed release alone updates.
-OLD1=$(printf '1%.0s' {1..64}); OLD2=$(printf '2%.0s' {1..64}); OLD3=$(printf '3%.0s' {1..64})
-proef() { HUB_UPDATE_LOCKED=1 bash "$TASK" hub-proef >"$WORK/out" 2>&1; }
-for name in app_key db_migrate_password db_app_password; do echo secret >"$PROEF/secrets/$name"; done
-echo tunnelnet >"$FAKE_STATE/networks"; echo "$OLD1" >"$FAKE_STATE/olddigest"
-touch "$FAKE_STATE/cosignfail"; n=$(ups)
-if proef; then fail "first run without a verified old app must fail"; fi
-grep -q 'geen gecontroleerde versie van de oude app' "$WORK/out" || fail "unverified first run message"
-grep -q 'handtekening van .* niet bevestigd' "$WORK/out" || fail "reason of the failed check is logged"
-[ "$(ups)" = "$n" ] || fail "unverified first run must not start anything"; [ ! -s "$PROEF/images.env" ] || fail "images.env untouched"
-rm "$FAKE_STATE/cosignfail"; pass "the test stack never starts an old app without a verified signature"
-proef || fail "proef update"
-grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD1" "$PROEF/images.env" || fail "old app pinned to its digest"
-grep -q 'release\\.yml@refs/heads/master' "$FAKE_STATE/cosign" || fail "old app signature checked against release.yml"
-grep -q 'aquatech:latest' "$FAKE_STATE/cosign" || fail "cosign resolves the tag"
-n=$(ups); proef || fail "proef no-op"; [ "$(ups)" = "$n" ] || fail "same old app digest must not restart"
-echo "$OLD2" >"$FAKE_STATE/olddigest"; proef || fail "proef old app update"
-[ "$(ups)" -gt "$n" ] || fail "new old app release must restart"
-grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "new old app digest"
-if grep -q OLD_APP_IMAGE "$STACK_DIR/images.env"; then fail "other stacks must not pin an old app"; fi
-pass "the test stack follows new, signed releases of the old app (pulled by digest, never by tag)"
-echo "$OLD3" >"$FAKE_STATE/olddigest"; touch "$FAKE_STATE/cosignfail"; n=$(ups); proef || fail "unsigned old app must not fail the update"
-grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "unsigned old app must keep the previous digest"
-[ "$(ups)" = "$n" ] || fail "unsigned old app alone must not restart"; rm "$FAKE_STATE/cosignfail"
-pass "an old-app image without a valid signature is not used"
-touch "$FAKE_STATE/oldpullfail"; echo ddd >"$FAKE_STATE/digest"; proef || fail "failed old app pull must not stop the new stack"
-grep -q 'sha256:ddd' "$PROEF/images.env" || fail "new stack updated despite old app pull failure"
-grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "old app kept on pull failure"
-rm "$FAKE_STATE/oldpullfail"; pass "a failed old-app pull keeps the old app and still updates the new stack"
-# A previous version from before the pin gets the verified old app, so a rollback never runs without one.
-printf 'APP_IMAGE=ghcr.io/x/app@sha256:eee\nWEB_IMAGE=ghcr.io/x/web@sha256:eee\n' >"$PROEF/images.env"; echo fff >"$FAKE_STATE/digest"
-proef || fail "update from an unpinned version"
-grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD3" "$PROEF/images.prev.env" || fail "prev env gets the verified old app"
-pass "rolling back to a version from before the pin keeps a verified old app"
-grep -q 'OLD_APP_IMAGE:?' "$HERE/../../compose.proef.yaml" || fail "compose.proef.yaml must not fall back to a tag"
-pass "compose.proef.yaml has no tag fallback for the old app"
-
-# A running test stack from before the old app was pinned (images.env without OLD_APP_IMAGE): the timer and
-# task 026 must see it running and pin the old app, not report it as stopped.
-printf 'APP_IMAGE=ghcr.io/x/app@sha256:ggg\nWEB_IMAGE=ghcr.io/x/web@sha256:ggg\n' >"$PROEF/images.env"; echo hhh >"$FAKE_STATE/digest"
-echo container1 >"$FAKE_STATE/psout"; n=$(ups)
-bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "update of a running unpinned proef"
-if grep -q 'staat uit' "$WORK/out"; then fail "running unpinned proef seen as stopped"; fi
-grep -q '^OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:' "$PROEF/images.env" || fail "old app pinned on a running proef"
-[ "$(ups)" -gt "$n" ] || fail "running unpinned proef updated"; rm "$FAKE_STATE/psout"
-pass "a running test stack from before the pin is updated and gets a pinned old app"
-
 # A server task waits for a running update (HUB_UPDATE_WAIT) and fails visibly instead of reporting "done" while skipped.
 flock "$STACK_DIR/.update.lock" sleep 3 & holder=$!; sleep 0.3
 if HUB_UPDATE_WAIT=1 bash "$TASK" hub-test >"$WORK/out" 2>&1; then fail "busy lock with HUB_UPDATE_WAIT must fail"; fi

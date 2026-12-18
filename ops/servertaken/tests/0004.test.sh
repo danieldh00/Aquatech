@@ -63,7 +63,7 @@ pass() { echo "ok - $*"; }
 fail() { echo "not ok - $*"; cat "$WORK/out"; exit 1; }
 reset() { rm -f "$FAKE_STATE"/{docker,sql,copied,backup,backupfail,rolesfail,proef}; }
 
-if run hub-proef; then fail "other stack"; fi; grep -q 'alleen voor hub-prod' "$WORK/out" || fail "stack error"
+if run hub-test; then fail "other stack"; fi; grep -q 'alleen voor hub-prod' "$WORK/out" || fail "stack error"
 pass "only the stack hub-prod is accepted"
 
 reset; touch "$FAKE_STATE/backupfail"

@@ -69,10 +69,6 @@ kom je op een dashboard met een tegel per module (beheerders krijgen een zijbalk
   Proxmox-host nog moet gebeuren, met één vast commando (kopieerknop; dat installeert eenmalig een vaste starter die de taken alleen op apps01 uitvoert, nooit op de host zelf); de server vinkt gelukte taken zelf af, handmatig
   afvinken kan ook, en het dashboard toont de open taken. Het image wordt bij het bouwen met cosign ondertekend en `update.sh`
   controleert die handtekening vóór een uitrol (zodra cosign op de server staat, servertaak 011; `IMAGE_SIGNATURE` in `.env`).
-- **Proefomgeving nieuwe app** (Beheer > Systeem > Updates, alleen zichtbaar zodra servertaak 025 hem heeft ingericht): de
-  nieuwe app draait op een eigen subdomein achter Cloudflare Access met een kopie van de productiedatabase; mail gaat alleen
-  naar één vangadres en koppelingen naar buiten staan uit. *Proefomgeving verversen* zet een verse kopie terug en laat de
-  overname opnieuw draaien (ADR 0095, `ops/servertaken/0003-proef-verversen.sh`).
 - **Updates in de nieuwe app** (Beheer > Systeem > Updates, ADR 0147): draaiende en beschikbare build, *Nu controleren*, *Nu updaten* (met wachtwoord), automatisch bijwerken en uitrolvenster. De app schrijft alleen aanvragen; de server rolt uit (`ops/servertaken/0006-updaten-vanuit-de-app.sh`, servertaak 028).
 - **Logboek** (Beheer > Systeem > Logboek): één plek voor fouten, trage verzoeken, stilstand van de server, mislukte taken en
   bewakingsmeldingen. Elke foutmelding in de app noemt een foutcode en verzoek-id; zoek die in het logboek (filters op niveau,

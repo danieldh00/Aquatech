@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -78,7 +79,7 @@ final class ReturnsTest extends TestCase
             'customer_id' => $this->customerId,
             'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => $qty]],
             'reason' => 'verkeerd',
-        ], $this->shopHeaders())->assertCreated()->json('return.id');
+        ], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))->assertCreated()->json('return.id');
         $this->assertIsString($id);
 
         return $id;
@@ -135,12 +136,12 @@ final class ReturnsTest extends TestCase
         $customer = $this->customer();
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['customer_id' => $customer->id]);
         $this->getJson('/api/shop/orders/'.$order.'/returns', $this->shopHeaders())->assertNotFound();
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customer()->id, $this->shopHeaders())->assertNotFound();
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$customer->id, $this->shopHeaders())
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customer()->id))->assertNotFound();
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $customer->id))
             ->assertOk()->assertJsonPath('eligibility.shipped', false)->assertJsonPath('eligibility.lines', []);
-        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $customer->id, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], $this->shopHeaders())
+        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $customer->id, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))
             ->assertConflict()->assertJsonPath('code', 'not_shipped');
-        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $customer->id, 'lines' => [], 'reason' => 'zomaar'], $this->shopHeaders())
+        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $customer->id, 'lines' => [], 'reason' => 'zomaar'], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))
             ->assertUnprocessable()->assertJsonValidationErrors(['lines', 'reason']);
     }
 
@@ -149,10 +150,10 @@ final class ReturnsTest extends TestCase
         Event::fake([WebReturnCompleted::class, WebReturnApproved::class]);
         $order = $this->shippedOrder();
         $article = Article::query()->where('code', 'SPR-1')->sole();
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertOk()->assertJsonPath('eligibility.open', true)->assertJsonPath('eligibility.lines.0.returnable', 3);
         $return = $this->askReturn($order, 2);
-        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $this->customerId, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'reason' => 'defect'], $this->shopHeaders())
+        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $this->customerId, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'reason' => 'defect'], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertConflict()->assertJsonPath('code', 'too_many')->assertJsonPath('returnable', 1);
 
         $this->asAdmin();
@@ -172,7 +173,7 @@ final class ReturnsTest extends TestCase
         Event::assertDispatchedTimes(WebReturnCompleted::class, 1);
         Event::assertDispatchedTimes(WebReturnApproved::class, 1);
         // The refused piece cannot be asked again.
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertOk()->assertJsonPath('eligibility.lines.0.returnable', 1)->assertJsonCount(1, 'returns');
         $this->getJson('/api/webshop/returns?status=afgerond')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.customer_name', 'Jan Tuin');
     }
@@ -182,17 +183,17 @@ final class ReturnsTest extends TestCase
         Event::fake([WebReturnApproved::class]);
         $order = $this->shippedOrder();
         $return = $this->askReturn($order, 1);
-        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$return.'/withdraw', ['customer_id' => $this->customer()->id], $this->shopHeaders())->assertNotFound();
-        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$return.'/withdraw', ['customer_id' => $this->customerId], $this->shopHeaders())
+        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$return.'/withdraw', ['customer_id' => $this->customer()->id], ShopCustomerSession::headers($this->shopHeaders(), $this->customer()->id))->assertNotFound();
+        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$return.'/withdraw', ['customer_id' => $this->customerId], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertOk()->assertJsonPath('return.status', 'ingetrokken');
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())->assertJsonPath('eligibility.lines.0.returnable', 3);
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))->assertJsonPath('eligibility.lines.0.returnable', 3);
 
         $second = $this->askReturn($order, 3);
         $this->asAdmin();
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false])->assertUnprocessable()->assertJsonPath('code', 'note_required');
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false, 'note' => 'Buiten de voorwaarden.'])->assertOk()->assertJsonPath('return.status', 'afgewezen');
         Event::assertNotDispatched(WebReturnApproved::class);
-        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$second.'/withdraw', ['customer_id' => $this->customerId], $this->shopHeaders())->assertConflict();
+        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$second.'/withdraw', ['customer_id' => $this->customerId], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))->assertConflict();
     }
 
     public function test_the_customer_gets_a_mail_at_each_step_and_the_shop_a_note_of_a_request(): void
@@ -232,9 +233,9 @@ final class ReturnsTest extends TestCase
     {
         $order = $this->shippedOrder();
         $this->travel(15)->days();
-        $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())
+        $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertOk()->assertJsonPath('eligibility.open', false);
-        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $this->customerId, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], $this->shopHeaders())
+        $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $this->customerId, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertConflict()->assertJsonPath('code', 'period_over');
     }
 
