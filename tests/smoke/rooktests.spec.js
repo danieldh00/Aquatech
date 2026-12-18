@@ -140,8 +140,10 @@ test.describe('Ingelogd (testaccount)', () => {
     const errors = collectPageErrors(page);
     await logIn(page);
 
-    const me = await page.request.get('app/api/me');
-    expect(me.status()).toBe(200);
+    // Fetch from inside the page: Sanctum only treats a request as stateful (session cookie) when it carries the
+    // app's Origin/Referer, which page.request does not send.
+    const meStatus = await page.evaluate(async () => (await fetch('/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).status);
+    expect(meStatus).toBe(200);
 
     const dashboard = await page.goto('app/');
     expect(dashboard.status()).toBe(200);
