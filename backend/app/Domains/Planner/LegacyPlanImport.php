@@ -6,8 +6,10 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Recognition\PlanRecognition;
 use App\Domains\WorkOrders\LegacyWorkOrderImport;
 use App\Models\User;
+use App\Support\Legacy\LegacyLinks;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
@@ -34,6 +36,8 @@ final class LegacyPlanImport
     /** Plans per round: a plan can carry a background image of a few MB. */
     private const int CHUNK = 50;
 
+    public function __construct(private readonly Tenancy $tenancy) {}
+
     /**
      * @return array<string, int>
      */
@@ -41,7 +45,7 @@ final class LegacyPlanImport
     {
         $counts = [
             'plans_imported' => 0, 'plans_existing' => 0, 'plans_waiting' => 0, 'plans_without_owner' => 0, 'plans_unreadable' => 0, 'library_imported' => 0,
-            'corpus_imported' => 0, 'corpus_existing' => 0, 'corpus_unreadable' => 0, 'corpus_waiting' => 0,
+            'corpus_imported' => 0, 'corpus_existing' => 0, 'corpus_unreadable' => 0, 'corpus_waiting' => 0, 'links_restored' => 0,
         ];
         $owners = $this->owners($legacy, $legacyTenantId);
 
@@ -118,6 +122,10 @@ final class LegacyPlanImport
         }
 
         $this->importCorpus($legacy, $legacyTenantId, $dryRun, $masterKey, $counts);
+        if (! $dryRun) {
+            // Quotes and work orders that came over before their plan get the link now (Melding: TAK-0199).
+            $counts['links_restored'] = LegacyLinks::restore($legacy, $legacyTenantId, $this->tenancy->id());
+        }
 
         return $counts;
     }

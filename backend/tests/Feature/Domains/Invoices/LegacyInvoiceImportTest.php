@@ -5,10 +5,14 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\LegacyInvoiceImporter;
 use App\Domains\Settings\Settings;
+use App\Support\Legacy\LegacyLinks;
+use App\Support\Legacy\LegacySchema;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -16,6 +20,7 @@ use Tests\TestCase;
  */
 final class LegacyInvoiceImportTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
 
     private const string TENANT = '0193a1c2-0000-7000-8000-000000000001';
@@ -72,7 +77,11 @@ final class LegacyInvoiceImportTest extends TestCase
         $this->assertNull(Invoice::query()->findOrFail(self::DRAFT)->archived_at);
         $this->assertSame(12100, $final->total_cents);
         $this->assertSame(200, $final->lines->firstOrFail()->quantity_hundredths);
-        $this->assertSame('0193a1c2-0000-7000-8000-0000000000aa', $final->web_order_id);
+        // The webshop order is not here yet: the link waits and the order's importer fills it (Melding: TAK-0199).
+        $this->assertNull($final->web_order_id);
+        $this->webOrderRow('0193a1c2-0000-7000-8000-0000000000aa');
+        $this->assertSame(1, LegacyLinks::restore(new LegacySchema('legacy_hub'), self::TENANT, app(Tenancy::class)->id()));
+        $this->assertSame('0193a1c2-0000-7000-8000-0000000000aa', $final->refresh()->web_order_id);
 
         $credit = Invoice::query()->findOrFail(self::CREDIT);
         $this->assertSame(self::FINAL, $credit->credit_of_id);

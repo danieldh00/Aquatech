@@ -15,10 +15,12 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 final class StockTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase, StockTestHelpers;
 
     public function test_guest_gets_401(): void
@@ -159,7 +161,7 @@ final class StockTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $this->receive($article, '3');
-        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '5']);
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '5']);
 
         $this->getJson('/api/stock/reservations')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.owner', 'werkorder')->assertJsonPath('data.0.quantity', '5');
         $this->getJson('/api/stock?show=tekort')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.available', '-2')->assertJsonPath('data.0.reserved', '5');
@@ -170,7 +172,7 @@ final class StockTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $this->receive($article, '3');
-        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '2']);
 
         // Strict models are on in tests: a missing attribute would be a 500 here (Melding: TAK-0109).
         $this->getJson('/api/stock/articles/'.$article->id)->assertOk()
@@ -198,7 +200,7 @@ final class StockTest extends TestCase
         $article = $this->article();
         $other = $this->article('ANDER.1');
         $this->receive($article, '7.5');
-        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '2']);
         $unknown = (string) Str::uuid7();
 
         $free = app(StockDirectory::class)->available([$article->id, $other->id, $unknown]);
