@@ -5,8 +5,12 @@ namespace Tests\Feature\Domains\WorkOrders;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\QuoteSource;
@@ -18,7 +22,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Testing\PendingCommand;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -241,13 +244,30 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(7.0, $this->onHand($article->id));
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
 
-        // Two Gereed bookings, but not more than planned: the report shows the line without an excess.
-        $this->pendingCommand()->expectsOutputToContain('1 regel(s)')->assertSuccessful();
+        // Two Gereed bookings, but not more than planned: Bewaking reports nothing.
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
     }
 
-    public function test_double_booked_report_says_so_when_nothing_was_booked_twice(): void
+    /** Melding: TAK-0185. Bewaking names old double Gereed bookings (from before the fix) with the excess. */
+    public function test_bewaking_lists_work_orders_that_gereed_booked_off_twice(): void
     {
-        $this->pendingCommand()->expectsOutputToContain('Geen werkorders')->assertSuccessful();
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
+
+        // The old behaviour: a second booking of the whole plan on the same source.
+        $number = WorkOrder::query()->whereKey($id)->value('number');
+        $this->assertIsString($number);
+        app(StockLedger::class)->book($article->id, -20000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
+
+        $result = $this->doubleBookedCheck();
+        $this->assertFalse($result['ok']);
+        $this->assertSame('waarschuwing', $result['severity'] ?? null);
+        $this->assertStringContainsString($number.' KBI.20.12 +2', $result['message'] ?? '');
     }
 
     public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
@@ -536,13 +556,19 @@ final class WorkOrdersTest extends TestCase
         return User::factory()->create(['role_id' => $role->id]);
     }
 
-    /** The read-only report of double Gereed bookings, as a pending command to assert on. */
-    private function pendingCommand(): PendingCommand
+    /**
+     * The Bewaking check "Dubbel afgeboekt materiaal van werkorders".
+     *
+     * @return array{ok: bool, skip?: bool, severity?: string, message?: string}
+     */
+    private function doubleBookedCheck(): array
     {
-        $command = $this->artisan('werkorders:dubbel-afgeboekt');
-        $this->assertInstanceOf(PendingCommand::class, $command);
-
-        return $command;
+        foreach (app(MonitoringChecks::class)->all() as $check) {
+            if ($check['key'] === 'werkorder-dubbel-afgeboekt') {
+                return $check['run'](app(MonitoringSettings::class)->config());
+            }
+        }
+        $this->fail('The check werkorder-dubbel-afgeboekt is missing.');
     }
 
     private function onHand(string $articleId): float
