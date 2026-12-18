@@ -7,6 +7,7 @@ De hoofdsleutel (`AQUATECH_MASTER_KEY_FILE` → `AQUATECH_MASTER_KEY` → `/data
 |---|---|---|
 | `secrets/master-key` op apps01 | gebruik door de app | alleen uid 1000 en root |
 | Wachtwoordkluis | herstel na verlies van de server | Daniël en minstens één tweede, vertrouwde persoon (zie incidentdraaiboek) |
+| `app_key` van de nieuwe stack (`/opt/aquatech-hub/hub-prod/secrets/app_key`) | Laravel versleutelt er opgeslagen geheimen en sessies mee; zonder deze sleutel zijn die na een noodherstel onleesbaar (`docs/noodherstel-nieuwe-stack.md`) | wachtwoordkluis, zelfde mensen als de hoofdsleutel |
 | Nergens anders | niet in de repo, chat, `.env`, mail of Drive | |
 
 De vingerafdruk (`GET /api/admin/backups` en Beheer > Back-ups) laat zien of een kopie dezelfde sleutel is. Vergelijk hem na elke wijziging met de kluis.

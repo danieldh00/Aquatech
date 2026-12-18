@@ -2,6 +2,7 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
@@ -24,7 +25,7 @@ use Throwable;
 /**
  * The checks of the monitoring (ADR 0116), after hub/backend/src/platform/monitoring-checks.js and limited to what
  * exists in the nieuwe stack: database, disk space, server back-up, Drive copy and its check, queue, failed jobs,
- * mail, Mollie, Visma and DPD. A check returns `ok`, `skip` (nothing to check) or a problem with `severity` and
+ * mail, Mollie, Visma and DPD; disk space also from the host's own measurement and the backup schedule (TAK-0186). A check returns `ok`, `skip` (nothing to check) or a problem with `severity` and
  * `message`. Costly external checks (mail token, Mollie key) run at most once an hour per configuration.
  *
  * @phpstan-import-type MonitoringConfig from MonitoringSettings
@@ -43,10 +44,20 @@ final class MonitoringChecks
     /** The check of the Drive copy runs weekly; older than this it is overdue. */
     private const int DRIVE_CHECK_MAX_DAYS = 9;
 
+    /** Below this free percentage of the host disk the server refuses updates (require_disk in ops/servertaken/lib.sh). */
+    private const int UPDATE_LIMIT_PCT = 20;
+
+    /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
+    private const int UPDATE_WARNING_PCT = 25;
+
+    /** A backup only starts when this percentage of the disk stays free afterwards (MIN_FREE_AFTER_PCT in back-up-lib.sh). */
+    private const int BACKUP_RESERVE_PCT = 10;
+
     public function __construct(
         private readonly MonitoringSettings $settings,
         private readonly BackupStatus $backups,
         private readonly ServerBackups $serverBackups,
+        private readonly BackupHost $backupHost,
         private readonly MailAccount $mail,
         private readonly GraphTokenProvider $graph,
         private readonly Tenancy $tenancy,
@@ -64,6 +75,7 @@ final class MonitoringChecks
             ['key' => 'schijf', 'title' => 'Vrije schijfruimte', 'interval' => 15, 'run' => $this->disk(...)],
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
+            ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
@@ -136,11 +148,70 @@ final class MonitoringChecks
                 $worst = [$severity, "Weinig schijfruimte bij de {$label}: {$freeMb} MB vrij ({$percent}%). Drempel: {$minMb} MB of {$minPct}%."];
             }
         }
+        $host = $this->hostDisk();
+        if ($host !== null) {
+            $measured++;
+            if ($worst === null || ($host[0] === 'fout' && $worst[0] !== 'fout')) {
+                $worst = $host;
+            }
+        }
         if ($measured === 0) {
             return self::skip();
         }
 
         return $worst === null ? self::ok() : self::problem($worst[0], $worst[1]);
+    }
+
+    /**
+     * The host disk as servertaak 0009 measured it (back-ups.json `space`): below the update limit is an error, below
+     * the early-warning line or too small for the next full backup a warning. Null when the host does not report it
+     * or all is well. Always names the expected size of the next backup, so the admin knows how much room to make.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function hostDisk(): ?array
+    {
+        $space = $this->backupHost->backups()['space'];
+        if ($space === null) {
+            return null;
+        }
+        $freePct = $space['free_mb'] / $space['total_mb'] * 100;
+        $reserveMb = intdiv($space['total_mb'] * self::BACKUP_RESERVE_PCT, 100);
+        $fitsFull = $reserveMb <= $space['free_mb'] - $space['next_full_mb'];
+        $percent = number_format($freePct, 1, ',', '');
+        $next = "Volgende volledige back-up: ongeveer {$space['next_full_mb']} MB, incrementeel ongeveer {$space['next_incremental_mb']} MB.";
+        $advice = 'Maak ruimte met servertaak 0010 (schijfruimte vrijmaken).';
+        if ($freePct < self::UPDATE_LIMIT_PCT) {
+            return ['fout', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): onder ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        }
+        if ($freePct < self::UPDATE_WARNING_PCT) {
+            return ['waarschuwing', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): bij ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        }
+        if (! $fitsFull) {
+            return ['waarschuwing', 'De volgende volledige back-up past niet met '.self::BACKUP_RESERVE_PCT."% marge: {$space['free_mb']} MB vrij. {$next} {$advice}"];
+        }
+
+        return null;
+    }
+
+    /**
+     * The last run of the backup schedule (servertaak 0009): failed is an error, skipped for lack of disk space a
+     * warning. A server without the schedule has nothing to check.
+     *
+     * @return Result
+     */
+    private function physicalBackup(): array
+    {
+        $last = $this->backupHost->backups()['last'];
+        if ($last === null) {
+            return self::skip();
+        }
+
+        return match ($last['state']) {
+            'mislukt' => self::problem('fout', 'De laatste back-up is mislukt: '.$last['message']),
+            'overgeslagen' => self::problem('waarschuwing', $last['message'] !== '' ? $last['message'] : 'De laatste back-up is overgeslagen.'),
+            default => self::ok(),
+        };
     }
 
     /**

@@ -18,6 +18,7 @@ function host(): BackupHostState {
     backups: {
       chains: [{ id: '20261213-020000', backups: [{ id: '20261213-020000/20261213-020000-volledig', kind: 'volledig', made_at: '2026-12-13T01:00:00Z', size: 9000 }] }],
       last: { state: 'geslaagd', message: 'Volledige back-up gemaakt.', kind: 'volledig', seconds: 40, at: '2026-12-13T01:00:40Z' },
+      space: null,
       summarize_wal: true,
       checked_at: '2026-12-13T09:00:00Z',
     },

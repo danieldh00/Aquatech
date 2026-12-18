@@ -151,6 +151,21 @@ if [[ "$free_mb" =~ ^[0-9]+$ ]] && (( free_mb < HERSTEL_MIN_FREE_MB )); then
   finish overgeslagen "Overgeslagen: maar $free_mb MB vrij geheugen (nodig: $HERSTEL_MIN_FREE_MB MB). Productie gaat voor; de test volgt bij de volgende ronde."
 fi
 step_end "Vrij geheugen controleren (${free_mb:-?} MB)" 1
+# The decrypted parts and the combined database must fit with room to spare (Melding: TAK-0186).
+step_begin
+newest="$(newest_physical)"
+if [ -n "$newest" ]; then
+  need_kb="$(estimate_restore_kb "$newest")"
+else
+  newest_dump="$(ls -1t "$DUMP_DIR"/hub-*.dump.enc 2>/dev/null | head -n1 || true)"
+  need_kb=$(( $(file_kb "${newest_dump:-/nonexistent}") * 4 ))
+fi
+SPACE_ERROR=""
+if ! enough_space_for "$need_kb" "$STACK_DIR" "de hersteltest"; then
+  step_end "Vrije schijfruimte controleren" 0
+  finish overgeslagen "Overgeslagen: $SPACE_ERROR. Maak ruimte (servertaak 0010); de test volgt bij de volgende ronde."
+fi
+step_end "Vrije schijfruimte controleren (nodig ongeveer $(( need_kb / 1024 )) MB)" 1
 [ -s "$KEY_FILE" ] || finish mislukt "Geen hoofdsleutel; de back-up kan niet worden geopend."
 prod_healthy || finish mislukt "De productie-database draait niet (healthy); vergelijken is niet mogelijk."
 [ -f "$STACK_DIR/images.env" ] || finish mislukt "Geen images.env: onbekend welke versie van de app moet starten."

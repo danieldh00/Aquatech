@@ -160,7 +160,10 @@ final class BackupHost
     /**
      * The physical chains and the last back-up run (back-ups.json).
      *
-     * @return array{chains: list<array{id: string, backups: list<array{id: string, kind: string, made_at: string, size: int}>}>, last: array{state: string, message: string, kind: string, seconds: int, at: string}|null, summarize_wal: bool, checked_at: string}
+     * `space` is the free space of the host disk and the expected size of the next backups, as the host measured it
+     * (Melding: TAK-0186); null on a host that does not report it yet.
+     *
+     * @return array{chains: list<array{id: string, backups: list<array{id: string, kind: string, made_at: string, size: int}>}>, last: array{state: string, message: string, kind: string, seconds: int, at: string}|null, space: array{free_mb: int, total_mb: int, next_full_mb: int, next_incremental_mb: int}|null, summarize_wal: bool, checked_at: string}
      */
     public function backups(): array
     {
@@ -185,15 +188,22 @@ final class BackupHost
             $chains[] = ['id' => $chain['id'], 'backups' => $backups];
         }
         $last = is_array($raw['last'] ?? null) ? $raw['last'] : null;
+        $space = is_array($raw['space'] ?? null) ? $raw['space'] : null;
 
         return [
             'chains' => $chains,
             'last' => $last === null ? null : [
-                'state' => in_array($last['state'] ?? '', ['geslaagd', 'mislukt'], true) ? (string) $last['state'] : 'mislukt',
+                'state' => in_array($last['state'] ?? '', ['geslaagd', 'mislukt', 'overgeslagen'], true) ? (string) $last['state'] : 'mislukt',
                 'message' => self::text($last['message'] ?? '', 400),
                 'kind' => in_array($last['kind'] ?? '', ['volledig', 'incrementeel'], true) ? (string) $last['kind'] : '',
                 'seconds' => self::count($last['seconds'] ?? 0),
                 'at' => self::stamp($last['at'] ?? ''),
+            ],
+            'space' => $space === null || self::count($space['total_mb'] ?? 0) === 0 ? null : [
+                'free_mb' => self::count($space['free_mb'] ?? 0),
+                'total_mb' => self::count($space['total_mb'] ?? 0),
+                'next_full_mb' => self::count($space['next_full_mb'] ?? 0),
+                'next_incremental_mb' => self::count($space['next_incremental_mb'] ?? 0),
             ],
             'summarize_wal' => ($raw['summarize_wal'] ?? false) === true,
             'checked_at' => self::stamp($raw['checked_at'] ?? ''),

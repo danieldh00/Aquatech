@@ -86,6 +86,8 @@ run_update() { # <option or empty>
   local rc=0 output
   output="$(HUB_UPDATE_WAIT=900 bash "$UPDATE_TASK" "$STACK" ${1:+"$1"} 2>&1)" || rc=$?
   printf '%s\n' "$output"
+  # The backup and migration dry run before the update (TAK-0187), for the message in Beheer > Systeem > Updates.
+  PREPARATION="$(printf '%s\n' "$output" | grep -oE 'Voorbereiding: .*' | sed 's/^Voorbereiding: //' | paste -sd ';' - | sed 's/;/; /g' | head -c 300)"
   REASON="$(printf '%s\n' "$output" | grep -E 'FOUT|mislukt|niet bevestigd|vorige versie' | tail -n1 | sed -E 's/^\[[^]]*\] *//')"
   [ -n "$REASON" ] || REASON="$(printf '%s\n' "$output" | tail -n1 | sed -E 's/^\[[^]]*\] *//')"
   return "$rc"
@@ -116,7 +118,7 @@ install_now() { # <automatic true|false>
     return "$rc"
   fi
   if [ "$after" != "$before" ]; then
-    write_run geslaagd klaar "$after" "Bijgewerkt naar $after." "$automatic" done
+    write_run geslaagd klaar "$after" "Bijgewerkt naar $after.${PREPARATION:+ $PREPARATION.}" "$automatic" done
   else
     rm -f "$STATUS_DIR/run.json"
   fi

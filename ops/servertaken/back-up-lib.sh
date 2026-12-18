@@ -219,6 +219,169 @@ wait_pg() { # <container>
   return 1
 }
 
+# ---------- free disk space (Melding: TAK-0186) ----------
+# A backup or restore test never fills the disk: before it starts, the size it needs is estimated from the backups
+# already made and the work only starts when at least MIN_FREE_AFTER_PCT percent of the disk stays free afterwards.
+
+# Free and total KB of the filesystem that holds <path> (or its nearest existing parent); empty when unknown.
+disk_kb() { # <path> <avail|total>
+  local path="$1" column=4
+  [ "$2" = total ] && column=2
+  while [ ! -e "$path" ] && [ "$path" != / ] && [ -n "$path" ]; do path="$(dirname "$path")"; done
+  df -Pk "${path:-/}" 2>/dev/null | awk -v column="$column" 'NR == 2 { print $column }'
+}
+
+# Size of a file in KB, rounded up; 0 when it is missing.
+file_kb() { # <file>
+  local bytes
+  bytes="$(stat -c %s "$1" 2>/dev/null || echo 0)"
+  echo $(( (bytes + 1023) / 1024 ))
+}
+
+# KB a new physical backup of <kind> will take. Full: the newest full backup plus 20% (the database grows); without one
+# the size of the cluster. Incremental: twice the newest incremental one, at least a tenth of the full backup.
+estimate_backup_kb() { # <volledig|incrementeel>
+  local full="" incremental="" rel base increment=0
+  while read -r rel; do
+    case "$rel" in *-volledig) full="$rel" ;; *-incrementeel) incremental="$rel" ;; esac
+  done < <(list_physical)
+  if [ -n "$full" ]; then
+    base="$(file_kb "$PHYS_DIR/$full/data.tar.enc")"
+  else
+    base="$(prod_psql -c "SELECT sum(pg_database_size(datname)) FROM pg_database" </dev/null 2>/dev/null | head -n1 || true)"
+    [[ "$base" =~ ^[0-9]+$ ]] || base=0
+    base=$(( base / 1024 ))
+  fi
+  if [ "$1" = volledig ] || [ -z "$full" ]; then
+    echo $(( base * 12 / 10 ))
+    return 0
+  fi
+  [ -z "$incremental" ] || increment=$(( $(file_kb "$PHYS_DIR/$incremental/data.tar.enc") * 2 ))
+  (( increment >= base / 10 )) || increment=$(( base / 10 ))
+  echo "$increment"
+}
+
+# KB the restore test of <chain>/<backup> needs: every part decrypted, plus the combined data directory (about the
+# size of the full backup again), plus 10%.
+estimate_restore_kb() { # <chain>/<backup>
+  local rel total=0 first=""
+  while read -r rel; do
+    [ -n "$first" ] || first="$rel"
+    total=$(( total + $(file_kb "$PHYS_DIR/$rel/data.tar.enc") ))
+  done < <(chain_until "$1")
+  [ -z "$first" ] || total=$(( total + $(file_kb "$PHYS_DIR/$first/data.tar.enc") ))
+  echo $(( total * 11 / 10 ))
+}
+
+# Checks that <needed KB> fits on the disk of <path> with MIN_FREE_AFTER_PCT (default 10) percent left free afterwards.
+# Sets SPACE_ERROR (Dutch, for the status in the app) when it does not, or when the free space cannot be measured.
+enough_space_for() { # <needed KB> <path> <what>
+  local need="$1" free total reserve pct="${MIN_FREE_AFTER_PCT:-10}"
+  free="$(disk_kb "$2" avail)"; total="$(disk_kb "$2" total)"
+  if ! [[ "$free" =~ ^[0-9]+$ && "$total" =~ ^[0-9]+$ ]] || (( total == 0 )); then
+    SPACE_ERROR="de vrije schijfruimte bij $2 kon niet worden bepaald"
+    return 1
+  fi
+  reserve=$(( total * pct / 100 ))
+  if (( free - need < reserve )); then
+    SPACE_ERROR="te weinig vrije schijfruimte voor $3: nodig ongeveer $(( need / 1024 )) MB, vrij $(( free / 1024 )) MB en er moet $pct% van de schijf vrij blijven"
+    return 1
+  fi
+  return 0
+}
+
+# ---------- before an update (Melding: TAK-0187) ----------
+# servertaak 0002 makes sure there is a fresh backup and lets the new image migrate a throw-away copy of it before
+# production is touched. A failure stops the update before `up`: the running version keeps running.
+
+# Makes (or reuses) the backup before an update: the newest dump of the schema when it is younger than
+# PRE_UPDATE_BACKUP_MAX_MINUTES (default 60, the nightly dump or an earlier update), otherwise a new safety dump.
+# Sets UPDATE_BACKUP (file name in DUMP_DIR) and UPDATE_BACKUP_NEW (true when made now), or UPDATE_ERROR.
+pre_update_backup() {
+  local newest max="${PRE_UPDATE_BACKUP_MAX_MINUTES:-60}" need
+  UPDATE_BACKUP=""; UPDATE_BACKUP_NEW=false; UPDATE_ERROR=""
+  [ -s "$KEY_FILE" ] || { UPDATE_ERROR="geen hoofdsleutel; zonder back-up wordt niet bijgewerkt"; return 1; }
+  newest="$(find "$DUMP_DIR" -maxdepth 1 -type f -name "$SCHEMA-*.dump.enc" -mmin "-$max" 2>/dev/null | sort | tail -n1)"
+  if [ -n "$newest" ] && [[ "${newest##*/}" =~ $DUMP_NAME_RE ]]; then
+    UPDATE_BACKUP="${newest##*/}"
+    return 0
+  fi
+  prod_healthy || { UPDATE_ERROR="de database draait niet (healthy); geen back-up gemaakt"; return 1; }
+  newest="$(find "$DUMP_DIR" -maxdepth 1 -type f -name "$SCHEMA-*.dump.enc" 2>/dev/null | sort | tail -n1)"
+  need=$(( $(file_kb "${newest:-/nonexistent}") * 12 / 10 ))
+  SPACE_ERROR=""
+  enough_space_for "$need" "$DUMP_DIR" "de back-up vóór de update" || { UPDATE_ERROR="$SPACE_ERROR"; return 1; }
+  UPDATE_BACKUP="$(safety_dump)" || { UPDATE_BACKUP=""; UPDATE_ERROR="de back-up vóór de update mislukte"; return 1; }
+  UPDATE_BACKUP_NEW=true
+}
+
+# Lets <image> run its migrations once on a throw-away copy of the dump <name>: decrypt + HMAC check, a PostgreSQL of
+# the production image on an internal network without exit, the roles and schema as ops/docker/db/10-roles.sh makes
+# them, the dump restored as app_migrate, then `php artisan migrate` of the new image as app_migrate with a time limit
+# (MIGRATION_DRYRUN_MAX_SECONDS, default 600). Everything is removed afterwards.
+# Returns 0 = migrations ran, 1 = they failed or took too long (the update must stop), 2 = could not be carried out
+# (the update goes on with a warning, as before this check). DRYRUN_MESSAGE holds the outcome in Dutch.
+migration_dry_run() { # <image> <dump name>
+  local image="$1" name="$2" work network="hub-proefmigratie-net-$$" container="hub-proefmigratie-db-$$" output rc=0 started
+  DRYRUN_MESSAGE=""; DRYRUN_SECONDS=0
+  work="$(mktemp -d)"; chmod 700 "$work"
+  # shellcheck disable=SC2317
+  dry_run_cleanup() { docker rm -f -v "$container" >/dev/null 2>&1; docker network rm "$network" >/dev/null 2>&1; rm -rf "$work"; }
+  SOURCE_ERROR=""
+  if ! verify_dump "$DUMP_DIR/$name" "$work"; then
+    DRYRUN_MESSAGE="proefdraai overgeslagen: $SOURCE_ERROR"; dry_run_cleanup; return 2
+  fi
+  if ! docker network create --internal "$network" >/dev/null 2>&1; then
+    DRYRUN_MESSAGE="proefdraai overgeslagen: wegwerpnetwerk maken mislukte"; dry_run_cleanup; return 2
+  fi
+  if ! docker run -d --name "$container" --memory "${TEST_MEMORY:-768m}" --network "$network" --network-alias db \
+      -e POSTGRES_PASSWORD=wegwerp -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB="$PROD_DB_NAME" "$(pg_image)" \
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=64MB >/dev/null 2>&1 \
+      || ! wait_pg "$container"; then
+    DRYRUN_MESSAGE="proefdraai overgeslagen: de wegwerpdatabase startte niet"; dry_run_cleanup; return 2
+  fi
+  grep -v " SCHEMA - $SCHEMA " "$work/bron.lijst" >"$work/herstel.lijst"
+  if ! docker exec -i "$container" psql -U postgres -d "$PROD_DB_NAME" -X -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<SQL
+CREATE ROLE app_migrate LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+CREATE ROLE app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+GRANT CONNECT, TEMPORARY ON DATABASE "$PROD_DB_NAME" TO app_migrate, app;
+CREATE SCHEMA "$SCHEMA" AUTHORIZATION app_migrate;
+REVOKE ALL ON SCHEMA "$SCHEMA" FROM PUBLIC;
+GRANT USAGE ON SCHEMA "$SCHEMA" TO app;
+ALTER ROLE app_migrate IN DATABASE "$PROD_DB_NAME" SET search_path = "$SCHEMA";
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA "$SCHEMA" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA "$SCHEMA" GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO app;
+SQL
+  then
+    DRYRUN_MESSAGE="proefdraai overgeslagen: rollen en schema in de wegwerpdatabase maken mislukte"; dry_run_cleanup; return 2
+  fi
+  if ! docker cp "$work/bron.dump" "$container:/tmp/bron.dump" >/dev/null 2>&1 || ! docker cp "$work/herstel.lijst" "$container:/tmp/herstel.lijst" >/dev/null 2>&1 \
+    || ! docker exec "$container" pg_restore -U postgres -d "$PROD_DB_NAME" --role=app_migrate --no-owner --no-acl \
+      --exit-on-error --single-transaction -L /tmp/herstel.lijst /tmp/bron.dump >/dev/null 2>"$work/restore.err"; then
+    DRYRUN_MESSAGE="proefdraai overgeslagen: de back-up liet zich niet terugzetten in de wegwerpdatabase ($(grep -m1 error "$work/restore.err" | head -c 160))"
+    dry_run_cleanup; return 2
+  fi
+  started="$(date +%s)"
+  output="$(timeout "${MIGRATION_DRYRUN_MAX_SECONDS:-600}" docker run --rm --network "$network" --memory 256m --read-only \
+    --tmpfs /tmp --tmpfs /var/www/html/bootstrap/cache:uid=82,gid=82 --tmpfs /var/www/html/storage:uid=82,gid=82 \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    -e APP_ENV=production -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e LOG_CHANNEL=stderr -e DB_CONNECTION=pgsql \
+    -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE="$PROD_DB_NAME" -e DB_SCHEMA="$SCHEMA" -e DB_SSLMODE=disable \
+    -e DB_USERNAME=app_migrate -e DB_PASSWORD=wegwerp -e CACHE_STORE=array -e QUEUE_CONNECTION=sync \
+    "$image" php artisan migrate --force --no-interaction 2>&1)" || rc=$?
+  DRYRUN_SECONDS=$(( $(date +%s) - started ))
+  dry_run_cleanup
+  if [ "$rc" = 124 ]; then
+    DRYRUN_MESSAGE="de migraties duurden langer dan ${MIGRATION_DRYRUN_MAX_SECONDS:-600} seconden op een kopie van de gegevens"
+    return 1
+  fi
+  if [ "$rc" != 0 ]; then
+    DRYRUN_MESSAGE="de migraties faalden op een kopie van de gegevens: $(printf '%s' "$output" | grep -v '^ *$' | tail -n 2 | tr -cd '[:print:] ' | head -c 250)"
+    return 1
+  fi
+  DRYRUN_MESSAGE="migraties geslaagd op een kopie van $name in ${DRYRUN_SECONDS} seconden"
+}
+
 # ---------- restore sources ----------
 
 # The encrypted file of a dump source: `server` (pg-backup.sh dump) or `bestand` (uploaded or fetched from Drive by the
