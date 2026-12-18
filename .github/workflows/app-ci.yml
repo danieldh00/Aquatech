@@ -97,6 +97,10 @@ jobs:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo_pgsql, intl, mbstring
           coverage: pcov
+      # Some tests run node scripts (planner sandbox, old password check); the self-hosted runner has no node preinstalled.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
       # Known security advisories in the locked packages fail the build; abandoned packages are only reported (Melding: TAK-0189).
@@ -132,6 +136,9 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: vue-tsc (strict)
+        # The default node heap (~2 GiB on the 4 GiB runner VM) is too small for vue-tsc --build.
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
         run: npm run type-check
       - name: Unittests met dekking
         run: npm run coverage
