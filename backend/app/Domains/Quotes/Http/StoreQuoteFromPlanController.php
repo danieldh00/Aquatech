@@ -10,7 +10,6 @@ use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteFromPlan;
 use App\Domains\Quotes\QuoteRefused;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * POST /api/quotes/from-plan {plan_id}: the button "Offerte maken van dit plan" in the planner (ADR 0070). Makes a concept
@@ -19,10 +18,9 @@ use Illuminate\Http\Request;
  */
 final class StoreQuoteFromPlanController
 {
-    public function __invoke(Request $request, PlanStore $plans, QuoteFromPlan $fromPlan, QuoteBook $book, QuoteAccess $access, AuditLog $audit): JsonResponse
+    public function __invoke(QuoteFromPlanRequest $request, PlanStore $plans, QuoteFromPlan $fromPlan, QuoteBook $book, QuoteAccess $access, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        $request->validate(['plan_id' => ['required', 'uuid']]);
         $plan = $user->hasRight('plannen') ? $plans->find($user, $request->string('plan_id')->toString()) : null;
         if ($plan === null) {
             throw new QuoteRefused('Geen plan met dit id gevonden.', 404, 'plan_not_found');

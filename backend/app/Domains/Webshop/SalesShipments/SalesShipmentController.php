@@ -15,9 +15,8 @@ use Illuminate\Http\Request;
  */
 final class SalesShipmentController
 {
-    public function index(Request $request, SalesShipmentData $data): JsonResponse
+    public function index(ListSalesShipmentsRequest $request, SalesShipmentData $data): JsonResponse
     {
-        $request->validate(['web_order_id' => ['nullable', 'uuid'], 'quote_id' => ['nullable', 'uuid']]);
         $query = SalesShipment::query()->orderBy('number');
         if ($request->filled('web_order_id')) {
             $query->where('web_order_id', $request->string('web_order_id')->toString());

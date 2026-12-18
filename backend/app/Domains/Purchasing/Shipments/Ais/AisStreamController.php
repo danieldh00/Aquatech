@@ -5,7 +5,6 @@ namespace App\Domains\Purchasing\Shipments\Ais;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Beheer > Koppelingen > Scheepsvolging (TAK-0088): show and store the aisstream.io connection, and test the key.
@@ -18,9 +17,9 @@ final class AisStreamController
         return new JsonResponse(['ais' => $settings->view()]);
     }
 
-    public function update(Request $request, AisSettings $settings, AuditLog $audit): JsonResponse
+    public function update(AisSettingsRequest $request, AisSettings $settings, AuditLog $audit): JsonResponse
     {
-        $input = $request->validate(['enabled' => ['required', 'boolean'], 'api_key' => ['sometimes', 'nullable', 'string', 'max:200']]);
+        $input = $request->validated();
         $key = is_string($input['api_key'] ?? null) ? $input['api_key'] : null;
         $settings->save($input['enabled'] === true, $key);
         /** @var User $actor */
