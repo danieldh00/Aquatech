@@ -7,7 +7,6 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * "Deellevering toestaan" of a new order (Melding: TAK-0023): on = the picker may leave lines on backorder and ship the
@@ -15,9 +14,8 @@ use Illuminate\Http\Request;
  */
 final class UpdateOrderPartialController
 {
-    public function __invoke(Request $request, string $order, AuditLog $audit): JsonResponse
+    public function __invoke(UpdateOrderPartialRequest $request, string $order, AuditLog $audit): JsonResponse
     {
-        $request->validate(['allow' => ['required', 'boolean']]);
         $found = OrderData::find($order);
         if ($found === null) {
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);

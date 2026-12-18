@@ -5,7 +5,6 @@ namespace App\Domains\Audit\Http;
 use App\Domains\Audit\AuditEntry;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * GET /api/admin/audit: a page of the audit log of the organisation, newest first, optionally filtered on a part of the
@@ -13,13 +12,8 @@ use Illuminate\Http\Request;
  */
 final class ListAuditController
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(ListAuditRequest $request): JsonResponse
     {
-        $request->validate([
-            'q' => ['sometimes', 'nullable', 'string', 'max:80'],
-            'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', 'between:1,100'],
-        ]);
         $perPage = $request->integer('per_page', 50);
         $term = trim($request->string('q')->toString());
         $query = AuditEntry::query()->orderByDesc('occurred_at')->orderByDesc('id');

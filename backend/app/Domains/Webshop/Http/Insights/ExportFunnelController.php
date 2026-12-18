@@ -4,7 +4,6 @@ namespace App\Domains\Webshop\Http\Insights;
 
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Support\Spreadsheet\XlsxWriter;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -12,9 +11,8 @@ use Illuminate\Http\Response;
  */
 final class ExportFunnelController
 {
-    public function __invoke(Request $request, ShopFunnel $funnel, XlsxWriter $writer): Response
+    public function __invoke(ExportFunnelRequest $request, ShopFunnel $funnel, XlsxWriter $writer): Response
     {
-        $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
         $report = $funnel->report(($request->integer('days') ?: 30));
 
         $stepRows = [];

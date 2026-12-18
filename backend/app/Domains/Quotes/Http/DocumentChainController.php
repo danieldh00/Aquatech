@@ -5,8 +5,6 @@ namespace App\Domains\Quotes\Http;
 use App\Domains\Quotes\DocumentChain;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -17,12 +15,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class DocumentChainController
 {
-    public function __invoke(Request $request, DocumentChain $chain): JsonResponse
+    public function __invoke(DocumentChainRequest $request, DocumentChain $chain): JsonResponse
     {
-        $request->validate([
-            'kind' => ['required', 'string', Rule::in(DocumentChain::KINDS)],
-            'id' => ['required', 'uuid'],
-        ]);
         $user = $request->user();
         if (! $user instanceof User) {
             throw new AccessDeniedHttpException;

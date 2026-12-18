@@ -6,21 +6,15 @@ use App\Domains\Webshop\Returns\WebReturn;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Returns for staff, newest first, optionally by status; with the order number and customer name for the list.
  */
 final class ListReturnsController
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(ListReturnsRequest $request): JsonResponse
     {
-        $input = $request->validate([
-            'status' => ['nullable', 'string', Rule::in(WebReturn::STATUSES)],
-            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
-            'offset' => ['nullable', 'integer', 'min:0', 'max:1000000'],
-        ]);
+        $input = $request->validated();
         $query = WebReturn::query()->join('web_orders', 'web_orders.id', '=', 'web_returns.web_order_id')
             ->where('web_orders.tenant_id', app(Tenancy::class)->id());
         if (is_string($input['status'] ?? null)) {
