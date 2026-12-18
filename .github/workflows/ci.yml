@@ -1,0 +1,203 @@
+name: Hub CI
+
+# Zuinig draaien: een branch met een pull request draait alleen via de PR (geen dubbele run op push), een nieuwe push
+# annuleert de lopende run, en een PR die geen code raakt (alleen docs, changes/, tests-zonder-code) slaat de zware
+# jobs over. Een overgeslagen job (`if`) telt voor de verplichte checks als geslaagd; een `paths:`-filter op
+# workflowniveau zou de checks laten hangen en wordt daarom niet gebruikt.
+on:
+  push:
+    branches: [master]
+  merge_group:
+  pull_request:
+  # Weekly full run: hub/ is frozen, so master pushes and PRs only run the storefront subset (see `full` below).
+  schedule:
+    - cron: "23 3 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: hub-ci-${{ github.event.pull_request.number || github.ref }}
+  # Only a newer push to the same PR may cancel a run, never a master push or the other CI workflow.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+jobs:
+  # Bepaalt of de PR code raakt. Op master (push) en bij een mislukte vergelijking draait alles.
+  changes:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen scope-controle niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: basis
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      # Old app removed (Melding: TAK-0201): without hub/ in the tested commit every job is skipped, which counts as
+      # passed for the required checks `test` and `test-postgres`. Delete this workflow once the ruleset no longer
+      # requires those two checks.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: kop
+          sparse-checkout: hub/backend/package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Raakt deze wijziging code?
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Documentatie onder hub/ blijft meetellen: tests lezen die soms.
+          MD_TELT_MEE: '^hub/'
+        run: |
+          # hub/ is frozen (CLAUDE.md): only the webshop storefront, its shop tests and the server-task list still change.
+          # `full` = run the whole old suite and both image builds; otherwise only the storefront subset (test-postgres)
+          # and no image builds. Master pushes and PRs touching only the allowed files take the subset; a weekly run,
+          # a manual run and any PR that touches other hub/ code, deploy/ or this workflow take everything.
+          if [ ! -f kop/hub/backend/package.json ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "Geen hub/ meer (TAK-0201): oude tests en image-build overgeslagen."
+            exit 0
+          fi
+          if [ -z "${{ github.event.pull_request.number }}" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            case "${{ github.event_name }}" in
+              schedule|workflow_dispatch) echo "full=true" >> "$GITHUB_OUTPUT" ;;
+              *) echo "full=false" >> "$GITHUB_OUTPUT" ;;
+            esac
+            exit 0
+          fi
+          # Zonder script in de basis (de eerste PR die het toevoegt) draait alles.
+          if [ -f basis/.github/scripts/eigen-wijzigingen.sh ]; then files=$(bash basis/.github/scripts/eigen-wijzigingen.sh); else files=ALLES; fi
+          echo "$files"
+          if [ "$files" = ALLES ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$files" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/(workflows/(ci|release)\.yml|scripts/))'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            # Everything that is not an allowed storefront/shop/host-tasks file forces the full suite.
+            allowed='^hub/(backend/src/webshop/storefront|backend/src/platform/host-tasks\.js$|backend/test/(shop[a-z-]*|storefront[a-z-]*|api-storefront[a-z-]*|host-tasks)\.test\.js$)|^changes/'
+            if echo "$files" | grep -Ev "$allowed" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/)'; then
+              echo "full=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "full=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "Geen code gewijzigd (alleen docs, changes/ of niets nieuws sinds de vorige geteste kop): tests en image-build overgeslagen."
+          fi
+
+  # Alleen de afhankelijkhedencontrole: de tests zelf draaien in test-postgres (PostgreSQL is de enige database). De naam
+  # `test` blijft bestaan omdat hij een verplichte controle op master is.
+  test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: hub/backend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: hub/backend/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+
+  # De testsuite tegen PostgreSQL (de enige database), inclusief de tests van het schema en de back-ups.
+  test-postgres:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size 1g
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: hub/backend
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: hub/backend/package-lock.json
+      - run: npm ci
+      - name: Volledige oude testsuite (alleen bij full)
+        if: needs.changes.outputs.full == 'true'
+        run: npm test
+      - name: Storefront-subset (hub/ is bevroren)
+        if: needs.changes.outputs.full != 'true'
+        run: >-
+          node --import ./test/helpers/fast-scrypt.js --test
+          test/shop*.test.js test/storefront*.test.js test/api-storefront*.test.js test/web-*.test.js
+          test/webshop-*.test.js test/host-tasks.test.js test/codestyle.test.js test/tenant-filter.test.js
+          test/queries.test.js test/typecheck.test.js test/captcha.test.js test/tenant-rls.test.js
+          test/runtime-role.test.js
+
+  # Bouwt de image voor amd64 (apps01; arm64 is niet nodig: de app draait alleen daar)
+  # en start de container om te zien dat hij antwoordt.
+  docker:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+      - name: Image bouwen (${{ matrix.platform }})
+        # Laaglaag-cache per platform (zoals release.yml): npm ci wordt alleen opnieuw gedaan als package*.json wijzigt.
+        run: >-
+          docker buildx build --platform ${{ matrix.platform }} --load -t hub:test
+          --cache-from type=gha,scope=ci-${{ matrix.platform }}
+          --cache-to type=gha,mode=max,scope=ci-${{ matrix.platform }}
+          hub
+      - name: Smoketest
+        run: |
+          docker network create smokenet
+          docker run -d --name smokedb --network smokenet -e POSTGRES_PASSWORD=smoke mirror.gcr.io/library/postgres:17
+          for i in $(seq 1 30); do docker exec smokedb pg_isready -U postgres && break; sleep 2; done
+          docker run -d --name hl --network smokenet --platform ${{ matrix.platform }} -p 3300:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" -e ACCESS_CODE=ci hub:test
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3300/api/health && exit 0; sleep 2; done
+          docker logs hl
+          exit 1
+      - name: Smoketest eerste start (instelscherm voor de eerste beheerder)
+        run: |
+          docker run -d --name solo --network smokenet --platform ${{ matrix.platform }} -p 3301:3300 -e DATABASE_URL="postgres://postgres:smoke@smokedb:5432/postgres?sslmode=disable" -e DATABASE_SCHEMA=eerste_start hub:test
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3301/api/health && break; sleep 2; done
+          docker logs solo
+          docker logs solo 2>&1 | grep -q 'eerste beheerdersaccount'
+          curl -s http://127.0.0.1:3301/app/ | grep -q 'Beheerder aanmaken'
+          docker stop -t 10 solo
