@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.97.5',
+      date: '2026-12-18',
+      title: 'Invoerregels van 31 schermen staan in eigen FormRequests',
+      items: [],
+    },
+    {
       version: '1.97.4',
       date: '2026-12-18',
       title: 'Aanbetalingsfactuur klopt op de cent, kleine auditpunten en documentatie',
