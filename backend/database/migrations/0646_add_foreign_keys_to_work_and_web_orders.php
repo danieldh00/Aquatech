@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Schema;
  * that is deleted (whole row) or whose link is emptied (old value) is copied to `fk_orphans` first, so it can be traced
  * and put back by hand; the monitoring shows the count (check `koppelingen-opgeruimd`). A reservation without its order
  * is deleted: it held stock for an order that does not exist, so freeing it makes the available stock right (a
- * reservation needs exactly one owner, so it cannot stay without one). Every other link becomes empty. Keys are added NOT VALID and then validated, so the write
- * lock is short, and DEFERRABLE (a restore may load in any order). Only adds constraints, so the previous app
- * version keeps working.
+ * reservation needs exactly one owner, so it cannot stay without one). Every other link becomes empty. Keys are added
+ * NOT VALID and then validated, and DEFERRABLE (a restore may load in any order). The migration runs in one
+ * transaction, so the locks of all keys are held until it ends; the tables are small and the update runs in
+ * maintenance mode, so that is accepted. Only adds constraints, so the previous app version keeps working.
  *
  * Deliberately left without a key: `plan_history.plan_id` (the history keeps the 'verwijderd' line of a deleted plan).
  */
