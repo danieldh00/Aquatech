@@ -5,8 +5,12 @@ namespace Tests\Feature\Domains\WorkOrders;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\QuoteSource;
@@ -207,6 +211,63 @@ final class WorkOrdersTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
         $this->assertSame(6.0, $this->onHand($article->id));
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+    }
+
+    /**
+     * Melding: TAK-0185. Gereed books the plan off once; a later save of the Gereed work order books nothing again,
+     * and reopen + Gereed books only the difference. The read-only report lists earlier double bookings.
+     */
+    public function test_done_work_order_books_planned_material_off_only_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+
+        // A later save of the Gereed work order (report text) leaves the stock alone.
+        $this->putJson('/api/workorders/'.$id, ['instructions' => 'Rapport bijgewerkt'])->assertOk();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()->assertJsonPath('data.0.used', '2')->assertJsonPath('data.0.booked_off', true);
+
+        // Reopen: nothing is reserved for what Gereed already took; a bigger plan + Gereed books only the difference.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+        $materials[0]['quantity_hundredths'] = 300;
+        $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => $materials]])->assertOk();
+        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(7.0, $this->onHand($article->id));
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+
+        // Two Gereed bookings, but not more than planned: Bewaking reports nothing.
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
+    }
+
+    /** Melding: TAK-0185. Bewaking names old double Gereed bookings (from before the fix) with the excess. */
+    public function test_bewaking_lists_work_orders_that_gereed_booked_off_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertTrue($this->doubleBookedCheck()['ok']);
+
+        // The old behaviour: a second booking of the whole plan on the same source.
+        $number = WorkOrder::query()->whereKey($id)->value('number');
+        $this->assertIsString($number);
+        app(StockLedger::class)->book($article->id, -20000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
+
+        $result = $this->doubleBookedCheck();
+        $this->assertFalse($result['ok']);
+        $this->assertSame('waarschuwing', $result['severity'] ?? null);
+        $this->assertStringContainsString($number.' KBI.20.12 +2', $result['message'] ?? '');
     }
 
     public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
@@ -493,6 +554,21 @@ final class WorkOrdersTest extends TestCase
         $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
 
         return User::factory()->create(['role_id' => $role->id]);
+    }
+
+    /**
+     * The Bewaking check "Dubbel afgeboekt materiaal van werkorders".
+     *
+     * @return array{ok: bool, skip?: bool, severity?: string, message?: string}
+     */
+    private function doubleBookedCheck(): array
+    {
+        foreach (app(MonitoringChecks::class)->all() as $check) {
+            if ($check['key'] === 'werkorder-dubbel-afgeboekt') {
+                return $check['run'](app(MonitoringSettings::class)->config());
+            }
+        }
+        $this->fail('The check werkorder-dubbel-afgeboekt is missing.');
     }
 
     private function onHand(string $articleId): float

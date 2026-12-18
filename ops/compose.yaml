@@ -38,8 +38,8 @@ x-laravel-env: &laravel-env
   SESSION_SAME_SITE: strict
   SANCTUM_STATEFUL_DOMAINS: ${APP_DOMAIN:?APP_DOMAIN ontbreekt}
   # PHP-FPM is reachable from web and from our own containers only; never from the tunnel or the
-  # internet. nginx sets X-Forwarded-For to the real client IP.
-  TRUSTED_PROXIES: '*'
+  # internet. nginx sets X-Forwarded-For to the real client IP. Only the private Docker ranges are trusted (TAK-0189).
+  TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'
   CACHE_STORE: database
   QUEUE_CONNECTION: database
   MAIL_MAILER: ${MAIL_MAILER:-log}

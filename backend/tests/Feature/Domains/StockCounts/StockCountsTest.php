@@ -189,6 +189,30 @@ final class StockCountsTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('quantity');
     }
 
+    /**
+     * Melding: TAK-0190. The number is the highest of the year + 1: a gap (a removed or imported count) is never filled
+     * again, and two counts never get the same number.
+     */
+    public function test_count_number_follows_the_highest_number_and_is_never_reused(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $year = now('Europe/Amsterdam')->year;
+        foreach (['01', '03'] as $sequence) {
+            StockCount::query()->create([
+                'number' => 'VT'.$year.'-'.$sequence, 'kind' => 'tussentijds', 'status' => StockCount::CANCELLED,
+                'reference_date' => now('Europe/Amsterdam')->toDateString(), 'reference_year' => $year, 'frozen_at' => now(),
+                'locations' => [], 'threshold_cents' => 0, 'threshold_pct' => 0, 'note' => '', 'summary' => [],
+                'created_by' => null, 'created_by_name' => '',
+            ]);
+        }
+
+        $first = $this->startCount();
+        $this->assertSame('VT'.$year.'-04', StockCount::query()->whereKey($first)->value('number'));
+        $this->postJson("/api/stock-counts/{$first}/cancel")->assertOk();
+        $second = $this->startCount();
+        $this->assertSame('VT'.$year.'-05', StockCount::query()->whereKey($second)->value('number'));
+    }
+
     private function startCount(): string
     {
         if (! Article::query()->exists()) {

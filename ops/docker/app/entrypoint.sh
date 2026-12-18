@@ -1,7 +1,7 @@
 #!/bin/sh
 # Entrypoint of the API image. First argument picks the role:
 #   app        PHP-FPM (default)
-#   queue      queue worker (database queue)
+#   queue      queue workers (database queue: normal and long work)
 #   scheduler  Laravel scheduler
 #   ssr        Inertia SSR server of the shop pages (Node, ADR 0154); needs no database or Laravel caches
 #   migrate    run migrations once, take the old app's settings over (first start) and exit (migration role, see ops/docker/db/)
@@ -38,7 +38,25 @@ php artisan event:cache --quiet
 
 case "${1:-app}" in
   app) exec php-fpm --nodaemonize ;;
-  queue) exec php artisan queue:work database --sleep=3 --tries=3 --max-time=3600 --memory=192 ;;
+  queue)
+    # Two workers (Melding: TAK-0190): `database` for mail and short jobs, `database_long` for long work (Drive copies
+    # and checks, AI lookups, Visma rounds), so mail never waits behind an hour-long job. Each worker starts again
+    # after --max-time; on a stop signal every worker gets SIGTERM and finishes its current job first.
+    worker() {
+      trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM INT
+      while :; do
+        php artisan queue:work "$@" &
+        pid=$!
+        wait "$pid" || sleep 5
+      done
+    }
+    worker database --sleep=3 --tries=3 --max-time=3600 --memory=128 &
+    normal=$!
+    worker database_long --sleep=5 --tries=1 --max-time=3600 --memory=128 &
+    long=$!
+    trap 'kill -TERM "$normal" "$long" 2>/dev/null; wait "$normal" "$long"; exit 0' TERM INT
+    wait
+    ;;
   scheduler) exec php artisan schedule:work ;;
   migrate)
     # Laravel lives in its own schema next to the old app's schema. Refuse to migrate anywhere else:

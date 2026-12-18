@@ -22,6 +22,7 @@ final class TrustedProxiesTest extends TestCase
         Route::get('/_test/proxy', static fn (Request $request): array => [
             'ip' => $request->ip(),
             'secure' => $request->isSecure(),
+            'url' => url('/wachtwoord'),
         ]);
     }
 
@@ -36,14 +37,26 @@ final class TrustedProxiesTest extends TestCase
     {
         $this->bootWithProxies(['*']);
 
-        $this->proxiedRequest()->assertExactJson(['ip' => '203.0.113.7', 'secure' => true]);
+        $this->proxiedRequest()->assertJson(['ip' => '203.0.113.7', 'secure' => true]);
+    }
+
+    /** Melding: TAK-0189. A forged X-Forwarded-Host, -Port or -Prefix never reaches generated URLs. */
+    public function test_forged_forwarded_host_port_and_prefix_do_not_change_urls(): void
+    {
+        $this->bootWithProxies(['*']);
+
+        $url = $this->withServerVariables(['REMOTE_ADDR' => '172.18.0.5'])
+            ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'evil.example', 'X-Forwarded-Port' => '8443', 'X-Forwarded-Prefix' => '/evil'])
+            ->getJson('/_test/proxy')->json('url');
+
+        $this->assertSame('https://localhost/wachtwoord', $url);
     }
 
     public function test_no_trusted_proxies_ignores_forwarded_headers(): void
     {
         $this->bootWithProxies([]);
 
-        $this->proxiedRequest()->assertExactJson(['ip' => '172.18.0.5', 'secure' => false]);
+        $this->proxiedRequest()->assertJson(['ip' => '172.18.0.5', 'secure' => false]);
     }
 
     /** @param list<string> $proxies */

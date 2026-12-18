@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.96.9',
+      date: '2026-12-18',
+      title: 'Kortere back-uplijsten',
+      items: [
+        { text: 'Op Back-ups tonen de lijsten met Drive-back-ups en server-back-ups nu 10 per pagina, en de keuzelijst bij terugzetten toont de nieuwste 10 nachtelijke back-ups (met een vinkje voor alle).', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.96.8',
       date: '2026-12-18',
       title: 'PHP-beveiligingsupdate 8.5.14',

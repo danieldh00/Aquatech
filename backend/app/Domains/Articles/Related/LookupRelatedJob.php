@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Related;
 
 use App\Domains\Articles\Article;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
+use App\Support\Queue\LongQueue;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,7 +23,11 @@ final class LookupRelatedJob implements ShouldQueue
 
     public int $timeout = 150;
 
-    public function __construct(public readonly string $runId, public readonly string $articleId) {}
+    public function __construct(public readonly string $runId, public readonly string $articleId)
+    {
+        // Long work: own worker, so mail never waits behind a round of AI lookups (Melding: TAK-0190).
+        $this->onConnection(LongQueue::connection());
+    }
 
     public function handle(RelatedLookupRun $run, RelatedResearch $research): void
     {

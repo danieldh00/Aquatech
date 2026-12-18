@@ -16,6 +16,13 @@ return [
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     /*
+    | Connection for long background work (App\Support\Queue\LongQueue). Where the normal queue is not the database
+    | (sync in tests and local work), long work follows it.
+    */
+
+    'long_connection' => env('QUEUE_LONG_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'database' ? 'database_long' : env('QUEUE_CONNECTION', 'database')),
+
+    /*
     |--------------------------------------------------------------------------
     | Queue Connections
     |--------------------------------------------------------------------------
@@ -41,6 +48,17 @@ return [
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            'after_commit' => false,
+        ],
+
+        // Long background work (Melding: TAK-0190): Drive copies and checks (up to an hour), AI lookups, Visma rounds.
+        // Same table, own queue name and worker; retry_after stays above the longest job timeout (3600 s).
+        'database_long' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'long',
+            'retry_after' => (int) env('DB_QUEUE_LONG_RETRY_AFTER', 3900),
             'after_commit' => false,
         ],
 

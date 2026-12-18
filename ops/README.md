@@ -20,7 +20,7 @@ app, queue, scheduler ── uitgang (nginx, TLS-doorgifte) ── internet: all
 |---|---|---|
 | `web` | `ghcr.io/danieldh00/aquatech-web` | nginx: serveert de SPA en verdeelt de verzoeken (de brug) |
 | `app` | `ghcr.io/danieldh00/aquatech-app` | Laravel via PHP-FPM 8.5 |
-| `queue` | zelfde image | `php artisan queue:work` (database-queue); de enige die mail verstuurt |
+| `queue` | zelfde image | twee `php artisan queue:work`-workers: `database` (mail en korte taken) en `database_long` (Drive, AI, Visma; TAK-0190); de enige die mail verstuurt |
 | `scheduler` | zelfde image | `php artisan schedule:work` |
 | `uitgang` | image van `web` | de enige weg naar internet: geeft TLS door naar de hosts in `docker/web/egress.conf` (ADR 0059) |
 | `migrate` | zelfde image | draait bij elke start één keer de migraties en stopt |
