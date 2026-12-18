@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.4',
+      date: '2026-12-19',
+      title: 'Webshop veiliger en voorbeeld van concepten terug',
+      items: [
+        { text: 'De knop Voorbeeld bij Webshop-inhoud toont weer het concept (blokken, menu en pagina\'s) vóór het publiceren. Alleen zichtbaar als je met beheerrechten in de app bent ingelogd; de voorbeeldpagina wordt niet bewaard of door zoekmachines gelezen.', for: ['beheer'] },
+        { text: 'Prijzen en bestellingen van een klant in de webshop zijn alleen nog op te vragen met de inlog van die klant.' },
+      ],
+    },
+    {
       version: '1.98.3',
       date: '2026-12-18',
       title: 'Oude app verwijderd',
