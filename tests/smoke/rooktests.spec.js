@@ -140,7 +140,7 @@ test.describe('Ingelogd (testaccount)', () => {
     const errors = collectPageErrors(page);
     await logIn(page);
 
-    const me = await page.request.get('app/api/me');
+    const me = await page.request.get('api/me');
     expect(me.status()).toBe(200);
 
     const dashboard = await page.goto('app/');
