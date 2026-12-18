@@ -111,7 +111,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = { text: 'Tekst', image: '
 export interface TextBlock { type: 'text', html: string }
 export interface ImageBlock { type: 'image', image: string, alt: string, caption: string, link: string }
 export interface ProductsBlock { type: 'products', title: string, mode: 'codes' | 'category', codes: string, category: string, limit: number }
-export interface FaqBlock { type: 'faq', title: string, items: { question: string, answer: string }[] }
+export interface FaqBlock { type: 'faq', title: string, items: { topic: string, question: string, answer: string }[] }
 export interface CtaBlock { type: 'cta', title: string, text: string, button: string, link: string }
 export type PageBlock = TextBlock | ImageBlock | ProductsBlock | FaqBlock | CtaBlock
 
@@ -145,7 +145,7 @@ export const COLUMN_LABELS: Record<FooterColumn, string> = { niet: 'Niet in de v
 export function newBlock(type: BlockType): PageBlock {
   if (type === 'image') return { type, image: '', alt: '', caption: '', link: '' }
   if (type === 'products') return { type, title: '', mode: 'codes', codes: '', category: '', limit: 6 }
-  if (type === 'faq') return { type, title: '', items: [{ question: '', answer: '' }] }
+  if (type === 'faq') return { type, title: '', items: [{ topic: '', question: '', answer: '' }] }
   if (type === 'cta') return { type, title: '', text: '', button: '', link: '' }
   return { type: 'text', html: '' }
 }
@@ -158,7 +158,7 @@ export function blockFrom(input: Loose): PageBlock {
     const limit = Number(input.limit)
     return { type, title: asText(input.title), mode: input.mode === 'category' ? 'category' : 'codes', codes: codesText(input.codes), category: asText(input.category), limit: Number.isFinite(limit) && limit > 0 ? limit : 6 }
   }
-  if (type === 'faq') return { type, title: asText(input.title), items: asList(input.items).map((item) => ({ question: asText(item.question), answer: asText(item.answer) })) }
+  if (type === 'faq') return { type, title: asText(input.title), items: asList(input.items).map((item) => ({ topic: asText(item.topic), question: asText(item.question), answer: asText(item.answer) })) }
   if (type === 'cta') return { type, title: asText(input.title), text: asText(input.text), button: asText(input.button), link: asText(input.link) }
   return { type: 'text', html: asText(input.html) }
 }

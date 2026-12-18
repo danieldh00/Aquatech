@@ -162,7 +162,7 @@ function setOrder(event: Event): void {
 }
 
 function addFaq(block: PageBlock): void {
-  if (block.type === 'faq') block.items.push({ question: '', answer: '' })
+  if (block.type === 'faq') block.items.push({ topic: '', question: '', answer: '' })
 }
 
 function removeFaq(block: PageBlock, index: number): void {
@@ -486,6 +486,11 @@ function removeFaq(block: PageBlock, index: number): void {
             :key="itemIndex"
             class="pb-faq pb-wide"
           >
+            <TextField
+              v-model="item.topic"
+              label="Onderwerp (optioneel, vragen met hetzelfde onderwerp staan bij elkaar)"
+              :max="60"
+            />
             <TextField
               v-model="item.question"
               label="Vraag"

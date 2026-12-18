@@ -572,7 +572,8 @@ final class ContentSanitizer
                     $question = self::text(is_array($item) ? ($item['question'] ?? null) : null, 200);
                     $answer = self::answer(is_array($item) ? ($item['answer'] ?? null) : null);
                     if ($question !== '' && $answer !== '') {
-                        $items[] = ['question' => $question, 'answer' => $answer];
+                        $topic = self::text(is_array($item) ? ($item['topic'] ?? null) : null, 60);
+                        $items[] = $topic !== '' ? ['topic' => $topic, 'question' => $question, 'answer' => $answer] : ['question' => $question, 'answer' => $answer];
                     }
                 }
 

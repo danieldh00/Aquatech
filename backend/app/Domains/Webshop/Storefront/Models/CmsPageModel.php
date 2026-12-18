@@ -214,6 +214,7 @@ final class CmsPageModel
                 }
             } elseif ($type === 'faq') {
                 $models[] = ['type' => 'faq', 'title' => JsValue::text($block['title'] ?? null), 'items' => array_map(static fn (array $item): array => [
+                    ...(JsValue::text($item['topic'] ?? null) !== '' ? ['topic' => JsValue::text($item['topic'])] : []),
                     'question' => $item['question'] ?? null,
                     'paragraphs' => array_map(static fn (mixed $part): array => explode("\n", (string) $part), (array) preg_split('/\n{2,}/', JsValue::string($item['answer'] ?? null))),
                 ], ShopKnowledge::listOf($block['items'] ?? null))];
