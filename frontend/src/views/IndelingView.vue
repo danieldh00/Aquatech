@@ -466,14 +466,16 @@ async function removeUnit(id: string, name: string): Promise<void> {
           :key="unit.id"
           class="unit"
         >
-          <UiPill>{{ unit.name }}</UiPill>
-          <UiButton
-            variant="ghost"
+          <span class="unit-name">{{ unit.name }}</span>
+          <button
+            type="button"
+            class="unit-remove"
+            :class="{ confirm: unitConfirm === unit.id }"
             :aria-label="unitConfirm === unit.id ? `Eenheid ${unit.name} definitief verwijderen` : `Eenheid ${unit.name} verwijderen`"
             @click="removeUnit(unit.id, unit.name)"
           >
-            {{ unitConfirm === unit.id ? 'Zeker weten?' : 'Verwijderen' }}
-          </UiButton>
+            {{ unitConfirm === unit.id ? 'Zeker weten?' : '×' }}
+          </button>
         </li>
         <li v-if="units.length === 0">
           Nog geen eenheden.
@@ -925,16 +927,44 @@ async function removeUnit(id: string, name: string): Promise<void> {
 .units {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 8px;
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
 }
 
 .unit {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 36px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.unit-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.unit-remove:hover,
+.unit-remove:focus-visible,
+.unit-remove.confirm {
+  background: var(--color-danger);
+  color: var(--color-inverse-text);
 }
 
 .unit-form {
