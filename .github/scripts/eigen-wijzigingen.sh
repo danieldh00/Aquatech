@@ -10,8 +10,32 @@
 #    Voorwaarde: de vorige kop heeft geen mislukte of nog lopende controles (de Claude-reviews tellen niet mee).
 # MD_TELT_MEE='<regex>' laat .md-bestanden die daarop passen toch meetellen.
 # Bij elke twijfel (API-fout, meer dan 300 bestanden in een vergelijking) komt het resultaat van regel 1.
-# Vereist: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH (staan in elke Actions-run), gh en jq.
+# Vereist: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH (staan in elke Actions-run), jq en curl; gh is optioneel.
 set -uo pipefail
+
+# De zelf-gehoste runner heeft geen `gh`: dan was elke run "ALLES" en deed het filter niets. Minimale vervanger voor
+# `gh api <pad> [--paginate] [--jq <filter>]` met curl (alleen wat dit script gebruikt: GET, volgt Link: rel="next").
+if ! command -v gh >/dev/null 2>&1; then
+  gh() {
+    [ "${1:-}" = api ] || return 1
+    shift
+    local pad="$1" filter="." url body headers
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in --jq) filter="$2"; shift ;; esac
+      shift
+    done
+    case "$pad" in *\?*) pad="$pad&per_page=100" ;; *) pad="$pad?per_page=100" ;; esac
+    url="https://api.github.com/$pad"
+    while [ -n "$url" ]; do
+      headers=$(mktemp)
+      body=$(curl -fsS -D "$headers" -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$url") || { rm -f "$headers"; return 1; }
+      jq -r "$filter" <<<"$body" || { rm -f "$headers"; return 1; }
+      url=$(sed -n 's/^[Ll]ink:.*<\([^>]*\)>; rel="next".*/\1/p' "$headers" | head -1)
+      rm -f "$headers"
+    done
+  }
+fi
 
 repo="$GITHUB_REPOSITORY"
 number=$(jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH")
