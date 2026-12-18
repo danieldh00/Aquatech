@@ -58,11 +58,11 @@ jobs:
           else
             files=ALLES
           fi
-          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen deze workflow draait de zware jobs niet: zie de job `workflows` in guards.yml).
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen een workflow draait de zware jobs niet: zie de job `workflows` in guards.yml; een wijziging aan .github/scripts/ wel, want dat script bepaalt de scope).
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/scripts/" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
