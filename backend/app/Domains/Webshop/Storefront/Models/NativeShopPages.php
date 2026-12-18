@@ -25,6 +25,7 @@ use App\Domains\Webshop\Orders\OrderInvoices;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\QuoteRequests\QuoteRequests;
+use App\Domains\Webshop\Redirects\ShopRedirects;
 use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
@@ -43,6 +44,7 @@ use App\Domains\Webshop\Storefront\ShopFallback;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
 use App\Domains\Webshop\Storefront\ShopSwitch;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -182,7 +184,7 @@ final class NativeShopPages
             'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
         ]);
         if ($model === null) {
-            return self::missing($request);
+            return $this->moved($request, $kind, $slug) ?? self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/BrowsePage', $rootPrefix, $input['shop'], null, $started);
         if ($response !== null && $input['shop']['ordering']) {
@@ -249,7 +251,7 @@ final class NativeShopPages
             'utcToday' => gmdate('Y-m-d'),
         ], ['related' => $modules->isOn('gerelateerde-artikelen'), 'alerts' => $modules->isOn('webshop-voorraadmelding')]);
         if ($model === null) {
-            return self::missing($request);
+            return $this->moved($request, ShopRedirects::PRODUCT, $slug) ?? self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
         // Counted once the page is there: a page that could not be drawn is answered by the fallback, which counts it.
@@ -938,6 +940,25 @@ final class NativeShopPages
      *
      * @param  Request  $request  The visitor's request.
      */
+    /**
+     * The permanent redirect (301) of a page that was merged into another one (Melding: TAK-0194, TAK-0195), or null
+     * when this address has none. The query string of the visit goes along.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $kind  `product`, `groep` or `categorie`.
+     * @param  string  $slug  The slug from the address.
+     */
+    private function moved(Request $request, string $kind, string $slug): ?Response
+    {
+        $path = app(ShopRedirects::class)->pathFor($kind, $slug);
+        if ($path === null) {
+            return null;
+        }
+        $query = (string) parse_url($request->getRequestUri(), PHP_URL_QUERY);
+
+        return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301);
+    }
+
     private static function missing(Request $request): Response
     {
         $uri = $request->getRequestUri();

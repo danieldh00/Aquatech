@@ -7,12 +7,14 @@ import UiButton from '@/components/ui/UiButton.vue'
 
 import ArticleBulkEdit from './ArticleBulkEdit.vue'
 import ArticleBulkLabels from './ArticleBulkLabels.vue'
+import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 
 /**
  * Balk boven de artikellijst voor de gekozen rijen (TAK-0009, TAK-0014, TAK-0051): "Bulk bewerken" (prijzen, aanbieding,
  * merk, categorie, eenheid, voorraadstatus, afbeelding, archief en levering door leverancier in één dialoog met
- * controle), "Etiketten printen" en "Selectie wissen". Een artikelgroep telt niet als artikel in de teller.
+ * controle), "Etiketten printen", "Onder hoofdproduct zetten", "Groepen samenvoegen" (TAK-0194: twee of meer hoofdproducten
+ * worden één) en "Selectie wissen". Een artikelgroep telt niet als artikel in de teller.
  */
 const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'code' | 'name' | 'sale_price_cents' | 'is_group'>[]; catalogue: Catalogue | null }>()
 const emit = defineEmits<{ done: []; clear: [] }>()
@@ -20,6 +22,7 @@ const emit = defineEmits<{ done: []; clear: [] }>()
 const editOpen = ref(false)
 const labelsOpen = ref(false)
 const groupOpen = ref(false)
+const groupsOpen = ref(false)
 const editDialog = useTemplateRef<{ reset: () => void }>('editDialog')
 const message = ref<string | null>(null)
 
@@ -27,6 +30,7 @@ const articleCount = computed(() => props.selected.filter((row) => !row.is_group
 const groupCount = computed(() => props.selected.length - articleCount.value)
 const ids = computed(() => props.selected.map((row) => row.id))
 const looseRows = computed(() => props.selected.filter((row) => !row.is_group))
+const groupRows = computed(() => props.selected.filter((row) => row.is_group))
 const labelIds = computed(() => props.selected.filter((row) => !row.is_group).map((row) => row.id))
 
 function openEdit(): void {
@@ -73,6 +77,13 @@ function editDone(text: string): void {
     >
       Onder hoofdproduct zetten
     </UiButton>
+    <UiButton
+      :disabled="groupRows.length < 2"
+      title="Kies minstens twee hoofdproducten in de lijst"
+      @click="groupsOpen = true"
+    >
+      Groepen samenvoegen
+    </UiButton>
     <UiButton @click="emit('clear')">
       Selectie wissen
     </UiButton>
@@ -93,6 +104,11 @@ function editDone(text: string): void {
   <ArticleToGroupDialog
     v-model:open="groupOpen"
     :articles="looseRows"
+    @done="groupDone"
+  />
+  <ArticleGroupsMergeDialog
+    v-model:open="groupsOpen"
+    :groups="groupRows"
     @done="groupDone"
   />
   <ArticleBulkLabels

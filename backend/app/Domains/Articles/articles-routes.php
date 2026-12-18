@@ -26,6 +26,9 @@ use App\Domains\Articles\Http\ListCodeConversionController;
 use App\Domains\Articles\Http\ListSizeConversionController;
 use App\Domains\Articles\Http\LookupSpecsController;
 use App\Domains\Articles\Http\MergeArticlesController;
+use App\Domains\Articles\Http\MergeCategoriesController;
+use App\Domains\Articles\Http\MergeGroupsController;
+use App\Domains\Articles\Http\PreviewCategoryMergeController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
 use App\Domains\Articles\Http\PriceOverviewController;
@@ -106,6 +109,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/catalogue', CatalogueController::class)->name('articles.catalogue');
     Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
     Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->name('articles.merge');
+    Route::post('/merge-groups', MergeGroupsController::class)->middleware('throttle:20,1,articles-merge-groups')->name('articles.merge-groups');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
     Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
     Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
@@ -186,6 +190,9 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
     Route::put('/price-settings', UpdatePriceSettingsController::class)->name('articles.price-settings.update');
+    // Merging categories deletes the merged ones, so it needs `beheer` (Melding: TAK-0195).
+    Route::post('/categories/merge/preview', PreviewCategoryMergeController::class)->name('articles.categories.merge.preview');
+    Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->name('articles.categories.merge');
     // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
     Route::post('/spec-attributes', StoreSpecAttributeController::class)->name('articles.spec-attributes.store');
     Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->name('articles.spec-attributes.update');
