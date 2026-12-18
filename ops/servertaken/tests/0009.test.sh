@@ -229,6 +229,22 @@ grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "upload restore"
 grep -q '"source":"bestand"' "$STATUS_DIR/herstel.json" || fail "source recorded"
 pass "an uploaded or Drive file is checked (decrypt, HMAC, content) before anything changes"
 
+# Disaster recovery on a rebuilt server (TAK-0187): a fetched dump file, own PostgreSQL (DB_MODE=eigen).
+make_dump hub-20261217-031500.dump.enc
+mkdir -p "$WORK/drive"; mv "$SOURCE/hub-20261217-031500.dump.enc" "$SOURCE/hub-20261217-031500.dump.enc.hmac" "$WORK/drive/"
+printf 'STACK_NAME=hub-prod\nDB_MODE=eigen\n' >"$STACK_DIR/.env"
+run hub-prod --noodherstel && fail "file required"
+grep -q 'derde argument' "$WORK/out" || fail "missing file explained"
+run hub-prod --noodherstel "$WORK/drive/hub-20261217-031500.dump.enc" || fail "disaster restore: $(cat "$STATUS_DIR/herstel.json")"
+grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "disaster restore geslaagd"
+grep -q 'Noodherstel: hub-20261217-031500.dump.enc' "$STATUS_DIR/herstel.json" || fail "label names the file"
+grep -q 'exec -i hub-prod-db-1 psql' "$FAKE_STATE/calls" || fail "own PostgreSQL of the rebuilt stack used"
+grep -q 'exec -i aquatech-postgres' "$FAKE_STATE/calls" && fail "never the old app's database on a rebuilt server"
+grep -q 'compose -f .*compose.db.yaml' "$FAKE_STATE/calls" || fail "compose with the own database"
+[ -z "$(ls "$REQUEST_DIR/herstelbestanden" | grep -v '^3c1b8e1e')" ] || fail "copied file cleaned up"
+printf 'STACK_NAME=hub-prod\nDB_MODE=bestaand\n' >"$STACK_DIR/.env"
+pass "--noodherstel restores a fetched file into the own PostgreSQL of a rebuilt server"
+
 request "{\"id\":\"$ID\",\"action\":\"bron-openen\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
 run hub-prod --aanvraag || fail "open copy"
 grep -q '"state":"open"' "$STATUS_DIR/herstelbron.json" || fail "copy open"

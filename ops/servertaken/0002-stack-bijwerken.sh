@@ -10,6 +10,9 @@
 #            DB_MODE=bestaand: de Docker-netwerken uit .env bestaan en de rollen/het schema staan op de server.
 # Idempotent: zonder nieuwe digest gebeurt er niets. Mislukte digests (images.failed.env) worden
 #            overgeslagen tot --force of een nieuwere image; de run faalt dan zichtbaar.
+# Productie (DB_MODE=bestaand, TAK-0187): bij een nieuw app-image eerst een back-up (of de dump van het afgelopen uur)
+#            en een proefdraai van de migraties op een wegwerpkopie daarvan; mislukt dat, dan stopt de update vóór er iets
+#            verandert. MIGRATION_DRYRUN=off in .env slaat alleen de proefdraai over.
 # Let op:    migraties gaan alleen vooruit. Een teruggerolde image draait op het nieuwe schema;
 #            migraties zijn daarom altijd achterwaarts compatibel (eerst toevoegen, later verwijderen).
 set -euo pipefail
@@ -171,6 +174,36 @@ fi
 if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   log "geen nieuwe images ($IMAGE_CHANNEL)"
   exit 0
+fi
+
+# Production only (Melding: TAK-0187): a fresh backup first, then the new image migrates a throw-away copy of it. A
+# failure stops here, before anything changes: the running version keeps running and the images are marked failed,
+# so the quarter-hour timer does not make a backup every round. MIGRATION_DRYRUN=off in .env skips the dry run
+# (emergency only, logged); the backup always runs. Not for hub-test/hub-proef (own or copied data, no rollback need).
+# A first install (no version running yet, e.g. the switch-over in 0004) has nothing to keep and is left alone.
+current_app="$(env_get APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
+if [ "$DB_MODE" = bestaand ] && [ -n "$current_app" ] && [ "$new_app" != "$current_app" ]; then
+  source "$(dirname "$0")/back-up-lib.sh"
+  if ! pre_update_backup; then
+    printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
+    die "geen back-up vóór de update ($UPDATE_ERROR); niets bijgewerkt, de huidige versie draait door"
+  fi
+  log "Voorbereiding: back-up vóór de update $UPDATE_BACKUP ($([ "$UPDATE_BACKUP_NEW" = true ] && echo 'nu gemaakt' || echo 'recent, hergebruikt'))"
+  dry_run="$(env_get MIGRATION_DRYRUN "$STACK_DIR/.env" 2>/dev/null || true)"
+  if [ "$dry_run" = off ]; then
+    log "LET OP: migratie-proefdraai staat uit (MIGRATION_DRYRUN=off)"
+  else
+    dry_rc=0
+    migration_dry_run "$new_app" "$UPDATE_BACKUP" || dry_rc=$?
+    case "$dry_rc" in
+      0) log "Voorbereiding: $DRYRUN_MESSAGE" ;;
+      2) log "LET OP: $DRYRUN_MESSAGE; de update gaat door" ;;
+      *)
+        printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
+        die "migratie-proefdraai mislukt: $DRYRUN_MESSAGE. Niets bijgewerkt, de huidige versie draait door (back-up: $UPDATE_BACKUP)"
+        ;;
+    esac
+  fi
 fi
 
 # Keep the last good version: only move images.env aside when the images really change

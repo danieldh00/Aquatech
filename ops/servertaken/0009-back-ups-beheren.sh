@@ -20,6 +20,9 @@
 #              --aanvraag     called by the path unit: handles back-up-aanvraag.json (removed first)
 #              --timer        called by the timer: schedule (full/incremental/restore test), clean-up, status
 #              --diagnose     read only: units, last log lines, chains, status files
+#              --noodherstel <file>  disaster recovery on a rebuilt server (docs/noodherstel-nieuwe-stack.md, TAK-0187):
+#                             the full restore from an encrypted dump file (with its .hmac next to it when there is
+#                             one), the same steps as "terugzetten" in the app
 # Vereist:   root; docker, openssl, flock, tar; PostgreSQL 17 in the production container; servertaken 0001, 0004, 0005
 #            and 0006 done; the master key in OLD_APP_DIR/secrets/master-key.
 # Duur:      a full backup takes minutes (size of the cluster); a restore minutes plus the app start.
@@ -34,9 +37,14 @@ source "$(dirname "$0")/lib.sh"
 use_stack "${1:-}"
 [ "$STACK" = hub-prod ] || die "deze taak is alleen voor hub-prod"
 MODE="${2:-}"
-[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose)$ ]] || die "geef --installeren, --aanvraag, --timer of --diagnose"
+[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose|--noodherstel)$ ]] || die "geef --installeren, --aanvraag, --timer, --diagnose of --noodherstel <bestand>"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl flock tar sha256sum
+# A rebuilt server (docs/noodherstel-nieuwe-stack.md) runs its own PostgreSQL (DB_MODE=eigen): that container is the
+# production database here.
+if [ -z "${PROD_DB_CONTAINER:-}" ] && [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ]; then
+  PROD_DB_CONTAINER="$STACK-db-1"
+fi
 source "$(dirname "$0")/back-up-lib.sh"
 
 TASK_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -353,6 +361,25 @@ UNIT
     fi
     clean_up
     write_backups_status
+    ;;
+  --noodherstel)
+    # Disaster recovery (TAK-0187): the same full restore as the app's "terugzetten", from a file the admin fetched
+    # (Google Drive or a copy elsewhere). The file is copied in under a uuid name, so all checks of an upload apply.
+    source_file="${3:-}"
+    [ -f "$source_file" ] && [ ! -L "$source_file" ] || die "geef het versleutelde back-upbestand (.dump.enc) als derde argument"
+    [ -s "$KEY_FILE" ] || die "geen hoofdsleutel in $KEY_FILE; zet hem eerst terug uit de wachtwoordkluis"
+    ensure_dirs
+    install -d -m 0700 "$DUMP_DIR"
+    REQUEST_ID="$(cat /proc/sys/kernel/random/uuid)"
+    SOURCE_KIND=bestand; SOURCE_NAME="$REQUEST_ID.dump.enc"
+    SOURCE_LABEL="$(json_text "Noodherstel: ${source_file##*/}" | head -c 120)"
+    install -m 0600 "$source_file" "$FILES_DIR/$SOURCE_NAME"
+    [ ! -f "$source_file.hmac" ] || install -m 0600 "$source_file.hmac" "$FILES_DIR/$SOURCE_NAME.hmac"
+    full_restore_rc=0
+    ( full_restore ) || full_restore_rc=$?
+    rm -f "$FILES_DIR/$SOURCE_NAME" "$FILES_DIR/$SOURCE_NAME.hmac"
+    cat "$STATUS_DIR/herstel.json" 2>/dev/null; echo
+    exit "$full_restore_rc"
     ;;
   --aanvraag)
     ensure_dirs
