@@ -14,6 +14,7 @@ cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_STATE/qm"
 [ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
+[ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; exit 0; }
 exit 0
 SH
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/pvesm"
@@ -32,6 +33,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 bash "$TASK" >/dev/null
 grep -q '^create 9100 --name aquatech-runner' "$FAKE_STATE/qm" || fail "qm create"
+grep -q -- '--scsi0 dir:9100/vm-9100-disk-0.raw' "$FAKE_STATE/qm" || fail "volume from qm config"
 grep -q 'cicustom user=local:snippets/aquatech-runner-9100.yaml' "$FAKE_STATE/qm" || fail "cicustom"
 grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "token in snippet"
 [ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"

@@ -114,14 +114,15 @@ docker_login() {
 
 # Asks GitHub with the installed credential; prints the result and fails when the repository cannot be read.
 verify() {
-  local code visibility
+  local code visibility body
+  body="$(mktemp)"
+  trap 'rm -f "$body"' RETURN
   [ -f "$NETRC_FILE" ] || die "geen token geïnstalleerd; draai --installeren"
-  code="$(curl -sS -m 30 -o /tmp/.aq-repo.$$ -w '%{http_code}' --netrc-file "$NETRC_FILE" "$API_BASE/repos/$REPO" 2>/dev/null || echo 000)"
+  code="$(curl -sS -m 30 -o "$body" -w '%{http_code}' --netrc-file "$NETRC_FILE" "$API_BASE/repos/$REPO" 2>/dev/null || echo 000)"
   if [ "$code" = 200 ]; then
-    visibility="$(grep -o '"private": *\(true\|false\)' /tmp/.aq-repo.$$ | head -n1 | tr -d ' ' || true)"
+    visibility="$(grep -o '"private": *\(true\|false\)' "$body" | head -n1 | tr -d ' ' || true)"
     log "GitHub accepteert het token voor $REPO ($visibility)"
   fi
-  rm -f /tmp/.aq-repo.$$
   [ "$code" = 200 ] || die "GitHub antwoordt $code voor $REPO: token verlopen, verkeerde repository of geen leesrecht op Contents"
 }
 

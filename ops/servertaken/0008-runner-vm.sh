@@ -6,7 +6,7 @@
 #            production. Ubuntu 24.04 cloud image, cloud-init installs Docker, QEMU (arm64 builds) and the runner.
 # Gebruik:   sudo RUNNER_TOKEN=<registration token> bash 0008-runner-vm.sh [--aanmaken|--opruimen|--status]
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
-#              --opruimen  after the first boot: remove the cloud-init snippet (it holds the one-hour token)
+#              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
 #            RUNNER_TOKEN: GitHub > repository > Settings > Actions > Runners > New self-hosted runner (valid one hour;
 #            only needed for --aanmaken). Settings come from /etc/aquatech/runner-vm.env (or the environment):
@@ -143,6 +143,8 @@ write_files:
       sudo -u ci tar xzf runner.tgz && rm runner.tgz
       ./bin/installdependencies.sh
       sudo -u ci ./config.sh --unattended --replace --url "https://github.com/$REPO" --token "$RUNNER_TOKEN" --name "$NAME" --labels "$LABELS" --work _work
+      # The one-hour token is only needed above; this script (which contains it) removes itself.
+      rm -f /usr/local/sbin/aquatech-runner-setup
       install -d -o ci -g ci /home/ci/hooks
       cat >/home/ci/hooks/job-completed.sh <<'HOOK'
       #!/usr/bin/env bash
@@ -175,9 +177,12 @@ log "VM $VMID aanmaken"
 qm create "$VMID" --name "$NAME" --cores "$CORES" --memory "$MEMORY_MB" --ostype l26 --agent enabled=1 \
   --net0 "virtio,bridge=$BRIDGE,firewall=1${CIVM_VLAN:+,tag=$CIVM_VLAN}" --scsihw virtio-scsi-pci --serial0 socket --vga serial0
 qm importdisk "$VMID" "$WORK/$IMAGE_FILE" "$STORAGE" >/dev/null
-qm set "$VMID" --scsi0 "$STORAGE:vm-$VMID-disk-0" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" \
+# The volume name differs per storage type (block storage vs directory): ask the VM where the import ended up.
+VOLUME="$(qm config "$VMID" | sed -n 's/^unused0: //p' | head -n1)"
+[ -n "$VOLUME" ] || { qm destroy "$VMID" --purge >/dev/null 2>&1 || true; die "geïmporteerde schijf niet gevonden; de half gemaakte VM $VMID is verwijderd"; }
+qm set "$VMID" --scsi0 "$VOLUME" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" \
   --ipconfig0 ip=dhcp --cicustom "user=$SNIPPET_STORAGE:snippets/$SNIPPET_NAME" --onboot 1 >/dev/null
 qm resize "$VMID" scsi0 "${DISK_GB}G" >/dev/null
 qm start "$VMID"
 log "VM $VMID gestart. Over ~5 minuten staat de runner op Idle in GitHub (Settings > Actions > Runners)."
-log "Daarna: sudo bash $0 --opruimen   (haalt het registratietoken weg)"
+log "Daarna: sudo bash $0 --opruimen   (haalt het snippet met het registratietoken van de host weg)"
