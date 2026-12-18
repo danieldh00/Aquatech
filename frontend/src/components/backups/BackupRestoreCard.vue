@@ -21,6 +21,7 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -52,6 +53,13 @@ const restoring = useSubmit()
 let timer: ReturnType<typeof setTimeout> | null = null
 let polls = 0
 
+const RECENT_SERVER = 10
+const PAGE_SIZES = [10, 25, 50] as const
+const showAllServer = ref(false)
+const drivePage = ref(1)
+const drivePageSize = ref(10)
+const driveRows = computed(() => (sources.value?.drive.files ?? []).slice((drivePage.value - 1) * drivePageSize.value, drivePage.value * drivePageSize.value))
+
 const options = computed(() => {
   const answer = sources.value
   if (answer === null) return []
@@ -60,7 +68,7 @@ const options = computed(() => {
     ...answer.chains.flatMap((chain) =>
       [...chain.backups].reverse().map((backup) => ({ value: `keten|${backup.id}`, label: `Schema: ${moment(backup.made_at)} (${backup.kind}, ${fileSize(backup.size)})` })),
     ),
-    ...answer.server.map((backup) => ({ value: `server|${backup.name}`, label: `Nachtelijke back-up: ${moment(backup.made_at)} (${fileSize(backup.size)})` })),
+    ...(showAllServer.value ? answer.server : answer.server.slice(0, RECENT_SERVER)).map((backup) => ({ value: `server|${backup.name}`, label: `Nachtelijke back-up: ${moment(backup.made_at)} (${fileSize(backup.size)})` })),
     ...answer.uploads.map((upload) => ({ value: `bestand|${upload.name}`, label: `Geüpload: ${upload.label || upload.name} (${fileSize(upload.size)})` })),
   ]
 })
@@ -272,6 +280,16 @@ function stepKey(row: { name: string }): string {
             :invalid="invalid"
           />
         </UiField>
+        <label
+          v-if="sources.server.length > RECENT_SERVER"
+          class="toggle"
+        >
+          <input
+            v-model="showAllServer"
+            type="checkbox"
+          >
+          <span class="toggle-label">Alle {{ sources.server.length }} nachtelijke back-ups tonen (nu de nieuwste {{ RECENT_SERVER }})</span>
+        </label>
       </UiFormGrid>
       <div class="actions">
         <UiButton
@@ -378,7 +396,7 @@ function stepKey(row: { name: string }): string {
         </p>
         <UiTable
           :columns="driveColumns"
-          :rows="sources.drive.files"
+          :rows="driveRows"
           :row-key="driveKey"
           caption="Back-ups op Google Drive"
           empty="Geen back-ups op Google Drive."
@@ -403,6 +421,12 @@ function stepKey(row: { name: string }): string {
             </UiButton>
           </template>
         </UiTable>
+        <UiPager
+          v-model:page="drivePage"
+          v-model:page-size="drivePageSize"
+          :total="sources.drive.files.length"
+          :page-sizes="PAGE_SIZES"
+        />
       </template>
     </template>
 
@@ -516,5 +540,18 @@ function stepKey(row: { name: string }): string {
 
 .restore-state {
   margin-bottom: 12px;
+}
+
+.toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+.toggle input {
+  min-height: var(--target-min);
+  max-width: 100%;
 }
 </style>
