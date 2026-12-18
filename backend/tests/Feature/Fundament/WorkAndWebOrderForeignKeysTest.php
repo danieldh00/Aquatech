@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Fundament;
 
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
@@ -20,6 +22,11 @@ final class WorkAndWebOrderForeignKeysTest extends TestCase
 {
     use OrderRows;
     use RefreshDatabase;
+
+    public function test_bewaking_is_quiet_without_cleaned_links(): void
+    {
+        $this->assertTrue($this->cleanedLinksCheck()['ok']);
+    }
 
     public function test_the_migration_cleans_orphans_and_then_holds_the_links(): void
     {
@@ -46,10 +53,37 @@ final class WorkAndWebOrderForeignKeysTest extends TestCase
         $this->assertSame([$kept], DB::table('stock_reservations')->pluck('id')->all(), 'a reservation without its order is deleted');
         $this->assertNull(DB::table('work_orders')->where('id', $quoteLess)->value('quote_id'), 'a link to a missing quote becomes empty');
 
+        // Nothing is lost: the deleted reservation (whole row) and the emptied link (old value) are kept, and Bewaking shows them.
+        $copies = DB::table('fk_orphans')->orderBy('table_name')->get(['table_name', 'column_name', 'row_id', 'action', 'old_values']);
+        $this->assertSame([['stock_reservations', 'work_order_id', $orphan, 'deleted'], ['work_orders', 'quote_id', $quoteLess, 'emptied']],
+            $copies->map(static fn (object $row): array => [$row->table_name, $row->column_name, $row->row_id, $row->action])->all());
+        $reservation = json_decode(is_string($copies[0]->old_values) ? $copies[0]->old_values : '', true);
+        $this->assertIsArray($reservation);
+        $this->assertSame($article, $reservation['article_id']);
+        $check = $this->cleanedLinksCheck();
+        $this->assertFalse($check['ok']);
+        $this->assertStringContainsString('2 koppeling(en)', $check['message'] ?? '');
+        $this->assertStringContainsString('fk_orphans', $check['message'] ?? '');
+
         DB::table('work_orders')->where('id', $workOrder)->delete();
         $this->assertSame(0, DB::table('stock_reservations')->count(), 'deleting a work order removes its reservations');
 
         $this->expectException(QueryException::class);
         DB::table('work_orders')->where('id', $quoteLess)->update(['quote_id' => (string) Str::uuid()]);
+    }
+
+    /**
+     * The Bewaking check "Opgeruimde koppelingen (databasesleutels)".
+     *
+     * @return array{ok: bool, skip?: bool, severity?: string, message?: string, info?: string}
+     */
+    private function cleanedLinksCheck(): array
+    {
+        foreach (app(MonitoringChecks::class)->all() as $check) {
+            if ($check['key'] === 'koppelingen-opgeruimd') {
+                return $check['run'](app(MonitoringSettings::class)->config());
+            }
+        }
+        $this->fail('The check koppelingen-opgeruimd is missing.');
     }
 }

@@ -4,7 +4,9 @@
    - Migration `0646_add_foreign_keys_to_work_and_web_orders.php`: keys (DEFERRABLE, `NOT VALID` then `VALIDATE`) on
      `invoices.work_order_id|web_order_id|web_order_shipment_id|web_return_id|web_order_change_id` (SET NULL),
      `stock_reservations.work_order_id|web_order_id` (CASCADE), `stock_movements.work_order_id`, `purchase_orders.web_order_id`,
-     `work_orders.quote_id|plan_id` (SET NULL). Orphans are cleaned first and counted in the log (`Migration 0646: orphan links cleaned`).
+     `work_orders.quote_id|plan_id` (SET NULL). Orphans are copied to `fk_orphans` (whole row when deleted, old value when emptied), then cleaned; Bewaking check
+     `koppelingen-opgeruimd` shows the count (warning 14 days, then info). A deleted reservation had no order, so it held
+     stock for nothing: deleting it makes available stock right. `fk_orphans` stays on rollback.
    - `App\Support\Legacy\LegacyLinks`: an importer that runs before the parent writes the link only when the parent is here
      (`keep`); the importer of the parent fills the waiting links from the old schema by row id (`restore`). Called at the end
      of the work order, web order, quote and plan imports. Covers also `invoices.quote_id` and `quotes.plan_id` (keys from 0644,
