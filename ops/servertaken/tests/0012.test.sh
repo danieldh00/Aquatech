@@ -38,6 +38,8 @@ grep -q 'cicustom user=local:snippets/aquatech-runner-9100.yaml' "$FAKE_STATE/qm
 grep -q -- '--token "ABCDEFGHIJKLMNOPQRSTUVWXYZ012"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "token in snippet"
 [ "$(stat -c %a "$WORK/snippets/aquatech-runner-9100.yaml")" = 600 ] || fail "snippet not 0600"
 grep -qF 'version="$(curl' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "version lookup"
+grep -qF 'used="$(df --output=pcent / | tail -n1 | tr -dc 0-9)"' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "disk guard in hook"
+grep -q "docker builder prune -af --filter until=168h" "$WORK/snippets/aquatech-runner-9100.yaml" || fail "weekly builder prune"
 
 grep -q '^policy_in: DROP' "$WORK/fw/9100.fw" || fail "fw policy"
 grep -q 'OUT ACCEPT -dest 192.168.1.1 -p udp -dport 53' "$WORK/fw/9100.fw" || fail "fw dns"

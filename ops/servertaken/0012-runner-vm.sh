@@ -148,6 +148,11 @@ case "$MODE" in
   --status)
     vm_exists || die "VM $VMID bestaat niet"
     qm status "$VMID"
+    # LVM thin pools overcommit: warn when a pool is above 80% (a full pool freezes every VM on it).
+    if command -v lvs >/dev/null 2>&1; then
+      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ && $3+0 >= 80 {printf "WAARSCHUWING: thin pool %s is %s%% vol: ruim ruimte op of vergroot de pool\n", $1, $3}' >&2 || true
+      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
+    fi
     if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
     grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
     qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
@@ -234,13 +239,16 @@ write_files:
       rm -rf /home/ci/.docker /home/ci/.npmrc /home/ci/.config/gh
       docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
       find /home/ci/runner/_work -mindepth 1 -maxdepth 1 ! -name _tool ! -name _actions ! -name _temp -exec rm -rf {} + 2>/dev/null || true
+      # Disk guard: above 70% on the root disk drop all unused images and the whole build cache (the VM disk is thin-provisioned on the host).
+      used="\$(df --output=pcent / | tail -n1 | tr -dc 0-9)"
+      if [ "\${used:-0}" -ge 70 ]; then docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; fi
       HOOK
       chmod 0755 /home/ci/hooks/job-completed.sh
       echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh" >>/home/ci/runner/.env
       ./svc.sh install ci
       ./svc.sh start
       # Weekly clean-up of images and build cache so the disk never fills up.
-      echo '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1' >/etc/cron.d/aquatech-docker-prune
+      echo '0 4 * * 0 root docker system prune -af --filter until=168h >/dev/null 2>&1; docker builder prune -af --filter until=168h >/dev/null 2>&1' >/etc/cron.d/aquatech-docker-prune
 runcmd:
   - [ bash, -c, "/usr/local/sbin/aquatech-runner-setup >>/var/log/aquatech-runner-setup.log 2>&1" ]
 YAML
