@@ -25,10 +25,10 @@ final class GroupMergeTest extends TestCase
      */
     private function group(string $code, array $values, ?string $categoryId = null): array
     {
-        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => $code, 'name' => "Groep {$code}", 'category_id' => $categoryId]), 'is_group' => true]));
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => $code, 'name' => "Groep {$code}", ...($categoryId === null ? [] : ['category_id' => $categoryId])]), 'is_group' => true]));
         $subs = [];
         foreach ($values as $value) {
-            $subs[] = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => "{$code}-{$value}", 'name' => "{$code} {$value}", 'category_id' => $categoryId])));
+            $subs[] = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => "{$code}-{$value}", 'name' => "{$code} {$value}", ...($categoryId === null ? [] : ['category_id' => $categoryId])])));
         }
         if ($subs !== []) {
             $this->postJson("/api/articles/{$group}/link-items", ['ids' => $subs, 'attribute_name' => 'Variant', 'values' => array_combine($subs, $values)])->assertOk();
