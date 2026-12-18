@@ -935,12 +935,6 @@ final class NativeShopPages
     }
 
     /**
-     * The shop's 404 page for an address of a page that does not exist (the old storefront's notFoundPage), with links
-     * back as many steps as the address is deep.
-     *
-     * @param  Request  $request  The visitor's request.
-     */
-    /**
      * The permanent redirect (301) of a page that was merged into another one (Melding: TAK-0194, TAK-0195), or null
      * when this address has none. The query string of the visit goes along.
      *
@@ -959,6 +953,12 @@ final class NativeShopPages
         return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301);
     }
 
+    /**
+     * The shop's 404 page for an address of a page that does not exist (the old storefront's notFoundPage), with links
+     * back as many steps as the address is deep.
+     *
+     * @param  Request  $request  The visitor's request.
+     */
     private static function missing(Request $request): Response
     {
         $uri = $request->getRequestUri();
