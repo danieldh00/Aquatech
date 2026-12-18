@@ -30,7 +30,7 @@ final class GroupShopFaqPageTest extends TestCase
         $mine = '{"slug":"veelgestelde-vragen","title":"Mijn tekst","blocks":[]}';
         DB::table('shop_content')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $edited, 'key' => 'page:veelgestelde-vragen', 'draft' => $mine, 'published' => $mine, 'created_at' => now(), 'updated_at' => now()]);
 
-        $this->migrate('0646_group_shop_faq_page.php');
+        $this->migrate('0647_group_shop_faq_page.php');
 
         $page = json_decode((string) DB::table('shop_content')->where('tenant_id', $default)->where('key', 'page:veelgestelde-vragen')->value('published'), true);
         $topics = array_values(array_unique(array_column($page['blocks'][0]['items'], 'topic')));
