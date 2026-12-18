@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.98.2
+
+FAQ-blok krijgt een optioneel `topic` per vraag (ContentSanitizer, CmsPageModel, Beheer-editor). `CmsBlocks.vue` groepeert op onderwerp met ankerchips; CSS in `storefront.css`. Migratie 0647 groepeert de ongewijzigde standaardpagina en voegt een contactblok toe. Melding: TAK-0200.
+
 ## 1.98.1
 
 Databasesleutels op de koppelingen naar werkorders en webbestellingen (TAK-0199, vervolg op TAK-0193):

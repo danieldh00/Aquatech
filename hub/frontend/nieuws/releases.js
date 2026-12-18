@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.2',
+      date: '2026-12-18',
+      title: 'Veelgestelde vragen per onderwerp',
+      items: [
+        { text: 'De pagina Veelgestelde vragen toont de vragen per onderwerp (Bezorgen, Betalen & btw, Retourneren, Defect & klachten) met snelle links bovenaan en een contactblok onderaan.' },
+      ],
+    },
+    {
       version: '1.98.1',
       date: '2026-12-18',
       title: 'Koppelingen naar werkorders en webbestellingen beveiligd in de database',
