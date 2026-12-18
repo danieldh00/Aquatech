@@ -252,11 +252,13 @@ final class LegacyOrderImportTest extends TestCase
         $this->assertSame(3, WebOrder::query()->count());
     }
 
-    public function test_skipped_orders_free_the_reservations_the_stock_import_copied(): void
+    public function test_reservations_of_the_old_app_come_with_their_order_and_not_for_a_skipped_one(): void
     {
-        $article = $this->article();
+        $this->article();
+        // The stock import ran before the orders: their reservations waited for them (Melding: TAK-0199).
+        DB::statement('create table oude_app_test.stock_reservations (tenant_id uuid, item_id uuid, work_order_id uuid, web_order_id uuid, qty numeric, updated_at timestamptz)');
         foreach ([self::PAID, self::GUEST, '0193a1c2-7d4e-7f00-8a00-0000000000b4'] as $orderId) {
-            StockReservation::query()->create(['article_id' => $article->id, 'web_order_id' => $orderId, 'quantity' => 1000]);
+            DB::table('oude_app_test.stock_reservations')->insert(['tenant_id' => self::OLD_TENANT, 'item_id' => self::ITEM, 'work_order_id' => null, 'web_order_id' => $orderId, 'qty' => 2, 'updated_at' => '2026-12-01T09:00:00Z']);
         }
         $other = new WebOrder;
         $other->forceFill([
@@ -266,8 +268,8 @@ final class LegacyOrderImportTest extends TestCase
 
         $counts = $this->importOrders();
 
-        // GUEST clashes on its number, b4 is unreadable: their reservations go; the imported order keeps its own.
-        $this->assertSame(2, $counts['reservations_released']);
+        // GUEST clashes on its number, b4 is unreadable: their reservations never come; the imported order gets its own.
+        $this->assertSame(1, $counts['reservations_restored']);
         $this->assertSame([self::PAID], StockReservation::query()->pluck('web_order_id')->all());
     }
 

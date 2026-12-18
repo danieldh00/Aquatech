@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -29,6 +30,7 @@ use Tests\TestCase;
  */
 final class OrderEditTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
@@ -274,7 +276,7 @@ final class OrderEditTest extends TestCase
         $invoice = app(WebOrderInvoicer::class)->invoice($id);
         $this->assertNotNull($invoice);
         // The invoice belongs to a shipment: the added line is invoiced with its own shipment later.
-        DB::table('invoices')->where('id', $invoice->id)->update(['web_order_shipment_id' => (string) Str::uuid()]);
+        DB::table('invoices')->where('id', $invoice->id)->update(['web_order_shipment_id' => $this->shipmentRow($id)]);
 
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
         $this->assertSame(0, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());

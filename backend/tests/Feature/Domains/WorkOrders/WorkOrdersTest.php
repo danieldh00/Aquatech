@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -33,6 +34,7 @@ use Tests\TestCase;
  */
 final class WorkOrdersTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -434,8 +436,8 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/'.$id.'/rezones')->assertConflict()->assertJsonPath('code', 'no_plan');
         $this->postJson('/api/workorders/'.$id.'/rematerials')->assertConflict()->assertJsonPath('code', 'no_quote');
 
-        $planId = (string) Str::uuid();
-        $quoteId = (string) Str::uuid();
+        $planId = $this->planRow();
+        $quoteId = $this->quoteRow();
         DB::table('work_orders')->where('id', $id)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
         $this->mock(PlanSource::class, function (MockInterface $mock): void {
             $mock->shouldReceive('zones')->andReturn([

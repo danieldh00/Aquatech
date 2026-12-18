@@ -86,6 +86,7 @@ final class MonitoringChecks
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
             ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
+            ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
             ['key' => 'oude-winkel-verkeer', 'title' => 'Verkeer naar de oude winkel-app', 'interval' => 15, 'run' => $this->oldShopTraffic(...)],
         ];
     }
@@ -509,6 +510,30 @@ final class MonitoringChecks
         $more = count($rows) > 10 ? ' en meer' : '';
 
         return self::problem('waarschuwing', 'Deze artikelen hebben verpakkingen, maar geen enkele is actief en voor iedereen: '.implode(', ', $shown).$more.'. Zet in het blok Verpakkingen een verpakking op Actief met Voor wie = iedereen, anders staat er geen keuzelijst Verpakking in de webshop.');
+    }
+
+    /**
+     * Links that a migration cleaned before adding a foreign key (Melding: TAK-0199, migration 0646): a link to a work
+     * order, web order, quote or plan that no longer existed. The rows are kept in `fk_orphans` (whole row of a deleted
+     * reservation, old value of an emptied link). A warning for two weeks after the cleaning, then only the count.
+     *
+     * @return Result
+     */
+    private function cleanedLinks(): array
+    {
+        $orphans = DB::table('fk_orphans')->where('tenant_id', $this->tenancy->id());
+        $total = $orphans->count();
+        if ($total === 0) {
+            return self::ok();
+        }
+        $deleted = (clone $orphans)->where('action', 'deleted')->count();
+        $lastAt = (clone $orphans)->max('created_at');
+        $message = "Bij het toevoegen van databasesleutels zijn {$total} koppeling(en) naar een werkorder, webbestelling, offerte of plan die niet meer bestond opgeruimd"
+            .($deleted > 0 ? " (waarvan {$deleted} voorraadreservering(en) zonder order verwijderd; die hielden voorraad vast voor niets)" : '')
+            .'. Elke opgeruimde rij staat met de oude waarden in de tabel fk_orphans, zodat hij na te gaan en terug te zetten is.';
+        $recent = is_string($lastAt) && CarbonImmutable::parse($lastAt)->greaterThan(CarbonImmutable::now()->subDays(14));
+
+        return $recent ? self::problem('waarschuwing', $message) : ['ok' => true, 'info' => $message];
     }
 
     /**

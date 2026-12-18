@@ -4,18 +4,24 @@ namespace Tests\Feature\Domains\Stock;
 
 use App\Domains\Articles\Article;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\LegacyStockImport;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
+use App\Support\Legacy\LegacyLinks;
+use App\Support\Legacy\LegacySchema;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /** voorraad:import-oud reads a fake old schema in the transaction of the test, so nothing is left behind. */
 final class LegacyStockImportTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -66,6 +72,8 @@ final class LegacyStockImportTest extends TestCase
             ['tenant_id' => self::OLD_TENANT, 'item_id' => $this->pipe, 'work_order_id' => null, 'web_order_id' => self::WEB_ORDER, 'qty' => 1.5, 'updated_at' => '2026-12-01T09:00:00Z'],
             ['tenant_id' => self::OLD_TENANT, 'item_id' => $this->pipe, 'work_order_id' => null, 'web_order_id' => null, 'qty' => 1, 'updated_at' => '2026-12-01T09:00:00Z'],
         ]);
+        $this->workOrderRow(self::WORK_ORDER);
+        $this->webOrderRow(self::WEB_ORDER);
     }
 
     public function test_dry_run_counts_without_writing(): void
@@ -115,6 +123,32 @@ final class LegacyStockImportTest extends TestCase
         $this->assertSame(4, StockLayer::query()->count());
         $this->assertSame(2, StockReservation::query()->count());
         $this->assertSame(1, StockMovement::query()->count());
+    }
+
+    public function test_reservations_and_links_wait_for_orders_that_come_later(): void
+    {
+        DB::table('work_orders')->delete();
+        DB::table('web_orders')->delete();
+        DB::table('oude_app_test.stock_movements')->insert([
+            'id' => '0193a1c2-7d4e-7f00-8a00-00000000d003', 'tenant_id' => self::OLD_TENANT, 'item_id' => $this->coupling, 'kind' => 'afboeking', 'qty' => -1, 'balance' => 9,
+            'work_order_id' => self::WORK_ORDER, 'source' => 'gereed', 'note' => '', 'user_id' => null, 'user_name' => '', 'created_at' => '2026-11-02T09:00:00Z',
+        ]);
+
+        $this->import()->assertSuccessful();
+        $this->assertSame(0, StockReservation::query()->count(), 'a reservation waits for its order');
+        $this->assertNull(StockMovement::query()->whereKey('0193a1c2-7d4e-7f00-8a00-00000000d003')->sole()->work_order_id);
+
+        // The work orders and web orders come over later; their importers restore what waited.
+        $this->workOrderRow(self::WORK_ORDER);
+        $this->webOrderRow(self::WEB_ORDER);
+        $legacy = LegacySchema::fromConfig();
+        $this->assertSame(2, app(LegacyStockImport::class)->restoreReservations($legacy, self::OLD_TENANT));
+        $this->assertSame(1, LegacyLinks::restore($legacy, self::OLD_TENANT, app(Tenancy::class)->id()));
+
+        $this->assertSame('2.0000', StockReservation::query()->where('work_order_id', self::WORK_ORDER)->sole()->quantity);
+        $this->assertSame('1.5000', StockReservation::query()->where('web_order_id', self::WEB_ORDER)->sole()->quantity);
+        $this->assertSame(self::WORK_ORDER, StockMovement::query()->whereKey('0193a1c2-7d4e-7f00-8a00-00000000d003')->sole()->work_order_id);
+        $this->assertSame(0, app(LegacyStockImport::class)->restoreReservations($legacy, self::OLD_TENANT), 'a second run adds nothing');
     }
 
     public function test_auto_waits_for_the_articles_and_runs_once(): void

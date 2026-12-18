@@ -13,16 +13,21 @@ use App\Domains\Purchasing\SupplierPriceChange;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\WorkOrders\LegacyWorkOrderImport;
+use App\Support\Legacy\LegacyLinks;
+use App\Support\Legacy\LegacySchema;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /** inkoop:import-oud reads a fake old schema in the transaction of the test, so nothing is left behind. */
 final class LegacyPurchasingImportTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -176,6 +181,12 @@ final class LegacyPurchasingImportTest extends TestCase
         ]);
 
         $this->import()->assertSuccessful();
+
+        // The webshop orders come over later (Melding: TAK-0199): the link waits, the order stays a customer order.
+        $order = PurchaseOrder::query()->findOrFail(self::ORDER);
+        $this->assertSame(['klantorder', null], [$order->origin, $order->web_order_id]);
+        $this->webOrderRow('0193a1c2-7d4e-7f00-8a00-00000000e001');
+        $this->assertSame(1, LegacyLinks::restore(LegacySchema::fromConfig(), self::OLD_TENANT, app(Tenancy::class)->id()));
 
         $order = PurchaseOrder::query()->findOrFail(self::ORDER);
         $this->assertSame(['klantorder', '0193a1c2-7d4e-7f00-8a00-00000000e001', 'klant', '3SABC', 'orders@bosta.test'], [$order->origin, $order->web_order_id, $order->delivery_kind, $order->tracking_code, $order->mail_sent_to]);

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -22,6 +23,7 @@ use Tests\TestCase;
  */
 final class OrderStockTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
@@ -128,9 +130,9 @@ final class OrderStockTest extends TestCase
         $article = $this->stocked('SPR-4', '10');
         $reserver = $this->app->make(StockOrderStock::class);
         $one = new WebOrder;
-        $one->forceFill(['id' => (string) Str::uuid7()]);
+        $one->forceFill(['id' => $this->webOrderRow()]);
         $two = new WebOrder;
-        $two->forceFill(['id' => (string) Str::uuid7()]);
+        $two->forceFill(['id' => $this->webOrderRow()]);
         $reserver->reserve($one, [['article_id' => $article->id, 'qty' => 3]]);
         $reserver->reserve($two, [['article_id' => $article->id, 'qty' => 2]]);
 
