@@ -420,7 +420,7 @@ ${body}
   <div class="foot-grid">
     <div><strong>Aquatechshop.nl</strong><p>${[site.contact.kvk && `K.v.k.: ${escapeHtml(site.contact.kvk)}`, site.contact.address && escapeHtml(site.contact.address), site.contact.email && `<a href="mailto:${escapeHtml(site.contact.email)}">${escapeHtml(site.contact.email)}</a>`, phone && `<a href="${phoneHref}">${escapeHtml(phone)}</a>`].filter(Boolean).join('<br>')}</p></div>
     ${footerColumns.kennisbank.length ? `<div><strong>Kennisbank</strong><ul>${columnItems('kennisbank')}</ul></div>` : ''}
-    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li>${columnItems('klantenservice')}</ul></div>
+    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/veelgestelde-vragen/">Veelgestelde vragen</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li>${columnItems('klantenservice')}</ul></div>
     <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li>${columnItems('account')}</ul></div>
     <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerColumns['over-ons'].length ? `<ul>${columnItems('over-ons')}</ul>` : ''}</div>
   </div>
