@@ -48,11 +48,17 @@ final class SeedShopFaqPageTest extends TestCase
         $published = json_decode(is_string($page->published) ? $page->published : '', true);
         $this->assertIsArray($published);
         $this->assertSame('Veelgestelde vragen', $published['title']);
-        $this->assertSame('faq', $published['blocks'][0]['type']);
+        $blocks = $published['blocks'] ?? null;
+        $this->assertIsArray($blocks);
+        $first = $blocks[0] ?? null;
+        $this->assertIsArray($first);
+        $this->assertSame('faq', $first['type'] ?? null);
         $this->assertNotNull($page->published_at);
         $this->assertStringNotContainsString('afhalen', mb_strtolower(is_string($page->published) ? $page->published : ''));
 
-        $this->assertStringContainsString('Mijn tekst', (string) DB::table('shop_content')->where('tenant_id', $own)->where('key', 'page:veelgestelde-vragen')->value('published'));
+        $ownPublished = DB::table('shop_content')->where('tenant_id', $own)->where('key', 'page:veelgestelde-vragen')->value('published');
+        $this->assertIsString($ownPublished);
+        $this->assertStringContainsString('Mijn tekst', $ownPublished);
         $this->assertSame(0, DB::table('shop_content')->where('tenant_id', $without)->count());
 
         $this->run_();
