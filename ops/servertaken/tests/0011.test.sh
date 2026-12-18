@@ -67,5 +67,11 @@ AQ_ASSUME_YES=1 APPS01_SSH=daniel@apps01 bash "$TASK" --wizard >/dev/null 2>&1 |
 [ -f "$AQ_ETC/github-token" ] || fail "wizard did not install"
 grep -q 'sudo -n bash -c' "$FAKE_STATE/ssh-cmd" || fail "wizard did not call apps01 through sudo"
 if grep -q 'github_pat_' "$FAKE_STATE/ssh-cmd"; then fail "token leaked into the ssh command line"; fi
+# started as `bash <(curl ...)`: $0 is a pipe that cannot be re-read, so nothing may depend on it (local and apps01 leg)
+rm -rf "$AQ_ETC"
+out="$(AQ_ASSUME_YES=1 APPS01_SSH=daniel@apps01 bash <(cat "$TASK") --wizard 2>&1)" || { printf '%s\n' "$out" >&2; fail "wizard via process substitution must succeed"; }
+case "$out" in *"command not found"*) fail "wizard via process substitution lost a function";; esac
+case "$out" in *"klaar op beide machines"*) ;; *) fail "wizard via process substitution did not finish both legs";; esac
+[ -f "$AQ_ETC/github-token" ] || fail "wizard via process substitution did not install"
 AQ_ASSUME_YES=1 APPS01_SSH='bad host' bash "$TASK" --wizard >/dev/null 2>&1 && fail "bad APPS01_SSH must fail"
 echo "0011: ok"

@@ -106,17 +106,10 @@ if [ "$MODE" = "--wizard" ]; then
     [ "$(ask "Cluster-firewall nu aanzetten? [j/N]: " n)" = j ] || die "zet de cluster-firewall aan (Datacenter > Firewall > Options) en start opnieuw"
     pvesh set /cluster/firewall/options --enable 1
   fi
-  bash "$0" --aanmaken
-  log "wachten tot de runner-service actief is (max 20 min)"
-  for _ in $(seq 1 120); do
-    if qm guest exec "$CIVM_VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null | grep -q '"out-data" *: *"active'; then ready=1; break; fi
-    sleep 10
-  done
-  [ "${ready:-0}" = 1 ] || die "runner niet actief na 20 min: kijk met 'qm terminal $CIVM_VMID' in /var/log/aquatech-runner-setup.log; het token blijft in het snippet tot --opruimen"
-  bash "$0" --opruimen
-  bash "$0" --status
-  log "klaar. Controleer in GitHub (Settings > Actions > Runners) dat 'aquatech' Idle is; zet daarna RUNS_ON."
-  exit 0
+  # Fall through to the normal --aanmaken flow below, in this same shell: the script cannot be re-read when it was
+  # started as `bash <(curl ...)`, so it must never call itself ($0 is then a pipe). The follow-up steps run at the end.
+  WIZARD=1
+  MODE="--aanmaken"
 fi
 
 VMID="${CIVM_VMID:-}"
@@ -162,18 +155,31 @@ CRON_B64="$(printf '%s\n' '0 4 * * 0 root docker system prune -af --filter until
 
 vm_exists() { qm status "$VMID" >/dev/null 2>&1; }
 
+# Shows the VM state, thin pool usage, firewall rules and the runner service.
+do_status() {
+  vm_exists || die "VM $VMID bestaat niet"
+  qm status "$VMID"
+  # LVM thin pools overcommit: warn when a pool is above 80% (a full pool freezes every VM on it).
+  if command -v lvs >/dev/null 2>&1; then
+    lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ && $3+0 >= 80 {printf "WAARSCHUWING: thin pool %s is %s%% vol: ruim ruimte op of vergroot de pool\n", $1, $3}' >&2 || true
+    lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
+  fi
+  if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
+  grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
+  qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+}
+
+# Removes the cloud-init snippet (it holds the registration token) from the host.
+do_opruimen() {
+  vm_exists || die "VM $VMID bestaat niet"
+  qm set "$VMID" --delete cicustom >/dev/null
+  rm -f "$SNIPPET_DIR/$SNIPPET_NAME"
+  log "cloud-init snippet met het registratietoken verwijderd"
+}
+
 case "$MODE" in
   --status)
-    vm_exists || die "VM $VMID bestaat niet"
-    qm status "$VMID"
-    # LVM thin pools overcommit: warn when a pool is above 80% (a full pool freezes every VM on it).
-    if command -v lvs >/dev/null 2>&1; then
-      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ && $3+0 >= 80 {printf "WAARSCHUWING: thin pool %s is %s%% vol: ruim ruimte op of vergroot de pool\n", $1, $3}' >&2 || true
-      lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
-    fi
-    if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
-    grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
-    qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
+    do_status
     exit 0 ;;
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
@@ -182,10 +188,7 @@ case "$MODE" in
     case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: nieuwe hook actief bij de volgende job, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
     exit 0 ;;
   --opruimen)
-    vm_exists || die "VM $VMID bestaat niet"
-    qm set "$VMID" --delete cicustom >/dev/null
-    rm -f "$SNIPPET_DIR/$SNIPPET_NAME"
-    log "cloud-init snippet met het registratietoken verwijderd"
+    do_opruimen
     exit 0 ;;
 esac
 
@@ -290,4 +293,16 @@ qm set "$VMID" --scsi0 "$VOLUME" --boot order=scsi0 --ide2 "$STORAGE:cloudinit" 
 qm resize "$VMID" scsi0 "${DISK_GB}G" >/dev/null
 qm start "$VMID"
 log "VM $VMID gestart. Over ~5 minuten staat de runner op Idle in GitHub (Settings > Actions > Runners)."
-log "Daarna: sudo bash $0 --opruimen   (haalt het snippet met het registratietoken van de host weg)"
+if [ "${WIZARD:-0}" = 1 ]; then
+  log "wachten tot de runner-service actief is (max 20 min)"
+  for _ in $(seq 1 120); do
+    if qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null | grep -q '"out-data" *: *"active'; then ready=1; break; fi
+    sleep 10
+  done
+  [ "${ready:-0}" = 1 ] || die "runner niet actief na 20 min: kijk met 'qm terminal $VMID' in /var/log/aquatech-runner-setup.log; het token blijft in het snippet tot --opruimen"
+  do_opruimen
+  do_status
+  log "klaar. Controleer in GitHub (Settings > Actions > Runners) dat 'aquatech' Idle is; zet daarna RUNS_ON."
+else
+  log "Daarna: sudo bash $0 --opruimen   (haalt het snippet met het registratietoken van de host weg)"
+fi

@@ -14,11 +14,16 @@ cat >"$WORK/bin/qm" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_STATE/qm"
 [ "$1" = status ] && { [ -e "$FAKE_STATE/exists" ]; exit; }
-[ "$1" = guest ] && { echo '{"exitcode" : 0}'; exit 0; }
+[ "$1" = create ] && [ -n "${FAKE_CREATE_EXISTS:-}" ] && touch "$FAKE_STATE/exists"
+[ "$1" = guest ] && { case "$*" in *is-active*) echo '"out-data" : "active\n"' ;; *) echo '{"exitcode" : 0}' ;; esac; exit 0; }
 [ "$1" = config ] && { echo "unused0: dir:9100/vm-9100-disk-0.raw"; exit 0; }
 exit 0
 SH
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/pvesm"
+cat >"$WORK/bin/pvesh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in *nextid*) echo 9100 ;; *) echo '{"content": "images,snippets"}' ;; esac
+SH
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
@@ -77,4 +82,33 @@ grep -q -- "--wizard" "$TASK" || fail "wizard missing"
 touch "$FAKE_STATE/exists"
 ( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken"
 grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must use guest exec"
+# full wizard on a pty, started as `bash <(cat task)` like `bash <(curl ...)`: the script must never call itself ($0 is a pipe)
+rm -rf "$FAKE_STATE/exists" "$FAKE_STATE/badsum" "$FAKE_STATE/qm" "$WORK/snippets/"* "$WORK/fw/9100.fw"
+FAKE_CREATE_EXISTS=1 WIZ_OUT="$WORK/wizard.out" WIZ_TASK="$TASK" python3 - <<'PY' || fail "wizard on a pty failed"
+import os, pty, sys, time, select
+task = os.environ["WIZ_TASK"]
+answers = [(b"VM-id", b"9100\n"), (b"Opslagnaam", b"local-lvm\n"), (b"DNS-server", b"192.168.1.1\n"), (b"Registratietoken", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ012\n")]
+for key in ("CIVM_VMID", "CIVM_STORAGE", "CIVM_DNS", "RUNNER_TOKEN"):
+    os.environ.pop(key, None)
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", 'bash <(cat "$1") --wizard', "x", task])
+out = b""; pending = list(answers); end = time.time() + 120
+while time.time() < end:
+    ready, _, _ = select.select([fd], [], [], 1)
+    if ready:
+        try: chunk = os.read(fd, 4096)
+        except OSError: break
+        if not chunk: break
+        out += chunk
+        if pending and pending[0][0] in out.split(b"\n")[-1] + b"" or (pending and pending[0][0] in out[-200:]):
+            os.write(fd, pending.pop(0)[1])
+_, status = os.waitpid(pid, 0)
+open(os.environ["WIZ_OUT"], "wb").write(out)
+sys.exit(0 if os.waitstatus_to_exitcode(status) == 0 else 1)
+PY
+case "$(cat "$WORK/wizard.out")" in *"command not found"*) fail "wizard lost a function" ;; esac
+grep -q "klaar. Controleer in GitHub" "$WORK/wizard.out" || { cat "$WORK/wizard.out" >&2; fail "wizard did not finish"; }
+grep -q '^create 9100 ' "$FAKE_STATE/qm" || fail "wizard did not create the VM"
+[ ! -e "$WORK/snippets/aquatech-runner-9100.yaml" ] || fail "wizard left the token snippet"
 echo "0012: ok"
