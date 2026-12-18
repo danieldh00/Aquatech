@@ -247,6 +247,22 @@ final class BackupsTest extends TestCase
         $this->assertSame(self::SECRET, app(DriveSettings::class)->clientSecret());
     }
 
+    public function test_switching_the_drive_copy_off_or_keeping_fewer_days_needs_the_password(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 30]))->assertOk();
+
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5]))->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['enabled' => false, 'keep_days' => 30]))->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5, 'password' => 'fout']))->assertUnprocessable();
+        $this->assertSame(30, app(DriveSettings::class)->config()['keep_days']);
+
+        // Keeping longer needs no password; keeping fewer days does, and with it the change goes through.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 60]))->assertOk();
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5, 'password' => 'password']))->assertOk()->assertJsonPath('drive.keep_days', 5);
+    }
+
     public function test_connecting_stores_the_refresh_token_and_finds_the_folder(): void
     {
         (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
@@ -272,7 +288,10 @@ final class BackupsTest extends TestCase
         // The same state cannot be used twice.
         $this->postJson('/api/admin/backups/drive/callback', ['state' => $query['state'], 'code' => 'code-1'])->assertStatus(400);
 
-        $this->postJson('/api/admin/backups/drive/disconnect')->assertOk()->assertJsonPath('drive.connected', false);
+        $this->postJson('/api/admin/backups/drive/disconnect')->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->postJson('/api/admin/backups/drive/disconnect', ['password' => 'fout'])->assertUnprocessable();
+        $this->assertSame(self::REFRESH, app(DriveSettings::class)->refreshToken());
+        $this->postJson('/api/admin/backups/drive/disconnect', ['password' => 'password'])->assertOk()->assertJsonPath('drive.connected', false);
         $this->assertSame('', app(DriveSettings::class)->refreshToken());
         Http::assertSent(fn (Request $request): bool => $request->url() === DriveClient::REVOKE);
     }

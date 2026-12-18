@@ -114,6 +114,11 @@ final class BackupRestoreTest extends TestCase
         $this->assertSame($schedule, json_decode((string) file_get_contents($this->request.'/back-up-schema.json'), true));
         $this->assertDatabaseHas('audit_log', ['event' => 'backup_schema.ingesteld']);
 
+        // Keeping fewer chains than now asks the password; keeping more does not.
+        $this->putJson('/api/admin/backups/schedule', [...$schedule, 'keepChains' => 2])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        $this->putJson('/api/admin/backups/schedule', [...$schedule, 'keepChains' => 2, 'password' => 'password'])->assertOk()->assertJsonPath('schedule.keepChains', 2);
+        $this->putJson('/api/admin/backups/schedule', $schedule)->assertOk();
+
         $this->putJson('/api/admin/backups/schedule', [...$schedule, 'fullTime' => '25:00', 'keepChains' => 40])
             ->assertUnprocessable()->assertJsonValidationErrors(['fullTime', 'keepChains']);
 

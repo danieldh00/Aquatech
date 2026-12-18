@@ -152,6 +152,8 @@ export interface DriveInput {
   redirect_uri: string
   folder_name: string
   keep_days: number
+  /** Needed when the copy is switched off or keeps fewer days (TAK-0192, S-03). */
+  password?: string
 }
 
 export interface CheckInput {
@@ -191,8 +193,8 @@ export async function finishDriveConnect(input: { state: string; code: string | 
   return (await client.request('/api/admin/backups/drive/callback', { method: 'POST', body: input, schema: driveAnswer })).drive
 }
 
-export function disconnectDrive(client: ApiClient = api): Promise<{ revoked: boolean; drive: DriveBackup }> {
-  return client.request('/api/admin/backups/drive/disconnect', { method: 'POST', schema: z.extend(driveAnswer, { revoked: z.boolean() }) })
+export function disconnectDrive(password: string, client: ApiClient = api): Promise<{ revoked: boolean; drive: DriveBackup }> {
+  return client.request('/api/admin/backups/drive/disconnect', { method: 'POST', body: { password }, schema: z.extend(driveAnswer, { revoked: z.boolean() }) })
 }
 
 export function syncDrive(client: ApiClient = api): Promise<{ queued: boolean }> {
