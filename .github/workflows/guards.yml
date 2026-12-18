@@ -1,6 +1,6 @@
 # New stack: vangrails. Tests van de Claude Code-hooks (`node --test`), syntaxcontrole van de hook- en
 # ops-scripts (`bash -n`), de bash-tests van de servertaken, de tests van de hostscripts (deploy/apps01/tests) en van de
-# release-tooling (scripts/release). De aansluiting van de migratienummers en
+# release-tooling (scripts/release) en een actionlint-controle van de workflows zelf. De aansluiting van de migratienummers en
 # backend/database/laatste-migratie.txt zit in de PHP-tests (app-ci.yml, MigrationNumberingTest).
 # De samenvattende job `guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
 name: Guards
@@ -32,6 +32,7 @@ jobs:
       ops: ${{ steps.delen.outputs.ops }}
       deploy: ${{ steps.delen.outputs.deploy }}
       release: ${{ steps.delen.outputs.release }}
+      workflows: ${{ steps.delen.outputs.workflows }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -56,17 +57,18 @@ jobs:
           else
             files=ALLES
           fi
-          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel of deze workflow geraakt is.
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen deze workflow draait de zware jobs niet: zie de job `workflows` in guards.yml).
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/guards\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel claude .claude/hooks '^\.claude/'
           deel ops ops '^ops/'
           deel deploy deploy/apps01/tests '^(deploy/|ops/servertaken/)'
+          deel workflows .github/workflows '^\.github/(workflows|scripts)/'
           deel release scripts/release '^(scripts/release/|changes/|VERSION$|CHANGELOG\.md$|backend/resources/releases/|backend/app/Domains/Team/Rights\.php$)'
 
   hooks:
@@ -152,11 +154,27 @@ jobs:
           if [ ! -f scripts/release/release-notes.js ]; then echo "Nog geen scripts/release/."; exit 0; fi
           node scripts/release/release-notes.js --check
 
+  # Workflow-only PRs skip the heavy jobs (tests, e2e, image build, Semgrep); this cheap lint is their check instead.
+  # actionlint without shellcheck/pyflakes: syntax, expressions, job and action references.
+  workflows:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.workflows == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.7
+          -shellcheck= -pyflakes= -color
+
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
   guards:
     name: guards
     if: always()
-    needs: [wijzigingen, hooks, ops, deploy, release]
+    needs: [wijzigingen, hooks, ops, deploy, release, workflows]
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
