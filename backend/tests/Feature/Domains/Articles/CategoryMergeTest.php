@@ -47,7 +47,7 @@ final class CategoryMergeTest extends TestCase
 
     private function article(string $code, Category $category, bool $group = false): string
     {
-        return $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => $code, 'name' => "Artikel {$code}", 'category_id' => $category->id]), ...($group ? ['is_group' => true, 'options' => [['name' => 'Maat', 'values' => []]]] : [])]));
+        return $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => $code, 'name' => "Artikel {$code}", 'category_id' => $category->id]), ...($group ? ['is_group' => true] : [])]));
     }
 
     /**
@@ -73,6 +73,7 @@ final class CategoryMergeTest extends TestCase
         $this->article('A-1', $this->first);
         $this->article('G-1', $this->second, true);
         $this->make('Knie 90', 3, $this->first);
+        $before = Category::query()->count();
 
         $this->postJson('/api/articles/categories/merge/preview', $this->body())->assertOk()
             ->assertJsonPath('target.name', 'Unidelta tyleenkoppelingen')
@@ -80,7 +81,7 @@ final class CategoryMergeTest extends TestCase
             ->assertJsonPath('moved.0.name', 'Knie 90')
             ->assertJsonPath('groups', 1)
             ->assertJsonPath('articles', 1);
-        $this->assertSame(5, Category::query()->count());
+        $this->assertSame($before, Category::query()->count());
         $this->assertSame(1, Article::query()->where('category_id', $this->first->id)->count());
     }
 
@@ -121,13 +122,14 @@ final class CategoryMergeTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->article('A-1', $this->first);
         $inside = $this->make('Binnen', 3, $this->first);
+        $before = Category::query()->count();
 
         $this->postJson('/api/articles/categories/merge', ['ids' => [$this->first->id, $this->target->id], 'target_id' => $this->target->id])->assertUnprocessable()->assertJsonValidationErrors('target');
         $this->postJson('/api/articles/categories/merge', $this->body($inside))->assertUnprocessable()->assertJsonValidationErrors('target');
         // Articles need level 2 or deeper.
         $this->postJson('/api/articles/categories/merge', ['ids' => [$this->first->id], 'target_id' => $this->root->id])->assertUnprocessable()->assertJsonValidationErrors('target');
         $this->postJson('/api/articles/categories/merge', ['ids' => [(string) Str::uuid7()], 'target_id' => $this->target->id])->assertUnprocessable()->assertJsonValidationErrors('ids');
-        $this->assertSame(5, Category::query()->count());
+        $this->assertSame($before, Category::query()->count());
     }
 
     public function test_refuses_a_subcategory_that_gets_too_deep_or_has_a_name_under_the_target(): void
@@ -146,8 +148,10 @@ final class CategoryMergeTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreignRoot = new Category;
+        $foreignRoot->forceFill(['tenant_id' => $other->id, 'name' => 'Vreemde hoofd', 'level' => 1])->save();
         $foreign = new Category;
-        $foreign->forceFill(['tenant_id' => $other->id, 'name' => 'Vreemd', 'level' => 2, 'parent_id' => null])->save();
+        $foreign->forceFill(['tenant_id' => $other->id, 'name' => 'Vreemd', 'level' => 2, 'parent_id' => $foreignRoot->id])->save();
 
         $this->postJson('/api/articles/categories/merge', ['ids' => [$foreign->id], 'target_id' => $this->target->id])->assertUnprocessable();
         $this->postJson('/api/articles/categories/merge', ['ids' => [$this->first->id], 'target_id' => $foreign->id])->assertUnprocessable();
