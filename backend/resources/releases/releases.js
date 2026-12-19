@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.6',
+      date: '2026-12-19',
+      title: 'Oude database en serverscripts opgeruimd',
+      items: [],
+    },
+    {
       version: '1.98.5',
       date: '2026-12-19',
       title: 'Ander hoofdartikel samenvoegen via "Bestaand artikel toevoegen"',
