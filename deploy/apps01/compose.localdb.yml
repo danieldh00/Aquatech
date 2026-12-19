@@ -1,16 +1,14 @@
-# Aanvulling op compose.yml: de database draait als eigen PostgreSQL-container naast de app
-# (in plaats van Supabase). Staat op de server in /opt/apps/aquatech/compose.localdb.yml en wordt
-# actief door in .env te zetten:  COMPOSE_FILE=compose.yml:compose.localdb.yml
-# (doet `db-local.sh migrate` vanaf de Proxmox-host; terugdraaien = die regel weghalen, zie README.md).
+# Addition to compose.yml: the database runs as its own PostgreSQL container (`aquatech-postgres`).
+# Lives on the server in /opt/apps/aquatech/compose.localdb.yml and is active through .env:
+#   COMPOSE_FILE=compose.yml:compose.localdb.yml(:compose.wal.yml ...)
 #
-# - Alleen de app bereikt de database, via het interne Docker-netwerk (host `postgres`); er is geen poort
-#   gepubliceerd. De rol `aquatech` is geen superuser en sinds servertaak 021 ook geen CREATEROLE; de draaiende app verbindt als `aquatech_runtime` (compose.runtime-role.yml).
-# - De Supabase-URL blijft ongemoeid in secrets/database-url (terugvaloptie); de app krijgt via dit bestand
-#   in plaats daarvan secrets/database-url-local.
-# - Dagelijkse back-ups: pg-backup.sh via aquatech-pg-backup.timer.
+# - No port is published; the new stack (hub-prod) reaches it over its Docker network.
+# - Database `aquatech` holds the schema `hub` of the new stack; the old schema `aquatech` is dropped by
+#   servertaak 0014 (Melding: TAK-0205).
+# - Nightly backups: pg-backup.sh via aquatech-pg-backup.timer; WAL archive and PITR: compose.wal.yml + wal/.
 services:
   postgres:
-    # Hoofdversie vastzetten (nieuwe hoofdversie = bewuste dump/restore, geen automatische sprong).
+    # Pin the major version (a new major version = deliberate dump/restore, never an automatic jump).
     image: postgres:${POSTGRES_TAG:-17}
     container_name: aquatech-postgres
     restart: unless-stopped
@@ -22,7 +20,7 @@ services:
       - POSTGRES_PASSWORD_FILE=/run/secrets/postgres-password
       - POSTGRES_INITDB_ARGS=--encoding=UTF8 --auth-host=scram-sha-256 --data-checksums
       - TZ=${TZ:-Europe/Amsterdam}
-    # Afgestemd op apps01 (6 GB, 2 vCPU, SSD); de app gebruikt hoogstens PG_POOL_SIZE (5) + 1 verbindingen.
+    # Tuned for apps01 (6 GB, 2 vCPU, SSD).
     command:
       - postgres
       - -c
@@ -68,7 +66,7 @@ services:
         condition: service_healthy
 
 secrets:
-  # Vervangt het bestand van compose.yml: de app verbindt met de eigen database.
+  # Replaces the file from compose.yml (kept for the compose project's old service definition).
   database-url:
     file: ./secrets/database-url-local
   postgres-password:

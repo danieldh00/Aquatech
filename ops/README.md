@@ -56,7 +56,7 @@ update: keep those files stable.
 
 Production uses the PostgreSQL container `aquatech-postgres` (compose project `/opt/apps/aquatech`, which also keeps
 the tunnel `aquatech-cloudflared`, the daily encrypted backup `aquatech-pg-backup.timer` and WAL archiving). Laravel
-has its own schema `hub` (`DB_SCHEMA`); the old app's schema `aquatech` stays as a frozen record that nothing reads.
+has its own schema `hub` (`DB_SCHEMA`); the old app's schema `aquatech` is dropped by 0014 after a verified final dump.
 Two roles (`docker/db/10-roles.sh`):
 
 | Role | May | Used by |
@@ -115,6 +115,7 @@ fixed commit SHA through a numbered task of the fixed command on the Proxmox hos
 | `0011-github-toegang.sh [--wizard\|--installeren\|--vervangen\|--status]` | read-only tokens for the private repository (ADR 0159) on the Proxmox host and apps01. |
 | `0012-runner-vm.sh [--wizard\|--aanmaken\|--opruimen\|--status]` | CI runner VM on the Proxmox host (ADR 0159), label `aquatech`. |
 | `0013-oude-app-verwijderen.sh hub-prod` | removes the old app after a final backup of the whole database (TAK-0201, servertaak 034): its update and restore-test units and the `hub-proef` units off, `compose.zonder-oude-app.yml` in its compose project (the tunnel no longer waits for it), container and images removed, `app_migrate` loses its read right on schema `aquatech`, the copy of the old master key leaves the stack. Keeps the database, backups, WAL, the tunnel and the old data folder. |
+| `0014-oud-schema-verwijderen.sh hub-prod` | drops the old app's schema `aquatech` (TAK-0205, host task 035): needs 0013 done; refuses when an object outside the schema depends on it or an old role is connected; installs the `pg-backup.sh` that skips a missing schema; a final encrypted dump to `<old dir>/backups/oud-schema/` (+ `.hmac`, outside every clean-up), verified (HMAC, decrypt, every table in it) before `DROP SCHEMA aquatech CASCADE` in one transaction; the old login roles `aquatech_runtime`/`aquatech_app` lose login and are dropped when they own nothing. Restore steps in the script header. |
 
 `<stack>` is `hub-test` (follows `master`) or `hub-prod` (production). The old test environment `hub-proef` (servertaak 0003, `compose.proef.yaml`) is removed (TAK-0203); its units were switched off by 0013.
 

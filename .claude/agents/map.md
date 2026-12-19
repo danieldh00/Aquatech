@@ -11,4 +11,4 @@ You explore the AquaTech Hub repo only to read; you change nothing and run no co
 - Report only: relevant file paths with line numbers, the functions or exports that matter and how they relate.
 - Report compactly and only what the requester needs to continue. Do not copy file contents, no judgment of quality, no code proposals.
 - If something cannot be found, say so briefly instead of guessing.
-- New stack (migration): `backend/` (Laravel, one folder per domain in `backend/app/Domains/<Topic>/`, rules in `backend/CLAUDE.md`), `frontend/` (Vue SPA: `src/api/`, `src/views/`, `src/components/`, `src/router/`, rules in `frontend/CLAUDE.md`) and `ops/`. For every hit say which stack it is in (`hub/` or new) and report it if a domain is in `docs/omzetting/bevroren.json`.
+- New stack (migration): `backend/` (Laravel, one folder per domain in `backend/app/Domains/<Topic>/`, rules in `backend/CLAUDE.md`), `frontend/` (Vue SPA: `src/api/`, `src/views/`, `src/components/`, `src/router/`, rules in `frontend/CLAUDE.md`) and `ops/`. The old app (`hub/`) is removed; old behaviour only via `git show 8ab44b2cb104:hub/<path>`.

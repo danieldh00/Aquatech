@@ -54,21 +54,20 @@ kom je op een dashboard met een tegel per module (beheerders krijgen een zijbalk
   waar ook de gekoppelde apps staan en in te trekken zijn.
 - **Herstel tot op een moment**: naast de nachtelijke dump archiveert PostgreSQL elk logboeksegment (WAL), met elke nacht een
   versleutelde basisback-up en elke week een proefherstel. Het herstelpunt is zo ongeveer 5 minuten in plaats van tot 24 uur;
-  herstellen gaat met `db-local.sh restore-pitr "<tijd>"` vanaf de Proxmox-host (zie `deploy/apps01/README.md`, servertaak 024).
+  herstellen gaat met `servertaken.sh pitr-herstel "<tijd>"` vanaf de Proxmox-host (zie `deploy/apps01/README.md`, servertaak 024 en 035).
   De bewaking meldt een falend archief of een mislukte proef.
 - **Updates** (Beheer → Systeem → Updates, alleen de beheerder van de hoofdorganisatie; met multitenancy alleen een
   hoofdbeheerder): toont de draaiende en de beschikbare versie met wat er nieuw is. *Nu updaten* (met je wachtwoord ter
   bevestiging) laat de server de nieuwe versie meteen installeren; *Automatisch bijwerken* (standaard aan) installeert
   een nieuwe versie zelf binnen een kwartier, of met het **uitrolvenster** (bijvoorbeeld 22:00 tot 06:00, Nederlandse tijd)
   alleen binnen die uren, zodat klanten niet midden in het afrekenen een onderbreking zien (*Nu updaten* gaat altijd meteen).
-  Vóór elke uitrol probeert `update.sh` de nieuwe migraties op een wegwerpkopie van de nieuwste dump
-  (`migration-dry-run.sh`); faalt of duurt een migratie daar te lang, dan wordt die versie niet uitgerold. Tijdens de update staat de site ongeveer een minuut in onderhoudsmodus
+  Vóór elke uitrol probeert servertaak 0002 de nieuwe migraties op een wegwerpkopie van de nieuwste dump; faalt een
+  migratie daar, dan wordt die versie niet uitgerold. Tijdens de update staat de site ongeveer een minuut in onderhoudsmodus
   (bekijken kan, opslaan niet); start de nieuwe versie niet goed, dan gaat de server terug naar de vorige. De app
-  rolt zelf niets uit: het updatescript op de server pakt de aanvraag op (zie `deploy/apps01/README.md`, eenmalig
-  inrichten met `setup-app-update.sh`). Onder de update-knop staat de **afvinklijst Servertaken**: wat er op de
+  rolt zelf niets uit: servertaak 0006 op de server pakt de aanvraag op (zie `ops/README.md`). Onder de update-knop staat de **afvinklijst Servertaken**: wat er op de
   Proxmox-host nog moet gebeuren, met één vast commando (kopieerknop; dat installeert eenmalig een vaste starter die de taken alleen op apps01 uitvoert, nooit op de host zelf); de server vinkt gelukte taken zelf af, handmatig
-  afvinken kan ook, en het dashboard toont de open taken. Het image wordt bij het bouwen met cosign ondertekend en `update.sh`
-  controleert die handtekening vóór een uitrol (zodra cosign op de server staat, servertaak 011; `IMAGE_SIGNATURE` in `.env`).
+  afvinken kan ook, en het dashboard toont de open taken. Het image wordt bij het bouwen met cosign ondertekend en servertaak 0002
+  controleert die handtekening vóór een uitrol (cosign op de server: servertaak 011).
 - **Updates in de nieuwe app** (Beheer > Systeem > Updates, ADR 0147): draaiende en beschikbare build, *Nu controleren*, *Nu updaten* (met wachtwoord), automatisch bijwerken en uitrolvenster. De app schrijft alleen aanvragen; de server rolt uit (`ops/servertaken/0006-updaten-vanuit-de-app.sh`, servertaak 028).
 - **Logboek** (Beheer > Systeem > Logboek): één plek voor fouten, trage verzoeken, stilstand van de server, mislukte taken en
   bewakingsmeldingen. Elke foutmelding in de app noemt een foutcode en verzoek-id; zoek die in het logboek (filters op niveau,
@@ -86,7 +85,7 @@ kom je op een dashboard met een tegel per module (beheerders krijgen een zijbalk
   `[stilstand]` met wat er toen liep. Zoek ze met `docker logs <container> | grep -E '\[(traag|stilstand)\]'`. De dagelijkse
   versleutelde back-up draait in een eigen proces met lagere prioriteit, zodat het kopiëren van de database de pagina's niet stilzet.
 - **Beveiliging**: sessies alleen als hash, wachtwoorden met scrypt, tweestapsverificatie (TOTP; verplicht voor beheerders en hoofdbeheerders, noodschakelaar `ADMIN_TOTP_REQUIRED=0`), versleutelde
-  back-ups (dagelijks, ook vóór elke update, optioneel automatisch naar Google Drive vanuit Beheer; losse records, velden of orderregels terugzetten uit een back-up in Beheer, ook rechtstreeks vanaf Google Drive; elke week een automatische hersteltest van de nieuwste back-up in een wegwerp-Docker-container waarin ook een tijdelijke kopie van de app start, inlogt en gegevens ophaalt, met uitslag in Beheer > Systeem > Hersteltest en een melding van de bewaking bij falen; los daarvan een wekelijkse hersteltest van de nieuwste back-up op Google Drive, die de app zelf ophaalt, in een tijdelijk schema naast de database inleest en daarna ook in een wegwerpdatabase met een tijdelijke kopie van de app laat inloggen en gegevens ophalen, Beheer > Systeem > Hersteltest Google Drive; bij verlies van de server een gedocumenteerd noodherstel uit de Drive-kopie met `db-local.sh restore-app`, zie `deploy/apps01/README.md`), auditlog. Zie *Beveiliging en privacy* in `hub/DOCS.md`.
+  back-ups (dagelijks, ook vóór elke update, optioneel automatisch naar Google Drive vanuit Beheer; losse records, velden of orderregels terugzetten uit een back-up in Beheer, ook rechtstreeks vanaf Google Drive; elke week een automatische hersteltest van de nieuwste back-up in een wegwerp-Docker-container waarin ook een tijdelijke kopie van de app start, inlogt en gegevens ophaalt, met uitslag in Beheer > Systeem > Hersteltest en een melding van de bewaking bij falen; los daarvan een wekelijkse hersteltest van de nieuwste back-up op Google Drive, die de app zelf ophaalt, in een tijdelijk schema naast de database inleest en daarna ook in een wegwerpdatabase met een tijdelijke kopie van de app laat inloggen en gegevens ophalen, Beheer > Systeem > Hersteltest Google Drive; bij verlies van de server een gedocumenteerd noodherstel uit de Drive-kopie met servertaak 0009 `--noodherstel`, zie `docs/noodherstel-nieuwe-stack.md`), auditlog. Zie *Beveiliging en privacy* in `hub/DOCS.md`.
 
 ## Beregeningsplanner
 

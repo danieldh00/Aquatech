@@ -7,7 +7,7 @@ export const name = 'server-commands';
 
 const REMOTE_SHELLS = new Set(['ssh', 'scp', 'sftp', 'mosh', 'ssh-copy-id', 'ansible', 'ansible-playbook', 'pct', 'qm']);
 const MESSAGE =
-  'Losse servercommando\'s zijn geblokkeerd. Leg het werk vast als servertaak: nieuwe stack in ops/servertaken/ (skill /servertaak), hub/ via skill /servertaak-toevoegen. De eigenaar voert die uit op de server.';
+  'Losse servercommando\'s zijn geblokkeerd. Leg het werk vast als servertaak: script in ops/servertaken/ (skill /servertaak) plus een genummerde taak in deploy/apps01/pve/servertaken.sh (skill /servertaak-toevoegen). De eigenaar voert die uit op de server.';
 
 /** @param {import('../lib/input.mjs').HookInput} input */
 export function check(input) {

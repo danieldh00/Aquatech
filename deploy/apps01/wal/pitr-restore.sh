@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Herstel tot op een moment (point-in-time recovery) uit de basisback-ups en het WAL-archief (structurele hiaten H-04).
+# Point-in-time recovery from the base backups and the WAL archive (structural gaps H-04), for the new stack: the app
+# lives in schema hub of the shared database container (Melding: TAK-0204).
 #
-#   pitr-restore.sh test [--target "JJJJ-MM-DD UU:MM"]     proefherstel in een wegwerpcontainer (productie blijft ongemoeid);
-#                                                          schrijft update/status/pitr-test.json. De wekelijkse timer doet dit.
-#   pitr-restore.sh apply [--target "JJJJ-MM-DD UU:MM"] --yes     ECHT herstellen: de app en de database stoppen, de huidige
-#                                                          pgdata als pgdata.voor-pitr-<tijd> bewaren, de herstelde database
-#                                                          neerzetten en starten. Zonder --target: tot het laatste archief.
+#   pitr-restore.sh test [--target "YYYY-MM-DD HH:MM"]     trial restore in a throw-away container (production untouched);
+#                                                          writes update/status/pitr-test.json. The weekly timer runs this.
+#   pitr-restore.sh apply [--target "YYYY-MM-DD HH:MM"] --yes     REAL restore: stop the app services of HUB_STACK (app,
+#                                                          queue, scheduler; the edge shows its maintenance page) and the
+#                                                          database, keep the current pgdata as pgdata.voor-pitr-<stamp>,
+#                                                          put the restored database in place and start everything again.
+#                                                          Without --target: up to the last archived segment.
 #
-# Tijden zijn Nederlandse tijd (Europe/Amsterdam). Het herstel kiest de nieuwste basisback-up van vóór het doel en speelt
-# daarna WAL af (restore_command uit wal-archive). Draait als root op apps01 (vanaf de Proxmox-host: `db-local.sh restore-pitr`).
-# Alleen voor de test te wijzigen: APP_DIR, PG_CONTAINER, RECOVERY_WAIT_SEC, TEST_AS_USER.
+# Times are Dutch time (Europe/Amsterdam). The restore takes the newest base backup from before the target and replays
+# WAL (restore_command from wal-archive). Runs as root on apps01 (from the Proxmox host: `servertaken.sh pitr-test` or
+# `servertaken.sh pitr-herstel`). Only for the test: APP_DIR, PG_CONTAINER, HUB_STACK, RECOVERY_WAIT_SEC, TEST_AS_USER.
 set -uo pipefail
 
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
 PG_CONTAINER="${PG_CONTAINER:-aquatech-postgres}"
+HUB_STACK="${HUB_STACK:-hub-prod}"
+APP_SCHEMA="${APP_SCHEMA:-hub}"
 TEST_MEMORY="${TEST_MEMORY:-768m}"
 RECOVERY_WAIT_SEC="${RECOVERY_WAIT_SEC:-900}"
 BASE_DIR="$APP_DIR/backups/basebackup"
@@ -48,7 +53,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Eén uitkomst voor de app (alleen bij test; de app saneert dit).
+# One result file for the status overview (test mode only).
 publish() {
   [[ "$MODE" == test ]] || return 0
   local tmp
@@ -60,20 +65,20 @@ publish() {
 }
 die() { RESULT_STATE="mislukt"; RESULT_MESSAGE="$1"; publish; echo "FOUT: $1" >&2; exit 1; }
 
-# TEST_AS_USER=1 (alleen de test) slaat de rootcontrole en chown over.
+# TEST_AS_USER=1 (tests only) skips the root check and chown.
 [[ "$(id -u)" -eq 0 || "${TEST_AS_USER:-}" == 1 ]] || die "dit script moet als root draaien."
 [[ -s "$KEY_FILE" ]] || die "Geen hoofdsleutel."
 ls "$BASE_DIR"/base-*.tar.gz.enc >/dev/null 2>&1 || die "Er is nog geen basisback-up (servertaak 024)."
 [[ -d "$WAL_DIR" ]] || die "Er is geen WAL-archief."
 
-# Het doel naar UTC; zonder doel tot het einde van het archief.
+# The target in UTC; without one, up to the end of the archive.
 if [[ -n "$TARGET_INPUT" ]]; then
   TARGET_UTC="$(TZ=Europe/Amsterdam date -u -d "$TARGET_INPUT" '+%Y-%m-%d %H:%M:%S+00' 2>/dev/null)" || die "Ongeldige tijd: '$TARGET_INPUT' (gebruik JJJJ-MM-DD UU:MM)."
   target_epoch="$(TZ=Europe/Amsterdam date -d "$TARGET_INPUT" +%s)"
   (( target_epoch <= $(date +%s) )) || die "Het doel ligt in de toekomst."
 fi
 
-# Nieuwste basisback-up van vóór het doel (zonder doel: de nieuwste). Het bestand moet door de integriteitscontrole komen.
+# Newest base backup from before the target (without one: the newest). It must pass the integrity check.
 BASE_FILE=""
 while IFS= read -r file; do
   if [[ -n "$TARGET_INPUT" ]] && (( $(stat -c %Y "$file") > target_epoch )); then continue; fi
@@ -96,7 +101,7 @@ DATA="$WORK_DIR/data"; mkdir -p "$DATA"
 log "Basisback-up $BASE_NAME uitpakken"
 decrypt < "$BASE_FILE" | gzip -dc | tar -xf - -C "$DATA" || die "Uitpakken van $BASE_NAME mislukte (schijfruimte?)."
 mkdir -p "$DATA/pg_wal"
-# Een basisback-up van een eerder hersteld cluster kan oude herstelinstellingen bevatten: eerst wissen, anders stopt dit herstel op het oude doel.
+# A base backup of an earlier restored cluster can hold old recovery settings: remove them first, or this restore stops at the old target.
 touch "$DATA/postgresql.auto.conf"
 sed -i -E '/^[[:space:]]*(restore_command|recovery_target[a-z_]*)[[:space:]]*=/d' "$DATA/postgresql.auto.conf"
 {
@@ -109,7 +114,7 @@ touch "$DATA/recovery.signal"
 [[ "${TEST_AS_USER:-}" == 1 ]] || chown -R "$PG_UID:$PG_UID" "$DATA"
 chmod 700 "$DATA"
 
-# Wacht tot een database klaar is met herstellen (niet meer in recovery en bereikbaar).
+# Waits until a database finished recovery (reachable and no longer in recovery).
 wait_recovered() { # <container>
   local waited=0
   while (( waited < RECOVERY_WAIT_SEC )); do
@@ -128,48 +133,52 @@ if [[ "$MODE" == test ]]; then
     "$IMAGE" postgres -c archive_mode=off -c shared_buffers=64MB -c fsync=off -c max_connections=10 >/dev/null 2>&1 || die "De wegwerpdatabase kon niet starten."
   wait_recovered "$TEST_CONTAINER" || die "Het herstel kwam niet klaar binnen $((RECOVERY_WAIT_SEC / 60)) minuten: $(docker logs --tail 3 "$TEST_CONTAINER" 2>&1 | tr -cd '[:print:]\n' | tr '\n' ' ' | head -c 200)"
   SEGMENTS="$(docker logs "$TEST_CONTAINER" 2>&1 | grep -c 'restored log file' || true)"
-  check() { # <naam> <query: getal > 0>
+  check() { # <name> <query: number > 0>
     local value
     value="$(docker exec "$TEST_CONTAINER" psql -U postgres -d aquatech -X -q -A -t -c "$2" 2>/dev/null | head -n1 | tr -cd '0-9')"
     if [[ -n "$value" ]] && (( value > 0 )); then CHECKS+="${CHECKS:+,}{\"name\":\"$1\",\"value\":$value,\"ok\":true}"
     else CHECKS+="${CHECKS:+,}{\"name\":\"$1\",\"value\":${value:-0},\"ok\":false}"; FAILED_CHECKS=$((FAILED_CHECKS + 1)); fi
   }
   FAILED_CHECKS=0
-  check "Schemaversie vastgelegd" "SELECT version FROM aquatech.schema_version"
-  check "Organisaties aanwezig" "SELECT count(*) FROM aquatech.tenants"
-  check "Actieve beheerder" "SELECT count(*) FROM aquatech.users WHERE role = 'beheerder' AND disabled = 0"
+  # The app's own schema must be complete: migrations recorded, organisations and users present.
+  check "Migraties vastgelegd" "SELECT count(*) FROM $APP_SCHEMA.migrations"
+  check "Organisaties aanwezig" "SELECT count(*) FROM $APP_SCHEMA.tenants"
+  check "Gebruikers aanwezig" "SELECT count(*) FROM $APP_SCHEMA.users"
   if (( FAILED_CHECKS > 0 )); then die "Hersteld, maar $FAILED_CHECKS controle(s) gaven geen goed resultaat."; fi
   RESULT_STATE="geslaagd"
   RESULT_MESSAGE="Herstel uit $BASE_NAME plus $SEGMENTS WAL-segment(en) geslaagd${TARGET_UTC:+ tot $TARGET_UTC}."
   publish; log "$RESULT_MESSAGE"; exit 0
 fi
 
-# ---------- apply: echt herstellen ----------
+# ---------- apply: real restore ----------
 (( YES == 1 )) || die "Zonder --yes wordt er niets hersteld (dit vervangt de huidige database)."
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OLD="$PGDATA_DIR.voor-pitr-$STAMP"
+# The services of the new stack that use the database (running containers of HUB_STACK). They are stopped by id and
+# started again by id, so nothing else of that stack changes; meanwhile the edge shows its maintenance page.
+APP_IDS="$(for service in app queue scheduler; do
+  docker ps -q --filter "label=com.docker.compose.project=$HUB_STACK" --filter "label=com.docker.compose.service=$service"
+done | tr '\n' ' ')"
+start_app() { [[ -z "${APP_IDS// /}" ]] || docker start $APP_IDS >/dev/null 2>&1 || log "Let op: de app-diensten van $HUB_STACK starten niet; zie docker ps -a."; }
 log "Herstel tot ${TARGET_UTC:-het einde van het archief} met $BASE_NAME; de app en de database stoppen"
-mkdir -p "$STATUS_DIR"
-printf '{"since":"%s","version":""}\n' "$(now)" > "$STATUS_DIR/maintenance.json"
-trap 'rm -f "$STATUS_DIR/maintenance.json"; cleanup' EXIT
-docker compose stop aquatech >/dev/null 2>&1 || true
-docker compose stop postgres >/dev/null 2>&1 || die "PostgreSQL stoppen mislukte; niets veranderd."
-mv "$PGDATA_DIR" "$OLD" || die "De huidige pgdata verplaatsen mislukte; niets veranderd."
-mv "$DATA" "$PGDATA_DIR" || { mv "$OLD" "$PGDATA_DIR"; docker compose up -d postgres aquatech >/dev/null 2>&1; die "De herstelde database neerzetten mislukte; de oude staat is teruggezet."; }
+[[ -z "${APP_IDS// /}" ]] || docker stop $APP_IDS >/dev/null 2>&1 || true
+docker compose stop postgres >/dev/null 2>&1 || { start_app; die "PostgreSQL stoppen mislukte; niets veranderd."; }
+mv "$PGDATA_DIR" "$OLD" || { docker compose up -d postgres >/dev/null 2>&1; start_app; die "De huidige pgdata verplaatsen mislukte; niets veranderd."; }
+mv "$DATA" "$PGDATA_DIR" || { mv "$OLD" "$PGDATA_DIR"; docker compose up -d postgres >/dev/null 2>&1; start_app; die "De herstelde database neerzetten mislukte; de oude staat is teruggezet."; }
 docker compose up -d postgres >/dev/null 2>&1
 if wait_recovered "$PG_CONTAINER"; then
-  # Na het promoveren horen de herstelinstellingen niet meer in de database te staan (latere basisback-ups nemen ze anders over).
+  # After promotion the recovery settings must go (later base backups would carry them along).
   for setting in restore_command recovery_target_time recovery_target_action recovery_target_timeline; do
     docker exec "$PG_CONTAINER" psql -U postgres -d postgres -X -q -c "ALTER SYSTEM RESET $setting" >/dev/null 2>&1 || log "Waarschuwing: $setting kon niet worden gewist uit postgresql.auto.conf."
   done
   docker exec "$PG_CONTAINER" psql -U postgres -d postgres -X -q -c 'SELECT pg_reload_conf()' >/dev/null 2>&1 || true
-  docker compose up -d aquatech >/dev/null 2>&1
-  rm -f "$STATUS_DIR/maintenance.json"
+  start_app
   log "Klaar: de database is hersteld${TARGET_UTC:+ tot $TARGET_UTC}. De vorige stand staat nog in $OLD (verwijderen als alles klopt)."
   exit 0
 fi
 log "Het herstel slaagde niet; de oude database wordt teruggezet."
 docker compose stop postgres >/dev/null 2>&1 || true
 mv "$PGDATA_DIR" "$PGDATA_DIR.mislukt-pitr-$STAMP" && mv "$OLD" "$PGDATA_DIR"
-docker compose up -d postgres aquatech >/dev/null 2>&1
+docker compose up -d postgres >/dev/null 2>&1
+start_app
 die "Het herstel kwam niet klaar; de oude stand draait weer (mislukte poging: $PGDATA_DIR.mislukt-pitr-$STAMP)."

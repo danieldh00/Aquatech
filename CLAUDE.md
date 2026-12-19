@@ -2,7 +2,7 @@
 
 > **Stack = `backend/` (Laravel JSON API + Inertia SSR shop) + `frontend/` (Vue 3 SPA under `/app/`, Vue shop pages) + `ops/` (Docker images, compose, servertaken).** Read `AGENTS.md` (map, commands, core rules) and the short `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md` first; architecture: `docs/ARCHITECTUUR-NIEUW.md`. On conflict this file wins.
 
-> **The old app is gone (Melding: TAK-0201, Daniël 2026-12-18).** `hub/` (Node/Express app and Node webshop) was removed from the repository and its container from the server (servertaak 034). Old behaviour, when you need it as reference, is in git history: `git show 8ab44b2cb104:hub/<path>` (last master commit with `hub/`). The old database schema `aquatech` stays on the server, read by nothing; the take-over code (`*:import-oud`) stays in `backend/` until a follow-up melding removes it. Never rebuild anything in a `hub/` folder.
+> **The old app is gone (Melding: TAK-0201, Daniël 2026-12-18).** `hub/` (Node/Express app and Node webshop) was removed from the repository and its container from the server (servertaak 034). Old behaviour, when you need it as reference, is in git history: `git show 8ab44b2cb104:hub/<path>` (last master commit with `hub/`). The old database schema `aquatech` is dropped by servertaak 0014 (host task 035) after a verified final dump (Melding: TAK-0205); the take-over code was removed in TAK-0203. Never rebuild anything in a `hub/` folder.
 
 > **Feature docs:** `docs/features/` has one short file per existing feature. Check it before building something, and add or update the file in the same PR as the feature.
 

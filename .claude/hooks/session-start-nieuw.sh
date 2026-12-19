@@ -4,7 +4,7 @@
 #  2. frontend dependencies (npm ci) and backend dependencies (composer install) when missing
 #  3. one line when the local PHP is older than the project asks for
 # Every step is best effort: a failure is reported in one line, never fatal, so the session always starts.
-# Does not touch TEST_DATABASE_URL (that one belongs to hub/) and does not enable .githooks/.
+# Does not touch TEST_DATABASE_URL and does not enable .githooks/.
 set -uo pipefail
 
 [ "${GITHUB_ACTIONS:-}" = "true" ] && exit 0

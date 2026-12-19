@@ -1,7 +1,7 @@
 // New stack (backend/, frontend/): versions are git tags (vX.Y.Z) plus GitHub Releases, made only by the
 // release workflow from changes/ fragments. There is no VERSION or CHANGELOG.md file for the new stack and the
 // version fields in frontend/package.json and backend/composer.json are never bumped by hand.
-// The version files of hub/ are guarded by the existing rules in rules.mjs.
+// CHANGELOG.md and releases.js are also guarded by RELEASE_FILES in rules.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { bashCommand, editedFile, isRecord } from '../lib/input.mjs';

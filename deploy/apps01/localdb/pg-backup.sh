@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Versleutelde back-up van de eigen PostgreSQL-database van Aquatech (schema aquatech).
-# Draait op de app-server (apps01), dagelijks via aquatech-pg-backup.timer; handmatig:
-#   sudo systemctl start aquatech-pg-backup.service     (of: bash /opt/apps/aquatech/pg-backup.sh)
+# Encrypted logical backup of the AquaTech PostgreSQL database: schema hub (the app) and, while it still exists, the
+# old app's schema aquatech (removed by servertaak 0014, Melding: TAK-0205).
+# Runs on apps01, daily via aquatech-pg-backup.timer; by hand:
+#   sudo systemctl start aquatech-pg-backup.service     (or: bash /opt/apps/aquatech/pg-backup.sh)
 #
-# - pg_dump (custom-formaat, gecomprimeerd) -> openssl AES-256-CBC (PBKDF2) met de hoofdsleutel van de app als
-#   wachtwoord (met een HMAC-SHA256-bestand .hmac ernaast), naar backups/postgres/aquatech-<datum>-<tijd>.dump.enc (map en bestanden alleen voor root).
-# - Elke back-up wordt direct gecontroleerd (ontsleutelen + inhoudsopgave lezen) voordat hij blijft staan.
-# - Bewaartermijn: dagelijkse back-ups KEEP_DAILY_DAYS (14) dagen, die van zondag KEEP_WEEKLY_DAYS (56) dagen,
-#   de nieuwste 3 altijd.
-# - Terugzetten: db-local.sh restore <bestand> (vanaf de Proxmox-host), zie deploy/apps01/README.md.
-# - Kopieer backups/postgres ook naar een andere plek (bijv. de Proxmox-host): back-ups op dezelfde schijf
-#   beschermen niet tegen een kapotte schijf. Het bestand secrets/master-key is nodig om ze te openen.
+# - pg_dump (custom format, compressed) -> openssl AES-256-CBC (PBKDF2) with the master key as password, an
+#   HMAC-SHA256 file .hmac next to it, to backups/postgres/<schema>-<date>-<time>.dump.enc (root only).
+# - Every backup is checked right away (decrypt + read the table of contents) before it is kept.
+# - Retention: daily backups KEEP_DAILY_DAYS (14) days, Sunday ones KEEP_WEEKLY_DAYS (56) days, the newest 3 always.
+# - Restore: Beheer > Systeem > Back-ups in the app (servertaak 0009); see docs/noodherstel-nieuwe-stack.md.
+# - Keep a copy elsewhere (Google Drive from the app): backups on the same disk do not survive a broken disk. The file
+#   secrets/master-key is needed to open them.
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
@@ -31,7 +31,7 @@ chmod 700 "$APP_DIR/backups" "$BACKUP_DIR" 2>/dev/null || true
 [[ "$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || true)" == "healthy" ]] \
   || die "Container $CONTAINER draait niet (healthy)."
 
-# Eén back-up tegelijk.
+# One backup at a time.
 exec 8>"$BACKUP_DIR/.lock"
 flock -n 8 || { log "Er loopt al een back-up; overslaan."; exit 0; }
 
@@ -42,15 +42,15 @@ trap 'rm -f "$BACKUP_DIR"/.bezig-* "$BACKUP_DIR"/*.hmac.bezig' EXIT
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY_FILE"; }
 
-# Integriteit: AES-CBC authenticeert niet, dus naast elk bestand staat een HMAC-SHA256 (.hmac) met een sleutel die
-# uit de hoofdsleutel is afgeleid. Terugzetten en de hersteltest controleren hem vóór het ontsleutelen.
+# Integrity: AES-CBC does not authenticate, so every file gets an HMAC-SHA256 (.hmac) with a key derived from the
+# master key. Restore and the restore test check it before decrypting.
 mac_of() {
   local mac_key
   mac_key="$( { printf 'aquatech-dump-hmac\n'; cat "$KEY_FILE"; } | sha256sum | cut -d' ' -f1)"
   openssl dgst -sha256 -mac HMAC -macopt "hexkey:$mac_key" -r "$1" | cut -d' ' -f1
 }
 
-# Eén schema naar <schema>-<tijd>.dump.enc: dump, versleutelen, controleren, HMAC.
+# One schema to <schema>-<stamp>.dump.enc: dump, encrypt, verify, HMAC.
 backup_schema() { # <schema>
   local schema="$1" final contents
   final="$BACKUP_DIR/$schema-$STAMP.dump.enc"
@@ -59,10 +59,9 @@ backup_schema() { # <schema>
   docker exec "$CONTAINER" pg_dump -U postgres -d aquatech -n "$schema" -Fc --no-owner --no-acl | encrypt > "$TMP"
   [[ -s "$TMP" ]] || die "Back-up is leeg."
 
-  # Controle: helemaal ontsleutelen (hele bestand, dus ook een afgekapte of beschadigde back-up valt op) en de
-  # inhoudsopgave van de dump lezen; er moeten tabellen in staan. pg_restore -l stopt zodra hij de inhoudsopgave
-  # heeft; openssl krijgt dan een gesloten pijp ("error writing output file"). Dat telt hier niet als fout (en
-  # pipefail zou dat wel doen), daarom wordt de uitvoer eerst in een variabele opgevangen.
+  # Check: decrypt the whole file (a truncated or damaged backup shows up) and read the table of contents; it must
+  # hold tables. pg_restore -l stops once it has the table of contents and openssl then hits a closed pipe ("error
+  # writing output file"). That is no failure here (pipefail would count it), so the output is captured first.
   decrypt < "$TMP" >/dev/null 2>&1 || die "Back-up gecontroleerd en afgekeurd (niet te ontsleutelen); niet bewaard."
   contents="$( { decrypt < "$TMP" 2>/dev/null || true; } | docker exec -i "$CONTAINER" pg_restore -l 2>/dev/null || true )"
   if ! grep -q ' TABLE ' <<<"$contents"; then
@@ -74,15 +73,23 @@ backup_schema() { # <schema>
   log "Back-up klaar ($(stat -c %s "$final") bytes)"
 }
 
-backup_schema aquatech
-# Na de overstap (ops/servertaken/0004-overstap.sh) staat de nieuwe app in schema hub van dezelfde database: die krijgt
-# een eigen bestand (hub-<tijd>.dump.enc), zodat terugzetten en de hersteltest van schema aquatech gelijk blijven.
-if [[ "$(docker exec "$CONTAINER" psql -U postgres -d aquatech -Atc "SELECT count(*) FROM pg_namespace WHERE nspname = 'hub'" 2>/dev/null || true)" == 1 ]]; then
-  backup_schema hub
-fi
+# 1 when the schema exists, 0 when not, empty when the database cannot be asked (then the backup fails below).
+schema_exists() { docker exec "$CONTAINER" psql -U postgres -d aquatech -X -Atc "SELECT count(*) FROM pg_namespace WHERE nspname = '$1'" 2>/dev/null || true; }
+
+# Every schema that exists gets its own file; a missing old schema is skipped (dropped by servertaak 0014), a missing
+# schema hub is an error: that is the app.
+backed_up=0
+for schema in aquatech hub; do
+  case "$(schema_exists "$schema")" in
+    1) backup_schema "$schema"; backed_up=$((backed_up + 1)) ;;
+    0) [[ "$schema" == hub ]] && die "Schema hub bestaat niet: geen back-up van de app mogelijk." ;;
+    *) die "De database antwoordt niet; back-up niet mogelijk." ;;
+  esac
+done
+(( backed_up > 0 )) || die "Geen schema om te back-uppen."
 date -u '+%Y-%m-%dT%H:%M:%SZ' > "$BACKUP_DIR/laatste-geslaagd"
 
-# Opruimen: dagelijkse back-ups na KEEP_DAILY_DAYS, zondagen na KEEP_WEEKLY_DAYS; de nieuwste KEEP_NEWEST blijven.
+# Clean-up per prefix: daily backups after KEEP_DAILY_DAYS, Sundays after KEEP_WEEKLY_DAYS; the newest KEEP_NEWEST stay.
 now_epoch="$(date +%s)"
 for prefix in aquatech hub; do
   index=0

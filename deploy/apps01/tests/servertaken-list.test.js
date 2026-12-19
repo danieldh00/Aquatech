@@ -44,3 +44,85 @@ test('the script parses', { skip: spawnSync('bash', ['-c', 'true']).status !== 0
   const result = spawnSync('bash', ['-n', SCRIPT], { encoding: 'utf8' });
   assert.strictEqual(result.status, 0, result.stderr);
 });
+
+test('task 035 drops the old schema via servertaak 0014 after fresh WAL scripts, then proves PITR', () => {
+  assert.ok(taskIds().includes('035-oud-schema-verwijderen'));
+  const body = /^hosttask_035_oud_schema_verwijderen\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  const order = ['0001-stack-aanmaken.sh" hub-prod', 'hosttask_024_wal_archivering_inrichten', '0014-oud-schema-verwijderen.sh" hub-prod', 'pitr-restore.sh" test'].map((needle) => body.indexOf(needle));
+  assert.ok(order.every((position) => position >= 0), `a step is missing: ${order}`);
+  assert.deepStrictEqual([...order].sort((left, right) => left - right), order, 'order: 0001, WAL scripts, drop, PITR proof');
+});
+
+test('nothing in the script targets the removed old app (Melding: TAK-0204)', () => {
+  for (const pattern of [/update\.sh/, /:3300/, /docker (inspect|exec|logs)[^\n]* aquatech( |$)/m, /node (src|-e)/, /aquatech\.schema_version/, /backup\.js/, /compose (restart|up -d) aquatech/]) {
+    assert.doesNotMatch(source.replace(/^#.*$/gm, ''), pattern, `old app reference: ${pattern}`);
+  }
+});
+
+test('every deploy/apps01 file the script fetches exists in the repository', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  for (const [, file] of source.matchAll(/fetch_task_file "[^"]+" "?(deploy\/apps01\/[\w./$-]+?)"?(?:\s|$)/g)) {
+    if (file.includes('$')) continue;
+    assert.ok(fs.existsSync(path.join(root, file)), `${file} missing`);
+  }
+  for (const name of ['wal-setup.sh', 'wal-backup.sh', 'pitr-restore.sh', 'grow-disk.sh', 'remove-staging.sh']) {
+    assert.ok(source.includes(name), `${name} not used any more?`);
+  }
+});
+
+/**
+ * Runs the server part of servertaken.sh with fake docker and systemctl on PATH.
+ * @param {string} action Remote action (status, migraties-check, ...).
+ * @param {{ pending?: number, health?: string }} [options] Pending migrations and the health of the containers.
+ * @returns {{ status: number, output: string }} Exit code and output.
+ */
+function runRemote(action, { pending = 0, health = 'healthy' } = {}) {
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aqt-servertaken-'));
+  const appDir = path.join(root, 'app');
+  const hubRoot = path.join(root, 'hub');
+  const bin = path.join(root, 'bin');
+  for (const dir of [bin, path.join(appDir, 'backups', 'postgres'), path.join(appDir, 'backups', 'basebackup'), path.join(appDir, 'update', 'status'), path.join(hubRoot, 'hub-prod', 'update', 'status'), path.join(hubRoot, 'hub-prod', 'repo', 'ops', 'servertaken')]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(appDir, 'backups', 'postgres', 'hub-20261219-023000.dump.enc'), 'x');
+  fs.writeFileSync(path.join(appDir, 'backups', 'basebackup', 'base-20261219-031500.tar.gz.enc'), 'x');
+  fs.writeFileSync(path.join(appDir, 'update', 'status', 'pitr-test.json'), '{"state":"geslaagd","finishedAt":"2026-12-19T03:30:00Z"}\n');
+  fs.writeFileSync(path.join(hubRoot, 'hub-prod', '.env'), 'DB_MODE=bestaand\n');
+  fs.writeFileSync(path.join(hubRoot, 'hub-prod', 'repo', 'ops', 'servertaken', '0002-stack-bijwerken.sh'), '#!/usr/bin/env bash\nexit 0\n');
+  fs.writeFileSync(path.join(hubRoot, 'hub-prod', 'update', 'status', 'status.json'), '{"current":"abc1234","available":"abc1234","checkedAt":"2026-12-19T07:00:00Z"}\n');
+  const ran = Array.from({ length: 3 }, (_, index) => `  0${index}_migration ......... [1] Ran`).join('\n');
+  const waiting = Array.from({ length: pending }, (_, index) => `  9${index}_migration ......... Pending`).join('\n');
+  fs.writeFileSync(path.join(root, 'migrate-status.txt'), `${ran}\n${waiting}\n`);
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
+case "$1" in
+  ps) for s in web hub-edge app queue scheduler ssr; do [[ "$*" == *"service=$s"* ]] && echo "cid-$s"; done; exit 0 ;;
+  inspect) if [[ "$*" == *Health* ]]; then echo ${health}; elif [[ "$*" == *RestartCount* ]]; then echo 0; else echo running; fi; exit 0 ;;
+  exec)
+    [[ "$*" == *wget* ]] && { echo '{"ok":true,"version":"1.98.4"}'; exit 0; }
+    [[ "$*" == *migrate:status* ]] && { cat "${path.join(root, 'migrate-status.txt')}"; exit 0; }
+    exit 0 ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'systemctl'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  const result = spawnSync('bash', [SCRIPT, action], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, SERVERTAKEN_REMOTE: '1', APP_DIR: appDir, HUB_ROOT: hubRoot }, encoding: 'utf8', timeout: 60000 });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+test('status reads the new stack: containers by compose label, version via web, migrations via app', () => {
+  const healthy = runRemote('status');
+  assert.match(healthy.output, /hub-prod\/web draait \(healthy\)/);
+  assert.match(healthy.output, /\/api\/health antwoordt \(versie 1\.98\.4\)/);
+  assert.match(healthy.output, /geen openstaande migraties/);
+  assert.match(healthy.output, /laatste PITR-proef geslaagd/);
+  assert.doesNotMatch(healthy.output, /\[FOUT\]/, healthy.output);
+  const sick = runRemote('status', { health: 'unhealthy' });
+  assert.strictEqual(sick.status, 1);
+  assert.match(sick.output, /AANDACHT NODIG/);
+});
+
+test('migraties-check: 0 when nothing is pending, 10 with pending migrations', () => {
+  assert.strictEqual(runRemote('migraties-check').status, 0);
+  const pending = runRemote('migraties-check', { pending: 2 });
+  assert.strictEqual(pending.status, 10, pending.output);
+  assert.match(pending.output, /2 migratie\(s\) open/);
+});
