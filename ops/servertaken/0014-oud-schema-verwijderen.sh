@@ -89,14 +89,26 @@ fi
 
 # 1. Nothing outside the old schema may depend on it: CASCADE would silently drop such an object (a view, a foreign key,
 #    a default) in schema hub. Normal and automatic dependencies only; objects inside the schema itself are fine.
+#    Column defaults, triggers, policies and rules have no schema of their own (pg_identify_object gives NULL): they
+#    belong to the schema of their table, so look that up instead of counting them as "outside".
 dependents="$(prod_psql <<SQL
 SELECT DISTINCT o.type || ' ' || o.identity
 FROM pg_depend d
 CROSS JOIN LATERAL pg_identify_object(d.refclassid, d.refobjid, 0) r
 CROSS JOIN LATERAL pg_identify_object(d.classid, d.objid, 0) o
+CROSS JOIN LATERAL (
+  SELECT COALESCE(o.schema, (
+    SELECT c.relnamespace::regnamespace::text FROM pg_class c
+    WHERE c.oid = CASE d.classid
+      WHEN 'pg_attrdef'::regclass THEN (SELECT adrelid FROM pg_attrdef WHERE oid = d.objid)
+      WHEN 'pg_trigger'::regclass THEN (SELECT tgrelid FROM pg_trigger WHERE oid = d.objid)
+      WHEN 'pg_policy'::regclass THEN (SELECT polrelid FROM pg_policy WHERE oid = d.objid)
+      WHEN 'pg_rewrite'::regclass THEN (SELECT ev_class FROM pg_rewrite WHERE oid = d.objid)
+    END)) AS schema
+) owner
 WHERE d.deptype IN ('n', 'a')
   AND (r.schema = '$OLD_SCHEMA' OR (d.refclassid = 'pg_namespace'::regclass AND d.refobjid = '$OLD_SCHEMA'::regnamespace))
-  AND o.schema IS DISTINCT FROM '$OLD_SCHEMA'
+  AND owner.schema IS DISTINCT FROM '$OLD_SCHEMA'
   AND NOT (d.classid = 'pg_namespace'::regclass AND d.objid = '$OLD_SCHEMA'::regnamespace)
 ORDER BY 1
 LIMIT 20;
