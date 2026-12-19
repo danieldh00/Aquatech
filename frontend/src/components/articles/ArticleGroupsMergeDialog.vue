@@ -19,7 +19,11 @@ import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from 
  * into the order they should get and must fix duplicate values before merging. Codes, stock, prices and history of the
  * sub-articles stay; the other main products are archived and their webshop address redirects to the one that stays.
  */
-const props = defineProps<{ groups: readonly Pick<ArticleSummary, 'id' | 'code' | 'name'>[] }>()
+const props = defineProps<{
+  groups: readonly Pick<ArticleSummary, 'id' | 'code' | 'name'>[]
+  /** The main product that stays by default; without it, the one with the most sub-articles. */
+  preferredKeepId?: string
+}>()
 const emit = defineEmits<{ done: [message: string, groupId: string] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -63,7 +67,7 @@ function build(): void {
   })))
 }
 
-/** Reads the chosen main products with their sub-articles and picks the one with the most as default. */
+/** Reads the chosen main products with their sub-articles; the default is `preferredKeepId` or else the one with the most. */
 async function start(): Promise<void> {
   error.value = null
   serverValueError.value = null
@@ -73,7 +77,8 @@ async function start(): Promise<void> {
   try {
     loaded.value = await Promise.all(props.groups.map((group) => fetchArticle(group.id)))
     const most = [...loaded.value].sort((left, right) => right.sub_items.length - left.sub_items.length)[0]
-    keepId.value = most?.id ?? ''
+    const preferred = loaded.value.find((group) => group.id === props.preferredKeepId)
+    keepId.value = preferred?.id ?? most?.id ?? ''
     build()
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'

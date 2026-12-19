@@ -30,10 +30,15 @@ export interface GroupCandidate {
  * Dialog "Onder hoofdproduct zetten" (TAK-0081): loose articles become sub-articles of a new or an existing main
  * product (article group), with an editable variant name per article (proposal: the part of the name that differs) and
  * an order set by dragging. Codes, stock, prices, suppliers, packagings and history stay with the article. With
- * `fixedGroup` the group is given (the button "+ Bestaand artikel toevoegen" on the group itself).
+ * `fixedGroup` the group is given (the button "+ Bestaand artikel toevoegen" on the group itself); there another main
+ * product can be chosen too, whose sub-articles then move here via the "Groepen samenvoegen" dialog.
  */
 const props = defineProps<{ articles: readonly GroupCandidate[]; fixedGroup?: Article | null }>()
-const emit = defineEmits<{ done: [message: string, groupId: string] }>()
+const emit = defineEmits<{
+  done: [message: string, groupId: string]
+  /** With `fixedGroup`: another main product was chosen to merge into this one (TAK-0194 merge dialog). */
+  mergeGroup: [group: ArticleSummary]
+}>()
 const open = defineModel<boolean>('open', { default: false })
 
 interface Row extends GroupCandidate {
@@ -92,6 +97,12 @@ watch(open, (isOpen) => {
 function add(article: ArticleSummary): void {
   const proposal = proposals([article.name], target.value, attribute.value.trim() || 'Variant')[0] ?? article.name
   rows.value = [...rows.value, { id: article.id, code: article.code, name: article.name, sale_price_cents: article.sale_price_cents, variant: proposal, proposal }]
+}
+
+/** "Ander hoofdartikel samenvoegen": hands the chosen main product to the parent, which opens the merge dialog. */
+function pickOtherGroup(group: ArticleSummary): void {
+  open.value = false
+  emit('mergeGroup', group)
 }
 
 function remove(index: number): void {
@@ -333,6 +344,17 @@ async function confirm(): Promise<void> {
       :exclude-ids="excluded"
       @pick="add"
     />
+    <template v-if="fixedGroup">
+      <p class="hint">
+        Staan de subartikelen onder een ander hoofdartikel? Kies dat hoofdartikel: al zijn subartikelen komen hieronder en het andere hoofdartikel wordt gearchiveerd.
+      </p>
+      <ArticlePicker
+        kind="group"
+        label="Ander hoofdartikel samenvoegen"
+        :exclude-ids="[fixedGroup.id]"
+        @pick="pickOtherGroup"
+      />
+    </template>
 
     <h3>3. Controle</h3>
     <p>

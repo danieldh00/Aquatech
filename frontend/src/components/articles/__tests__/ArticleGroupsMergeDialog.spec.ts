@@ -50,6 +50,15 @@ describe('ArticleGroupsMergeDialog', () => {
     expect(wrapper.text()).toContain('1 subartikel gaat naar WC-64')
   })
 
+  it('keeps the given group by default, even with fewer sub-articles', async () => {
+    stubFetch({ ...answers })
+    const wrapper = mount(ArticleGroupsMergeDialog, { props: { groups, preferredKeepId: ids.group, open: false }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect((wrapper.find('input[type="radio"]:checked').element.closest('label') as HTMLElement).textContent).toContain('WC-64-2 ')
+    expect(values(wrapper)).toEqual(['25', '16', '20'])
+  })
+
   it('puts the sub-articles of the other group first when that group is chosen', async () => {
     stubFetch({ ...answers })
     const wrapper = await mountOpen()
