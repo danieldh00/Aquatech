@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.8',
+      date: '2026-12-19',
+      title: 'Herstelproef tot op een moment werkt weer',
+      items: [],
+    },
+    {
+      version: '1.98.7',
+      date: '2026-12-19',
+      title: 'Servertaak oud schema verwijderen: controle op afhankelijkheden hersteld',
+      items: [],
+    },
+    {
       version: '1.98.6',
       date: '2026-12-19',
       title: 'Oude database en serverscripts opgeruimd',

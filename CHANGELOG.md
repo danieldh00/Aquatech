@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.98.8
+
+- `deploy/apps01/wal/pitr-restore.sh test` (Melding: TAK-0204): de wegwerpdatabase start met `hot_standby=off`. Met hot standby aan breekt PostgreSQL het herstel af omdat `max_connections` (10) lager is dan op productie (60): "recovery aborted because of insufficient parameter settings". Lokaal nagespeeld met PostgreSQL 16 (aan: afgebroken, uit: hersteld en gepromoveerd).
+- Bij een mislukt herstel toont de melding nu de FATAL/DETAIL-regels in plaats van de laatste afsluitregels, en "stopte tijdens het herstel" in plaats van "niet klaar binnen 15 minuten" als de container al gestopt is.
+
+## 1.98.7
+
+- Servertaak `0014-oud-schema-verwijderen.sh` (Melding: TAK-0205): kolomdefaults, triggers, policies en regels hebben geen eigen schema; de controle zag ze daardoor als "buiten schema aquatech" en stopte ten onrechte. Nu telt het schema van hun tabel. Getest tegen een echte PostgreSQL (zonder afhankelijkheden: leeg; met view, default, foreign key en trigger in `hub`: gevonden).
+
 ## 1.98.6
 
 - Servertaak `0014-oud-schema-verwijderen.sh` (hosttaak 035, Melding: TAK-0205): maakt een versleutelde, gecontroleerde laatste dump van het oude schema `aquatech` (MAC, volledig ontsleutelen, zelfde aantal tabellen) en verwijdert het schema daarna in één transactie; stopt als er nog iets van afhangt of er sessies van de oude rollen open zijn. Oude inlogrollen verliezen LOGIN.
