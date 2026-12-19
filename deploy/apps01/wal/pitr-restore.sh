@@ -114,6 +114,15 @@ touch "$DATA/recovery.signal"
 [[ "${TEST_AS_USER:-}" == 1 ]] || chown -R "$PG_UID:$PG_UID" "$DATA"
 chmod 700 "$DATA"
 
+# The decisive lines of a failed recovery (FATAL/PANIC first; the last lines are only the shutdown).
+recovery_error() {
+  local logs lines
+  logs="$(docker logs "$TEST_CONTAINER" 2>&1 | tr -cd '[:print:]\n')"
+  lines="$(grep -E 'FATAL|PANIC|ERROR|DETAIL|HINT' <<<"$logs" | grep -Ev 'the database system is (starting up|shutting down)' | tail -n 4)"
+  [[ -n "$lines" ]] || lines="$(tail -n 3 <<<"$logs")"
+  tr '\n' ' ' <<<"$lines" | sed -E 's/[0-9-]{10} [0-9:.]+ [A-Z]+ \[[0-9]+\] //g' | head -c 400
+}
+
 # Waits until a database finished recovery (reachable and no longer in recovery).
 wait_recovered() { # <container>
   local waited=0
@@ -130,8 +139,16 @@ if [[ "$MODE" == test ]]; then
   docker network create --internal "$TEST_NETWORK" >/dev/null 2>&1 || die "Het wegwerpnetwerk kon niet worden gemaakt."
   docker run -d --name "$TEST_CONTAINER" --memory "$TEST_MEMORY" --memory-swap "$TEST_MEMORY" --network "$TEST_NETWORK" --cpus 1 \
     -v "$DATA:/var/lib/postgresql/data" -v "$WAL_DIR:/wal-archive:ro" -e POSTGRES_PASSWORD=wegwerp \
-    "$IMAGE" postgres -c archive_mode=off -c shared_buffers=64MB -c fsync=off -c max_connections=10 >/dev/null 2>&1 || die "De wegwerpdatabase kon niet starten."
-  wait_recovered "$TEST_CONTAINER" || die "Het herstel kwam niet klaar binnen $((RECOVERY_WAIT_SEC / 60)) minuten: $(docker logs --tail 3 "$TEST_CONTAINER" 2>&1 | tr -cd '[:print:]\n' | tr '\n' ' ' | head -c 200)"
+    "$IMAGE" postgres -c archive_mode=off -c hot_standby=off -c shared_buffers=64MB -c fsync=off -c max_connections=10 >/dev/null 2>&1 \
+    || die "De wegwerpdatabase kon niet starten."
+  # hot_standby=off: with hot standby on, PostgreSQL aborts recovery when max_connections (and friends) are lower than on
+  # production (60), which a small throw-away container is on purpose. Without it, nobody connects until the promotion.
+  if ! wait_recovered "$TEST_CONTAINER"; then
+    if [[ "$(docker inspect -f '{{.State.Running}}' "$TEST_CONTAINER" 2>/dev/null || echo false)" == true ]]; then
+      die "Het herstel kwam niet klaar binnen $((RECOVERY_WAIT_SEC / 60)) minuten: $(recovery_error)"
+    fi
+    die "De wegwerpdatabase stopte tijdens het herstel: $(recovery_error)"
+  fi
   SEGMENTS="$(docker logs "$TEST_CONTAINER" 2>&1 | grep -c 'restored log file' || true)"
   check() { # <name> <query: number > 0>
     local value
