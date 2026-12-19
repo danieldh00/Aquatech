@@ -138,18 +138,21 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
             EVENT: ${{ github.event.action }}
 
-            Doe een code review van deze pull request. Lees eerst CLAUDE.md in de root: daar staan de
-            projectregels (checklist voor elke nieuwe feature, codestijl, harde regels). Controleer vooral:
-            - juistheid en randgevallen (ook gelijktijdigheid), werkt de SQL in PostgreSQL, migratie in
-              PG_MIGRATIONS;
-            - tenant-isolatie, rechten (requireRight), rate limits, geheimen, invoer saneren, uploads;
-            - queries: geen SELECT *, geen N+1, indexen met tenant_id vooraan, geen zware queries op een warme pad;
-            - frontend: relatieve URL's, geen CDN's, --at-*-kleurvariabelen, getJson voor api/me en api/config;
-            - tests: nieuwe routes hebben een test voor andere tenant (404) en ontbrekend recht (403);
-            - een bestand changes/<naam>.md met de releasenotes als hub/ is gewijzigd (versienummer, CHANGELOG.md en
-              releases.js worden na het mergen automatisch bijgewerkt en horen niet in de PR);
-            - codestijl: duidelijke namen en een commentaarblok per functie in het Engels (nieuwe commentaren; bestaande Nederlandse blijven tot het bestand wordt aangeraakt).
-            De software is nog in ontwikkeling: meld geen problemen met gegevens van vóór een migratie.
+            Review the code of this pull request. Read CLAUDE.md in the root first, then backend/CLAUDE.md or
+            frontend/CLAUDE.md for the part the PR touches: they hold the project rules (decision ladder, code style,
+            hard rules). The app is backend/ (Laravel JSON API + Inertia SSR shop) and frontend/ (Vue 3). Check above all:
+            - correctness and edge cases (also concurrency); the SQL works in PostgreSQL; migrations follow the
+              numbering per domain (MigrationNumberingTest) and only add (expand first, shrink later);
+            - tenant isolation (BelongsToTenant, tenant_id in every query outside the models), rights (`right:<key>`
+              middleware, hasRight), a throttle on every route, a FormRequest for input, responses with explicit fields only;
+            - queries: no N+1 (eager loading), indexes with tenant_id first, no heavy queries on a hot path;
+            - money in whole cents, money cores only in the backend; frontend: relative URLs, no CDNs, API clients with Zod;
+            - tests: new routes have tests for 401, 403, 404 (other tenant), 422 and the success case; a bug fix has a
+              test that shows the bug;
+            - a fragment changes/<name>.md with the release notes when the app changes (VERSION, CHANGELOG.md and
+              backend/resources/releases/releases.js are updated after the merge and never belong in the PR);
+            - code style: clear names and a comment block per function in English.
+            The software is still in development: do not report problems with data from before a migration.
 
             Is EVENT `synchronize`, dan is dit een volgende push op een PR die al is gereviewd: lees met
             `gh pr view --comments` je eerdere opmerkingen, beoordeel alleen de commits sinds die review
@@ -300,15 +303,15 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
             EVENT: ${{ github.event.action }}
 
-            Doe een securityreview van deze pull request, zoals het commando /security-review: zoek alleen
-            kwetsbaarheden die deze wijziging introduceert en die realistisch uitbuitbaar zijn (injectie, autorisatie,
-            geheimen, SSRF, onveilige uploads, XSS), met weinig valse positieven.
-            Dit is een multitenant webapp (Node/Express, PostgreSQL met RLS). Let extra op: ontbrekend
-            tenant_id-filter in queries, ontbrekende requireRight op routes, IDOR via id's uit de URL, SSRF bij
-            uitgaande verbindingen (netguard.publicAddress), SQL die tekst plakt in plaats van ?-parameters,
-            geheimen in logs, audit-detail of frontend, uploads zonder inhoudscontrole, openbare tokens in URL's
-            en endpoints zonder rate limit. De CSP staat inline scripts alleen toe op hash in login/setup.html.
-            Slaat de frontend vendor-map, afbeeldingen en hub/backend/test/fixtures over.
+            Do a security review of this pull request, like the command /security-review: look only for
+            vulnerabilities this change introduces that are realistically exploitable (injection, authorization,
+            secrets, SSRF, unsafe uploads, XSS), with few false positives.
+            This is a multitenant web app (Laravel JSON API + Inertia SSR shop in backend/, Vue 3 in frontend/,
+            PostgreSQL). Watch especially for: a missing tenant_id filter in queries outside the models, a missing
+            `right:<key>` middleware or auth on routes, IDOR through ids from the URL or the body (a shop customer only
+            through the shop session X-Shop-Session), SSRF on outgoing connections, raw SQL that concatenates text
+            instead of bindings, mass assignment, secrets in logs, audit detail or frontend, uploads without content
+            checks, public tokens in URLs and endpoints without a throttle. Skip images, vendor folders and test fixtures.
 
             Is EVENT `synchronize`, dan is dit een volgende push: lees met `gh pr view --comments` je eerdere
             opmerkingen, beoordeel alleen de commits sinds die review en herhaal niets wat al is gemeld. Heeft je eerdere
