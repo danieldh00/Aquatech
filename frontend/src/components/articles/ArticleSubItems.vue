@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { fetchArticle, regroupSubItem, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
@@ -13,6 +14,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
 
+import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
 import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
@@ -20,7 +22,9 @@ import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from 
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
- * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" and "+ Nieuw subartikel" (opens the new-article screen with this group as Hoofdproduct, TAK-0137).
+ * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" (loose articles, or another main
+ * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
+ * Hoofdproduct, TAK-0137).
  */
 
 const props = defineProps<{ group: Article }>()
@@ -116,9 +120,27 @@ const moveOpen = computed({
   },
 })
 
-/** After "+ Bestaand artikel toevoegen": the group is read again. */
+/** After "+ Bestaand artikel toevoegen" or a merge: the group is read again. */
 async function linked(): Promise<void> {
   emit('saved', await fetchArticle(props.group.id))
+}
+
+/** The other main product chosen in "+ Bestaand artikel toevoegen" to merge into this group; null when none. */
+const mergeWith = ref<ArticleSummary | null>(null)
+const mergeOpen = ref(false)
+const mergeGroups = computed(() => (mergeWith.value === null ? [] : [{ id: props.group.id, code: props.group.code, name: props.group.name }, mergeWith.value]))
+
+const router = useRouter()
+
+/** After the merge: when the other main product was kept, this group is archived, so its page opens instead. */
+async function merged(_message: string, keptId: string): Promise<void> {
+  if (keptId === props.group.id) await linked()
+  else await router.push({ name: 'article', params: { id: keptId } })
+}
+
+function startMerge(other: ArticleSummary): void {
+  mergeWith.value = other
+  mergeOpen.value = true
 }
 
 /** The value of a sub-article as the customer sees it in the dropdown: the values of its options joined. */
@@ -360,6 +382,13 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
       :articles="[]"
       :fixed-group="group"
       @done="linked"
+      @merge-group="startMerge"
+    />
+    <ArticleGroupsMergeDialog
+      v-model:open="mergeOpen"
+      :groups="mergeGroups"
+      :preferred-keep-id="group.id"
+      @done="merged"
     />
     <UiDialog
       v-model:open="moveOpen"

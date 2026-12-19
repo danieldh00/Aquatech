@@ -95,4 +95,34 @@ describe('ArticleToGroupDialog', () => {
     await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
     expect(wrapper.text()).toContain('Kies een bestaand hoofdproduct.')
   })
+
+  it('offers another main product to merge into the given group, never the group itself', async () => {
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+    const row = (id: string, code: string) => ({
+      id, code, name: `Knie ${code}`, unit: 'st', ean: null, category_id: null, sub_group_id: null,
+      is_group: true, group_id: null, sub_items_count: 2, cost_price_cents: null, sale_price_cents: null, price_mode: 'vast', archived: false,
+    })
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [row(ids.group, 'UD.KBI'), row(other, 'UD.KBI-2')], total: 2, page: 1, per_page: 25 }), { status: 200 }))))
+    const group = article({ id: ids.group, code: 'UD.KBI', is_group: true }) as unknown as Article
+    const wrapper = mount(ArticleToGroupDialog, { props: { articles: [], open: false, fixedGroup: group }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    const field = wrapper.findAll('label').find((label) => label.text() === 'Ander hoofdartikel samenvoegen')
+    expect(field).toBeDefined()
+    const picker = field?.element.closest('.picker') as HTMLElement
+    const input = wrapper.findAll('input').find((candidate) => picker.contains(candidate.element))
+    await input?.setValue('knie')
+    await wrapper.findAll('button').find((button) => picker.contains(button.element) && button.text() === 'Zoeken')?.trigger('click')
+    await flushPromises()
+    const choices = wrapper.findAll('.picker__choice').filter((choice) => picker.contains(choice.element))
+    expect(choices.map((choice) => choice.text())).toEqual(['UD.KBI-2 Knie UD.KBI-2'])
+    await choices[0]?.trigger('click')
+    expect(wrapper.emitted('mergeGroup')?.[0]?.[0]).toMatchObject({ id: other })
+    expect(wrapper.emitted('update:open')?.pop()).toEqual([false])
+  })
+
+  it('does not offer a main product to merge when no group is given', async () => {
+    const wrapper = mountDialog()
+    await wrapper.setProps({ open: true })
+    expect(wrapper.text()).not.toContain('Ander hoofdartikel samenvoegen')
+  })
 })
