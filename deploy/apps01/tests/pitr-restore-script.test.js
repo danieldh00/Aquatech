@@ -1,6 +1,6 @@
-// Herstel tot op een moment (deploy/apps01/wal/pitr-restore.sh) met een nagebootste docker: de proefmodus (wegwerpdatabase,
-// controles, uitslag voor de app) en de weigeringen (geen basisback-up van vóór het doel, kapotte integriteit, ontbrekend WAL,
-// apply zonder --yes).
+// Point-in-time recovery (deploy/apps01/wal/pitr-restore.sh) with a fake docker: the trial mode (throw-away database,
+// checks on schema hub, result file) and the refusals (no base backup from before the target, broken integrity, missing
+// WAL, apply without --yes), and apply stopping/starting only the app services of the new stack (Melding: TAK-0204).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -15,22 +15,23 @@ const START_WAL = '000000010000000000000010';
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_STATE/calls.log"
 case "$1" in
+  ps) [[ "$*" == *service=app* ]] && echo cid-app; [[ "$*" == *service=queue* ]] && echo cid-queue; exit 0 ;;
   inspect) if [[ "$*" == *Config.Image* ]]; then echo postgres:17; else echo true; fi; exit 0 ;;
   logs) printf 'restored log file "000000010000000000000010" from archive\\nrestored log file "000000010000000000000011" from archive\\n'; exit 0 ;;
   exec)
     all="$*"
     if [[ "$all" == *"id -u postgres"* ]]; then echo 999; exit 0; fi
     if [[ "$all" == *pg_is_in_recovery* ]]; then echo "\${FAKE_IN_RECOVERY:-f}"; exit 0; fi
-    if [[ "$all" == *psql* ]]; then echo "\${FAKE_CHECK_VALUE:-5}"; exit 0; fi
+    if [[ "$all" == *psql* ]]; then echo "$all" >> "$FAKE_STATE/queries.log"; echo "\${FAKE_CHECK_VALUE:-5}"; exit 0; fi
     exit 0 ;;
 esac
 exit 0
 `;
 
 /**
- * Maakt een nep-installatie met een echte versleutelde basisback-up (tar.gz met backup_label), HMAC, beginsegment en WAL.
- * @param {{ baseAgeDays?: number, withWal?: boolean }} [options] Leeftijd van de basisback-up en of het beginsegment bestaat.
- * @returns {object} appDir, statusDir en run (script draaien).
+ * Builds a fake installation with a real encrypted base backup (tar.gz with backup_label), HMAC, start segment and WAL.
+ * @param {{ baseAgeDays?: number, withWal?: boolean }} [options] Age of the base backup and whether the start segment exists.
+ * @returns {object} appDir, run (runs the script), proof and file.
  */
 function install({ baseAgeDays = 1, withWal = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aqt-pitr-'));
@@ -47,7 +48,7 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
   const staging = path.join(root, 'staging');
   fs.mkdirSync(staging);
   fs.writeFileSync(path.join(staging, 'backup_label'), 'label');
-  // Een basisback-up van een eerder hersteld cluster: oude herstelinstellingen staan nog in postgresql.auto.conf.
+  // A base backup of an earlier restored cluster: old recovery settings are still in postgresql.auto.conf.
   fs.writeFileSync(path.join(staging, 'postgresql.auto.conf'), "archive_mode = 'on'\nrecovery_target_time = '2020-01-01 00:00:00+00'\nrestore_command = 'oud'\n");
   const tarball = path.join(root, 'base.tar.gz');
   assert.strictEqual(spawnSync('bash', ['-c', `tar -cf - -C '${staging}' backup_label postgresql.auto.conf | gzip > '${tarball}'`]).status, 0);
@@ -61,10 +62,10 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
   fs.utimesSync(file, time, time);
   if (withWal) fs.writeFileSync(path.join(walDir, `${START_WAL}.gz`), 'x');
   /**
-   * Draait pitr-restore.sh met de nep-docker.
-   * @param {string[]} args Argumenten (modus en opties).
-   * @param {object} [env] Extra omgevingsvariabelen.
-   * @returns {{ status: number, output: string, calls: string }} Exitcode, uitvoer en docker-aanroepen.
+   * Runs pitr-restore.sh with the fake docker.
+   * @param {string[]} args Arguments (mode and options).
+   * @param {object} [env] Extra environment variables.
+   * @returns {{ status: number, output: string, calls: string }} Exit code, output and docker calls.
    */
   const run = (args, env = {}) => {
     const result = spawnSync('bash', [SCRIPT, ...args], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APP_DIR: appDir, FAKE_STATE: state, RECOVERY_WAIT_SEC: '3', TEST_AS_USER: '1', ...env }, encoding: 'utf8', timeout: 60000 });
@@ -72,16 +73,17 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
     return { status: result.status, output: `${result.stdout}${result.stderr}`, calls };
   };
   /**
-   * Leest het bewijs van de laatste proefherstelling.
-   * @returns {any} het gelezen resultaat
+   * Reads the result of the last trial restore.
+   * @returns {any} the parsed result
    */
   const proof = () => JSON.parse(fs.readFileSync(path.join(statusDir, 'pitr-test.json'), 'utf8'));
-  return { appDir, run, proof, file };
+  const queries = () => (fs.existsSync(path.join(state, 'queries.log')) ? fs.readFileSync(path.join(state, 'queries.log'), 'utf8') : '');
+  return { appDir, run, proof, file, queries };
 }
 
 const available = spawnSync('bash', ['-c', 'command -v openssl gzip tar']).status === 0;
 
-test('pitr-restore test: herstelt in een wegwerpdatabase zonder netwerk en schrijft de uitslag', { skip: !available }, () => {
+test('pitr-restore test: restores into a throw-away database without network and writes the result', { skip: !available }, () => {
   const setup = install();
   const out = setup.run(['test']);
   assert.strictEqual(out.status, 0, out.output);
@@ -91,13 +93,15 @@ test('pitr-restore test: herstelt in een wegwerpdatabase zonder netwerk en schri
   assert.strictEqual(proof.base, 'base-20261129-031500.tar.gz.enc');
   assert.ok(proof.checks.every((check) => check.ok));
   assert.match(out.calls, /network create --internal/);
-  assert.match(out.calls, /archive_mode=off/, 'de wegwerpdatabase archiveert nooit naar het echte archief');
+  assert.match(out.calls, /archive_mode=off/, 'the throw-away database never archives to the real archive');
   assert.match(out.calls, /:\/wal-archive:ro/);
-  assert.ok(!/compose stop/.test(out.calls), 'productie blijft ongemoeid');
-  assert.ok(fs.readdirSync(setup.appDir).every((name) => !name.startsWith('.pitr-work')), 'werkmap opgeruimd');
+  assert.ok(!/compose stop|^stop /m.test(out.calls), 'production untouched');
+  assert.ok(fs.readdirSync(setup.appDir).every((name) => !name.startsWith('.pitr-work')), 'work dir removed');
+  assert.match(setup.queries(), /FROM hub\.migrations/, 'checks the schema of the new app');
+  assert.ok(!/aquatech\./.test(setup.queries()), 'never the removed old schema');
 });
 
-test('pitr-restore test: een controle zonder resultaat of een herstel dat niet klaar komt = mislukt', { skip: !available }, () => {
+test('pitr-restore test: a check without result or a recovery that never finishes = failed', { skip: !available }, () => {
   const emptyCheck = install().run(['test'], { FAKE_CHECK_VALUE: '0' });
   assert.strictEqual(emptyCheck.status, 1);
   const stuck = install();
@@ -105,7 +109,7 @@ test('pitr-restore test: een controle zonder resultaat of een herstel dat niet k
   assert.strictEqual(stuck.proof().state, 'mislukt');
 });
 
-test('pitr-restore: geen basisback-up van vóór het doel, kapotte integriteit en ontbrekend beginsegment worden geweigerd', { skip: !available }, () => {
+test('pitr-restore: no base backup before the target, broken integrity and a missing start segment are refused', { skip: !available }, () => {
   const tooEarly = install({ baseAgeDays: 1 }).run(['test', '--target', '2026-11-01 12:00']);
   assert.strictEqual(tooEarly.status, 1);
   assert.match(tooEarly.output, /geen basisback-up van vóór dat moment/);
@@ -117,16 +121,16 @@ test('pitr-restore: geen basisback-up van vóór het doel, kapotte integriteit e
   assert.match(install().run(['test', '--target', 'geen tijd']).output, /Ongeldige tijd/);
 });
 
-test('pitr-restore apply: zonder --yes wordt er niets hersteld of gestopt', { skip: !available }, () => {
+test('pitr-restore apply: without --yes nothing is restored or stopped', { skip: !available }, () => {
   const setup = install();
   const out = setup.run(['apply']);
   assert.strictEqual(out.status, 1);
   assert.match(out.output, /Zonder --yes/);
-  assert.ok(!/compose stop/.test(out.calls));
-  assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata')), 'de huidige database staat er nog');
+  assert.ok(!/compose stop|^stop /m.test(out.calls));
+  assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata')), 'the current database is still there');
 });
 
-test('pitr-restore apply: met --yes wordt de oude pgdata bewaard en de herstelde neergezet', { skip: !available }, () => {
+test('pitr-restore apply: with --yes the old pgdata is kept and the restored one put in place', { skip: !available }, () => {
   const setup = install();
   fs.writeFileSync(path.join(setup.appDir, 'pgdata', 'OUD'), 'oud');
   const out = setup.run(['apply', '--yes']);
@@ -134,20 +138,22 @@ test('pitr-restore apply: met --yes wordt de oude pgdata bewaard en de herstelde
   const kept = fs.readdirSync(setup.appDir).filter((name) => name.startsWith('pgdata.voor-pitr-'));
   assert.strictEqual(kept.length, 1);
   assert.ok(fs.existsSync(path.join(setup.appDir, kept[0], 'OUD')));
-  assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata', 'backup_label')), 'de herstelde database staat op pgdata');
+  assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata', 'backup_label')), 'the restored database is on pgdata');
   assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata', 'recovery.signal')));
-  assert.match(out.calls, /compose stop aquatech/);
-  assert.match(out.calls, /compose up -d aquatech/);
+  assert.match(out.calls, /^stop cid-app cid-queue/m, 'app services of the new stack stopped by id');
+  assert.match(out.calls, /^start cid-app cid-queue/m, 'and started again');
+  assert.match(out.calls, /label=com\.docker\.compose\.project=hub-prod/);
+  assert.ok(!/aquatech( |$)/m.test(out.calls.replace(/aquatech-(postgres|pitr)\S*/g, '')), 'never the removed old app container');
   const conf = fs.readFileSync(path.join(setup.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8');
-  assert.ok(!conf.includes('2020-01-01') && !conf.includes("'oud'"), 'oude herstelinstellingen zijn gewist');
-  assert.ok(conf.includes("archive_mode = 'on'"), 'overige instellingen blijven staan');
+  assert.ok(!conf.includes('2020-01-01') && !conf.includes("'oud'"), 'old recovery settings removed');
+  assert.ok(conf.includes("archive_mode = 'on'"), 'other settings stay');
   assert.match(out.calls, /ALTER SYSTEM RESET recovery_target_time/);
 });
 
-test('pitr-restore apply: een tweede herstel zonder doel neemt het oude doel niet over', { skip: !available }, () => {
+test('pitr-restore apply: a second restore without target does not inherit the old target', { skip: !available }, () => {
   const setup = install();
   assert.strictEqual(setup.run(['apply', '--yes']).status, 0);
   const conf = fs.readFileSync(path.join(setup.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8');
-  assert.ok(!/recovery_target_time\s*=/.test(conf), 'zonder --target staat er geen doel in');
+  assert.ok(!/recovery_target_time\s*=/.test(conf), 'without --target there is no target');
   assert.match(conf, /recovery_target_action = 'promote'/);
 });

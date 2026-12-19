@@ -7,12 +7,11 @@ import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ASK_FILES, BASH_RULES, FILE_RULES, RELEASE_FILES } from './rules.mjs';
 import * as appliedMigrations from './rules/applied-migrations.mjs';
-import * as frozenDomain from './rules/frozen-domain.mjs';
 import * as serverCommands from './rules/server-commands.mjs';
 import * as versionFilesNewStack from './rules/version-files-new-stack.mjs';
 
 /** Losse regels uit rules/ (één regel per bestand, elk met een eigen test in __tests__/); naast de regels uit rules.mjs. */
-export const RULES = [appliedMigrations, versionFilesNewStack, serverCommands, frozenDomain];
+export const RULES = [appliedMigrations, versionFilesNewStack, serverCommands];
 
 /** Draait de losse regels uit rules/ op een aanroep ({ toolName, toolInput, cwd, projectDir }) en geeft de meldingen terug. */
 export function checkRules(hookInput) {
@@ -62,14 +61,6 @@ export function releaseProblem(rel, change) {
     const audienceOnly = stripAudience(change.old) === stripAudience(change.new) && countAudience(change.new) > countAudience(change.old) && change.old.trim() !== '';
     return audienceOnly ? null : 'releases.js nooit zelf aanraken (alleen een ontbrekende doelgroep `for: [...]` toevoegen mag). Maak een changes/<naam>.md.';
   }
-  if (rel === RELEASE_FILES.packageJson) {
-    const versionOf = (text) => (String(text).match(/"version"\s*:\s*"[^"]*"/) || [''])[0];
-    const oldVersion = versionOf(change.old);
-    const newVersion = versionOf(change.new);
-    if (newVersion && oldVersion !== newVersion) {
-      return 'De versie in package.json nooit zelf wijzigen: release.yml verhoogt hem na de merge.';
-    }
-  }
   return null;
 }
 
@@ -99,7 +90,7 @@ export function checkFile(rel, changes, onMaster) {
 
 /** Geeft true als één opdrachtdeel (zonder && ; |) een beschermd releasebestand beschrijft. */
 export function writesReleaseFile(segment) {
-  const protectedFile = /(?:hub\/CHANGELOG\.md|frontend\/nieuws\/releases\.js)(?=$|[\s'"])/;
+  const protectedFile = /(?:(?<![\w.-])CHANGELOG\.md|backend\/resources\/releases\/releases\.js)(?=$|[\s'"])/;
   if (!protectedFile.test(segment)) return false;
   if (/(?:^|\s)(?:sed\s+(?:-\w*\s+)*-i|perl\s+-\w*i|tee\b)/.test(segment)) return true;
   if (new RegExp(`>>?\\s*["']?\\S*${protectedFile.source}`).test(segment)) return true;
@@ -131,8 +122,8 @@ export function checkBash(command, context = {}) {
   if (pushSegments.some((segment) => /\s(?:--force(?![-\w])|-f)(?:\s|$)/.test(segment))) {
     result.deny.push('[force-push] Geen force-push (gebruik --force-with-lease alleen op je eigen branch na een merge).');
   }
-  if (isPush && context.hubChangedWithoutFragment) {
-    result.warn.push('Er is een wijziging in hub/ maar nog geen changes/<naam>.md (zonder fragment faalt version-must-increase; alleen docs/CI: label geen-releasenotes).');
+  if (isPush && context.appChangedWithoutFragment) {
+    result.warn.push('Er is een wijziging in backend/ of frontend/ maar nog geen changes/<naam>.md (zonder fragment faalt version-must-increase; alleen docs/CI: label geen-releasenotes).');
   }
   return result;
 }
@@ -185,12 +176,12 @@ async function main() {
   const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const hookInput = { toolName: call.tool_name || '', toolInput: input, cwd: call.cwd ? realPathOf(resolve(call.cwd)) : root, projectDir: root };
   if (call.tool_name === 'Bash') {
-    let hubChangedWithoutFragment = false;
+    let appChangedWithoutFragment = false;
     if (/\bgit\s+push\b/.test(input.command || '')) {
       const files = git(root, ['diff', '--name-only', 'origin/master...HEAD']).split('\n').filter(Boolean);
-      hubChangedWithoutFragment = files.some((file) => file.startsWith('hub/')) && !files.some((file) => /^changes\/(?!README\.md$).+\.md$/.test(file));
+      appChangedWithoutFragment = files.some((file) => /^(backend|frontend)\//.test(file)) && !files.some((file) => /^changes\/(?!README\.md$).+\.md$/.test(file));
     }
-    const bashResult = checkBash(input.command || '', { branch, hubChangedWithoutFragment });
+    const bashResult = checkBash(input.command || '', { branch, appChangedWithoutFragment });
     bashResult.deny.push(...checkRules(hookInput));
     finish(bashResult);
     return;

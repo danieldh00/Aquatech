@@ -36,8 +36,8 @@ test('picks ESLint for frontend code and Pint for backend PHP', () => {
   assert.equal(linterFor('/repo/backend/app/Models/User.php', '/repo')?.tool, 'pint');
 });
 
-test('skips everything else, including hub/', () => {
-  for (const file of ['/repo/docs/x.md', '/repo/frontend/src/assets/main.css', '/repo/backend/composer.json', '/repo/backend/vendor/x/y.php', '/repo/hub/frontend/x/app.js', '/repo/hub/backend/src/server.js', '/elsewhere/x.ts']) {
+test('skips everything else', () => {
+  for (const file of ['/repo/docs/x.md', '/repo/frontend/src/assets/main.css', '/repo/backend/composer.json', '/repo/backend/vendor/x/y.php', '/elsewhere/x.ts']) {
     assert.equal(linterFor(file, '/repo'), null, file);
   }
 });

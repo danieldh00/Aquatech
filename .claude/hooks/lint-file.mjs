@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PostToolUse for the new stack: lints the file Claude just edited. ESLint for frontend/ code (reports),
 // Pint for backend/ PHP (formats in place). Never blocks: problems are handed to Claude as extra context and the
-// exit code is always 0. Silent when the tool is not installed or cannot run. hub/ is handled by post-edit.mjs.
+// exit code is always 0. Silent when the tool is not installed or cannot run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';

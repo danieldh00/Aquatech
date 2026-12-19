@@ -28,13 +28,6 @@ test('blocks a manual version bump in the manifests, allows other edits', () => 
   assert.equal(check(edit('Write', { file_path: join(dir, 'frontend/nieuw/package.json'), content: PACKAGE }, dir)), null);
 });
 
-test('leaves the version files of hub/ to the existing rules', () => {
-  const dir = makeRepo({ 'hub/backend/package.json': PACKAGE });
-  assert.equal(check(edit('Edit', { file_path: join(dir, 'hub/CHANGELOG.md') }, dir)), null);
-  assert.equal(check(edit('Edit', { file_path: join(dir, 'hub/backend/package.json'), old_string: '"version": "0.0.0"', new_string: '"version": "0.1.0"' }, dir)), null);
-  assert.equal(check(edit('Edit', { file_path: join(dir, 'docs/CHANGELOG.md') }, dir)), null);
-});
-
 test('blocks shell writes to the generated files', () => {
   const dir = makeRepo();
   for (const cmd of ['echo 0.2.0 > VERSION', 'printf x >> backend/CHANGELOG.md', "sed -i 's/0.1/0.2/' VERSION", 'rm CHANGELOG.md', 'git rm frontend/VERSION', 'echo x | tee CHANGELOG.md', 'npm version patch']) {

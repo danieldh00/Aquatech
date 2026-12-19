@@ -7,8 +7,6 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { RULES } from '../guard.mjs';
-import { FROZEN_FILE } from '../rules/frozen-domain.mjs';
-import { writeFiles } from './helpers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const guard = join(here, '..', 'guard.mjs');
@@ -30,18 +28,6 @@ test('guard exits 2 with the rule name when a rule blocks', () => {
   const result = run({ tool_name: 'Bash', tool_input: { command: 'ssh beheer@server uptime' } }, dir);
   assert.equal(result.status, 2);
   assert.match(result.stderr, /\[server-commands\]/);
-});
-
-test('guard blocks an edit in a frozen domain and allows it without the list', () => {
-  const frozen = mkdtempSync(join(tmpdir(), 'guard-rules-'));
-  writeFiles(frozen, { [FROZEN_FILE]: JSON.stringify({ domeinen: [{ naam: 'nieuws', paden: ['hub/frontend/nieuws/'], sinds: '2026-12-12', reden: 'in omzetting' }] }) });
-  const call = { tool_name: 'Edit', tool_input: { file_path: 'hub/frontend/nieuws/nieuws.js', old_string: 'a', new_string: 'b' } };
-  const blocked = run(call, frozen);
-  assert.equal(blocked.status, 2);
-  assert.match(blocked.stderr, /\[frozen-domain\].*nieuws/);
-
-  const free = mkdtempSync(join(tmpdir(), 'guard-rules-'));
-  assert.equal(run(call, free).status, 0);
 });
 
 test('guard stays silent when nothing blocks', () => {

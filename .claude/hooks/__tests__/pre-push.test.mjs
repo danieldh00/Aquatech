@@ -34,7 +34,7 @@ test('refuses pushes to master', () => {
 
 test('accepts a feature push when no linter is installed', () => {
   const dir = makeRepo();
-  const sha = commit(dir, { 'frontend/src/x.ts': 'export {}\n', 'backend/app/X.php': '<?php\n', 'hub/backend/src/x.js': '// x\n' });
+  const sha = commit(dir, { 'frontend/src/x.ts': 'export {}\n', 'backend/app/X.php': '<?php\n' });
   assert.deepEqual(checkPush(featurePush(sha), dir), []);
 });
 

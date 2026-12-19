@@ -33,7 +33,7 @@ test('allows new migrations and reading old ones', () => {
 });
 
 test('ignores migrations outside backend/database/migrations', () => {
-  const other = 'hub/database/migrations/0001_x.php';
+  const other = 'docs/migrations/0001_x.php';
   const dir = makeRepo({ [other]: '<?php\n' });
   assert.equal(check(edit('Edit', { file_path: join(dir, other) }, dir)), null);
 });

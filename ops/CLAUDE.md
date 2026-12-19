@@ -18,7 +18,8 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
 - `0013-oude-app-verwijderen.sh` (servertaak 034, TAK-0201) is the only task that removes something of project
   `aquatech`: after a final backup the old app container, its images and units; it revokes the `aquatech` rights of
   `app_migrate`. Never touch the database container, its volumes, the backups, WAL or the tunnel of that project
-  (no `docker image prune` either). Stack names are `hub-test` and `hub-prod`; a service or alias is never named
+  (no `docker image prune` either). `0014-oud-schema-verwijderen.sh` (host task 035, TAK-0205) is the only task that
+  drops schema `aquatech`, after a verified final dump. Stack names are `hub-test` and `hub-prod`; a service or alias is never named
   `aquatech` or `postgres`.
 - nginx (`docker/web/`): every `/app/` path goes to the SPA, everything else to Laravel; nginx proxies to nothing else.
   `add_header` in a `location` replaces inherited headers: use `spa-headers.conf`.

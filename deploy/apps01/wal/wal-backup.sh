@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# WAL-archivering en basisback-ups van de eigen PostgreSQL (structurele hiaten H-04: herstelpunt van minuten in plaats van 24 uur).
-# Draait op apps01 als root, gestart door twee timers (servertaak 024):
-#   wal-backup.sh base     elke nacht: een volledige basisback-up (pg_basebackup) versleuteld naar backups/basebackup, oude
-#                          basisback-ups en de WAL die ze niet meer nodig hebben opruimen, daarna de status schrijven;
-#   wal-backup.sh status   elke 10 minuten: alleen de status naar update/status/wal-archive.json (leest pg_stat_archiver).
+# WAL archiving and base backups of the own PostgreSQL (structural gaps H-04: a recovery point of minutes instead of 24 hours).
+# Runs on apps01 as root, started by two timers (host task 024):
+#   wal-backup.sh base     every night: a full base backup (pg_basebackup) encrypted to backups/basebackup, clean up old
+#                          base backups and the WAL they no longer need, then write the status;
+#   wal-backup.sh status   every 10 minutes: only the status to update/status/wal-archive.json (reads pg_stat_archiver).
 #
-# Hoe het samenwerkt: PostgreSQL schrijft elk afgesloten WAL-segment (en minstens elke archive_timeout = 300 s) gecomprimeerd
-# naar wal-archive/ (archive_command, ingesteld door wal-setup.sh). Een basisback-up plus de WAL daarna maakt herstel tot op
-# een willekeurig moment mogelijk (pitr-restore.sh). De basisback-ups zijn versleuteld met de hoofdsleutel (zoals de dumps),
-# het WAL-archief staat net als pgdata onversleuteld op dezelfde schijf: een kopie buiten de server hoort versleuteld (VPS-verhuizing).
+# How it fits together: PostgreSQL writes every closed WAL segment (and at least every archive_timeout = 300 s) compressed
+# to wal-archive/ (archive_command, set by wal-setup.sh). A base backup plus the WAL after it allows recovery to any
+# moment (pitr-restore.sh). The base backups are encrypted with the master key (like the dumps); the WAL archive, like
+# pgdata, is unencrypted on the same disk: a copy off the server must be encrypted (VPS move).
 #
-# Gegevens voor de app: update/status/wal-archive.json (de app saneert dat; alleen dit script schrijft).
+# Data for the app: update/status/wal-archive.json (the app sanitises it; only this script writes it).
 set -uo pipefail
 
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
@@ -39,7 +39,7 @@ encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY
 decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY_FILE"; }
 
 LAST_ERROR=""
-# Schrijft de status (in één keer, zoals update.sh). Alleen getallen, tijdstippen en vaste tekst; nooit geheimen.
+# Writes the status atomically (temp file + mv). Only numbers, times and fixed text; never secrets.
 write_status() {
   local archiving="ok" archived_at="" failed_at="" archived_count=0 failed_count=0 base_name="" base_at="" base_bytes=0 base_count=0 oldest_at="" wal_bytes=0 wal_files=0 tmp enabled=false
   if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || true)" == healthy ]]; then
@@ -49,7 +49,7 @@ write_status() {
     [[ "${mode:-off}" == on || "${mode:-off}" == always ]] && enabled=true
     [[ "$archived_count" =~ ^[0-9]+$ ]] || archived_count=0
     [[ "$failed_count" =~ ^[0-9]+$ ]] || failed_count=0
-    # Een mislukte poging nieuwer dan de laatste gelukte = archiveren staat nu vast.
+    # A failed attempt newer than the last success = archiving is stuck right now.
     if [[ -n "$failed_at" && ( -z "$archived_at" || "$failed_at" > "$archived_at" ) ]]; then archiving="fout"; fi
   else
     archiving="onbekend"
@@ -74,7 +74,7 @@ write_status() {
 
 if [[ "$MODE" == status ]]; then write_status; exit 0; fi
 
-# ---------- Basisback-up ----------
+# ---------- Base backup ----------
 fail() { LAST_ERROR="$1"; log "FOUT: $1"; write_status; exit 1; }
 [[ -s "$KEY_FILE" ]] || fail "Geen hoofdsleutel; basisback-up niet mogelijk."
 [[ "$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || true)" == healthy ]] || fail "De eigen PostgreSQL draait niet (healthy)."
@@ -84,18 +84,18 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 FINAL="$BASE_DIR/base-$STAMP.tar.gz.enc"
 TMP="$BASE_DIR/.bezig-$STAMP"
 trap 'rm -f "$TMP" "$FINAL.hmac.bezig" "$FINAL.startwal.bezig"' EXIT
-# Het WAL-segment van vóór de back-up: herstel heeft WAL vanaf dit segment nodig (een iets te vroeg begin is veilig).
+# The WAL segment from before the backup: recovery needs WAL from this segment on (starting slightly early is safe).
 START_WAL="$(psql_pg -c "SELECT pg_walfile_name(pg_current_wal_lsn())" 2>/dev/null | head -n1 | tr -cd '0-9A-F')"
 [[ "$START_WAL" =~ ^[0-9A-F]{24}$ ]] || fail "Het huidige WAL-segment is niet vast te stellen."
 
 log "Basisback-up maken: $FINAL"
-# -X none: de WAL daarna komt uit het archief. -D - -Ft -z: één gecomprimeerde tar-stroom naar stdout (één tablespace).
+# -X none: the WAL after it comes from the archive. -D - -Ft -z: one compressed tar stream to stdout (one tablespace).
 docker exec "$CONTAINER" pg_basebackup -U postgres -D - -Ft -z -X none --checkpoint=fast 2>/dev/null | encrypt > "$TMP"
 codes=("${PIPESTATUS[@]}")
 (( codes[0] == 0 && codes[1] == 0 )) && [[ -s "$TMP" ]] || fail "De basisback-up is leeg of mislukt."
-# Het laatste segment (met het einde van de back-up) moet in het archief komen voordat de back-up bruikbaar is.
+# The last segment (with the end of the backup) must reach the archive before the backup is usable.
 psql_pg -c "SELECT pg_switch_wal()" >/dev/null 2>&1 || true
-# Controle: ontsleutelen, gzip-integriteit en dat backup_label erin staat (tar-lijst eerst in een variabele: een gesloten pijp is geen fout).
+# Check: decrypt, gzip integrity and that backup_label is inside (tar list first into a variable: a closed pipe is no error).
 decrypt < "$TMP" | gzip -t 2>/dev/null || fail "De basisback-up is niet te ontsleutelen of beschadigd; niet bewaard."
 listing="$( { decrypt < "$TMP" | gzip -dc | tar -tf - 2>/dev/null; } || true )"
 grep -q '^backup_label$' <<<"$listing" || fail "De basisback-up bevat geen backup_label; niet bewaard."
@@ -105,8 +105,8 @@ printf '%s\n' "$START_WAL" > "$FINAL.startwal.bezig"
 mv -f "$FINAL.hmac.bezig" "$FINAL.hmac"; mv -f "$FINAL.startwal.bezig" "$FINAL.startwal"; mv -f "$TMP" "$FINAL"
 log "Basisback-up klaar ($(stat -c %s "$FINAL") bytes), WAL vanaf $START_WAL"
 
-# ---------- Opruimen ----------
-# Basisback-ups ouder dan KEEP_BASE_DAYS (de nieuwste KEEP_NEWEST blijven altijd), daarna WAL ouder dan het oudste bewaarde begin.
+# ---------- Clean up ----------
+# Base backups older than KEEP_BASE_DAYS (the newest KEEP_NEWEST always stay), then WAL older than the oldest kept start.
 index=0
 while IFS= read -r file; do
   index=$((index + 1))

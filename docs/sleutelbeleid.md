@@ -1,36 +1,36 @@
-# Sleutelbeleid hoofdsleutel (H-12, stap 1)
+# Key policy for the master key (H-12, step 1)
 
-De hoofdsleutel (`AQUATECH_MASTER_KEY_FILE` → `AQUATECH_MASTER_KEY` → `/data/master-key`, op apps01 `secrets/master-key`, uid 1000, mode 400) versleutelt alle geheimen, foto's en app-back-ups (`vault.js`, per doel een afgeleide sleutel). **Zonder de sleutel zijn al die gegevens onleesbaar.**
+The master key (`secrets/master-key` in `/opt/apps/aquatech` on apps01, uid 1000, mode 400) encrypts the database dumps of the nightly backup (`pg-backup.sh`), the servertaak backups (`ops/servertaken/back-up-lib.sh`) and the final dump of the old schema `aquatech` (servertaak 0014). **Without the key all of these are unreadable.**
 
-## Waar liggen kopieën
-| Plek | Doel | Wie |
+## Where copies live
+| Place | Purpose | Who |
 |---|---|---|
-| `secrets/master-key` op apps01 | gebruik door de app | alleen uid 1000 en root |
-| Wachtwoordkluis | herstel na verlies van de server | Daniël en minstens één tweede, vertrouwde persoon (zie incidentdraaiboek) |
-| `app_key` van de nieuwe stack (`/opt/aquatech-hub/hub-prod/secrets/app_key`) | Laravel versleutelt er opgeslagen geheimen en sessies mee; zonder deze sleutel zijn die na een noodherstel onleesbaar (`docs/noodherstel-nieuwe-stack.md`) | wachtwoordkluis, zelfde mensen als de hoofdsleutel |
-| Nergens anders | niet in de repo, chat, `.env`, mail of Drive | |
+| `secrets/master-key` on apps01 | used by the backup scripts | only uid 1000 and root |
+| Password vault | recovery after losing the server | Daniël and at least one second, trusted person (see the incident runbook) |
+| `app_key` of the new stack (`/opt/aquatech-hub/hub-prod/secrets/app_key`) | Laravel encrypts stored secrets and sessions with it; without this key they are unreadable after an emergency restore (`docs/noodherstel-nieuwe-stack.md`) | password vault, same people as the master key |
+| Nowhere else | not in the repo, chat, `.env`, mail or Drive | |
 
-De vingerafdruk (`GET /api/admin/backups` en Beheer > Back-ups) laat zien of een kopie dezelfde sleutel is. Vergelijk hem na elke wijziging met de kluis.
+Compare `sha256sum secrets/master-key` with the copy in the vault after every change (via a server task, never a loose command).
 
-## Nieuwe stack: welke sleutels er zijn
-| Sleutel | Waar | Wat gaat er mis bij verlies |
+## New stack: which keys exist
+| Key | Where | What breaks on loss |
 |---|---|---|
-| `app_key` (Laravel) | `secrets/app_key` | opgeslagen geheimen en sessies onleesbaar; wachtwoordkluis |
-| `db_app_password`, `db_migrate_password` | `secrets/` | alleen opnieuw instellen (nieuwe wachtwoorden in database en secrets, daarna herstart) |
-| `legacy_master_key` | `secrets/legacy_master_key` | de oude, nog niet overgenomen versleutelde gegevens (`*:import-oud`) zijn dan onleesbaar; pas weg als de import klaar is (`docs/hub-verwijderen-blokkades.md`) |
-| back-upsleutel (HMAC en versleuteling van dumps) | afgeleid van de hoofdsleutel | een dump zonder `.hmac` of met een andere sleutel wordt niet teruggezet |
-`app_key` vervangen kan alleen met een herversleutelstap (nog niet gebouwd): behandel een lek als in de stappen hieronder.
+| `app_key` (Laravel) | `secrets/app_key` | stored secrets and sessions unreadable; password vault |
+| `db_app_password`, `db_migrate_password` | `secrets/` | only reset (new passwords in database and secrets, then restart) |
+| backup key (HMAC and encryption of dumps) | derived from the master key | a dump without `.hmac` or with another key is not restored |
 
-## Regels
-- De sleutel staat nooit in dezelfde back-up als de gegevens die hij beschermt. Back-ups op Google Drive zijn versleuteld; de sleutel niet.
-- Een back-up van de datamap (`/data`) bevat `master-key` niet als de sleutel via `secrets/` komt; controleer dat bij elke nieuwe back-upmethode.
-- Toegang tot de Proxmox-host, apps01 en de kluis alleen met tweestapsverificatie.
+The old `legacy_master_key` was removed with the old app (servertaak 0013, Melding: TAK-0201). Replacing `app_key` needs a re-encryption step (not built yet): treat a leak as in the steps below.
 
-## Bij vermoeden van een lek
-1. Stel vast wat gelekt is (kopie, datamap, laptop, back-up) en leg tijd en bron vast.
-2. Behandel het als datalek: meldplicht binnen 72 uur, zie `docs/incidentdraaiboek.md`.
-3. Zolang er geen herversleuteltool is (stap 2) kan de sleutel niet veilig worden vervangen. Maatregelen nu: alle externe geheimen vervangen (Mollie-sleutel, mailwachtwoord/Graph-secret, Visma-koppeling opnieuw verbinden, AI-sleutels, Google Drive opnieuw verbinden), wachtwoorden laten wijzigen, en de oude back-ups als blootgesteld beschouwen.
-4. Test het terugzetten met de kopie uit de kluis (hersteltest of `db-local.sh restore-app` op een wegwerp-VM) minstens één keer per jaar.
+## Rules
+- The key is never in the same backup as the data it protects. Backups on Google Drive are encrypted; the key is not.
+- Check for every new backup method that it does not copy the key along with the data.
+- Access to the Proxmox host, apps01 and the vault only with two-factor authentication.
 
-## Stap 2 (nog niet gebouwd)
-Sleutelversie als voorvoegsel in elk versleuteld veld en een commando `backup.js herversleutel` dat alles in één transactie overzet, getest met de hersteltest. Pas bouwen als de VPS-verhuizing gepland is of bij een echt lek.
+## On a suspected leak
+1. Establish what leaked (copy, data folder, laptop, backup) and record time and source.
+2. Treat it as a data breach: report within 72 hours, see `docs/incidentdraaiboek.md`.
+3. As long as there is no re-encryption tool (step 2) the key cannot be replaced safely. Measures now: replace all external secrets (Mollie key, mail password/Graph secret, reconnect Visma, AI keys, reconnect Google Drive), have passwords changed, and consider the old backups exposed.
+4. Test restoring with the copy from the vault (restore test `ops/servertaken/0007-hersteltest-back-up.sh`, or `0009-back-ups-beheren.sh --noodherstel` on a throwaway VM, see `docs/noodherstel-nieuwe-stack.md`) at least once a year.
+
+## Step 2 (not built yet)
+A key version as prefix in every encrypted field and a re-encryption command that moves everything over in one transaction, tested with the restore test. Only build it when the VPS move is planned or on a real leak.
