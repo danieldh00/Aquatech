@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.5',
+      date: '2026-12-19',
+      title: 'Ander hoofdartikel samenvoegen via "Bestaand artikel toevoegen"',
+      items: [
+        { text: 'Staan subartikelen verdeeld over twee hoofdartikelen? Open het hoofdartikel dat moet blijven, klik bij Subartikelen op "+ Bestaand artikel toevoegen" en kies onder "Ander hoofdartikel samenvoegen" het andere hoofdartikel. Je zet de volgorde en optiewaarden in één scherm; het andere hoofdartikel wordt gearchiveerd en zijn webshopadres stuurt door.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.98.4',
       date: '2026-12-19',
       title: 'Webshop veiliger en voorbeeld van concepten terug',

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.98.5
+
+- `ArticleToGroupDialog`: with a fixed group, an extra `ArticlePicker` (kind `group`, excluding the group itself) emits `mergeGroup`.
+- `ArticleSubItems` opens the existing `ArticleGroupsMergeDialog` (TAK-0194, `POST /api/articles/merge-groups`) with this group and the chosen one; new prop `preferredKeepId` makes the open group the default that stays. If the user keeps the other group, the app opens that group's page.
+- No backend change.
+
 ## 1.98.4
 
 - Shop API (Melding: TAK-0203): `POST /api/shop/prices` and `POST /api/shop/orders` refuse a `customer_id` without the customer's shop session (401 `shop_session_required`); `OrderAccess` opens a customer order only through `X-Shop-Session`; `/api/shop/customers/{id}/orders|backorders` removed (the account routes stay). The Laravel shop passes the visitor's session to the in-process order API.
