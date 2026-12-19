@@ -52,7 +52,35 @@ install -m 0755 "$REPO_DIR/deploy/apps01/localdb/pg-backup.sh" "$OLD_APP_DIR/pg-
 log "pg-backup.sh bijgewerkt (slaat het oude schema over zodra het weg is)"
 
 present="$(prod_psql -c "SELECT count(*) FROM pg_namespace WHERE nspname = '$OLD_SCHEMA'" | tr -cd '0-9')"
+# Closes the login roles of the old app: no LOGIN, no database rights, dropped when they own nothing (a role that still
+# owns something stays, with a warning). Idempotent; runs on every run so a failed earlier attempt is retried.
+close_old_roles() {
+  local note rc=0
+  note="$(prod_psql 2>&1 <<SQL
+DO \$\$
+DECLARE role_name text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY['aquatech_runtime', 'aquatech_app'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+      EXECUTE format('ALTER ROLE %I NOLOGIN', role_name);
+      EXECUTE format('REVOKE ALL ON DATABASE %I FROM %I', current_database(), role_name);
+      BEGIN
+        EXECUTE format('DROP ROLE %I', role_name);
+      EXCEPTION WHEN dependent_objects_still_exist THEN
+        RAISE WARNING 'rol % blijft bestaan (zonder inloggen): hij heeft nog rechten of objecten elders', role_name;
+      END;
+    END IF;
+  END LOOP;
+END
+\$\$;
+SQL
+)" || rc=$?
+  [ -z "$note" ] || printf '%s\n' "$note" | sed 's/^/  /'
+  return "$rc"
+}
+
 if [ "$present" = 0 ]; then
+  close_old_roles || die "oude rollen afsluiten mislukt; draai de taak opnieuw"
   [ -e "$MARKER" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$MARKER"
   log "schema $OLD_SCHEMA bestaat niet (meer); niets te doen"
   exit 0
@@ -117,26 +145,7 @@ BEGIN;
 DROP SCHEMA $OLD_SCHEMA CASCADE;
 COMMIT;
 SQL
-roles_note="$(prod_psql 2>&1 <<SQL || true
-DO \$\$
-DECLARE role_name text;
-BEGIN
-  FOREACH role_name IN ARRAY ARRAY['aquatech_runtime', 'aquatech_app'] LOOP
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
-      EXECUTE format('ALTER ROLE %I NOLOGIN', role_name);
-      EXECUTE format('REVOKE ALL ON DATABASE %I FROM %I', current_database(), role_name);
-      BEGIN
-        EXECUTE format('DROP ROLE %I', role_name);
-      EXCEPTION WHEN dependent_objects_still_exist THEN
-        RAISE WARNING 'rol % blijft bestaan (zonder inloggen): hij heeft nog rechten of objecten elders', role_name;
-      END;
-    END IF;
-  END LOOP;
-END
-\$\$;
-SQL
-)"
-[ -z "$roles_note" ] || printf '%s\n' "$roles_note" | sed 's/^/  /'
+close_old_roles || die "schema $OLD_SCHEMA is verwijderd, maar de oude rollen afsluiten mislukte; draai de taak opnieuw"
 
 date -u +%Y-%m-%dT%H:%M:%SZ >"$MARKER"
 log "klaar: schema $OLD_SCHEMA verwijderd. Laatste dump: $FINAL (+ .hmac). Schema hub, back-ups, WAL en tunnel staan er nog."

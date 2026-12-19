@@ -44,6 +44,7 @@ case "$1" in
       *pg_stat_activity*) cat "$FAKE_STATE/sessions" ;;
       *"FROM pg_tables"*) cat "$FAKE_STATE/tables" ;;
       *"DROP SCHEMA"*) [ ! -e "$FAKE_STATE/dropfail" ] || exit 1; echo 0 >"$FAKE_STATE/schema" ;;
+      *"ALTER ROLE"*) [ ! -e "$FAKE_STATE/rolesfail" ] || { echo "ERROR: permission denied" >&2; exit 1; } ;;
     esac
     exit 0 ;;
   *) exit 0 ;;
@@ -57,7 +58,7 @@ run() { bash "$TASK" "$@" >"$WORK/out" 2>&1; }
 pass() { echo "ok - $*"; }
 fail() { echo "not ok - $*"; cat "$WORK/out"; exit 1; }
 reset() {
-  rm -rf "$FAKE_STATE"/{docker,sql.log,dependents,dropfail} "$OLD_APP_DIR/backups" "$OLD_APP_DIR/pg-backup.sh" "$OLD_APP_DIR/.oud-schema-verwijderd"
+  rm -rf "$FAKE_STATE"/{docker,sql.log,dependents,dropfail,rolesfail} "$OLD_APP_DIR/backups" "$OLD_APP_DIR/pg-backup.sh" "$OLD_APP_DIR/.oud-schema-verwijderd"
   echo 1 >"$FAKE_STATE/schema"; echo 3 >"$FAKE_STATE/tables"; echo 3 >"$FAKE_STATE/dumptables"; echo 0 >"$FAKE_STATE/sessions"
   date -u >"$OLD_APP_DIR/.oude-app-verwijderd"
 }
@@ -128,3 +129,13 @@ if run hub-prod; then fail "failed drop must fail"; fi
 grep -q 'transactie teruggedraaid' "$WORK/out" || fail "drop failure message"
 [ ! -e "$OLD_APP_DIR/.oud-schema-verwijderd" ] || fail "no marker after a failed drop"
 pass "a failed drop is reported and leaves no marker"
+
+reset; : >"$FAKE_STATE/rolesfail"
+if run hub-prod; then fail "failed role clean-up must fail"; fi
+grep -q 'oude rollen afsluiten mislukte' "$WORK/out" || fail "roles failure message"
+[ ! -e "$OLD_APP_DIR/.oud-schema-verwijderd" ] || fail "no marker after failed role clean-up"
+rm -f "$FAKE_STATE/rolesfail"; : >"$FAKE_STATE/sql.log"
+run hub-prod || fail "rerun after failed role clean-up"
+grep -q 'ALTER ROLE' "$FAKE_STATE/sql.log" || fail "rerun retries the roles"
+[ -e "$OLD_APP_DIR/.oud-schema-verwijderd" ] || fail "marker after the retry"
+pass "a failed role clean-up leaves no marker and is retried on the next run"
