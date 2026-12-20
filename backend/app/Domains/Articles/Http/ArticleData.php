@@ -39,6 +39,8 @@ final class ArticleData
             'sale_price_cents' => $article->sale_price_cents,
             'price_mode' => $article->price_mode,
             'archived' => $article->archived_at !== null,
+            // Only list queries load the count of AI specifications that wait for a check (spec_draft_count).
+            'spec_draft_count' => is_numeric($draftCount = $article->getAttributes()['spec_draft_count'] ?? null) ? (int) $draftCount : 0,
         ];
     }
 
@@ -79,6 +81,7 @@ final class ArticleData
             'stock_display' => $article->stock_display,
             'stock_display_days' => $article->stock_display_days,
             'specifications' => $article->specifications,
+            'specification_drafts' => $article->specifications_draft,
             'price' => [
                 'factor' => $price['factor'],
                 'source' => $price['source'],

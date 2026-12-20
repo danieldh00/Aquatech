@@ -46,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $unit_content
  * @property bool $stock_managed
  * @property list<array{name: string, value: string}> $specifications
+ * @property list<array{name: string, value: string, source: string, quote: string}> $specifications_draft
  * @property list<array{method: string, min_qty: int, max_qty: int|null}> $delivery_rules
  * @property int|null $lead_days_min
  * @property int|null $lead_days_max
@@ -116,6 +117,7 @@ final class Article extends Model
             'no_customer_discount' => 'boolean',
             'supplier_delivers' => 'boolean',
             'specifications' => 'array',
+            'specifications_draft' => 'array',
             'delivery_rules' => 'array',
             'shipping_specs' => 'array',
             'shipping_class_auto' => 'boolean',

@@ -32,6 +32,7 @@ import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticlePendingCard from '@/components/articles/ArticlePendingCard.vue'
+import ArticleSpecDrafts from '@/components/articles/ArticleSpecDrafts.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
@@ -1268,12 +1269,19 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             </div>
             </UiCard>
           </form>
+          <ArticleSpecDrafts
+            v-if="hasId && (article.specification_drafts?.length ?? 0) > 0"
+            :article-id="article.id"
+            :drafts="article.specification_drafts ?? []"
+            @decided="article = { ...article, specifications: $event.specifications, specification_drafts: $event.drafts }"
+          />
           <component
             :is="mediaCard"
             v-if="mediaCard && hasId"
             :article-id="article.id"
             :specifications="article.specifications"
             @specifications="article = { ...article, specifications: $event }"
+            @drafts="article = { ...article, specification_drafts: $event }"
           />
           <ArticlePendingCard
             v-else-if="pending"

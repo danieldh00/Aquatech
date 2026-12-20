@@ -43,6 +43,7 @@ final class ListArticlesRequest extends FormRequest
             'status' => ['nullable', 'string', Rule::in([self::ACTIVE, self::ARCHIVED, self::ALL])],
             'without_category' => ['nullable', 'boolean'],
             'concept' => ['nullable', 'boolean'],
+            'spec_drafts' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'supplier_delivers' => ['nullable', 'string', Rule::in([self::DELIVERS_ON, self::DELIVERS_OFF])],
             'grouped' => ['nullable', 'boolean'],

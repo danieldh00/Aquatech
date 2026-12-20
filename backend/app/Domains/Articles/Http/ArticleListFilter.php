@@ -52,6 +52,10 @@ final class ArticleListFilter
             // A concept is not in the webshop: no published terms (an article without terms was never put there).
             $query->whereNotIn('id', ShopArticleTerms::query()->select('article_id')->where('published', true));
         }
+        if ($request->boolean('spec_drafts')) {
+            // AI specifications that wait for a check (S-04); the filter sees sub-articles too.
+            $query->whereRaw('jsonb_array_length(specifications_draft) > 0');
+        }
         if ($request->supplier() !== '') {
             $query->whereIn('id', ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier()));
         }

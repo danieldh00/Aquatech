@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Reads the specifications from the PDFs of an article with the organisation's own AI: checks that AI is on and set
  * up, takes one request from the daily AI ceiling (given back when the service itself failed), validates the answer
- * with SpecValidator and adds only new names to the specifications of the article.
+ * with SpecValidator and keeps only new names, as drafts that an admin accepts (SpecDrafts).
  */
 final class ArticleSpecReading
 {
@@ -25,7 +25,7 @@ final class ArticleSpecReading
     public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly ArticleSpecReader $reader, private readonly AiUsageRecorder $usage, private readonly ArticleMedia $media) {}
 
     /**
-     * @return array{added: list<array{name: string, value: string}>, skipped: int, model: string}
+     * @return array{added: list<array{name: string, value: string, source: string, quote: string}>, skipped: int, model: string}
      *
      * @throws OrderDocumentFailed when there is no PDF, the article is a sub-article, AI is off or not set up, the ceiling is reached or reading failed
      */
@@ -68,14 +68,14 @@ final class ArticleSpecReading
             throw $error;
         }
         $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
-        $result = SpecValidator::validate($read['answer'], array_map(fn (array $file): string => $file['name'], $files), $article->specifications);
+        $result = SpecValidator::validate($read['answer'], array_map(fn (array $file): string => $file['name'], $files), SpecDrafts::taken($article));
         if ($result['added'] !== []) {
             // Validate again on the locked row: a save or a second read may have added names meanwhile.
             DB::transaction(function () use ($article, $files, $read, &$result): void {
                 $locked = Article::query()->lockForUpdate()->findOrFail($article->id);
-                $result = SpecValidator::validate($read['answer'], array_map(fn (array $file): string => $file['name'], $files), $locked->specifications);
+                $result = SpecValidator::validate($read['answer'], array_map(fn (array $file): string => $file['name'], $files), SpecDrafts::taken($locked));
                 if ($result['added'] !== []) {
-                    $locked->forceFill(['specifications' => [...$locked->specifications, ...$result['added']]])->save();
+                    SpecDrafts::store($locked, $result['added']);
                 }
                 $article->setRawAttributes($locked->getAttributes(), true);
             });

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Looks up the specifications of an article on the internet with the organisation's own AI: checks that AI is on and
  * set up, takes one request from the daily AI ceiling (given back when the service itself failed), validates the
- * answer with SpecValidator against the pages the search really returned, and adds only new names.
+ * answer with SpecValidator against the pages the search really returned, and adds only new names, as drafts (SpecDrafts).
  */
 final class ArticleSpecResearch
 {
@@ -24,7 +24,7 @@ final class ArticleSpecResearch
      * A bulk lookup (`$bulk`) counts against the bulk ceiling (`descriptionBulkDailyItems`) instead of the general AI
      * ceiling. The model is the setting `relatedAiModel`.
      *
-     * @return array{added: list<array{name: string, value: string}>, skipped: int, model: string}
+     * @return array{added: list<array{name: string, value: string, source: string, quote: string}>, skipped: int, model: string}
      *
      * @throws OrderDocumentFailed when the article is a sub-article, AI is off or not set up, the ceiling is reached or the lookup failed
      */
@@ -56,14 +56,14 @@ final class ArticleSpecResearch
         $this->usage->record('kenmerken_zoeken', $found['model'], $found['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
         $pages = array_values(array_filter($found['urls'], fn (string $url): bool => str_starts_with($url, 'https://')));
         Article::query()->whereKey($article->id)->update(['specs_looked_up_at' => now()]);
-        $result = SpecValidator::validate($found['answer'], $pages, $article->specifications);
+        $result = SpecValidator::validate($found['answer'], $pages, SpecDrafts::taken($article));
         if ($result['added'] !== []) {
             // Validate again on the locked row: a save or a second lookup may have added names meanwhile.
             DB::transaction(function () use ($article, $found, $pages, &$result): void {
                 $locked = Article::query()->lockForUpdate()->findOrFail($article->id);
-                $result = SpecValidator::validate($found['answer'], $pages, $locked->specifications);
+                $result = SpecValidator::validate($found['answer'], $pages, SpecDrafts::taken($locked));
                 if ($result['added'] !== []) {
-                    $locked->forceFill(['specifications' => [...$locked->specifications, ...$result['added']]])->save();
+                    SpecDrafts::store($locked, $result['added']);
                 }
                 $article->setRawAttributes($locked->getAttributes(), true);
             });

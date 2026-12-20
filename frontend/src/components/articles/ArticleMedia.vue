@@ -14,6 +14,7 @@ import {
   uploadImage,
   type ArticleMediaState,
 } from '@/api/articleMedia'
+import type { SpecDraft } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -30,7 +31,7 @@ import { allMessages } from './submit-errors'
  */
 
 const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
-const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>] }>()
+const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>]; drafts: [rows: SpecDraft[]] }>()
 const specsNote = ref('')
 
 const media = ref<ArticleMediaState | null>(null)
@@ -88,9 +89,10 @@ async function fetchSpecs(action: typeof readSpecs, nothing: string): Promise<vo
   await submit.run(async () => {
     const result = await action(props.articleId)
     emit('specifications', result.specifications)
+    emit('drafts', result.drafts)
     specsNote.value = result.added.length === 0
       ? nothing
-      : `${String(result.added.length)} specificatie(s) toegevoegd${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
+      : `${String(result.added.length)} kenmerk(en) gevonden: controleer ze eerst${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
   })
 }
 
