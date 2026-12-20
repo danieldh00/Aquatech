@@ -14,7 +14,6 @@ import {
   deleteArticle,
   fetchArticle,
   fetchCatalogue,
-  FACTOR_SOURCES,
   acceptPriceProposals,
   dismissPriceProposals,
   restoreArticle,
@@ -27,14 +26,16 @@ import {
   type NewArticleInput,
 } from '@/api/articles'
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
-import ArticleCodeChange from '@/components/articles/ArticleCodeChange.vue'
+import ArticleBasisCard from '@/components/articles/ArticleBasisCard.vue'
+import ArticlePriceCard from '@/components/articles/ArticlePriceCard.vue'
+import ArticleShopTextCard from '@/components/articles/ArticleShopTextCard.vue'
+import type { ArticleFormState, NewArticleMeta } from '@/components/articles/article-form'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticlePendingCard from '@/components/articles/ArticlePendingCard.vue'
 import ArticleSpecDrafts from '@/components/articles/ArticleSpecDrafts.vue'
-import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
@@ -47,25 +48,17 @@ import ArticleStockHistory from '@/components/articles/ArticleStockHistory.vue'
 import ArticleStockSettings from '@/components/articles/ArticleStockSettings.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
-import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
-import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
-import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { COLLAPSIBLE_CARDS } from '@/components/ui/collapsible-cards'
-import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
-import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
-import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, formatCents, formatFactor, inputToCents, inputToFactor } from '@/utils/money'
+import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
@@ -94,17 +87,9 @@ const stockLine = ref<StockArticle | null>(null)
 const stockError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
-/** How the shop shows the stock (Melding: TAK-0011); `auto` follows the stock. */
-const STOCK_DISPLAYS = [
-  { value: 'auto', label: 'Automatisch (volgens voorraad)' },
-  { value: 'op_voorraad', label: 'Op voorraad' },
-  { value: 'nalevering', label: 'In nalevering' },
-  { value: 'niet_leverbaar', label: 'Niet leverbaar' },
-]
-
 const guard = provideUnsavedGuard()
 
-const form = ref({
+const form = ref<ArticleFormState>({
   name: '',
   unit: '',
   ean: '',
@@ -133,11 +118,6 @@ const acting = useSubmit()
 /** Deleting loses the article for good: it waits for a second click. */
 const confirmingDelete = ref(false)
 
-const PRICE_MODES = [
-  { value: 'vast', label: 'Vaste verkoopprijs' },
-  { value: 'factor', label: 'Kostprijs × factor' },
-]
-
 /** How the transport cost per unit of the last delivery was found (freight source of the stock layer, Melding: TAK-0165). */
 const TRANSPORT_SOURCES: Record<string, string> = { geschat: 'geschat', handmatig: 'handmatig', factuur: 'werkelijk', beginstand: 'beginstand' }
 
@@ -160,7 +140,7 @@ const isNew = computed(() => String(route.params.id) === 'nieuw')
 /** True once the article exists on the server; the blocks that need an id (suppliers, packagings, images) wait for it. */
 const hasId = computed(() => article.value !== null && article.value.id !== '')
 /** What only a new article chooses: group or not, kind and the parts of the code. Fixed once the draft exists. */
-const newMeta = ref<{ isGroup: boolean; kind: string; diameter: string; thread: string; code: string; values: Record<string, string> }>({ isGroup: false, kind: '', diameter: '', thread: '', code: '', values: {} })
+const newMeta = ref<NewArticleMeta>({ isGroup: false, kind: '', diameter: '', thread: '', code: '', values: {} })
 /** Set by `?groep=<id>` ("+ Nieuw subartikel", TAK-0137): the new article becomes a sub-article of this group, with its category, kind and suppliers. */
 const parentGroup = ref<Article | null>(null)
 const proposal = ref<CodeProposal | null>(null)
@@ -763,313 +743,27 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
 
       <div class="detail-grid">
         <div class="detail-col">
-          <form
-            novalidate
-            @submit.prevent="saveForm"
-          >
-            <UiCard
-              title="Basis"
-              start-open
-            >
-              <UiFormGrid>
-                <template v-if="isNew">
-                  <template v-if="parentGroup !== null">
-                    <p class="full">
-                      Hoofdproduct:
-                      <RouterLink :to="{ name: 'article', params: { id: parentGroup.id } }">
-                        {{ parentGroup.code }} {{ parentGroup.name }}
-                      </RouterLink>
-                    </p>
-                    <UiField
-                      v-for="option in parentGroup.options ?? []"
-                      :key="option.name"
-                      v-slot="{ id, describedBy }"
-                      :label="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_LABEL : option.name"
-                      :info="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
-                      :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
-                      :error="saving.fieldError(`values.${option.name}`)"
-                    >
-                      <UiInput
-                        :id="id"
-                        v-model="newMeta.values[option.name]"
-                        :disabled="rebuilding"
-                        :described-by="describedBy"
-                        :placeholder="OPTION_VALUE_PLACEHOLDER"
-                        autocomplete="off"
-                      />
-                    </UiField>
-                  </template>
-                  <label
-                    v-else
-                    class="full checkbox"
-                  >
-                    <input
-                      v-model="newMeta.isGroup"
-                      type="checkbox"
-                      :disabled="rebuilding"
-                    >
-                    Artikelgroep (met subartikelen, zonder eigen voorraad)
-                  </label>
-                  <UiField
-                    v-if="parentGroup === null"
-                    v-slot="{ id, describedBy, invalid }"
-                    class="full"
-                    label="Soort"
-                    hint="Met een soort bouwt het systeem de code: MERK.SOORT.DIAMETER.DRAADMAAT."
-                    :error="saving.fieldError('sub_group_id')"
-                  >
-                    <UiSelect
-                      :id="id"
-                      v-model="newMeta.kind"
-                      :disabled="rebuilding"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                      :options="kindOptions"
-                    />
-                  </UiField>
-                  <template v-if="newMeta.kind !== ''">
-                    <UiField
-                      v-slot="{ id, describedBy, invalid }"
-                      label="Diameter"
-                      :error="saving.fieldError('diameter')"
-                    >
-                      <UiInput
-                        :id="id"
-                        v-model="newMeta.diameter"
-                        :disabled="rebuilding"
-                        inputmode="numeric"
-                        :described-by="describedBy"
-                        :invalid="invalid"
-                        autocomplete="off"
-                      />
-                    </UiField>
-                    <UiField
-                      v-slot="{ id, describedBy, invalid }"
-                      label="Draadmaat"
-                      hint="Bijvoorbeeld ¾&quot; of 1 1/4&quot;."
-                      :error="saving.fieldError('thread')"
-                    >
-                      <UiInput
-                        :id="id"
-                        v-model="newMeta.thread"
-                        :disabled="rebuilding"
-                        :described-by="describedBy"
-                        :invalid="invalid"
-                        autocomplete="off"
-                      />
-                    </UiField>
-                    <p
-                      class="full"
-                      aria-live="polite"
-                    >
-                      <template v-if="proposal?.code">
-                        Code: <strong>{{ proposal.code }}</strong>
-                        <span v-if="proposal.taken"> (al in gebruik)</span>
-                      </template>
-                      <template v-else-if="proposal?.error">
-                        {{ proposal.error }}
-                      </template>
-                    </p>
-                  </template>
-                  <UiField
-                    v-else
-                    v-slot="{ id, describedBy, invalid }"
-                    class="full"
-                    label="Code"
-                    hint="Een uitgegeven code verandert nooit."
-                    :error="saving.fieldError('code')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="newMeta.code"
-                      :disabled="rebuilding"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                      autocomplete="off"
-                    />
-                  </UiField>
-                </template>
-                <UiField
-                  v-else
-                  v-slot="{ id, describedBy }"
-                  label="Code"
-                  hint="Alleen een beheerder kan de code wijzigen."
-                >
-                  <UiInput
-                    :id="id"
-                    :model-value="article.code"
-                    :described-by="describedBy"
-                    disabled
-                  />
-                  <ArticleCodeChange
-                    :article="article"
-                    @saved="replaceFromBlock($event, 'De code is gewijzigd.')"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Naam"
-                  required
-                  :error="saving.fieldError('name')"
-                >
-                  <UiInput
-                    :id="id"
-                    v-model="form.name"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    autocomplete="off"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Eenheid"
-                  :error="saving.fieldError('unit')"
-                >
-                  <UiSelect
-                    :id="id"
-                    v-model="form.unit"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    :options="unitChoices"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="EAN"
-                  :error="saving.fieldError('ean')"
-                >
-                  <UiInput
-                    :id="id"
-                    v-model="form.ean"
-                    inputmode="numeric"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    autocomplete="off"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Categorie"
-                  :error="saving.fieldError('category_id')"
-                >
-                  <UiSelect
-                    :id="id"
-                    v-model="form.categoryId"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    :options="categoryOptions"
-                  />
-                </UiField>
-                <CategoryQuickAdd
-                  :categories="catalogue.categories"
-                  @created="onCategoryCreated"
-                />
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Btw"
-                  :error="saving.fieldError('vat_rate')"
-                >
-                  <UiSelect
-                    :id="id"
-                    v-model="form.vat"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    :options="vatOptions"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Omzetgroep"
-                  :error="saving.fieldError('revenue_group')"
-                >
-                  <UiInput
-                    :id="id"
-                    v-model="form.revenueGroup"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    autocomplete="off"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Gewicht (gram)"
-                  :error="priceErrors.weight ?? saving.fieldError('weight_grams')"
-                >
-                  <UiInput
-                    :id="id"
-                    v-model="form.weight"
-                    inputmode="numeric"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                  />
-                </UiField>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  label="Inhoud per eenheid"
-                  :error="saving.fieldError('unit_content')"
-                >
-                  <UiInput
-                    :id="id"
-                    v-model="form.unitContent"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    autocomplete="off"
-                  />
-                </UiField>
-                <div class="full checkbox">
-                  <label>
-                    <input
-                      v-model="form.stockManaged"
-                      type="checkbox"
-                    >
-                    Voorraad bijhouden
-                  </label>
-                </div>
-                <div
-                  v-if="!isGroup"
-                  class="full checkbox"
-                >
-                  <label>
-                    <input
-                      v-model="form.supplierDelivers"
-                      type="checkbox"
-                      aria-describedby="supplier-delivers-hint"
-                    >
-                    Laten leveren door leverancier
-                  </label>
-                  <p
-                    id="supplier-delivers-hint"
-                    class="hint"
-                  >
-                    Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant.
-                  </p>
-                </div>
-                <UiField
-                  v-slot="{ id, describedBy, invalid }"
-                  class="full"
-                  label="Notities"
-                  :error="saving.fieldError('notes')"
-                >
-                  <ArticleTextarea
-                    :id="id"
-                    v-model="form.notes"
-                    :described-by="describedBy"
-                    :invalid="invalid"
-                    :rows="3"
-                  />
-                </UiField>
-              </UiFormGrid>
-            <div class="card-actions">
-              <UiButton
-                type="submit"
-                variant="primary"
-                :busy="saving.busy.value"
-              >
-                Opslaan
-              </UiButton>
-            </div>
-            </UiCard>
-          </form>
+          <ArticleBasisCard
+            v-model:form="form"
+            v-model:new-meta="newMeta"
+            :article="article"
+            :is-new="isNew"
+            :is-group="isGroup"
+            :parent-group="parentGroup"
+            :proposal="proposal"
+            :rebuilding="rebuilding"
+            :categories="catalogue.categories"
+            :kind-options="kindOptions"
+            :unit-choices="unitChoices"
+            :category-options="categoryOptions"
+            :vat-options="vatOptions"
+            :price-errors="priceErrors"
+            :field-error="saving.fieldError"
+            :busy="saving.busy.value"
+            @submit="saveForm"
+            @category-created="onCategoryCreated"
+            @code-changed="replaceFromBlock($event, 'De code is gewijzigd.')"
+          />
           <ArticleStockSettings
             v-if="hasId && !isGroup && article.stock_managed && can('voorraad')"
             :article-id="article.id"
@@ -1081,199 +775,18 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           />
         </div>
         <div class="detail-col">
-          <form
-            novalidate
-            @submit.prevent="saveForm"
-          >
-            <UiCard title="Prijzen en prijsbepaling">
-              <template v-if="!isGroup">
-                <UiAlert
-                  v-if="article.price.proposal"
-                  tone="warning"
-                  class="proposal"
-                  data-testid="price-proposal"
-                >
-                  <p>
-                    Kostprijs of factor gewijzigd: verkoopprijs volgens factor wordt
-                    <strong>{{ formatCents(article.price.proposal.proposed_cents) }}</strong>
-                    (nu {{ formatCents(article.price.proposal.current_cents) }}).
-                  </p>
-                  <div class="form-actions">
-                    <UiButton
-                      type="button"
-                      variant="primary"
-                      :disabled="acting.busy.value"
-                      @click="decideProposal(true)"
-                    >
-                      Overnemen
-                    </UiButton>
-                    <UiButton
-                      type="button"
-                      variant="secondary"
-                      :disabled="acting.busy.value"
-                      @click="decideProposal(false)"
-                    >
-                      Negeren
-                    </UiButton>
-                  </div>
-                </UiAlert>
-                <UiFormGrid :columns="3">
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Inkoopprijs"
-                    hint="Meest recent, netto."
-                    :error="priceErrors.cost ?? saving.fieldError('cost_price_cents')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="form.cost"
-                      inputmode="decimal"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                    />
-                  </UiField>
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Transportkosten inkoop"
-                    :hint="transportHint"
-                    :error="priceErrors.transport ?? saving.fieldError('transport_cost_cents')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="form.transport"
-                      inputmode="decimal"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                    />
-                  </UiField>
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Verkoopprijs"
-                    :error="priceErrors.sale ?? saving.fieldError('sale_price_cents')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="form.sale"
-                      inputmode="decimal"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                    />
-                  </UiField>
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Zakelijke prijs"
-                    :error="priceErrors.business ?? saving.fieldError('business_price_cents')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="form.business"
-                      inputmode="decimal"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                    />
-                  </UiField>
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Prijsmethode"
-                    :error="saving.fieldError('price_mode')"
-                  >
-                    <UiSelect
-                      :id="id"
-                      v-model="form.priceMode"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                      :options="PRICE_MODES"
-                    />
-                  </UiField>
-                  <UiField
-                    v-slot="{ id, describedBy, invalid }"
-                    label="Eigen factor"
-                    hint="Leeg: de factor wordt geërfd."
-                    :error="saving.fieldError('price_factor')"
-                  >
-                    <UiInput
-                      :id="id"
-                      v-model="form.priceFactor"
-                      inputmode="decimal"
-                      :described-by="describedBy"
-                      :invalid="invalid"
-                    />
-                  </UiField>
-                  <div class="full checkbox">
-                    <label>
-                      <input
-                        v-model="form.noCustomerDiscount"
-                        type="checkbox"
-                        aria-describedby="no-customer-discount-hint"
-                      >
-                      Geen klantkorting
-                    </label>
-                    <p
-                      id="no-customer-discount-hint"
-                      class="hint"
-                    >
-                      Nettoartikel: geen korting uit een prijsgroep of categorieafspraak. Een opslag en een afspraak op dit artikel gelden wel.
-                    </p>
-                  </div>
-                </UiFormGrid>
-                <dl class="facts">
-                  <div>
-                    <dt>Kostprijs</dt>
-                    <dd data-testid="cost-price">
-                      {{ formatCents(article.price.cost_cents ?? null) }}
-                      <span class="muted">(inkoop + transport)</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Geldende factor</dt>
-                    <dd>
-                      {{ formatFactor(article.price.factor) }}
-                      <span
-                        v-if="article.price.source"
-                        class="muted"
-                      >({{ FACTOR_SOURCES[article.price.source] ?? article.price.source }})</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Prijs volgens factor</dt>
-                    <dd>{{ formatCents(article.price.factor_price_cents) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Brutomarge</dt>
-                    <dd data-testid="margin">
-                      {{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct).replace('.', ',')}%` }}
-                      <span
-                        v-if="article.price.margin_cents !== null && article.price.margin_cents !== undefined"
-                        class="muted"
-                      >· {{ formatCents(article.price.margin_cents) }} per {{ article.unit }}</span>
-                    </dd>
-                  </div>
-                </dl>
-              </template>
-              <template v-else>
-                <p class="muted">
-                  Een artikelgroep heeft zelf geen prijs: de prijs staat bij de subartikelen.
-                </p>
-                <ul class="options">
-                  <li
-                    v-for="option in article.options ?? []"
-                    :key="option.name"
-                  >
-                    <strong>{{ option.name }}:</strong> {{ option.values.join(', ') }}
-                  </li>
-                </ul>
-              </template>
-            <div class="card-actions">
-              <UiButton
-                type="submit"
-                variant="primary"
-                :busy="saving.busy.value"
-              >
-                Opslaan
-              </UiButton>
-            </div>
-            </UiCard>
-          </form>
+          <ArticlePriceCard
+            v-model:form="form"
+            :article="article"
+            :is-group="isGroup"
+            :transport-hint="transportHint"
+            :price-errors="priceErrors"
+            :field-error="saving.fieldError"
+            :busy="saving.busy.value"
+            :acting-busy="acting.busy.value"
+            @submit="saveForm"
+            @decide="decideProposal"
+          />
           <ArticleSpecDrafts
             v-if="hasId && (article.specification_drafts?.length ?? 0) > 0"
             :article-id="article.id"
@@ -1305,65 +818,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         title="Verpakkingen"
         :message="pendingMessage"
       />
-      <form
-        novalidate
-        @submit.prevent="saveForm"
-      >
-        <UiCard title="Webshoptekst en weergave">
-          <UiFormGrid>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              label="Voorraadweergave in de webshop"
-              :hint="isGroup ? 'Geldt ook voor de subartikelen die op automatisch staan.' : undefined"
-              :error="saving.fieldError('stock_display')"
-            >
-              <UiSelect
-                :id="id"
-                v-model="form.stockDisplay"
-                :described-by="describedBy"
-                :invalid="invalid"
-                :options="STOCK_DISPLAYS"
-              />
-            </UiField>
-            <UiField
-              v-if="form.stockDisplay === 'nalevering'"
-              v-slot="{ id, describedBy, invalid }"
-              label="Levertijd bij nalevering (dagen)"
-              :error="priceErrors.displayDays ?? saving.fieldError('stock_display_days')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.stockDisplayDays"
-                inputmode="numeric"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              class="full"
-              label="Omschrijving"
-              :error="saving.fieldError('description')"
-            >
-              <DescriptionEditor
-                :id="id"
-                v-model="form.description"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-          </UiFormGrid>
-        <div class="card-actions">
-          <UiButton
-            type="submit"
-            variant="primary"
-            :busy="saving.busy.value"
-          >
-            Opslaan
-          </UiButton>
-        </div>
-        </UiCard>
-      </form>
+      <ArticleShopTextCard
+        v-model:form="form"
+        :is-group="isGroup"
+        :price-errors="priceErrors"
+        :field-error="saving.fieldError"
+        :busy="saving.busy.value"
+        @submit="saveForm"
+      />
       <ArticleSpecifications
         v-if="hasId && article.group_id === null"
         :key="`${article.id}-${article.category_id ?? ''}`"
@@ -1522,55 +984,9 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
   min-width: 0;
 }
 
-.card-actions {
-  margin-top: 16px;
-}
-
 @media (max-width: 900px) {
   .detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.checkbox label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--target-min);
-}
-
-.proposal {
-  margin-bottom: 16px;
-}
-
-.proposal p {
-  margin: 0 0 8px;
-}
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 16px 0 0;
-}
-
-.facts dt {
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-}
-
-.facts dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-.muted {
-  color: var(--color-text-muted);
-  font-weight: 400;
-}
-
-.options {
-  margin: 0;
-  padding-left: 20px;
 }
 </style>

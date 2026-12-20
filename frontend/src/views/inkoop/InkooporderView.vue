@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { fetchArticles, type ArticleSummary } from '@/api/articles'
+import type { ArticleSummary } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
@@ -14,20 +14,16 @@ import {
   takeHandedDocument,
   formatDate,
   fetchSupplierPacks,
-  formatQuantity,
   inputToQuantity,
   ORIGIN_LABELS,
   placeOrder,
-  orderDocumentPath,
   readOrderDocument,
   receiveOrder,
   STATUS_LABELS,
   updateOrder,
   type Order,
   type OrderInput,
-  type OrderLine,
   type ReceiveLineInput,
-  type SupplierPack,
   uploadOrderDocument,
 } from '@/api/purchasing'
 import { allMessages } from '@/components/articles/submit-errors'
@@ -44,12 +40,16 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
-import { backupText, statusTone } from './order-status'
+import OrderActions from './OrderActions.vue'
+import OrderArticleAdd from './OrderArticleAdd.vue'
+import OrderDocumentFields from './OrderDocumentFields.vue'
+import { rowOf, type LineRow } from './order-lines'
+import OrderLinesTable from './OrderLinesTable.vue'
+import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
@@ -61,29 +61,8 @@ const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purcha
  * order: saved and booked at once. Amounts come from the API; the screen only reads typed euros into cents.
  */
 
-const SEARCH_DELAY_MS = 300
-
 const route = useRoute()
 const router = useRouter()
-
-/** One line of the form; the received columns are only filled for a saved order. */
-interface LineRow {
-  key: string
-  articleId: string
-  code: string
-  name: string
-  unit: string
-  sku: string
-  quantity: string
-  price: string
-  line: OrderLine | null
-  receiveNow: string
-  /** Purchase pack of the line (quantity and price stay per piece); null = loose pieces. */
-  pack: { name: string; qty: number } | null
-  /** Packs of the supplier to choose from, only for a line added by hand; packChoice '' = loose pieces. */
-  packChoices: SupplierPack[]
-  packChoice: string
-}
 
 const order = ref<Order | null>(null)
 useRecordLabel(() => order.value?.number)
@@ -167,33 +146,6 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
-/** Describes the purchase pack of a line: "2 × zak van 10 stuks" (count only when whole packs). */
-function packText(row: LineRow): string {
-  if (row.pack === null) return ''
-  const count = row.line?.pack?.count ?? null
-  const inner = `${row.pack.name} van ${String(row.pack.qty)} ${row.unit}`
-  return count === null ? `Verpakking: ${inner}` : `${formatQuantity(count)} × ${inner}`
-}
-
-function rowOf(line: OrderLine): LineRow {
-  const open = Number(line.open_quantity) > 0
-  return {
-    key: line.id,
-    articleId: line.article_id,
-    code: line.code,
-    name: line.name,
-    unit: line.unit,
-    sku: line.supplier_sku ?? '',
-    quantity: formatQuantity(line.quantity),
-    price: centsToInput(line.unit_cost_cents),
-    line,
-    receiveNow: open ? formatQuantity(line.open_quantity) : '',
-    pack: line.pack ? { name: line.pack.name, qty: line.pack.qty } : null,
-    packChoices: [],
-    packChoice: '',
-  }
-}
-
 /** Shows an order from the API and fills the form with it. */
 function show(next: Order): void {
   order.value = next
@@ -239,45 +191,13 @@ watch(routeId, () => {
   void load()
 })
 
-// Adding articles: a search over the articles, only orderable ones (no group, not archived).
-const articleSearch = ref('')
-const articleResults = ref<ArticleSummary[]>([])
-const articleSearching = ref(false)
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-let searchNumber = 0
-
-async function searchArticles(): Promise<void> {
-  const text = articleSearch.value.trim()
-  const current = ++searchNumber
-  if (text === '') {
-    articleResults.value = []
-    return
-  }
-  articleSearching.value = true
-  try {
-    const page = await fetchArticles({ search: text, show: 'actief', perPage: 20 })
-    if (current !== searchNumber) return
-    articleResults.value = page.data.filter((article) => !article.is_group && !article.archived)
-  } catch (error) {
-    if (current === searchNumber) localError.value = errorText(error)
-  } finally {
-    if (current === searchNumber) articleSearching.value = false
-  }
+/** True when the article is already a loose (non-pack) line on the order. */
+function isTaken(article: ArticleSummary): boolean {
+  return lines.value.some((row) => row.articleId === article.id && row.pack === null)
 }
-
-watch(articleSearch, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    void searchArticles()
-  }, SEARCH_DELAY_MS)
-})
 
 function addArticle(article: ArticleSummary): void {
   localError.value = null
-  if (lines.value.some((row) => row.articleId === article.id && row.pack === null)) {
-    localError.value = `${article.code} staat al op de order.`
-    return
-  }
   lines.value.push({
     key: `new-${article.id}`,
     articleId: article.id,
@@ -293,8 +213,6 @@ function addArticle(article: ArticleSummary): void {
     packChoices: [],
     packChoice: '',
   })
-  articleSearch.value = ''
-  articleResults.value = []
   void loadPacks(lines.value[lines.value.length - 1])
 }
 
@@ -306,31 +224,6 @@ async function loadPacks(row: LineRow | undefined): Promise<void> {
   } catch {
     row.packChoices = []
   }
-}
-
-/** The options of the pack choice: loose pieces and every pack of the supplier. */
-function packOptions(row: LineRow): { value: string; label: string }[] {
-  return [
-    { value: '', label: `Los (per ${row.unit})` },
-    ...row.packChoices.map((pack, index) => ({ value: String(index), label: `${pack.name} van ${String(pack.qty)} ${row.unit}` })),
-  ]
-}
-
-/**
- * Puts a line in a pack or back to loose pieces. In a pack the supplier number and the price per piece come from the
- * pack (the server fills them in), and the quantity starts at one pack.
- */
-function choosePack(row: LineRow, value: string): void {
-  row.packChoice = value
-  const pack = value === '' ? undefined : row.packChoices[Number(value)]
-  if (pack === undefined) {
-    row.pack = null
-    return
-  }
-  row.pack = { name: pack.name, qty: pack.qty }
-  row.sku = ''
-  row.price = ''
-  row.quantity = String(pack.qty)
 }
 
 /** Fills the receipt form from a supplier PDF; the user checks everything before booking. */
@@ -571,9 +464,6 @@ onMounted(() => {
     if (handed !== null && isNew.value) void readDocument(handed)
   })
 })
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
-})
 </script>
 
 <template>
@@ -665,221 +555,28 @@ onBeforeUnmount(() => {
             />
           </UiField>
         </UiFormGrid>
-        <UiFormGrid v-if="direct">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Document inlezen (PDF)"
-            hint="Orderbevestiging, proforma of factuur van de leverancier. Je controleert alles voor je boekt."
-          >
-            <input
-              :id="id"
-              class="file"
-              type="file"
-              accept="application/pdf"
-              :aria-describedby="describedBy"
-              :disabled="reading.busy.value"
-              @change="onDocument"
-            >
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Vrachtkosten (€, excl. btw)"
-            hint="Wordt over de artikelen verdeeld; een vrachtfactuur vervangt het later."
-          >
-            <UiInput
-              :id="id"
-              v-model="freight"
-              inputmode="decimal"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Omschrijving vracht"
-          >
-            <UiInput
-              :id="id"
-              v-model="freightNote"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-        </UiFormGrid>
-        <UiFormGrid v-if="order !== null && order.status !== 'geannuleerd'">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Document van de leverancier"
-            :hint="order.document ? 'Een nieuw bestand vervangt het bewaarde document.' : 'Orderbevestiging, proforma of factuur (PDF), bewaard bij deze order.'"
-          >
-            <p
-              v-if="order.document"
-              class="doc-link"
-            >
-              <a
-                :href="orderDocumentPath(order.id)"
-                target="_blank"
-                rel="noopener"
-              >{{ order.document.name }}</a>
-            </p>
-            <input
-              :id="id"
-              class="file"
-              type="file"
-              accept="application/pdf"
-              :aria-describedby="describedBy"
-              :disabled="storing.busy.value"
-              @change="onKeepDocument"
-            >
-          </UiField>
-        </UiFormGrid>
-        <UiAlert
-          v-if="storing.error.value"
-          tone="error"
-        >
-          {{ storing.error.value }}
-        </UiAlert>
-        <UiAlert
-          v-if="reading.error.value"
-          tone="error"
-        >
-          {{ reading.error.value }}
-        </UiAlert>
-        <UiAlert
-          v-if="documentNotice"
-          tone="info"
-        >
-          {{ documentNotice }}
-        </UiAlert>
+        <OrderDocumentFields
+          v-model:freight="freight"
+          v-model:freight-note="freightNote"
+          :direct="direct"
+          :order="order"
+          :reading-busy="reading.busy.value"
+          :reading-error="reading.error.value"
+          :storing-busy="storing.busy.value"
+          :storing-error="storing.error.value"
+          :document-notice="documentNotice"
+          @document="onDocument"
+          @keep="onKeepDocument"
+        />
       </UiCard>
 
       <UiCard title="Regels">
         <div class="stack">
-          <UiTable
+          <OrderLinesTable
+            v-model:rows="lines"
             :columns="columns"
-            :rows="lines"
-            :row-key="(row) => row.key"
-            caption="Regels van de inkooporder"
-            empty="Nog geen regels."
-          >
-            <template #cell-article="{ row }">
-              <span class="code">{{ row.code }}</span> {{ row.name }}
-              <span class="muted">({{ row.unit }})</span>
-              <div
-                v-if="row.line?.supplier_product_name"
-                class="muted"
-              >
-                Productnaam: {{ row.line.supplier_product_name }}
-              </div>
-              <div
-                v-if="row.line?.supplier_note"
-                class="muted"
-              >
-                Opmerking: {{ row.line.supplier_note }}
-              </div>
-              <div
-                v-if="row.line === null && row.packChoices.length > 0"
-                class="pack-choice"
-              >
-                <UiSelect
-                  :model-value="row.packChoice"
-                  :options="packOptions(row)"
-                  :aria-label="`Verpakking ${row.code}`"
-                  @update:model-value="choosePack(row, $event)"
-                />
-              </div>
-              <p
-                v-if="row.pack && row.line === null && row.price === ''"
-                class="pack muted"
-              >
-                Prijs per stuk en artikelnummer volgen uit de verpakking.
-              </p>
-              <p
-                v-else-if="row.pack"
-                class="pack"
-              >
-                {{ packText(row) }}
-              </p>
-              <p
-                v-if="row.line?.backup"
-                class="backup"
-              >
-                {{ backupText(row.line.backup) }}
-              </p>
-            </template>
-            <template #cell-sku="{ row }">
-              <div class="cell-input">
-                <UiInput
-                  v-model="row.sku"
-                  :aria-label="`Artikelnummer leverancier ${row.code}`"
-                  autocomplete="off"
-                />
-              </div>
-            </template>
-            <template #cell-quantity="{ row }">
-              <div class="cell-input cell-input--small">
-                <UiInput
-                  v-model="row.quantity"
-                  inputmode="decimal"
-                  :aria-label="`Aantal ${row.code}`"
-                  autocomplete="off"
-                />
-              </div>
-            </template>
-            <template #cell-price="{ row }">
-              <div class="cell-input cell-input--small">
-                <UiInput
-                  v-model="row.price"
-                  inputmode="decimal"
-                  :aria-label="`Prijs per eenheid ${row.code}`"
-                  autocomplete="off"
-                />
-              </div>
-            </template>
-            <template #cell-amount="{ row }">
-              {{ formatCents(row.line?.amount_cents) }}
-            </template>
-            <template #cell-freight="{ row }">
-              {{ row.line?.freight_cents == null ? '–' : formatCents(row.line.freight_cents) }}
-            </template>
-            <template #cell-cost_incl="{ row }">
-              {{ row.line?.cost_incl_freight_cents == null ? '–' : formatCents(row.line.cost_incl_freight_cents) }}
-            </template>
-            <template #cell-actions="{ row }">
-              <UiButton
-                variant="ghost"
-                :aria-label="`${row.code} weghalen`"
-                @click="removeLine(row)"
-              >
-                Weghalen
-              </UiButton>
-            </template>
-            <template #cell-sku_text="{ row }">
-              {{ row.sku === '' ? '–' : row.sku }}
-            </template>
-            <template #cell-ordered="{ row }">
-              {{ row.line ? formatQuantity(row.line.quantity) : row.quantity }}
-            </template>
-            <template #cell-received="{ row }">
-              {{ row.line ? formatQuantity(row.line.received_quantity) : '–' }}
-            </template>
-            <template #cell-open="{ row }">
-              {{ row.line ? formatQuantity(row.line.open_quantity) : '–' }}
-            </template>
-            <template #cell-unit_cost="{ row }">
-              {{ formatCents(row.line?.unit_cost_cents) }}
-            </template>
-            <template #cell-receive="{ row }">
-              <div class="cell-input cell-input--small">
-                <UiInput
-                  v-model="row.receiveNow"
-                  inputmode="decimal"
-                  :aria-label="`Nu ontvangen ${row.code}`"
-                  autocomplete="off"
-                />
-              </div>
-            </template>
-          </UiTable>
+            @remove="removeLine"
+          />
 
           <p
             v-if="order"
@@ -888,55 +585,12 @@ onBeforeUnmount(() => {
             Totaal: <strong>{{ formatCents(order.total_cents) }}</strong>
           </p>
 
-          <div
+          <OrderArticleAdd
             v-if="editable"
-            class="add"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Artikel toevoegen"
-              hint="Zoek op code, naam of EAN; artikelgroepen en gearchiveerde artikelen staan er niet tussen."
-            >
-              <UiInput
-                :id="id"
-                v-model="articleSearch"
-                type="search"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <p
-              v-if="articleSearching"
-              class="muted"
-              role="status"
-            >
-              Zoeken…
-            </p>
-            <ul
-              v-else-if="articleResults.length > 0"
-              class="results"
-            >
-              <li
-                v-for="article in articleResults"
-                :key="article.id"
-              >
-                <span><span class="code">{{ article.code }}</span> {{ article.name }}</span>
-                <UiButton
-                  variant="ghost"
-                  :aria-label="`${article.code} toevoegen`"
-                  @click="addArticle(article)"
-                >
-                  Toevoegen
-                </UiButton>
-              </li>
-            </ul>
-            <p
-              v-else-if="articleSearch.trim() !== ''"
-              class="muted"
-            >
-              Geen bestelbare artikelen gevonden.
-            </p>
-          </div>
+            :taken="isTaken"
+            @add="addArticle"
+            @error="localError = $event"
+          />
 
           <template v-if="receiving">
             <UiAlert
@@ -978,72 +632,19 @@ onBeforeUnmount(() => {
           >
             {{ message }}
           </UiAlert>
-          <UiAlert
-            v-if="confirming"
-            tone="warning"
-          >
-            <template v-if="confirming === 'delete'">
-              Het concept wordt weggegooid. Klik nogmaals om te bevestigen.
-            </template>
-            <template v-else-if="confirming === 'cancel'">
-              De bestelling wordt geannuleerd. Klik nogmaals om te bevestigen.
-            </template>
-            <template v-else>
-              De order wordt afgesloten; wat nog open staat komt niet meer. Klik nogmaals om te bevestigen.
-            </template>
-          </UiAlert>
-
-          <div class="buttons">
-            <template v-if="editable">
-              <UiButton
-                variant="primary"
-                :busy="saving.busy.value"
-                @click="onSave"
-              >
-                {{ direct ? 'Ontvangst boeken' : 'Opslaan' }}
-              </UiButton>
-              <UiButton
-                v-if="!direct"
-                :busy="saving.busy.value"
-                @click="onPlace"
-              >
-                Bestellen
-              </UiButton>
-              <UiButton
-                v-if="order"
-                :variant="confirming === 'delete' ? 'danger' : 'secondary'"
-                :busy="saving.busy.value"
-                @click="onConfirmed('delete')"
-              >
-                {{ confirming === 'delete' ? 'Ja, weggooien' : 'Weggooien' }}
-              </UiButton>
-            </template>
-            <template v-if="receiving">
-              <UiButton
-                variant="primary"
-                :busy="receiveBusy"
-                @click="onReceive()"
-              >
-                Ontvangst boeken
-              </UiButton>
-              <UiButton
-                v-if="order?.status === 'besteld'"
-                :variant="confirming === 'cancel' ? 'danger' : 'secondary'"
-                :busy="saving.busy.value"
-                @click="onConfirmed('cancel')"
-              >
-                {{ confirming === 'cancel' ? 'Ja, annuleren' : 'Annuleren' }}
-              </UiButton>
-              <UiButton
-                v-if="order?.status === 'deels_ontvangen'"
-                :variant="confirming === 'close' ? 'danger' : 'secondary'"
-                :busy="saving.busy.value"
-                @click="onConfirmed('close')"
-              >
-                {{ confirming === 'close' ? 'Ja, afsluiten' : 'Afsluiten' }}
-              </UiButton>
-            </template>
-          </div>
+          <OrderActions
+            :order="order"
+            :direct="direct"
+            :editable="editable"
+            :receiving="receiving"
+            :confirming="confirming"
+            :save-busy="saving.busy.value"
+            :receive-busy="receiveBusy"
+            @save="onSave"
+            @place="onPlace"
+            @confirm="onConfirmed"
+            @receive="onReceive()"
+          />
         </div>
       </UiCard>
 
@@ -1091,60 +692,9 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 
-.code {
-  font-weight: 600;
-}
-
-.muted {
-  color: var(--color-text-muted);
-}
-
-.pack-choice {
-  max-width: 260px;
-  margin: 4px 0 0;
-}
-
-.pack,
-.backup {
-  margin: 4px 0 0;
-  color: var(--color-text);
-  font-size: 0.875rem;
-}
-
-.cell-input {
-  min-width: 140px;
-}
-
-.cell-input--small {
-  min-width: 90px;
-}
-
 .total {
   margin: 0;
   text-align: right;
-}
-
-.add {
-  display: grid;
-  gap: 8px;
-}
-
-.results {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.results li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .buttons {
@@ -1152,16 +702,5 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
-}
-
-.doc-link {
-  margin: 0 0 8px;
-}
-
-.file {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: var(--target-min);
-  padding: 8px 0;
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -13,26 +13,17 @@ import {
   fetchInvoice,
   fetchMailDraft,
   finalizeInvoice,
-  GROUP_LABELS,
-  invoiceDate,
-  momentDate,
   previewInvoice,
-  REVENUE_GROUPS,
   saveFile,
   sendInvoice,
   setInvoicePaid,
-  statusTone,
   today,
   updateInvoice,
-  VAT_RATES,
   type Draft,
   type Invoice,
   type InvoicePreview,
-  type RevenueGroup,
-  searchInvoiceArticles,
-  type InvoiceArticleHit,
 } from '@/api/invoices'
-import { fetchCustomers, type Customer } from '@/api/klanten'
+import { type Customer } from '@/api/klanten'
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -43,13 +34,18 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, inputToCents } from '@/utils/money'
+
+import InvoiceCustomerCard from './InvoiceCustomerCard.vue'
+import InvoiceFinalBlock from './InvoiceFinalBlock.vue'
+import { blankLine, newLineKey, type InvoiceForm, type LineForm } from './invoice-form'
+import InvoiceLinesCard from './InvoiceLinesCard.vue'
+import InvoiceMailDialog from './InvoiceMailDialog.vue'
+import InvoiceTotalsCard from './InvoiceTotalsCard.vue'
 
 import './invoices.css'
 
@@ -61,18 +57,6 @@ import './invoices.css'
 /** Wait after the last change before asking the server for the totals. */
 const PREVIEW_DELAY_MS = 400
 
-interface LineForm {
-  key: number
-  article_id: string | null
-  code: string
-  description: string
-  quantity: string
-  price: string
-  unit: string
-  vat_rate: string
-  revenue_group: RevenueGroup
-}
-
 const route = useRoute()
 const router = useRouter()
 
@@ -83,8 +67,8 @@ const loadError = ref<string | null>(null)
 const preview = ref<InvoicePreview | null>(null)
 const notice = ref<string | null>(null)
 
-const form = reactive({
-  customer_id: null as string | null,
+const form: InvoiceForm = reactive({
+  customer_id: null,
   name: '',
   contact: '',
   address: '',
@@ -104,7 +88,6 @@ const form = reactive({
   discount_note: '',
 })
 const lines = ref<LineForm[]>([])
-let nextKey = 1
 const reverseChargeAllowed = ref(false)
 
 const saving = useSubmit()
@@ -119,25 +102,7 @@ const title = computed(() => {
   return `${current.kind === 'credit' ? 'Creditfactuur' : 'Factuur'} ${current.number ?? '(concept)'}`
 })
 
-const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
-const groupOptions = REVENUE_GROUPS.map((group) => ({ value: group, label: GROUP_LABELS[group] }))
 const languageOptions = [{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'Engels' }]
-const discountOptions = [{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Bedrag excl. btw' }]
-
-const lineColumns = [
-  { key: 'code', label: 'Code' },
-  { key: 'description', label: 'Omschrijving' },
-  { key: 'quantity', label: 'Aantal', align: 'right' as const },
-  { key: 'unit', label: 'Eenh.' },
-  { key: 'price', label: 'Prijs excl.', align: 'right' as const },
-  { key: 'vat', label: 'Btw', align: 'right' as const },
-  { key: 'group', label: 'Omzetgroep' },
-  { key: 'amount', label: 'Totaal', sortKey: 'amount_cents', align: 'right' as const },
-]
-
-function blankLine(): LineForm {
-  return { key: nextKey++, article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21', revenue_group: 'producten' }
-}
 
 /** Fills the form from an invoice of the server. */
 function fill(source: Invoice): void {
@@ -164,7 +129,7 @@ function fill(source: Invoice): void {
   form.discount_note = draft.discount_note ?? ''
   reverseChargeAllowed.value = form.vat_reverse_charge
   lines.value = draft.lines.map((line) => ({
-    key: nextKey++,
+    key: newLineKey(),
     article_id: line.article_id ?? null,
     code: line.code ?? '',
     description: line.description,
@@ -284,37 +249,14 @@ function schedulePreview(): void {
 watch([form, lines], schedulePreview, { deep: true })
 onBeforeUnmount(() => {
   clearTimeout(previewTimer)
-  clearTimeout(searchTimer)
 })
 
 const totals = computed(() => (isDraft.value ? preview.value : invoice.value))
 
-// Customer search (only with the right klanten; without it the fields are typed by hand).
+// Customer: the card searches, the picked customer is loaded here.
 const canSearchCustomers = computed(() => can('klanten'))
-const customerSearch = ref('')
-const customerResults = ref<Customer[]>([])
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(customerSearch, (text) => {
-  clearTimeout(searchTimer)
-  if (text.trim().length < 2) {
-    customerResults.value = []
-    return
-  }
-  searchTimer = setTimeout(() => {
-    fetchCustomers({ search: text, perPage: 8 })
-      .then((page) => {
-        customerResults.value = page.data
-      })
-      .catch(() => {
-        customerResults.value = []
-      })
-  }, 300)
-})
 
 async function pickCustomer(customer: Customer): Promise<void> {
-  customerSearch.value = ''
-  customerResults.value = []
   await acting.run(async () => {
     const profile = await fetchCustomerProfile(customer.id)
     form.customer_id = profile.id
@@ -334,60 +276,6 @@ function clearCustomer(): void {
   form.customer_id = null
   reverseChargeAllowed.value = false
   form.vat_reverse_charge = false
-}
-
-// Article search: a hit becomes a new line with code, name, unit and sale price.
-const articleSearch = ref('')
-const articleResults = ref<InvoiceArticleHit[]>([])
-let articleTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(articleSearch, (text) => {
-  clearTimeout(articleTimer)
-  if (text.trim().length < 2) {
-    articleResults.value = []
-    return
-  }
-  articleTimer = setTimeout(() => {
-    searchInvoiceArticles(text.trim())
-      .then((hits) => {
-        articleResults.value = hits
-      })
-      .catch(() => {
-        articleResults.value = []
-      })
-  }, 300)
-})
-onBeforeUnmount(() => {
-  clearTimeout(articleTimer)
-})
-
-function pickArticle(hit: InvoiceArticleHit): void {
-  const line = blankLine()
-  line.article_id = hit.id
-  line.code = hit.code ?? ''
-  line.description = hit.name
-  line.unit = hit.unit ?? ''
-  line.price = centsToInput(hit.unit_price_cents)
-  line.vat_rate = String(hit.vat_rate)
-  const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
-  lines.value = empty ? [line] : [...lines.value, line]
-  articleSearch.value = ''
-  articleResults.value = []
-}
-
-/** The amount of a line as the server calculated it while typing; empty lines have none. */
-function amountOf(line: LineForm): number | null {
-  const filled = lines.value.filter((candidate) => candidate.description.trim() !== '')
-  const index = filled.indexOf(line)
-  return index < 0 ? null : (preview.value?.lines?.[index] ?? null)
-}
-
-function addLine(): void {
-  lines.value.push(blankLine())
-}
-
-function removeLine(key: number): void {
-  lines.value = lines.value.filter((line) => line.key !== key)
 }
 
 async function save(): Promise<Invoice | null> {
@@ -481,10 +369,6 @@ async function send(): Promise<void> {
     mailOpen.value = false
     notice.value = `Factuur wordt verstuurd naar ${mail.to}.`
   }
-}
-
-function lineError(index: number, field: string): string | undefined {
-  return saving.fieldError(`lines.${String(index)}.${field}`)
 }
 </script>
 
@@ -600,117 +484,13 @@ function lineError(index: number, field: string): string | undefined {
     <!-- Draft: the form -->
     <template v-else-if="isDraft && !loadError">
       <div class="iv-two">
-      <UiCard title="Klant">
-        <div
-          v-if="canSearchCustomers"
-          class="iv-stack"
-        >
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Klant zoeken"
-            hint="Kies een klant om naam, adres, betaaltermijn en btw-nummer over te nemen."
-          >
-            <UiInput
-              :id="id"
-              v-model="customerSearch"
-              type="search"
-              :described-by="describedBy"
-              placeholder="Naam, e-mail of plaats"
-              autocomplete="off"
-            />
-          </UiField>
-          <ul
-            v-if="customerResults.length > 0"
-            class="iv-results"
-          >
-            <li
-              v-for="customer in customerResults"
-              :key="customer.id"
-            >
-              <UiButton
-                variant="ghost"
-                @click="pickCustomer(customer)"
-              >
-                {{ customer.company_name ?? customer.name }}{{ customer.email ? ` · ${customer.email}` : '' }}
-              </UiButton>
-            </li>
-          </ul>
-          <p
-            v-if="form.customer_id"
-            class="iv-sub"
-          >
-            Gekoppeld aan een klant.
-            <UiButton
-              variant="ghost"
-              @click="clearCustomer"
-            >
-              Ontkoppelen
-            </UiButton>
-          </p>
-        </div>
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Naam op de factuur"
-            required
-            :error="saving.fieldError('customer.name')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.name"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Ter attentie van"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.contact"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Adres"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.address"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-          <div class="iv-stack">
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              label="E-mail"
-              :error="saving.fieldError('customer.email')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.email"
-                type="email"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Btw-nummer klant"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.vat_number"
-                :described-by="describedBy"
-                :disabled="form.customer_id !== null"
-              />
-            </UiField>
-          </div>
-        </UiFormGrid>
-      </UiCard>
+        <InvoiceCustomerCard
+          v-model:form="form"
+          :can-search="canSearchCustomers"
+          :field-error="saving.fieldError"
+          @pick="pickCustomer"
+          @clear="clearCustomer"
+        />
 
       <UiCard title="Factuur">
         <UiFormGrid :columns="2">
@@ -823,359 +603,26 @@ function lineError(index: number, field: string): string | undefined {
       </UiCard>
       </div>
 
-      <UiCard title="Regels">
-        <UiAlert
-          v-if="saving.fieldError('lines')"
-          tone="error"
-        >
-          {{ saving.fieldError('lines') }}
-        </UiAlert>
-        <div class="iv-article">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Artikel zoeken"
-            hint="Een artikel wordt een nieuwe regel."
-          >
-            <UiInput
-              :id="id"
-              v-model="articleSearch"
-              type="search"
-              :described-by="describedBy"
-              placeholder="Code of naam"
-              autocomplete="off"
-            />
-          </UiField>
-          <ul
-            v-if="articleResults.length > 0"
-            class="iv-results"
-          >
-            <li
-              v-for="hit in articleResults"
-              :key="hit.id"
-            >
-              <UiButton
-                variant="ghost"
-                @click="pickArticle(hit)"
-              >
-                {{ hit.code ? `${hit.code} · ` : '' }}{{ hit.name }} · {{ formatCents(hit.unit_price_cents) }}
-              </UiButton>
-            </li>
-          </ul>
-        </div>
-        <div class="iv-lines">
-          <div
-            v-for="(line, index) in lines"
-            :key="line.key"
-            class="iv-line"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Code"
-              :error="lineError(index, 'code')"
-            >
-              <UiInput
-                :id="id"
-                v-model="line.code"
-                :described-by="describedBy"
-                :maxlength="40"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              class="iv-line-description"
-              label="Omschrijving"
-              :error="lineError(index, 'description')"
-            >
-              <UiInput
-                :id="id"
-                v-model="line.description"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              label="Aantal"
-              :error="lineError(index, 'quantity')"
-            >
-              <UiInput
-                :id="id"
-                v-model="line.quantity"
-                inputmode="decimal"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Eenh."
-              :error="lineError(index, 'unit')"
-            >
-              <UiInput
-                :id="id"
-                v-model="line.unit"
-                :described-by="describedBy"
-                :maxlength="12"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              :label="form.prices_incl ? 'Prijs incl.' : 'Prijs excl.'"
-              :error="lineError(index, 'unit_price_cents')"
-            >
-              <UiInput
-                :id="id"
-                v-model="line.price"
-                inputmode="decimal"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Btw"
-            >
-              <UiSelect
-                :id="id"
-                v-model="line.vat_rate"
-                :described-by="describedBy"
-                :options="vatOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Omzetgroep"
-            >
-              <UiSelect
-                :id="id"
-                v-model="line.revenue_group"
-                :described-by="describedBy"
-                :options="groupOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id }"
-              label="Totaal"
-            >
-              <output
-                :id="id"
-                class="iv-line-total"
-              >{{ amountOf(line) === null ? '' : formatCents(amountOf(line)) }}</output>
-            </UiField>
-            <UiButton
-              class="iv-line-remove"
-              variant="ghost"
-              aria-label="Regel verwijderen"
-              @click="removeLine(line.key)"
-            >
-              ×
-            </UiButton>
-          </div>
-        </div>
-        <div class="iv-actions">
-          <UiButton @click="addLine">
-            Regel toevoegen
-          </UiButton>
-        </div>
-        <UiFormGrid :columns="3">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Korting"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.discount_type"
-              :described-by="describedBy"
-              :options="discountOptions"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            :label="form.discount_type === 'amount' ? 'Kortingsbedrag' : 'Kortingspercentage'"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.discount_value"
-              inputmode="decimal"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Kortingstekst"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.discount_note"
-              :described-by="describedBy"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
+      <InvoiceLinesCard
+        v-model:lines="lines"
+        v-model:form="form"
+        :amounts="preview?.lines"
+        :field-error="saving.fieldError"
+      />
     </template>
 
     <!-- Final: read-only -->
-    <template v-else-if="invoice">
-      <div class="iv-meta">
-        <UiPill :tone="statusTone(invoice)">
-          {{ invoice.overdue ? 'Te laat' : invoice.status_label }}
-        </UiPill>
-        <p class="iv-sub">
-        Datum {{ invoiceDate(invoice.invoice_date) }} · vervalt {{ invoiceDate(invoice.due_date) }}<template v-if="invoice.sent_to"> · verstuurd naar {{ invoice.sent_to }}</template><template v-if="invoice.credit_of_number"> · creditering van {{ invoice.credit_of_number }}</template>
-      </p>
-      </div>
-      <p
-        v-for="creditNote in invoice.credits"
-        :key="creditNote.id"
-        class="iv-sub"
-      >
-        <RouterLink :to="{ name: 'invoice', params: { id: creditNote.id } }">
-          Creditfactuur {{ creditNote.number ?? '(concept)' }}
-        </RouterLink>
-      </p>
-      <div class="iv-cards">
-        <UiCard title="Klant">
-          <p class="iv-strong">
-            {{ invoice.customer_name }}
-          </p>
-          <p class="iv-pre">
-            {{ invoice.customer.address }}
-          </p>
-          <p class="iv-sub">
-            {{ invoice.customer.email }}
-          </p>
-        </UiCard>
-        <UiCard
-          v-if="invoice.kind === 'factuur'"
-          title="Betaling"
-        >
-          <template v-if="invoice.status === 'definitief'">
-            <p class="iv-sub">
-              Openstaand, vervalt {{ invoiceDate(invoice.due_date) }}.
-            </p>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Betaald op"
-              hint="Datum die de knop Betaald bovenaan vastlegt."
-            >
-              <UiInput
-                :id="id"
-                v-model="paidDate"
-                type="date"
-                :described-by="describedBy"
-              />
-            </UiField>
-          </template>
-          <template v-else>
-            <p class="iv-sub">
-              Betaald{{ invoice.paid_via && invoice.paid_via !== 'handmatig' ? ` (${invoice.paid_via})` : '' }}.
-            </p>
-          </template>
-          <p
-            v-for="payment in invoice.online_payments ?? []"
-            :key="payment.id"
-            class="iv-sub"
-          >
-            Online betaling {{ formatCents(payment.amount_cents) }}: {{ payment.status }}{{ payment.method ? ` (${payment.method})` : '' }},
-            {{ momentDate(payment.paid_at ?? payment.created_at) }}
-          </p>
-          <template v-if="(invoice.reminders ?? []).length > 0">
-            <p class="iv-sub">
-              Herinneringen:
-            </p>
-            <p
-              v-for="reminder in invoice.reminders ?? []"
-              :key="reminder.step_key"
-              class="iv-sub"
-            >
-              {{ reminder.title }} {{ reminder.status }} op {{ momentDate(reminder.sent_at) }}{{ reminder.sent_to ? ` aan ${reminder.sent_to}` : '' }}{{ reminder.reason ? `: ${reminder.reason}` : '' }}
-            </p>
-          </template>
-        </UiCard>
-      </div>
+    <InvoiceFinalBlock
+      v-else-if="invoice"
+      v-model:paid-date="paidDate"
+      :invoice="invoice"
+    />
 
-      <UiCard title="Regels">
-        <UiTable
-          :columns="lineColumns"
-          :rows="invoice.lines"
-          :row-key="(line) => line.id"
-          caption="Factuurregels"
-          empty="Geen regels."
-        >
-          <template #cell-code="{ row }">
-            <span class="iv-sub">{{ row.code ?? '' }}</span>
-          </template>
-          <template #cell-description="{ row }">
-            <span class="iv-name">{{ row.description }}</span>
-          </template>
-          <template #cell-quantity="{ row }">
-            {{ row.quantity.replace('.', ',') }}
-          </template>
-          <template #cell-unit="{ row }">
-            {{ row.unit ?? '' }}
-          </template>
-          <template #cell-group="{ row }">
-            {{ row.revenue_group_label }}
-          </template>
-          <template #cell-price="{ row }">
-            {{ formatCents(row.unit_price_cents) }}
-          </template>
-          <template #cell-vat="{ row }">
-            {{ row.vat_rate }}%
-          </template>
-          <template #cell-amount="{ row }">
-            {{ formatCents(row.amount_cents) }}
-          </template>
-        </UiTable>
-      </UiCard>
-    </template>
-
-    <UiCard
+    <InvoiceTotalsCard
       v-if="totals"
-      title="Totaal"
-      :class="{ 'iv-totals-card': !isDraft }"
-    >
-      <div
-        v-if="(totals.categories ?? []).length > 1"
-        class="iv-categories"
-      >
-        <p class="iv-sub">
-          Omzet per categorie (voor de boekhouding)
-        </p>
-        <dl class="iv-totals">
-          <template
-            v-for="row in totals.categories ?? []"
-            :key="`${row.group}-${String(row.rate)}`"
-          >
-            <dt>{{ GROUP_LABELS[row.group as RevenueGroup] ?? row.group }} ({{ row.rate }}%)</dt>
-            <dd>{{ formatCents(row.excl_cents) }}</dd>
-          </template>
-        </dl>
-      </div>
-      <dl class="iv-totals">
-        <template v-if="totals.discount_total_cents !== 0">
-          <dt>Subtotaal</dt>
-          <dd>{{ formatCents(totals.subtotal_cents) }}</dd>
-          <dt>Korting</dt>
-          <dd>− {{ formatCents(totals.discount_total_cents) }}</dd>
-        </template>
-        <dt>Totaal excl. btw</dt>
-        <dd>{{ formatCents(totals.excl_cents) }}</dd>
-        <template
-          v-for="row in totals.vat"
-          :key="row.rate"
-        >
-          <dt>Btw {{ row.rate }}% over {{ formatCents(row.excl_cents) }}</dt>
-          <dd>{{ formatCents(row.vat_cents) }}</dd>
-        </template>
-        <dt class="iv-strong">
-          Totaal
-        </dt>
-        <dd class="iv-strong">
-          {{ formatCents(totals.total_cents) }}
-        </dd>
-      </dl>
-    </UiCard>
+      :totals="totals"
+      :is-draft="isDraft"
+    />
   </div>
 
   <UiDialog
@@ -1197,60 +644,11 @@ function lineError(index: number, field: string): string | undefined {
     </template>
   </UiDialog>
 
-  <UiDialog
+  <InvoiceMailDialog
     v-model:open="mailOpen"
-    title="Factuur mailen"
-  >
-    <UiFormGrid :columns="2">
-      <UiField
-        v-slot="{ id, describedBy, invalid }"
-        label="Aan"
-        :error="acting.fieldError('to')"
-      >
-        <UiInput
-          :id="id"
-          v-model="mail.to"
-          type="email"
-          :described-by="describedBy"
-          :invalid="invalid"
-        />
-      </UiField>
-      <UiField
-        v-slot="{ id, describedBy, invalid }"
-        label="Onderwerp"
-        :error="acting.fieldError('subject')"
-      >
-        <UiInput
-          :id="id"
-          v-model="mail.subject"
-          :described-by="describedBy"
-          :invalid="invalid"
-        />
-      </UiField>
-      <UiField
-        v-slot="{ id, describedBy }"
-        label="Tekst"
-        class="full"
-      >
-        <UiTextarea
-          :id="id"
-          v-model="mail.text"
-          :described-by="describedBy"
-          :rows="8"
-        />
-      </UiField>
-    </UiFormGrid>
-    <template #actions>
-      <UiButton @click="mailOpen = false">
-        Annuleren
-      </UiButton>
-      <UiButton
-        variant="primary"
-        :busy="acting.busy.value"
-        @click="send"
-      >
-        Versturen
-      </UiButton>
-    </template>
-  </UiDialog>
+    v-model:mail="mail"
+    :busy="acting.busy.value"
+    :errors="{ to: acting.fieldError('to'), subject: acting.fieldError('subject') }"
+    @send="send"
+  />
 </template>
