@@ -317,6 +317,15 @@ if psql_as app 'DROP TABLE hub.migrations' >/dev/null 2>&1; then fail "app can d
 if psql_as app 'CREATE SCHEMA smoke_should_fail' >/dev/null 2>&1; then fail "app can create schemas"; fi
 ok "database: tables only in schema hub, app has DML only, nobody is superuser"
 
+# Row-level security per organisation (ADR 0162, Melding: TAK-0306): app owns no table and has no BYPASSRLS, so a
+# connection without app.tenant_id sees no domain rows, and with it only that organisation's rows.
+[ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname = 'app' AND rolbypassrls")" = 0 ] || fail "app has BYPASSRLS"
+[ "$(psql_as postgres "SELECT count(*) FROM pg_tables WHERE schemaname = 'hub' AND tableowner = 'app'")" = 0 ] || fail "app owns tables"
+[ "$(psql_as app 'SELECT count(*) FROM hub.roles')" = 0 ] || fail "app sees domain rows without app.tenant_id"
+out="$(psql_as app "SELECT set_config('app.tenant_id', (SELECT id::text FROM hub.tenants ORDER BY created_at LIMIT 1), false); SELECT count(*) FROM hub.roles" | tail -n1)"
+[ "$out" -gt 0 ] 2>/dev/null || fail "app sees no rows of its own organisation (got '$out')"
+ok "row-level security: app sees only the rows of the organisation its connection sets"
+
 # The role script must be safe to run again (it is reused for an existing server at the cutover).
 compose exec -T db sh /docker-entrypoint-initdb.d/10-roles.sh >/dev/null || fail "10-roles.sh is not idempotent"
 psql_as app 'SELECT count(*) FROM hub.migrations' >/dev/null || fail "app lost access after a second run of 10-roles.sh"

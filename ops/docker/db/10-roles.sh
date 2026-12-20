@@ -6,6 +6,7 @@
 # superuser, none can create roles or databases:
 #   app_migrate  owns the schema and runs migrations (DDL)        -> service `migrate`
 #   app          reads and writes rows only (DML), no DDL          -> services `app`, `queue`, `scheduler`
+#                owns nothing and has no BYPASSRLS, so the row-level security per organisation applies (ADR 0162)
 # (The names are fixed: a migration revokes rights from the role `app` by name.)
 #
 # Two ways to run it:
@@ -32,8 +33,8 @@ run_psql() { PGOPTIONS="-c client_min_messages=warning" psql -v ON_ERROR_STOP=1 
 run_psql --dbname postgres -v migrate_pw="$migrate_pw" -v app_pw="$app_pw" <<'SQL'
 SELECT 'CREATE ROLE app_migrate' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_migrate') \gexec
 SELECT 'CREATE ROLE app' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app') \gexec
-ALTER ROLE app_migrate LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD :'migrate_pw';
-ALTER ROLE app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD :'app_pw';
+ALTER ROLE app_migrate LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'migrate_pw';
+ALTER ROLE app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'app_pw';
 SQL
 
 # Database: only created (and closed for PUBLIC) when it does not exist yet. An existing database is
