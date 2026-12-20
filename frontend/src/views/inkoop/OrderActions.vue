@@ -17,12 +17,12 @@ const emit = defineEmits<{ save: []; place: []; confirm: [action: 'delete' | 'ca
 </script>
 
 <template>
-<UiAlert
-  v-if="confirming"
-  tone="warning"
->
-  <template v-if="confirming === 'delete'">
-    Het concept wordt weggegooid. Klik nogmaals om te bevestigen.
+  <UiAlert
+    v-if="confirming"
+    tone="warning"
+  >
+    <template v-if="confirming === 'delete'">
+      Het concept wordt weggegooid. Klik nogmaals om te bevestigen.
   </template>
   <template v-else-if="confirming === 'cancel'">
     De bestelling wordt geannuleerd. Klik nogmaals om te bevestigen.
