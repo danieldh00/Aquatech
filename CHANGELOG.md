@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.99.3
+
+- Melding: TAK-0311 (go-live audit S-06, T-01, T-07, T-09, N-08).
+- S-06: `ArticleMedia::setPublic` rebuilds a PDF with `PdfRebuild` (max 10 MB, 200 pages) before it goes public and stores the rebuilt bytes; unusable PDF = 422 on `public`, stays private.
+- T-07: the `bewaking` schedule is defined first in routes/console.php (ScheduleOrderTest).
+- T-01: `require_disk` (ops/servertaken/lib.sh) needs `REQUIRE_DISK_MIN_GB` (default 8) GB free instead of 20%; status.json carries `diskFreeGb` (API `disk_free_gb`); Bewaking `schijf` errors below 8 GB and warns below 12 GB. Host task 037 puts the new lib.sh on the server.
+- T-09: status.json carries `containers` (restart count + OOMKilled per compose service, lib.sh `container_health_json`); new Bewaking check `containers` alerts on a restart since the previous round (error on OOM).
+- N-08: npm `overrides` for js-beautify (editorconfig 4.0.3, glob 15.0.9): `npm audit` clean (dev only).
+
 ## 1.99.2
 
 - Database: migration 0649 enables row-level security with policy `tenant_isolation` (`tenant_id = app.tenant_id`) on every table with tenant_id; runtime role `app` owns no table and has NOBYPASSRLS (ENABLE without FORCE: owner and postgres keep migrations, dumps and restores working). ADR 0162 (Melding: TAK-0306).

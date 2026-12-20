@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.3',
+      date: '2026-12-20',
+      title: 'Veiliger PDF\'s in de webshop en betere serverbewaking',
+      items: [
+        { text: 'Een PDF die je bij een artikel op "in de webshop" zet, wordt eerst opnieuw opgebouwd uit alleen de pagina\'s. Links, formulieren en verborgen onderdelen gaan er zo uit. Lukt dat niet, dan blijft de PDF privé en zie je waarom.', for: ['voorraad'] },
+        { text: 'Bewaking meldt het als een onderdeel van de server (bijvoorbeeld de app of de wachtrij) opnieuw is opgestart, en geeft een fout als dat kwam doordat het geheugen vol was.', for: ['beheer'] },
+        { text: 'Updates vragen nu minstens 8 GB vrije schijfruimte in plaats van 20% van de schijf. Beheer > Systeem > Updates toont ook het aantal GB vrij.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.99.2',
       date: '2026-12-20',
       title: 'Extra beveiliging van gegevens per organisatie in de database',
