@@ -268,12 +268,12 @@ export function invoicesPath(query: InvoiceQuery = {}): string {
   return `${base}?${params.toString()}`
 }
 
-export function fetchInvoices(query: InvoiceQuery = {}, client: ApiClient = api): Promise<InvoicePage> {
-  return client.request(invoicesPath(query), { schema: pageSchema })
+export function fetchInvoices(query: InvoiceQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<InvoicePage> {
+  return client.request(invoicesPath(query), { schema: pageSchema, signal })
 }
 
-export function fetchInvoice(id: string, client: ApiClient = api): Promise<Invoice> {
-  return client.request(one(id), { schema: invoiceSchema })
+export function fetchInvoice(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Invoice> {
+  return client.request(one(id), { schema: invoiceSchema, signal })
 }
 
 export function createInvoice(draft: Draft, client: ApiClient = api): Promise<Invoice> {

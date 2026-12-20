@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { ArticleSummary } from '@/api/articles'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
@@ -168,6 +169,8 @@ function resetForm(): void {
   confirming.value = null
 }
 
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   localError.value = null
   saving.error.value = null
@@ -178,9 +181,10 @@ async function load(): Promise<void> {
   }
   loading.value = true
   try {
-    show(await fetchOrder(routeId.value))
+    show(await fetchOrder(routeId.value, undefined, leaveSignal))
     loadError.value = null
   } catch (error) {
+    if (isAbortError(error)) return
     loadError.value = errorText(error)
   } finally {
     loading.value = false

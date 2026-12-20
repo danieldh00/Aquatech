@@ -14,6 +14,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Cards "Webshop" and "Tijdelijke prijsaanpassing" of an article (one state, one save) (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
@@ -370,7 +371,7 @@ function clearPromo(): void {
       </UiAlert>
       <div
         v-for="(row, index) in tiers"
-        :key="index"
+        :key="rowKey(row)"
         class="tier"
       >
         <UiField

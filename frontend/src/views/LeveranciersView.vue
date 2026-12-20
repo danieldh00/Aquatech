@@ -38,6 +38,7 @@ import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import { countryOptions } from './supplier-countries'
+import { rowKey } from '@/utils/row-key'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
@@ -783,7 +784,7 @@ async function onDelete(): Promise<void> {
           <legend>Contactpersonen</legend>
           <div
             v-for="(contact, index) in form.contacts"
-            :key="index"
+            :key="rowKey(contact)"
             class="contact"
           >
             <UiField

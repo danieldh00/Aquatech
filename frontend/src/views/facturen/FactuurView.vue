@@ -2,6 +2,7 @@
 import { defineAsyncComponent, computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
   createInvoice,
@@ -200,6 +201,8 @@ function draft(): Draft {
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewNumber = 0
 
+const leaveSignal = useLeaveSignal()
+
 async function load(id: string): Promise<void> {
   notice.value = null
   if (id === 'nieuw') {
@@ -211,10 +214,11 @@ async function load(id: string): Promise<void> {
   }
   loading.value = true
   try {
-    invoice.value = await fetchInvoice(id)
+    invoice.value = await fetchInvoice(id, undefined, leaveSignal)
     fill(invoice.value)
     loadError.value = null
   } catch (error) {
+    if (isAbortError(error)) return
     invoice.value = null
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {

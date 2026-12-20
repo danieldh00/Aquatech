@@ -28,6 +28,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Inkoop > Vracht (ADR 0120): the default percentage and the freight units, booking a freight invoice on receipts with a
@@ -255,7 +256,7 @@ async function book(): Promise<void> {
         </p>
         <div
           v-for="(unit, index) in units"
-          :key="index"
+          :key="rowKey(unit)"
           class="unit-row"
         >
           <UiField

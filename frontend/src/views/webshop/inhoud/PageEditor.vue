@@ -15,6 +15,7 @@ import PartStatus from './PartStatus.vue'
 import RichText from './RichText.vue'
 import TextField from './TextField.vue'
 import { usePartActions } from './use-part-actions'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * One page of the shop in the block editor of the old screen: title, address, search engine texts, menu/footer and the
@@ -483,7 +484,7 @@ function removeFaq(block: PageBlock, index: number): void {
           />
           <div
             v-for="(item, itemIndex) in entry.block.items"
-            :key="itemIndex"
+            :key="rowKey(item)"
             class="pb-faq pb-wide"
           >
             <TextField

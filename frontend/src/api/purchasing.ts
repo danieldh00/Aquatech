@@ -330,12 +330,12 @@ export interface ReceiveLineInput {
 
 const orderPath = (id: string): string => `/api/purchasing/orders/${encodeURIComponent(id)}`
 
-export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api): Promise<OrderPage> {
-  return client.request(ordersPath(query), { schema: orderPageSchema })
+export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<OrderPage> {
+  return client.request(ordersPath(query), { schema: orderPageSchema, signal })
 }
 
-export function fetchOrder(id: string, client: ApiClient = api): Promise<Order> {
-  return client.request(orderPath(id), { schema: orderSchema })
+export function fetchOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Order> {
+  return client.request(orderPath(id), { schema: orderSchema, signal })
 }
 
 export function createOrder(input: OrderInput, client: ApiClient = api): Promise<Order> {

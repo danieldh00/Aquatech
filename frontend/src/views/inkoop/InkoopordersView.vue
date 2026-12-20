@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
   downloadOrderExport,
@@ -107,17 +108,19 @@ async function exportExcel(): Promise<void> {
 
 let requestNumber = 0
 
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ ...filterQuery(), page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ ...filterQuery(), page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
     loadError.value = null
   } catch (error) {
-    if (current !== requestNumber) return
+    if (current !== requestNumber || isAbortError(error)) return
     loadError.value = errorText(error)
   } finally {
     if (current === requestNumber) loading.value = false
