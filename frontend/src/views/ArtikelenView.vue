@@ -14,6 +14,7 @@ import {
   type Catalogue,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { fetchStock, type StockKpis } from '@/api/stock'
 import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -225,6 +226,8 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+const leaveSignal = useLeaveSignal()
+
 // Only the newest answer counts: a slower, older answer never overwrites a newer filter.
 let requestNumber = 0
 
@@ -232,7 +235,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -243,7 +246,7 @@ async function load(): Promise<void> {
     loadError.value = null
     openMatchedGroups(result.data)
   } catch (error) {
-    if (current !== requestNumber) return
+    if (current !== requestNumber || isAbortError(error)) return
     loadError.value = errorText(error)
   } finally {
     if (current === requestNumber) loading.value = false

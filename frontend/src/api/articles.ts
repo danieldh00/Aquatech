@@ -353,8 +353,8 @@ export interface PriceSettingsInput {
 
 const articlePath = (id: string): string => `/api/articles/${encodeURIComponent(id)}`
 
-export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticlePage> {
-  return client.request(articlesPath(query), { schema: articlePageSchema })
+export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<ArticlePage> {
+  return client.request(articlesPath(query), { schema: articlePageSchema, signal })
 }
 
 const articleIdsSchema = z.object({
@@ -374,12 +374,12 @@ export function fetchArticleIds(query: ArticleQuery = {}, client: ApiClient = ap
   return client.request(path, { schema: articleIdsSchema })
 }
 
-export function fetchCatalogue(client: ApiClient = api): Promise<Catalogue> {
-  return client.request('/api/articles/catalogue', { schema: catalogueSchema })
+export function fetchCatalogue(client: ApiClient = api, signal?: AbortSignal): Promise<Catalogue> {
+  return client.request('/api/articles/catalogue', { schema: catalogueSchema, signal })
 }
 
-export function fetchArticle(id: string, client: ApiClient = api): Promise<Article> {
-  return client.request(articlePath(id), { schema: articleSchema })
+export function fetchArticle(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Article> {
+  return client.request(articlePath(id), { schema: articleSchema, signal })
 }
 
 export function createArticle(input: NewArticleInput, client: ApiClient = api): Promise<Article> {

@@ -2,6 +2,7 @@ import { globalIgnores } from 'eslint/config'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 import pluginVue from 'eslint-plugin-vue'
 import pluginVitest from '@vitest/eslint-plugin'
+import pluginA11y from 'eslint-plugin-vuejs-accessibility'
 import skipFormatting from 'eslint-config-prettier/flat'
 
 export default defineConfigWithVueTs(
@@ -15,6 +16,49 @@ export default defineConfigWithVueTs(
 
   ...pluginVue.configs['flat/recommended'],
   vueTsConfigs.strictTypeChecked,
+  ...pluginA11y.configs['flat/recommended'],
+  {
+    name: 'app/a11y',
+    files: ['**/*.vue'],
+    rules: {
+      // A label that wraps its control or points at it with for/id both name it for assistive technology.
+      'vuejs-accessibility/label-has-for': ['error', { required: { some: ['nesting', 'id'] } }],
+    },
+  },
+  {
+    // Baseline (Melding: TAK-0308): the files below had findings when the a11y lint was added. They are not fixed here
+    // because that changes the DOM; fix a file and remove it from this list. New files are checked in full.
+    name: 'app/a11y-baseline',
+    files: [
+      'src/components/AppHeader.vue',
+      'src/components/articles/ArticleGroupsMergeDialog.vue',
+      'src/components/articles/ArticlePriceHistory.vue',
+      'src/components/articles/ArticleSubItems.vue',
+      'src/components/articles/ArticleSuppliers.vue',
+      'src/components/articles/ArticleToGroupDialog.vue',
+      'src/components/ui/UiPager.vue',
+      'src/components/ui/UnsavedChangesDialog.vue',
+      'src/views/LocatiesView.vue',
+      'src/views/SpecificatiesView.vue',
+      'src/views/facturen/FacturenView.vue',
+      'src/views/inkoop/InkoopordersView.vue',
+      'src/views/planner/PlannenView.vue',
+      'src/views/portaal/PortalModal.vue',
+      'src/views/portaal/PortalPhotoView.vue',
+      'src/views/webshop/inhoud/ImagePicker.vue',
+      'src/views/werkorders/PlanningView.vue',
+      'src/views/werkorders/VandaagBlok.vue',
+      'src/views/werkorders/WerkorderView.vue',
+    ],
+    rules: {
+      'vuejs-accessibility/aria-props': 'off',
+      'vuejs-accessibility/click-events-have-key-events': 'off',
+      'vuejs-accessibility/form-control-has-label': 'off',
+      'vuejs-accessibility/label-has-for': 'off',
+      'vuejs-accessibility/no-autofocus': 'off',
+      'vuejs-accessibility/no-static-element-interactions': 'off',
+    },
+  },
 
   {
     ...pluginVitest.configs.recommended,
