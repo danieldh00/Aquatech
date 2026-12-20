@@ -12,11 +12,13 @@ use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\Quantity;
+use App\Domains\SystemUpdate\SystemUpdate;
 use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -36,6 +38,9 @@ final class MonitoringChecks
 {
     private const int EXTERNAL_CACHE_MINUTES = 60;
 
+    /** The restart counts of the previous round of the `containers` check. */
+    private const string CONTAINERS_CACHE_KEY = 'bewaking:containers';
+
     private const int VISMA_WINDOW_HOURS = 24;
 
     private const int VISMA_REPEATED = 3;
@@ -43,11 +48,11 @@ final class MonitoringChecks
     /** The check of the Drive copy runs weekly; older than this it is overdue. */
     private const int DRIVE_CHECK_MAX_DAYS = 9;
 
-    /** Below this free percentage of the host disk the server refuses updates (require_disk in ops/servertaken/lib.sh). */
-    private const int UPDATE_LIMIT_PCT = 20;
+    /** Below this many MB free on the host disk the server refuses updates (require_disk in ops/servertaken/lib.sh, 8 GB; Melding: TAK-0311). */
+    private const int UPDATE_LIMIT_MB = 8192;
 
     /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
-    private const int UPDATE_WARNING_PCT = 25;
+    private const int UPDATE_WARNING_MB = 12288;
 
     /** A backup only starts when this percentage of the disk stays free afterwards (MIN_FREE_AFTER_PCT in back-up-lib.sh). */
     private const int BACKUP_RESERVE_PCT = 10;
@@ -60,6 +65,7 @@ final class MonitoringChecks
         private readonly MailAccount $mail,
         private readonly GraphTokenProvider $graph,
         private readonly Tenancy $tenancy,
+        private readonly SystemUpdate $systemUpdate,
     ) {}
 
     /**
@@ -85,6 +91,7 @@ final class MonitoringChecks
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
             ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
+            ['key' => 'containers', 'title' => 'Herstarts van de server-onderdelen', 'interval' => 15, 'run' => $this->containers(...)],
             ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
         ];
     }
@@ -180,11 +187,12 @@ final class MonitoringChecks
         $percent = number_format($freePct, 1, ',', '');
         $next = "Volgende volledige back-up: ongeveer {$space['next_full_mb']} MB, incrementeel ongeveer {$space['next_incremental_mb']} MB.";
         $advice = 'Maak ruimte met servertaak 0010 (schijfruimte vrijmaken).';
-        if ($freePct < self::UPDATE_LIMIT_PCT) {
-            return ['fout', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): onder ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        $limitGb = intdiv(self::UPDATE_LIMIT_MB, 1024);
+        if ($space['free_mb'] < self::UPDATE_LIMIT_MB) {
+            return ['fout', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): onder {$limitGb} GB worden updates geweigerd. {$next} {$advice}"];
         }
-        if ($freePct < self::UPDATE_WARNING_PCT) {
-            return ['waarschuwing', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): bij ".self::UPDATE_LIMIT_PCT.'% worden updates geweigerd. '.$next.' '.$advice];
+        if ($space['free_mb'] < self::UPDATE_WARNING_MB) {
+            return ['waarschuwing', "De server heeft {$space['free_mb']} MB vrij ({$percent}%): onder {$limitGb} GB worden updates geweigerd. {$next} {$advice}"];
         }
         if (! $fitsFull) {
             return ['waarschuwing', 'De volgende volledige back-up past niet met '.self::BACKUP_RESERVE_PCT."% marge: {$space['free_mb']} MB vrij. {$next} {$advice}"];
@@ -575,6 +583,48 @@ final class MonitoringChecks
         $this->settings->saveState(['external' => $external]);
 
         return $result;
+    }
+
+    /**
+     * Restarts of the stack's containers (app, queue, web, ...) since the previous round, from the host's own
+     * measurement in status.json (the app cannot see Docker; Melding: TAK-0311). A restart after a crash or the memory
+     * limit is otherwise silent: Docker starts the container again. Out of memory is an error, another restart a
+     * warning; the next round without a new restart closes it. Counts start again at 0 when a container is recreated
+     * (an update), which is never a restart.
+     *
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function containers(array $config): array
+    {
+        $now = $this->systemUpdate->containers();
+        if ($now === []) {
+            return self::skip();
+        }
+        $previous = Cache::get(self::CONTAINERS_CACHE_KEY);
+        Cache::forever(self::CONTAINERS_CACHE_KEY, $now);
+        if (! is_array($previous)) {
+            return self::ok();
+        }
+        $restarted = [];
+        $outOfMemory = false;
+        foreach ($now as $name => $state) {
+            $earlier = $previous[$name] ?? null;
+            $before = is_array($earlier) ? ($earlier['restarts'] ?? null) : null;
+            if (is_int($before) && $state['restarts'] > $before) {
+                $count = $state['restarts'] - $before;
+                $restarted[] = "{$name} ({$count}x".($state['oom'] ? ', geheugen vol' : '').')';
+                $outOfMemory = $outOfMemory || $state['oom'];
+            }
+        }
+        if ($restarted === []) {
+            return self::ok();
+        }
+        $message = 'Opnieuw gestart sinds de vorige controle: '.implode(', ', $restarted).'.';
+
+        return $outOfMemory
+            ? self::problem('fout', $message.' Een onderdeel liep tegen zijn geheugengrens (mem_limit in ops/compose.yaml); kijk in de serverlogboeken welk verzoek of welke taak dat deed.')
+            : self::problem('waarschuwing', $message.' Kijk in de serverlogboeken waarom het onderdeel stopte.');
     }
 
     /** @return Result */

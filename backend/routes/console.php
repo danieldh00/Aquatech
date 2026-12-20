@@ -38,6 +38,13 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
+// start of the scheduler container only the heartbeat goes out. Defined FIRST on purpose (Melding: TAK-0311): the
+// scheduler runs the due rounds of one minute one after the other in this order, so a slow hourly round below can
+// never delay the checks and the heartbeat. Keep it the first schedule (ScheduleOrderTest).
+Schedule::call(fn () => app(Monitor::class)->runRound())
+    ->everyFiveMinutes()->name('bewaking')->withoutOverlapping(10);
+
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())
     ->name('webshop:sessies-opruimen')
@@ -122,11 +129,6 @@ Schedule::call(function (): void {
         CheckDriveJob::dispatch('schema');
     }
 })->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(10);
-
-// Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
-// start of the scheduler container only the heartbeat goes out.
-Schedule::call(fn () => app(Monitor::class)->runRound())
-    ->everyFiveMinutes()->name('bewaking')->withoutOverlapping(10);
 
 // Retention of error lines (ADR 0117): failed background jobs and resolved incidents after logErrorRetentionDays.
 Schedule::call(fn () => app(ErrorRetention::class)->prune())

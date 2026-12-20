@@ -38,10 +38,10 @@ final class ArticleMediaTest extends TestCase
         return UploadedFile::fake()->createWithContent($name, $bytes);
     }
 
-    /** A tiny but structurally complete PDF. */
-    private function pdf(string $extra = ''): string
+    /** A tiny but structurally complete PDF with one A4 page; $page goes into the page dictionary. */
+    private function pdf(string $extra = '', string $page = ''): string
     {
-        return "%PDF-1.4\n1 0 obj\n<< /Type /Catalog $extra>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        return "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R $extra>>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R $page>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
     }
 
     public function test_guest_gets_401_and_user_without_voorraad_gets_403(): void
@@ -211,10 +211,39 @@ final class ArticleMediaTest extends TestCase
         $download->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('attachment', (string) $download->headers->get('Content-Disposition'));
         $this->assertStringContainsString("default-src 'none'", (string) $download->headers->get('Content-Security-Policy'));
-        $this->assertSame($pdf, $download->getContent());
+        $served = (string) $download->getContent();
+        $this->assertStringStartsWith('%PDF-1.7', $served, 'a public PDF is the rebuilt file');
+        $this->assertSame(hash('sha256', $served), ArticleDocument::query()->whereKey($id)->value('content_hash'));
 
         $this->deleteJson("/api/articles/{$article->id}/documents/{$id}")->assertNoContent();
         $this->assertSame(0, ArticleDocument::query()->count());
+    }
+
+    public function test_a_pdf_is_rebuilt_without_links_before_it_goes_public_and_an_unusable_one_stays_private(): void
+    {
+        // Melding: TAK-0311 (audit S-06): PdfCheck only screens uploads; a public PDF is rebuilt from its pages.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $url = "/api/articles/{$article->id}/documents";
+        $linked = $this->pdf('', '/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Border [0 0 0] >>]');
+        $id = $this->postJson($url, ['document' => $this->upload('link.pdf', $linked)])->assertCreated()->json('documents.0.id');
+        $this->assertIsString($id);
+
+        $this->patchJson("{$url}/{$id}", ['public' => true])->assertOk()->assertJsonPath('documents.0.public', true);
+        $public = app(ArticleMedia::class)->publicDocument($article->id, $id);
+        $this->assertNotNull($public);
+        $this->assertStringNotContainsString('/Annots', $public['bytes']);
+        $this->assertStringContainsString('/Type /Page', $public['bytes']);
+
+        $this->patchJson("{$url}/{$id}", ['public' => false])->assertOk()->assertJsonPath('documents.0.public', false);
+        $this->assertNull(app(ArticleMedia::class)->publicDocument($article->id, $id));
+
+        $tiny = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        $this->postJson($url, ['document' => $this->upload('leeg.pdf', $tiny)])->assertCreated();
+        $bad = ArticleDocument::query()->where('name', 'leeg.pdf')->value('id');
+        $this->assertIsString($bad);
+        $this->patchJson("{$url}/{$bad}", ['public' => true])->assertUnprocessable()->assertJsonValidationErrors('public');
+        $this->assertFalse((bool) ArticleDocument::query()->whereKey($bad)->value('public'));
     }
 
     public function test_pdf_with_active_content_a_double_and_a_non_pdf_are_refused(): void

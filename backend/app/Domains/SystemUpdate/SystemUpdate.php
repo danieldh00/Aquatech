@@ -81,6 +81,7 @@ final class SystemUpdate
             'channel' => $status['channel'],
             'check_error' => $status['checkError'],
             'disk_free_pct' => $status['diskFreePct'],
+            'disk_free_gb' => $status['diskFreeGb'],
             'status' => $status['run'] + ['checked_at' => $checkedAt?->toIso8601String()],
             'pending' => $this->pending(),
             'auto' => $this->auto(),
@@ -234,9 +235,37 @@ final class SystemUpdate
     }
 
     /**
+     * Restart counts of the stack's containers as the host measured them (status.json `containers`, written by the
+     * update timer every 15 minutes; Melding: TAK-0311). Keyed by compose service; empty when the host does not report
+     * them. `oom` = the last stop was the kernel's out-of-memory killer.
+     *
+     * @return array<string, array{restarts: int, oom: bool}>
+     */
+    public function containers(): array
+    {
+        $listed = ($this->read($this->status(), 'status.json') ?? [])['containers'] ?? null;
+        if (! is_array($listed) || ! array_is_list($listed)) {
+            return [];
+        }
+        $containers = [];
+        foreach (array_slice($listed, 0, 30) as $container) {
+            if (! is_array($container)) {
+                continue;
+            }
+            $name = $container['name'] ?? null;
+            $restarts = $container['restarts'] ?? null;
+            if (is_string($name) && preg_match('/^[a-z0-9_.-]{1,40}$/', $name) === 1 && is_int($restarts) && $restarts >= 0) {
+                $containers[$name] = ['restarts' => $restarts, 'oom' => ($container['oom'] ?? false) === true];
+            }
+        }
+
+        return $containers;
+    }
+
+    /**
      * What `status.json` and `run.json` of the host say, cleaned.
      *
-     * @return array{current: ?string, available: ?string, checkedAt: ?CarbonImmutable, channel: string, checkError: string, diskFreePct: ?int, run: array<string, mixed>}
+     * @return array{current: ?string, available: ?string, checkedAt: ?CarbonImmutable, channel: string, checkError: string, diskFreePct: ?int, diskFreeGb: ?int, run: array<string, mixed>}
      */
     private function hostStatus(): array
     {
@@ -263,6 +292,7 @@ final class SystemUpdate
             'channel' => $this->text($status['channel'] ?? '', 20),
             'checkError' => $this->text($status['checkError'] ?? '', 300),
             'diskFreePct' => is_int($status['diskFreePct'] ?? null) && $status['diskFreePct'] >= 0 && $status['diskFreePct'] <= 100 ? $status['diskFreePct'] : null,
+            'diskFreeGb' => is_int($status['diskFreeGb'] ?? null) && $status['diskFreeGb'] >= 0 && $status['diskFreeGb'] <= 1_000_000 ? $status['diskFreeGb'] : null,
             'run' => [
                 'state' => $state,
                 'step' => $step,
