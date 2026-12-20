@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.1',
+      date: '2026-12-20',
+      title: 'Veiliger: HSTS overal, oude winkel-API weg, status zonder buildnummer',
+      items: [
+        { text: 'De beveiliging is aangescherpt: de browser onthoudt dat de site alleen via https werkt, ook in de app en de planner.' },
+      ],
+    },
+    {
+      version: '1.99.0',
+      date: '2026-12-20',
+      title: 'Meer geheugen voor achtergrondtaken en een test van afrekenen met Mollie',
+      items: [
+        { text: 'Achtergrondtaken (mail, back-ups naar Google Drive, AI) krijgen meer geheugen. Eén zware taak kan de mail niet meer stilleggen. Draai daarvoor de vaste servertaken-opdracht (taak 036).', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.98.9',
       date: '2026-12-20',
       title: 'Extra wachtwoordcontrole voor Google Drive en 2FA-check in de webshop',

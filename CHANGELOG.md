@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.99.1
+
+- TAK-0303: `Strict-Transport-Security` op elk https-antwoord (SPA, PWA, planner, `/api/*`), met een smoke-test die het afdwingt.
+- TAK-0304: de oude token-API `/api/shop/*` (`shp_`-tokens), `ShopClient`, `AuthenticateShopClient` en de Beheer-endpoints voor winkelclients zijn verwijderd; migratie 0648 verwijdert `shop_clients`. De Vue-winkel draait de controllers in hetzelfde proces en werkt ongewijzigd. ADR 0161.
+- TAK-0307: `/api/status` geeft alleen `{"status":"ok"}`; de mobiele app leest het release-nummer van `/api/health`.
+
+## 1.99.0
+
+- Ops: queue container `mem_limit` 256m to 512m; each of the two workers runs with `memory_limit=224M` (entrypoint.sh), so both fit with process overhead. Host task 036 puts the new compose file on apps01 (0001 + 0002 --force). Memory budget in docs/schaalgrens.md (Melding: TAK-0305).
+- Tests: `CheckoutMollieFlowTest` covers the whole guest checkout end to end through the real routes and the real Mollie gateway with only api.mollie.com faked: cart, Afrekenen, order with server totals and shipping, payment start, webhook to paid, thank-you page (Melding: TAK-0302).
+
 ## 1.98.9
 
 - Backups: `UpdateDriveRequest` asks the own password when Drive is on and client ID, redirect URI, folder or a different client secret is sent (Melding: TAK-0309). First-time setup with the copy off stays without password.
