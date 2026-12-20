@@ -263,6 +263,42 @@ final class BackupsTest extends TestCase
         $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 5, 'password' => 'password']))->assertOk()->assertJsonPath('drive.keep_days', 5);
     }
 
+    public function test_changing_the_google_app_or_folder_while_the_copy_is_on_needs_the_password(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $this->actingAs(User::factory()->admin()->create());
+        // First-time setup while the copy is off needs no password, whatever is filled in.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['enabled' => false]))->assertOk();
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['enabled' => false, 'folder_name' => 'Elders']))->assertOk();
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Elders']))->assertOk();
+
+        // Melding: TAK-0309. Each credential or the folder, changed while on, is refused without the own password.
+        $changes = [
+            ['client_id' => '999-xyz.apps.googleusercontent.com'],
+            ['client_secret' => 'een-ander-geheim-1234'],
+            ['redirect_uri' => 'https://elders.example.nl/app/beheer/koppelingen/google-drive/terug'],
+            ['folder_name' => 'Andere map'],
+        ];
+        foreach ($changes as $change) {
+            $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Elders', ...$change]))
+                ->assertUnprocessable()->assertJsonValidationErrors(['password']);
+            $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Elders', ...$change, 'password' => 'fout']))
+                ->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        }
+        $stored = app(DriveSettings::class);
+        $this->assertSame(['123-abc.apps.googleusercontent.com', '', 'Elders'], [$stored->config()['client_id'], $stored->config()['redirect_uri'], $stored->config()['folder_name']]);
+        $this->assertSame(self::SECRET, $stored->clientSecret());
+
+        // The same values again, or an empty secret, need no password.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Elders']))->assertOk();
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Elders', 'client_secret' => '']))->assertOk();
+
+        // With the own password each change goes through.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['folder_name' => 'Andere map', 'client_secret' => 'een-ander-geheim-1234', 'password' => 'password']))
+            ->assertOk()->assertJsonPath('drive.folder_name', 'Andere map');
+        $this->assertSame('een-ander-geheim-1234', app(DriveSettings::class)->clientSecret());
+    }
+
     public function test_connecting_stores_the_refresh_token_and_finds_the_folder(): void
     {
         (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');

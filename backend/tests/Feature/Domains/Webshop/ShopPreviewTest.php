@@ -78,6 +78,10 @@ final class ShopPreviewTest extends TestCase
         $this->assertFalse($preview->active($this->shopRequest('/?voorbeeld=1', $this->sessionCookie(User::factory()->withRole('klant')->create()))));
         $this->assertFalse($preview->active($this->shopRequest('/?voorbeeld=1', $this->sessionCookie(null))));
         $this->assertFalse($preview->active($this->shopRequest('/?voorbeeld=1', '')));
+        // Melding: TAK-0310: a beheerder whose mandatory 2FA is not confirmed yet gets the published shop too.
+        $withoutTwoFactor = $this->sessionCookie(User::factory()->withRole('beheerder')->create());
+        $this->assertFalse($preview->active($this->shopRequest('/?voorbeeld=1', $withoutTwoFactor)));
+        $this->assertNotSame('Zomeractie', $this->noticeFor($this->shopRequest('/?voorbeeld=1', $withoutTwoFactor)));
         $disabled = $this->sessionCookie(User::factory()->admin()->disabled()->create());
         $this->assertFalse($preview->active($this->shopRequest('/?voorbeeld=1', $disabled)));
         $this->assertNotSame('Zomeractie', $this->noticeFor($this->shopRequest('/?voorbeeld=1', $disabled)));

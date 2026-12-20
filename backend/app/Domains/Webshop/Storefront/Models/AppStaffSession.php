@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Models\User;
 use Illuminate\Auth\SessionGuard;
@@ -75,6 +76,15 @@ final class AppStaffSession
     {
         $user = $this->user($request);
 
-        return $user !== null && ! $user->isCustomer();
+        return $user !== null && $this->isStaffUser($user);
+    }
+
+    /**
+     * Whether this app account counts as staff for the shop: enabled, not a customer, and not a user with `beheer` whose
+     * mandatory 2FA is not confirmed yet (the app only lets such a user set up 2FA; Melding: TAK-0310).
+     */
+    public function isStaffUser(User $user): bool
+    {
+        return ! $user->isDisabled() && ! $user->isCustomer() && ! RequireConfirmedTwoFactor::isMissingFor($user);
     }
 }

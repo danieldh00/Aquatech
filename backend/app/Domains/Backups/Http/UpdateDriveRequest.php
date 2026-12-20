@@ -8,7 +8,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * The settings of the Google Drive copy. The client secret is optional: empty keeps the stored one. Weakening the copy
- * (switching it off or keeping fewer days) asks the own password again (TAK-0192, S-03).
+ * (switching it off or keeping fewer days, TAK-0192, S-03) or pointing it elsewhere while it is on (another client ID,
+ * secret, redirect URI or folder; Melding: TAK-0309) asks the own password again. First-time setup (copy off) does not.
  */
 final class UpdateDriveRequest extends FormRequest
 {
@@ -36,7 +37,7 @@ final class UpdateDriveRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
-            if ($validator->errors()->isEmpty() && $this->weakens()) {
+            if ($validator->errors()->isEmpty() && ($this->weakens() || $this->redirects())) {
                 $this->checkPassword($validator);
             }
         }];
@@ -48,6 +49,28 @@ final class UpdateDriveRequest extends FormRequest
         $current = app(DriveSettings::class)->config();
 
         return $current['enabled'] && (! $this->boolean('enabled') || $this->integer('keep_days') < $current['keep_days']);
+    }
+
+    /**
+     * Whether the copy, while on, would go to another Google app or folder: a different client ID, redirect URI or
+     * folder (compared as stored, after cleaning), or a client secret that differs from the stored one.
+     */
+    private function redirects(): bool
+    {
+        $drive = app(DriveSettings::class);
+        $current = $drive->config();
+        if (! $current['enabled']) {
+            return false;
+        }
+        $next = DriveSettings::cleanConfig($this->config());
+        foreach (['client_id', 'redirect_uri', 'folder_name'] as $key) {
+            if ($next[$key] !== $current[$key]) {
+                return true;
+            }
+        }
+        $secret = $this->clientSecret();
+
+        return $secret !== null && ! hash_equals($drive->clientSecret(), $secret);
     }
 
     /**
