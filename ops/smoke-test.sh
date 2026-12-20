@@ -140,10 +140,10 @@ ok "security headers, noindex and no-cache on index.html"
 # HSTS on every kind of answer (Melding: TAK-0303): the shop, the SPA, the planner, the PWA and Laravel's API answers, only when the
 # tunnel reports https. A new location that forgets spa-headers.conf, laravel.conf or planner-headers.conf fails here.
 for path in / /app/inloggen /app/beregening/ /pwa/ /api/health /api/status; do
-  out="$(get "$path" --header 'X-Forwarded-Proto: https')" || fail "$path (https)"
-  has "$out" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $out"
-  out="$(get "$path")" || fail "$path (http)"
-  has "$out" 'strict-transport-security' && fail "$path: Strict-Transport-Security must not be sent over plain http: $out"
+  hsts="$(get "$path" --header 'X-Forwarded-Proto: https')" || fail "$path (https)"
+  has "$hsts" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $hsts"
+  hsts="$(get "$path")" || fail "$path (http)"
+  has "$hsts" 'strict-transport-security' && fail "$path: Strict-Transport-Security must not be sent over plain http: $hsts"
 done
 ok "Strict-Transport-Security on the shop, SPA, planner, PWA and API over https, not over http"
 
