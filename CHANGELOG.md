@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.98.9
+
+- Backups: `UpdateDriveRequest` asks the own password when Drive is on and client ID, redirect URI, folder or a different client secret is sent (Melding: TAK-0309). First-time setup with the copy off stays without password.
+- Webshop: `LoginController` refuses a shop session to a `beheer` user without confirmed 2FA (`RequireConfirmedTwoFactor::isMissingFor`), same 403 `two_factor` answer; `AppStaffSession::isStaffUser` (used by `ShopPreview` and the staff button) excludes such users and disabled accounts (Melding: TAK-0310).
+
 ## 1.98.8
 
 - `deploy/apps01/wal/pitr-restore.sh test` (Melding: TAK-0204): de wegwerpdatabase start met `hot_standby=off`. Met hot standby aan breekt PostgreSQL het herstel af omdat `max_connections` (10) lager is dan op productie (60): "recovery aborted because of insufficient parameter settings". Lokaal nagespeeld met PostgreSQL 16 (aan: afgebroken, uit: hersteld en gepromoveerd).

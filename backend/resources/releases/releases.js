@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.98.9',
+      date: '2026-12-20',
+      title: 'Extra wachtwoordcontrole voor Google Drive en 2FA-check in de webshop',
+      items: [
+        { text: 'Beheer > Koppelingen > Google Drive vraagt nu ook je eigen wachtwoord als je de Google-app (client ID, secret, redirect URI) of de map wijzigt terwijl de kopie aan staat.', for: ['beheer'] },
+        { text: 'Een beheerder die tweestapsverificatie nog niet heeft ingesteld, kan niet meer inloggen in de webshop en ziet het conceptvoorbeeld van de webshop niet.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.98.8',
       date: '2026-12-19',
       title: 'Herstelproef tot op een moment werkt weer',
