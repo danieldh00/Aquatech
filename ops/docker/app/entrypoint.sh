@@ -42,10 +42,12 @@ case "${1:-app}" in
     # Two workers (Melding: TAK-0190): `database` for mail and short jobs, `database_long` for long work (Drive copies
     # and checks, AI lookups, Visma rounds), so mail never waits behind an hour-long job. Each worker starts again
     # after --max-time; on a stop signal every worker gets SIGTERM and finishes its current job first.
+    # Each worker gets at most 224M PHP memory, so both together stay below the container's 512m (compose.yaml,
+    # Melding: TAK-0305): one heavy job then fails on its own instead of the kernel killing the whole container.
     worker() {
       trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM INT
       while :; do
-        php artisan queue:work "$@" &
+        php -d memory_limit=224M artisan queue:work "$@" &
         pid=$!
         wait "$pid" || sleep 5
       done

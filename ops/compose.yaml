@@ -138,7 +138,8 @@ services:
       DB_PASSWORD_FILE: /run/secrets/db_app_password
       GRAPH_CLIENT_SECRET_FILE: /run/secrets/graph_client_secret
     networks: [data, uitgang]
-    mem_limit: 256m
+    # Two workers of at most 224M PHP memory each (entrypoint.sh) plus process overhead (Melding: TAK-0305).
+    mem_limit: 512m
     healthcheck:
       # A worker that crash-loops never stays up long enough to pass: `up --wait` fails and 0002 rolls back.
       test: ['CMD-SHELL', 'pgrep -f "artisan queue:work" >/dev/null']
