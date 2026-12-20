@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.6',
+      date: '2026-12-20',
+      title: 'Winkelmodellen opgesplitst en rijen bewaren hun invoer',
+      items: [],
+    },
+    {
       version: '1.99.5',
       date: '2026-12-20',
       title: 'Grote schermen opgesplitst in kleinere onderdelen',
