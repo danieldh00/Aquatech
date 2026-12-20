@@ -12,6 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Card "Levermethode en levertijd" of an article (ADR 0093, Melding: TAK-0101): which delivery methods may carry the
@@ -145,7 +146,7 @@ async function save(): Promise<void> {
 
       <div
         v-for="(row, index) in rows"
-        :key="index"
+        :key="rowKey(row)"
         class="rule"
       >
         <UiFormGrid :columns="3">

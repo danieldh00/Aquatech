@@ -10,6 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Purchase discounts of a supplier per category or article (ADR 0127, Melding: TAK-0015). A price list with gross prices
@@ -122,7 +123,7 @@ function errorOf(index: number, field: string): string | undefined {
     >
       <div
         v-for="(row, index) in rows"
-        :key="index"
+        :key="rowKey(row)"
         class="rule"
       >
         <UiField

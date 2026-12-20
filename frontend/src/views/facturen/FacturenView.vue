@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
   downloadInvoiceExport,
@@ -134,11 +135,13 @@ function toggle(id: string, on: boolean): void {
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
 let requestNumber = 0
 
+const leaveSignal = useLeaveSignal()
+
 async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchInvoices({ search: search.value, status: status.value, from: from.value, to: to.value, sort: sort.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchInvoices({ search: search.value, status: status.value, from: from.value, to: to.value, sort: sort.value, page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     invoices.value = result.data
     total.value = result.total
@@ -147,7 +150,7 @@ async function load(): Promise<void> {
     selected.value = []
     loadError.value = null
   } catch (error) {
-    if (current !== requestNumber) return
+    if (current !== requestNumber || isAbortError(error)) return
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
     if (current === requestNumber) loading.value = false

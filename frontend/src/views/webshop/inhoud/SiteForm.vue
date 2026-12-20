@@ -11,6 +11,7 @@ import PartActions from './PartActions.vue'
 import PartStatus from './PartStatus.vue'
 import TextField from './TextField.vue'
 import { usePartActions } from './use-part-actions'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Tab "Startpagina en gegevens": the blocks of the shop's home page, header and footer (notice bar, hero, banners,
@@ -136,7 +137,7 @@ function uploadFailed(message: string): void {
       <div>
         <div
           v-for="(item, index) in site.banners.items"
-          :key="index"
+          :key="rowKey(item)"
           class="sc-row"
         >
           <ImagePicker
@@ -184,7 +185,7 @@ function uploadFailed(message: string): void {
       <div>
         <div
           v-for="(item, index) in site.columns.items"
-          :key="index"
+          :key="rowKey(item)"
           class="sc-row"
         >
           <TextField
@@ -232,7 +233,7 @@ function uploadFailed(message: string): void {
       <div>
         <div
           v-for="(item, index) in site.benefits.items"
-          :key="index"
+          :key="rowKey(item)"
           class="sc-row"
         >
           <ImagePicker
@@ -280,7 +281,7 @@ function uploadFailed(message: string): void {
       <div>
         <div
           v-for="(item, index) in site.brands.items"
-          :key="index"
+          :key="rowKey(item)"
           class="sc-row"
         >
           <ImagePicker

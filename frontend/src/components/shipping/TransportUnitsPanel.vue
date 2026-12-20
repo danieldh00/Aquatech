@@ -25,6 +25,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Shipment units of one transport order (Melding: TAK-0035): pallets, colli and envelopes with L x B x H in cm and
@@ -296,7 +297,7 @@ async function save(): Promise<void> {
 
       <div
         v-for="(row, index) in rows"
-        :key="index"
+        :key="rowKey(row)"
         class="unit"
       >
         <div class="unit-head">

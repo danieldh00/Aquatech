@@ -21,6 +21,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { rowKey } from '@/utils/row-key'
 
 /**
  * Documents, legs and planned-versus-actual of one shipment (Melding: TAK-0088): PDFs kept with the shipment (choose
@@ -230,7 +231,7 @@ function sizeText(bytes: number): string {
         </p>
         <div
           v-for="(leg, index) in legs"
-          :key="index"
+          :key="rowKey(leg)"
           class="leg"
         >
           <UiFormGrid :columns="3">
