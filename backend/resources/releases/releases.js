@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.5',
+      date: '2026-12-20',
+      title: 'Grote schermen opgesplitst in kleinere onderdelen',
+      items: [],
+    },
+    {
       version: '1.99.4',
       date: '2026-12-20',
       title: 'AI-kenmerken eerst controleren voor ze in de webshop komen',
