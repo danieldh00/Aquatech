@@ -15,11 +15,15 @@ use App\Domains\ServiceRequests\ServiceRequestPersonData;
 use App\Domains\Webshop\WebshopPersonData;
 use App\Domains\WorkOrders\WorkOrderPersonData;
 use App\Support\Tenancy\Tenancy;
+use App\Support\Tenancy\TenantDatabaseSession;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\ConnectionEstablished;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Hashing\HashManager;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -76,6 +80,10 @@ class AppServiceProvider extends ServiceProvider
         // personal_access_tokens). Without this an `Authorization: Bearer` header made auth:sanctum query that table
         // and answer 500. The AI connection has its own bearer tokens (AuthenticateConnectorToken, ADR 0025).
         Sanctum::getAccessTokenFromRequestUsing(static fn (): ?string => null);
+
+        // Row-level security per organisation (ADR 0162): every database connection says which organisation it is for.
+        Event::listen(ConnectionEstablished::class, [TenantDatabaseSession::class, 'established']);
+        Event::listen(TransactionRolledBack::class, [TenantDatabaseSession::class, 'rolledBack']);
     }
 
     /**
