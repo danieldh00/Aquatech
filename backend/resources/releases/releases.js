@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.2',
+      date: '2026-12-20',
+      title: 'Extra beveiliging van gegevens per organisatie in de database',
+      items: [
+        { text: 'De database laat de app nu alleen gegevens van de eigen organisatie zien (row-level security). Je merkt er niets van; het is een extra slot achter de bestaande controle in de app.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.99.1',
       date: '2026-12-20',
       title: 'Veiliger: HSTS overal, oude winkel-API weg, status zonder buildnummer',
