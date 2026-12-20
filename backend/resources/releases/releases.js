@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.4',
+      date: '2026-12-20',
+      title: 'AI-kenmerken eerst controleren voor ze in de webshop komen',
+      items: [
+        { text: 'Kenmerken die de AI vindt (opzoeken op internet of uit een PDF) komen eerst als concept binnen, met bron en citaat. Ze staan pas in de webshop nadat je ze accepteert.', for: ['voorraad'] },
+        { text: 'Bovenaan Artikelen staat een melding als er kenmerken te controleren zijn. "Toon deze artikelen" filtert de lijst; op het artikel accepteer je ze één voor één of allemaal, of gooi je ze weg.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.99.3',
       date: '2026-12-20',
       title: 'Veiliger PDF\'s in de webshop en betere serverbewaking',
