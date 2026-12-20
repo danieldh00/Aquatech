@@ -137,6 +137,16 @@ has "$out" 'x-robots-tag: noindex' || fail "X-Robots-Tag missing"
 has "$out" 'cache-control: no-cache' || fail "index.html must be no-cache"
 ok "security headers, noindex and no-cache on index.html"
 
+# HSTS on every kind of answer (Melding: TAK-0303): the shop, the SPA, the planner, the PWA and Laravel's API answers, only when the
+# tunnel reports https. A new location that forgets spa-headers.conf, laravel.conf or planner-headers.conf fails here.
+for path in / /app/inloggen /app/beregening/ /pwa/ /api/health /api/status; do
+  out="$(get "$path" --header 'X-Forwarded-Proto: https')" || fail "$path (https)"
+  has "$out" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $out"
+  out="$(get "$path")" || fail "$path (http)"
+  has "$out" 'strict-transport-security' && fail "$path: Strict-Transport-Security must not be sent over plain http: $out"
+done
+ok "Strict-Transport-Security on the shop, SPA, planner, PWA and API over https, not over http"
+
 asset="$(grep -o '/app/spa-assets/[A-Za-z0-9._-]*\.js' <<<"$out" | head -n1)"
 [ -n "$asset" ] || fail "no /app/spa-assets/ script in index.html (SPA not built with base /app/?)"
 out="$(get "$asset")" || fail "$asset"

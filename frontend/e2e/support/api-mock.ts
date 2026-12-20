@@ -41,7 +41,8 @@ export interface MockState {
  */
 export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<MockState> {
   const state: MockState = { visitor }
-  await page.route('**/api/status', (route) => route.fulfill({ json: { status: 'ok', version: '0.0.0-e2e' } }))
+  await page.route('**/api/status', (route) => route.fulfill({ json: { status: 'ok' } }))
+  await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, version: '0.0.0-e2e', maintenance: false } }))
   await page.route('**/sanctum/csrf-cookie', (route) =>
     route.fulfill({ status: 204, headers: { 'set-cookie': 'XSRF-TOKEN=e2e; Path=/; SameSite=Lax' } }),
   )

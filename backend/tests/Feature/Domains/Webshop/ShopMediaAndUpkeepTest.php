@@ -101,7 +101,7 @@ final class ShopMediaAndUpkeepTest extends TestCase
             ->assertJsonPath('articles.0.packagings.2.business', ['excl_cents' => 9000, 'incl_cents' => 10890]);
     }
 
-    public function test_picture_and_public_pdf_only_for_catalogue_articles_with_a_shop_token(): void
+    public function test_picture_and_public_pdf_only_for_catalogue_articles(): void
     {
         $article = $this->shopArticle('SPR-1', 1000);
         $public = $this->withMedia($article);
@@ -109,7 +109,6 @@ final class ShopMediaAndUpkeepTest extends TestCase
         $this->assertIsString($internal);
         $headers = $this->shopHeaders();
 
-        $this->get("/api/shop/articles/{$article->id}/image")->assertUnauthorized();
         $image = $this->get("/api/shop/articles/{$article->id}/image", $headers)->assertOk()->assertHeader('Content-Type', 'image/png');
         $etag = (string) $image->headers->get('ETag');
         $this->get("/api/shop/articles/{$article->id}/image", [...$headers, 'If-None-Match' => $etag])->assertStatus(304);

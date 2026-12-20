@@ -88,7 +88,7 @@ ops/smoke-test.sh aquatech-app:lokaal aquatech-web:lokaal
 The smoke test starts the whole stack with throwaway secrets and its own database and checks: `/up` and
 `/api/status` through nginx and PHP-FPM; that every `/app/` path gives the SPA and `/app/api/…` is 404; that nginx
 proxies nowhere but Laravel; that shop pages and forms are answered by Laravel; the security and cache headers; the
-database roles and that every table is in schema `hub`. Then it cleans up.
+database roles and that every table is in schema `hub`; and `Strict-Transport-Security` on the shop, SPA, planner, PWA and API answers over https. Then it cleans up.
 
 Servertaken tests (no Docker needed, faked `docker`, `git`, `systemctl`):
 

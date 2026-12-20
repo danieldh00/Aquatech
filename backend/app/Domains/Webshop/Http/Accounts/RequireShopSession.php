@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Lets a request through only with a valid shop session (header X-Shop-Session, ADR 0048); the account is the request
- * attribute `shop_user`. Runs after AuthenticateShopClient: only the shop itself can send the header.
+ * attribute `shop_user`. Only the shop itself runs it, in this process (Storefront/Forms/ShopAccountApi).
  */
 final class RequireShopSession
 {

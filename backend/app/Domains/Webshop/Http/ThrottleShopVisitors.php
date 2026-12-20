@@ -2,7 +2,6 @@
 
 namespace App\Domains\Webshop\Http;
 
-use App\Domains\Webshop\ShopClient;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,9 +12,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Limits the shop routes per visitor of the shop, not per caller address (ADR 0046). The shop calls from one server,
  * so a limit per address would let one visitor stop checkout for everybody. The shop names its visitor in the header
  * `X-Shop-Visitor` (an opaque id of at most 128 characters, such as a hash of the visitor's address); without it the
- * address of the caller counts. A wider limit per shop client is the ceiling. Runs after AuthenticateShopClient.
+ * address of the caller counts. A wider limit for all visitors together is the ceiling (the client token check is gone,
+ * Melding: TAK-0304).
  *
- * Usage: `ThrottleShopVisitors::class.':orders,60,6000'` = bucket, per visitor per minute, per client per minute.
+ * Usage: `ThrottleShopVisitors::class.':orders,60,6000'` = bucket, per visitor per minute, all visitors per minute.
  */
 final class ThrottleShopVisitors
 {
@@ -26,11 +26,9 @@ final class ThrottleShopVisitors
      */
     public function handle(Request $request, Closure $next, string $bucket, string $perVisitor, string $perClient): Response
     {
-        $client = $request->attributes->get('shop_client');
-        $clientId = $client instanceof ShopClient ? (string) $client->id : 'none';
         $keys = [
-            "shop:{$bucket}:visitor:{$clientId}:".self::visitorOf($request) => (int) $perVisitor,
-            "shop:{$bucket}:client:{$clientId}" => (int) $perClient,
+            "shop:{$bucket}:visitor:".self::visitorOf($request) => (int) $perVisitor,
+            "shop:{$bucket}:all" => (int) $perClient,
         ];
         foreach ($keys as $key => $limit) {
             if (RateLimiter::tooManyAttempts($key, $limit)) {

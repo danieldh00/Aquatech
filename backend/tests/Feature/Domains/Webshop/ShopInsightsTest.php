@@ -30,7 +30,6 @@ final class ShopInsightsTest extends TestCase
         $this->postJson('/api/shop/search-misses', ['term' => '0612345678'], $headers)->assertNoContent();
         $this->postJson('/api/shop/search-misses', ['term' => 'x'], $headers)->assertNoContent();
         $this->postJson('/api/shop/search-misses', [], $headers)->assertUnprocessable();
-        $this->postJson('/api/shop/search-misses', ['term' => 'sproeier'])->assertUnauthorized();
 
         $this->getJson('/api/webshop/search-misses')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create());

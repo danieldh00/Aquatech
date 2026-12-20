@@ -82,10 +82,8 @@ final class ShopAccountsTest extends TestCase
         return $this->shopHeaders() + ['X-Shop-Session' => $session];
     }
 
-    public function test_only_a_shop_client_reaches_the_account_routes_and_input_is_checked(): void
+    public function test_the_account_routes_need_a_session_and_input_is_checked(): void
     {
-        $this->postJson('/api/shop/account/register', $this->registration())->assertUnauthorized();
-        $this->getJson('/api/shop/account')->assertUnauthorized();
         $this->getJson('/api/shop/account', $this->shopHeaders())->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
         $this->getJson('/api/shop/account', $this->sessionHeaders('sps_wrong'))->assertUnauthorized();
 
@@ -176,10 +174,9 @@ final class ShopAccountsTest extends TestCase
             ->assertForbidden()->assertJsonPath('code', 'two_factor');
     }
 
-    public function test_shop_staff_check_sees_staff_signed_in_to_the_app_only_for_the_shop_client(): void
+    public function test_shop_staff_check_sees_staff_signed_in_to_the_app(): void
     {
-        // Without a shop key nobody can ask; without an app session the answer is no.
-        $this->getJson('/api/shop/staff')->assertUnauthorized();
+        // Without an app session the answer is no.
         $this->getJson('/api/shop/staff', $this->shopHeaders())->assertOk()->assertExactJson(['staff' => false]);
 
         $admin = User::factory()->admin()->create();
