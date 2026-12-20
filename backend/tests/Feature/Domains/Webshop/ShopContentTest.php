@@ -109,12 +109,8 @@ final class ShopContentTest extends TestCase
         $this->getJson('/api/shop/content', $this->shopHeaders())->assertJsonPath('menu.roots.1.name', 'Stroom');
     }
 
-    public function test_the_shop_reads_content_only_with_its_key_and_sees_drafts_only_in_preview(): void
+    public function test_the_shop_sees_drafts_only_in_preview(): void
     {
-        $this->getJson('/api/shop/content')->assertUnauthorized();
-        $this->getJson('/api/shop/content', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
-        $this->getJson('/api/shop/content/images/'.'33333333-3333-4333-8333-333333333333')->assertUnauthorized();
-
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/webshop/content/pages/klantenservice', ['title' => 'Klantenservice', 'blocks' => [['type' => 'text', 'html' => '<p>Bel ons.</p>']]])->assertOk();
         $headers = $this->shopHeaders();
@@ -183,7 +179,6 @@ final class ShopContentTest extends TestCase
         $this->get("/api/webshop/content/images/{$id}")->assertOk()->assertHeader('Content-Type', 'image/png')
             ->assertHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         $this->get("/api/shop/content/images/{$id}", $this->shopHeaders())->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
-        $this->get("/api/shop/content/images/{$id}")->assertUnauthorized();
 
         $this->putJson('/api/webshop/content/pages/fotos', ['title' => 'Foto\'s', 'blocks' => [['type' => 'text', 'html' => '<img src="media:'.$id.'" alt="Tuin">']]])->assertOk();
         $this->deleteJson("/api/webshop/content/images/{$id}")->assertStatus(409)->assertJsonPath('error', 'in_use');

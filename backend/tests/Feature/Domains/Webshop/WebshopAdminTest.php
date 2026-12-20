@@ -3,7 +3,6 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\CatalogueFeed;
-use App\Domains\Webshop\ShopClient;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,40 +11,11 @@ use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
- * The app side of the webshop: shop clients, category discounts and the webshop terms of an article.
+ * The app side of the webshop: category discounts and the webshop terms of an article.
  */
 final class WebshopAdminTest extends TestCase
 {
     use RefreshDatabase, WebshopOn, WebshopTestHelpers;
-
-    public function test_shop_clients_show_the_token_once(): void
-    {
-        $this->getJson('/api/webshop/clients')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
-        $this->getJson('/api/webshop/clients')->assertForbidden();
-
-        $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/webshop/clients', ['name' => ''])->assertUnprocessable()->assertJsonValidationErrors('name');
-        $created = $this->postJson('/api/webshop/clients', ['name' => 'Webshop apps01'])->assertCreated();
-        $token = $created->json('token');
-        $this->assertIsString($token);
-        $this->assertStringStartsWith(ShopClient::PREFIX, $token);
-        $created->assertJsonPath('token_hint', substr($token, -4));
-
-        $list = $this->getJson('/api/webshop/clients')->assertOk()->assertJsonCount(1, 'clients');
-        $this->assertStringNotContainsString($token, (string) $list->getContent());
-        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertOk();
-
-        $id = $created->json('id');
-        $this->assertIsString($id);
-        $this->postJson("/api/webshop/clients/{$id}/revoke")->assertOk()->assertJsonPath('revoked_at', fn (mixed $value): bool => is_string($value));
-        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
-        $this->postJson('/api/webshop/clients/019b0000-0000-7000-8000-000000000000/revoke')->assertNotFound();
-
-        DB::table('shop_clients')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
-        $this->postJson("/api/webshop/clients/{$id}/revoke")->assertNotFound();
-        $this->getJson('/api/webshop/clients')->assertJsonCount(0, 'clients');
-    }
 
     public function test_category_discounts_replace_the_list(): void
     {

@@ -104,7 +104,6 @@ final class DropshippingTest extends TestCase
         $order = $this->dropshipOrder();
         $other = $this->customer('zakelijk');
 
-        $this->call('PUT', '/api/shop/orders/'.$order.'/packing-slip?pages=1', [], [], [], ['CONTENT_TYPE' => 'application/pdf', 'HTTP_ACCEPT' => 'application/json'], self::pdf())->assertUnauthorized();
         $this->upload($order, self::pdf(), $other->id)->assertNotFound();
         $this->upload($order, self::pdf(), headers: ['Content-Type' => 'text/plain'])->assertUnprocessable();
         $this->upload($order, self::pdf(), pages: 0)->assertUnprocessable()->assertJsonValidationErrors('pages');
@@ -117,6 +116,7 @@ final class DropshippingTest extends TestCase
         $plain = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['customer_id' => $this->customerId]);
         $this->upload($plain, self::pdf())->assertConflict()->assertJsonPath('code', 'not_dropshipping');
 
+        $this->freshShopLimits();
         $this->upload($order, self::pdf(2))->assertOk()->assertJsonPath('slip.pages', 2)->assertJsonPath('slip.name', 'Pakbon '.WebOrder::query()->select(['number'])->findOrFail($order)->number.'.pdf');
         $this->upload($order, self::pdf(3))->assertOk()->assertJsonPath('slip.pages', 3);
         $this->assertSame(1, WebOrderSlip::query()->count());

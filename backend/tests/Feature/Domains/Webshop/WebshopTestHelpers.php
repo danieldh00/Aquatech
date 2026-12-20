@@ -11,8 +11,9 @@ use App\Domains\PriceAgreements\PriceGroupRule;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
-use App\Domains\Webshop\ShopClient;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -20,22 +21,34 @@ use Illuminate\Support\Str;
  */
 trait WebshopTestHelpers
 {
-    /** A shop client; returns its token. */
-    private function shopToken(): string
+    /**
+     * Registers the test-only copy of the removed token API /api/shop/* (Melding: TAK-0304) before every test that uses this
+     * trait (Laravel calls it as the trait's setUp). Production has no such routes.
+     */
+    protected function setUpWebshopTestHelpers(): void
     {
-        $token = ShopClient::PREFIX.Str::random(48);
-        $client = new ShopClient;
-        $client->forceFill(['name' => 'Webshop', 'token_hash' => ShopClient::hash($token), 'token_hint' => substr($token, -4)])->save();
-
-        return $token;
+        Route::middleware('api')->prefix('api')->group(base_path('tests/Support/shop-api-routes.php'));
+        Route::getRoutes()->refreshNameLookups();
+        Route::getRoutes()->refreshActionLookups();
     }
 
     /**
-     * @return array{Authorization: string}
+     * The request headers of a call to /api/shop/...: none, there is no client token any more.
+     *
+     * @return array<string, string>
      */
     private function shopHeaders(): array
     {
-        return ['Authorization' => 'Bearer '.$this->shopToken()];
+        return [];
+    }
+
+    /**
+     * Starts the per-visitor limits of the shop routes (ThrottleShopVisitors) over, as a visitor that waited a minute. Before
+     * Melding: TAK-0304 every shopHeaders() call made a new client with its own limits, and some tests relied on that.
+     */
+    private function freshShopLimits(): void
+    {
+        Cache::flush();
     }
 
     private function category(string $name, ?Category $parent = null): Category
@@ -121,6 +134,6 @@ trait WebshopTestHelpers
         }
         $user = User::query()->findOrFail($customer->user_id);
 
-        return ['Authorization' => 'Bearer '.$this->shopToken(), ShopSessions::HEADER => app(ShopSessions::class)->start($user)];
+        return [ShopSessions::HEADER => app(ShopSessions::class)->start($user)];
     }
 }

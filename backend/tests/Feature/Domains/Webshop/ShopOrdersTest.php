@@ -4,7 +4,6 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
-use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\LatePaymentMail;
 use App\Domains\Webshop\Orders\MollieGateway;
@@ -122,21 +121,12 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame(0, DB::table('web_orders')->count());
     }
 
-    public function test_only_a_shop_client_places_orders_and_input_is_checked(): void
+    public function test_order_input_is_checked(): void
     {
-        $this->postJson('/api/shop/orders', $this->order())->assertUnauthorized();
         $this->postJson('/api/shop/orders', $this->order(['lines' => [], 'shipping_method' => 'drone']), $this->shopHeaders())
             ->assertUnprocessable()->assertJsonValidationErrors(['lines', 'shipping_method']);
         $this->postJson('/api/shop/orders', $this->order(['address' => ['street' => 'x']]), $this->shopHeaders())
             ->assertUnprocessable()->assertJsonValidationErrors(['address.name', 'address.city']);
-    }
-
-    public function test_guessing_shop_tokens_is_limited(): void
-    {
-        for ($attempt = 0; $attempt < AuthenticateShopClient::MAX_FAILURES; $attempt++) {
-            $this->getJson('/api/shop/orders/00000000-0000-4000-8000-000000000000', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
-        }
-        $this->getJson('/api/shop/orders/00000000-0000-4000-8000-000000000000', ['Authorization' => 'Bearer shp_wrong'])->assertTooManyRequests();
     }
 
     public function test_limit_counts_per_shop_visitor_so_one_visitor_does_not_stop_the_others(): void

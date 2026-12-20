@@ -110,10 +110,4 @@ final class ContactTest extends TestCase
         $this->postJson('/api/shop/contact', $this->message(), $this->shopHeaders())->assertStatus(503)->assertJsonPath('code', 'mail_unavailable');
         Mail::assertNothingQueued();
     }
-
-    public function test_only_the_shop_client_may_call_it(): void
-    {
-        $this->postJson('/api/shop/contact', $this->message())->assertUnauthorized();
-        Mail::assertNothingQueued();
-    }
 }

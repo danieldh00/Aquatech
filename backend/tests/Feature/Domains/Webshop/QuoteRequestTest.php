@@ -156,6 +156,7 @@ final class QuoteRequestTest extends TestCase
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'NOPE', 'qty' => 1]]], $headers)
             ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
         // The module switch off: never.
+        $this->freshShopLimits();
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => false]);
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => true]);

@@ -1,4 +1,4 @@
-import { fetchStatus } from '@/api/status'
+import { fetchRelease } from '@/api/status'
 
 /*
  * New release in the mobile app (Melding: TAK-0036). A phone keeps an installed app open in the background, so it
@@ -101,7 +101,7 @@ export function watchServiceWorker(
 /** The release the server runs now, or null when it cannot be read. */
 export async function serverRelease(): Promise<string | null> {
   try {
-    return (await fetchStatus()).version
+    return await fetchRelease()
   } catch {
     return null
   }

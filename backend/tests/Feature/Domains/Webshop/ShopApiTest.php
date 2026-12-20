@@ -8,7 +8,6 @@ use App\Domains\Webshop\Orders\SettingsPayments;
 use App\Domains\Webshop\Orders\ShopAddress;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShopArticleTerms;
-use App\Domains\Webshop\ShopClient;
 use App\Domains\Webshop\StockAvailability;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,16 +28,6 @@ final class ShopApiTest extends TestCase
         parent::setUp();
         // These tests price without stock; the test on stock sets its own stock (the real one comes from Voorraad).
         $this->app->instance(StockAvailability::class, new NoStockInformation);
-    }
-
-    public function test_only_a_valid_shop_token_gets_in(): void
-    {
-        $this->getJson('/api/shop/catalogue')->assertUnauthorized()->assertJsonPath('code', 'shop_client_unauthenticated');
-        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
-        $token = $this->shopToken();
-        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertOk();
-        ShopClient::query()->update(['revoked_at' => now()]);
-        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
     }
 
     public function test_catalogue_has_only_published_articles_with_their_prices(): void
