@@ -11,6 +11,9 @@ on:
   pull_request:
   push:
     branches: [master]
+  # Started by release.yml after it committed the version bump ([skip ci] commits start no push run), so the published
+  # image carries the new version in /api/health and the news (Melding: TAK-0301). Manual runs on master publish too.
+  workflow_dispatch:
   schedule:
     - cron: '47 4 * * 1' # wekelijks: nieuwe kwetsbaarheden in ongewijzigde images
 
@@ -122,7 +125,7 @@ jobs:
   # dus hier mag `packages: write`. Een release (`stable`) komt pas bij de overstap.
   publiceren:
     needs: bouwen
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0159)
     timeout-minutes: 30
     permissions:
