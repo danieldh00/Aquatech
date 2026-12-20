@@ -41,6 +41,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      actions: write # start images.yml after the bump
     steps:
       - name: Wait so merges close together share one release
         if: ${{ github.event_name == 'push' }}
@@ -83,9 +84,18 @@ jobs:
             git add -A $files
             git commit -m "Release $version [skip ci]"
             if git -c "http.https://github.com/.extraheader=$auth_header" push origin HEAD:master; then
+              echo "bumped=true" >> "$GITHUB_OUTPUT"
               break
             fi
             echo "Push mislukt (poging $attempt); opnieuw op de nieuwste master."
             [ "$attempt" = 5 ] && exit 1
             sleep $((attempt * 5))
           done
+      # The bump commit has [skip ci], so images.yml built the merge commit WITHOUT the new version: the server kept
+      # running an image that reports the previous version and the smoke tests waited for a version that never came
+      # (Melding: TAK-0301). Build and publish once more from the bump commit.
+      - name: Images opnieuw bouwen met de nieuwe versie
+        if: ${{ steps.bump.outputs.bumped == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run images.yml --ref master
