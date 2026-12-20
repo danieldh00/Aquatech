@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Media;
 
 use App\Domains\Articles\Article;
+use App\Support\Pdf\PdfRebuild;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
@@ -19,6 +20,9 @@ final class ArticleMedia
     public const int THUMB_MAX_SIDE = 480;
 
     public const int THUMB_MAX_BYTES = 102_400;
+
+    /** A PDF offered in the shop has at most this many pages (PdfRebuild refuses more). */
+    public const int PUBLIC_MAX_PAGES = 200;
 
     /**
      * Picture and PDFs of an article, without bytes.
@@ -140,6 +144,37 @@ final class ArticleMedia
             'public' => false,
             'data' => Crypt::encryptString($bytes),
         ])->save();
+
+        return null;
+    }
+
+    /**
+     * Makes a PDF public or private. Before a PDF goes public it is rebuilt from its pages only (PdfRebuild, the same
+     * as a packing slip): links, actions, forms, attachments and metadata stay behind, so what the shop offers can
+     * carry nothing active even when the upload screen (PdfCheck) missed something. The rebuilt file replaces the
+     * stored one. Null when done; otherwise the Dutch reason the PDF cannot be offered.
+     */
+    public function setPublic(ArticleDocument $document, bool $public): ?string
+    {
+        if (! $public || $document->public) {
+            ArticleDocument::query()->whereKey($document->id)->update(['public' => $public]);
+
+            return null;
+        }
+        $checked = PdfRebuild::check($this->documentBytes($document), PdfCheck::MAX_BYTES, self::PUBLIC_MAX_PAGES, 'De PDF');
+        if (! isset($checked['bytes'])) {
+            return $checked['error'] ?? PdfRebuild::UNUSABLE;
+        }
+        $hash = hash('sha256', $checked['bytes']);
+        if (ArticleDocument::query()->where('article_id', $document->article_id)->where('content_hash', $hash)->whereKeyNot($document->id)->exists()) {
+            return __('articles.pdf_double');
+        }
+        ArticleDocument::query()->whereKey($document->id)->update([
+            'public' => true,
+            'size_bytes' => strlen($checked['bytes']),
+            'content_hash' => $hash,
+            'data' => Crypt::encryptString($checked['bytes']),
+        ]);
 
         return null;
     }

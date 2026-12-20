@@ -268,7 +268,7 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
             <dd>{{ when(status?.checked_at) }}</dd>
             <template v-if="view.disk_free_pct != null">
               <dt>Schijfruimte vrij</dt>
-              <dd>{{ view.disk_free_pct }}%{{ view.disk_free_pct < 20 ? ' (te weinig: updates stoppen onder 20%)' : '' }}</dd>
+              <dd>{{ view.disk_free_pct }}%{{ view.disk_free_gb != null ? ` (${view.disk_free_gb} GB)` : '' }}{{ view.disk_free_gb != null && view.disk_free_gb < 8 ? ' te weinig: updates stoppen onder 8 GB' : '' }}</dd>
             </template>
           </dl>
           <p

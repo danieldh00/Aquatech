@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Servertaak 0010 — free disk space on the server with a fixed retention (Melding: TAK-0186).
-# Doel:      bring the server back to at least TARGET_FREE_PCT (30%) free, so updates (20% limit in lib.sh), backups and
+# Doel:      bring the server back to at least TARGET_FREE_PCT (30%) free, so updates (8 GB limit in lib.sh), backups and
 #            the restore test keep working, and keep it there with a daily timer. Only old copies go; what is kept:
 #              - nightly dumps of the new stack (backups/postgres/hub-*.dump.enc): the newest KEEP_HUB_DUMPS (7);
 #                the physical backup chains of servertaak 0009 are the main backup and are never touched here

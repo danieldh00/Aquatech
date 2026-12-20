@@ -163,7 +163,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(16, $first['ran']);
+        $this->assertSame(17, $first['ran']);
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -225,7 +225,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 16);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 17);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)
@@ -264,16 +264,18 @@ final class MonitoringTest extends TestCase
             ]));
         };
 
-        $write(22000, 'overgeslagen');
+        // 10 GB free on a 100 GB disk (10%): above the 8 GB update limit, but within the 12 GB warning line (Melding: TAK-0311).
+        $write(10000, 'overgeslagen');
         $this->monitor()->runRound(force: true);
         $disk = MonitorIncident::query()->where('check_key', 'schijf')->whereNull('resolved_at')->sole();
-        $this->assertSame('waarschuwing', $disk->severity, 'below 25% warns before the 20% update limit');
+        $this->assertSame('waarschuwing', $disk->severity, 'below 12 GB warns before the 8 GB update limit');
+        $this->assertStringContainsString('onder 8 GB worden updates geweigerd', $disk->message);
         $this->assertStringContainsString('ongeveer 6000 MB', $disk->message, 'names the next full backup');
         $this->assertStringContainsString('servertaak 0010', $disk->message);
         $backup = MonitorIncident::query()->where('check_key', 'fysieke-back-up')->whereNull('resolved_at')->sole();
         $this->assertSame('waarschuwing', $backup->severity, 'a skipped backup is a warning');
 
-        $write(15000, 'mislukt');
+        $write(6000, 'mislukt');
         $this->monitor()->runRound(force: true);
         $this->assertSame('fout', MonitorIncident::query()->where('check_key', 'schijf')->whereNull('resolved_at')->sole()->severity, 'below the update limit is an error');
         $this->assertSame('fout', MonitorIncident::query()->where('check_key', 'fysieke-back-up')->whereNull('resolved_at')->sole()->severity);
@@ -282,6 +284,45 @@ final class MonitoringTest extends TestCase
         $this->monitor()->runRound(force: true);
         $this->assertSame(0, MonitorIncident::query()->whereIn('check_key', ['schijf', 'fysieke-back-up'])->whereNull('resolved_at')->count(), 'enough room and a good backup close both');
         array_map('unlink', glob($status.'/*') ?: []);
+        rmdir($status);
+    }
+
+    public function test_a_container_restart_since_the_previous_round_is_reported_and_out_of_memory_is_an_error(): void
+    {
+        // Melding: TAK-0311 (audit T-09): the host writes restart counts into status.json; the app cannot see Docker.
+        $status = sys_get_temp_dir().'/bewaking-containers-'.bin2hex(random_bytes(4));
+        mkdir($status);
+        config(['filesystems.update_status' => $status]);
+        $write = static function (array $containers) use ($status): void {
+            file_put_contents($status.'/status.json', json_encode(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'containers' => $containers]));
+        };
+        $open = static fn (): ?MonitorIncident => MonitorIncident::query()->where('check_key', 'containers')->whereNull('resolved_at')->first();
+
+        $write([['name' => 'app', 'restarts' => 1, 'oom' => false], ['name' => 'queue', 'restarts' => 0, 'oom' => false]]);
+        $this->monitor()->runRound(force: true);
+        $this->assertNull($open(), 'the first measurement is only remembered');
+
+        $write([['name' => 'app', 'restarts' => 2, 'oom' => false], ['name' => 'queue', 'restarts' => 0, 'oom' => false]]);
+        $this->monitor()->runRound(force: true);
+        $incident = $open();
+        $this->assertNotNull($incident);
+        $this->assertSame('waarschuwing', $incident->severity);
+        $this->assertStringContainsString('app (1x)', $incident->message);
+
+        $write([['name' => 'app', 'restarts' => 2, 'oom' => false], ['name' => 'queue', 'restarts' => 3, 'oom' => true]]);
+        $this->monitor()->runRound(force: true);
+        $incident = $open();
+        $this->assertNotNull($incident);
+        $this->assertSame('fout', $incident->severity, 'out of memory is an error');
+        $this->assertStringContainsString('queue (3x, geheugen vol)', $incident->message);
+        $this->assertStringNotContainsString('app (', $incident->message);
+
+        // No new restart, and a recreated container (count back to 0 after an update) is no restart: closed.
+        $write([['name' => 'app', 'restarts' => 0, 'oom' => false], ['name' => 'queue', 'restarts' => 3, 'oom' => true]]);
+        $this->monitor()->runRound(force: true);
+        $this->assertNull($open());
+
+        unlink($status.'/status.json');
         rmdir($status);
     }
 

@@ -72,16 +72,24 @@ remove_unused_hub_images() {
   log "ongebruikte hub-images verwijderd: $removed"
 }
 
-# Free space check: refuse to work with less than 20% free on the Docker data disk. Tries to clean up first.
+# Free space in GB (whole, rounded down) on the Docker data disk (empty when it cannot be determined).
+disk_free_gb() {
+  df -P "${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+$/ { print int($4 / 1048576) }' || true
+}
+
+# Free space check: refuse to work with less than REQUIRE_DISK_MIN_GB (default 8) GB free on the Docker data disk.
+# Tries to clean up first. An absolute bound instead of a percentage (Melding: TAK-0311, audit T-01): a pull plus a
+# pre-update dump need a fixed amount of room, whatever the size of the disk; 20% refused updates on a large, healthy disk.
 require_disk() {
-  local path="${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" free
-  free="$(disk_free_pct "$path")"
+  local path="${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" free min="${REQUIRE_DISK_MIN_GB:-8}"
+  [[ "$min" =~ ^[0-9]+$ ]] || die "REQUIRE_DISK_MIN_GB moet een heel getal zijn"
+  free="$(disk_free_gb "$path")"
   [[ "$free" =~ ^[0-9]+$ ]] || die "kon vrije ruimte op $path niet bepalen"
-  if [ "$free" -lt 20 ]; then
+  if [ "$free" -lt "$min" ]; then
     make_room "$path"
-    free="$(disk_free_pct "$path")"
+    free="$(disk_free_gb "$path")"
   fi
-  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge 20 ] || die "minder dan 20% vrij op $path (${free:-?}%) ook na opruimen; maak ruimte op de schijf"
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$min" ] || die "minder dan ${min} GB vrij op $path (${free:-?} GB) ook na opruimen; maak ruimte op de schijf"
 }
 
 # Reads one KEY from an env file without executing it (the file is never sourced).
@@ -135,14 +143,30 @@ image_build() {
   case "$image" in *@sha256:*) image="${image##*@sha256:}"; printf '%s' "${image:0:12}" ;; esac
 }
 
+# Restart count and out-of-memory flag per compose service of this stack, as a JSON list for status.json (Bewaking
+# check `containers`, Melding: TAK-0311). `[]` when Docker gives nothing. Only plain service names; never fatal.
+container_health_json() {
+  local ids name restarts oom out=""
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$STACK" 2>/dev/null || true)"
+  if [ -n "$ids" ]; then
+    while read -r name restarts oom; do
+      [[ "$name" =~ ^[a-z0-9_.-]{1,40}$ && "$restarts" =~ ^[0-9]+$ ]] || continue
+      [ "$oom" = true ] || oom=false
+      out+="${out:+,}{\"name\":\"$name\",\"restarts\":$restarts,\"oom\":$oom}"
+    done < <(xargs -r docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}} {{.State.OOMKilled}}' <<<"$ids" 2>/dev/null || true)
+  fi
+  printf '[%s]' "$out"
+}
+
 # Writes `<stack>/update/status/status.json` in one go (world-readable, the app mounts it read-only):
 # current build, available build, the moment of this check and the channel. A failed check message is added
 # by 0006 (`checkError`). Never writes through a symlink.
 write_update_status() { # <current> <available> <channel>
-  local dir="$STACK_DIR/update/status" tmp free
+  local dir="$STACK_DIR/update/status" tmp free free_gb
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   tmp="$(mktemp "$dir/.status.XXXXXX")"
   free="$(disk_free_pct)"; [[ "$free" =~ ^[0-9]+$ ]] || free=null
-  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" >"$tmp"
+  free_gb="$(disk_free_gb)"; [[ "$free_gb" =~ ^[0-9]+$ ]] || free_gb=null
+  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s,"diskFreeGb":%s,"containers":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" "$free_gb" "$(container_health_json)" >"$tmp"
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/status.json"
 }

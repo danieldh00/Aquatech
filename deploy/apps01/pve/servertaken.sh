@@ -277,6 +277,7 @@ HOST_TASK_IDS=(
   034-oude-app-verwijderen
   035-oud-schema-verwijderen
   036-queue-meer-geheugen
+  037-schijfgrens-8gb
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -558,6 +559,20 @@ hosttask_036_queue_meer_geheugen() {
   rm -rf "$dir"
   [[ "$rc" -eq 0 ]] || return "$rc"
   HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-prod --force
+}
+
+# Task 037 (Melding: TAK-0311): updates need 8 GB free instead of 20% of the disk (require_disk in lib.sh). Only puts the
+# servertaken of hub-prod on the fixed commit (0001 on an existing stack changes only the repo checkout); the update timer
+# uses the new lib.sh from its next run. Restarts nothing.
+hosttask_037_schijfgrens_8gb() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

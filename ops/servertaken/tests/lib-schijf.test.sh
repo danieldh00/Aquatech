@@ -4,10 +4,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
-# df: used percentage from $WORK/used, and a prune lowers it to $WORK/after when that file exists.
+# df: free GB from $WORK/used (as 1K blocks), and a prune raises it to $WORK/after when that file exists.
+# The disk is 100 GB, so the percentage is the same number (5 GB free = 95% used): 20% of it is not the bound any more.
 cat >"$WORK/bin/df" <<SH
 #!/usr/bin/env bash
-printf 'Filesystem 1K-blocks Used Available Use%% Mounted\n/dev/x 100 1 1 %s%% /\n' "\$(cat "$WORK/used")"
+free="\$(cat "$WORK/used")"
+printf 'Filesystem 1K-blocks Used Available Use%% Mounted\n/dev/x 104857600 %s %s %s%% /\n' "\$(( (100 - free) * 1048576 ))" "\$(( free * 1048576 ))" "\$(( 100 - free ))"
 SH
 cat >"$WORK/bin/docker" <<SH
 #!/usr/bin/env bash
@@ -26,14 +28,25 @@ echo 50 >"$WORK/used"; rm -f "$WORK/docker.log"
 require_disk /x >/dev/null
 [ ! -e "$WORK/docker.log" ] || fail "enough space: nothing must be pruned"
 
-echo 81 >"$WORK/used"; echo 60 >"$WORK/after"
+# 10 GB free on a 100 GB disk (10%): above the 8 GB bound, so no refusal and no prune (the old 20% rule refused).
+echo 10 >"$WORK/used"; rm -f "$WORK/docker.log"
+require_disk /x >/dev/null
+[ ! -e "$WORK/docker.log" ] || fail "10 GB free: above the bound, nothing must be pruned"
+
+echo 5 >"$WORK/used"; echo 12 >"$WORK/after"
 require_disk /x >"$WORK/out"
 grep -q "image prune -f" "$WORK/docker.log" || fail "dangling images not pruned"
 grep -q "builder prune -f" "$WORK/docker.log" || fail "build cache not pruned"
 ! grep -qE "volume|container|system|prune -a" "$WORK/docker.log" || fail "prune touched more than dangling images and build cache"
-grep -q "81% vrij\|19% vrij" "$WORK/out" || grep -q "vrij na opruimen" "$WORK/out" || fail "usage before/after not logged"
+grep -q "vrij na opruimen" "$WORK/out" || fail "usage before/after not logged"
 
-echo 81 >"$WORK/used"; rm -f "$WORK/after"
+echo 5 >"$WORK/used"; rm -f "$WORK/after"
 ( require_disk /x ) >"$WORK/out" 2>&1 && fail "still full: must refuse" || true
+grep -q "minder dan 8 GB vrij" "$WORK/out" || fail "no clear message when still full"
 grep -q "ook na opruimen" "$WORK/out" || fail "no clear message when still full"
+
+# The bound can be raised per call.
+echo 10 >"$WORK/used"; rm -f "$WORK/after"
+( REQUIRE_DISK_MIN_GB=20 require_disk /x ) >"$WORK/out" 2>&1 && fail "below a raised bound: must refuse" || true
+grep -q "minder dan 20 GB vrij" "$WORK/out" || fail "raised bound not in the message"
 echo "ok lib-schijf"

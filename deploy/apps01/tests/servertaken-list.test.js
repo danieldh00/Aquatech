@@ -126,3 +126,10 @@ test('migraties-check: 0 when nothing is pending, 10 with pending migrations', (
   assert.strictEqual(pending.status, 10, pending.output);
   assert.match(pending.output, /2 migratie\(s\) open/);
 });
+
+test('task 037 only puts the servertaken on the fixed commit (new disk bound) and restarts nothing', () => {
+  assert.ok(taskIds().includes('037-schijfgrens-8gb'));
+  const body = /^hosttask_037_schijfgrens_8gb\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /0001-stack-aanmaken\.sh" hub-prod "\$TASKS_REF"/);
+  assert.doesNotMatch(body, /0002-stack-bijwerken/);
+});

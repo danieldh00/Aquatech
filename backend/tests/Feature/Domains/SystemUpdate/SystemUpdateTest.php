@@ -94,6 +94,11 @@ final class SystemUpdateTest extends TestCase
             $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'diskFreePct' => $bad]);
             $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('disk_free_pct', null);
         }
+        // Free GB: a whole number from 0 up; anything else is ignored (Melding: TAK-0311).
+        foreach (['8', -1, 2_000_000] as $bad) {
+            $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'diskFreeGb' => $bad]);
+            $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('disk_free_gb', null);
+        }
     }
 
     public function test_builds_get_the_version_number_of_the_log(): void
@@ -114,7 +119,7 @@ final class SystemUpdateTest extends TestCase
 
     public function test_equal_builds_are_not_newer_and_garbage_is_ignored(): void
     {
-        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'checkError' => "Controle mislukt: x\u{0007}y", 'diskFreePct' => 19]);
+        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'checkError' => "Controle mislukt: x\u{0007}y", 'diskFreePct' => 19, 'diskFreeGb' => 23]);
         file_put_contents($this->status.'/run.json', json_encode(['state' => 'hacked', 'step' => '<script>', 'version' => '../../etc', 'message' => str_repeat('a', 900)]));
         $this->actingAs(User::factory()->admin()->create());
 
@@ -122,6 +127,7 @@ final class SystemUpdateTest extends TestCase
             ->assertJsonPath('newer', false)
             ->assertJsonPath('check_error', 'Controle mislukt: x y')
             ->assertJsonPath('disk_free_pct', 19)
+            ->assertJsonPath('disk_free_gb', 23)
             ->assertJsonPath('status.state', 'idle')
             ->assertJsonPath('status.step', null)
             ->assertJsonPath('status.version', null);

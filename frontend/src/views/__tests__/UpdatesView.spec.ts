@@ -77,9 +77,15 @@ describe('UpdatesView', () => {
   })
 
   it('warns when the disk is nearly full', async () => {
-    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ disk_free_pct: 15 })] })
-    expect(wrapper.text()).toContain('15%')
-    expect(wrapper.text()).toContain('te weinig')
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ disk_free_pct: 5, disk_free_gb: 6 })] })
+    expect(wrapper.text()).toContain('5% (6 GB)')
+    expect(wrapper.text()).toContain('te weinig: updates stoppen onder 8 GB')
+  })
+
+  it('does not warn about a low percentage on a disk with enough GB free', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ disk_free_pct: 15, disk_free_gb: 30 })] })
+    expect(wrapper.text()).toContain('15% (30 GB)')
+    expect(wrapper.text()).not.toContain('te weinig')
   })
 
   it('sends the shown build and the password to install', async () => {
