@@ -35,9 +35,14 @@ jobs:
   # RELEASE_PUSH_TOKEN van een beheerder met schrijfrechten op de repository, en zet de rol *Repository admin*
   # als bypass in de ruleset van master (Settings > Rules > Rulesets). Zonder dat secret valt deze job
   # terug op GITHUB_TOKEN, en de push wordt dan door de ruleset geweigerd.
+  #
+  # Environment `release` (Melding: TAK-0311, audit S-05): RELEASE_PUSH_TOKEN can live as an environment secret that
+  # only runs from master can read (Settings > Environments > release > Deployment branches: master only). Until the
+  # owner moves it there, the repository secret of the same name is used, so this change works on its own.
   prepare:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 20
     permissions:
       contents: write
