@@ -390,7 +390,7 @@ const kinds: Record<string, string> = {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Wachtwoord"
-              hint="Nodig om de kopie uit te zetten, minder dagen te bewaren of de verbinding te verbreken."
+              hint="Nodig om de kopie uit te zetten, minder dagen te bewaren, de Google-app of map te wijzigen terwijl de kopie aan staat, of de verbinding te verbreken."
               :error="saving.fieldError('password') ?? acting.fieldError('password')"
             >
               <UiInput

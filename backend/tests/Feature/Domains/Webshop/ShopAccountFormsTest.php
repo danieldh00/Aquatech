@@ -152,6 +152,20 @@ final class ShopAccountFormsTest extends TestCase
         $this->send('/inloggen/', self::form(['login' => str_repeat('a', 5000)]))->assertStatus(413);
     }
 
+    public function test_beheer_without_confirmed_2fa_gets_no_shop_session(): void
+    {
+        // Melding: TAK-0310. Same answer as an account with 2FA: sign in through the app (which asks to set 2FA up).
+        User::factory()->withRole('beheerder')->create(['email' => 'beheer@tuin.example', 'password' => self::PASSWORD]);
+        $refused = $this->send('/inloggen/', self::form(['login' => 'beheer@tuin.example', 'password' => self::PASSWORD]))->assertStatus(403);
+        $this->assertStringContainsString('"kind":"login","error":"Dit account gebruikt tweestapsverificatie.', (string) $refused->getContent());
+        $this->assertNull($refused->headers->get('Set-Cookie'));
+        $this->assertDatabaseHas('audit_log', ['event' => 'webshop.login_refused']);
+
+        // Other staff without 2FA still sign in.
+        User::factory()->withRole('installateur')->create(['email' => 'monteur@tuin.example', 'password' => self::PASSWORD]);
+        $this->send('/inloggen/', self::form(['login' => 'monteur@tuin.example', 'password' => self::PASSWORD]))->assertStatus(303);
+    }
+
     public function test_forgot_password_says_sent_and_reset_and_verify_answer_their_link_errors(): void
     {
         $this->signedUp();

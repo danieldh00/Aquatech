@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Http\Accounts;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Auth\DummyHash;
 use App\Domains\Auth\PasswordRehash;
+use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\AccountLimit;
@@ -17,8 +18,8 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Signs a shop account in (ADR 0048) and gives the shop a session token. Same answer for an unknown address, a wrong
- * password and a disabled account, after the same hash check. An account with 2FA signs in through the app; an account
- * whose address is not confirmed (while the shop can mail) gets a new link instead of a session.
+ * password and a disabled account, after the same hash check. An account with 2FA signs in through the app, and so does
+ * an account whose mandatory 2FA is not set up yet (right `beheer`, Melding: TAK-0310); an account whose address is not confirmed (while the shop can mail) gets a new link instead of a session.
  */
 final class LoginController
 {
@@ -48,8 +49,9 @@ final class LoginController
         // A password taken over from the old app (ADR 0085) gets a hash of this app now.
         PasswordRehash::ifNeeded($user, $request->password());
 
-        if ($user->two_factor_confirmed_at !== null) {
-            $audit->record('webshop.login_refused', $user->id, ['reason' => 'two_factor']);
+        if ($user->two_factor_confirmed_at !== null || RequireConfirmedTwoFactor::isMissingFor($user)) {
+            $reason = $user->two_factor_confirmed_at !== null ? 'two_factor' : 'two_factor_missing';
+            $audit->record('webshop.login_refused', $user->id, ['reason' => $reason]);
 
             return new JsonResponse(['message' => __('webshop.login_two_factor'), 'code' => 'two_factor'], 403);
         }

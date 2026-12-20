@@ -66,4 +66,14 @@ final class AppStaffSessionTest extends TestCase
         $request->cookies->remove('XSRF-TOKEN');
         $this->assertFalse($reader->isStaff($request));
     }
+
+    public function test_beheer_without_confirmed_2fa_or_a_disabled_account_is_not_staff(): void
+    {
+        // Melding: TAK-0310. The app only lets such a beheerder set up 2FA, so the shop does not treat them as staff.
+        $reader = app(AppStaffSession::class);
+
+        $this->assertFalse($reader->isStaff($this->requestWithSession(User::factory()->withRole('beheerder')->create())));
+        $this->assertFalse($reader->isStaff($this->requestWithSession(User::factory()->admin()->disabled()->create())));
+        $this->assertTrue($reader->isStaff($this->requestWithSession(User::factory()->admin()->create())));
+    }
 }
