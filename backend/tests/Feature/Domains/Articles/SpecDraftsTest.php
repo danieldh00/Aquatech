@@ -83,6 +83,17 @@ final class SpecDraftsTest extends TestCase
         $this->assertSame([['name' => 'Werkdruk', 'value' => '4 bar'], ['name' => 'Inlaat', 'value' => '3/4"']], Article::query()->findOrFail($article->id)->specifications);
     }
 
+    public function test_a_draft_stays_when_the_specification_list_is_full(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $own = array_map(static fn (int $n): array => ['name' => "Eigen {$n}", 'value' => 'x'], range(1, 50));
+        $article = $this->article(['specifications' => $own, 'specifications_draft' => $this->drafts()]);
+
+        $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'accept'])->assertOk()
+            ->assertJsonPath('accepted', 0)->assertJsonPath('rejected', 0)->assertJsonCount(2, 'drafts');
+        $this->assertCount(2, Article::query()->findOrFail($article->id)->specifications_draft);
+    }
+
     public function test_the_list_filter_the_count_and_the_catalogue_show_what_waits(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

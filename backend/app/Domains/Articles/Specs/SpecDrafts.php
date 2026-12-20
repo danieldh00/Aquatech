@@ -34,7 +34,7 @@ final class SpecDrafts
 
     /**
      * Accepts (moves to the specifications) or rejects (drops) drafts: the named ones, or all when no names are given.
-     * An accepted name that the article got meanwhile, or that no longer fits in the list, is dropped as well.
+     * An accepted name that the article got meanwhile is dropped; a draft that does not fit in the full list stays.
      *
      * @param  list<string>  $names
      * @return array{accepted: int, rejected: int}
@@ -54,7 +54,10 @@ final class SpecDrafts
 
                     continue;
                 }
-                if ($accept && ! in_array(mb_strtolower($draft['name']), $taken, true) && count($own) < SpecValidator::MAX_SPECS) {
+                if ($accept && count($own) >= SpecValidator::MAX_SPECS) {
+                    // No room: the draft stays, so the admin can remove an own specification and accept again.
+                    $keep[] = $draft;
+                } elseif ($accept && ! in_array(mb_strtolower($draft['name']), $taken, true)) {
                     $own[] = ['name' => $draft['name'], 'value' => $draft['value']];
                     $taken[] = mb_strtolower($draft['name']);
                     $result['accepted']++;
