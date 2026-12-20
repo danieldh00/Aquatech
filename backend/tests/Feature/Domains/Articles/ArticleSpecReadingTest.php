@@ -84,10 +84,13 @@ final class ArticleSpecReadingTest extends TestCase
         ]];
 
         $this->postJson("/api/articles/{$article->id}/documents/specs")->assertOk()
-            ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar']])
+            ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden']])
             ->assertJsonPath('skipped', 5);
 
-        $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing'], ['name' => 'Werkdruk', 'value' => '6 bar']], Article::query()->findOrFail($article->id)->specifications);
+        // S-04: a found specification is a draft with its source; the own list stays as it was (the shop reads only that).
+        $saved = Article::query()->findOrFail($article->id);
+        $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing']], $saved->specifications);
+        $this->assertEquals([['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden']], $saved->specifications_draft);
         $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_pdf']);
     }
 
@@ -153,7 +156,7 @@ final class ArticleSpecReadingTest extends TestCase
             'rommel',
         ]];
         $result = SpecValidator::validate($answer, ['f.pdf'], []);
-        $this->assertSame([['name' => 'A', 'value' => '1,5 bar'], ['name' => 'C', 'value' => 'goed']], $result['added']);
+        $this->assertSame([['name' => 'A', 'value' => '1,5 bar', 'source' => 'f.pdf', 'quote' => 'druk 1,5 bar'], ['name' => 'C', 'value' => 'goed', 'source' => 'f.pdf', 'quote' => 'goed']], $result['added']);
         $this->assertSame(7, $result['skipped']);
         $this->assertSame([], SpecValidator::validate([], ['f.pdf'], [])['added']);
     }

@@ -46,7 +46,9 @@ final class CatalogueController
             .'count(*) filter (where archived_at is null and is_group) as article_groups, '
             .'count(*) filter (where archived_at is null and group_id is null and category_id is null) as without_category, '
             .'count(*) filter (where archived_at is null and price_mode = \'factor\' and not is_group) as following_factor, '
-            .'count(*) filter (where archived_at is not null) as archived'
+            .'count(*) filter (where archived_at is not null) as archived, '
+            .'count(*) filter (where archived_at is null and jsonb_array_length(specifications_draft) > 0) as spec_draft_articles, '
+            .'coalesce(sum(jsonb_array_length(specifications_draft)) filter (where archived_at is null), 0) as spec_draft_specs'
         )->first();
         $kpi = static fn (string $name): int => is_object($kpis) && is_numeric($kpis->{$name} ?? null) ? (int) $kpis->{$name} : 0;
 
@@ -83,6 +85,8 @@ final class CatalogueController
                 'without_category' => $kpi('without_category'),
                 'following_factor' => $kpi('following_factor'),
                 'archived' => $kpi('archived'),
+                'spec_draft_articles' => $kpi('spec_draft_articles'),
+                'spec_draft_specs' => $kpi('spec_draft_specs'),
             ],
             'price_settings' => [
                 'default_factor' => $settings->default_factor,

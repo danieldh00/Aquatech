@@ -97,6 +97,19 @@ describe('ArtikelenView', () => {
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
+  it('warns about AI specifications that wait for a check and filters on them (S-04)', async () => {
+    const waiting = summary({ spec_draft_count: 3 })
+    const { wrapper, calls } = await mountWith({
+      'GET /api/articles/catalogue': [200, { ...catalogue, kpis: { ...catalogue.kpis, spec_draft_articles: 1, spec_draft_specs: 3 } }],
+      'GET /api/articles?spec_drafts=1&page=1&per_page=25': [200, page([waiting])],
+    })
+    expect(wrapper.text()).toContain('3 AI-kenmerken bij 1 artikel staan nog niet in de webshop.')
+    await wrapper.findAll('button').find((button) => button.text() === 'Toon deze artikelen')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles?spec_drafts=1&page=1&per_page=25')
+    expect(wrapper.text()).toContain('3 kenmerken te controleren')
+  })
+
   it('shows the stock figures above the list and the margin per article', async () => {
     const kpis = { in_stock: 7, below_minimum: 2, shortage: 1, value_cents: 123400, unknown_quantity: '0', unknown_articles: 3 }
     resetSessionForTests()
@@ -183,7 +196,7 @@ describe('ArtikelenView', () => {
   it('keeps the checkbox filters in one Filters menu with an active count, and one link to Import / export', async () => {
     const { wrapper } = await mountWith()
     const labels = wrapper.findAll('.art-filters .ui-filter-menu label.chk').map((label) => label.text())
-    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd'])
+    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd', 'Alleen kenmerken te controleren'])
     expect(wrapper.find('.ui-filter-menu__badge').exists()).toBe(false)
     await wrapper.find('.ui-filter-menu input[type="checkbox"]').setValue(true)
     expect(wrapper.find('.ui-filter-menu__badge').text()).toBe('1')

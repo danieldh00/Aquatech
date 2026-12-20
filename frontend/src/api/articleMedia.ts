@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { specDraftSchema } from './articles'
 import { api, type ApiClient } from './http'
 
 /**
@@ -97,9 +98,11 @@ export function downloadDocument(articleId: string, documentId: string, client: 
 }
 
 const specsSchema = z.object({
-  added: z.array(z.object({ name: z.string(), value: z.string() })),
+  added: z.array(specDraftSchema),
   skipped: z.int(),
   specifications: z.array(z.object({ name: z.string(), value: z.string() })),
+  /** All drafts of the article after this round. */
+  drafts: z.array(specDraftSchema),
 })
 export type SpecsReading = z.infer<typeof specsSchema>
 
@@ -111,4 +114,17 @@ export function readSpecs(articleId: string, client: ApiClient = api): Promise<S
 /** Looks the specifications up on the internet with the AI of the organisation; only proven, new names are added. */
 export function lookupSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
   return client.request(`${mediaPath(articleId)}/specs/lookup`, { method: 'POST', schema: specsSchema })
+}
+
+const decidedSchema = z.object({
+  accepted: z.int(),
+  rejected: z.int(),
+  specifications: z.array(z.object({ name: z.string(), value: z.string() })),
+  drafts: z.array(specDraftSchema),
+})
+export type SpecDraftsDecided = z.infer<typeof decidedSchema>
+
+/** Accepts (they show in the shop) or rejects the AI specifications that wait for a check: the named ones, or all (Melding: TAK-0311, S-04). */
+export function decideSpecDrafts(articleId: string, action: 'accept' | 'reject', names: string[] = [], client: ApiClient = api): Promise<SpecDraftsDecided> {
+  return client.request(`${mediaPath(articleId)}/specs/drafts`, { method: 'POST', body: names.length === 0 ? { action } : { action, names }, schema: decidedSchema })
 }

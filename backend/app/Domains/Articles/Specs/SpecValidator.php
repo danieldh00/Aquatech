@@ -5,7 +5,8 @@ namespace App\Domains\Articles\Specs;
 /**
  * Keeps only the specifications that the supplied files prove: a known source file, a source sentence that contains
  * the value (a value without digits must appear in it as text; every number of a value with digits must appear in it). Names that the article already has are never
- * overwritten (own specifications go first).
+ * overwritten (own specifications go first). The kept rows carry their source and quote: they are drafts until an admin
+ * accepts them (SpecDrafts).
  */
 final class SpecValidator
 {
@@ -15,8 +16,8 @@ final class SpecValidator
     /**
      * @param  array<mixed>  $answer  the AI answer: ['specifications' => [{name, value, source, quote}]]
      * @param  list<string>  $fileNames
-     * @param  list<array{name: string, value: string}>  $existing
-     * @return array{added: list<array{name: string, value: string}>, skipped: int}
+     * @param  list<array{name: string, value: string}>  $existing  the own specifications and the drafts that wait for a check
+     * @return array{added: list<array{name: string, value: string, source: string, quote: string}>, skipped: int}
      */
     public static function validate(array $answer, array $fileNames, array $existing): array
     {
@@ -38,7 +39,9 @@ final class SpecValidator
                 continue;
             }
             $taken[mb_strtolower($name)] = true;
-            $added[] = ['name' => $name, 'value' => $value];
+            $source = is_string($row['source'] ?? null) ? $row['source'] : '';
+            $quote = is_string($row['quote'] ?? null) ? trim($row['quote']) : '';
+            $added[] = ['name' => $name, 'value' => $value, 'source' => $source, 'quote' => mb_substr($quote, 0, 300)];
         }
 
         return ['added' => $added, 'skipped' => $skipped];

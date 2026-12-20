@@ -15,6 +15,6 @@ const shown = blocks.length > 0 || props.details.specifications.length > 0 || pr
 <template>
   <section v-if="shown" class="product-details"><template v-if="blocks.length"><h2>Omschrijving</h2>
 <DescriptionText :blocks="blocks" /></template><template v-if="details.specifications.length"><h2>Specificaties</h2>
-<table class="product-specs"><tbody><tr v-for="(entry, index) in details.specifications" :key="index"><th scope="row">{{ entry.name }}</th><td>{{ entry.value }}</td></tr></tbody></table></template><template v-if="details.documents.length"><h2>Downloads</h2>
+<table class="product-specs"><tbody><tr v-for="entry in details.specifications" :key="entry.name"><th scope="row">{{ entry.name }}</th><td>{{ entry.value }}</td></tr></tbody></table></template><template v-if="details.documents.length"><h2>Downloads</h2>
 <ul class="product-downloads"><li v-for="document in details.documents" :key="document.id"><a :href="`${root}artikel-pdf/${encodeURIComponent(document.id)}/${encodeURIComponent(document.name)}`" rel="nofollow">{{ document.name.replace(/\.pdf$/i, '') }}</a> <small>(PDF, {{ formatFileSize(document.size) }})</small></li></ul></template></section>
 </template>

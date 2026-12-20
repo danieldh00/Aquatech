@@ -14,6 +14,7 @@ import {
   type Catalogue,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { fetchStock, type StockKpis } from '@/api/stock'
 import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -83,6 +84,8 @@ const low = ref(false)
 const inStock = ref(false)
 const withoutCategory = ref(false)
 const concept = ref(false)
+/** Only articles with AI specifications that wait for a check (S-04); the banner switches it on. */
+const specDrafts = ref(false)
 /** "Laten leveren": '' = all, 'aan' or 'uit' (TAK-0145). */
 const supplierDelivers = ref('')
 const deliversOptions = [
@@ -91,7 +94,7 @@ const deliversOptions = [
   { value: 'uit', label: 'Laten leveren: uit' },
 ]
 /** How many of the checkbox filters in the Filters menu are on. */
-const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
+const activeFilters = computed(() => [low, inStock, withoutCategory, concept, specDrafts, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
 const page = ref(1)
 const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
@@ -181,7 +184,7 @@ function toggleAll(on: boolean): void {
 
 /** The filters of the list as a query, without the page. */
 function currentQuery(): ArticleQuery {
-  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, supplierDelivers: supplierDelivers.value }
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, specDrafts: specDrafts.value, supplierDelivers: supplierDelivers.value }
 }
 
 /** Selects every article within the current filter, not only this page (the server caps it at 500). */
@@ -223,6 +226,8 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+const leaveSignal = useLeaveSignal()
+
 // Only the newest answer counts: a slower, older answer never overwrites a newer filter.
 let requestNumber = 0
 
@@ -230,7 +235,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ ...currentQuery(), grouped: true, page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -241,7 +246,7 @@ async function load(): Promise<void> {
     loadError.value = null
     openMatchedGroups(result.data)
   } catch (error) {
-    if (current !== requestNumber) return
+    if (current !== requestNumber || isAbortError(error)) return
     loadError.value = errorText(error)
   } finally {
     if (current === requestNumber) loading.value = false
@@ -258,7 +263,7 @@ watch(search, () => {
   }, SEARCH_DELAY_MS)
 })
 // A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept, supplierDelivers], () => {
+watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept, specDrafts, supplierDelivers], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -317,6 +322,18 @@ onBeforeUnmount(() => {
       De artikelen konden niet worden geladen: {{ loadError }}
     </UiAlert>
 
+    <UiAlert
+      v-if="(catalogue?.kpis.spec_draft_specs ?? 0) > 0"
+      tone="warning"
+    >
+      <span class="drafts-banner">
+        <span><strong>Te controleren:</strong> {{ catalogue?.kpis.spec_draft_specs }} AI-kenmerken bij {{ catalogue?.kpis.spec_draft_articles }} {{ catalogue?.kpis.spec_draft_articles === 1 ? 'artikel' : 'artikelen' }} staan nog niet in de webshop.</span>
+        <UiButton @click="specDrafts = !specDrafts">
+          {{ specDrafts ? 'Toon alle artikelen' : 'Toon deze artikelen' }}
+        </UiButton>
+      </span>
+    </UiAlert>
+
     <div class="art-filters">
       <UiInput
         id="a-search"
@@ -362,6 +379,10 @@ onBeforeUnmount(() => {
           v-model="archived"
           type="checkbox"
         > Ook gearchiveerd</label>
+        <label class="chk"><input
+          v-model="specDrafts"
+          type="checkbox"
+        > Alleen kenmerken te controleren</label>
         <UiSelect
           id="a-supplier-delivers"
           v-model="supplierDelivers"
@@ -473,6 +494,12 @@ onBeforeUnmount(() => {
             <UiPill v-if="row.archived">
               Gearchiveerd
             </UiPill>
+            <UiPill
+              v-if="(row.spec_draft_count ?? 0) > 0"
+              tone="warning"
+            >
+              {{ row.spec_draft_count }} {{ row.spec_draft_count === 1 ? 'kenmerk' : 'kenmerken' }} te controleren
+            </UiPill>
             <span class="sub">{{ row.name }}</span>
             <span
               v-if="row.category_id !== null && labels.has(row.category_id)"
@@ -546,6 +573,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.drafts-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .select-filter {
   display: flex;
   flex-wrap: wrap;

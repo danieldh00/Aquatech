@@ -26,12 +26,14 @@ import {
   type CodeProposal,
   type NewArticleInput,
 } from '@/api/articles'
+import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import ArticleCodeChange from '@/components/articles/ArticleCodeChange.vue'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticlePendingCard from '@/components/articles/ArticlePendingCard.vue'
+import ArticleSpecDrafts from '@/components/articles/ArticleSpecDrafts.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
 import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
@@ -280,13 +282,15 @@ const transportHint = computed(() => {
   return origin === null ? '€ per eenheid, alleen intern. Volgt de vracht van de laatste levering.' : `€ per eenheid, alleen intern: ${origin}.`
 })
 
+const leaveSignal = useLeaveSignal()
+
 async function load(id: string, first: boolean): Promise<void> {
   loadError.value = null
   if (id === 'nieuw') {
     try {
-      catalogue.value = first ? await cataloguePreload.take() : (catalogue.value ?? await fetchCatalogue())
+      catalogue.value = first ? await cataloguePreload.take() : (catalogue.value ?? await fetchCatalogue(undefined, leaveSignal))
       const groupId = typeof route.query.groep === 'string' ? route.query.groep : ''
-      parentGroup.value = groupId === '' ? null : await fetchArticle(groupId)
+      parentGroup.value = groupId === '' ? null : await fetchArticle(groupId, undefined, leaveSignal)
       const group = parentGroup.value
       newMeta.value = { isGroup: false, kind: group?.sub_group_id ?? '', diameter: '', thread: '', code: '', values: Object.fromEntries((group?.options ?? []).map((option) => [option.name, ''])) }
       const blank = blankArticle(group?.unit ?? catalogue.value.units[0]?.name ?? 'st')
@@ -299,19 +303,21 @@ async function load(id: string, first: boolean): Promise<void> {
       article.value = blank
       fillForm(blank)
     } catch (error) {
+      if (isAbortError(error)) return
       loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
     }
     return
   }
   try {
     const [loaded, loadedCatalogue] = await Promise.all([
-      fetchArticle(id),
-      first ? cataloguePreload.take() : Promise.resolve(catalogue.value ?? undefined).then((current) => current ?? fetchCatalogue()),
+      fetchArticle(id, undefined, leaveSignal),
+      first ? cataloguePreload.take() : Promise.resolve(catalogue.value ?? undefined).then((current) => current ?? fetchCatalogue(undefined, leaveSignal)),
     ])
     catalogue.value = loadedCatalogue
     replaceArticle(loaded, null)
     void loadStock(loaded)
   } catch (error) {
+    if (isAbortError(error)) return
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
 }
@@ -1268,12 +1274,19 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             </div>
             </UiCard>
           </form>
+          <ArticleSpecDrafts
+            v-if="hasId && (article.specification_drafts?.length ?? 0) > 0"
+            :article-id="article.id"
+            :drafts="article.specification_drafts ?? []"
+            @decided="article = { ...article, specifications: $event.specifications, specification_drafts: $event.drafts }"
+          />
           <component
             :is="mediaCard"
             v-if="mediaCard && hasId"
             :article-id="article.id"
             :specifications="article.specifications"
             @specifications="article = { ...article, specifications: $event }"
+            @drafts="article = { ...article, specification_drafts: $event }"
           />
           <ArticlePendingCard
             v-else-if="pending"

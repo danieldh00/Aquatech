@@ -13,7 +13,7 @@ const { root } = useShop()
     <template v-if="page.backorders.length">
       <h2 id="backorders">Openstaande backorders</h2>
       <p class="note">Deze artikelen zijn nog niet geleverd. De verwachte datum is indicatief.</p>
-      <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Artikel</th><th class="num">In backorder</th><th>Verwacht</th></tr></thead><tbody><tr v-for="(row, index) in page.backorders" :key="index"><td><a :href="`${root}bestelling/${row.orderId}/`">{{ row.orderNumber }}</a></td><td>{{ row.name }}<br><small>Artikelnr.: {{ row.code }}</small></td><td class="num">{{ row.qty }}</td><td>{{ row.expected }}</td></tr></tbody></table></div>
+      <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Artikel</th><th class="num">In backorder</th><th>Verwacht</th></tr></thead><tbody><tr v-for="row in page.backorders" :key="`${row.orderId}-${row.code}`"><td><a :href="`${root}bestelling/${row.orderId}/`">{{ row.orderNumber }}</a></td><td>{{ row.name }}<br><small>Artikelnr.: {{ row.code }}</small></td><td class="num">{{ row.qty }}</td><td>{{ row.expected }}</td></tr></tbody></table></div>
     </template>
     <template v-if="page.rows.length">
       <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th>Status</th><th class="num">Totaal</th></tr></thead><tbody><tr v-for="order in page.rows" :key="order.id"><td><a :href="`${root}bestelling/${order.id}/`">{{ order.number }}</a></td><td>{{ order.date }}</td><td>{{ order.status }}</td><td class="num">{{ order.total }}</td></tr></tbody></table></div>

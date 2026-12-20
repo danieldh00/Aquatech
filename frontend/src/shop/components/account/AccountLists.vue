@@ -14,7 +14,7 @@ defineProps<{ page: Extract<AccountPageContent, { kind: 'project-lists' | 'proje
   <section v-else class="account-card"><h1>{{ page.name }}</h1><AccountNotice :notice="page.notice" />
     <p v-if="page.note">{{ page.note }}</p>
     <div class="tablewrap"><table><thead><tr><th>Artikel</th><th class="num">Aantal</th><th class="num">Prijs excl. btw</th><th class="num">Totaal excl. btw</th></tr></thead>
-      <tbody><tr v-for="(line, index) in page.lines" :key="index" v-bind="line.available ? {} : { class: 'problem' }">
+      <tbody><tr v-for="line in page.lines" :key="line.code" v-bind="line.available ? {} : { class: 'problem' }">
 <td data-label="Artikel"><strong>{{ line.name }}</strong><br><small>Artikelnr.: {{ line.code }}</small><template v-if="!line.available"><br><small class="stock out">Niet meer leverbaar</small></template></td>
 <td class="num" data-label="Aantal">{{ line.qty }}</td>
 <td class="num" data-label="Prijs excl. btw">{{ line.unit }}</td>

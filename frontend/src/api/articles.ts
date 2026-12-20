@@ -28,6 +28,8 @@ export const articleSummarySchema = z.object({
   sale_price_cents: z.nullable(z.int()),
   price_mode: z.string(),
   archived: z.boolean(),
+  /** AI specifications that wait for a check (Melding: TAK-0311, S-04). */
+  spec_draft_count: z.optional(z.int().check(z.nonnegative())),
   stock: z.optional(z.nullable(
     z.object({
       on_hand: z.string(),
@@ -53,6 +55,10 @@ export type ArticleOption = z.infer<typeof optionSchema>
 
 const specificationSchema = z.object({ name: z.string(), value: z.string() })
 
+/** A specification the AI found: it waits with its source and quote until an admin accepts it (Melding: TAK-0311, S-04). */
+export const specDraftSchema = z.object({ name: z.string(), value: z.string(), source: z.string(), quote: z.string() })
+export type SpecDraft = z.infer<typeof specDraftSchema>
+
 export const articleSchema = z.extend(articleSummarySchema, {
   description: z.nullable(z.string()),
   notes: z.nullable(z.string()),
@@ -73,6 +79,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_display: z.string(),
   stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
+  specification_drafts: z.optional(z.array(specDraftSchema)),
   price: z.object({
     factor: factorSchema,
     /** Where the factor comes from: artikel, leverancier, categorie or standaard. */
@@ -174,6 +181,9 @@ export const catalogueSchema = z.object({
     without_category: z.int(),
     following_factor: z.int(),
     archived: z.int(),
+    /** Articles and specifications that wait for a check of the AI specifications (S-04). */
+    spec_draft_articles: z.optional(z.int()),
+    spec_draft_specs: z.optional(z.int()),
   }),
   price_settings: z.object({ default_factor: factorSchema, rounding_mode: z.string(), rounding_direction: z.string() }),
 })
@@ -217,6 +227,8 @@ export interface ArticleQuery {
   withoutCategory?: boolean
   /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
   concept?: boolean
+  /** Only articles with AI specifications that wait for a check (Melding: TAK-0311, S-04). */
+  specDrafts?: boolean
   /** "Laten leveren": only articles the supplier delivers (aan) or not (uit); empty = all (TAK-0145). */
   supplierDelivers?: string
   /** List the sub-articles of this article group. */
@@ -244,6 +256,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
   if (query.concept === true) params.set('concept', '1')
+  if (query.specDrafts === true) params.set('spec_drafts', '1')
   if (query.supplierDelivers === 'aan' || query.supplierDelivers === 'uit') params.set('supplier_delivers', query.supplierDelivers)
   if (query.group !== undefined && query.group !== '') params.set('group', query.group)
   if (query.grouped === true && search !== '') params.set('grouped', '1')
@@ -340,8 +353,8 @@ export interface PriceSettingsInput {
 
 const articlePath = (id: string): string => `/api/articles/${encodeURIComponent(id)}`
 
-export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticlePage> {
-  return client.request(articlesPath(query), { schema: articlePageSchema })
+export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<ArticlePage> {
+  return client.request(articlesPath(query), { schema: articlePageSchema, signal })
 }
 
 const articleIdsSchema = z.object({
@@ -361,12 +374,12 @@ export function fetchArticleIds(query: ArticleQuery = {}, client: ApiClient = ap
   return client.request(path, { schema: articleIdsSchema })
 }
 
-export function fetchCatalogue(client: ApiClient = api): Promise<Catalogue> {
-  return client.request('/api/articles/catalogue', { schema: catalogueSchema })
+export function fetchCatalogue(client: ApiClient = api, signal?: AbortSignal): Promise<Catalogue> {
+  return client.request('/api/articles/catalogue', { schema: catalogueSchema, signal })
 }
 
-export function fetchArticle(id: string, client: ApiClient = api): Promise<Article> {
-  return client.request(articlePath(id), { schema: articleSchema })
+export function fetchArticle(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Article> {
+  return client.request(articlePath(id), { schema: articleSchema, signal })
 }
 
 export function createArticle(input: NewArticleInput, client: ApiClient = api): Promise<Article> {

@@ -38,12 +38,7 @@ final class PriceListImport
         'name' => ['label' => 'Omschrijving', 'aliases' => ['naam', 'artikelomschrijving', 'type']],
     ];
 
-    /** Suggestions on the name are made for this many unknown rows, each with at most MAX_SUGGESTIONS articles. */
-    private const int SUGGESTED_ROWS = 200;
-
-    private const int MAX_SUGGESTIONS = 3;
-
-    public function __construct(private readonly PurchasePrices $articles, private readonly DiscountRules $rules) {}
+    public function __construct(private readonly PurchasePrices $articles, private readonly DiscountRules $rules, private readonly PriceListSuggestions $suggestions) {}
 
     /** Today in Europe/Amsterdam as Y-m-d: a list effective today or earlier takes effect at once. */
     public static function today(): string
@@ -328,7 +323,7 @@ final class PriceListImport
         if (count($rows) > self::MAX_ROWS) {
             throw ValidationException::withMessages(['rows' => [PurchasingText::get('price_list.too_many_rows', ['max' => self::MAX_ROWS])]]);
         }
-        $columns = $this->columns($supplierId, $headers, $mapping);
+        $columns = PriceListColumns::find($supplierId, $headers, $mapping);
         if (! isset($columns['supplier_sku']) && ! isset($columns['ean']) && ! isset($columns['code'])) {
             throw ValidationException::withMessages(['mapping' => [PurchasingText::get('price_list.no_key_column')]]);
         }
@@ -410,7 +405,7 @@ final class PriceListImport
 
             $rowDiscount = isset($found[0]) ? $this->discountFor($articles[$found[0]], $rules, $parents) : null;
             $rowBasisPoints = $rowDiscount['basis_points'] ?? $discountBasisPoints;
-            $numbers = $this->numbers($cell('gross_price'), $cell('cost_price'), $cell('order_qty'), $cell('lead_days'), $rowBasisPoints);
+            $numbers = PriceListColumns::numbers($cell('gross_price'), $cell('cost_price'), $cell('order_qty'), $cell('lead_days'), $rowBasisPoints);
             if ($numbers['problems'] !== []) {
                 $results[] = [...$result, 'problems' => $numbers['problems']];
 
@@ -495,8 +490,8 @@ final class PriceListImport
         foreach ($results as $result) {
             $counts[$result['status']]++;
         }
-        $results = $this->withSuggestions($results, $articles, $links, $supplierId, $seen);
-        $vanished = $this->vanished($supplierId, $articles, $seen);
+        $results = $this->suggestions->forUnknown($results, $articles, $links, $supplierId, $seen);
+        $vanished = $this->suggestions->vanished($supplierId, $articles, $seen);
         $names = [];
         foreach ($columns as $field => $column) {
             $names[$field] = $headers[$column];
@@ -535,166 +530,6 @@ final class PriceListImport
     }
 
     /**
-     * Adds up to three suggestions on the name to the first unknown rows: articles with most words in common (Jaccard
-     * at least 0.4), not archived, no group, not already at this supplier and not already in this list. Only a choice
-     * for the user, never a link.
-     *
-     * @param  list<array<string, mixed>>  $results
-     * @param  array<string, array{id: string, code: string, name: string, is_group: bool, archived: bool}>  $articles
-     * @param  array<string, list<array{supplier_id: string}>>  $links
-     * @param  array<string, true>  $seen
-     * @return list<array<string, mixed>>
-     */
-    private function withSuggestions(array $results, array $articles, array $links, string $supplierId, array $seen): array
-    {
-        $index = [];
-        $wordsOf = [];
-        foreach ($articles as $id => $article) {
-            $atSupplier = array_filter($links[$id] ?? [], static fn (array $link): bool => $link['supplier_id'] === $supplierId);
-            if ($article['archived'] || $article['is_group'] || isset($seen[$id]) || $atSupplier !== []) {
-                continue;
-            }
-            $wordsOf[$id] = $this->words($article['name']);
-            foreach ($wordsOf[$id] as $word => $_) {
-                $index[$word][] = $id;
-            }
-        }
-        $done = 0;
-        foreach ($results as $position => $result) {
-            if ($result['status'] !== 'onbekend' || $done >= self::SUGGESTED_ROWS) {
-                continue;
-            }
-            $done++;
-            $words = $this->words(is_string($result['name']) ? $result['name'] : '');
-            $shared = [];
-            foreach ($words as $word => $_) {
-                foreach ($index[$word] ?? [] as $id) {
-                    $shared[$id] = ($shared[$id] ?? 0) + 1;
-                }
-            }
-            $scored = [];
-            foreach ($shared as $id => $count) {
-                $score = $count / (count($words) + count($wordsOf[$id]) - $count);
-                if ($score >= 0.4) {
-                    $scored[] = ['id' => (string) $id, 'score' => $score];
-                }
-            }
-            usort($scored, static fn (array $left, array $right): int => $right['score'] <=> $left['score'] ?: strcmp($left['id'], $right['id']));
-            $results[$position]['suggestions'] = array_map(
-                static fn (array $hit): array => ['article_id' => $hit['id'], 'code' => $articles[$hit['id']]['code'], 'name' => $articles[$hit['id']]['name']],
-                array_slice($scored, 0, self::MAX_SUGGESTIONS),
-            );
-        }
-
-        return $results;
-    }
-
-    /**
-     * The words of a name to compare: lower case, letters and digits, at least two characters.
-     *
-     * @return array<string, true>
-     */
-    private function words(string $text): array
-    {
-        $words = [];
-        foreach (preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii($text))) ?: [] as $word) {
-            if (strlen($word) >= 2) {
-                $words[$word] = true;
-            }
-        }
-
-        return $words;
-    }
-
-    /**
-     * Articles that an earlier price list of this supplier priced, but that are not in this list (and not archived, no
-     * group). Archiving is only offered when the article has no other supplier.
-     *
-     * @param  array<string, array{id: string, code: string, name: string, is_group: bool, archived: bool}>  $articles
-     * @param  array<string, true>  $seen
-     * @return list<array{article_id: string, code: string, name: string, supplier_sku: string, other_suppliers: int, can_archive: bool}>
-     */
-    private function vanished(string $supplierId, array $articles, array $seen): array
-    {
-        $ids = [];
-        foreach (SupplierPrice::query()->select(['article_id'])->where('supplier_id', $supplierId)->pluck('article_id') as $articleId) {
-            $id = is_string($articleId) ? $articleId : '';
-            $article = $articles[$id] ?? null;
-            if ($article !== null && ! isset($seen[$id]) && ! $article['archived'] && ! $article['is_group']) {
-                $ids[] = $id;
-            }
-        }
-        if ($ids === []) {
-            return [];
-        }
-        $counts = $this->articles->supplierCounts($ids);
-        $links = $this->articles->supplierLinks($ids);
-        $vanished = [];
-        foreach ($ids as $id) {
-            $sku = '';
-            foreach ($links[$id] ?? [] as $link) {
-                if ($link['supplier_id'] === $supplierId) {
-                    $sku = $link['supplier_sku'];
-                }
-            }
-            $others = max(0, ($counts[$id] ?? 0) - 1);
-            $vanished[] = ['article_id' => $id, 'code' => $articles[$id]['code'], 'name' => $articles[$id]['name'], 'supplier_sku' => $sku, 'other_suppliers' => $others, 'can_archive' => $others === 0];
-        }
-        usort($vanished, static fn (array $left, array $right): int => strcmp($left['code'], $right['code']));
-
-        return $vanished;
-    }
-
-    /**
-     * Field to column number: the given choice, else the remembered choice of this supplier (when it still fits), else
-     * recognition on the headers.
-     *
-     * @param  list<string>  $headers
-     * @param  array<string, string>|null  $mapping
-     * @return array<string, int>
-     */
-    private function columns(string $supplierId, array $headers, ?array $mapping): array
-    {
-        $normalized = array_map(fn (string $header): string => $this->normalize($header), $headers);
-        $lookup = function (array $choice) use ($normalized): array {
-            $columns = [];
-            foreach ($choice as $field => $header) {
-                if (! is_string($field) || ! isset(self::FIELDS[$field]) || ! is_string($header) || $header === '') {
-                    continue;
-                }
-                $index = array_search($this->normalize($header), $normalized, true);
-                if (is_int($index)) {
-                    $columns[$field] = $index;
-                }
-            }
-
-            return $columns;
-        };
-        if ($mapping !== null) {
-            return $lookup($mapping);
-        }
-        $remembered = SupplierPriceList::query()->select(['id', 'mapping', 'created_at'])->where('supplier_id', $supplierId)->latest()->first();
-        if ($remembered !== null) {
-            $known = $lookup($remembered->mapping);
-            if ((isset($known['supplier_sku']) || isset($known['ean']) || isset($known['code'])) && (isset($known['gross_price']) || isset($known['cost_price']))) {
-                return $known;
-            }
-        }
-        $columns = [];
-        foreach (self::FIELDS as $field => $definition) {
-            $names = [$this->normalize($definition['label']), ...$definition['aliases']];
-            foreach ($normalized as $index => $header) {
-                if (in_array($header, $names, true) && ! in_array($index, $columns, true)) {
-                    $columns[$field] = $index;
-                    break;
-                }
-            }
-        }
-
-        return $columns;
-    }
-
-    /**
      * The write action of a checked row, read back with its types (the results also go to the screen as loose arrays).
      *
      * @return array{article_id: string|null, sku: string, price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, follows: bool}|null
@@ -723,66 +558,6 @@ final class PriceListImport
             'lead_days' => $optionalInt($plan['lead_days'] ?? null),
             'follows' => ($plan['follows'] ?? false) === true,
         ];
-    }
-
-    /**
-     * The numbers of a row: net price wins, else gross minus the discount.
-     *
-     * @return array{price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, problems: list<string>}
-     */
-    private function numbers(string $grossText, string $netText, string $orderText, string $leadText, int $discountBasisPoints): array
-    {
-        $problems = [];
-        $gross = $grossText === '' ? null : Money::parseCents($grossText);
-        $net = $netText === '' ? null : Money::parseCents($netText);
-        if ($gross === false) {
-            $problems[] = PurchasingText::get('price_list.bad_gross');
-        }
-        if ($net === false) {
-            $problems[] = PurchasingText::get('price_list.bad_net');
-        }
-        if ($gross === null && $net === null) {
-            $problems[] = PurchasingText::get('price_list.no_price');
-        }
-        // A price of zero would set the sale price to zero as well (price factor), so it is refused, never applied.
-        if ((is_int($gross) && $gross <= 0) || (is_int($net) && $net <= 0)) {
-            $problems[] = PurchasingText::get('price_list.zero_price');
-        }
-        $orderQty = $orderText === '' ? null : (ctype_digit($orderText) && (int) $orderText > 0 && (int) $orderText <= 1_000_000 ? (int) $orderText : false);
-        if ($orderQty === false) {
-            $problems[] = PurchasingText::get('price_list.bad_order_qty');
-        }
-        $leadDays = $leadText === '' ? null : (ctype_digit($leadText) && (int) $leadText <= 365 ? (int) $leadText : false);
-        if ($leadDays === false) {
-            $problems[] = PurchasingText::get('price_list.bad_lead_days');
-        }
-        if ($problems !== []) {
-            return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => $problems];
-        }
-        if ($net !== null) {
-            $discount = $gross !== null && $gross > 0 ? number_format(100 * (1 - $net / $gross), 2, '.', '') : null;
-
-            return ['price' => $net, 'gross' => $gross, 'discount' => $discount, 'order_qty' => $orderQty, 'lead_days' => $leadDays, 'problems' => []];
-        }
-        $gross ??= 0;
-        $price = Money::share($gross, 10000 - $discountBasisPoints, 10000);
-        if ($price <= 0) {
-            return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => [PurchasingText::get('price_list.zero_price')]];
-        }
-
-        return [
-            'price' => $price,
-            'gross' => $gross,
-            'discount' => number_format($discountBasisPoints / 100, 2, '.', ''),
-            'order_qty' => $orderQty,
-            'lead_days' => $leadDays,
-            'problems' => [],
-        ];
-    }
-
-    private function normalize(string $header): string
-    {
-        return preg_replace('/[^a-z0-9]/', '', Str::lower(Str::ascii($header))) ?? '';
     }
 
     private function euro(?int $cents): string

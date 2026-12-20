@@ -97,10 +97,17 @@ final class ArticleSpecResearchTest extends TestCase
         ]];
 
         $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()
-            ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar']])
+            ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'https://www.bosta.com/p/pgp-ultra', 'quote' => 'Werkdruk 6 bar']])
             ->assertJsonPath('skipped', 4);
 
-        $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing'], ['name' => 'Werkdruk', 'value' => '6 bar']], Article::query()->findOrFail($article->id)->specifications);
+        // S-04: the found specification is a draft with source and quote, not yet in the specifications of the shop.
+        $saved = Article::query()->findOrFail($article->id);
+        $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing']], $saved->specifications);
+        $this->assertEquals([['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'https://www.bosta.com/p/pgp-ultra', 'quote' => 'Werkdruk 6 bar']], $saved->specifications_draft);
+
+        // A second lookup does not add the same name again while it waits for a check.
+        $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('added', []);
+        $this->assertCount(1, Article::query()->findOrFail($article->id)->specifications_draft);
         $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_zoeken']);
         $this->assertContains(['label' => 'Merk', 'value' => 'Hunter'], $this->sent);
         $this->assertContains(['label' => 'EAN', 'value' => '8712345678906'], $this->sent);

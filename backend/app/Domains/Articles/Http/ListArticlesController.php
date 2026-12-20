@@ -24,6 +24,7 @@ final class ListArticlesController
     {
         $query = Article::query()
             ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'sub_sort', 'archived_at'])
+            ->selectRaw('jsonb_array_length(specifications_draft) as spec_draft_count')
             ->withCount('subItems');
 
         ArticleListFilter::apply($query, $request, $stock);
