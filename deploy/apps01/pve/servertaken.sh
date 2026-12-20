@@ -276,6 +276,7 @@ HOST_TASK_IDS=(
   033-schijfruimte-en-veilig-updaten
   034-oude-app-verwijderen
   035-oud-schema-verwijderen
+  036-queue-meer-geheugen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -543,6 +544,20 @@ hosttask_035_oud_schema_verwijderen() {
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0014-oud-schema-verwijderen.sh" hub-prod || return 1
   echo "Proef: herstel tot op een moment op de nieuwe stack"
   HUB_STACK=hub-prod bash "$APP_DIR/pitr-restore.sh" test
+}
+# Task 036 (Melding: TAK-0305): the queue container gets 512m instead of 256m for its two workers. Puts the servertaken of
+# hub-prod on the fixed commit (0001: the new compose file) and restarts the stack with it (0002 --force: same images, new
+# compose). Waits for a running timer update instead of skipping it.
+hosttask_036_queue_meer_geheugen() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-prod --force
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is
