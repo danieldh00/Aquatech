@@ -125,5 +125,7 @@ final class SpecDraftsTest extends TestCase
 
         $this->postJson("/api/articles/{$article->id}/specs/drafts", [])->assertUnprocessable();
         $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'delete'])->assertUnprocessable();
+        // An empty selection is a mistake, not "all".
+        $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'accept', 'names' => []])->assertUnprocessable();
     }
 }

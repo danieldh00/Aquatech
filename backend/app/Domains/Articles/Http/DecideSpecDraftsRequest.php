@@ -18,7 +18,7 @@ final class DecideSpecDraftsRequest extends FormRequest
     {
         return [
             'action' => ['required', 'string', Rule::in(['accept', 'reject'])],
-            'names' => ['nullable', 'array', 'max:50'],
+            'names' => ['nullable', 'array', 'min:1', 'max:50'],
             'names.*' => ['string', 'max:60'],
         ];
     }

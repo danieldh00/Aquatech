@@ -126,5 +126,5 @@ export type SpecDraftsDecided = z.infer<typeof decidedSchema>
 
 /** Accepts (they show in the shop) or rejects the AI specifications that wait for a check: the named ones, or all (Melding: TAK-0311, S-04). */
 export function decideSpecDrafts(articleId: string, action: 'accept' | 'reject', names: string[] = [], client: ApiClient = api): Promise<SpecDraftsDecided> {
-  return client.request(`${mediaPath(articleId)}/specs/drafts`, { method: 'POST', body: { action, names }, schema: decidedSchema })
+  return client.request(`${mediaPath(articleId)}/specs/drafts`, { method: 'POST', body: names.length === 0 ? { action } : { action, names }, schema: decidedSchema })
 }
