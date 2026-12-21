@@ -50,7 +50,6 @@ async function mountWith(routes: Routes) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'backups', component: BackupsView },
-      { path: '/drive', name: 'google-drive', component: BackupsView },
     ],
   })
   await router.push('/')
@@ -78,6 +77,13 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('aquatech-20261211-030000.dump.enc')
     expect(wrapper.text()).toContain('3 uur geleden')
     expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
+  })
+
+  it('holds the Google Drive connection and settings on the same page (TAK-0316)', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(wrapper.find('#drive').exists()).toBe(true)
+    expect(wrapper.find('#drive').text()).toContain('Google Drive')
+    expect(wrapper.find('a[href="#drive"]').exists()).toBe(true)
   })
 
   it('shows the restore test written by the server task, or that it has not run yet', async () => {

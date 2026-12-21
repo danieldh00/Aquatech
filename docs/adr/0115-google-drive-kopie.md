@@ -9,7 +9,7 @@ zijn de back-ups serverdumps (ADR 0114); de kopie en de controle moeten mee, ins
 ## Besluit
 - **Eigen Google-app per installatie**, OAuth 2 met scope `drive.file` (de app ziet alleen bestanden die hij zelf maakte),
   `access_type=offline`, `prompt=consent`, `state` eenmalig en gebonden aan de gebruiker. Instellen en verbinden in
-  Beheer > Koppelingen > Google Drive (`GoogleDriveView.vue`); Google stuurt terug naar de SPA-pagina
+  Beheer > Systeem > Back-ups, sectie Google Drive (`DriveSection.vue`; sinds TAK-0316, eerder Beheer > Koppelingen); Google stuurt terug naar de SPA-pagina
   `/app/beheer/koppelingen/google-drive/terug`, die code en state aan `POST /api/admin/backups/drive/callback` geeft.
   Alles alleen met recht `beheer`.
 - **Opslag**: `backupDrive` (client-id, terugkeeradres, map, bewaartermijn, aan/uit), `backupDriveSecrets` (client secret en

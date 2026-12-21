@@ -39,7 +39,6 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey'],
-  ['/beheer/koppelingen/google-drive', 'google-drive', 'googleDrive'],
   ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn'],
   ['/beheer/systeem/back-ups', 'backups'],
   ['/beheer/systeem/updates', 'system-update'],
@@ -156,6 +155,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screenLoader('security') },
   { path: '/profiel', redirect: { name: 'security' } },
+  // The Google Drive connection moved into Back-ups (TAK-0316); the callback path /beheer/koppelingen/google-drive/terug stays (registered at Google).
+  { path: '/beheer/koppelingen/google-drive', redirect: { name: 'backups', hash: '#drive' } },
   { path: '/nieuws', name: 'news', component: screenLoader('news') },
   { path: '/offerte', name: 'public-quote', component: screenLoader('publicQuote'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.

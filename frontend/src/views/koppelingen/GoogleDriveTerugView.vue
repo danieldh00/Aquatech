@@ -9,7 +9,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 /**
  * Return page after signing in at Google (ADR 0115): hands code and state to the API, then back to
- * Beheer > Koppelingen > Google Drive. The code never stays in the address bar: the page replaces itself right away.
+ * Beheer > Systeem > Back-ups (Google Drive section). The code never stays in the address bar: the page replaces itself right away.
  */
 
 const route = useRoute()
@@ -31,7 +31,7 @@ onMounted(async () => {
   }
   try {
     await finishDriveConnect({ state, code, error })
-    await router.replace({ name: 'google-drive', query: { drive: 'verbonden' } })
+    await router.replace({ name: 'backups', query: { drive: 'verbonden' }, hash: '#drive' })
   } catch (caught) {
     failure.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   }
@@ -48,8 +48,8 @@ onMounted(async () => {
       {{ failure }}
     </UiAlert>
     <p>
-      <RouterLink :to="{ name: 'google-drive' }">
-        Terug naar Google Drive
+      <RouterLink :to="{ name: 'backups', hash: '#drive' }">
+        Terug naar Back-ups
       </RouterLink>
     </p>
   </template>

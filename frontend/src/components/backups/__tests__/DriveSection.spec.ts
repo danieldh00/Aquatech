@@ -5,8 +5,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { stubFetch, type Routes } from '@/__tests__/fake-api'
 import type { DriveBackup } from '@/api/backups'
 
-import GoogleDriveTerugView from '../GoogleDriveTerugView.vue'
-import GoogleDriveView from '../GoogleDriveView.vue'
+import GoogleDriveTerugView from '@/views/koppelingen/GoogleDriveTerugView.vue'
+
+import GoogleDriveView from '../DriveSection.vue'
 
 function drive(changes: Partial<DriveBackup> = {}, state: Partial<DriveBackup['state']> = {}): DriveBackup {
   return {
@@ -38,13 +39,12 @@ function drive(changes: Partial<DriveBackup> = {}, state: Partial<DriveBackup['s
   }
 }
 
-async function mountView(component: typeof GoogleDriveView, routes: Routes, path = '/drive') {
+async function mountView(component: typeof GoogleDriveView, routes: Routes, path = '/back-ups') {
   stubFetch(routes)
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/drive', name: 'google-drive', component: GoogleDriveView },
       { path: '/drive/terug', name: 'google-drive-return', component: GoogleDriveTerugView },
       { path: '/back-ups', name: 'backups', component: GoogleDriveView },
     ],
@@ -60,7 +60,7 @@ function calls(fetchSpy: ReturnType<typeof vi.spyOn>): [string, RequestInit | un
   return fetchSpy.mock.calls as [string, RequestInit | undefined][]
 }
 
-describe('GoogleDriveView', () => {
+describe('DriveSection', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -121,7 +121,7 @@ describe('GoogleDriveTerugView', () => {
     }, '/drive/terug?state=abc&code=xyz')
     const post = calls(fetchSpy).find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(post?.[1]?.body as string)).toEqual({ state: 'abc', code: 'xyz', error: null })
-    expect(router.currentRoute.value.name).toBe('google-drive')
+    expect(router.currentRoute.value.name).toBe('backups')
     expect(router.currentRoute.value.query.drive).toBe('verbonden')
   })
 

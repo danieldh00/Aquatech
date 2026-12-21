@@ -39,7 +39,6 @@ function makeRouter() {
       { path: '/beheer/mailopmaak', name: 'mail-layout', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
-      { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: { template: '<div />' } },
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
       { path: '/beheer/systeem/ai-kosten', name: 'ai-usage', component: { template: '<div />' } },
       { path: '/beheer/beveiliging/auditlog', name: 'audit', component: { template: '<div />' } },
