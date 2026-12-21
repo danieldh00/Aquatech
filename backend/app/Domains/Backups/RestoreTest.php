@@ -2,12 +2,16 @@
 
 namespace App\Domains\Backups;
 
+use App\Domains\Settings\Settings;
+
 /**
  * The weekly restore test (ADR 0114, 0156, servertaak 0007). The host restores the newest backup into a complete,
  * separate system (database, app, web, queue and scheduler in their own containers on an isolated network without
  * internet), times every step from blank to healthy, runs smoke checks, compares tables, migrations and row counts
  * with production and writes `hersteltest.json` next to the dumps, with the last 52 runs as history. The app only reads
  * that file (the directory is mounted read-only) and cleans every field. Starting a test goes through BackupHost.
+ * On the VPS the test runs on the home Proxmox (servertaak 0022, ADR 0165) and reports through the pull API; those
+ * runs are kept in the setting `backupRestoreTestRemote`. Last and history combine both sources, newest first.
  *
  * @phpstan-type RestoreStep array{name: string, seconds: int, ok: bool}
  * @phpstan-type RestoreRun array{state: string, trigger: string, kind: string, started_at: string, finished_at: string, backup_name: string, backup_at: string, message: string, total_seconds: int, steps: list<RestoreStep>, checks: list<array{name: string, ok: bool}>, tables: array{backup: int, production: int}, migrations: array{backup: int, production: int}}
@@ -31,7 +35,30 @@ final class RestoreTest
 
     private const int MAX_FILE_BYTES = 524288;
 
-    public function __construct(private readonly ServerBackups $backups) {}
+    /** Setting with the runs reported by the restore test on the Proxmox. */
+    private const string REMOTE = 'backupRestoreTestRemote';
+
+    public function __construct(private readonly ServerBackups $backups, private readonly Settings $settings) {}
+
+    /**
+     * Stores a run reported by the Proxmox (pull API). A report with the same start as the last one replaces it (first
+     * `bezig`, then the outcome); otherwise the last one moves into the history.
+     *
+     * @param  array<array-key, mixed>  $run
+     * @return RestoreRun
+     */
+    public function record(array $run): array
+    {
+        $clean = self::clean($run);
+        $stored = $this->settings->array(self::REMOTE);
+        $runs = is_array($stored['runs'] ?? null) ? array_values(array_filter($stored['runs'], is_array(...))) : [];
+        if ($runs !== [] && ($runs[0]['started_at'] ?? null) === $clean['started_at'] && ($runs[0]['kind'] ?? null) === $clean['kind']) {
+            array_shift($runs);
+        }
+        $this->settings->set(self::REMOTE, ['runs' => array_slice([$clean, ...$runs], 0, self::MAX_HISTORY)]);
+
+        return $clean;
+    }
 
     /**
      * The last run, or null when the test never ran (or the file cannot be read).
@@ -40,12 +67,7 @@ final class RestoreTest
      */
     public function last(): ?array
     {
-        $data = $this->file();
-        if ($data === null) {
-            return null;
-        }
-
-        return self::clean(is_array($data['run'] ?? null) ? $data['run'] : $data);
+        return $this->runs()[0] ?? null;
     }
 
     /**
@@ -55,13 +77,38 @@ final class RestoreTest
      */
     public function history(): array
     {
+        return array_slice($this->runs(), 1, self::MAX_HISTORY);
+    }
+
+    /**
+     * Every run of both sources, newest first: the file of servertaak 0007 (its last run, then its history) and the
+     * runs reported by the Proxmox.
+     *
+     * @return list<RestoreRun>
+     */
+    private function runs(): array
+    {
         $data = $this->file();
         $runs = [];
-        foreach (array_slice(is_array($data['history'] ?? null) ? $data['history'] : [], 0, self::MAX_HISTORY) as $run) {
+        if ($data !== null) {
+            $runs[] = self::clean(is_array($data['run'] ?? null) ? $data['run'] : $data);
+            foreach (array_slice(is_array($data['history'] ?? null) ? $data['history'] : [], 0, self::MAX_HISTORY) as $run) {
+                if (is_array($run)) {
+                    $runs[] = self::clean($run);
+                }
+            }
+        }
+        $remote = $this->settings->array(self::REMOTE)['runs'] ?? [];
+        foreach (is_array($remote) ? array_slice($remote, 0, self::MAX_HISTORY) : [] as $run) {
             if (is_array($run)) {
                 $runs[] = self::clean($run);
             }
         }
+        if ($data === null || ! is_array($remote) || $remote === []) {
+            return $runs;
+        }
+        // Stable sort on the start, newest first; a run without a start sorts last.
+        usort($runs, static fn (array $left, array $right): int => strcmp($right['started_at'], $left['started_at']));
 
         return $runs;
     }
@@ -89,7 +136,7 @@ final class RestoreTest
      * @param  array<array-key, mixed>  $run
      * @return RestoreRun
      */
-    private static function clean(array $run): array
+    public static function clean(array $run): array
     {
         $state = self::text($run['state'] ?? '', 20);
         $checks = [];

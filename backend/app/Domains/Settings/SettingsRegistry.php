@@ -165,6 +165,9 @@ final class SettingsRegistry
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),
             'backupDriveCheck' => SettingDefinition::internal(),
+            // Restore test on the home Proxmox (ADR 0165): the hash of its pull API token and the runs it reported.
+            'backupPullApi' => SettingDefinition::internal(),
+            'backupRestoreTestRemote' => SettingDefinition::internal(),
 
             // Push notifications in the mobile app (ADR 0153): the VAPID key pair of the server, made on first use. The
             // private key is encrypted (VapidKeys) and never leaves the server; only the public key goes to the app.

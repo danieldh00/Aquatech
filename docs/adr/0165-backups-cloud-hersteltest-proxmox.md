@@ -27,7 +27,7 @@ on the machine that fails do not protect against losing that machine.
    If Drive is unreachable the spool keeps growing: Bewaking warns on spool age and a disk guard stops at the existing
    free-space limits.
 4. **The restore test runs on the Proxmox** (a small VM with Docker, no inbound connection from the internet): a new
-   task `0016-hersteltest-proxmox.sh` PULLS the newest dump from the production app, restores it into a throwaway
+   task `0022-hersteltest-proxmox.sh` PULLS the newest dump from the production app, restores it into a throwaway
    `hub-hersteltest` project with the production images (compose.hersteltest.yaml, internal networks only), runs the same
    smoke checks as `0007` and reports the outcome back. Once a week it does a point-in-time trial from base backup +
    WAL pulled the same way (replaces the weekly PITR trial of apps01, task 024). Nothing connects from the VPS to the home network.
@@ -46,5 +46,21 @@ on the machine that fails do not protect against losing that machine.
 - If the home connection or Proxmox is down, the test is late (the 9-day warning), not production.
 - Build order, one PR: (a) `KEEP_HUB_DUMPS`/`BACKUP_CHAIN` in `0010`/`0009`, WAL/base spool + upload job (`SyncDriveJob`
   for `wal/` and `base/`) with tests; this slice is the largest and goes first; (b) token + the two API routes
-  with tests (401/403/422, tenancy, rate limit); (c) `0016` + `compose.hersteltest.yaml` reuse + Proxmox runbook;
+  with tests (401/403/422, tenancy, rate limit); (c) `0022` + Proxmox runbook;
   (d) feature doc `docs/features/backups.md` and the Beheer text.
+
+## Implementation (2026-12-21)
+- Task numbers: `0021-wal-archief-vps.sh` (VPS side: key, `.env` defaults, archiving, dump timer, WAL/base shipping,
+  local retention) and `0022-hersteltest-proxmox.sh` (Proxmox side); 0016 was already taken.
+- WAL/base files are put in the existing read-only mirror (`backups/wal`, `backups/base`), so the app reads them the
+  way it reads the dumps. The host learns what is on Drive from `update/request/drive-gekopieerd.json` written by the
+  Drive round; a name only counts with its `.hmac` on Drive. The app can at most make the host keep files longer.
+- The weekly base backup is 0009's full backup with `BACKUP_CHAIN=off` (no incremental, newest kept); its first WAL
+  segment comes from `backup_manifest` and is part of the file name.
+- The Drive round stays hourly: the cloud recovery point is about an hour plus `archive_timeout` (15 min); locally the
+  spool and mirror hold the last day, the TransIP snapshot is the third layer.
+- Routes: `/api/backups/latest`, `/api/backups/files/{name}`, `/api/backups/restore-test-result`; token and gate share
+  `app/Support/ApiToken` with the health API.
+- 0022 does not start the whole stack (compose.hersteltest.yaml): on the small home VM it restores the dump into a
+  throw-away PostgreSQL and runs the production image's migrations against it (as the pre-update dry run does), and
+  replays base + WAL in a second throw-away PostgreSQL. Both on internal networks only.

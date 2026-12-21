@@ -14,7 +14,10 @@
 #            rename hub to hub_voor_herstel_<stamp>, restore, rights of role app copied, cache and job queue emptied,
 #            migrate + start (compose up --wait). Any failure puts the previous schema back. The previous schema is kept
 #            7 days. Per-record restore: the chosen backup is restored as the read-only schema hub_herstelbron (4 hours).
-# Gebruik:   sudo ops/servertaken/0009-back-ups-beheren.sh hub-prod [--installeren|--aanvraag|--timer|--diagnose]
+# Gebruik:   sudo ops/servertaken/0009-back-ups-beheren.sh <hub-prod|stack with its own database> [--installeren|--aanvraag|--timer|--diagnose]
+#            With BACKUP_CHAIN=off (the VPS, ADR 0165, set by servertaak 0021) there is no incremental chain: only the
+#            weekly full backup, which is the base backup for WAL replay; only the newest stays local and servertaak 0021
+#            hands it to the Drive copy. The restore test then runs on the home Proxmox (servertaak 0022), not here.
 #              --installeren  directories, summarize_wal on, units hub-back-up-aanvraag.path (on a request) and
 #                             hub-back-ups.timer (every 15 minutes), 0007's own timer off (this task schedules it), one run.
 #              --aanvraag     called by the path unit: handles back-up-aanvraag.json (removed first)
@@ -35,16 +38,12 @@ set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
-[ "$STACK" = hub-prod ] || die "deze taak is alleen voor hub-prod"
+require_backup_stack
 MODE="${2:-}"
 [[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose|--noodherstel)$ ]] || die "geef --installeren, --aanvraag, --timer, --diagnose of --noodherstel <bestand>"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl flock tar sha256sum
-# A rebuilt server (docs/noodherstel-nieuwe-stack.md) runs its own PostgreSQL (DB_MODE=eigen): that container is the
-# production database here.
-if [ -z "${PROD_DB_CONTAINER:-}" ] && [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ]; then
-  PROD_DB_CONTAINER="$STACK-db-1"
-fi
+# A stack with its own PostgreSQL (DB_MODE=eigen: the VPS or a rebuilt server) uses <stack>-db-1 (back-up-lib.sh).
 source "$(dirname "$0")/back-up-lib.sh"
 
 TASK_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -139,7 +138,12 @@ run_backup() { # <volledig|incrementeel>
   take_physical_backup "$1" || rc=1
   if [ "$rc" = 0 ]; then
     log "back-up gemaakt: $BACKUP_MADE"
-    prune_chains "$(policy_value keepChains "$DEFAULT_KEEP_CHAINS" '^([1-9]|1[0-2])$')"
+    if [ "$BACKUP_CHAIN" = off ]; then
+      prune_chains 1
+      publish_base || log "LET OP: basisback-up niet klaargezet voor de Drive-kopie"
+    else
+      prune_chains "$(policy_value keepChains "$DEFAULT_KEEP_CHAINS" '^([1-9]|1[0-2])$')"
+    fi
     write_backups_status geslaagd "Back-up $BACKUP_MADE gemaakt." "${BACKUP_MADE##*-}" $(( $(date +%s) - started ))
   else
     log "back-up mislukt: $BACKUP_ERROR"
@@ -288,8 +292,10 @@ case "$MODE" in
     ensure_dirs
     version="$(prod_psql -c 'SHOW server_version_num' 2>/dev/null | head -n1 | tr -cd '0-9')"
     [[ "$version" =~ ^[0-9]+$ ]] && (( version >= 170000 )) || die "PostgreSQL 17 of nieuwer nodig voor incrementele back-ups (nu: ${version:-onbekend})"
-    prod_psql -c "ALTER SYSTEM SET summarize_wal = on" >/dev/null && prod_psql -c "SELECT pg_reload_conf()" >/dev/null || die "summarize_wal aanzetten mislukt"
-    log "summarize_wal staat aan"
+    if [ "$BACKUP_CHAIN" = on ]; then
+      prod_psql -c "ALTER SYSTEM SET summarize_wal = on" >/dev/null && prod_psql -c "SELECT pg_reload_conf()" >/dev/null || die "summarize_wal aanzetten mislukt"
+      log "summarize_wal staat aan"
+    fi
     task="$TASK_DIR/0009-back-ups-beheren.sh"
     cat >"$UNITS/hub-back-up-aanvraag.service" <<UNIT
 [Unit]
@@ -330,6 +336,7 @@ UNIT
     systemctl daemon-reload
     # The restore test follows the schedule of the app now; its own fixed Sunday timer goes off.
     systemctl disable --now hub-hersteltest.timer >/dev/null 2>&1 || true
+    [ "$BACKUP_CHAIN" = on ] || log "BACKUP_CHAIN=off: alleen de wekelijkse volledige back-up; de hersteltest draait op de Proxmox (servertaak 0022)"
     systemctl enable --now hub-back-up-aanvraag.path hub-back-ups.timer
     log "units hub-back-up-aanvraag.path en hub-back-ups.timer staan aan"
     [ -n "$(newest_physical)" ] || run_backup volledig || true
@@ -348,10 +355,11 @@ UNIT
     fi
     if (( chain_epoch < $(last_moment "$full_day" "$full_time") )); then
       run_backup volledig || true
-    elif (( newest_epoch < $(last_moment 7 "$incremental_time") )); then
+    elif [ "$BACKUP_CHAIN" = on ] && (( newest_epoch < $(last_moment 7 "$incremental_time") )); then
       run_backup incrementeel || true
     fi
-    if [ "$(policy_value testEnabled true '^(true|false)$')" = true ]; then
+    # BACKUP_CHAIN=off: the restore test runs on the home Proxmox and reports through the app (servertaak 0022).
+    if [ "$BACKUP_CHAIN" = on ] && [ "$(policy_value testEnabled true '^(true|false)$')" = true ]; then
       test_moment="$(last_moment "$(policy_value testDay "$DEFAULT_TEST_DAY" '^[0-6]$')" "$(policy_value testTime "$DEFAULT_TEST_TIME" "$CLOCK_RE")")"
       last_test="$(json_value "$MIRROR_DIR/hersteltest.json" started_at)"
       last_test_epoch="$(date -d "${last_test:-1970-01-01T00:00:00Z}" +%s 2>/dev/null || echo 0)"
@@ -391,8 +399,10 @@ UNIT
     case "$action" in
       back-up-nu)
         kind="$(json_value "$STACK_DIR/.aanvraag.json" kind)"; [[ "$kind" =~ ^(volledig|incrementeel)$ ]] || kind=incrementeel
+        [ "$BACKUP_CHAIN" = on ] || kind=volledig
         run_backup "$kind" || exit 1 ;;
-      hersteltest-nu) start_restore_test handmatig ;;
+      hersteltest-nu)
+        if [ "$BACKUP_CHAIN" = on ]; then start_restore_test handmatig; else log "hersteltest draait op de Proxmox (servertaak 0022); aanvraag genegeerd"; fi ;;
       terugzetten)
         read_source "$STACK_DIR/.aanvraag.json" || { SOURCE_KIND=""; SOURCE_LABEL=""; STARTED_AT="$(now_utc)"; restore_status geweigerd klaar "Ongeldige aanvraag."; exit 0; }
         full_restore ;;

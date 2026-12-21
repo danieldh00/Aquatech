@@ -54,6 +54,15 @@ final class MonitoringChecks
     /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
     private const int UPDATE_WARNING_MB = 12288;
 
+    /** servertaak 0021 runs every five minutes; its status older than this means it stopped. */
+    private const int WAL_TASK_MAX_MINUTES = 30;
+
+    /** WAL waiting in the spool longer than this: the task cannot encrypt them (key, disk). */
+    private const int WAL_SPOOL_MAX_MINUTES = 30;
+
+    /** The Drive round runs hourly; a WAL file or base backup not on Drive after this many minutes is a warning. */
+    private const int WAL_NOT_ON_DRIVE_MINUTES = 180;
+
     /** A backup only starts when this percentage of the disk stays free afterwards (MIN_FREE_AFTER_PCT in back-up-lib.sh). */
     private const int BACKUP_RESERVE_PCT = 10;
 
@@ -81,6 +90,7 @@ final class MonitoringChecks
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
             ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
+            ['key' => 'wal-archief', 'title' => 'WAL-archief naar de cloud', 'interval' => 15, 'run' => $this->walArchive(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
@@ -219,6 +229,41 @@ final class MonitoringChecks
             'overgeslagen' => self::problem('waarschuwing', $last['message'] !== '' ? $last['message'] : 'De laatste back-up is overgeslagen.'),
             default => self::ok(),
         };
+    }
+
+    /**
+     * The WAL archive of a stack with its own database (servertaak 0021, ADR 0165): archiving off or failing and a
+     * stalled task are errors; WAL that stays in the spool, or files that are not on Google Drive after
+     * WAL_NOT_ON_DRIVE_MINUTES, are warnings. A host without the archive (apps01) has nothing to check.
+     *
+     * @return Result
+     */
+    private function walArchive(): array
+    {
+        $wal = $this->backupHost->walArchive();
+        if ($wal === null) {
+            return self::skip();
+        }
+        if ($wal['error'] !== '') {
+            return self::problem('fout', 'WAL-archief: '.$wal['error']);
+        }
+        if ($wal['archive_mode'] !== 'on') {
+            return self::problem('fout', 'De WAL-archivering van de database staat uit: draai servertaak 0021 --installeren.');
+        }
+        if ($wal['checked_at'] === '' || CarbonImmutable::parse($wal['checked_at'])->diffInMinutes(CarbonImmutable::now(), true) > self::WAL_TASK_MAX_MINUTES) {
+            return self::problem('fout', 'Servertaak 0021 (WAL-bestanden klaarzetten) heeft al meer dan '.self::WAL_TASK_MAX_MINUTES.' minuten niet gedraaid.');
+        }
+        if ($wal['last_failed_at'] !== '' && strcmp($wal['last_failed_at'], $wal['last_archived_at']) > 0) {
+            return self::problem('fout', 'PostgreSQL kan WAL-bestanden niet archiveren (archive_command faalt sinds '.$wal['last_failed_at'].'). Zie servertaak 0021 --diagnose.');
+        }
+        if ($wal['spool_oldest_minutes'] > self::WAL_SPOOL_MAX_MINUTES) {
+            return self::problem('waarschuwing', "{$wal['spool_files']} WAL-bestanden wachten al {$wal['spool_oldest_minutes']} minuten op versleutelen (servertaak 0021).");
+        }
+        if ($wal['not_on_drive_oldest_minutes'] > self::WAL_NOT_ON_DRIVE_MINUTES) {
+            return self::problem('waarschuwing', "{$wal['not_on_drive']} WAL- of basisback-upbestanden staan na {$wal['not_on_drive_oldest_minutes']} minuten nog niet op Google Drive. Controleer de Drive-kopie; de server houdt ze tot ze er staan.");
+        }
+
+        return self::ok();
     }
 
     /**

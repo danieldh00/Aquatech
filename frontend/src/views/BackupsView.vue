@@ -20,6 +20,7 @@ import BackupRestoreCard from '@/components/backups/BackupRestoreCard.vue'
 import BackupScheduleCard from '@/components/backups/BackupScheduleCard.vue'
 import DriveSection from '@/components/backups/DriveSection.vue'
 import RecordRestoreCard from '@/components/backups/RecordRestoreCard.vue'
+import PullTokenCard from '@/components/backups/PullTokenCard.vue'
 import RestoreTestCard from '@/components/backups/RestoreTestCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -484,6 +485,7 @@ function fileNotes(run: CheckRun): string[] {
         :history="overview.restore_test_history ?? []"
         @changed="reload"
       />
+      <PullTokenCard />
       </div>
 
       <div

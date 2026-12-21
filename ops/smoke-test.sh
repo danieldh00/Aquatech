@@ -19,7 +19,7 @@ export STACK_NAME="hub-smoke-$$" APP_IMAGE WEB_IMAGE SECRETS_DIR="$WORK/secrets"
 export APP_URL=http://localhost APP_DOMAIN=localhost DB_DATABASE=aquatech DB_SCHEMA=hub
 
 mkdir -m 700 "$SECRETS_DIR"
-mkdir -p "$WORK/update/status" "$WORK/update/request"   # compose.db.yaml mounts them; Docker would create them root-owned
+mkdir -p "$WORK/update/status" "$WORK/update/request" "$WORK/backups" "$WORK/wal-spool"   # compose.db.yaml mounts them; Docker would create them root-owned
 printf 'base64:%s' "$(head -c 32 /dev/urandom | base64)" >"$SECRETS_DIR/app_key"
 for s in db_superuser_password db_migrate_password db_app_password graph_client_secret; do
   head -c 24 /dev/urandom | base64 | tr -d '/+=' >"$SECRETS_DIR/$s"

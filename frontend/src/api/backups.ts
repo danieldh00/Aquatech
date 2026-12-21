@@ -234,3 +234,16 @@ export const WEEKDAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag'
 export function downloadRestoreTest(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/admin/backups/restore-test/export')
 }
+
+/** Token of the backup pull API for the restore test on the home Proxmox (ADR 0165): set or not; the token once, when made. */
+const pullTokenSchema = z.object({ set: z.boolean(), set_at: z.nullable(z.string()) })
+export type PullTokenStatus = z.infer<typeof pullTokenSchema>
+const newPullTokenSchema = z.object({ token: z.string(), set: z.boolean(), set_at: z.nullable(z.string()) })
+
+export function fetchPullToken(client: ApiClient = api): Promise<PullTokenStatus> {
+  return client.request('/api/admin/backups/pull-token', { schema: pullTokenSchema })
+}
+
+export function createPullToken(client: ApiClient = api): Promise<z.infer<typeof newPullTokenSchema>> {
+  return client.request('/api/admin/backups/pull-token', { method: 'POST', schema: newPullTokenSchema })
+}
