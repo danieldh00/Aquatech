@@ -118,6 +118,9 @@ export interface StartCountInput {
   kind: 'jaar' | 'tussentijds'
   reference_date: string
   locations: string[]
+  /** Only articles of these categories and the ones below them (an interim count). */
+  categories?: string[]
+  supplier?: string
   threshold_cents: number
   threshold_pct: number
   note: string | null

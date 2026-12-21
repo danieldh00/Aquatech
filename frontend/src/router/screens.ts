@@ -81,6 +81,7 @@ export const screens = {
   freight: { load: () => import('../views/voorraad/VrachtView.vue'), warm: warmWith(() => import('@/api/freight'), (module) => module.freightPreload) },
   stock: { load: () => import('../views/voorraad/VoorraadView.vue'), warm: warmWith(() => import('@/api/stock'), (module) => module.stockPreload) },
   'stock-movements': { load: () => import('../views/voorraad/MutatiesView.vue'), warm: warmWith(() => import('@/api/stock'), (module) => module.movementsPreload) },
+  'stock-booking': { load: () => import('../views/voorraad/VoorraadBoekenView.vue') },
   'stock-reservations': { load: () => import('../views/voorraad/GereserveerdView.vue'), warm: warmWith(() => import('@/api/stock'), (module) => module.reservationsPreload) },
   backorders: { load: () => import('../views/voorraad/BackordersView.vue'), warm: warmWith(() => import('@/api/orderpick'), (module) => module.backordersPreload) },
   'stock-counts': { load: () => import('../views/voorraad/TellingenView.vue'), warm: warmWith(() => import('@/api/stock-counts'), (module) => module.countsPreload) },

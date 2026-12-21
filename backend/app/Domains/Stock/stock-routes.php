@@ -9,10 +9,13 @@ use App\Domains\Stock\Freight\Http\ShowFreightSettingsController;
 use App\Domains\Stock\Freight\Http\StoreFreightInvoiceController;
 use App\Domains\Stock\Freight\Http\UpdateFreightRuleController;
 use App\Domains\Stock\Freight\Http\UpdateFreightSettingsController;
+use App\Domains\Stock\Http\BulkBookController;
 use App\Domains\Stock\Http\CountImportController;
+use App\Domains\Stock\Http\ExportBookSheetController;
 use App\Domains\Stock\Http\ExportCountSheetController;
 use App\Domains\Stock\Http\ExportMovementsController;
 use App\Domains\Stock\Http\ExportStockController;
+use App\Domains\Stock\Http\ListBookLinesController;
 use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
@@ -33,6 +36,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
     Route::get('/movements', ListMovementsController::class)->name('stock.movements.index');
     Route::get('/movements/export', ExportMovementsController::class)->name('stock.movements.export');
     Route::get('/count-sheet', ExportCountSheetController::class)->name('stock.count-sheet');
+    Route::get('/book-lines', ListBookLinesController::class)->name('stock.book-lines');
+    Route::get('/book-sheet', ExportBookSheetController::class)->name('stock.book-sheet');
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
@@ -43,6 +48,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).
 Route::middleware(['auth:sanctum', 'throttle:30,60,stock-count-import', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::post('/count-import', CountImportController::class)->name('stock.count-import');
+});
+
+// Many articles at once, check and book, for example the starting stock per category: 120 per hour per user.
+Route::middleware(['auth:sanctum', 'throttle:120,60,stock-bulk-book', 'right:voorraad'])->prefix('stock')->group(function (): void {
+    Route::post('/bulk-book', BulkBookController::class)->name('stock.bulk-book');
 });
 
 /*

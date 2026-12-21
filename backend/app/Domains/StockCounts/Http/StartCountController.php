@@ -16,7 +16,7 @@ final class StartCountController
     {
         /** @var User $actor */
         $actor = $request->user();
-        $count = $counts->start($request->kind(), $request->referenceDate(), $request->locations(), $request->thresholdCents(), $request->thresholdPct(), $request->note(), $actor);
+        $count = $counts->start($request->kind(), $request->referenceDate(), $request->locations(), $request->thresholdCents(), $request->thresholdPct(), $request->note(), $actor, $request->categoryIds(), $request->supplierId());
         $audit->record('stock_count.started', $actor->id, ['count' => $count->number, 'kind' => $count->kind]);
 
         return new JsonResponse(CountData::count($count), 201);

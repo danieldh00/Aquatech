@@ -10,3 +10,6 @@ ADR: 0030
 GET /api/stock/count-sheet (filters category, supplier, brand, only_with_stock) gives the Tellijst; POST /api/stock/count-import checks it (value difference per line + totals) and books it; with errors_file=1 it returns the error lines as xlsx. Where: backend/app/Domains/Stock/Count*.php, frontend/src/components/articles/CountImportCard.vue.
 
 Numbering (Melding: TAK-0190): VT<year>-NN = highest number of the year + 1 under an advisory lock on start, so two starts at the same moment never get the same number and a number is never given out again.
+
+## Count per category (TAK-0322)
+"Nieuwe telling" (interim) can be limited to categories (subcategories included) and a supplier: only those articles are frozen. Booking stock for many articles at once: see stock-booking.md.

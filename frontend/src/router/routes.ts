@@ -98,6 +98,7 @@ const voorraadScreens: ([string, ScreenName] | [string, string, ScreenName])[] =
   ['/artikelen/mutaties', 'stock-movements'],
   ['/artikelen/gereserveerd', 'stock-reservations'],
   ['/artikelen/backorders', 'backorders'],
+  ['/artikelen/voorraad-boeken', 'stock-booking'],
   ['/artikelen/telling', 'stock-counts'],
   ['/artikelen/telling/:id', 'stock-count'],
   ['/leveranciers', 'suppliers'],

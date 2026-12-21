@@ -29,7 +29,7 @@ export const countImportPreviewSchema = z.object({
 })
 export type CountImportPreview = z.infer<typeof countImportPreviewSchema>
 
-const countImportDoneSchema = z.object({
+export const countImportDoneSchema = z.object({
   updated: z.int(),
   skipped: z.int(),
   unchanged: z.int(),

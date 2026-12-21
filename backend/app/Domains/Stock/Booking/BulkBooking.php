@@ -1,0 +1,427 @@
+<?php
+
+namespace App\Domains\Stock\Booking;
+
+use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Stock\CountImport;
+use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockException;
+use App\Domains\Stock\StockLedger;
+use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\StockText;
+use App\Domains\Suppliers\Supplier;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Books stock for many articles at once (Melding: TAK-0322): a receipt, a write-off or a count per article, one
+ * movement each, exactly as the block "Mutatie boeken" of an article does (same ledger, same FIFO layers). The rows
+ * come from the page or from the filled-in Excel file; the Excel file may also change the manufacturer code, the
+ * minimum and maximum stock and the order unit. An empty cell never clears anything. First a check per article
+ * (nothing written), then booking; an error in one line only stops that article.
+ *
+ * @phpstan-import-type BookLine from BookArticles
+ *
+ * @phpstan-type BookRow array{code: string, quantity: string, cost_price: string, manufacturer_code: string, min_qty: string, max_qty: string, order_qty: string, supplier: string}
+ * @phpstan-type Fields array{manufacturer_code?: string, min_qty?: int, max_qty?: int, order_qty?: int}
+ * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null}
+ */
+final class BulkBooking
+{
+    public const string RECEIPT = 'ontvangst';
+
+    public const string WRITE_OFF = 'afboeken';
+
+    public const string COUNT = 'telling';
+
+    public const array KINDS = [self::RECEIPT, self::WRITE_OFF, self::COUNT];
+
+    /** Reasons for a write-off. */
+    public const array REASONS = ['correctie', 'breuk/verlies', 'eigen gebruik', 'telverschil'];
+
+    public const int MAX_ROWS = 5000;
+
+    public function __construct(
+        private readonly ArticleDirectory $articles,
+        private readonly BookArticles $lines,
+        private readonly StockLedger $ledger,
+    ) {}
+
+    /**
+     * Checks the rows. Writes nothing.
+     *
+     * @param  list<BookRow>  $rows  in file order; line numbers start at 2 (row 1 is the heading)
+     * @return list<Plan>
+     */
+    public function plan(string $kind, array $rows): array
+    {
+        $found = $this->articles->byCodes(array_values(array_filter(array_map(static fn (array $row): string => trim($row['code']), $rows), static fn (string $code): bool => $code !== '')));
+        $current = $this->lines->byIds(array_values(array_map(static fn (array $article): string => $article['id'], $found)));
+        $suppliers = $this->supplierIds($rows);
+        $links = $this->links(array_keys($current));
+        $seen = [];
+        $plans = [];
+        foreach ($rows as $index => $row) {
+            $code = mb_strtoupper(trim($row['code']));
+            if ($code === '') {
+                continue;
+            }
+            $article = $found[$code] ?? null;
+            $line = isset($found[$code]) ? ($current[$found[$code]['id']] ?? null) : null;
+            $plan = ['line' => $index + 2, 'code' => $code, 'name' => '', 'status' => CountImport::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $line, 'delta' => null, 'unit_cost_cents' => null, 'fields' => [], 'link_id' => null];
+            if ($article === null || $line === null) {
+                $plan['status'] = CountImport::ERROR;
+                $plan['problems'][] = StockText::get('import_unknown', ['code' => $code]);
+                $plans[] = $plan;
+
+                continue;
+            }
+            $plan['name'] = $line['name'];
+            if ($article['archived'] || $article['is_group']) {
+                $plan['status'] = CountImport::ERROR;
+                $plan['problems'][] = StockText::get($article['archived'] ? 'import_archived' : 'import_group');
+                $plans[] = $plan;
+
+                continue;
+            }
+            if (isset($seen[$line['id']])) {
+                $plan['status'] = CountImport::ERROR;
+                $plan['problems'][] = StockText::get('book_duplicate', ['line' => $seen[$line['id']]]);
+                $plans[] = $plan;
+
+                continue;
+            }
+            $seen[$line['id']] = $index + 2;
+            $plans[] = $this->judge($plan, $kind, $row, $line, $suppliers, $links[$line['id']] ?? []);
+        }
+
+        return $plans;
+    }
+
+    /**
+     * Books every article with status "wijzigt", one transaction per article. Returns how many were booked and which failed.
+     *
+     * @param  list<Plan>  $plans
+     * @return array{updated: int, failed: list<array{line: int, code: string, message: string}>}
+     */
+    public function apply(string $kind, string $reason, string $note, array $plans, User $actor): array
+    {
+        $updated = 0;
+        $failed = [];
+        $text = self::movementNote($kind, $reason, $note);
+        foreach ($plans as $plan) {
+            if ($plan['status'] !== CountImport::CHANGES || $plan['article'] === null) {
+                continue;
+            }
+            try {
+                DB::transaction(fn () => $this->book($kind, $plan, $text, $actor));
+                $updated++;
+            } catch (StockException $error) {
+                $failed[] = ['line' => $plan['line'], 'code' => $plan['code'], 'message' => $error->getMessage()];
+            }
+        }
+
+        return ['updated' => $updated, 'failed' => $failed];
+    }
+
+    public static function movementNote(string $kind, string $reason, string $note): string
+    {
+        $parts = match ($kind) {
+            self::WRITE_OFF => ['Afboeken: '.$reason, $note],
+            self::COUNT => ['Geteld', $note],
+            default => [$note],
+        };
+
+        return mb_substr(implode(' — ', array_filter($parts, static fn (string $part): bool => $part !== '')), 0, 300);
+    }
+
+    /**
+     * @param  Plan  $plan
+     */
+    private function book(string $kind, array $plan, string $note, User $actor): void
+    {
+        $article = $plan['article'];
+        if ($article === null) {
+            return;
+        }
+        $brief = $this->articles->byIds([$article['id']])[$article['id']] ?? null;
+        if ($brief === null) {
+            throw new StockException(StockText::get('not_found'));
+        }
+        if ($plan['delta'] !== null && $plan['delta'] !== 0) {
+            $movementKind = match ($kind) {
+                self::RECEIPT => StockMovement::RECEIPT,
+                self::WRITE_OFF => StockMovement::CORRECTION,
+                default => StockMovement::COUNT,
+            };
+            $this->ledger->bookFor($brief, $plan['delta'], $movementKind, 'bulk-boeken', $note, $actor, $plan['unit_cost_cents'] ?? false);
+        }
+        if ($plan['unit_cost_cents'] !== null && $plan['unit_cost_cents'] !== $article['cost_price_cents']) {
+            $this->articles->setCostPrice($article['id'], $plan['unit_cost_cents'], $actor->id, $kind === self::RECEIPT ? 'ontvangst' : 'telling');
+        }
+        $this->updateFields($article, $plan['fields'], $plan['link_id']);
+    }
+
+    /**
+     * @param  BookLine  $article
+     * @param  Fields  $fields
+     */
+    private function updateFields(array $article, array $fields, ?string $linkId): void
+    {
+        if (isset($fields['min_qty']) || isset($fields['max_qty'])) {
+            $level = $this->ledger->lockedLevel($article['id']);
+            $update = ['updated_at' => now()];
+            if (isset($fields['min_qty'])) {
+                $update['min_qty'] = Quantity::forDatabase($fields['min_qty']);
+            }
+            if (isset($fields['max_qty'])) {
+                $update['reorder_qty'] = Quantity::forDatabase($fields['max_qty']);
+            }
+            StockLevel::query()->whereKey($level->id)->update($update);
+        }
+        $link = [];
+        if (isset($fields['manufacturer_code'])) {
+            $link['supplier_sku'] = $fields['manufacturer_code'];
+        }
+        if (isset($fields['order_qty'])) {
+            $link['order_qty'] = $fields['order_qty'];
+        }
+        if ($link !== [] && $linkId !== null) {
+            ArticleSupplier::query()->whereKey($linkId)->update($link);
+        }
+    }
+
+    /**
+     * @param  Plan  $plan
+     * @param  BookRow  $row
+     * @param  BookLine  $line
+     * @param  array<string, string>  $suppliers  upper-case supplier name => id
+     * @param  list<ArticleSupplier>  $links  supplier lines of the article
+     * @return Plan
+     */
+    private function judge(array $plan, string $kind, array $row, array $line, array $suppliers, array $links): array
+    {
+        $problems = [];
+        $quantity = null;
+        $text = trim($row['quantity']);
+        if ($text !== '') {
+            $quantity = CountImport::quantity($text);
+            if ($quantity === null) {
+                $problems[] = StockText::get('book_quantity', ['value' => $text]);
+            } elseif ($quantity < 0 || ($quantity === 0 && $kind !== self::COUNT)) {
+                $problems[] = StockText::get($kind === self::COUNT ? 'book_count_negative' : 'book_positive');
+            }
+        }
+        $cost = null;
+        $costText = trim($row['cost_price']);
+        // A price only counts with a quantity of a receipt or a count; the exported file carries the current price on every line.
+        if ($costText !== '' && $quantity !== null && $kind !== self::WRITE_OFF) {
+            $cost = CountImport::cents($costText);
+            if ($cost === null) {
+                $problems[] = StockText::get('book_cost', ['value' => $costText]);
+            }
+        }
+        [$fields, $linkId] = $this->fields($row, $line, $suppliers, $links, $problems);
+        if ($problems !== []) {
+            return [...$plan, 'status' => CountImport::ERROR, 'problems' => $problems];
+        }
+
+        $changes = [];
+        $delta = null;
+        $valueCents = null;
+        $warnings = [];
+        if ($quantity !== null) {
+            $delta = match ($kind) {
+                self::RECEIPT => $quantity,
+                self::WRITE_OFF => -$quantity,
+                default => $quantity - $line['on_hand'],
+            };
+            $after = $line['on_hand'] + $delta;
+            if ($after < 0) {
+                $warnings[] = StockText::get('book_negative', ['stock' => Quantity::format($after)]);
+            }
+            if ($delta !== 0) {
+                $unit = $cost ?? $line['cost_price_cents'];
+                $valueCents = $unit === null ? null : intdiv($delta * $unit, Quantity::SCALE);
+            }
+            $changes[] = ['label' => 'Voorraad', 'from' => Quantity::format($line['on_hand']), 'to' => Quantity::format($after).($delta === 0 ? '' : ' ('.($delta > 0 ? '+' : '').Quantity::format($delta).')')];
+            if ($cost !== null && $cost !== $line['cost_price_cents']) {
+                $changes[] = ['label' => 'Inkoopprijs', 'from' => self::euro($line['cost_price_cents']), 'to' => self::euro($cost)];
+            }
+        }
+        foreach ($fields as $name => $new) {
+            $changes[] = self::fieldChange($name, $new, $line);
+        }
+        $changed = $changes !== [] && ($delta !== 0 || $fields !== [] || ($cost !== null && $cost !== $line['cost_price_cents']));
+        if ($quantity === null && $fields === []) {
+            return [...$plan, 'status' => CountImport::SKIPPED, 'warnings' => [StockText::get('book_no_quantity')]];
+        }
+
+        return [...$plan, 'status' => $changed ? CountImport::CHANGES : CountImport::UNCHANGED, 'warnings' => $warnings, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueCents : null, 'delta' => $delta, 'unit_cost_cents' => $cost, 'fields' => $fields, 'link_id' => $linkId];
+    }
+
+    /**
+     * The article fields that the row changes: only filled cells that differ from what the article has now.
+     *
+     * @param  BookRow  $row
+     * @param  BookLine  $line
+     * @param  array<string, string>  $suppliers
+     * @param  list<ArticleSupplier>  $links
+     * @param  list<string>  $problems
+     * @return array{Fields, string|null} the changed fields and the supplier line they belong to
+     */
+    private function fields(array $row, array $line, array $suppliers, array $links, array &$problems): array
+    {
+        $fields = [];
+        $minimum = $this->amount($row['min_qty'], 'Minimum voorraad', $problems);
+        if ($minimum !== null && $minimum !== $line['min_qty']) {
+            $fields['min_qty'] = $minimum;
+        }
+        $maximum = $this->amount($row['max_qty'], 'Maximum voorraad', $problems);
+        if ($maximum !== null && $maximum !== $line['max_qty']) {
+            $fields['max_qty'] = $maximum;
+        }
+        $orderText = trim($row['order_qty']);
+        $order = null;
+        if ($orderText !== '') {
+            $order = CountImport::quantity($orderText);
+            if ($order === null || $order < Quantity::SCALE || $order % Quantity::SCALE !== 0 || $order > 1_000_000 * Quantity::SCALE) {
+                $problems[] = StockText::get('book_order_qty', ['value' => $orderText]);
+                $order = null;
+            } else {
+                $order = intdiv($order, Quantity::SCALE);
+            }
+        }
+        $manufacturer = trim($row['manufacturer_code']);
+        if (mb_strlen($manufacturer) > 60) {
+            $problems[] = StockText::get('book_manufacturer_long');
+            $manufacturer = '';
+        }
+
+        $link = $this->targetLink($row['supplier'], $suppliers, $links, $line, $problems);
+        $wantsLink = ($manufacturer !== '' && $manufacturer !== $line['manufacturer_code']) || ($order !== null && $order !== $line['order_qty']);
+        if ($wantsLink && $link === null && trim($row['supplier']) === '') {
+            $problems[] = StockText::get('book_no_supplier');
+        }
+        if ($link !== null) {
+            $current = $link->id === $line['supplier_link_id'] ? $line : null;
+            $currentSku = $current['manufacturer_code'] ?? $link->supplier_sku;
+            $currentOrder = $current['order_qty'] ?? $link->order_qty;
+            if ($manufacturer !== '' && $manufacturer !== $currentSku) {
+                $fields['manufacturer_code'] = $manufacturer;
+            }
+            if ($order !== null && $order !== $currentOrder) {
+                $fields['order_qty'] = $order;
+            }
+        }
+
+        return [$fields, $link?->id];
+    }
+
+    /**
+     * The supplier line a row's manufacturer code and order unit belong to: the one named in the Leverancier column,
+     * else the one the page shows (preferred, else first).
+     *
+     * @param  array<string, string>  $suppliers
+     * @param  list<ArticleSupplier>  $links
+     * @param  BookLine  $line
+     * @param  list<string>  $problems
+     */
+    private function targetLink(string $supplier, array $suppliers, array $links, array $line, array &$problems): ?ArticleSupplier
+    {
+        $name = mb_strtoupper(trim($supplier));
+        if ($name === '') {
+            foreach ($links as $link) {
+                if ($link->id === $line['supplier_link_id']) {
+                    return $link;
+                }
+            }
+
+            return null;
+        }
+        $supplierId = $suppliers[$name] ?? null;
+        foreach ($links as $link) {
+            if ($link->supplier_id === $supplierId) {
+                return $link;
+            }
+        }
+        // The exported file names the supplier of the line; a name that is no longer linked is only a problem when a field of it changes.
+        $problems[] = StockText::get('book_supplier_unlinked', ['supplier' => trim($supplier)]);
+
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $problems
+     */
+    private function amount(string $text, string $label, array &$problems): ?int
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return null;
+        }
+        $value = CountImport::quantity($text);
+        if ($value === null || $value < 0) {
+            $problems[] = StockText::get('book_amount', ['label' => $label, 'value' => $text]);
+
+            return null;
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  list<BookRow>  $rows
+     * @return array<string, string> upper-case supplier name => id
+     */
+    private function supplierIds(array $rows): array
+    {
+        $names = array_values(array_unique(array_filter(array_map(static fn (array $row): string => mb_strtoupper(trim($row['supplier'])), $rows))));
+        if ($names === []) {
+            return [];
+        }
+        $ids = [];
+        foreach (Supplier::query()->select(['id', 'name'])->whereIn(DB::raw('upper(name)'), $names)->get() as $supplier) {
+            $ids[mb_strtoupper($supplier->name)] = $supplier->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<string>  $articleIds
+     * @return array<string, list<ArticleSupplier>>
+     */
+    private function links(array $articleIds): array
+    {
+        $links = [];
+        foreach (array_chunk($articleIds, 1000) as $chunk) {
+            foreach (ArticleSupplier::query()->whereIn('article_id', $chunk)->orderByDesc('preferred')->orderBy('id')->get() as $link) {
+                $links[$link->article_id][] = $link;
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * @param  BookLine  $line
+     * @return array{label: string, from: string, to: string}
+     */
+    private static function fieldChange(string $name, string|int $value, array $line): array
+    {
+        return match ($name) {
+            'min_qty' => ['label' => 'Minimum voorraad', 'from' => Quantity::format($line['min_qty']), 'to' => Quantity::format((int) $value)],
+            'max_qty' => ['label' => 'Maximum voorraad', 'from' => $line['max_qty'] === null ? '' : Quantity::format($line['max_qty']), 'to' => Quantity::format((int) $value)],
+            'order_qty' => ['label' => 'Bestellen per', 'from' => (string) ($line['order_qty'] ?? ''), 'to' => (string) $value],
+            default => ['label' => 'Fabrikantcode', 'from' => $line['manufacturer_code'], 'to' => (string) $value],
+        };
+    }
+
+    private static function euro(?int $cents): string
+    {
+        return $cents === null ? 'prijs onbekend' : '€ '.number_format($cents / 100, 2, ',', '.');
+    }
+}

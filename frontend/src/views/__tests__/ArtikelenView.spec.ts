@@ -209,7 +209,7 @@ describe('ArtikelenView', () => {
     for (const box of wrapper.findAll('tbody input[type="checkbox"]')) await box.setValue(true)
     await flushPromises()
     expect(wrapper.text()).toContain('1 artikel gekozen (+ 1 artikelgroep)')
-    expect(wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())).toEqual(['Bulk bewerken', 'Etiketten printen', 'Onder hoofdproduct zetten', 'Groepen samenvoegen', 'Selectie wissen'])
+    expect(wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())).toEqual(['Bulk bewerken', 'Etiketten printen', 'Voorraad boeken', 'Onder hoofdproduct zetten', 'Groepen samenvoegen', 'Selectie wissen'])
     const bar = wrapper.find('.article-bulk').element
     const table = wrapper.find('table').element
     expect(bar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

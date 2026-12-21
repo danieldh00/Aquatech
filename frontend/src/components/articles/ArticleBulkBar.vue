@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { type ArticleSummary, type Catalogue } from '@/api/articles'
+import { rememberBookSelection } from '@/api/stockBooking'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
@@ -13,12 +15,13 @@ import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 /**
  * Balk boven de artikellijst voor de gekozen rijen (TAK-0009, TAK-0014, TAK-0051): "Bulk bewerken" (prijzen, aanbieding,
  * merk, categorie, eenheid, voorraadstatus, afbeelding, archief en levering door leverancier in één dialoog met
- * controle), "Etiketten printen", "Onder hoofdproduct zetten", "Groepen samenvoegen" (TAK-0194: twee of meer hoofdproducten
+ * controle), "Etiketten printen", "Voorraad boeken" (TAK-0322: de gekozen artikelen op de pagina Voorraad boeken), "Onder hoofdproduct zetten", "Groepen samenvoegen" (TAK-0194: twee of meer hoofdproducten
  * worden één) en "Selectie wissen". Een artikelgroep telt niet als artikel in de teller.
  */
 const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'code' | 'name' | 'sale_price_cents' | 'is_group'>[]; catalogue: Catalogue | null }>()
 const emit = defineEmits<{ done: []; clear: [] }>()
 
+const router = useRouter()
 const editOpen = ref(false)
 const labelsOpen = ref(false)
 const groupOpen = ref(false)
@@ -32,6 +35,12 @@ const ids = computed(() => props.selected.map((row) => row.id))
 const looseRows = computed(() => props.selected.filter((row) => !row.is_group))
 const groupRows = computed(() => props.selected.filter((row) => row.is_group))
 const labelIds = computed(() => props.selected.filter((row) => !row.is_group).map((row) => row.id))
+
+/** "Voorraad boeken": the page lists exactly the ticked articles (groups are left out; their sub-articles are not ticked). */
+function bookStock(): void {
+  rememberBookSelection(labelIds.value)
+  void router.push({ name: 'stock-booking' })
+}
 
 function openEdit(): void {
   editDialog.value?.reset()
@@ -70,6 +79,13 @@ function editDone(text: string): void {
       @click="labelsOpen = true"
     >
       Etiketten printen
+    </UiButton>
+    <UiButton
+      :disabled="labelIds.length === 0"
+      data-test="bulk-book-stock"
+      @click="bookStock"
+    >
+      Voorraad boeken
     </UiButton>
     <UiButton
       :disabled="looseRows.length === 0"

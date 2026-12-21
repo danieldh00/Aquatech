@@ -462,6 +462,27 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids of the articles in these categories (and the ones below them) and/or linked to this supplier (Melding:
+     * TAK-0322: a count of one category). No filter gives every id.
+     *
+     * @param  list<string>  $categoryIds
+     * @return list<string>
+     */
+    public function idsOf(array $categoryIds, ?string $supplierId): array
+    {
+        $query = Article::query()->where('is_group', false);
+        $wanted = CategoryScope::withChildren($categoryIds);
+        if ($wanted !== null) {
+            $query->whereIn('category_id', $wanted);
+        }
+        if ($supplierId !== null) {
+            $query->whereIn('id', ArticleSupplier::query()->where('supplier_id', $supplierId)->select('article_id'));
+        }
+
+        return array_values(array_filter($query->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
      * Sets the internal transport cost per unit of an article (Melding: TAK-0007): only recorded, it changes no price.
      * Call inside the transaction of the caller.
      */

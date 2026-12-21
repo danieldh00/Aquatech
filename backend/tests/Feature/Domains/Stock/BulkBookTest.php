@@ -1,0 +1,273 @@
+<?php
+
+namespace Tests\Feature\Domains\Stock;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Articles\Category;
+use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
+use App\Domains\Suppliers\Supplier;
+use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * "Voorraad boeken" (Melding: TAK-0322): many articles at once from the page and from the filled-in Excel file.
+ */
+final class BulkBookTest extends TestCase
+{
+    use RefreshDatabase, StockTestHelpers;
+
+    public function test_guest_and_wrong_role_are_refused(): void
+    {
+        $this->getJson('/api/stock/book-lines')->assertUnauthorized();
+        $this->getJson('/api/stock/book-sheet')->assertUnauthorized();
+        $this->postJson('/api/stock/bulk-book', [])->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/stock/book-lines')->assertForbidden();
+        $this->postJson('/api/stock/bulk-book', [])->assertForbidden();
+    }
+
+    public function test_the_filter_is_validated_and_empty_gives_no_lines(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $this->getJson('/api/stock/book-lines')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/stock/book-lines?categories[]=geen-uuid')->assertUnprocessable()->assertJsonValidationErrors('categories.0');
+        $this->getJson('/api/stock/book-lines?categories[]='.Str::uuid7())->assertUnprocessable()->assertJsonValidationErrors('categories');
+        $this->getJson('/api/stock/book-lines?supplier='.Str::uuid7())->assertUnprocessable()->assertJsonValidationErrors('supplier');
+        $this->getJson('/api/stock/book-lines?articles[]='.Str::uuid7())->assertUnprocessable()->assertJsonValidationErrors('articles');
+    }
+
+    public function test_lines_of_a_category_with_its_subcategories_and_of_selected_articles(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        [$top, $child, $other] = $this->categories();
+        $a = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
+        $this->article('B.1', 100, ['category_id' => $other->id]);
+        $this->article('C.1', 100, ['category_id' => $top->id, 'archived_at' => now()]);
+        $this->receive($a, '5');
+
+        $lines = $this->getJson('/api/stock/book-lines?categories[]='.$top->id)->assertOk()->assertJsonCount(1, 'data');
+        $lines->assertJsonPath('data.0.code', 'A.1')->assertJsonPath('data.0.on_hand', '5')->assertJsonPath('data.0.landed_cents', 280);
+
+        $this->getJson('/api/stock/book-lines?articles[]='.$a->id)->assertOk()->assertJsonCount(1, 'data');
+    }
+
+    public function test_a_receipt_books_one_movement_per_article_at_the_entered_price(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+        $first = $this->article('14-1', 100);
+        $second = $this->article('14-2', 100);
+        $this->article('14-3', 100);
+        $rows = [
+            ['code' => '14-1', 'quantity' => '50', 'cost_price' => '1,12'],
+            ['code' => '14-2', 'quantity' => '40', 'cost_price' => '1,18'],
+            ['code' => '14-3', 'quantity' => '', 'cost_price' => '1,00'],
+        ];
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => $rows])->assertOk()
+            ->assertJsonPath('counts.wijzigt', 2)->assertJsonPath('counts.overgeslagen', 1)->assertJsonPath('totals.value_difference_cents', 5600 + 4720);
+        $this->assertSame(0, StockMovement::query()->count());
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'note' => 'pakbon 12', 'rows' => $rows, 'apply' => true])->assertOk()->assertJsonPath('updated', 2);
+
+        $this->getJson("/api/stock/articles/{$first->id}")->assertOk()->assertJsonPath('on_hand', '50')->assertJsonPath('value_cents', 5600);
+        $this->assertSame(112, $first->refresh()->cost_price_cents);
+        $this->assertSame(118, $second->refresh()->cost_price_cents);
+        $movement = StockMovement::query()->where('article_id', $first->id)->firstOrFail();
+        $this->assertSame('ontvangst', $movement->kind);
+        $this->assertSame('pakbon 12', $movement->note);
+        $this->assertSame(2, StockMovement::query()->count());
+        $this->assertTrue(AuditEntry::query()->where('event', 'stock.bulk_booked')->where('user_id', $user->id)->exists());
+    }
+
+    public function test_a_write_off_needs_a_reason_and_takes_stock_away_fifo(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10', 100);
+        $rows = [['code' => 'A.1', 'quantity' => '4', 'cost_price' => '9,99']];
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'afboeken', 'rows' => $rows])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'afboeken', 'reason' => 'breuk/verlies', 'note' => 'val', 'rows' => $rows, 'apply' => true])->assertOk()->assertJsonPath('updated', 1);
+
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '6')->assertJsonPath('value_cents', 600);
+        $this->assertSame(100, $article->refresh()->cost_price_cents);
+        $movement = StockMovement::query()->where('kind', 'correctie')->firstOrFail();
+        $this->assertSame('-4', rtrim(rtrim((string) $movement->quantity, '0'), '.'));
+        $this->assertSame('Afboeken: breuk/verlies — val', $movement->note);
+    }
+
+    public function test_a_count_sets_the_stock_to_the_counted_quantity(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10');
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']], 'apply' => true])->assertOk()->assertJsonPath('updated', 1);
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '7');
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']]])->assertOk()->assertJsonPath('counts.ongewijzigd', 1);
+    }
+
+    public function test_errors_are_reported_per_article_and_block_unless_skipped(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $good = $this->article('A.1');
+        $this->article('B.1');
+        $rows = [
+            ['code' => 'A.1', 'quantity' => '2'],
+            ['code' => 'B.1', 'quantity' => 'veel'],
+            ['code' => 'ONBEKEND', 'quantity' => '1'],
+            ['code' => 'a.1', 'quantity' => '3'],
+        ];
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => $rows])->assertOk()
+            ->assertJsonPath('counts.wijzigt', 1)->assertJsonPath('counts.fout', 3);
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => $rows, 'apply' => true])->assertStatus(409)->assertJsonPath('code', 'has_errors');
+        $this->assertSame(0, StockMovement::query()->count());
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => $rows, 'apply' => true, 'skip_errors' => true])->assertOk()->assertJsonPath('updated', 1);
+        $this->getJson("/api/stock/articles/{$good->id}")->assertOk()->assertJsonPath('on_hand', '2');
+    }
+
+    public function test_an_article_group_and_a_negative_quantity_are_refused(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article('G.1', null, ['is_group' => true]);
+        $this->article('A.1');
+
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [['code' => 'G.1', 'quantity' => '1'], ['code' => 'A.1', 'quantity' => '-2']]])->assertOk()
+            ->assertJsonPath('counts.fout', 2);
+    }
+
+    public function test_the_excel_download_lists_the_articles_and_reads_back_in_unchanged(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        [, $child] = $this->categories();
+        $article = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
+        $this->article('B.1', 100);
+        $this->receive($article, '4');
+        $this->link($article, 'Bosta', 'FAB-1', 10);
+
+        $response = $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk();
+        $table = (new XlsxReader)->read((string) $response->getContent());
+        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], $table['headers']);
+        $this->assertCount(1, $table['rows']);
+        $cells = $table['rows'][0]['cells'];
+        $this->assertSame('A.1', $cells[0]);
+        $this->assertSame('FAB-1', $cells[9]);
+        $this->assertSame('Bosta', $cells[13]);
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('boeken.xlsx', (string) $response->getContent())], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0)->assertJsonPath('counts.overgeslagen', 1);
+    }
+
+    public function test_the_filled_in_file_books_stock_and_updates_the_article_fields(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $link = $this->link($article, 'Bosta', 'OUD', 1);
+        $empty = $this->article('B.1', 100);
+        $this->link($empty, 'Bosta', 'KEEP', 5);
+
+        $file = $this->sheet([
+            ['A.1', '25', '2,10', 'NIEUW-1', '5', '40', '10', 'Bosta'],
+            ['B.1', '', '', '', '', '', '', ''],
+        ]);
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $file], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('counts.wijzigt', 1)->assertJsonPath('counts.overgeslagen', 1);
+        $this->assertSame(0, StockMovement::query()->count());
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $file, 'apply' => '1'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('updated', 1);
+
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '25');
+        $this->assertSame(210, $article->refresh()->cost_price_cents);
+        $level = StockLevel::query()->where('article_id', $article->id)->firstOrFail();
+        $this->assertSame('5', rtrim(rtrim((string) $level->min_qty, '0'), '.'));
+        $this->assertSame('40', rtrim(rtrim((string) $level->reorder_qty, '0'), '.'));
+        $link->refresh();
+        $this->assertSame('NIEUW-1', $link->supplier_sku);
+        $this->assertSame(10, $link->order_qty);
+        $this->assertSame('KEEP', ArticleSupplier::query()->where('article_id', $empty->id)->firstOrFail()->supplier_sku);
+    }
+
+    public function test_the_fields_need_a_linked_supplier_and_an_empty_cell_changes_nothing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article('A.1');
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '', '', 'FAB', '', '', '', '']])], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.fout', 1);
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '', '', '', '', '', 'x', '']])], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.fout', 1);
+    }
+
+    public function test_the_supplier_column_picks_that_suppliers_line(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1');
+        $first = $this->link($article, 'Bosta', 'B-1', 1);
+        $second = $this->link($article, 'Unidelta', 'U-1', 1);
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '', '', 'U-2', '', '', '100', 'unidelta']]), 'apply' => '1'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('updated', 1);
+
+        $this->assertSame('B-1', $first->refresh()->supplier_sku);
+        $this->assertSame('U-2', $second->refresh()->supplier_sku);
+        $this->assertSame(100, $second->order_qty);
+    }
+
+    public function test_a_file_without_the_code_column_is_422(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $bytes = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Naam'], 'rows' => [['x']]]]);
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $bytes)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
+    /**
+     * @param  list<list<string>>  $rows  Artikelcode, Aantal, Inkoopprijs, Fabrikantcode, Minimum voorraad, Maximum voorraad, Bestellen per, Leverancier
+     */
+    private function sheet(array $rows): UploadedFile
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'Voorraad boeken', 'header' => ['Artikelcode', 'Aantal', 'Inkoopprijs', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], 'rows' => $rows]]);
+
+        return UploadedFile::fake()->createWithContent('boeken.xlsx', $bytes);
+    }
+
+    private function link(Article $article, string $supplierName, string $sku, int $orderQty): ArticleSupplier
+    {
+        $supplier = Supplier::query()->where('name', $supplierName)->first() ?? (new Supplier)->forceFill(['name' => $supplierName]);
+        $supplier->save();
+        $link = new ArticleSupplier;
+        $link->forceFill(['article_id' => $article->id, 'supplier_id' => $supplier->id, 'supplier_sku' => $sku, 'order_qty' => $orderQty, 'preferred' => ! ArticleSupplier::query()->where('article_id', $article->id)->exists()])->save();
+
+        return $link;
+    }
+
+    /**
+     * @return array{Category, Category, Category}
+     */
+    private function categories(): array
+    {
+        $top = new Category;
+        $top->forceFill(['name' => 'Beregening', 'level' => 1])->save();
+        $child = new Category;
+        $child->forceFill(['name' => 'Sproeiers', 'level' => 2, 'parent_id' => $top->id])->save();
+        $other = new Category;
+        $other->forceFill(['name' => 'Pompen', 'level' => 1])->save();
+
+        return [$top, $child, $other];
+    }
+}
