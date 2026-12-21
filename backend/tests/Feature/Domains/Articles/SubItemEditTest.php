@@ -87,4 +87,16 @@ final class SubItemEditTest extends TestCase
 
         $this->assertSame($old, $sub->refresh()->name);
     }
+
+    public function test_renaming_needs_a_login_and_the_voorraad_right(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        ['sub' => $sub] = $this->groupWithOne();
+
+        $this->app['auth']->forgetGuards();
+        $this->putJson("/api/articles/{$sub->id}/name", ['name' => 'Nieuw'])->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->putJson("/api/articles/{$sub->id}/name", ['name' => 'Nieuw'])->assertForbidden();
+        $this->assertNotSame('Nieuw', $sub->refresh()->name);
+    }
 }

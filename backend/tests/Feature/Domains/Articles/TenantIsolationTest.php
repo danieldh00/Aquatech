@@ -83,6 +83,7 @@ final class TenantIsolationTest extends TestCase
         $this->postJson("/api/articles/{$id}/regroup", [])->assertNotFound();
         $this->postJson("/api/articles/{$id}/copy", [])->assertNotFound();
         $this->putJson("/api/articles/{$id}/sub-value", ['value' => '10 meter'])->assertNotFound();
+        $this->putJson("/api/articles/{$id}/name", ['name' => 'Nieuwe naam'])->assertNotFound();
         $this->putJson("/api/articles/{$id}/sub-items/order", ['ids' => []])->assertNotFound();
         $this->putJson("/api/articles/{$id}/aliases", ['aliases' => []])->assertNotFound();
         $this->putJson("/api/articles/{$id}/suppliers", ['suppliers' => []])->assertNotFound();
