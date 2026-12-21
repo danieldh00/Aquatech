@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
 
 import {
   disconnectDrive,
@@ -22,13 +22,13 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * Beheer > Koppelingen > Google Drive (ADR 0115): a copy of the server back-ups on Google Drive with an own Google
+ * Section "Google Drive" of Beheer > Systeem > Back-ups (ADR 0115, TAK-0316; the connection moved here from Beheer >
+ * Koppelingen so all back-up management is on one page): a copy of the server back-ups on Google Drive with an own Google
  * app (OAuth, scope drive.file: the app only sees the files it made). Client ID and secret, return address, folder,
  * how long a copy stays on Drive, connecting and disconnecting, "Nu uploaden", a test, what is on Drive and the log.
  * The secret and the token are never shown. As Beheer > Systeem > Back-ups naar Google Drive in the old app.
@@ -45,6 +45,7 @@ interface DriveForm {
 }
 
 const route = useRoute()
+const section = useTemplateRef<HTMLElement>('section')
 const drive = ref<DriveBackup | null>(null)
 const form = ref<DriveForm | null>(null)
 const loadError = ref<string | null>(null)
@@ -82,6 +83,12 @@ function fill(answer: DriveBackup): void {
 }
 
 onMounted(async () => {
+  // The router does not scroll to a hash: after the Google return or an old bookmark, bring this section into view
+  // (also when the load fails, so the error shows).
+  if (route.hash === '#drive') {
+    await nextTick()
+    section.value?.scrollIntoView()
+  }
   if (route.query.drive === 'verbonden') notice.value = 'Verbonden met Google Drive.'
   try {
     fill(await drivePreload.take())
@@ -181,12 +188,22 @@ const kinds: Record<string, string> = {
 </script>
 
 <template>
-  <UiPageHeader
-    title="Google Drive"
-    subtitle="Een kopie van de versleutelde serverback-ups op Google Drive, met een eigen Google-app."
-  />
+  <section
+    id="drive"
+    ref="section"
+    class="stack"
+    aria-labelledby="drive-title"
+  >
+    <h2
+      id="drive-title"
+      class="section-title"
+    >
+      Google Drive
+    </h2>
+    <p class="muted">
+      Een kopie van de versleutelde serverback-ups op Google Drive, met een eigen Google-app.
+    </p>
 
-  <div class="stack">
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -469,14 +486,8 @@ const kinds: Record<string, string> = {
         </UiTable>
       </UiCard>
 
-      <p class="muted">
-        <RouterLink :to="{ name: 'backups' }">
-          Naar Back-ups
-        </RouterLink>
-        voor de back-ups op de server en de controle van deze kopie.
-      </p>
     </template>
-  </div>
+  </section>
 </template>
 
 <style scoped>
@@ -484,6 +495,11 @@ const kinds: Record<string, string> = {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.section-title {
+  margin: 8px 0 0;
+  font-size: 1.25rem;
 }
 
 .muted {

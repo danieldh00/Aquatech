@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import {
   backupsPreload,
@@ -18,6 +17,7 @@ import {
 import { ApiError } from '@/api/errors'
 import BackupRestoreCard from '@/components/backups/BackupRestoreCard.vue'
 import BackupScheduleCard from '@/components/backups/BackupScheduleCard.vue'
+import DriveSection from '@/components/backups/DriveSection.vue'
 import RecordRestoreCard from '@/components/backups/RecordRestoreCard.vue'
 import RestoreTestCard from '@/components/backups/RestoreTestCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -37,7 +37,7 @@ import { saveFile } from '@/utils/save-file'
 /**
  * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
  * encrypted server dumps, restoring (the whole database or single records, from the server, an upload or Google
- * Drive), the full-system restore test with its timed steps and history, the copy on Google Drive and its weekly
+ * Drive), the full-system restore test with its timed steps and history, the copy on Google Drive (connection, settings, log; TAK-0316) and its weekly
  * check. The app only asks; the server (servertaken 0007, 0009) does the work.
  */
 
@@ -184,7 +184,7 @@ function fileNotes(run: CheckRun): string[] {
 <template>
   <UiPageHeader
     title="Back-ups"
-    subtitle="Het back-upschema, terugzetten (alles of losse records), de hersteltest en de kopie op Google Drive."
+    subtitle="Het back-upschema, terugzetten (alles of losse records), de hersteltest en de kopie op Google Drive, alles op één plek."
   />
 
   <div class="stack">
@@ -235,9 +235,7 @@ function fileNotes(run: CheckRun): string[] {
         tone="warning"
       >
         De verbinding met Google Drive is verlopen of ingetrokken.
-        <RouterLink :to="{ name: 'google-drive' }">
-          Verbind opnieuw
-        </RouterLink>
+        <a href="#drive">Verbind opnieuw</a>
       </UiAlert>
 
       <div class="cards">
@@ -278,9 +276,7 @@ function fileNotes(run: CheckRun): string[] {
             Laatst gelukt: {{ moment(overview.drive.last_ok_at) }}.
           </p>
           <p>
-            <RouterLink :to="{ name: 'google-drive' }">
-              Instellingen van de Drive-kopie
-            </RouterLink>
+            <a href="#drive">Instellingen van de Drive-kopie</a>
           </p>
         </UiCard>
 
@@ -525,6 +521,8 @@ function fileNotes(run: CheckRun): string[] {
           </template>
         </UiTable>
       </UiCard>
+
+      <DriveSection />
     </template>
   </div>
 </template>

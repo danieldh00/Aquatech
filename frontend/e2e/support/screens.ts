@@ -87,7 +87,6 @@ export const screens: Screen[] = [
   { name: 'dpd', path: './beheer/koppelingen/dpd', view: 'src/views/koppelingen/DpdView.vue' },
   { name: 'microsoft-mail', path: './beheer/koppelingen/microsoft-365', view: 'src/views/koppelingen/MicrosoftMailView.vue' },
   { name: 'ai-key', path: './beheer/koppelingen/ai-sleutel', view: 'src/views/koppelingen/AiSleutelView.vue' },
-  { name: 'google-drive', path: './beheer/koppelingen/google-drive', view: 'src/views/koppelingen/GoogleDriveView.vue' },
   { name: 'backups', path: './beheer/systeem/back-ups', view: 'src/views/BackupsView.vue' },
   { name: 'plan-requests', path: './beheer/aanvragen', view: 'src/views/AanvragenView.vue' },
   { name: 'archive', path: './beheer/systeem/archief', view: 'src/views/ArchiefView.vue' },

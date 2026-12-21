@@ -80,7 +80,7 @@ Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat pro
 
 ## Back-ups en Google Drive (ADR 0114, 0115)
 - Na servertaak 0004 één keer `ops/servertaken/0005-back-ups-zichtbaar.sh hub-prod --installeren` (servertaak 027 doet dat): spiegelt de versleutelde dumps alleen-lezen naar `hub-prod/backups` en installeert de pad-unit en de uurtimer. Daarna toont Beheer > Systeem > Back-ups de lijst.
-- De Drive-koppeling komt met de instellingen mee (refresh token inbegrepen). Zet in de Google Cloud Console bij de Google-app het nieuwe terugkeeradres (`<webadres>/app/beheer/koppelingen/google-drive/terug`, het scherm toont het), test de verbinding in Beheer > Koppelingen > Google Drive en zet daarna de Drive-kopie in de oude app uit. Verbreken in één van beide apps trekt de toestemming voor allebei in.
+- De Drive-koppeling komt met de instellingen mee (refresh token inbegrepen). Zet in de Google Cloud Console bij de Google-app het nieuwe terugkeeradres (`<webadres>/app/beheer/koppelingen/google-drive/terug`, het scherm toont het), test de verbinding in Beheer > Systeem > Back-ups (sectie Google Drive) en zet daarna de Drive-kopie in de oude app uit. Verbreken in één van beide apps trekt de toestemming voor allebei in.
 - `uitgang` laat `accounts.google.com`, `oauth2.googleapis.com` en `www.googleapis.com` door (komt met servertaak 0002 mee).
 
 ## Bewaking (ADR 0116, 0117)
