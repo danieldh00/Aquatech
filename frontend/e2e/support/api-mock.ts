@@ -42,7 +42,7 @@ export interface MockState {
 export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<MockState> {
   const state: MockState = { visitor }
   await page.route('**/api/status', (route) => route.fulfill({ json: { status: 'ok' } }))
-  await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, version: '0.0.0-e2e', maintenance: false } }))
+  await page.route('**/api/release', (route) => route.fulfill({ json: { version: '0.0.0-e2e' } }))
   await page.route('**/sanctum/csrf-cookie', (route) =>
     route.fulfill({ status: 204, headers: { 'set-cookie': 'XSRF-TOKEN=e2e; Path=/; SameSite=Lax' } }),
   )
@@ -804,6 +804,9 @@ async function mockMonitoring(page: Page): Promise<void> {
   }
   const resolved = { ...open, id: '0193a1c2-7d4e-7f00-8a00-00000000b002', key: 'mail', severity: 'waarschuwing', state: 'opgelost', title: 'Mail (Microsoft Graph)', message: 'Er is geen mail ingesteld.', resolved_at: '2026-12-11T08:00:00Z', occurrences: 2 }
   const check = (key: string, title: string, status: string, severity = '', message = '') => ({ key, title, status, severity, message, last_run_at: '2026-12-12T10:00:00Z', muted: false, interval_minutes: 5 })
+  await page.route((url) => url.pathname.endsWith('/api/admin/health-token'), (route) =>
+    route.fulfill({ json: { set: true, set_at: '2026-12-20T10:00:00Z' } }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/admin/monitoring'), (route) =>
     route.fulfill({
       json: {

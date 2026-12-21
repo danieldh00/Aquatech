@@ -1,5 +1,10 @@
 <?php
 
+use App\Domains\Monitoring\Health\Http\CreateHealthTokenController;
+use App\Domains\Monitoring\Health\Http\ListHealthLogsController;
+use App\Domains\Monitoring\Health\Http\ShowHealthController;
+use App\Domains\Monitoring\Health\Http\ShowHealthTokenController;
+use App\Domains\Monitoring\Health\RequireHealthToken;
 use App\Domains\Monitoring\Http\ExportIncidentsController;
 use App\Domains\Monitoring\Http\ListIncidentsController;
 use App\Domains\Monitoring\Http\RunMonitoringController;
@@ -23,3 +28,17 @@ Route::middleware(['auth:sanctum', 'throttle:6,1,monitoring-run', 'right:beheer'
     Route::post('/run', RunMonitoringController::class)->name('monitoring.run');
     Route::post('/test', TestMonitoringController::class)->name('monitoring.test');
 });
+
+/*
+ * Health API for the owner's dashboard, contract v1 (Melding: TAK-0314). Public at /health and /health/logs (nginx
+ * hands them to these addresses); no session, only the bearer token. RequireHealthToken does the limit (60 a minute,
+ * then 429; wrong tokens count too) and the token, both without the database.
+ */
+Route::middleware(RequireHealthToken::class)->prefix('health')->group(function (): void {
+    Route::get('/', ShowHealthController::class)->name('health.show');
+    Route::get('/logs', ListHealthLogsController::class)->name('health.logs');
+});
+
+// The token of the health API: Beheer > Systeem > Bewaking. Shown once when made; only its hash is stored.
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->get('/admin/health-token', ShowHealthTokenController::class)->name('health.token.show');
+Route::middleware(['auth:sanctum', 'throttle:6,1,health-token', 'right:beheer'])->post('/admin/health-token', CreateHealthTokenController::class)->name('health.token.create');

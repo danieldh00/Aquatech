@@ -112,3 +112,16 @@ export function downloadIncidents(client: ApiClient = api): Promise<{ blob: Blob
 }
 
 export const monitoringPreload = preloaded(() => fetchMonitoring())
+
+/** Health API token (Melding: TAK-0314): only whether one is set and since when; the token comes back once, when made. */
+const healthTokenSchema = z.object({ set: z.boolean(), set_at: z.nullable(z.string()) })
+export type HealthTokenStatus = z.infer<typeof healthTokenSchema>
+const newHealthTokenSchema = z.object({ token: z.string(), set: z.boolean(), set_at: z.nullable(z.string()) })
+
+export function fetchHealthToken(client: ApiClient = api): Promise<HealthTokenStatus> {
+  return client.request('/api/admin/health-token', { schema: healthTokenSchema })
+}
+
+export function createHealthToken(client: ApiClient = api): Promise<z.infer<typeof newHealthTokenSchema>> {
+  return client.request('/api/admin/health-token', { method: 'POST', schema: newHealthTokenSchema })
+}

@@ -34,7 +34,7 @@ One address for everything; `docker/web/nginx.conf` decides per path:
 
 | Path | Goes to |
 |---|---|
-| `/api/…` (also `/api/health`), `/sanctum/csrf-cookie`, `/up`, `/app/mcp`, `/app/oauth/…`, public app API addresses | Laravel |
+| `/api/…`, `/health` and `/health/logs` (health API, handed to `/api/health…`), `/sanctum/csrf-cookie`, `/up`, `/app/mcp`, `/app/oauth/…`, public app API addresses | Laravel |
 | `/app/spa-assets/…`, `/app/fonts/…`, `/app/huisstijl.css`, `/app/app-shell.css`, `/app/beregening/…` | files from the SPA build |
 | every other address under `/app/` | `index.html` of the SPA (an unknown screen opens the start page); `/app/api/…` is 404 |
 | shop pages and forms on `/` | Laravel (own locations, ADR 0154; forms via `@shop_form`) |

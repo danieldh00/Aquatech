@@ -60,11 +60,14 @@ section() { printf '\n== %s ==\n' "$*"; }
 json_field() { grep -oE "\"$2\":\"[^\"]*\"" "$1" 2>/dev/null | head -n1 | cut -d'"' -f4 || true; }
 # Id of the running container of a service of the new stack (empty when it does not run).
 hub_container() { docker ps -q --filter "label=com.docker.compose.project=$HUB_STACK" --filter "label=com.docker.compose.service=$1" 2>/dev/null | head -n1; }
-# Version the app reports on /api/health, asked inside `web` (nginx -> PHP-FPM -> Laravel); empty without an answer.
+# Version the app runs, once the chain answers: /api/status inside `web` (nginx -> PHP-FPM -> Laravel), then the
+# release from `php artisan health:version` in `app` (the public /api/health is gone, Melding: TAK-0314). Empty
+# without an answer.
 health_version() {
-  local web
-  web="$(hub_container web)"; [[ -n "$web" ]] || return 0
-  docker exec "$web" wget -qO- -T 10 http://127.0.0.1:8080/api/health 2>/dev/null | grep -oE '"version":"[^"]*"' | head -n1 | cut -d'"' -f4 || true
+  local web app
+  web="$(hub_container web)"; app="$(hub_container app)"; [[ -n "$web" && -n "$app" ]] || return 0
+  docker exec "$web" wget -qO- -T 10 http://127.0.0.1:8080/api/status 2>/dev/null | grep -q '"status":"ok"' || return 0
+  docker exec "$app" php artisan health:version --no-ansi 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true
 }
 # Number of pending migrations (php artisan migrate:status in `app`); empty when it cannot be determined.
 pending_migrations() {
@@ -114,7 +117,7 @@ remote_status() {
   section "App"
   local version status_file="$HUB_DIR/update/status/status.json" current available
   version="$(health_version)"
-  if [[ -n "$version" ]]; then ok "/api/health antwoordt (versie $version)"; else fail "/api/health antwoordt niet"; fi
+  if [[ -n "$version" ]]; then ok "app antwoordt (versie $version)"; else fail "app antwoordt niet (/api/status of versie)"; fi
   if [[ -f "$status_file" ]]; then
     current="$(json_field "$status_file" current)"; available="$(json_field "$status_file" available)"
     if [[ -n "$available" && "$available" != "$current" ]]; then

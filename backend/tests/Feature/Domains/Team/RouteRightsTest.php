@@ -26,6 +26,7 @@ final class RouteRightsTest extends TestCase
         'api/account/sessions/end-others' => 'own sessions only',
         'api/account/two-factor/disable' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
+        'api/release' => 'only the release number the server runs, for the mobile app update check (Melding: TAK-0314)',
         'api/news' => 'filters on the audience of the account; writing needs right nieuws',
         'api/news/seen' => 'own read marker only',
         'api/search' => 'each result group checks its own right and module (Dashboard\GlobalSearch)',

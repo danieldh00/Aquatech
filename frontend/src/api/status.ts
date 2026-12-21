@@ -18,13 +18,16 @@ export function fetchStatus(client: ApiClient = api): Promise<ApiStatus> {
   return client.request('/api/status', { schema: apiStatusSchema })
 }
 
-/** The public health answer (GET /api/health): the release the server runs, as the mobile app compares it (Melding: TAK-0307). */
-export const apiHealthSchema = z.object({
+/**
+ * The release the server runs (GET /api/release, signed in only), as the mobile app compares it. The public
+ * /api/health is gone: that address is now the secured health API (Melding: TAK-0314).
+ */
+export const apiReleaseSchema = z.object({
   version: z.string(),
 })
 
 export function fetchRelease(client: ApiClient = api): Promise<string> {
-  return client.request('/api/health', { schema: apiHealthSchema }).then((health) => health.version)
+  return client.request('/api/release', { schema: apiReleaseSchema }).then((release) => release.version)
 }
 
 /** First data of the home screen: starts loading with the screen's code (ADR 0014). */
