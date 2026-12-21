@@ -3,9 +3,9 @@ titel: Subartikelen-blok overzichtelijker en naam direct aanpasbaar
 ---
 
 ## Nieuws
-- [artikelen] Het blok Subartikelen is compacter: naam en optiewaarde pas je direct in de rij aan, Kopiëren, Verplaatsen en Losmaken zitten in een ⋯-menu en de volgorde zet je met het handvat.
-- [artikelen] De optiewaarde in de dropdown en de naam worden precies zo opgeslagen als je ze typt (bijvoorbeeld "16 mm x 1/2"); de automatische maataanduiding is weg.
-- [artikelen] Een nieuw subartikel invullen springt niet meer en geeft geen foutmelding over het hoofdproduct meer.
+- [voorraad] Het blok Subartikelen is compacter: naam en optiewaarde pas je direct in de rij aan, Kopiëren, Verplaatsen en Losmaken zitten in een ⋯-menu en de volgorde zet je met het handvat.
+- [voorraad] De optiewaarde in de dropdown en de naam worden precies zo opgeslagen als je ze typt (bijvoorbeeld "16 mm x 1/2"); de automatische maataanduiding is weg.
+- [voorraad] Een nieuw subartikel invullen springt niet meer en geeft geen foutmelding over het hoofdproduct meer.
 
 ## Changelog
 - Melding: TAK-0323: `POST /api/articles/{group}/sub-items` geeft naast de groep ook `created_id`; het scherm "Nieuw subartikel" nam de groep voor het concept en probeerde die te archiveren/verwijderen (422). Het concept wordt pas opnieuw gemaakt als het typen stopt. Subartikelen-blok herontworpen (⋯-menu, statuslabel, mobiele kaartweergave).
