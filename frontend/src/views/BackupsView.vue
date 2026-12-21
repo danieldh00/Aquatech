@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import {
   backupsPreload,
@@ -40,6 +41,21 @@ import { saveFile } from '@/utils/save-file'
  * Drive), the full-system restore test with its timed steps and history, the copy on Google Drive (connection, settings, log; TAK-0316) and its weekly
  * check. The app only asks; the server (servertaken 0007, 0009) does the work.
  */
+
+type Tab = 'overzicht' | 'terugzetten' | 'hersteltest' | 'drive'
+const TABS: [Tab, string][] = [
+  ['overzicht', 'Overzicht'],
+  ['terugzetten', 'Terugzetten'],
+  ['hersteltest', 'Hersteltest'],
+  ['drive', 'Google Drive'],
+]
+const route = useRoute()
+const router = useRouter()
+/** The open tab follows the address hash (#terugzetten, #hersteltest, #drive), so links and the Google return land on the right tab. */
+const tab = computed<Tab>(() => TABS.find(([id]) => `#${id}` === route.hash)?.[0] ?? 'overzicht')
+function choose(next: Tab): void {
+  void router.replace({ name: 'backups', hash: next === 'overzicht' ? '' : `#${next}` })
+}
 
 const overview = ref<BackupsOverview | null>(null)
 const loadError = ref<string | null>(null)
@@ -184,7 +200,7 @@ function fileNotes(run: CheckRun): string[] {
 <template>
   <UiPageHeader
     title="Back-ups"
-    subtitle="Het back-upschema, terugzetten (alles of losse records), de hersteltest en de kopie op Google Drive, alles op één plek."
+    subtitle="Alles over back-ups op één plek: schema, terugzetten, hersteltest en de kopie op Google Drive."
   />
 
   <div class="stack">
@@ -235,9 +251,32 @@ function fileNotes(run: CheckRun): string[] {
         tone="warning"
       >
         De verbinding met Google Drive is verlopen of ingetrokken.
-        <a href="#drive">Verbind opnieuw</a>
+        <RouterLink :to="{ name: 'backups', hash: '#drive' }">
+          Verbind opnieuw
+        </RouterLink>
       </UiAlert>
 
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label="Onderdelen van Back-ups"
+      >
+        <UiButton
+          v-for="[id, label] in TABS"
+          :key="id"
+          role="tab"
+          :variant="tab === id ? 'primary' : 'secondary'"
+          :aria-selected="tab === id"
+          @click="choose(id)"
+        >
+          {{ label }}
+        </UiButton>
+      </div>
+
+      <div
+        v-show="tab === 'overzicht'"
+        class="tab-panel"
+      >
       <div class="cards">
         <UiCard title="Laatste back-up">
           <p v-if="server.latest_at !== ''">
@@ -276,7 +315,9 @@ function fileNotes(run: CheckRun): string[] {
             Laatst gelukt: {{ moment(overview.drive.last_ok_at) }}.
           </p>
           <p>
-            <a href="#drive">Instellingen van de Drive-kopie</a>
+            <RouterLink :to="{ name: 'backups', hash: '#drive' }">
+              Instellingen van de Drive-kopie
+            </RouterLink>
           </p>
         </UiCard>
 
@@ -371,20 +412,6 @@ function fileNotes(run: CheckRun): string[] {
         @changed="reload"
       />
 
-      <BackupRestoreCard
-        @changed="reload"
-        @opened="records?.refresh()"
-      />
-
-      <RecordRestoreCard ref="records" />
-
-      <RestoreTestCard
-        :host="host"
-        :run="restoreTest"
-        :history="overview.restore_test_history ?? []"
-        @changed="reload"
-      />
-
       <UiCard title="Back-ups op de server">
         <p class="muted">
           De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan hierboven.
@@ -413,6 +440,37 @@ function fileNotes(run: CheckRun): string[] {
           :page-sizes="[10, 25, 50]"
         />
       </UiCard>
+      </div>
+
+      <div
+        v-show="tab === 'terugzetten'"
+        class="tab-panel"
+      >
+      <BackupRestoreCard
+        @changed="reload"
+        @opened="records?.refresh()"
+      />
+
+      <RecordRestoreCard ref="records" />
+      </div>
+
+      <div
+        v-show="tab === 'hersteltest'"
+        class="tab-panel"
+      >
+      <RestoreTestCard
+        :host="host"
+        :run="restoreTest"
+        :history="overview.restore_test_history ?? []"
+        @changed="reload"
+      />
+      </div>
+
+      <div
+        v-if="tab === 'drive'"
+        class="tab-panel"
+      >
+        <DriveSection />
 
       <form
         novalidate
@@ -521,14 +579,25 @@ function fileNotes(run: CheckRun): string[] {
           </template>
         </UiTable>
       </UiCard>
-
-      <DriveSection />
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
 .stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;

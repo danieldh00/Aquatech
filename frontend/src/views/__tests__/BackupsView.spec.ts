@@ -43,8 +43,9 @@ function overview(changes: Partial<BackupsOverview['server']> = {}): BackupsOver
   }
 }
 
-async function mountWith(routes: Routes) {
-  stubFetch(routes)
+/** `hash` opens a tab: '#drive' holds the check of the Drive copy. */
+async function mountWith(routes: Routes, hash = '') {
+  stubFetch({ 'GET /api/admin/backups/drive': [200, { drive: {} }], ...routes })
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
   const router = createRouter({
     history: createMemoryHistory(),
@@ -52,11 +53,11 @@ async function mountWith(routes: Routes) {
       { path: '/', name: 'backups', component: BackupsView },
     ],
   })
-  await router.push('/')
+  await router.push({ path: '/', hash })
   await router.isReady()
   const wrapper = mount(BackupsView, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
-  return { wrapper, fetchSpy }
+  return { wrapper, fetchSpy, router }
 }
 
 function bodyOf(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknown {
@@ -76,14 +77,20 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('aquatech-20261212-030000.dump.enc')
     expect(wrapper.text()).toContain('aquatech-20261211-030000.dump.enc')
     expect(wrapper.text()).toContain('3 uur geleden')
-    expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
   })
 
-  it('holds the Google Drive connection and settings on the same page (TAK-0316)', async () => {
-    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+  it('splits the page into tabs and opens the Google Drive tab from the hash (TAK-0316)', async () => {
+    const { wrapper, router } = await mountWith({
+      'GET /api/admin/backups': [200, overview()],
+      'GET /api/admin/backups/drive': [200, { drive: {} }],
+    })
+    const tabs = wrapper.findAll('[role="tab"]').map((button) => button.text())
+    expect(tabs).toEqual(['Overzicht', 'Terugzetten', 'Hersteltest', 'Google Drive'])
+    expect(wrapper.find('#drive').exists()).toBe(false)
+    await router.replace({ name: 'backups', hash: '#drive' })
+    await flushPromises()
     expect(wrapper.find('#drive').exists()).toBe(true)
-    expect(wrapper.find('#drive').text()).toContain('Google Drive')
-    expect(wrapper.find('a[href="#drive"]').exists()).toBe(true)
+    expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('Google Drive')
   })
 
   it('shows the restore test written by the server task, or that it has not run yet', async () => {
@@ -148,12 +155,17 @@ describe('BackupsView', () => {
     expect(wrapper.find('[role="alert"], .ui-alert').exists()).toBe(true)
   })
 
+  it('shows the results of the Drive check on the Google Drive tab', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview()] }, '#drive')
+    expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
+  })
+
   it('saves the schedule of the check', async () => {
     const answer = overview()
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/backups': [200, answer],
       'PUT /api/admin/backups/check': [200, { check: { ...answer.check, day: 3 } }],
-    })
+    }, '#drive')
     const form = wrapper.findAll('form').find((candidate) => candidate.text().includes('Elke week controleren'))
     if (form === undefined) throw new Error('check form missing')
     await form.get('select').setValue('3')
@@ -166,7 +178,7 @@ describe('BackupsView', () => {
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/backups': [200, overview()],
       'POST /api/admin/backups/check/run': [202, { queued: true }],
-    })
+    }, '#drive')
     const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Nu controleren')
     await button?.trigger('click')
     await flushPromises()

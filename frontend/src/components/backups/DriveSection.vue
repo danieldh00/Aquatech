@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import {
@@ -45,7 +45,6 @@ interface DriveForm {
 }
 
 const route = useRoute()
-const section = useTemplateRef<HTMLElement>('section')
 const drive = ref<DriveBackup | null>(null)
 const form = ref<DriveForm | null>(null)
 const loadError = ref<string | null>(null)
@@ -83,12 +82,6 @@ function fill(answer: DriveBackup): void {
 }
 
 onMounted(async () => {
-  // The router does not scroll to a hash: after the Google return or an old bookmark, bring this section into view
-  // (also when the load fails, so the error shows).
-  if (route.hash === '#drive') {
-    await nextTick()
-    section.value?.scrollIntoView()
-  }
   if (route.query.drive === 'verbonden') notice.value = 'Verbonden met Google Drive.'
   try {
     fill(await drivePreload.take())
@@ -190,7 +183,6 @@ const kinds: Record<string, string> = {
 <template>
   <section
     id="drive"
-    ref="section"
     class="stack"
     aria-labelledby="drive-title"
   >
