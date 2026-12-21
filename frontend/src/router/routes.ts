@@ -39,6 +39,7 @@ const beheerScreens: ([string, BeheerScreenName] | [string, string, BeheerScreen
   ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey'],
+  ['/beheer/koppelingen/mollie', 'mollie'],
   ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn'],
   ['/beheer/systeem/back-ups', 'backups'],
   ['/beheer/systeem/updates', 'system-update'],
