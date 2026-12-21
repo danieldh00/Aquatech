@@ -213,7 +213,8 @@ for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afr
 done
 # The health API (Melding: TAK-0314): /health and /health/logs reach Laravel unredirected and refuse a call without
 # token. nginx has no auth of its own, so a 401 can only come from Laravel. Busybox wget prints no headers on an error
-# status, so the WWW-Authenticate header and HSTS are checked in the backend tests, not here.
+# status, so WWW-Authenticate is checked in HealthApiTest. HSTS comes from laravel.conf (`always`), which both
+# locations include; the https loop above checks that include through /api/status.
 if has "$conf" 'auth_basic\|auth_request'; then fail "nginx must not authenticate itself"; fi
 for path in /health /health/logs; do
   out="$(get "$path" -O /dev/null || true)"
