@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.99.7
+
+- New secured health API, contract v1 (Melding: TAK-0314, ADR 0163): `GET /health` and `GET /health/logs` with a bearer token (SHA-256 hash only, `hash_equals`, 60/min, empty 401), checks database, queue, scheduler heartbeat, disk and open Bewaking errors; urgent log store `health_log_entries` (migration 0651) filled by a Monolog handler, scrubbed, pruned to 30 days / 5,000 entries.
+- Token screen: card Health-API in Beheer > Systeem > Bewaking (`GET|POST /api/admin/health-token`).
+- The public `GET /api/health` is gone: the mobile app reads `GET /api/release` (signed in), the fixed server command `php artisan health:version`, the smoke tests `/health` with secret `HEALTH_API_TOKEN`.
+
 ## 1.99.6
 
 Melding: TAK-0308 deel 3. Geen gedragswijziging.

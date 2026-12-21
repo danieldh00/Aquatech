@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.7',
+      date: '2026-12-21',
+      title: 'Beveiligde health-API voor de statusmonitor',
+      items: [
+        { text: 'Beheer > Systeem > Bewaking heeft een kaart Health-API: maak daar een token aan voor de statusmonitor van het dashboard. Het token wordt één keer getoond; de app bewaart alleen een vingerafdruk (hash).', for: ['beheer'] },
+        { text: 'De mobiele app controleert op een nieuwe versie via een adres waarvoor je ingelogd moet zijn.' },
+      ],
+    },
+    {
       version: '1.99.6',
       date: '2026-12-20',
       title: 'Winkelmodellen opgesplitst en rijen bewaren hun invoer',
