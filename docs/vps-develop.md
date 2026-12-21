@@ -1,0 +1,35 @@
+# VPS: develop stack (hub-test) with its own tunnel
+
+Goal: the stack runs on the VPS at a develop hostname (`<host>` below; the repository is public, so the real name only
+lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here touches apps01.
+
+## Order
+
+1. **Cloudflare (once).** Zero Trust > Networks > Tunnels > create tunnel `hub-develop`. Public hostname `<host>` →
+   service `http://hub-web:8080`. Copy the tunnel token. Delete any existing DNS record for `<host>` first (the tunnel
+   creates a proxied CNAME); record old values before changing DNS.
+2. **Prepare the VPS** (as root, from a fixed commit `<sha>` of master):
+   ```sh
+   git clone https://github.com/danieldh00/Aquatech.git /tmp/hub && git -C /tmp/hub checkout <sha>
+   sudo /tmp/hub/ops/servertaken/0015-vps-voorbereiden.sh --controleren   # report only
+   sudo /tmp/hub/ops/servertaken/0015-vps-voorbereiden.sh
+   ```
+3. **Create the stack:**
+   ```sh
+   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=eigen INGRESS=cloudflared \
+     /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-test <sha>
+   ```
+4. **Tunnel token:** `sudo sh -c 'umask 077; cat > /opt/aquatech-hub/hub-test/secrets/tunnel_token'` (paste, Ctrl-D),
+   then `sudo chmod 0444` on it (same mode as the other secrets).
+5. **First start:** `sudo /opt/aquatech-hub/hub-test/repo/ops/servertaken/0002-stack-bijwerken.sh hub-test`.
+   It verifies the image signature (cosign), migrates, starts, checks health.
+6. **Timer:** run `0015-vps-voorbereiden.sh` once more now that `hub-test/.env` exists; it installs
+   `hub-test-bijwerken.timer` (every quarter hour, follows master).
+7. **Check:** `sudo docker compose -p hub-test ps` (all healthy, `tunnel` too), then `https://<host>/up` and the login page.
+   First admin user: `php artisan` in the `app` container, as for any fresh stack (see `docs/noodherstel-nieuwe-stack.md`).
+
+## Notes
+- Changing ops files later: `0001` again on the new SHA moves the checkout, then `0002 hub-test --force`.
+- Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
+- Roll back: `docker compose -p hub-test down` stops it; the tunnel can be paused in Cloudflare.
+- Not covered: production data, backups/WAL on the VPS, DNS switch of the production hostname.
