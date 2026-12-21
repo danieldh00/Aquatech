@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.100.0
+
+- Melding: TAK-0316 (vervolg). `BackupsView.vue` toont de onderdelen in tabs; de open tab volgt de hash in het adres (`#terugzetten`, `#hersteltest`, `#drive`), dus `/beheer/systeem/back-ups#drive` en de terugkeer van Google openen de Drive-tab. Geen backendwijziging.
+
 ## 1.99.9
 
 - Health log (Melding: TAK-0318): the same unhandled exception stored at `error` 5 times within 10 minutes adds one `critical` entry (fingerprint `http.500.<exception fingerprint>`, context `count` and `window_minutes`), at most one per kind per window. One-off errors stay at `error`; contract v1 and the default `min_level` (critical) are unchanged.

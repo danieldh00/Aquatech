@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.100.0',
+      date: '2026-12-21',
+      title: 'Back-ups overzichtelijker met tabs',
+      items: [
+        { text: 'De pagina Back-ups is nu verdeeld in vier tabs: Overzicht (status, schema en back-ups op de server), Terugzetten (alles of losse records, uploaden, van Google Drive), Hersteltest en Google Drive (verbinding, instellingen, controle van de kopie). Zo hoef je niet meer door één lange pagina te scrollen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.99.9',
       date: '2026-12-21',
       title: 'Statusmonitor meldt alleen herhaalde serverfouten',
