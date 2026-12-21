@@ -330,6 +330,69 @@ final class HealthApiTest extends TestCase
         $this->assertSame(['exception' => 'RuntimeException'], $entries[0]['context']);
     }
 
+    /** Reports the same unhandled exception (one class, one line) as the exception handler does for a 500. */
+    private function reportServerError(int $times, string $text = 'Order could not be saved'): void
+    {
+        for ($call = 0; $call < $times; $call++) {
+            report(new RuntimeException($text));
+        }
+    }
+
+    /**
+     * Stored entries at `critical`.
+     *
+     * @return list<HealthLogEntry>
+     */
+    private function criticals(): array
+    {
+        return array_values(HealthLogEntry::query()->where('level', 'critical')->orderBy('seq')->get()->all());
+    }
+
+    public function test_a_one_off_server_error_stays_at_error_and_never_becomes_critical(): void
+    {
+        $this->reportServerError(HealthLog::REPEAT_THRESHOLD - 1);
+
+        $this->assertSame(HealthLog::REPEAT_THRESHOLD - 1, HealthLogEntry::query()->where('level', 'error')->count());
+        $this->assertSame([], $this->criticals());
+        $this->assertSame([], $this->rows($this->body($this->get('/api/health/logs', $this->bearer())), 'entries'));
+    }
+
+    public function test_repeated_server_errors_add_exactly_one_critical_entry_with_a_stable_fingerprint_and_count(): void
+    {
+        $this->reportServerError(HealthLog::REPEAT_THRESHOLD + 3, 'Mail to jan.devries@example.nl failed, call 06-12345678');
+
+        $criticals = $this->criticals();
+        $this->assertCount(1, $criticals);
+        $error = HealthLogEntry::query()->where('level', 'error')->firstOrFail();
+        $this->assertSame(HealthLog::REPEAT_PREFIX.$error->fingerprint, $criticals[0]->fingerprint);
+        $this->assertMatchesRegularExpression('/^http\.500\.RuntimeException\.[0-9a-f]{12}$/', $criticals[0]->fingerprint);
+        $this->assertEquals(['exception' => 'RuntimeException', 'count' => HealthLog::REPEAT_THRESHOLD, 'window_minutes' => HealthLog::REPEAT_WINDOW_MINUTES], $criticals[0]->context);
+
+        $entries = $this->rows($this->body($this->get('/api/health/logs', $this->bearer())), 'entries');
+        $this->assertCount(1, $entries);
+        $this->assertSame('critical', $entries[0]['level']);
+        foreach (['jan.devries@example.nl', '06-12345678'] as $leak) {
+            $this->assertStringNotContainsString($leak, json_encode($entries) ?: '');
+        }
+
+        // A later burst of the same kind, after the window, is a new problem and gets one new entry with the same fingerprint.
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(HealthLog::REPEAT_WINDOW_MINUTES + 1));
+        $this->reportServerError(HealthLog::REPEAT_THRESHOLD);
+        $criticals = $this->criticals();
+        $this->assertCount(2, $criticals);
+        $this->assertSame($criticals[0]->fingerprint, $criticals[1]->fingerprint);
+    }
+
+    public function test_spread_out_server_errors_do_not_add_a_critical_entry(): void
+    {
+        for ($call = 0; $call < HealthLog::REPEAT_THRESHOLD * 2; $call++) {
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(3));
+            $this->reportServerError(1);
+        }
+
+        $this->assertSame([], $this->criticals());
+    }
+
     public function test_the_same_problem_keeps_the_same_fingerprint(): void
     {
         $first = HealthLog::fingerprint('[fout 1a2b3c4d] Order 1201 could not be paid');
