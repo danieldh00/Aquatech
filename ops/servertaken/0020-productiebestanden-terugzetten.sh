@@ -42,9 +42,10 @@ mkdir "$WORK/x"; tar -xf "$WORK/a.tar" -C "$WORK/x" --no-same-owner
 log "app stoppen"
 compose stop web app queue scheduler ssr >/dev/null
 log "app_key installeren (oude blijft als app_key.oud)"
-cp -p "$STACK_DIR/secrets/app_key" "$STACK_DIR/secrets/app_key.oud"
-( umask 077; cp "$WORK/x/k/app_key" "$STACK_DIR/secrets/app_key.new" )
-chmod 0600 "$STACK_DIR/secrets/app_key.new"; mv -f "$STACK_DIR/secrets/app_key.new" "$STACK_DIR/secrets/app_key"
+[ -e "$STACK_DIR/secrets/app_key.oud" ] || cp -p "$STACK_DIR/secrets/app_key" "$STACK_DIR/secrets/app_key.oud"
+( umask 077; cp -f "$WORK/x/k/app_key" "$STACK_DIR/secrets/app_key.new" )
+chmod 0444 "$STACK_DIR/secrets/app_key.new"  # like 0001: readable for the container user (0700 dir keeps other host users out)
+mv -f "$STACK_DIR/secrets/app_key.new" "$STACK_DIR/secrets/app_key"
 log "uploads terugzetten in $VOLUME"
 docker run --rm --network none --entrypoint sh -v "$VOLUME:/v" -v "$WORK/x/s:/w:ro" "$IMAGE" -c \
   'cd /v && find . -mindepth 1 -maxdepth 1 ! -name framework ! -name logs -exec rm -rf {} + && cp -a /w/. /v/ && chown -R 82:82 /v' \
