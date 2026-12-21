@@ -62,9 +62,12 @@ REVOKE ALL ON SCHEMA :"schema" FROM PUBLIC;
 GRANT USAGE ON SCHEMA :"schema" TO app;
 SQL
 docker cp "$WORK/kopie.dump" "$(compose ps -q db)":/tmp/kopie.dump
-dbexec pg_restore -U postgres -d "$DB" --role=app_migrate --no-owner --no-acl --exit-on-error /tmp/kopie.dump \
-  || { dbexec rm -f /tmp/kopie.dump; die "terugzetten mislukt; het schema is leeg of half. Draai de taak opnieuw"; }
-dbexec rm -f /tmp/kopie.dump
+# The dump holds a CREATE SCHEMA entry; the schema is made above (owner app_migrate, no CREATE right on the database
+# needed), so that one entry is left out of the restore list (as 0007 does).
+dbexec sh -c "pg_restore -l /tmp/kopie.dump | grep -v ' SCHEMA - $SCHEMA ' >/tmp/kopie.lijst"
+dbexec pg_restore -U postgres -d "$DB" --role=app_migrate --no-owner --no-acl --exit-on-error -L /tmp/kopie.lijst /tmp/kopie.dump \
+  || { dbexec rm -f /tmp/kopie.dump /tmp/kopie.lijst; die "terugzetten mislukt; het schema is leeg of half. Draai de taak opnieuw"; }
+dbexec rm -f /tmp/kopie.dump /tmp/kopie.lijst
 psql_pg -v schema="$SCHEMA" <<'SQL'
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA :"schema" TO app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA :"schema" TO app;
