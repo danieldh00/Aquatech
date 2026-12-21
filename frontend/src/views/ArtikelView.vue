@@ -404,7 +404,8 @@ async function createNew(input: ArticleInput): Promise<Article> {
   if (group === null) return createArticle(newPayload(input))
   const meta = newMeta.value
   const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
-  const created = await createSubItem(group.id, {
+  // The answer is the group; the new sub-article is read by its own id. Taking the group for it made the draft archive and delete the group (TAK-0323).
+  const { createdId } = await createSubItem(group.id, {
     values: Object.fromEntries(Object.entries(meta.values).map(([name, value]) => [name, value.trim()])),
     // Unchanged prefill: the server builds the name from the group and the values.
     name: input.name === group.name ? null : input.name,
@@ -414,6 +415,7 @@ async function createNew(input: ArticleInput): Promise<Article> {
     cost_price_cents: input.cost_price_cents ?? null,
     sale_price_cents: input.sale_price_cents ?? null,
   })
+  const created = await fetchArticle(createdId)
   if (group.suppliers.length > 0) {
     await updateArticleSuppliers(created.id, group.suppliers.map((link) => ({
       supplier_id: link.supplier_id,
@@ -519,7 +521,7 @@ watch(form, () => {
 const rebuilding = ref(false)
 // Kind, diameter, thread, code and group are fixed once an article exists, so changing one removes the draft and the next
 // idle moment makes a new one with the new choice. Without this the change would be dropped silently (code review).
-watch(newMeta, async () => {
+watch(newMeta, () => {
   clearTimeout(draftTimer)
   const current = article.value
   if (!isNew.value || current === null) return
@@ -527,6 +529,14 @@ watch(newMeta, async () => {
     draftTimer = setTimeout(() => void startDraft(), 800)
     return
   }
+  // Wait until the typing stops: one rebuild per change, not one per key (TAK-0323).
+  draftTimer = setTimeout(() => void rebuildDraft(), 800)
+}, { deep: true })
+
+/** Removes the draft that no longer matches the choices and makes a new one. Never touches the main product of a new sub-article. */
+async function rebuildDraft(): Promise<void> {
+  const current = article.value
+  if (!isNew.value || current === null || current.id === '' || current.id === parentGroup.value?.id) return
   rebuilding.value = true
   const removed = await acting.run(() => deleteArticle(current.id))
   rebuilding.value = false
@@ -534,7 +544,7 @@ watch(newMeta, async () => {
     article.value = blankArticle(form.value.unit)
     draftTimer = setTimeout(() => void startDraft(), 800)
   }
-}, { deep: true })
+}
 
 let proposalTimer: ReturnType<typeof setTimeout> | undefined
 // Shows the code the server will build while kind, diameter and thread are typed.

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { fetchArticle, regroupSubItem, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
+import { fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -21,8 +21,9 @@ import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 
 /**
- * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle or use the arrows, saved
- * at once), per row Kopiëren, Losmaken and Verplaatsen, "+ Bestaand artikel toevoegen" (loose articles, or another main
+ * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle, saved at once; Omhoog and
+ * Omlaag in the ⋯ menu for the keyboard), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
+ * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
  * Hoofdproduct, TAK-0137).
  */
@@ -148,49 +149,90 @@ function valuesText(values: Record<string, string>): string {
   return Object.values(values).join(' · ')
 }
 
-/** The row whose value is being edited, its draft text and the short feedback after saving (TAK-0157). */
-const editing = ref<string | null>(null)
-const draft = ref('')
-const valueError = ref<string | null>(null)
-const savedId = ref<string | null>(null)
-let editCancelled = false
+type EditField = 'name' | 'value'
 
-async function startEdit(row: SubRow): Promise<void> {
-  editing.value = row.id
-  draft.value = valuesText(row.sub_values)
-  valueError.value = null
+/** The cell being edited (row and column), its draft text and the short feedback after saving (TAK-0157, TAK-0325). */
+const editing = ref<{ id: string; field: EditField } | null>(null)
+const draft = ref('')
+const editError = ref<string | null>(null)
+const saved = ref<{ id: string; field: EditField } | null>(null)
+let editCancelled = false
+let savedTimer: ReturnType<typeof setTimeout> | undefined
+
+const isEditing = (row: SubRow, field: EditField): boolean => editing.value?.id === row.id && editing.value.field === field
+const isSaved = (row: SubRow, field: EditField): boolean => saved.value?.id === row.id && saved.value.field === field
+const currentText = (row: SubRow, field: EditField): string => (field === 'name' ? row.name : valuesText(row.sub_values))
+
+async function startEdit(row: SubRow, field: EditField): Promise<void> {
+  editing.value = { id: row.id, field }
+  draft.value = currentText(row, field)
+  editError.value = null
   editCancelled = false
   await nextTick()
-  document.querySelector<HTMLInputElement>('input[data-value-input]')?.focus()
+  document.querySelector<HTMLInputElement>('input[data-edit-input]')?.focus()
 }
 
-/** Esc leaves the old value as it was. */
+/** Esc leaves the old text as it was. */
 function cancelEdit(): void {
   editCancelled = true
   editing.value = null
-  valueError.value = null
+  editError.value = null
 }
 
-/** Enter or leaving the field saves; an unchanged value saves nothing. A refused value (empty, double, too long) stays in the field with the message. */
-async function commitEdit(row: SubRow): Promise<void> {
-  if (editCancelled || editing.value !== row.id) return
+/**
+ * Enter or leaving the field saves, exactly as typed apart from the spaces around it; an unchanged text saves nothing. A
+ * refused text (empty, double, too long) stays in the field with the message. Returns true when the cell is closed.
+ */
+async function commitEdit(row: SubRow, field: EditField): Promise<boolean> {
+  if (editCancelled || !isEditing(row, field)) return false
   const text = draft.value.trim()
-  if (text === valuesText(row.sub_values)) {
+  if (text === currentText(row, field)) {
     editing.value = null
-    return
+    return true
   }
-  valueError.value = null
+  editError.value = null
   try {
-    emit('saved', await setSubValue(row.id, text))
+    emit('saved', await (field === 'name' ? renameArticle(row.id, text) : setSubValue(row.id, text)))
     editing.value = null
-    savedId.value = row.id
-    setTimeout(() => {
-      if (savedId.value === row.id) savedId.value = null
+    saved.value = { id: row.id, field }
+    clearTimeout(savedTimer)
+    savedTimer = setTimeout(() => {
+      saved.value = null
     }, 2000)
+    return true
   } catch (caught) {
-    valueError.value = caught instanceof ApiValidationError ? Object.values(caught.fieldErrors).flat().join(' ') : caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+    editError.value = caught instanceof ApiValidationError ? Object.values(caught.fieldErrors).flat().join(' ') : caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+    return false
   }
 }
+
+/** Tab in the name goes on to the option value of the same row, once the name is saved. */
+async function tabToValue(row: SubRow): Promise<void> {
+  if (await commitEdit(row, 'name')) await startEdit(rows.value.find((item) => item.id === row.id) ?? row, 'value')
+}
+
+/** The ⋯ menu of a row: one open at a time, closed again by an outside click, Esc or a choice. */
+const menu = ref<HTMLElement | null>(null)
+
+function closeMenus(event?: Event): void {
+  for (const open of menu.value?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? []) {
+    if (event === undefined || !(event.target instanceof Node) || !open.contains(event.target)) open.open = false
+  }
+}
+
+function closeOnEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeMenus()
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeMenus)
+  document.addEventListener('keydown', closeOnEscape)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeMenus)
+  document.removeEventListener('keydown', closeOnEscape)
+  clearTimeout(savedTimer)
+})
 
 /** The values in the set order: what the webshop dropdown lists. */
 const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_values)).filter((text) => text !== ''))
@@ -216,9 +258,12 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
       >
         {{ listError }}
       </UiAlert>
-      <div class="table-scroll">
+      <div
+        ref="menu"
+        class="table-scroll"
+      >
         <table
-          class="grid"
+          class="grid sub-table"
           aria-label="Subartikelen van deze artikelgroep"
         >
           <thead>
@@ -227,9 +272,10 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
               @drop="order.dropSlot(0, $event)"
             >
               <th />
-              <th>#</th>
               <th>Code</th>
-              <th>Naam</th>
+              <th class="col-name">
+                Naam
+              </th>
               <th>
                 {{ OPTION_VALUE_LABEL }}
                 <span
@@ -249,7 +295,7 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
           </thead>
           <tbody>
             <tr v-if="rows.length === 0">
-              <td colspan="8">
+              <td colspan="7">
                 Nog geen subartikelen.
               </td>
             </tr>
@@ -260,7 +306,7 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
               @dragover="order.enter(index, $event)"
               @drop="order.drop(index, $event)"
             >
-              <td>
+              <td class="cell-handle">
                 <span
                   class="handle"
                   draggable="true"
@@ -269,80 +315,144 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
                   @dragend="order.end"
                 >⋮⋮</span>
               </td>
-              <td>{{ index + 1 }}</td>
-              <td>
+              <td
+                class="cell-code"
+                data-label="Code"
+              >
                 <RouterLink :to="{ name: 'article', params: { id: row.id } }">
                   {{ row.code }}
                 </RouterLink>
               </td>
-              <td>{{ row.name }}</td>
-              <td>
+              <td
+                class="col-name"
+                data-label="Naam"
+              >
                 <UiInput
-                  v-if="editing === row.id"
+                  v-if="isEditing(row, 'name')"
                   v-model="draft"
+                  data-edit-input
+                  data-name-input
+                  autocomplete="off"
+                  :aria-label="`Naam van ${row.code}`"
+                  :invalid="editError !== null"
+                  @keydown.enter.prevent="commitEdit(row, 'name')"
+                  @keydown.tab.prevent="tabToValue(row)"
+                  @keydown.esc.prevent="cancelEdit"
+                  @blur="commitEdit(row, 'name')"
+                />
+                <button
+                  v-else
+                  type="button"
+                  class="value-edit name-edit"
+                  :title="`Naam van ${row.code} wijzigen`"
+                  @click="startEdit(row, 'name')"
+                >
+                  {{ row.name }}
+                </button>
+                <span
+                  v-if="isSaved(row, 'name')"
+                  class="saved"
+                  role="status"
+                >Opgeslagen</span>
+                <span
+                  v-if="isEditing(row, 'name') && editError"
+                  class="value-error"
+                  role="alert"
+                >{{ editError }}</span>
+              </td>
+              <td data-label="Optiewaarde in dropdown">
+                <UiInput
+                  v-if="isEditing(row, 'value')"
+                  v-model="draft"
+                  data-edit-input
                   data-value-input
                   autocomplete="off"
                   :placeholder="OPTION_VALUE_PLACEHOLDER"
                   :aria-label="`${OPTION_VALUE_LABEL} van ${row.code}`"
-                  :invalid="valueError !== null"
-                  @keydown.enter.prevent="commitEdit(row)"
+                  :invalid="editError !== null"
+                  @keydown.enter.prevent="commitEdit(row, 'value')"
                   @keydown.esc.prevent="cancelEdit"
-                  @blur="commitEdit(row)"
+                  @blur="commitEdit(row, 'value')"
                 />
                 <button
                   v-else
                   type="button"
                   class="value-edit"
                   :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
-                  @click="startEdit(row)"
+                  @click="startEdit(row, 'value')"
                 >
                   {{ valuesText(row.sub_values) || '–' }}
                 </button>
                 <span
-                  v-if="savedId === row.id"
+                  v-if="isSaved(row, 'value')"
                   class="saved"
                   role="status"
                 >Opgeslagen</span>
                 <span
-                  v-if="editing === row.id && valueError"
+                  v-if="isEditing(row, 'value') && editError"
                   class="value-error"
                   role="alert"
-                >{{ valueError }}</span>
+                >{{ editError }}</span>
               </td>
-              <td class="num">
+              <td
+                class="num"
+                data-label="Verkoopprijs"
+              >
                 {{ formatCents(row.sale_price_cents) }}
               </td>
-              <td>
+              <td data-label="Status">
                 <UiPill :tone="row.archived ? 'neutral' : 'success'">
                   {{ row.archived ? 'Gearchiveerd' : 'Actief' }}
                 </UiPill>
               </td>
               <td class="actions">
-                <button
-                  type="button"
-                  :aria-label="`${row.code} omhoog`"
-                  :disabled="index === 0"
-                  @click="order.move(index, index - 1)"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  :aria-label="`${row.code} omlaag`"
-                  :disabled="index === rows.length - 1"
-                  @click="order.move(index, index + 1)"
-                >
-                  ↓
-                </button>
-                <UiButton @click="detach(row)">
-                  Losmaken
-                </UiButton>
-                <UiButton @click="copying = row">
-                  Kopiëren
-                </UiButton>
-                <UiButton @click="startMove(row)">
-                  Verplaatsen
-                </UiButton>
+                <details class="row-menu">
+                  <summary
+                    class="row-menu__button"
+                    :aria-label="`Acties voor ${row.code}`"
+                  >
+                    ⋯
+                  </summary>
+                  <div
+                    class="row-menu__panel"
+                    @click="closeMenus()"
+                  >
+                    <button
+                      type="button"
+                      :aria-label="`${row.code} omhoog`"
+                      :disabled="index === 0"
+                      @click="order.move(index, index - 1)"
+                    >
+                      Omhoog
+                    </button>
+                    <button
+                      type="button"
+                      :aria-label="`${row.code} omlaag`"
+                      :disabled="index === rows.length - 1"
+                      @click="order.move(index, index + 1)"
+                    >
+                      Omlaag
+                    </button>
+                    <button
+                      type="button"
+                      @click="copying = row"
+                    >
+                      Kopiëren
+                    </button>
+                    <button
+                      type="button"
+                      @click="startMove(row)"
+                    >
+                      Verplaatsen
+                    </button>
+                    <button
+                      type="button"
+                      @click="detach(row)"
+                    >
+                      Losmaken
+                    </button>
+                  </div>
+                </details>
               </td>
             </tr>
           </tbody>
@@ -366,7 +476,7 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
         </select>
       </p>
       <p class="hint">
-        Sleep de rijen om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
+        Sleep een rij aan het ⋮⋮-handvat om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
       </p>
 
       <ArticleSubItemCopy
@@ -475,17 +585,68 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
 }
 
 .actions {
+  position: relative;
+  width: 1%;
   white-space: nowrap;
 }
 
-.actions button:not(.ui-button) {
-  margin-right: 2px;
-  padding: 2px 8px;
+.col-name {
+  min-width: 260px;
+  width: 42%;
+}
+
+.row-menu {
+  position: relative;
+}
+
+.row-menu__button {
+  display: inline-flex;
+  min-width: 36px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-surface);
-  color: var(--color-text);
   cursor: pointer;
+  list-style: none;
+}
+
+.row-menu__button::-webkit-details-marker {
+  display: none;
+}
+
+.row-menu__panel {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+.row-menu__panel button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-menu__panel button:hover:not(:disabled) {
+  background: var(--color-bg, #f1f4f9);
+}
+
+.row-menu__panel button:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
 .info {
@@ -495,17 +656,20 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
 }
 
 .value-edit {
-  padding: 0;
-  border: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px dashed var(--color-border);
+  border-radius: 6px;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: text;
 }
 
 .value-edit:hover {
-  text-decoration: underline dotted;
+  border-color: var(--color-accent);
 }
 
 .saved {
@@ -528,5 +692,62 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   margin: 0;
   color: var(--color-text-muted);
   font-size: 0.8125rem;
+}
+
+@media (width <= 640px) {
+  .sub-table thead {
+    display: none;
+  }
+
+  .sub-table,
+  .sub-table tbody {
+    display: block;
+  }
+
+  .sub-table tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .sub-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sub-table td[data-label]:not(.cell-code, .num)::before {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    content: attr(data-label);
+  }
+
+  .sub-table .cell-handle {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .sub-table .cell-code {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .sub-table .actions {
+    grid-row: 1;
+    grid-column: 3;
+    width: auto;
+  }
+
+  .sub-table td:not(.cell-handle, .cell-code, .actions) {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .sub-table .num {
+    text-align: left;
+  }
 }
 </style>
