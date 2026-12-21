@@ -27,11 +27,20 @@ describe('fetchStatus', () => {
 })
 
 describe('fetchRelease', () => {
-  it('returns the release from the health answer', async () => {
-    await expect(fetchRelease(clientAnswering(200, { ok: true, version: '1.98.8', maintenance: false }))).resolves.toBe('1.98.8')
+  it('asks the signed-in release address and returns its version', async () => {
+    const asked: string[] = []
+    const client = createApiClient({
+      fetcher: (input) => {
+        asked.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+        return Promise.resolve(new Response(JSON.stringify({ version: '1.98.8' }), { status: 200 }))
+      },
+      readCookies: () => '',
+    })
+    await expect(fetchRelease(client)).resolves.toBe('1.98.8')
+    expect(asked).toEqual(['/api/release'])
   })
 
-  it('rejects when the health answer has no version', async () => {
-    await expect(fetchRelease(clientAnswering(200, { ok: true }))).rejects.toThrow('unexpected shape')
+  it('rejects when the answer has no version', async () => {
+    await expect(fetchRelease(clientAnswering(200, {}))).rejects.toThrow('unexpected shape')
   })
 })

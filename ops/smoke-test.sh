@@ -139,7 +139,7 @@ ok "security headers, noindex and no-cache on index.html"
 
 # HSTS on every kind of answer (Melding: TAK-0303): the shop, the SPA, the planner, the PWA and Laravel's API answers, only when the
 # tunnel reports https. A new location that forgets spa-headers.conf, laravel.conf or planner-headers.conf fails here.
-for path in / /app/inloggen /app/beregening/ /pwa/ /api/health /api/status; do
+for path in / /app/inloggen /app/beregening/ /pwa/ /api/status; do
   hsts="$(get "$path" --header 'X-Forwarded-Proto: https')" || fail "$path (https)"
   has "$hsts" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $hsts"
   hsts="$(get "$path")" || fail "$path (http)"
@@ -206,13 +206,19 @@ for word in proxy_pass old_app_upstream old_shop 'listen 8082' X-Accel; do
 done
 ok "nginx has no upstream but PHP-FPM: no proxy_pass, no @old_shop, no :8082"
 # Every other address on / is the shop's, answered by Laravel (Melding: TAK-0183): its 404 page, the redirects of old app
-# addresses and of addresses without slash, /sw.js and /api/health.
-for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afrekenen /planner /kennisbank /bestelling/abc /bestelling/abc/betalen /bestelling/abc/retour/ /bestelling/abc/account/ /winkel/product/x/ /admin /login /sw.js /manifest.json /api/health; do
+# addresses and of addresses without slash and /sw.js.
+for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afrekenen /planner /kennisbank /bestelling/abc /bestelling/abc/betalen /bestelling/abc/retour/ /bestelling/abc/account/ /winkel/product/x/ /admin /login /sw.js /manifest.json; do
   out="$(get "$path" || true)"
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
 done
-out="$(get /api/health)" || fail "/api/health"
-has "$out" '"ok":true' || fail "/api/health did not answer from Laravel: $out"
+# The health API (Melding: TAK-0314): /health and /health/logs reach Laravel unredirected and refuse a call without token.
+for path in /health /health/logs; do
+  out="$(get "$path" -O /dev/null || true)"
+  has "$out" 'HTTP/1.[01] 401' || fail "$path without token must be Laravel's 401: $out"
+  has "$out" 'www-authenticate: Bearer' || fail "$path did not answer from Laravel: $out"
+  out="$(get "$path" -O /dev/null --header 'X-Forwarded-Proto: https' || true)"
+  has "$out" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $out"
+done
 # Other methods on page addresses: Laravel's 404 page.
 for path in /product/x/ /groep/x/ /zoeken/ /pagina/verzenden/ / /bestelling/abc/ /bestelling/abc/retour/; do
   out="$(get "$path" --post-data 'q=1' || true)"
@@ -221,7 +227,7 @@ done
 # A Laravel error is answered as it is: no location hands a 5xx elsewhere.
 if has "$conf" 'error_page 418 500'; then fail "a location still hands Laravel errors elsewhere"; fi
 if has "$conf" 'fastcgi_intercept_errors on'; then fail "a location still intercepts Laravel errors"; fi
-ok "every other shop address, other methods and /api/health are answered by Laravel"
+ok "every other shop address, other methods and the health API are answered by Laravel"
 
 # Cutover: the old app's MCP and OAuth addresses reach Laravel; old module addresses redirect; the old service worker
 # is replaced by one that retires itself.

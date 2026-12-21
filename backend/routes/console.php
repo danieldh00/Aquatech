@@ -8,6 +8,8 @@ use App\Domains\Backups\Jobs\SyncDriveJob;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
+use App\Domains\Monitoring\Health\HealthLog;
+use App\Domains\Monitoring\Health\SchedulerHeartbeat;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
@@ -28,6 +30,7 @@ use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
+use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -38,12 +41,22 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// The release the app runs, for the status of the fixed server command (servertaken.sh; Melding: TAK-0314).
+Artisan::command('health:version', function () {
+    $this->line(ShopModelSource::version());
+})->purpose('Print the release version the app runs');
+
 // Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
 // start of the scheduler container only the heartbeat goes out. Defined FIRST on purpose (Melding: TAK-0311): the
 // scheduler runs the due rounds of one minute one after the other in this order, so a slow hourly round below can
 // never delay the checks and the heartbeat. Keep it the first schedule (ScheduleOrderTest).
 Schedule::call(fn () => app(Monitor::class)->runRound())
     ->everyFiveMinutes()->name('bewaking')->withoutOverlapping(10);
+
+// Health API (Melding: TAK-0314): the scheduler's heartbeat every minute (GET /health reads its age), right after
+// Bewaking so a slow round below never makes it look stale; the urgent log store keeps 30 days or 5,000 entries.
+Schedule::call(fn () => app(SchedulerHeartbeat::class)->beat())->everyMinute()->name('health-hartslag');
+Schedule::call(fn () => app(HealthLog::class)->prune())->hourly()->name('health-logs-opruimen')->withoutOverlapping(30);
 
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())

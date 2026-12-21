@@ -1,7 +1,7 @@
 /**
- * Rooktests na een uitrol: controleren alleen of de sleutelpagina's van de live omgeving laden.
- * Alles is alleen lezen; het enige wat wordt aangemaakt is een inlogsessie van het testaccount.
- * Ingelogde tests worden overgeslagen zonder SMOKE_USERNAME en SMOKE_PASSWORD.
+ * Smoke tests after a rollout: they only check that the key pages of the live environment load.
+ * Everything is read-only; the only thing created is a sign-in session of the test account.
+ * Signed-in tests are skipped without SMOKE_USERNAME and SMOKE_PASSWORD.
  */
 const crypto = require('node:crypto');
 const { test, expect } = require('@playwright/test');
@@ -13,9 +13,9 @@ const totpSecret = (process.env.SMOKE_TOTP_SECRET || '').replace(/[\s=-]/g, '').
 const expectedVersion = process.env.EXPECTED_VERSION || '';
 
 /**
- * Verzamelt scriptfouten van de pagina zodat een test ze kan afkeuren.
- * @param {import('@playwright/test').Page} page De pagina om te volgen.
- * @returns {string[]} Lijst die zich vult met foutmeldingen.
+ * Collects script errors of the page so a test can reject them.
+ * @param {import('@playwright/test').Page} page The page to follow.
+ * @returns {string[]} List that fills with error messages.
  */
 function collectPageErrors(page) {
   const errors = [];
@@ -60,9 +60,9 @@ async function answerCodeStep(page) {
 }
 
 /**
- * Logt in via het inlogscherm van de Vue-app en wacht tot het dashboard er is.
- * @param {import('@playwright/test').Page} page De pagina om mee in te loggen.
- * @returns {Promise<void>} Klaar zodra de sessie bestaat.
+ * Signs in through the sign-in screen of the Vue app and waits for the dashboard.
+ * @param {import('@playwright/test').Page} page The page to sign in with.
+ * @returns {Promise<void>} Resolves once the session exists.
  */
 async function logIn(page) {
   await page.goto('app/login');
@@ -93,12 +93,16 @@ async function logIn(page) {
 }
 
 test.describe('Openbaar', () => {
-  test('gezondheidscontrole meldt de verwachte versie', async ({ request }) => {
-    const response = await request.get('api/health');
+  test('health-API meldt de verwachte versie', async ({ request }) => {
+    // Secured health API (Melding: TAK-0314); skipped without the secret HEALTH_API_TOKEN.
+    const token = process.env.HEALTH_API_TOKEN || '';
+    test.skip(!token, 'HEALTH_API_TOKEN ontbreekt');
+    expect((await request.get('health')).status()).toBe(401);
+    const response = await request.get('health', { headers: { Authorization: `Bearer ${token}` } });
     expect(response.status()).toBe(200);
     const body = await response.json();
-    expect(body.ok).toBe(true);
-    expect(body.maintenance).toBe(false);
+    expect(body.contract).toBe(1);
+    expect(body.status).not.toBe('down');
     if (expectedVersion) expect(liveIsAtLeast(body.version, expectedVersion)).toBe(true);
   });
 
@@ -106,7 +110,7 @@ test.describe('Openbaar', () => {
     const errors = collectPageErrors(page);
     const response = await page.goto('./');
     expect(response.status()).toBeLessThan(400);
-    // Staat de webshop uit, dan stuurt `/` door naar de app; ook dat is een werkende pagina.
+    // With the webshop off, `/` redirects to the app; that is a working page too.
     await expect(page.locator('body')).not.toBeEmpty();
     expect(await page.title()).not.toBe('');
     expect(errors).toEqual([]);

@@ -16,6 +16,7 @@ import {
   type TestResult,
   type Thresholds,
 } from '@/api/monitoring'
+import HealthApiCard from '@/components/monitoring/HealthApiCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -32,7 +33,8 @@ import { saveFile } from '@/utils/save-file'
 /**
  * Beheer > Systeem > Bewaking (ADR 0116), as in the old app (hub/frontend/beheer/bewaking.js): a summary, the open
  * problems, the checks with their last outcome (and Dempen), the settings (recipients, webhook, heartbeat, reminders,
- * thresholds), "Nu controleren", a test notice and the history with Excel export.
+ * thresholds), "Nu controleren", a test notice, the health API token (HealthApiCard, Melding: TAK-0314) and the history with
+ * Excel export.
  */
 
 interface Form {
@@ -487,6 +489,8 @@ function incidentKey(row: Incident): string {
           </UiCard>
         </div>
       </form>
+
+      <HealthApiCard />
 
       <UiCard title="Geschiedenis">
         <template #actions>

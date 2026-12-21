@@ -158,6 +158,9 @@ final class SettingsRegistry
             // Bewaking (ADR 0116): settings and state, only through /api/admin/monitoring.
             'monitoring' => SettingDefinition::internal(),
             'monitoringState' => SettingDefinition::internal(),
+            // Health API for the owner's dashboard (Melding: TAK-0314): only the SHA-256 hash of the bearer token and
+            // when it was made; the token itself is shown once and never stored.
+            'healthApi' => SettingDefinition::internal(),
             'backupDrive' => SettingDefinition::internal(),
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),

@@ -1,18 +1,21 @@
-# Rooktests na een uitrol
+# Smoke tests after a rollout
 
-Playwright-tests tegen de live omgeving, alleen lezen. De workflow `.github/workflows/rooktests.yml` start na elke
-geslaagde *Release*, wacht tot de server de nieuwe versie draait (`wait-for-version.js`, tot 30 min, een nieuwere live versie telt ook; de server rolt
-binnen ~15 min uit) en voert dan `rooktests.spec.js` uit. Bij een fout faalt de run en komt er een GitHub-issue
-(label `rooktest`), of een opmerking bij het open issue.
+Playwright tests against the live environment, read-only. The workflow `.github/workflows/rooktests.yml` starts after
+every successful *Release*, waits until the server runs the new version (`wait-for-version.js`, up to 30 min, a newer
+live version counts too; the server rolls out within ~15 min) and then runs `rooktests.spec.js`. On a failure the run
+fails and a GitHub issue is opened (label `rooktest`), or a comment is added to the open issue.
 
-Secrets staan in de GitHub-omgeving `rooktest` (Settings > Environments > rooktest > Environment secrets; *Deployment branches* = alleen `master`, zodat een andere branch ze niet kan lezen), alle optioneel; zonder gebruikersnaam en wachtwoord worden de ingelogde tests overgeslagen:
+Secrets live in the GitHub environment `rooktest` (Settings > Environments > rooktest > Environment secrets;
+*Deployment branches* = only `master`, so another branch cannot read them), all optional; without username and password
+the signed-in tests are skipped:
 
-| Secret | Inhoud |
+| Secret | Contents |
 |---|---|
-| `SMOKE_USERNAME` | Testaccount met een eigen rol zonder rechten of met alleen `nieuws` (nooit `beheer`; de test laadt alleen het dashboard), met tweestapsverificatie (de app vraagt die van elk account, zie `SMOKE_TOTP_SECRET`) en zonder verplichte wachtwoordwijziging |
-| `SMOKE_PASSWORD` | Wachtwoord van dat account |
-| `SMOKE_TOTP_SECRET` | Setup-sleutel (tekst, base32) van de authenticator van dat account; de test berekent er de 6-cijferige code mee (RFC 6238) |
+| `SMOKE_USERNAME` | Test account with its own role without rights or with only `nieuws` (never `beheer`; the test only loads the dashboard), with two-step verification (the app asks it of every account, see `SMOKE_TOTP_SECRET`) and without a mandatory password change |
+| `SMOKE_PASSWORD` | Password of that account |
+| `SMOKE_TOTP_SECRET` | Setup key (text, base32) of that account's authenticator; the test computes the 6-digit code with it (RFC 6238) |
+| `HEALTH_API_TOKEN` | Token of the health API (Beheer > Systeem > Bewaking > Health-API, Melding: TAK-0314). `wait-for-version.js` reads the version from `/health` with it, and the public test checks the contract. Without it the wait for the version and that test are skipped: the public `/api/health` no longer exists. |
 
-Optionele repository-variabele `SMOKE_BASE_URL` (standaard `https://aquatech.den-hollander.com`).
-Handmatig starten: Actions > Rooktests > Run workflow (optioneel zonder te wachten op een versie).
-Lokaal: `cd tests/smoke && npm ci && npx playwright install chromium && SMOKE_BASE_URL=… npx playwright test`.
+Optional repository variable `SMOKE_BASE_URL` (default `https://aquatech.den-hollander.com`).
+Start by hand: Actions > Rooktests > Run workflow (optionally without waiting for a version).
+Locally: `cd tests/smoke && npm ci && npx playwright install chromium && SMOKE_BASE_URL=… npx playwright test`.

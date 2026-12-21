@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Monitoring\Health\AttachHealthLog;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -63,6 +64,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            // Urgent lines (error and higher) also go to the health API's log store (Melding: TAK-0314).
+            'tap' => [AttachHealthLog::class],
         ],
 
         'daily' => [
@@ -71,6 +74,8 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            // Urgent lines (error and higher) also go to the health API's log store (Melding: TAK-0314).
+            'tap' => [AttachHealthLog::class],
         ],
 
         'monthly' => [
@@ -111,6 +116,8 @@ return [
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
             'processors' => [PsrLogMessageProcessor::class],
+            // Urgent lines (error and higher) also go to the health API's log store (Melding: TAK-0314).
+            'tap' => [AttachHealthLog::class],
         ],
 
         'syslog' => [

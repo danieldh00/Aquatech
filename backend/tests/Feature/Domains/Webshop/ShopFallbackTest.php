@@ -16,8 +16,8 @@ use Tests\TestCase;
 /**
  * The shop answers every address itself (Melding: TAK-0183): old app addresses are redirected, a page address
  * without slash goes to the address with slash, an address of a page that does not exist gets the shop's 404 page,
- * the default legal pages and the planner sign-up page are built here, and /api/health answers from this app. The
- * old storefront is never asked (its fake fails the test).
+ * and the default legal pages and the planner sign-up page are built here. The old storefront is never asked (its
+ * fake fails the test). The public /api/health is gone: that address is the secured health API (Melding: TAK-0314).
  */
 final class ShopFallbackTest extends TestCase
 {
@@ -150,11 +150,5 @@ final class ShopFallbackTest extends TestCase
         $this->assertSame('planner', $page['kind']);
         $this->assertSame('Naar de planner', $page['heading']);
         $this->assertSame('no-store, private', $response->headers->get('Cache-Control'));
-    }
-
-    public function test_the_health_address_answers_from_this_app(): void
-    {
-        $this->getJson('/api/health')->assertOk()->assertJsonStructure(['ok', 'version', 'maintenance'])->assertJson(['ok' => true, 'maintenance' => false])
-            ->assertHeader('Cache-Control', 'no-store, private');
     }
 }
