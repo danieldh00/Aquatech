@@ -20,6 +20,11 @@ ADR 0164 put a develop stack on the VPS with test data only. Daniël wants devel
 - Residual risk accepted by Daniël: a compromise of the develop stack or the VPS exposes the production `app_key`
   (2FA seeds, signed URLs), the encrypted service keys and all uploads. If that ever happens, treat the production keys
   as leaked: rotate app_key (users re-enrol 2FA), and all service keys.
-- The VPS must be treated like production for access (SSH keys only, patches, no shared accounts).
+- Controls that exist today (servertaak 0015, 0001): ufw allows SSH only (the web port is not open; the site is reached
+  only through the outbound Cloudflare tunnel); root SSH login is refused and the work user is a personal account;
+  unattended-upgrades patches the OS; `hub-test-bijwerken.timer` pulls signed images every quarter hour (cosign);
+  the containers run read-only with dropped capabilities, and the edge limits and logs requests. Login needs password + 2FA.
+- Not present, accepted by Daniël: Cloudflare Access or an IP allowlist in front of develop. Adding Access later needs
+  no code change (Zero Trust application on the hostname) and is the first step if the risk is reassessed.
 - Closing the way out (`EGRESS=dicht`) is required by 0020 and must not be opened on this stack while it holds production keys.
 - To undo: run 0017 without `--geheimen-houden`, restore `secrets/app_key.oud`, run 0002 --force.
