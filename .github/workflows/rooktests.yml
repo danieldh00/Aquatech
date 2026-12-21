@@ -59,6 +59,8 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.wait_for_version }}
         env:
           WAIT_TIMEOUT_MINUTES: "50" # image rebuild after the bump (~10 min) + update timer (15 min) + roll-out
+          # Bearer token of the secured health API (/health, Melding: TAK-0314); without it the wait is skipped.
+          HEALTH_API_TOKEN: ${{ secrets.HEALTH_API_TOKEN }}
         run: node wait-for-version.js
 
       - run: npm ci
@@ -70,6 +72,7 @@ jobs:
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_ORG: ${{ secrets.SMOKE_ORG }}
           SMOKE_TOTP_SECRET: ${{ secrets.SMOKE_TOTP_SECRET }}
+          HEALTH_API_TOKEN: ${{ secrets.HEALTH_API_TOKEN }}
         run: npx playwright test
 
       - name: Melden bij een fout
