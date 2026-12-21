@@ -110,6 +110,8 @@ describe('DriveSection', () => {
 
 describe('DriveSection scrolling', () => {
   afterEach(() => {
+    // jsdom has no scrollIntoView: the test adds it, so remove it again.
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     document.body.innerHTML = ''

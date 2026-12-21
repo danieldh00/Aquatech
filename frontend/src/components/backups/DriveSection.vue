@@ -83,14 +83,15 @@ function fill(answer: DriveBackup): void {
 }
 
 onMounted(async () => {
+  // The router does not scroll to a hash: after the Google return or an old bookmark, bring this section into view
+  // (also when the load fails, so the error shows).
+  if (route.hash === '#drive') {
+    await nextTick()
+    section.value?.scrollIntoView()
+  }
   if (route.query.drive === 'verbonden') notice.value = 'Verbonden met Google Drive.'
   try {
     fill(await drivePreload.take())
-    // The router does not scroll to a hash: after the Google return or an old bookmark, bring this section into view.
-    if (route.hash === '#drive') {
-      await nextTick()
-      section.value?.scrollIntoView()
-    }
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
