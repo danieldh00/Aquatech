@@ -13,6 +13,26 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.2',
+      date: '2026-12-21',
+      title: 'Back-ups op de VPS naar de cloud, hersteltest op de eigen Proxmox',
+      items: [
+        { text: 'Op de VPS lopen de back-ups zoals op de huidige server: elke nacht een dump, elke week een volledige back-up en doorlopend de WAL-bestanden. Lokaal blijft één dag staan, de rest staat op Google Drive.', for: ['beheer'] },
+        { text: 'De hersteltest kan nu op een eigen Proxmox thuis draaien: maak het token in Beheer > Systeem > Back-ups > Hersteltest. De uitslag verschijnt op dezelfde plek.', for: ['beheer'] },
+        { text: 'Bewaking controleert het WAL-archief (archivering aan, niets blijft hangen, alles staat op Google Drive).', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.101.1',
+      date: '2026-12-21',
+      title: 'Subartikelen-blok overzichtelijker en naam direct aanpasbaar',
+      items: [
+        { text: 'Het blok Subartikelen is compacter: naam en optiewaarde pas je direct in de rij aan, Kopiëren, Verplaatsen en Losmaken zitten in een ⋯-menu en de volgorde zet je met het handvat.', for: ['voorraad'] },
+        { text: 'De optiewaarde in de dropdown en de naam worden precies zo opgeslagen als je ze typt (bijvoorbeeld "16 mm x 1/2"); de automatische maataanduiding is weg.', for: ['voorraad'] },
+        { text: 'Een nieuw subartikel invullen springt niet meer en geeft geen foutmelding over het hoofdproduct meer.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.101.0',
       date: '2026-12-21',
       title: 'Voorraad boeken voor veel artikelen tegelijk',

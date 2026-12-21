@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.101.2
+
+ADR 0165. Servertaak 0021 (VPS, DB_MODE=eigen): master key, BACKUP_HOME/BACKUP_CHAIN=off/KEEP_HUB_DUMPS=1, archive_command into `<stack>/wal-spool`, nightly dump timer, WAL and newest full backup into the read-only mirror (`backups/wal`, `backups/base`), local retention only after the Drive round lists a file in `update/request/drive-gekopieerd.json`; 0005/0008/0009/0010 accept a stack with its own database (`require_backup_stack`, `backup_home`). compose.db.yaml mounts `/backups` in app/queue/scheduler and `/wal-spool` in db. Drive round copies `wal/` and `base/` subfolders and prunes them (DriveArchiveCopy). Pull API with its own bearer token (`/api/backups/latest`, `/files/{name}`, `/restore-test-result`), token storage and gate shared with the health API (`app/Support/ApiToken`). Servertaak 0022 on the home Proxmox: dump restore + production migrations and base + WAL replay, results via the API (RestoreTest merges them). Bewaking check `wal-archief`.
+
+## 1.101.1
+
+- Melding: TAK-0323: `POST /api/articles/{group}/sub-items` geeft naast de groep ook `created_id`; het scherm "Nieuw subartikel" nam de groep voor het concept en probeerde die te archiveren/verwijderen (422). Het concept wordt pas opnieuw gemaakt als het typen stopt. Subartikelen-blok herontworpen (⋯-menu, statuslabel, mobiele kaartweergave).
+- Melding: TAK-0324: `SizeFormat::normalize` niet meer toegepast bij opslaan/kopiëren/samenvoegen/koppelen van optiewaarden, bij de standaardnaam van een subartikel en in de webshop-weergave; alleen de handmatige omzetter "Maten omzetten" gebruikt het nog.
+- Melding: TAK-0325: nieuwe route `PUT /api/articles/{id}/name` (`RenameArticleController`) en inline bewerken van Naam in het blok Subartikelen.
+
 ## 1.101.0
 
 Melding: TAK-0322. Nieuwe pagina `/artikelen/voorraad-boeken` en API `GET /api/stock/book-lines`, `GET /api/stock/book-sheet`, `POST /api/stock/bulk-book` (domein Stock, `Stock\Booking`). Boekt per artikel één mutatie via `StockLedger::bookFor` (ontvangst, afboeking als correctie met reden, telling); het Excel-bestand werkt ook `supplier_sku`, `order_qty`, `min_qty` en `reorder_qty` bij. `POST /api/stock-counts` accepteert `categories[]` en `supplier` voor een tussentelling. `CategoryScope` (Articles) geeft een categorie met onderliggende categorieën.
