@@ -414,7 +414,10 @@ function fileNotes(run: CheckRun): string[] {
 
       <UiCard title="Back-ups op de server">
         <p class="muted">
-          De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan hierboven.
+          De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan op de tab
+          <RouterLink :to="{ name: 'backups', hash: '#terugzetten' }">
+            Terugzetten
+          </RouterLink>.
         </p>
         <UiTable
           :columns="backupColumns"
