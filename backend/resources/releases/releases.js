@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.0',
+      date: '2026-12-21',
+      title: 'Voorraad boeken voor veel artikelen tegelijk',
+      items: [
+        { text: 'Nieuw menu-item Artikelen > Voorraad > Voorraad boeken: boek een ontvangst, afboeking of telling voor een hele categorie of leverancier tegelijk, met inkoopprijs per artikel.', for: ['voorraad'] },
+        { text: 'Kies in de artikellijst meerdere artikelen en klik op Voorraad boeken om alleen die te boeken.', for: ['voorraad'] },
+        { text: 'Download de lijst als Excel, vul Aantal en Inkoopprijs in en lees het bestand weer in. Ook Fabrikantcode, Minimum en Maximum voorraad en Bestellen per worden zo bijgewerkt.', for: ['voorraad'] },
+        { text: 'Een nieuwe tussentelling kan nu beperkt worden tot een of meer categorieën en een leverancier.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.100.1',
       date: '2026-12-21',
       title: 'Niets meer achter de bovenbalk, compacter Back-ups-overzicht',

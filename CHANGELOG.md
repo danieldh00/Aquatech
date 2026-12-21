@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.0
+
+Melding: TAK-0322. Nieuwe pagina `/artikelen/voorraad-boeken` en API `GET /api/stock/book-lines`, `GET /api/stock/book-sheet`, `POST /api/stock/bulk-book` (domein Stock, `Stock\Booking`). Boekt per artikel één mutatie via `StockLedger::bookFor` (ontvangst, afboeking als correctie met reden, telling); het Excel-bestand werkt ook `supplier_sku`, `order_qty`, `min_qty` en `reorder_qty` bij. `POST /api/stock-counts` accepteert `categories[]` en `supplier` voor een tussentelling. `CategoryScope` (Articles) geeft een categorie met onderliggende categorieën.
+
 ## 1.100.1
 
 - Melding: TAK-0319, TAK-0320. `--topbar-height` is 60px (was 56px) en op de telefoon `max(56px, safe-area + 44px)`; `html { scroll-padding-top }` houdt ankers en focus onder de balk. Sticky offsets in BeheerLayout (ook `max-height` met eigen scroll), ModulesView en werkorders (`.pg-head`) volgen de balk. Bewaking: unit-test `sticky-offsets.spec.ts` (elke sticky `top` gebruikt `--topbar-height`) en e2e `findHeaderOverlap` per scherm op 1440 en 375. De e2e-mock van Back-ups was verouderd (`restore_test` ontbrak) en toont nu de echte pagina. Back-ups Overzicht: kaarten `align-items: start`, `<details>` voor hersteltest-details en schijfverdeling, `<meter>` voor schijfgebruik. Geen backendwijziging.
