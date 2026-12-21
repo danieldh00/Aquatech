@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.3',
+      date: '2026-12-21',
+      title: 'Mollie staat nu bij Koppelingen',
+      items: [
+        { text: 'De Mollie-sleutel en het webadres van de webshop staan nu op een eigen scherm onder Beheer > Koppelingen > Mollie, net als de andere koppelingen. Een al opgeslagen sleutel en webadres blijven gewoon werken.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.101.2',
       date: '2026-12-21',
       title: 'Back-ups op de VPS naar de cloud, hersteltest op de eigen Proxmox',
