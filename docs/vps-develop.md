@@ -5,9 +5,9 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 
 ## Order
 
-1. **Cloudflare (once).** Zero Trust > Networks > Tunnels > create tunnel `hub-develop`. Public hostname `<host>` →
-   service `http://hub-web:8080`. Copy the tunnel token. Delete any existing DNS record for `<host>` first (the tunnel
-   creates a proxied CNAME); record old values before changing DNS.
+1. **Cloudflare (once, already done by Claude 2026-12-21).** Tunnel `hub-develop` (remote config) with public hostname
+   `<host>` → `http://hub-web:8080` and a proxied CNAME `<host>` → the tunnel. The record is new, nothing was replaced.
+   Roll back: delete that CNAME and the tunnel. Token: Zero Trust > Networks > Tunnels > `hub-develop` > Configure.
 2. **Prepare the VPS** (as root, from a fixed commit `<sha>` of master):
    ```sh
    git clone https://github.com/danieldh00/Aquatech.git /tmp/hub && git -C /tmp/hub checkout <sha>
