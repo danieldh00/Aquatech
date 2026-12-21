@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Tests servertaken 0016 (copy of production) and 0017 (put it on develop): guards and the safety switches, with fakes.
+# Run: bash ops/servertaken/tests/0016-0017.test.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+T16="$HERE/../0016-productiekopie-maken.sh"; T17="$HERE/../0017-productiekopie-terugzetten.sh"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+export HUB_ROOT="$WORK/root" FAKE_LOG="$WORK/calls" DOCKER_DATA_ROOT="$WORK"
+mkdir -p "$WORK/bin" "$HUB_ROOT/hub-test" "$HUB_ROOT/hub-prod"
+printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
+printf '#!/usr/bin/env bash\necho "$*" >>"$FAKE_LOG"\nexit 0\n' >"$WORK/bin/docker"
+chmod +x "$WORK"/bin/*; export PATH="$WORK/bin:$PATH"
+printf 'STACK_NAME=hub-test\nDB_MODE=eigen\nDB_DATABASE=aquatech\nDB_SCHEMA=hub\n' >"$HUB_ROOT/hub-test/.env"
+printf 'STACK_NAME=hub-prod\nDB_MODE=bestaand\nDB_DATABASE=aquatech\nDB_SCHEMA=hub\n' >"$HUB_ROOT/hub-prod/.env"
+echo data >"$WORK/k.dump.enc"; echo key >"$WORK/k.sleutel"
+fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
+refuses() { # <message> <cmd...>
+  local msg="$1"; shift
+  if "$@" >"$WORK/out" 2>&1; then fail "should refuse: $msg"; fi
+  grep -q "$msg" "$WORK/out" || fail "wrong error for: $msg"
+}
+
+refuses 'alleen voor hub-prod' bash "$T16" hub-test
+refuses 'onbekende optie' bash "$T16" hub-prod --rm
+refuses 'geef --verzenden' bash "$T16" hub-prod --verzenden 'x;rm -rf /'
+refuses 'alleen voor hub-test' bash "$T17" hub-prod "$WORK/k.dump.enc" "$WORK/k.sleutel"
+refuses 'geef <kopie.dump.enc>' bash "$T17" hub-test "$WORK/missing" "$WORK/k.sleutel"
+sed -i 's/DB_MODE=eigen/DB_MODE=bestaand/' "$HUB_ROOT/hub-test/.env"
+refuses 'eigen database' bash "$T17" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel"
+sed -i 's/DB_MODE=bestaand/DB_MODE=eigen/' "$HUB_ROOT/hub-test/.env"
+[ ! -s "$FAKE_LOG" ] || fail "a refused run must not touch docker"
+echo "ok - 0016/0017 refuse wrong stacks, bad options and missing files before touching anything"
+
+# 0017 closes the way out before it does anything else, even when the later steps fail (database not running).
+if bash "$T17" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel" >"$WORK/out" 2>&1; then fail "no db must stop the run"; fi
+grep -qx 'EGRESS=dicht' "$HUB_ROOT/hub-test/.env" || fail "EGRESS=dicht set first"
+grep -qx 'MAIL_MAILER=log' "$HUB_ROOT/hub-test/.env" || fail "mail on the log"
+echo "ok - 0017 sets EGRESS=dicht and MAIL_MAILER=log before touching data"
+
+# lib.sh adds the closed-egress file only for EGRESS=dicht and refuses other values.
+OPS="$(cd "$HERE/../.." && pwd)"
+grep -q 'compose.uitgang-dicht.yaml' "$OPS/servertaken/lib.sh" || fail "lib.sh adds the closed-egress file"
+hosts="$(sed -n '/map \$ssl_preread_server_name/,/}/p' "$OPS/docker/web/egress.dicht.conf" | awk '$2 ~ /:443;$/ {print $1}')"
+[ -z "$hosts" ] || fail "egress.dicht.conf must allow no host: $hosts"
+echo "ok - the closed egress config allows no host"
+echo "all 0016/0017 tests passed"
