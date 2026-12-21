@@ -4,6 +4,8 @@ namespace App\Domains\Monitoring\Health;
 
 use App\Domains\Logboek\AppLog;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -94,16 +96,23 @@ final class HealthLog
             return;
         }
         $escalated = self::REPEAT_PREFIX.$fingerprint;
-        if (HealthLogEntry::query()->where('fingerprint', $escalated)->where('logged_at', '>=', $since)->exists()) {
+        // A short lock makes check-and-add atomic, so two requests past the threshold at once add one entry, not two.
+        $store = Cache::store('file')->getStore();
+        if (! $store instanceof LockProvider) {
             return;
         }
-        HealthLogEntry::query()->create([
-            'level' => 'critical',
-            'logged_at' => CarbonImmutable::now(),
-            'message' => self::scrub('Repeated server error ('.$count.'x in '.self::REPEAT_WINDOW_MINUTES.' min): '.$message),
-            'fingerprint' => $escalated,
-            'context' => array_slice($context, 0, self::MAX_CONTEXT - 2, true) + ['count' => $count, 'window_minutes' => self::REPEAT_WINDOW_MINUTES],
-        ]);
+        $store->lock('health-escalate:'.$escalated, 5)->get(function () use ($escalated, $since, $count, $message, $context): void {
+            if (HealthLogEntry::query()->where('fingerprint', $escalated)->where('logged_at', '>=', $since)->exists()) {
+                return;
+            }
+            HealthLogEntry::query()->create([
+                'level' => 'critical',
+                'logged_at' => CarbonImmutable::now(),
+                'message' => self::scrub('Repeated server error ('.$count.'x in '.self::REPEAT_WINDOW_MINUTES.' min): '.$message),
+                'fingerprint' => $escalated,
+                'context' => array_slice($context, 0, self::MAX_CONTEXT - 2, true) + ['count' => $count, 'window_minutes' => self::REPEAT_WINDOW_MINUTES],
+            ]);
+        });
     }
 
     /** A message without secrets, personal data or SQL values, at most 500 characters. */
