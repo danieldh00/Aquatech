@@ -129,6 +129,12 @@ compose() {
     bestaand) files+=(-f "$OPS_DIR/compose.naast-oud.yaml") ;;
     *) die "DB_MODE in $STACK_DIR/.env moet eigen of bestaand zijn" ;;
   esac
+  # INGRESS=cloudflared: stand-alone stack on a VPS with its own tunnel container (ADR 0164). Absent or none: the tunnel is not ours.
+  case "$(env_get INGRESS "$STACK_DIR/.env")" in
+    cloudflared) files+=(-f "$OPS_DIR/compose.tunnel.yaml") ;;
+    '' | none) ;;
+    *) die "INGRESS in $STACK_DIR/.env moet none of cloudflared zijn" ;;
+  esac
   # Shared with the app (read-only status, writable requests) for Beheer > Systeem > Updates (0006).
   UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
 }

@@ -3,7 +3,7 @@
 # Doel:      mapstructuur, repo-checkout op een vaste commit, geheimen en .env voor één stack van de
 #            nieuwe opzet (Laravel + Vue achter nginx). Start niets en raakt de oude app niet aan.
 # Gebruik:   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=<eigen|bestaand> \
-#              [DB_HOST=<service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk>] \
+#              [DB_HOST=<service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk>] [INGRESS=<none|cloudflared>] \
 #              ops/servertaken/0001-stack-aanmaken.sh <hub-test|hub-prod> <commit-sha>
 # Vereist:   docker + compose-plugin, git, openssl; draaien als root. Vraagt niets: alles komt uit de
 #            omgevingsvariabelen hierboven; ontbreekt er een verplichte, dan stopt de taak vóór de eerste wijziging.
@@ -26,6 +26,11 @@ if [ ! -f "$STACK_DIR/.env" ]; then
   [[ "${APP_DOMAIN:-}" =~ ^[A-Za-z0-9.-]+$ ]] || die "APP_DOMAIN ontbreekt of is ongeldig (alleen de hostnaam)"
   [ "$APP_URL" = "https://$APP_DOMAIN" ] || die "APP_URL en APP_DOMAIN horen bij dezelfde hostnaam"
   check_db_mode "${DB_MODE:-}" "${DB_HOST:-}" "${DB_NETWORK:-}" "${OLD_APP_NETWORK:-}"
+  case "${INGRESS:-none}" in
+    none) ;;
+    cloudflared) [ "$DB_MODE" = eigen ] || die "INGRESS=cloudflared hoort bij een losse stack (DB_MODE=eigen)" ;;
+    *) die "INGRESS moet none of cloudflared zijn" ;;
+  esac
 fi
 
 require_cmd docker git openssl
@@ -68,6 +73,7 @@ if [ ! -f "$STACK_DIR/.env" ]; then
         -e "s#^APP_DOMAIN=.*#APP_DOMAIN=$APP_DOMAIN#" \
         -e "s#^SECRETS_DIR=.*#SECRETS_DIR=$STACK_DIR/secrets#" \
         -e "s#^DB_MODE=.*#DB_MODE=$DB_MODE#" \
+        -e "s#^INGRESS=.*#INGRESS=${INGRESS:-none}#" \
         -e "s#^DB_HOST=.*#DB_HOST=${DB_HOST:-}#" \
         -e "s#^DB_NETWORK=.*#DB_NETWORK=${DB_NETWORK:-}#" \
         -e "s#^OLD_APP_NETWORK=.*#OLD_APP_NETWORK=${OLD_APP_NETWORK:-}#" \
@@ -82,6 +88,9 @@ fi
 # Only an own PostgreSQL needs a superuser password; on an existing server that role is not ours.
 if [ "$(env_get DB_MODE "$STACK_DIR/.env")" = eigen ]; then
   secret db_superuser_password 'openssl rand -hex 24'
+fi
+if [ "$(env_get INGRESS "$STACK_DIR/.env")" = cloudflared ]; then
+  optional_secret tunnel_token
 fi
 touch "$STACK_DIR/images.env"
 

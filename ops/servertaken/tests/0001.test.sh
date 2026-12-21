@@ -94,4 +94,15 @@ for line in STACK_NAME=hub-prod IMAGE_CHANNEL=stable DB_MODE=bestaand DB_HOST=po
 done
 [ ! -e "$PROD/secrets/db_superuser_password" ] || fail "no superuser password for an existing server"
 pass "DB_MODE=bestaand writes the network settings and creates no superuser secret"
+# INGRESS (ADR 0164): the VPS stack runs its own tunnel; only with an own database, and it gets a placeholder token secret.
+rm -rf "$HUB_ROOT/hub-test"
+if run "${GOOD[@]}" INGRESS=cloudflared DB_MODE=bestaand DB_HOST=p DB_NETWORK=n OLD_APP_NETWORK=n -- hub-test "$SHA"; then fail "tunnel with bestaand"; fi
+grep -q 'losse stack' "$WORK/out" || fail "INGRESS/DB_MODE error"
+if run "${GOOD[@]}" INGRESS=ngrok -- hub-test "$SHA"; then fail "unknown ingress"; fi
+grep -q 'INGRESS moet' "$WORK/out" || fail "INGRESS error"
+refused "bad INGRESS"
+run "${GOOD[@]}" INGRESS=cloudflared -- hub-test "$SHA" || fail "cloudflared run"
+grep -qx 'INGRESS=cloudflared' "$STACK_DIR/.env" || fail "INGRESS in .env"
+[ -f "$STACK_DIR/secrets/tunnel_token" ] && [ ! -s "$STACK_DIR/secrets/tunnel_token" ] || fail "tunnel_token placeholder"
+pass "INGRESS=cloudflared needs DB_MODE=eigen, is written to .env and creates an empty tunnel_token"
 echo "all 0001 tests passed"

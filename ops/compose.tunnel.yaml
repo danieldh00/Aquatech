@@ -1,0 +1,29 @@
+# Public entrance of a stand-alone stack on a VPS (INGRESS=cloudflared in <stack>/.env, ADR 0164).
+# Use together with compose.yaml + compose.db.yaml. On apps01 the existing tunnel plays this part and this file is
+# not used. The tunnel connects outward only: no host port is published and the VPS firewall stays closed.
+# Cloudflare terminates TLS; the tunnel's public hostname points at http://hub-web:8080 (the edge, ADR 0155).
+services:
+  tunnel:
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }
+    image: cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c
+    command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run', '--token-file', '/run/secrets/tunnel_token']
+    read_only: true
+    cap_drop: [ALL]
+    secrets: [tunnel_token]
+    # `oud` reaches hub-edge (alias hub-web); `egress` is the way out to Cloudflare.
+    networks: [oud, egress]
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+secrets:
+  # Filled in by hand once (ops/README.md, "VPS"); an empty file keeps the tunnel from connecting.
+  tunnel_token: { file: '${SECRETS_DIR}/tunnel_token' }

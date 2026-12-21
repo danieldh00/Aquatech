@@ -72,6 +72,8 @@ The `migrate` service refuses to run when Laravel is not on the schema from `DB_
 | `eigen` | `compose.yaml` + `compose.db.yaml` | local, CI smoke test, separate test stack: own `postgres:17`, roles and schema at the first start |
 | `bestaand` | `compose.yaml` + `compose.naast-oud.yaml` | production: the existing PostgreSQL (`DB_HOST`, `DB_NETWORK`) and the tunnel network (`OLD_APP_NETWORK`, name kept for existing hosts) |
 
+With `INGRESS=cloudflared` in `.env` (only with `DB_MODE=eigen`, a stand-alone stack on a VPS) `compose.tunnel.yaml` is added: a `tunnel` container that brings visitors in, token in `secrets/tunnel_token` (ADR 0164, `docs/vps-develop.md`).
+
 No ports are opened on the host. In a shared Docker network every service name is also an alias: the stack is called
 `hub-test`/`hub-prod` and never uses the names `aquatech` or `postgres`.
 
@@ -116,6 +118,7 @@ fixed commit SHA through a numbered task of the fixed command on the Proxmox hos
 | `0012-runner-vm.sh [--wizard\|--aanmaken\|--opruimen\|--status]` | CI runner VM on the Proxmox host (ADR 0159), label `aquatech`. |
 | `0013-oude-app-verwijderen.sh hub-prod` | removes the old app after a final backup of the whole database (TAK-0201, servertaak 034): its update and restore-test units and the `hub-proef` units off, `compose.zonder-oude-app.yml` in its compose project (the tunnel no longer waits for it), container and images removed, `app_migrate` loses its read right on schema `aquatech`, the copy of the old master key leaves the stack. Keeps the database, backups, WAL, the tunnel and the old data folder. |
 | `0014-oud-schema-verwijderen.sh hub-prod` | drops the old app's schema `aquatech` (TAK-0205, host task 035): needs 0013 done; refuses when an object outside the schema depends on it or an old role is connected; installs the `pg-backup.sh` that skips a missing schema; a final encrypted dump to `<old dir>/backups/oud-schema/` (+ `.hmac`, outside every clean-up), verified (HMAC, decrypt, every table in it) before `DROP SCHEMA aquatech CASCADE` in one transaction; the old login roles `aquatech_runtime`/`aquatech_app` lose login and are dropped when they own nothing. Restore steps in the script header. |
+| `0015-vps-voorbereiden.sh [--controleren]` | prepares a bare Debian/Ubuntu VPS for a stand-alone stack (ADR 0164, `docs/vps-develop.md`): Docker, cosign, ufw (SSH only), unattended-upgrades, swap, quarter-hour update timer for `hub-test`. Refuses to run on apps01. Run directly on the VPS from a fixed SHA. |
 
 `<stack>` is `hub-test` (follows `master`) or `hub-prod` (production). The old test environment `hub-proef` (servertaak 0003, `compose.proef.yaml`) is removed (TAK-0203); its units were switched off by 0013.
 
