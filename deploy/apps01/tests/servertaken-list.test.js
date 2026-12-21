@@ -133,3 +133,11 @@ test('task 037 only puts the servertaken on the fixed commit (new disk bound) an
   assert.match(body, /0001-stack-aanmaken\.sh" hub-prod "\$TASKS_REF"/);
   assert.doesNotMatch(body, /0002-stack-bijwerken/);
 });
+
+test('task 038 puts the servertaken on the fixed commit and runs the restore test once (Melding: TAK-0315)', () => {
+  assert.ok(taskIds().includes('038-hersteltest-zonder-oude-app'));
+  const body = /^hosttask_038_hersteltest_zonder_oude_app\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /0001-stack-aanmaken\.sh" hub-prod "\$TASKS_REF"/);
+  assert.match(body, /0007-hersteltest-back-up\.sh" hub-prod --installeren/);
+  assert.doesNotMatch(body, /0002-stack-bijwerken/);
+});

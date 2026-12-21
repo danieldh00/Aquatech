@@ -170,7 +170,7 @@ step_end "Vrije schijfruimte controleren (nodig ongeveer $(( need_kb / 1024 )) M
 prod_healthy || finish mislukt "De productie-database draait niet (healthy); vergelijken is niet mogelijk."
 [ -f "$STACK_DIR/images.env" ] || finish mislukt "Geen images.env: onbekend welke versie van de app moet starten."
 # A project left by a killed run.
-COMPOSE_FILES=(-f "$OPS_DIR/compose.yaml" -f "$OPS_DIR/compose.db.yaml" -f "$OPS_DIR/compose.smoke.yaml" -f "$OPS_DIR/compose.hersteltest.yaml")
+COMPOSE_FILES=(-f "$OPS_DIR/compose.yaml" -f "$OPS_DIR/compose.db.yaml" -f "$OPS_DIR/compose.hersteltest.yaml")
 install -d -m 0700 "$WORK/secrets"
 for name in app_key db_migrate_password db_app_password; do
   install -m 0444 "$STACK_DIR/secrets/$name" "$WORK/secrets/$name" 2>/dev/null || finish mislukt "Geheim $name van de stack ontbreekt."

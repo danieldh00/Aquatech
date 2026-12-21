@@ -120,6 +120,30 @@ grep -q 'compose.hersteltest-keten.yaml' "$FAKE_STATE/calls" && fail "no chain f
 grep -q 'pg_restore -U postgres -d aquatech --role=app_migrate' "$FAKE_STATE/calls" || fail "dump restored into the test database"
 pass "without a chain the nightly dump is used, with a note"
 
+# The fake docker accepts any compose file, so a file removed from the repo went unnoticed: the real restore test failed
+# with "compose.smoke.yaml ... no such file or directory" (Melding: TAK-0315). Every file the task passes must exist,
+# and together they must form a valid project (a real `docker compose config`, where docker is installed).
+compose_set="$(grep -m1 -o 'compose -p hub-hersteltest .* up ' "$FAKE_STATE/calls")"
+mapfile -t compose_paths < <(grep -oE -- '-f [^ ]+' <<<"$compose_set" | cut -c4-)
+(( ${#compose_paths[@]} >= 3 )) || fail "compose files passed: ${compose_paths[*]}"
+for path in "${compose_paths[@]}"; do
+  [ -f "$path" ] || fail "compose file the task uses does not exist in the repo: ${path#"$STACK_DIR"/repo/}"
+done
+pass "every compose file of the restore test exists in the repo"
+
+REAL_DOCKER="$(PATH="${PATH#"$WORK/bin:"}" command -v docker || true)"
+if [ -n "$REAL_DOCKER" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
+  for extra in "" "$STACK_DIR/repo/ops/compose.hersteltest-keten.yaml"; do
+    files=(); for path in "${compose_paths[@]}" ${extra:+"$extra"}; do files+=(-f "$path"); done
+    STACK_NAME=hub-hersteltest DB_HOST=db SECRETS_DIR="$WORK/secrets" HERSTEL_PGDATA="$WORK/pgdata" HERSTEL_DB_IMAGE=postgres:17 \
+      "$REAL_DOCKER" compose -p hub-hersteltest "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" \
+      config -q >"$WORK/out" 2>&1 || fail "docker compose config rejects the restore-test project${extra:+ (chain)}"
+  done
+  pass "docker compose accepts the restore-test project (dump and chain)"
+else
+  echo "skip - docker compose not installed; compose config not checked"
+fi
+
 NOW_STAMP="$(TZ=Europe/Amsterdam date -d '-2 hour' +%Y%m%d-%H%M%S)"
 CHAIN_STAMP="$(TZ=Europe/Amsterdam date -d '-1 day' +%Y%m%d-%H%M%S)"
 make_physical "$CHAIN_STAMP" "$CHAIN_STAMP-volledig"
