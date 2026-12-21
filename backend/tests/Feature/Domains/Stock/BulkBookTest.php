@@ -119,6 +119,20 @@ final class BulkBookTest extends TestCase
         $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']]])->assertOk()->assertJsonPath('counts.ongewijzigd', 1);
     }
 
+    public function test_a_count_uses_the_stock_at_booking_time_not_at_the_check(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10');
+        $plan = $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']]])->assertOk();
+        $plan->assertJsonPath('counts.wijzigt', 1);
+
+        $this->receive($article, '5');
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']], 'apply' => true])->assertOk();
+
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '7');
+    }
+
     public function test_errors_are_reported_per_article_and_block_unless_skipped(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

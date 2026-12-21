@@ -14,6 +14,7 @@ use App\Domains\Stock\StockText;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Books stock for many articles at once (Melding: TAK-0322): a receipt, a write-off or a count per article, one
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type BookRow array{code: string, quantity: string, cost_price: string, manufacturer_code: string, min_qty: string, max_qty: string, order_qty: string, supplier: string}
  * @phpstan-type Fields array{manufacturer_code?: string, min_qty?: int, max_qty?: int, order_qty?: int}
- * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null}
+ * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null, target: int|null}
  */
 final class BulkBooking
 {
@@ -70,7 +71,7 @@ final class BulkBooking
             }
             $article = $found[$code] ?? null;
             $line = isset($found[$code]) ? ($current[$found[$code]['id']] ?? null) : null;
-            $plan = ['line' => $index + 2, 'code' => $code, 'name' => '', 'status' => CountImport::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $line, 'delta' => null, 'unit_cost_cents' => null, 'fields' => [], 'link_id' => null];
+            $plan = ['line' => $index + 2, 'code' => $code, 'name' => '', 'status' => CountImport::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $line, 'delta' => null, 'unit_cost_cents' => null, 'fields' => [], 'link_id' => null, 'target' => null];
             if ($article === null || $line === null) {
                 $plan['status'] = CountImport::ERROR;
                 $plan['problems'][] = StockText::get('import_unknown', ['code' => $code]);
@@ -120,6 +121,10 @@ final class BulkBooking
                 $updated++;
             } catch (StockException $error) {
                 $failed[] = ['line' => $plan['line'], 'code' => $plan['code'], 'message' => $error->getMessage()];
+            } catch (Throwable $error) {
+                // One article must not stop the rest, which would leave the user without a list of what was booked.
+                report($error);
+                $failed[] = ['line' => $plan['line'], 'code' => $plan['code'], 'message' => StockText::get('book_failed')];
             }
         }
 
@@ -150,13 +155,18 @@ final class BulkBooking
         if ($brief === null) {
             throw new StockException(StockText::get('not_found'));
         }
-        if ($plan['delta'] !== null && $plan['delta'] !== 0) {
+        $delta = $plan['delta'];
+        if ($plan['target'] !== null) {
+            // A count sets the stock to the counted quantity: take the difference from the locked stock now, not from the check.
+            $delta = $plan['target'] - Quantity::parse($this->ledger->lockedLevel($article['id'])->on_hand);
+        }
+        if ($delta !== null && $delta !== 0) {
             $movementKind = match ($kind) {
                 self::RECEIPT => StockMovement::RECEIPT,
                 self::WRITE_OFF => StockMovement::CORRECTION,
                 default => StockMovement::COUNT,
             };
-            $this->ledger->bookFor($brief, $plan['delta'], $movementKind, 'bulk-boeken', $note, $actor, $plan['unit_cost_cents'] ?? false);
+            $this->ledger->bookFor($brief, $delta, $movementKind, 'bulk-boeken', $note, $actor, $plan['unit_cost_cents'] ?? false);
         }
         if ($plan['unit_cost_cents'] !== null && $plan['unit_cost_cents'] !== $article['cost_price_cents']) {
             $this->articles->setCostPrice($article['id'], $plan['unit_cost_cents'], $actor->id, $kind === self::RECEIPT ? 'ontvangst' : 'telling');
@@ -259,7 +269,7 @@ final class BulkBooking
             return [...$plan, 'status' => CountImport::SKIPPED, 'warnings' => [StockText::get('book_no_quantity')]];
         }
 
-        return [...$plan, 'status' => $changed ? CountImport::CHANGES : CountImport::UNCHANGED, 'warnings' => $warnings, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueCents : null, 'delta' => $delta, 'unit_cost_cents' => $cost, 'fields' => $fields, 'link_id' => $linkId];
+        return [...$plan, 'status' => $changed ? CountImport::CHANGES : CountImport::UNCHANGED, 'warnings' => $warnings, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueCents : null, 'delta' => $delta, 'unit_cost_cents' => $cost, 'fields' => $fields, 'link_id' => $linkId, 'target' => $kind === self::COUNT ? $quantity : null];
     }
 
     /**

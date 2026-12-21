@@ -37,6 +37,7 @@ return [
     'book_supplier_unlinked' => 'Leverancier ":supplier" is niet aan dit artikel gekoppeld.',
     'book_negative' => 'De voorraad wordt negatief (:stock).',
     'book_no_quantity' => 'Overgeslagen: Aantal is leeg.',
+    'book_failed' => 'Boeken mislukt; probeer dit artikel opnieuw.',
     'book_kind' => 'Kies ontvangst, afboeken of telling.',
     'book_reason' => 'Kies de reden van het afboeken.',
     'layer_price_fixed' => 'De inkoopprijs van een ontvangst ligt vast. Alleen een onbekende prijs of de beginstand kun je invullen.',
