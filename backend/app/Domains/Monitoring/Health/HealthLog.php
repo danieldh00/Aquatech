@@ -4,6 +4,8 @@ namespace App\Domains\Monitoring\Health;
 
 use App\Domains\Logboek\AppLog;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -25,6 +27,18 @@ final class HealthLog
     private const int MAX_MESSAGE = 500;
 
     private const int MAX_CONTEXT = 10;
+
+    /**
+     * Repeated unhandled errors (Melding: TAK-0318): the same exception (same fingerprint) at `error` this many times
+     * within the window adds one `critical` entry, so the dashboard (default min_level critical) only hears of a 500
+     * when it keeps happening. At most one such entry per kind per window.
+     */
+    public const int REPEAT_THRESHOLD = 5;
+
+    public const int REPEAT_WINDOW_MINUTES = 10;
+
+    /** Fingerprint prefix of an escalated entry: `http.500.<fingerprint of the exception>`. */
+    public const string REPEAT_PREFIX = 'http.500.';
 
     /** Phone numbers: +31 6 12345678, 06-12345678, 0341 123 456, (0341) 123456. */
     private const string PHONE = '/(?<![\w.+])(?:\+\d{1,3}[\s.-]?\(?0?\)?|\(?0)\d{1,4}\)?(?:[\s.-]?\d{2,4}){2,3}(?![\w.])/';
@@ -49,18 +63,56 @@ final class HealthLog
         self::$writing = true;
         try {
             $exception = ($context['exception'] ?? null) instanceof Throwable ? $context['exception'] : null;
+            $fingerprint = self::fingerprint($message, $exception);
+            $clean = self::context($context, $exception);
             HealthLogEntry::query()->create([
                 'level' => $level,
                 'logged_at' => CarbonImmutable::now(),
                 'message' => self::scrub($message),
-                'fingerprint' => self::fingerprint($message, $exception),
-                'context' => self::context($context, $exception) ?: null,
+                'fingerprint' => $fingerprint,
+                'context' => $clean ?: null,
             ]);
+            if ($level === 'error' && $exception !== null) {
+                $this->escalateWhenRepeated($message, $fingerprint, $clean);
+            }
         } catch (Throwable) {
             // Dropped on purpose: the file log already has the line.
         } finally {
             self::$writing = false;
         }
+    }
+
+    /**
+     * Adds one `critical` entry when the same exception was stored at `error` REPEAT_THRESHOLD times or more within
+     * the window and no escalated entry of that kind exists in the window yet.
+     *
+     * @param  array<string, int|float|bool|string>  $context
+     */
+    private function escalateWhenRepeated(string $message, string $fingerprint, array $context): void
+    {
+        $since = CarbonImmutable::now()->subMinutes(self::REPEAT_WINDOW_MINUTES);
+        $count = HealthLogEntry::query()->where('fingerprint', $fingerprint)->where('level', 'error')->where('logged_at', '>=', $since)->count();
+        if ($count < self::REPEAT_THRESHOLD) {
+            return;
+        }
+        $escalated = self::REPEAT_PREFIX.$fingerprint;
+        // A short lock makes check-and-add atomic, so two requests past the threshold at once add one entry, not two.
+        $store = Cache::store('file')->getStore();
+        if (! $store instanceof LockProvider) {
+            return;
+        }
+        $store->lock('health-escalate:'.$escalated, 5)->get(function () use ($escalated, $since, $count, $message, $context): void {
+            if (HealthLogEntry::query()->where('fingerprint', $escalated)->where('logged_at', '>=', $since)->exists()) {
+                return;
+            }
+            HealthLogEntry::query()->create([
+                'level' => 'critical',
+                'logged_at' => CarbonImmutable::now(),
+                'message' => self::scrub('Repeated server error ('.$count.'x in '.self::REPEAT_WINDOW_MINUTES.' min): '.$message),
+                'fingerprint' => $escalated,
+                'context' => array_slice($context, 0, self::MAX_CONTEXT - 2, true) + ['count' => $count, 'window_minutes' => self::REPEAT_WINDOW_MINUTES],
+            ]);
+        });
     }
 
     /** A message without secrets, personal data or SQL values, at most 500 characters. */
@@ -82,7 +134,7 @@ final class HealthLog
         if ($exception !== null) {
             $where = str_replace(base_path(), '', $exception->getFile()).':'.$exception->getLine();
 
-            return mb_substr(class_basename($exception), 0, 100).'.'.substr(hash('sha256', $exception::class.'|'.$where), 0, 12);
+            return mb_substr(class_basename($exception), 0, 98).'.'.substr(hash('sha256', $exception::class.'|'.$where), 0, 12);
         }
         $shape = (string) preg_replace(
             ['/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', '/\d+/', '/\s+/'],
