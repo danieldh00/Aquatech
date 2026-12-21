@@ -562,8 +562,9 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   gap: 8px;
 }
 
+/* No overflow container: it would clip the ⋯ menu of the last row. Below 900 px the rows stack instead of scrolling. */
 .table-scroll {
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .handle {
@@ -685,6 +686,7 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
 }
 
 .preview__select {
+  min-height: 32px;
   margin-left: 4px;
 }
 
@@ -694,7 +696,7 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   font-size: 0.8125rem;
 }
 
-@media (width <= 640px) {
+@media (width <= 900px) {
   .sub-table thead {
     display: none;
   }
