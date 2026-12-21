@@ -23,6 +23,7 @@ import {
   fetchCatalogue,
   fetchPriceSettings,
   proposeCode,
+  renameArticle,
   restoreArticle,
   updateAliases,
   updateArticle,
@@ -180,7 +181,8 @@ describe('articles client', () => {
     [`POST ${base}/archive`]: [200, article],
     [`POST ${base}/restore`]: [200, article],
     [`DELETE ${base}`]: [204],
-    [`POST ${base}/sub-items`]: [201, article],
+    [`PUT ${base}/name`]: [200, article],
+    [`POST ${base}/sub-items`]: [201, { ...article, created_id: 'sub-1' }],
     [`PUT ${base}/aliases`]: [200, article],
     [`PUT ${base}/suppliers`]: [200, article],
     [`PUT ${base}/packagings`]: [200, article],
@@ -214,7 +216,8 @@ describe('articles client', () => {
     expect((await archiveArticle(id, api)).id).toBe(id)
     expect((await restoreArticle(id, api)).id).toBe(id)
     await expect(deleteArticle(id, api)).resolves.toBeUndefined()
-    expect((await createSubItem(id, { values: {}, name: null, code: null, diameter: null, thread: null, cost_price_cents: null, sale_price_cents: null }, api)).id).toBe(id)
+    expect((await createSubItem(id, { values: {}, name: null, code: null, diameter: null, thread: null, cost_price_cents: null, sale_price_cents: null }, api)).createdId).toBe('sub-1')
+    expect((await renameArticle(id, 'Nieuwe naam', api)).id).toBe(id)
     expect((await updateAliases(id, ['A'], api)).id).toBe(id)
     expect((await updateArticleSuppliers(id, [], api)).id).toBe(id)
     expect((await updatePackagings(id, [], api)).id).toBe(id)

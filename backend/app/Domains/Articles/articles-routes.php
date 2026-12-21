@@ -35,6 +35,7 @@ use App\Domains\Articles\Http\PreviewCategoryMergeController;
 use App\Domains\Articles\Http\PriceOverviewController;
 use App\Domains\Articles\Http\PriceProposalsController;
 use App\Domains\Articles\Http\RegroupSubItemController;
+use App\Domains\Articles\Http\RenameArticleController;
 use App\Domains\Articles\Http\ReorderSubItemsController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\SetSubValueController;
@@ -129,6 +130,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/{article}/sub-items', StoreSubItemController::class)->whereUuid('article')->name('articles.sub-items.store');
     Route::post('/{article}/copy', CopySubItemController::class)->whereUuid('article')->name('articles.copy');
     Route::put('/{article}/sub-value', SetSubValueController::class)->whereUuid('article')->name('articles.sub-value');
+    Route::put('/{article}/name', RenameArticleController::class)->whereUuid('article')->name('articles.name');
     Route::put('/{article}/sub-items/order', ReorderSubItemsController::class)->whereUuid('article')->name('articles.sub-items.order');
     Route::post('/{article}/link-items', LinkSubItemsController::class)->whereUuid('article')->middleware('throttle:20,1,articles-link-items')->name('articles.link-items');
     Route::post('/{article}/regroup', RegroupSubItemController::class)->whereUuid('article')->name('articles.regroup');

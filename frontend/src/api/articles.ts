@@ -403,9 +403,12 @@ export function deleteArticle(id: string, client: ApiClient = api): Promise<void
   return client.request(articlePath(id), { method: 'DELETE' })
 }
 
-/** Adds a sub-article to a group; returns the group with its sub-articles. */
-export function createSubItem(groupId: string, input: SubItemInput, client: ApiClient = api): Promise<Article> {
-  return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
+const createdSubItemSchema = z.extend(articleSchema, { created_id: z.string() })
+
+/** Adds a sub-article to a group; returns the group with its sub-articles and the id of the new sub-article (never the group's own id). */
+export async function createSubItem(groupId: string, input: SubItemInput, client: ApiClient = api): Promise<{ group: Article; createdId: string }> {
+  const { created_id: createdId, ...group } = await client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: createdSubItemSchema })
+  return { group, createdId }
 }
 
 /** Copies a sub-article (TAK-0137) into a new one with a new option value, name, code and prices; returns the new article. */
@@ -421,6 +424,11 @@ export function linkSubItems(groupId: string, ids: readonly string[], attributeN
 /** Changes the option value ("Optiewaarde in dropdown") of one sub-article; the answer is its group with all sub-articles (TAK-0157). */
 export function setSubValue(id: string, value: string, client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(id)}/sub-value`, { method: 'PUT', body: { value }, schema: articleSchema })
+}
+
+/** Changes only the name of one article, exactly as typed (TAK-0325); the answer is its group for a sub-article, else the article. */
+export function renameArticle(id: string, name: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/name`, { method: 'PUT', body: { name }, schema: articleSchema })
 }
 
 /** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */

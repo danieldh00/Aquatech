@@ -4,7 +4,6 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
-use App\Domains\Articles\SizeFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -158,7 +157,7 @@ final class MergeGroupsRequest extends FormRequest
     {
         $value = $this->array('values')[$id] ?? '';
 
-        return is_string($value) ? SizeFormat::normalize(trim($value)) : '';
+        return is_string($value) ? trim($value) : '';
     }
 
     /**

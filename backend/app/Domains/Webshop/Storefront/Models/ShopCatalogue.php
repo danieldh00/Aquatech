@@ -2,7 +2,6 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
-use App\Domains\Articles\SizeFormat;
 use Collator;
 use Normalizer;
 
@@ -369,7 +368,7 @@ final class ShopCatalogue
             }
             $group = [
                 'slug' => $this->uniqueSlug($articleGroup['name'], $articleGroup['code']), 'itemId' => self::text($articleGroup['id']), 'code' => self::text($articleGroup['code']),
-                'aliases' => self::text($articleGroup['aliases']), 'name' => SizeFormat::normalize(self::decodeEntities(self::text($articleGroup['name']))),
+                'aliases' => self::text($articleGroup['aliases']), 'name' => self::decodeEntities(self::text($articleGroup['name'])),
                 'unit' => self::text(self::truthy($articleGroup['unit']) ? $articleGroup['unit'] : $subItems[0]['unit']),
                 ...$placement,
                 'priceExcl' => $cheapest['priceExcl'], 'vatRate' => $cheapest['vatRate'], 'priceIncl' => $cheapest['priceIncl'], 'promo' => $cheapest['promo'],
@@ -435,7 +434,7 @@ final class ShopCatalogue
             'promo' => null,
             'promoCapExcl' => null,
             'slug' => $this->uniqueSlug($row['name'], $row['code']), 'itemId' => self::text($row['id']), 'code' => self::text($row['code']),
-            'aliases' => self::text($row['aliases']), 'name' => SizeFormat::normalize(self::decodeEntities(self::text($row['name']))),
+            'aliases' => self::text($row['aliases']), 'name' => self::decodeEntities(self::text($row['name'])),
             'unit' => self::text($row['unit']),
             ...$this->placementOf($row['categories']),
             'priceExcl' => $regularExcl, 'vatRate' => $vatRate,
@@ -754,7 +753,7 @@ final class ShopCatalogue
             $rest = [];
             foreach ($values as $name => $value) {
                 if ($name !== $diameter && $name !== $thread) {
-                    $rest[] = SizeFormat::normalize(self::jsString($value));
+                    $rest[] = self::jsString($value);
                 }
             }
             $size = self::jsTrim((string) preg_replace('/\s*mm$/i', '', self::jsString($values[$diameter]))).' x '.self::jsTrim((string) preg_replace('/\s*["”″]$/u', '', self::jsString($values[$thread])));
@@ -762,7 +761,7 @@ final class ShopCatalogue
             return implode(' / ', [$size, ...$rest]);
         }
 
-        return implode(' / ', array_map(static fn (mixed $value): string => SizeFormat::normalize(self::jsString($value)), array_values($values)));
+        return implode(' / ', array_map(static fn (mixed $value): string => self::jsString($value), array_values($values)));
     }
 
     /**

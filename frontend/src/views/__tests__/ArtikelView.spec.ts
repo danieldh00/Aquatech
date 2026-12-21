@@ -323,7 +323,8 @@ describe('ArtikelView', () => {
       const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
       const { wrapper, calls } = await mountWith({
         [`GET /api/articles/${groupId}`]: [200, groupArticle],
-        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, { ...groupArticle, created_id: newId }],
+        [`GET /api/articles/${newId}`]: [200, draft],
         [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
       }, 'nieuw', { groep: groupId })
       expect(wrapper.text()).toContain('Hoofdproduct')
@@ -338,6 +339,34 @@ describe('ArtikelView', () => {
       expect(calls).not.toContain('POST /api/articles')
     })
 
+    it('typing an option value after the draft exists never deletes or archives the main product (TAK-0323)', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${groupId}`]: [200, groupArticle],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, { ...groupArticle, created_id: newId }],
+        [`GET /api/articles/${newId}`]: [200, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+        [`DELETE /api/articles/${groupId}`]: [422, { message: 'Deze artikelgroep heeft nog subartikelen. Archiveer hem in plaats daarvan.' }],
+      }, 'nieuw', { groep: groupId })
+      const field = wrapper.findAll('label').find((label) => label.text().startsWith('Optiewaarde in dropdown'))?.attributes('for') ?? ''
+      await wrapper.get(`[id="${field}"]`).setValue('25')
+      await vi.advanceTimersByTimeAsync(1000)
+      await flushPromises()
+      expect(calls).toContain(`POST /api/articles/${newId}/archive`)
+      // Typing on after the draft exists: no request at all until the typing stops, then only the draft itself is replaced.
+      await wrapper.get(`[id="${field}"]`).setValue('25 x')
+      await wrapper.get(`[id="${field}"]`).setValue('25 x 1/2')
+      expect(calls).not.toContain(`DELETE /api/articles/${newId}`)
+      await vi.advanceTimersByTimeAsync(2000)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(calls.filter((call) => call === `DELETE /api/articles/${newId}`)).toHaveLength(1)
+      expect(calls).not.toContain(`DELETE /api/articles/${groupId}`)
+      expect(calls).not.toContain(`POST /api/articles/${groupId}/archive`)
+    })
+
     it('copies the suppliers of the group with only the fields the route accepts, and waits while an option value is empty', async () => {
       vi.useFakeTimers()
       const link = {
@@ -347,7 +376,8 @@ describe('ArtikelView', () => {
       const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
       const { wrapper, calls } = await mountWith({
         [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
-        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, { ...groupArticle, created_id: newId }],
+        [`GET /api/articles/${newId}`]: [200, draft],
         [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
         [`PUT /api/articles/${newId}/suppliers`]: [200, draft],
       }, 'nieuw', { groep: groupId })
@@ -379,7 +409,8 @@ describe('ArtikelView', () => {
       const draft = article({ id: newId, code: 'GRP-25', name: 'Koppelingen', group_id: groupId })
       const { wrapper, calls } = await mountWith({
         [`GET /api/articles/${groupId}`]: [200, { ...groupArticle, suppliers: [link] }],
-        [`POST /api/articles/${groupId}/sub-items`]: [201, draft],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, { ...groupArticle, created_id: newId }],
+        [`GET /api/articles/${newId}`]: [200, draft],
         [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
         [`PUT /api/articles/${newId}/suppliers`]: [422, { message: 'Nee' }],
         [`DELETE /api/articles/${newId}`]: [204, null],
@@ -399,7 +430,8 @@ describe('ArtikelView', () => {
       const created = article({ id: newId, code: 'GRP-25', name: 'Koppelingen 25', group_id: groupId })
       const { wrapper, calls } = await mountWith({
         [`GET /api/articles/${groupId}`]: [200, groupArticle],
-        [`POST /api/articles/${groupId}/sub-items`]: [201, created],
+        [`POST /api/articles/${groupId}/sub-items`]: [201, { ...groupArticle, created_id: newId }],
+        [`GET /api/articles/${newId}`]: [200, created],
         [`PUT /api/articles/${newId}`]: [200, created],
       }, 'nieuw', { groep: groupId })
       await wrapper.findAll('form')[0]?.trigger('submit')

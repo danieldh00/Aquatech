@@ -55,6 +55,11 @@ final class StoreSubItemController
 
         $audit->record('articles.sub_item_created', $actor->id, ['article' => $sub->code, 'group' => $article->code]);
 
-        return $response->make($article->refresh(), 201);
+        // The answer is the group (its card lists the sub-articles); `created_id` names the new sub-article, so the new-article
+        // screen never mistakes the group for it (TAK-0323).
+        $answer = $response->make($article->refresh(), 201);
+        $answer->setData([...(array) $answer->getData(true), 'created_id' => $sub->id]);
+
+        return $answer;
     }
 }

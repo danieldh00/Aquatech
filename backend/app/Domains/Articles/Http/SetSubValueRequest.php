@@ -4,7 +4,6 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
-use App\Domains\Articles\SizeFormat;
 use App\Domains\Articles\SubItems\SubItemLinks;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -55,6 +54,6 @@ final class SetSubValueRequest extends FormRequest
 
     public function value(): string
     {
-        return SizeFormat::normalize($this->string('value')->trim()->toString());
+        return $this->string('value')->trim()->toString();
     }
 }
