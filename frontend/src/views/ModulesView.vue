@@ -402,7 +402,7 @@ async function submit(): Promise<void> {
 
 .md-bar {
   position: sticky;
-  top: 0;
+  top: var(--topbar-height);
   z-index: 2;
   display: flex;
   flex-wrap: wrap;

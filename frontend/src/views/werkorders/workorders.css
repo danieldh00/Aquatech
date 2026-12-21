@@ -341,7 +341,7 @@
 
 .pg-head {
   position: sticky;
-  top: 0;
+  top: var(--topbar-height);
   z-index: 3;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);

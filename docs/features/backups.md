@@ -20,3 +20,7 @@ Drive copy password (TAK-0192, TAK-0309): PUT /api/admin/backups/drive asks the 
 Tabs (TAK-0316): Overzicht (status cards, schedule, server back-ups), Terugzetten (restore, upload, from Drive, records), Hersteltest, Google Drive; the open tab follows the address hash (`#terugzetten`, `#hersteltest`, `#drive`).
 
 Google Drive tab (TAK-0316): connection, settings, upload now, test, what is on Drive and the log are the tab `#drive` of Back-ups (DriveSection.vue, plus the check of the copy); the old screen under Beheer > Koppelingen and its menu item are gone, `/beheer/koppelingen/google-drive` redirects to `/beheer/systeem/back-ups#drive`. The Google return path `/beheer/koppelingen/google-drive/terug` stays (it is registered at Google; DriveSettings::CALLBACK_PATH) and sends back to Back-ups#drive.
+
+Overzicht tab (TAK-0320): four status cards side by side, each as tall as its own content; restore-test checks behind "Details", disk usage as a meter with the split behind "Waar de ruimte heen gaat".
+
+Header bar (TAK-0319): the bar is sticky, so sticky elements use `top: var(--topbar-height)` (guards: `frontend/src/__tests__/sticky-offsets.spec.ts`, e2e `findHeaderOverlap` in screens.spec.ts); the Beheer menu column keeps below the bar and scrolls inside itself when long.

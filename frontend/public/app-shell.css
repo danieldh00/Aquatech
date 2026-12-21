@@ -6,6 +6,13 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
 /*
+ * The header bar is sticky (it scrolls with the page), so anything that sticks or jumps to the top of the screen must
+ * stay below it (Melding: TAK-0319): sticky elements use `top: calc(var(--topbar-height) + ...)`, and a link to an anchor,
+ * a focused field or scrollIntoView leave room for the bar through scroll-padding. The e2e test header-overlap.spec.ts
+ * and the unit test sticky-offsets.spec.ts guard this.
+ */
+html { scroll-padding-top: calc(var(--topbar-height) + 8px); }
+/*
  * On the phone the page never gets wider than the screen, so it cannot zoom out or slide sideways (Melding: TAK-0133).
  * Wide tables scroll inside their own box. `clip` (not `hidden`) keeps the sticky header working.
  */
@@ -146,6 +153,7 @@ body.nav-compact .at-nav-subhead { display: none; }
 
 /* Narrow screen: drawer from the left via the menu button in the header bar. */
 @media (max-width: 899px) {
+  :root { --topbar-height: max(56px, calc(env(safe-area-inset-top) + 44px)); }
   .topbar { min-height: 56px; padding: 8px 12px; gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); }
   .shell-header { min-height: 56px; }
   .brand { min-width: 0; flex: none; }
