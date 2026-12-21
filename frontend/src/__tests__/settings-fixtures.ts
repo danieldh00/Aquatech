@@ -7,6 +7,7 @@ export const settingsMap: SettingsMap = {
   debugMode: { type: 'bool', value: false, default: false, set: false, hint: null, min: null, max: null, options: [] },
   auditRetentionDays: { type: 'int', value: 365, default: 365, set: false, hint: null, min: 30, max: 3650, options: [] },
   mollieApiKey: { type: 'secret', value: null, default: null, set: true, hint: '…wxyz', min: null, max: null, options: [] },
+  shopPublicUrl: { type: 'url', value: '', default: '', set: false, hint: null, min: null, max: null, options: [] },
   mailSender: { type: 'text', value: 'info@voorbeeld.nl', default: '', set: true, hint: null, min: null, max: null, options: [] },
   anthropicApiKey: { type: 'secret', value: null, default: null, set: true, hint: '…abcd', min: null, max: null, options: [] },
   aiModel: {

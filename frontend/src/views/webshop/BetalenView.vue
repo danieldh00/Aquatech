@@ -14,8 +14,8 @@ import { useSubmit } from '@/composables/useSubmit'
 
 /**
  * Beheer > Webshop > Betalen: how customers may pay. Online payment can be switched off (it still needs the Mollie key
- * and web address under Instellingen), on account is for everybody, business customers only or nobody, and an unpaid
- * online order holds its stock for a number of hours. A guest always pays online; ordering without an account is a
+ * and web address under Koppelingen > Mollie), on account is for everybody, business customers only or nobody, and an
+ * unpaid online order holds its stock for a number of hours. A guest always pays online; ordering without an account is a
  * module (Beheer > Modules).
  */
 
@@ -89,7 +89,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Betalen"
-    subtitle="Klanten betalen online via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet), of op rekening. Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is. De Mollie-sleutel en het webadres van de webshop staan bij Instellingen."
+    subtitle="Klanten betalen online via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet), of op rekening. Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is. De Mollie-sleutel en het webadres van de webshop staan bij Koppelingen > Mollie."
   />
 
   <div class="stack">

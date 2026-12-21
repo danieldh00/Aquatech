@@ -36,6 +36,7 @@ export const beheerScreens = {
   aisStream: { load: () => import('../views/koppelingen/ScheepsvolgingView.vue'), warm: () => void import('@/api/aisStream').then((ais) => { ais.aisPreload.warm() }) },
   microsoftMail: { load: () => import('../views/koppelingen/MicrosoftMailView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   aiKey: { load: () => import('../views/koppelingen/AiSleutelView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
+  mollie: { load: () => import('../views/koppelingen/MollieView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   googleDriveReturn: { load: () => import('../views/koppelingen/GoogleDriveTerugView.vue') },
   backups: { load: () => import('../views/BackupsView.vue'), data: ['/api/admin/backups', '/api/admin/backups/drive'], warm: () => void import('@/api/backups').then((backups) => { backups.backupsPreload.warm(); backups.drivePreload.warm() }) },
   'system-update': { load: () => import('../views/UpdatesView.vue'), data: ['/api/admin/system-update'], warm: () => void import('@/api/systemUpdate').then((update) => { update.systemUpdatePreload.warm() }) },

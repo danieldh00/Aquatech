@@ -20,12 +20,6 @@ function sentBody(fetchSpy: ReturnType<typeof vi.spyOn>): unknown {
   return typeof body === 'string' ? JSON.parse(body) : null
 }
 
-function button(wrapper: ReturnType<typeof mount>, text: string) {
-  const found = wrapper.findAll('button').find((candidate) => candidate.text() === text)
-  if (found === undefined) throw new Error(`button "${text}" not found`)
-  return found
-}
-
 describe('InstellingenView', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -36,11 +30,12 @@ describe('InstellingenView', () => {
   it('shows the settings per section and never the secret itself', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/settings': [200, { data: settingsMap }] })
     expect(wrapper.text()).toContain('Bewaartermijnen')
-    expect(wrapper.text()).toContain('Ingesteld (…wxyz)')
     expect(wrapper.text()).not.toContain('Anthropic')
     expect(wrapper.text()).not.toContain('Microsoft Graph')
-    const secret = wrapper.get('input[type="password"]').element as HTMLInputElement
-    expect(secret.value).toBe('')
+    // Melding: TAK-0328: Mollie lives under Beheer > Koppelingen > Mollie now.
+    expect(wrapper.text()).not.toContain('Mollie')
+    expect(wrapper.text()).not.toContain('Webadres van de webshop')
+    expect(wrapper.find('input[type="password"]').exists()).toBe(false)
   })
 
   it('sends only what changed', async () => {
@@ -54,16 +49,6 @@ describe('InstellingenView', () => {
     await flushPromises()
     expect(sentBody(fetchSpy)).toEqual({ debugMode: true, auditRetentionDays: 400 })
     expect(wrapper.text()).toContain('De instellingen zijn opgeslagen.')
-  })
-
-  it('clears a secret with Wissen', async () => {
-    const { wrapper, fetchSpy } = await mountWith({
-      'GET /api/admin/settings': [200, { data: settingsMap }],
-      'PUT /api/admin/settings': [200, { data: settingsMap }],
-    })
-    await button(wrapper, 'Wissen').trigger('click')
-    await flushPromises()
-    expect(sentBody(fetchSpy)).toEqual({ mollieApiKey: '' })
   })
 
   it('shows a field error from the server', async () => {
