@@ -38,6 +38,16 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Beheer > Systeem > Updates (servertaak 0006): the host writes status/, the app only writes request/.
+  # <stack>/update sits next to <stack>/secrets.
+  app:
+    environment:
+      UPDATE_STATUS_DIR: /update/status
+      UPDATE_REQUEST_DIR: /update/request
+    volumes:
+      - ${SECRETS_DIR}/../update/status:/update/status:ro
+      - ${SECRETS_DIR}/../update/request:/update/request
+
 volumes:
   db:
 

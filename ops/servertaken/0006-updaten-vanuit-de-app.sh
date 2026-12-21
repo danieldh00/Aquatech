@@ -6,7 +6,7 @@
 #              <stack>/update/status/   (dit script en 0002 schrijven: status.json, run.json; de app leest alleen)
 #            De app rolt zelf niets uit (geen Docker-socket, geen root). De kwartiertimer draait een run die policy.json
 #            respecteert.
-# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh hub-prod [--installeren|--aanvraag|--timer|--diagnose]
+# Gebruik:   sudo ops/servertaken/0006-updaten-vanuit-de-app.sh hub-prod|hub-test [--installeren|--aanvraag|--timer|--diagnose]
 #              --installeren  mappen + units zetten (hub-<stack>-aanvraag.path, hub-<stack>-bijwerken.timer en .service;
 #                             bestaande units met die naam worden overschreven), 0002 --force draait één keer zodat
 #                             de app de nieuwe mounts krijgt, en meteen een controle.
@@ -16,6 +16,7 @@
 #              --timer        aangeroepen door de timer: controleert; installeert alleen als automatisch aan staat en
 #                             het uitrolvenster open is
 # Vereist:   root; 0001 uitgevoerd (de stackmap met repo, .env en geheimen).
+#            hub-test (VPS, ADR 0164): overwrites the plain quarter-hour units of 0015 with these policy-aware ones (same names).
 # Idempotent: ja. De aanvraagmap is door de app beschrijfbaar: niets daarin wordt vertrouwd (geen symlinks, kleine
 #            bestanden, de versie moet gelijk zijn aan wat het kanaal nu oplevert).
 # Terugdraaien: `systemctl disable --now hub-<stack>-aanvraag.path hub-<stack>-bijwerken.timer` en de units weghalen.
@@ -23,7 +24,7 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
-[ "$STACK" = hub-prod ] || die "deze taak is voor hub-prod"
+[ "$STACK" = hub-prod ] || [ "$STACK" = hub-test ] || die "deze taak is voor hub-prod of hub-test"
 MODE="${2:-}"
 [[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose)$ ]] || die "geef --installeren, --aanvraag, --timer of --diagnose"
 [ "$(id -u)" = 0 ] || die "draai als root"

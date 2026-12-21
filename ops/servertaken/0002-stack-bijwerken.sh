@@ -49,11 +49,9 @@ check_db_mode "$DB_MODE" "$(env_get DB_HOST "$STACK_DIR/.env")" "$DB_NETWORK" "$
 # The directories shared with the app for Beheer > Systeem > Updates (0006): status is written here (the app reads it),
 # request is written by the app (group 82 = www-data in the app image). Created before `up`, otherwise Docker makes
 # them root-owned when it creates the mount.
-if [ "$DB_MODE" != eigen ]; then
-  install -d -m 0755 "$STACK_DIR/update" "$STACK_DIR/update/status"
-  install -d -m 2770 "$STACK_DIR/update/request"
-  chgrp "${APP_GID:-82}" "$STACK_DIR/update/request" || log "LET OP: groep van update/request niet gezet; de app kan dan geen aanvragen schrijven"
-fi
+install -d -m 0755 "$STACK_DIR/update" "$STACK_DIR/update/status"
+install -d -m 2770 "$STACK_DIR/update/request"
+chgrp "${APP_GID:-82}" "$STACK_DIR/update/request" || log "LET OP: groep van update/request niet gezet; de app kan dan geen aanvragen schrijven"
 if [ "$DB_MODE" = bestaand ]; then
   # We join the old stack's networks; we never create them (that would hide a typo until the app cannot reach its database).
   for network in "$DB_NETWORK" "$OLD_APP_NETWORK"; do
