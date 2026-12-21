@@ -45,6 +45,6 @@ Beheer. Delete `~/hub-kopie/` after use; running 0017 again replaces everything 
 ### App key and uploaded files (0019 + 0020)
 
 The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the production `app_key`, and photos and
-documents live in the `storage` volume. Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
+documents live in the `storage` volume. Run 0017 with `--geheimen-houden` to keep the service keys (inert while egress is closed). Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
 the other two files, then `0020 hub-test <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
 keep it closed (egress `dicht`, no real mail) and treat the VPS like production for access.
