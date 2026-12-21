@@ -35,7 +35,8 @@ final class HealthApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        RequireHealthToken::limiter()->clear('health-api:'.sha1('127.0.0.1'));
+        RequireHealthToken::limiter()->clear(RequireHealthToken::key('127.0.0.1', true));
+        RequireHealthToken::limiter()->clear(RequireHealthToken::key('127.0.0.1', false));
         $this->token = app(HealthToken::class)->generate();
         app(SchedulerHeartbeat::class)->beat();
     }
@@ -151,6 +152,17 @@ final class HealthApiTest extends TestCase
 
         $this->get('/api/health', $this->bearer())->assertStatus(429)->assertHeader('Retry-After');
         $this->get('/api/health/logs', $this->bearer())->assertStatus(429);
+    }
+
+    public function test_wrong_tokens_are_limited_too_but_never_use_up_the_limit_of_the_right_one(): void
+    {
+        for ($call = 0; $call < RequireHealthToken::PER_MINUTE; $call++) {
+            $this->get('/api/health', $this->bearer('wrong'))->assertStatus(401);
+        }
+
+        $this->get('/api/health', $this->bearer('wrong'))->assertStatus(429);
+        $this->get('/api/health')->assertStatus(429);
+        $this->get('/api/health', $this->bearer())->assertOk();
     }
 
     public function test_the_token_never_appears_in_an_answer_a_log_line_or_an_error(): void

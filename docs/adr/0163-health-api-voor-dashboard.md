@@ -16,7 +16,8 @@ only in the Logboek.
    Only its SHA-256 hash is stored (setting `healthApi`), compared with `hash_equals`. A copy of the hash on the storage
    volume, kept in step with the setting, lets the API answer while the database is down.
 3. Limit: 60 calls a minute per client in the file cache (storage volume), not the database cache, for the same reason.
-   Wrong tokens count. 401 is empty and the same for every cause.
+   Calls with the right token and all other calls have separate buckets (the client IP comes from `CF-Connecting-IP`
+   via nginx), so junk calls cannot use up the dashboard's limit. 401 is empty and the same for every cause.
 4. Checks: database (`select 1`), queue (oldest waiting job, backlog), scheduler heartbeat (written every minute), free
    disk on storage (Bewaking thresholds), open Bewaking errors (covers mail, payments, Visma, DPD, back-ups without
    calling outside services). Always HTTP 200; `down` only for the database and an almost full disk.
