@@ -37,5 +37,6 @@ docker run --rm --network none --entrypoint tar -v "$VOLUME:/s:ro" -v "$STACK_DI
 list="$(openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$KEY" -in "$FILE.bezig" | docker run --rm -i --network none --entrypoint tar "$IMAGE" -tf - 2>/dev/null || true)"
 grep -q '^k/app_key$' <<<"$list" || die "controle mislukt: app_key niet in het archief"
 mv "$FILE.bezig" "$FILE"
+find "$OUT" -maxdepth 1 -type f -name 'hub-kopie-*.bestanden.enc' ! -name "$(basename "$FILE")" -delete
 log "klaar: $FILE ($(du -h "$FILE" | cut -f1), sha256 $(sha256sum "$FILE" | cut -c1-16)…)"
 log "kopieer dit bestand samen met de 0016-bestanden naar de VPS (zelfde map)"

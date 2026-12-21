@@ -30,10 +30,12 @@ trap 'rm -rf "$WORK"' EXIT
 log "ontsleutelen en controleren"
 openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$KEYFILE" -in "$ARCH" -out "$WORK/a.tar" 2>/dev/null \
   || die "ontsleutelen mislukt: klopt de .sleutel bij deze kopie?"
-tar -tf "$WORK/a.tar" | grep -q '^k/app_key$' || die "archief bevat geen app_key; niets gewijzigd"
-# Only plain relative names inside s/ and k/: no absolute paths, no ..
-tar -tf "$WORK/a.tar" | grep -Eq '(^/|(^|/)\.\./)' && die "archief bevat onveilige paden; niets gewijzigd"
-tar -tvf "$WORK/a.tar" | grep -Eq '^[lh]' && die "archief bevat links; niets gewijzigd"
+# List once into a file: a pipe into `grep -q` can end tar early (SIGPIPE) and, under pipefail, skip the guards.
+tar -tvf "$WORK/a.tar" >"$WORK/lijst.txt"
+grep -Eq ' k/app_key$' "$WORK/lijst.txt" || die "archief bevat geen app_key; niets gewijzigd"
+# Only plain relative names inside s/ and k/: no absolute paths, no .., no links.
+if grep -Eq '(^| )/|(^|/)\.\./' "$WORK/lijst.txt"; then die "archief bevat onveilige paden; niets gewijzigd"; fi
+if grep -Eq '^[lh]' "$WORK/lijst.txt"; then die "archief bevat links; niets gewijzigd"; fi
 mkdir "$WORK/x"; tar -xf "$WORK/a.tar" -C "$WORK/x" --no-same-owner
 [ -s "$WORK/x/k/app_key" ] || die "app_key in het archief is leeg"
 
