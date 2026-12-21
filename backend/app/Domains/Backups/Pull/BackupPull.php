@@ -94,6 +94,12 @@ final class BackupPull
         }
         $directory = storage_path('app/private/backup-pull');
         File::ensureDirectoryExists($directory, 0700);
+        // Leftovers of a send that broke off (the response removes its file after sending).
+        foreach (File::files($directory) as $stale) {
+            if ($stale->getMTime() < time() - 3600) {
+                File::delete($stale->getPathname());
+            }
+        }
         $target = $directory.'/'.Str::uuid()->toString();
         $this->client->download($id, $target);
 
@@ -153,8 +159,10 @@ final class BackupPull
      */
     private function production(): array
     {
-        $tables = DB::table('information_schema.tables')->whereRaw('table_schema = current_schema()')->where('table_type', 'BASE TABLE')->count();
+        // Catalogue and framework counts of the whole schema (no tenant data), the same the restored copy is counted by.
+        $tables = DB::scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'");
+        $migrations = DB::scalar('SELECT count(*) FROM migrations');
 
-        return ['tables' => $tables, 'migrations' => DB::table('migrations')->count()];
+        return ['tables' => is_numeric($tables) ? (int) $tables : 0, 'migrations' => is_numeric($migrations) ? (int) $migrations : 0];
     }
 }
