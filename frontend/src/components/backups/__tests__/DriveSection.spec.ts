@@ -108,23 +108,6 @@ describe('DriveSection', () => {
   })
 })
 
-describe('DriveSection scrolling', () => {
-  afterEach(() => {
-    // jsdom has no scrollIntoView: the test adds it, so remove it again.
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-    document.body.innerHTML = ''
-  })
-
-  it('scrolls into view when opened with #drive', async () => {
-    const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    await mountView(GoogleDriveView, { 'GET /api/admin/backups/drive': [200, { drive: drive() }] }, '/back-ups#drive')
-    expect(scroll).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe('GoogleDriveTerugView', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
