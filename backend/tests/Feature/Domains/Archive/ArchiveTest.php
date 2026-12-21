@@ -136,7 +136,7 @@ final class ArchiveTest extends TestCase
 
         foreach ([['plannen', $planId, 'plans'], ['offertes', $quoteId, 'quotes']] as [$kind, $id, $table]) {
             // Fortify refuses a code from a time step it already accepted (since 1.45 it remembers the step per secret); forget it so the second call may reuse the code.
-            Cache::forget('fortify.2fa_timestep.'.hash_hmac('sha256', 'JBSWY3DPEHPK3PXP', (string) config('app.key')));
+            Cache::forget('fortify.2fa_timestep.'.hash_hmac('sha256', 'JBSWY3DPEHPK3PXP', config()->string('app.key')));
             $this->postJson('/api/admin/archive/purge', ['kind' => $kind, 'ids' => [$id], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => $code])
                 ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
             $this->assertDatabaseHas($table, ['id' => $id]);
