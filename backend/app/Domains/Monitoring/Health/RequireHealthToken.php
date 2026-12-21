@@ -46,7 +46,7 @@ final class RequireHealthToken
     /** The bucket of a client: one for calls with the right token, one for all others. */
     public static function key(string $ip, bool $valid): string
     {
-        return 'health-api:'.($valid ? 'ok' : 'refused').':'.sha1($ip);
+        return 'health-api:'.($valid ? 'ok' : 'refused').':'.hash('sha256', $ip);
     }
 
     public static function limiter(): RateLimiter

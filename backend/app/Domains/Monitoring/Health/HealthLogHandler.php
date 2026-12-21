@@ -12,6 +12,15 @@ use Monolog\LogRecord;
  */
 final class HealthLogHandler extends AbstractProcessingHandler
 {
+    /**
+     * The time object of the record written last. A `stack` channel of two tapped channels (for example
+     * `daily,stderr`) hands each of these handlers its own shallow clone of one record, sharing that object; it is
+     * stored once.
+     *
+     * @var \WeakReference<\DateTimeImmutable>|null
+     */
+    private static ?\WeakReference $last = null;
+
     public function __construct()
     {
         parent::__construct(Level::Error, true);
@@ -19,6 +28,10 @@ final class HealthLogHandler extends AbstractProcessingHandler
 
     protected function write(LogRecord $record): void
     {
+        if (self::$last?->get() === $record->datetime) {
+            return;
+        }
+        self::$last = \WeakReference::create($record->datetime);
         app(HealthLog::class)->record(strtolower($record->level->getName()), $record->message, $record->context);
     }
 }

@@ -277,6 +277,15 @@ final class HealthApiTest extends TestCase
         $this->get('/api/health/logs?min_level=warning', $this->bearer())->assertStatus(422);
     }
 
+    public function test_a_stack_of_two_tapped_channels_stores_a_line_once(): void
+    {
+        config(['logging.channels.health-pair' => ['driver' => 'stack', 'channels' => ['single', 'daily']]]);
+
+        Log::channel('health-pair')->critical('Stored once');
+
+        $this->assertSame(1, HealthLogEntry::query()->where('message', 'Stored once')->count());
+    }
+
     public function test_an_empty_store_gives_an_empty_list(): void
     {
         $this->get('/api/health/logs', $this->bearer())->assertOk()->assertExactJson(['contract' => 1, 'entries' => [], 'next_cursor' => null]);

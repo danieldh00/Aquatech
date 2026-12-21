@@ -86,19 +86,14 @@ final class HealthToken
         return storage_path('app/private/health-api-token.sha256');
     }
 
-    /** Writes (or, without a hash, removes) the copy; owner-only. A failure only costs the fallback. */
+    /** Writes the copy (empty without a hash, which matches nothing); owner-only. A failure only costs the fallback. */
     private static function writeCopy(?string $hash): void
     {
         $path = self::copyPath();
-        if ($hash === null) {
-            @unlink($path);
-
-            return;
-        }
         if (! is_dir(dirname($path))) {
             @mkdir(dirname($path), 0700, true);
         }
-        if (@file_put_contents($path, $hash, LOCK_EX) !== false) {
+        if (@file_put_contents($path, $hash ?? '', LOCK_EX) !== false) {
             @chmod($path, 0600);
         }
     }
