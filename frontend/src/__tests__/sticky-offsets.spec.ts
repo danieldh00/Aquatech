@@ -18,6 +18,8 @@ const exceptions = [
   // Banners above the header bar (in the page flow, in front of it).
   /\.imp-bar\.customer-view-bar/,
   /body\.updating::before/,
+  // Sticks inside `.pg` (overflow: hidden), never to the page.
+  /\.pg-head\b/,
   // The old Beregeningsplanner has its own shell (own top bar, own scroll box).
   /^src\/planner\//,
 ]

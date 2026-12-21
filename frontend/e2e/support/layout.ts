@@ -132,6 +132,12 @@ export async function findHeaderOverlap(page: Page): Promise<string[]> {
         const top = Number.parseFloat(style.top)
         // Only sticky elements that stick to the top edge can be stuck under the bar.
         if (Number.isNaN(top)) continue
+        // Inside a box with its own overflow (hidden, auto, scroll) it sticks within that box, not to the page.
+        let boxed = false
+        for (let parent = el.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
+          if (getComputedStyle(parent).overflowY !== 'visible') boxed = true
+        }
+        if (boxed) continue
         // It sticks at `top` once the page scrolls (also when this test page is too short to scroll that far), so
         // either the place it is stuck at or its place right now must be below the bar.
         if (top < barBottom - 0.5 && !el.closest('[data-layout-ignore]')) {
