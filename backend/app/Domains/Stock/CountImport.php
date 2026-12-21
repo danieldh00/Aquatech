@@ -253,7 +253,7 @@ final class CountImport
     }
 
     /** A quantity from a cell ("40", "2,5"), in ten-thousandths; null when it is no number. */
-    private static function quantity(string $text): ?int
+    public static function quantity(string $text): ?int
     {
         $clean = str_replace(' ', '', $text);
         if (preg_match('/^-?\d{1,7}([.,]\d{1,4})?$/', $clean) !== 1) {

@@ -26,6 +26,9 @@ final class StartCountRequest extends FormRequest
             'reference_date' => ['required', 'date_format:Y-m-d'],
             'locations' => ['nullable', 'array', 'max:'.StockCounts::MAX_LOCATIONS],
             'locations.*' => ['string', 'max:60'],
+            'categories' => ['nullable', 'array', 'max:50'],
+            'categories.*' => ['uuid', 'distinct', Rule::exists('item_categories', 'id')],
+            'supplier' => ['nullable', 'uuid', Rule::exists('suppliers', 'id')],
             'threshold_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'threshold_pct' => ['nullable', 'integer', 'min:0', 'max:100'],
             'note' => ['nullable', 'string', 'max:300'],
@@ -47,6 +50,9 @@ final class StartCountRequest extends FormRequest
                 }
                 if ($this->kind() === StockCount::YEAR && $this->locations() !== []) {
                     $validator->errors()->add('locations', CountText::get('year_all_locations'));
+                }
+                if ($this->kind() === StockCount::YEAR && ($this->categoryIds() !== [] || $this->supplierId() !== null)) {
+                    $validator->errors()->add('categories', CountText::get('year_all_articles'));
                 }
             },
         ];
@@ -75,6 +81,21 @@ final class StartCountRequest extends FormRequest
         }
 
         return array_values(array_unique($locations));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function categoryIds(): array
+    {
+        return array_values(array_filter((array) $this->input('categories', []), is_string(...)));
+    }
+
+    public function supplierId(): ?string
+    {
+        $supplier = $this->input('supplier');
+
+        return is_string($supplier) && $supplier !== '' ? $supplier : null;
     }
 
     public function thresholdCents(): int

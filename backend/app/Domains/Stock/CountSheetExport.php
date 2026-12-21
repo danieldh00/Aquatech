@@ -5,6 +5,7 @@ namespace App\Domains\Stock;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\CategoryScope;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -27,12 +28,10 @@ final class CountSheetExport
     public function build(?string $categoryId, ?string $supplierId = null, ?string $brandId = null, bool $onlyWithStock = false): string
     {
         $paths = [];
-        $children = [];
         foreach (Category::query()->get(['id', 'parent_id', 'name']) as $category) {
             $paths[$category->id] = $category;
-            $children[(string) $category->parent_id][] = $category->id;
         }
-        $wanted = $categoryId === null ? null : $this->withChildren($categoryId, $children);
+        $wanted = $categoryId === null ? null : CategoryScope::withChildren([$categoryId]);
 
         /** @var array<string, float> $levels */
         $levels = [];
@@ -69,20 +68,6 @@ final class CountSheetExport
         }
 
         return $this->writer->build([['name' => 'Telling', 'header' => self::HEADER, 'rows' => $rows]]);
-    }
-
-    /**
-     * @param  array<string, list<string>>  $children
-     * @return list<string>
-     */
-    private function withChildren(string $categoryId, array $children): array
-    {
-        $ids = [$categoryId];
-        foreach ($children[$categoryId] ?? [] as $child) {
-            array_push($ids, ...$this->withChildren($child, $children));
-        }
-
-        return $ids;
     }
 
     /**

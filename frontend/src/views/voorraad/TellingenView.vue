@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import { fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import { countsPreload, fetchCounts, startCount, type CountListItem, type StartCountInput } from '@/api/stock-counts'
+import CategoryPick from '@/components/stock/CategoryPick.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -104,11 +106,13 @@ interface CountForm {
   kind: StartCountInput['kind']
   date: string
   locations: string
+  categories: string[]
+  supplier: string
   threshold: string
   pct: string
   note: string
 }
-const form = ref<CountForm>({ kind: 'tussentijds', date: today(), locations: '', threshold: '50,00', pct: '10', note: '' })
+const form = ref<CountForm>({ kind: 'tussentijds', date: today(), locations: '', categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' })
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
 
@@ -116,8 +120,25 @@ function errorOf(field: string): string | undefined {
   return localErrors.value[field] ?? saving.fieldError(field)
 }
 
+// Categories and suppliers to limit an interim count to, loaded the first time the dialog opens.
+const categories = ref<Category[]>([])
+const suppliers = ref<{ id: string; name: string }[]>([])
+const supplierOptions = computed(() => [{ value: '', label: 'Alle leveranciers' }, ...suppliers.value.map((item) => ({ value: item.id, label: item.name }))])
+
+async function loadCatalogue(): Promise<void> {
+  if (categories.value.length > 0) return
+  try {
+    const catalogue = await fetchCatalogue()
+    categories.value = catalogue.categories
+    suppliers.value = catalogue.suppliers.filter((item) => !item.archived)
+  } catch {
+    categories.value = []
+  }
+}
+
 function openNew(): void {
-  form.value = { kind: 'tussentijds', date: today(), locations: '', threshold: '50,00', pct: '10', note: '' }
+  void loadCatalogue()
+  form.value = { kind: 'tussentijds', date: today(), locations: '', categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' }
   saving.error.value = null
   saving.fieldErrors.value = {}
   localErrors.value = {}
@@ -136,6 +157,8 @@ async function submit(): Promise<void> {
     kind: form.value.kind,
     reference_date: form.value.date,
     locations: form.value.kind === 'jaar' ? [] : form.value.locations.split(',').map((location) => location.trim()).filter((location) => location !== ''),
+    categories: form.value.kind === 'jaar' ? [] : form.value.categories,
+    supplier: form.value.kind === 'jaar' || form.value.supplier === '' ? undefined : form.value.supplier,
     threshold_cents: threshold ?? 0,
     threshold_pct: pct === '' ? 0 : Number(pct),
     note: note === '' ? null : note,
@@ -267,6 +290,36 @@ async function submit(): Promise<void> {
             :described-by="describedBy"
             :invalid="invalid"
             autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-if="form.kind === 'tussentijds'"
+          v-slot="{ id, describedBy }"
+          class="full"
+          label="Categorie"
+          hint="Leeg = alle categorieën. De categorieën eronder horen erbij."
+          :error="errorOf('categories')"
+        >
+          <CategoryPick
+            :id="id"
+            v-model="form.categories"
+            :described-by="describedBy"
+            :categories="categories"
+          />
+        </UiField>
+        <UiField
+          v-if="form.kind === 'tussentijds'"
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Leverancier (optioneel)"
+          :error="errorOf('supplier')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="form.supplier"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :options="supplierOptions"
           />
         </UiField>
         <UiField

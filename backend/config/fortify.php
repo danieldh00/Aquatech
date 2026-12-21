@@ -25,6 +25,9 @@ return [
     'limiters' => [
         'login' => 'login',
         'two-factor' => 'two-factor',
+        // Fortify 1.45 throttles confirm-password at 6 per minute by default; the 'fortify' limiter above (10 per minute per user,
+        // with audit and lockout) already covers it, so this one only stays out of the way.
+        'confirm-password' => '60,1',
     ],
     'redirects' => [
         'login' => null,

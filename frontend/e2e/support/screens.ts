@@ -66,6 +66,7 @@ export const screens: Screen[] = [
   { name: 'stock', path: './artikelen/voorraad', view: 'src/views/voorraad/VoorraadView.vue' },
   { name: 'stock-movements', path: './artikelen/mutaties', view: 'src/views/voorraad/MutatiesView.vue' },
   { name: 'stock-reservations', path: './artikelen/gereserveerd', view: 'src/views/voorraad/GereserveerdView.vue' },
+  { name: 'stock-booking', path: './artikelen/voorraad-boeken', view: 'src/views/voorraad/VoorraadBoekenView.vue' },
   { name: 'stock-counts', path: './artikelen/telling', view: 'src/views/voorraad/TellingenView.vue' },
   { name: 'stock-count', path: './artikelen/telling/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/voorraad/TellingView.vue' },
   { name: 'orderpick', path: './orderpick', view: 'src/views/orderpick/OrderpickView.vue' },

@@ -44,12 +44,13 @@ final class StockCounts
      * Starts a count: freezes the list with the expected quantities and the price per unit.
      *
      * @param  list<string>  $locations  empty = all (an interim count may choose locations)
+     * @param  list<string>  $categoryIds  empty = all; else only articles of these categories and below (an interim count)
      *
      * @throws CountConflict
      */
-    public function start(string $kind, CarbonImmutable $referenceDate, array $locations, int $thresholdCents, int $thresholdPct, string $note, User $actor): StockCount
+    public function start(string $kind, CarbonImmutable $referenceDate, array $locations, int $thresholdCents, int $thresholdPct, string $note, User $actor, array $categoryIds = [], ?string $supplierId = null): StockCount
     {
-        return DB::transaction(function () use ($kind, $referenceDate, $locations, $thresholdCents, $thresholdPct, $note, $actor): StockCount {
+        return DB::transaction(function () use ($kind, $referenceDate, $locations, $thresholdCents, $thresholdPct, $note, $actor, $categoryIds, $supplierId): StockCount {
             // Two starts at the same moment wait for each other: the open-count check and the number stay unique.
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['stock-count-start:'.$actor->tenant_id]);
             $open = StockCount::query()->select(['number'])->where('status', StockCount::COUNTING)->first();
@@ -67,6 +68,10 @@ final class StockCounts
             $snapshot = $this->ledger->snapshot(array_map(static fn (array $article): string => $article['id'], $articles));
             if ($locations !== []) {
                 $articles = array_values(array_filter($articles, static fn (array $article): bool => in_array($snapshot[$article['id']]['location'] ?? '', $locations, true)));
+            }
+            if ($categoryIds !== [] || $supplierId !== null) {
+                $allowed = array_flip($this->articles->idsOf($categoryIds, $supplierId));
+                $articles = array_values(array_filter($articles, static fn (array $article): bool => isset($allowed[$article['id']])));
             }
             if ($articles === []) {
                 throw new CountConflict(CountText::get('empty'), 'empty');

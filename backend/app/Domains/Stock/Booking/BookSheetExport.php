@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Domains\Stock\Booking;
+
+use App\Domains\Stock\Quantity;
+use App\Support\Spreadsheet\XlsxWriter;
+
+/**
+ * The Excel file of "Voorraad boeken" (Melding: TAK-0322): exactly the listed articles, with Aantal empty to fill in
+ * and the columns that `BookSheet` reads back. The same file is the import. Waarde = stock on hand at the purchase price.
+ *
+ * @phpstan-import-type BookLine from BookArticles
+ */
+final class BookSheetExport
+{
+    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'];
+
+    public function __construct(private readonly XlsxWriter $writer) {}
+
+    /**
+     * @param  list<BookLine>  $lines
+     */
+    public function build(array $lines): string
+    {
+        $rows = [];
+        foreach ($lines as $line) {
+            $rows[] = [
+                $line['code'],
+                $line['group_name'] === '' ? $line['name'] : $line['group_name'].' — '.$line['name'],
+                $line['unit'],
+                (float) Quantity::format($line['on_hand']),
+                null,
+                self::euro($line['cost_price_cents']),
+                self::euro($line['transport_cost_cents']),
+                self::euro($line['landed_cents']),
+                $line['cost_price_cents'] === null ? null : round(intdiv($line['on_hand'] * $line['cost_price_cents'], Quantity::SCALE) / 100, 2),
+                $line['manufacturer_code'] === '' ? null : $line['manufacturer_code'],
+                $line['min_qty'] === 0 ? null : (float) Quantity::format($line['min_qty']),
+                $line['max_qty'] === null ? null : (float) Quantity::format($line['max_qty']),
+                $line['order_qty'],
+                $line['supplier'] === '' ? null : $line['supplier'],
+            ];
+        }
+
+        return $this->writer->build([['name' => 'Voorraad boeken', 'header' => self::HEADER, 'rows' => $rows]]);
+    }
+
+    private static function euro(?int $cents): ?float
+    {
+        return $cents === null ? null : round($cents / 100, 2);
+    }
+}

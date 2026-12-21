@@ -67,7 +67,7 @@ final class CountSheet
         return CarbonImmutable::parse('1899-12-30')->addDays((int) $match[1])->toDateString();
     }
 
-    private static function key(string $heading): string
+    public static function key(string $heading): string
     {
         $plain = transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $heading);
 

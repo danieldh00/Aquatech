@@ -1,0 +1,771 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+
+import { fetchCatalogue, type Category } from '@/api/articles'
+import { ApiError, ApiValidationError } from '@/api/errors'
+import {
+  applyBooking,
+  applyBookingFile,
+  BOOK_KINDS,
+  downloadBookSheet,
+  fetchBookLines,
+  previewBooking,
+  previewBookingFile,
+  takeBookSelection,
+  WRITE_OFF_REASONS,
+  type BookFilter,
+  type BookKind,
+  type BookLine,
+  type BookOptions,
+  type BookRowInput,
+  type WriteOffReason,
+} from '@/api/stockBooking'
+import type { CountImportDone, CountImportPreview, CountImportStatus } from '@/api/stockCountImport'
+import CategoryPick from '@/components/stock/CategoryPick.vue'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import { formatCents } from '@/utils/money'
+import { formatQuantity } from '@/utils/quantity'
+import { saveFile } from '@/utils/save-file'
+
+/**
+ * Artikelen > Voorraad > Voorraad boeken (TAK-0322): book a receipt, write-off or count for many articles at once,
+ * of one or more categories, a supplier or the articles ticked in the article list. Empty Aantal skips a line.
+ * "Controleren" shows what will be booked (nothing is written); "Boeken" books one movement per article. The same
+ * list is an Excel file (download, fill in, read in again) that can also update manufacturer code, minimum and
+ * maximum stock and the order unit.
+ */
+
+const kind = ref<BookKind>('ontvangst')
+const reason = ref<WriteOffReason | ''>('')
+const note = ref('')
+const categoryIds = ref<string[]>([])
+const supplier = ref('')
+const selectedArticles = ref<string[]>([])
+
+const categories = ref<Category[]>([])
+const suppliers = ref<{ id: string; name: string }[]>([])
+const lines = ref<BookLine[]>([])
+const quantities = ref<Record<string, string>>({})
+const prices = ref<Record<string, string>>({})
+const loading = ref(false)
+const busy = ref(false)
+const error = ref<string | null>(null)
+const preview = ref<CountImportPreview | null>(null)
+const done = ref<CountImportDone | null>(null)
+const skipErrors = ref(false)
+const file = ref<File | null>(null)
+
+const supplierOptions = computed(() => [{ value: '', label: 'Alle' }, ...suppliers.value.map((item) => ({ value: item.id, label: item.name }))])
+const reasonOptions = computed(() => [{ value: '', label: 'Kies een reden…' }, ...WRITE_OFF_REASONS.map((item) => ({ value: item, label: item }))])
+const hasFilter = computed(() => categoryIds.value.length > 0 || supplier.value !== '' || selectedArticles.value.length > 0)
+const filter = computed<BookFilter>(() => ({ categories: categoryIds.value, supplier: supplier.value, articles: selectedArticles.value }))
+const showsPrice = computed(() => kind.value !== 'afboeken')
+
+/** The lines under their article group, in the order the server gave (group, then code). */
+const groups = computed(() => {
+  const result: { key: string; title: string; lines: BookLine[] }[] = []
+  for (const line of lines.value) {
+    const key = line.group_code === '' ? '' : line.group_code
+    const last = result[result.length - 1]
+    if (last !== undefined && last.key === key && key !== '') {
+      last.lines.push(line)
+    } else {
+      result.push({ key, title: key === '' ? '' : `${line.group_code} ${line.group_name}`, lines: [line] })
+    }
+  }
+  return result
+})
+
+const filled = computed(() => lines.value.filter((line) => (quantities.value[line.article_id] ?? '').trim() !== ''))
+const filledTotal = computed(() => filled.value.reduce((sum, line) => sum + toNumber(quantities.value[line.article_id] ?? ''), 0))
+
+function toNumber(text: string): number {
+  const value = Number(text.trim().replace(',', '.'))
+  return Number.isFinite(value) ? value : 0
+}
+
+/** The stock after booking, for the column "Na boeken" (a plain sum of quantities; amounts come from the check). */
+function after(line: BookLine): string {
+  const typed = (quantities.value[line.article_id] ?? '').trim()
+  if (typed === '') return ''
+  const stock = toNumber(line.on_hand)
+  const amount = toNumber(typed)
+  const result = kind.value === 'ontvangst' ? stock + amount : kind.value === 'afboeken' ? stock - amount : amount
+  return formatQuantity(String(Math.round(result * 10000) / 10000))
+}
+
+function errorText(caught: unknown): string {
+  if (caught instanceof ApiValidationError) {
+    const first = Object.values(caught.fieldErrors)[0]?.[0]
+    if (first !== undefined) return first
+  }
+  return caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+}
+
+async function run(action: () => Promise<void>): Promise<void> {
+  busy.value = true
+  error.value = null
+  try {
+    await action()
+  } catch (caught) {
+    error.value = errorText(caught)
+  } finally {
+    busy.value = false
+  }
+}
+
+let loadNumber = 0
+
+async function load(): Promise<void> {
+  const current = ++loadNumber
+  preview.value = null
+  done.value = null
+  if (!hasFilter.value) {
+    lines.value = []
+    return
+  }
+  loading.value = true
+  error.value = null
+  try {
+    const result = await fetchBookLines(filter.value)
+    if (current !== loadNumber) return
+    lines.value = result
+    quantities.value = {}
+    prices.value = Object.fromEntries(result.map((line) => [line.article_id, line.cost_price_cents === null ? '' : centsText(line.cost_price_cents)]))
+  } catch (caught) {
+    if (current === loadNumber) {
+      lines.value = []
+      error.value = errorText(caught)
+    }
+  } finally {
+    if (current === loadNumber) loading.value = false
+  }
+}
+
+function showWholeCategory(): void {
+  selectedArticles.value = []
+  void load()
+}
+
+function centsText(cents: number): string {
+  return (cents / 100).toFixed(2).replace('.', ',')
+}
+
+watch([categoryIds, supplier], () => {
+  selectedArticles.value = []
+  void load()
+})
+
+onMounted(async () => {
+  selectedArticles.value = takeBookSelection()
+  if (selectedArticles.value.length > 0) void load()
+  try {
+    const catalogue = await fetchCatalogue()
+    categories.value = catalogue.categories
+    suppliers.value = catalogue.suppliers.filter((item) => !item.archived)
+  } catch {
+    categories.value = []
+  }
+})
+
+function options(): BookOptions {
+  return { kind: kind.value, reason: reason.value, note: note.value.trim() }
+}
+
+function rows(): BookRowInput[] {
+  return filled.value.map((line) => ({
+    code: line.code,
+    quantity: (quantities.value[line.article_id] ?? '').trim(),
+    cost_price: showsPrice.value ? (prices.value[line.article_id] ?? '').trim() : '',
+  }))
+}
+
+function check(): Promise<void> {
+  return run(async () => {
+    done.value = null
+    preview.value = await (file.value === null ? previewBooking(rows(), options()) : previewBookingFile(file.value, options()))
+  })
+}
+
+function book(): Promise<void> {
+  return run(async () => {
+    const chosen = file.value
+    const result = chosen === null ? await applyBooking(rows(), options()) : await applyBookingFile(chosen, options(), skipErrors.value)
+    file.value = null
+    await load()
+    done.value = result
+  })
+}
+
+function download(): Promise<void> {
+  return run(async () => {
+    const result = await downloadBookSheet(filter.value)
+    saveFile(result.blob, result.filename)
+  })
+}
+
+function pick(event: Event): void {
+  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  preview.value = null
+  done.value = null
+  error.value = null
+}
+
+const statusLabel: Record<CountImportStatus, { label: string; tone: 'info' | 'neutral' | 'danger' }> = {
+  wijzigt: { label: 'Wijzigt', tone: 'info' },
+  ongewijzigd: { label: 'Ongewijzigd', tone: 'neutral' },
+  overgeslagen: { label: 'Overgeslagen', tone: 'neutral' },
+  fout: { label: 'Fout', tone: 'danger' },
+}
+
+const writable = computed(() => preview.value?.counts.wijzigt ?? 0)
+const wrong = computed(() => preview.value?.counts.fout ?? 0)
+const canBook = computed(() => writable.value > 0 && (wrong.value === 0 || skipErrors.value))
+const canCheck = computed(() => file.value !== null || filled.value.length > 0)
+const kindMissing = computed(() => kind.value === 'afboeken' && reason.value === '')
+</script>
+
+<template>
+  <UiPageHeader
+    title="Voorraad boeken (meerdere artikelen)"
+    subtitle="Boek een ontvangst, afboeking of telling voor veel artikelen tegelijk."
+  />
+
+  <div class="stack">
+    <UiAlert
+      v-if="error"
+      tone="error"
+    >
+      {{ error }}
+    </UiAlert>
+
+    <UiCard>
+      <h2 class="title">
+        1. Wat en welke artikelen
+      </h2>
+      <UiFormGrid>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Soort"
+        >
+          <UiSelect
+            :id="id"
+            v-model="kind"
+            :described-by="describedBy"
+            :options="BOOK_KINDS"
+            data-test="book-kind"
+          />
+        </UiField>
+        <UiField
+          v-if="kind === 'afboeken'"
+          v-slot="{ id, describedBy }"
+          label="Reden"
+        >
+          <UiSelect
+            :id="id"
+            v-model="reason"
+            :described-by="describedBy"
+            :options="reasonOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Categorie"
+          hint="De categorieën eronder horen erbij."
+        >
+          <CategoryPick
+            :id="id"
+            v-model="categoryIds"
+            :described-by="describedBy"
+            :categories="categories"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Leverancier (optioneel)"
+        >
+          <UiSelect
+            :id="id"
+            v-model="supplier"
+            :described-by="describedBy"
+            :options="supplierOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Opmerking / pakbon"
+        >
+          <UiInput
+            :id="id"
+            v-model="note"
+            :described-by="describedBy"
+            placeholder="Bijvoorbeeld pakbonnummer"
+          />
+        </UiField>
+      </UiFormGrid>
+      <p
+        v-if="selectedArticles.length > 0"
+        class="sub"
+        data-test="book-selection"
+      >
+        {{ selectedArticles.length }} gekozen artikelen uit de lijst.
+        <UiButton @click="showWholeCategory">
+          Toon alles van de categorie
+        </UiButton>
+      </p>
+    </UiCard>
+
+    <UiCard>
+      <div class="head">
+        <h2 class="title">
+          2. Aantallen invullen
+        </h2>
+        <div class="head__actions">
+          <UiButton
+            :busy="busy"
+            :disabled="!hasFilter || lines.length === 0"
+            data-test="book-download"
+            @click="download"
+          >
+            Excel downloaden
+          </UiButton>
+        </div>
+      </div>
+
+      <p
+        v-if="!hasFilter"
+        class="sub"
+      >
+        Kies een categorie of leverancier om de artikelen te tonen.
+      </p>
+      <p
+        v-else-if="loading"
+        class="sub"
+      >
+        Artikelen laden…
+      </p>
+      <p
+        v-else-if="lines.length === 0"
+        class="sub"
+      >
+        Geen artikelen gevonden.
+      </p>
+      <div
+        v-else
+        class="table-wrap"
+        data-layout-scroll-x
+        tabindex="0"
+        role="region"
+        aria-label="Artikelen om voorraad op te boeken"
+      >
+        <table class="book">
+          <caption
+            class="sr-only"
+            data-layout-ignore
+          >
+            Artikelen om voorraad op te boeken
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                Code
+              </th>
+              <th scope="col">
+                Omschrijving
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Op voorraad
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Aantal
+              </th>
+              <th
+                v-if="showsPrice"
+                scope="col"
+                class="num"
+              >
+                Inkoopprijs
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Transport/st
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Kostprijs
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Na boeken
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            v-for="group in groups"
+            :key="group.key + group.lines[0]?.article_id"
+          >
+            <tr
+              v-if="group.title !== ''"
+              class="group"
+            >
+              <th
+                scope="rowgroup"
+                :colspan="showsPrice ? 8 : 7"
+              >
+                {{ group.title }}
+              </th>
+            </tr>
+            <tr
+              v-for="line in group.lines"
+              :key="line.article_id"
+            >
+              <td>{{ line.code }}</td>
+              <td>{{ line.name }}</td>
+              <td class="num">
+                {{ formatQuantity(line.on_hand) }} {{ line.unit }}
+              </td>
+              <td class="num">
+                <input
+                  v-model="quantities[line.article_id]"
+                  class="cell"
+                  inputmode="decimal"
+                  :aria-label="`Aantal voor ${line.code}`"
+                  :data-test="`qty-${line.code}`"
+                >
+              </td>
+              <td
+                v-if="showsPrice"
+                class="num"
+              >
+                <input
+                  v-model="prices[line.article_id]"
+                  class="cell"
+                  inputmode="decimal"
+                  :aria-label="`Inkoopprijs voor ${line.code}`"
+                >
+              </td>
+              <td class="num">
+                {{ line.transport_cost_cents === null ? '–' : formatCents(line.transport_cost_cents) }}
+              </td>
+              <td class="num">
+                {{ line.landed_cents === null ? '–' : formatCents(line.landed_cents) }}
+              </td>
+              <td class="num">
+                {{ after(line) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p
+        v-if="lines.length > 0"
+        class="sub"
+      >
+        Een leeg Aantal wordt overgeslagen. Inkoopprijs staat voorgevuld met de huidige prijs; een andere prijs wordt de nieuwe
+        inkoopprijs van het artikel. Transport en kostprijs zijn alleen ter info.
+      </p>
+
+      <div
+        v-if="lines.length > 0"
+        class="excel"
+      >
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Of: ingevuld Excel-bestand inlezen"
+          hint="Het bestand dat je hierboven downloadt, ingevuld. Daarin kun je ook Fabrikantcode, Minimum, Maximum voorraad en Bestellen per aanpassen; een lege cel verandert niets."
+        >
+          <input
+            :id="id"
+            class="file"
+            data-test="book-file"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            :aria-describedby="describedBy"
+            @change="pick"
+          >
+        </UiField>
+      </div>
+
+      <div class="foot">
+        <span
+          class="sub"
+          data-test="book-summary"
+        >
+          <template v-if="file !== null">Bestand gekozen: {{ file.name }}</template>
+          <template v-else>{{ filled.length }} regels ingevuld, {{ formatQuantity(String(Math.round(filledTotal * 10000) / 10000)) }} stuks</template>
+        </span>
+        <UiButton
+          variant="primary"
+          :busy="busy"
+          :disabled="!canCheck || kindMissing"
+          data-test="book-check"
+          @click="check"
+        >
+          Controleren
+        </UiButton>
+      </div>
+      <p
+        v-if="kindMissing"
+        class="sub"
+      >
+        Kies eerst de reden van het afboeken.
+      </p>
+    </UiCard>
+
+    <UiAlert
+      v-if="done"
+      :tone="done.failed.length > 0 ? 'warning' : 'success'"
+      data-test="book-done"
+    >
+      {{ done.updated }} artikelen geboekt, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen. De mutaties staan bij Voorraad > Mutaties.
+      <ul v-if="done.failed.length > 0">
+        <li
+          v-for="item in done.failed"
+          :key="item.line"
+        >
+          Regel {{ item.line }} ({{ item.code }}): {{ item.message }}
+        </li>
+      </ul>
+    </UiAlert>
+
+    <UiCard v-if="preview">
+      <h2 class="title">
+        3. Controle
+      </h2>
+      <div class="counts">
+        <UiPill tone="info">
+          {{ preview.counts.wijzigt }} wijzigt
+        </UiPill>
+        <UiPill tone="neutral">
+          {{ preview.counts.ongewijzigd }} ongewijzigd
+        </UiPill>
+        <UiPill tone="neutral">
+          {{ preview.counts.overgeslagen }} overgeslagen
+        </UiPill>
+        <UiPill tone="danger">
+          {{ preview.counts.fout }} fout
+        </UiPill>
+        <UiPill
+          v-if="preview.counts.wijzigt > 0"
+          tone="neutral"
+          data-test="book-value"
+        >
+          Waarde {{ formatCents(preview.totals.value_difference_cents) }}
+        </UiPill>
+      </div>
+      <p
+        v-if="preview.totals.without_price > 0"
+        class="sub"
+      >
+        Bij {{ preview.totals.without_price }} artikelen is geen inkoopprijs bekend: die tellen niet mee in de waarde.
+      </p>
+      <ul class="results">
+        <li
+          v-for="row in preview.rows.filter((item) => item.status !== 'overgeslagen')"
+          :key="row.line"
+        >
+          <UiPill :tone="statusLabel[row.status].tone">
+            {{ statusLabel[row.status].label }}
+          </UiPill>
+          <strong>{{ row.code }}</strong>
+          <span class="sub">{{ row.name }}</span>
+          <ul class="details">
+            <li
+              v-for="problem in row.problems"
+              :key="problem"
+            >
+              {{ problem }}
+            </li>
+            <li
+              v-for="warning in row.warnings"
+              :key="warning"
+            >
+              {{ warning }}
+            </li>
+            <li
+              v-for="change in row.changes"
+              :key="change.label"
+            >
+              {{ change.label }}: {{ change.from === '' ? '(leeg)' : change.from }} wordt {{ change.to === '' ? '(leeg)' : change.to }}
+            </li>
+          </ul>
+        </li>
+      </ul>
+      <div class="foot">
+        <label
+          v-if="wrong > 0 && file !== null"
+          class="check"
+        >
+          <input
+            v-model="skipErrors"
+            type="checkbox"
+            data-test="book-skip-errors"
+          >
+          Artikelen met fouten overslaan
+        </label>
+        <UiButton @click="preview = null">
+          Annuleren
+        </UiButton>
+        <UiButton
+          variant="primary"
+          :busy="busy"
+          :disabled="!canBook"
+          data-test="book-apply"
+          @click="book"
+        >
+          Boeken ({{ writable }})
+        </UiButton>
+      </div>
+    </UiCard>
+  </div>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.title {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sub {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.book {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.book th,
+.book td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.book .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.book .group th {
+  background: var(--color-column);
+  font-weight: 600;
+}
+
+.cell {
+  width: 90px;
+  min-height: var(--target-min);
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: right;
+}
+
+.excel {
+  margin-top: 16px;
+}
+
+.file {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: 8px 0;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.foot .sub {
+  margin-right: auto;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.details {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+</style>

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\StockCounts;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Category;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\StockCounts\StockCount;
 use App\Domains\StockCounts\StockCountLine;
@@ -211,6 +212,25 @@ final class StockCountsTest extends TestCase
         $this->postJson("/api/stock-counts/{$first}/cancel")->assertOk();
         $second = $this->startCount();
         $this->assertSame('VT'.$year.'-05', StockCount::query()->whereKey($second)->value('number'));
+    }
+
+    public function test_an_interim_count_can_be_limited_to_categories_and_a_supplier(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $top = new Category;
+        $top->forceFill(['name' => 'Beregening', 'level' => 1])->save();
+        $child = new Category;
+        $child->forceFill(['name' => 'Sproeiers', 'level' => 2, 'parent_id' => $top->id])->save();
+        $this->article('A.1', 100, ['category_id' => $child->id]);
+        $this->article('B.1', 100);
+        $date = now('Europe/Amsterdam')->toDateString();
+
+        $this->postJson('/api/stock-counts', ['kind' => 'jaar', 'reference_date' => $date, 'categories' => [$top->id]])->assertUnprocessable()->assertJsonValidationErrors('categories');
+        $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => $date, 'categories' => [(string) Str::uuid7()]])->assertUnprocessable()->assertJsonValidationErrors('categories.0');
+
+        $id = $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => $date, 'categories' => [$top->id]])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->assertSame(['A.1'], StockCountLine::query()->withoutGlobalScopes()->where('count_id', $id)->pluck('code')->all());
     }
 
     private function startCount(): string
