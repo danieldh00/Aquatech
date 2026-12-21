@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.100.1',
+      date: '2026-12-21',
+      title: 'Niets meer achter de bovenbalk, compacter Back-ups-overzicht',
+      items: [
+        { text: 'Bij scrollen verdwijnt er geen inhoud meer achter de bovenbalk: het menu van Beheer (met "Zoek instelling…") en vaste balken in Modules en Planning blijven eronder staan.' },
+        { text: 'Het tabblad Overzicht van Back-ups is compacter: vier kaarten naast elkaar zonder lege vlakken, de details van de hersteltest en de verdeling van de schijfruimte zitten achter een uitklapregel, en de schijfruimte heeft een gebruiksbalk.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.100.0',
       date: '2026-12-21',
       title: 'Back-ups overzichtelijker met tabs',
