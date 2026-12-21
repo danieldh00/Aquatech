@@ -1,0 +1,389 @@
+<?php
+
+namespace Tests\Feature\Domains\Backups;
+
+use App\Domains\Backups\CloudArchive;
+use App\Domains\Backups\DriveBackup;
+use App\Domains\Backups\DriveClient;
+use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\Pull\BackupPullToken;
+use App\Domains\Backups\Pull\RequireBackupPullToken;
+use App\Domains\Backups\RestoreTest;
+use App\Domains\Monitoring\MonitoringChecks;
+use App\Domains\Monitoring\MonitoringSettings;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * Backups in the cloud and the restore test on the home Proxmox (ADR 0165): WAL files and base backups copied to Drive
+ * and pruned there, the host told what is on Drive, the pull API behind its own token, the reported restore-test
+ * results, and the Bewaking check of the WAL archive. Google is faked; nothing leaves the test.
+ */
+final class CloudArchiveTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string BASE_OLD = 'base-20261201-020000-000000010000000000000002.tar.enc';
+
+    private const string BASE_MID = 'base-20261208-020000-000000010000000000000010.tar.enc';
+
+    private const string BASE_NEW = 'base-20261215-020000-000000010000000000000020.tar.enc';
+
+    private string $directory;
+
+    private string $status;
+
+    private string $request;
+
+    private string $token;
+
+    /** @var array<string, array{id: string, name: string, parent: string, body: string}> files "on Drive" by id */
+    private array $drive = [];
+
+    /** @var list<string> names uploaded during the test */
+    private array $uploads = [];
+
+    /** @var list<string> ids deleted during the test */
+    private array $deleted = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow('2026-12-21 21:00:00');
+        $root = sys_get_temp_dir().'/cloud-archive-test-'.bin2hex(random_bytes(4));
+        $this->directory = $root.'/backups';
+        $this->status = $root.'/status';
+        $this->request = $root.'/request';
+        foreach ([$this->directory.'/wal', $this->directory.'/base', $this->status, $this->request] as $directory) {
+            File::ensureDirectoryExists($directory);
+        }
+        config(['filesystems.server_backups' => $this->directory, 'filesystems.update_status' => $this->status, 'filesystems.update_request' => $this->request]);
+        Http::preventStrayRequests();
+        foreach ([true, false] as $valid) {
+            RequireBackupPullToken::limiter()->clear(RequireBackupPullToken::key('127.0.0.1', $valid));
+        }
+        Cache::store('file')->forget(BackupPullToken::CACHE_KEY);
+        $this->token = app(BackupPullToken::class)->generate();
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(dirname($this->directory));
+        Cache::store('file')->forget(BackupPullToken::CACHE_KEY);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_names_and_the_wal_a_replay_needs(): void
+    {
+        $this->assertSame('wal', CloudArchive::kindOf('wal-000000010000000000000003.gz.enc'));
+        $this->assertSame('wal', CloudArchive::kindOf('wal-00000002.history.gz.enc.hmac'));
+        $this->assertSame('base', CloudArchive::kindOf(self::BASE_NEW));
+        $this->assertNull(CloudArchive::kindOf('wal-../../etc/passwd'));
+        $this->assertNull(CloudArchive::kindOf('hub-20261221-013000.dump.enc'));
+        $this->assertSame('000000010000000000000020', CloudArchive::startSegment(self::BASE_NEW));
+        $this->assertSame(
+            ['wal-000000010000000000000020.gz.enc', 'wal-000000010000000000000021.gz.enc', 'wal-00000002.history.gz.enc'],
+            CloudArchive::walFrom(['wal-000000010000000000000021.gz.enc', 'wal-00000002.history.gz.enc', 'wal-000000010000000000000019.gz.enc', 'wal-000000010000000000000020.gz.enc'], '000000010000000000000020'),
+        );
+    }
+
+    public function test_the_drive_round_copies_wal_and_base_backups_prunes_and_reports_to_the_host(): void
+    {
+        $this->connect();
+        $this->local('base', self::BASE_NEW);
+        $this->local('wal', 'wal-000000010000000000000021.gz.enc');
+        $this->local('wal', 'wal-000000010000000000000022.gz.enc');
+        // Already on Drive: two older base backups and WAL from before and after the oldest kept one.
+        $this->onDrive('map-base', self::BASE_OLD);
+        $this->onDrive('map-base', self::BASE_MID);
+        $this->onDrive('map-wal', 'wal-000000010000000000000003.gz.enc');
+        $this->onDrive('map-wal', 'wal-000000010000000000000011.gz.enc');
+        $this->onDrive('map-wal', 'wal-00000002.history.gz.enc');
+        $this->fakeGoogle();
+
+        app(DriveBackup::class)->sync('handmatig');
+
+        $this->assertEqualsCanonicalizing([
+            self::BASE_NEW, self::BASE_NEW.'.hmac',
+            'wal-000000010000000000000021.gz.enc', 'wal-000000010000000000000021.gz.enc.hmac',
+            'wal-000000010000000000000022.gz.enc', 'wal-000000010000000000000022.gz.enc.hmac',
+        ], $this->uploads);
+        // keep_days 10: the base of 1 December is beyond it and not among the newest two; WAL before the 8 December base goes.
+        $this->assertContains('id-'.self::BASE_OLD, $this->deleted);
+        $this->assertContains('id-'.self::BASE_OLD.'.hmac', $this->deleted);
+        $this->assertContains('id-wal-000000010000000000000003.gz.enc', $this->deleted);
+        $this->assertNotContains('id-wal-000000010000000000000011.gz.enc', $this->deleted);
+        $this->assertNotContains('id-wal-00000002.history.gz.enc', $this->deleted);
+        $this->assertNotContains('id-'.self::BASE_MID, $this->deleted);
+
+        $report = json_decode((string) file_get_contents($this->request.'/drive-gekopieerd.json'), true);
+        $this->assertIsArray($report);
+        $names = $report['names'] ?? null;
+        $this->assertIsArray($names);
+        $this->assertContains(self::BASE_NEW, $names);
+        $this->assertContains('wal-000000010000000000000022.gz.enc', $names);
+        $this->assertNotContains(self::BASE_OLD, $names);
+        $this->assertNotContains('wal-000000010000000000000003.gz.enc', $names);
+    }
+
+    public function test_the_pull_api_needs_its_own_token(): void
+    {
+        $this->getJson('/api/backups/latest?kind=dump')->assertUnauthorized();
+        $this->getJson('/api/backups/latest?kind=dump', ['Authorization' => 'Bearer '.str_repeat('0', 64)])->assertUnauthorized();
+        $this->postJson('/api/backups/restore-test-result', [])->assertUnauthorized();
+        $this->get('/api/backups/files/hub-20261221-013000.dump.enc')->assertUnauthorized();
+        // A user session is no token.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/backups/latest?kind=dump')->assertUnauthorized();
+    }
+
+    public function test_the_token_is_made_by_beheer_and_shown_once(): void
+    {
+        $this->postJson('/api/admin/backups/pull-token')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/admin/backups/pull-token')->assertForbidden();
+        $this->getJson('/api/admin/backups/pull-token')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/pull-token')->assertOk()->assertJsonPath('set', true)->assertJsonMissingPath('hash');
+        $made = $this->postJson('/api/admin/backups/pull-token')->assertCreated()->json('token');
+        $this->assertIsString($made);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $made);
+        $this->assertStringNotContainsString($made, (string) json_encode((new Settings)->array('backupPullApi')));
+        // The old token stops working at once; the new one works.
+        $this->getJson('/api/backups/latest?kind=dump', $this->auth())->assertUnauthorized();
+        $this->getJson('/api/backups/latest?kind=dump', ['Authorization' => 'Bearer '.$made])->assertNotFound();
+    }
+
+    public function test_latest_lists_the_newest_dump_and_the_wal_for_a_replay(): void
+    {
+        $this->getJson('/api/backups/latest?kind=alles', $this->auth())->assertUnprocessable()->assertJsonValidationErrors('kind');
+        $this->getJson('/api/backups/latest?kind=dump', $this->auth())->assertNotFound();
+
+        file_put_contents($this->directory.'/hub-20261220-013000.dump.enc', 'oud');
+        file_put_contents($this->directory.'/hub-20261221-013000.dump.enc', 'nieuw');
+        file_put_contents($this->directory.'/aquatech-20261221-013000.dump.enc', 'oude app');
+        $this->getJson('/api/backups/latest?kind=dump', $this->auth())->assertOk()
+            ->assertJsonPath('file.name', 'hub-20261221-013000.dump.enc')
+            ->assertJsonPath('file.size', 5)
+            ->assertJsonPath('wal', [])
+            ->assertJsonStructure(['production' => ['tables', 'migrations']]);
+
+        $this->local('base', self::BASE_MID);
+        $this->local('base', self::BASE_NEW);
+        $this->local('wal', 'wal-000000010000000000000019.gz.enc');
+        $this->local('wal', 'wal-000000010000000000000020.gz.enc');
+        $this->local('wal', 'wal-000000010000000000000021.gz.enc');
+        $this->getJson('/api/backups/latest?kind=base', $this->auth())->assertOk()
+            ->assertJsonPath('file.name', self::BASE_NEW)
+            ->assertJsonPath('wal', ['wal-000000010000000000000020.gz.enc', 'wal-000000010000000000000021.gz.enc']);
+    }
+
+    public function test_files_are_streamed_only_for_backup_names(): void
+    {
+        file_put_contents($this->directory.'/hub-20261221-013000.dump.enc', 'versleuteld');
+        file_put_contents($this->directory.'/hub-20261221-013000.dump.enc.hmac', 'abc');
+        file_put_contents($this->directory.'/aquatech-20261221-013000.dump.enc', 'oude app');
+        file_put_contents($this->directory.'/hersteltest.json', '{}');
+        $this->local('wal', 'wal-000000010000000000000020.gz.enc');
+
+        $response = $this->get('/api/backups/files/hub-20261221-013000.dump.enc', $this->auth())->assertOk();
+        $this->assertSame('versleuteld', $response->streamedContent());
+        $this->assertSame('abc', $this->get('/api/backups/files/hub-20261221-013000.dump.enc.hmac', $this->auth())->assertOk()->streamedContent());
+        $this->assertSame('inhoud van wal-000000010000000000000020.gz.enc', $this->get('/api/backups/files/wal-000000010000000000000020.gz.enc', $this->auth())->assertOk()->streamedContent());
+        $this->get('/api/backups/files/aquatech-20261221-013000.dump.enc', $this->auth())->assertNotFound();
+        $this->get('/api/backups/files/hersteltest.json', $this->auth())->assertNotFound();
+        $this->get('/api/backups/files/hub-20261222-013000.dump.enc', $this->auth())->assertNotFound();
+        $this->get('/api/backups/files/..%2Fsecrets', $this->auth())->assertNotFound();
+    }
+
+    public function test_a_file_no_longer_on_the_server_comes_from_drive(): void
+    {
+        $this->connect();
+        $this->onDrive('map-wal', 'wal-000000010000000000000011.gz.enc');
+        $this->fakeGoogle();
+
+        $response = $this->get('/api/backups/files/wal-000000010000000000000011.gz.enc', $this->auth())->assertOk();
+        $this->assertSame('inhoud van wal-000000010000000000000011.gz.enc', $response->streamedContent());
+        $this->assertSame([], glob(storage_path('app/private/backup-pull/*')) ?: [], 'the temporary download is removed after sending');
+    }
+
+    public function test_the_proxmox_reports_restore_test_runs(): void
+    {
+        $this->postJson('/api/backups/restore-test-result', ['state' => 'kapot', 'kind' => 'dump'], $this->auth())
+            ->assertUnprocessable()->assertJsonValidationErrors(['state', 'started_at']);
+
+        $run = ['state' => 'bezig', 'trigger' => 'gepland', 'kind' => 'dump', 'started_at' => '2026-12-21T04:30:00Z', 'finished_at' => '', 'backup_name' => '', 'backup_at' => '', 'message' => '', 'total_seconds' => 0, 'steps' => [], 'checks' => [], 'tables' => ['backup' => 0, 'production' => 0], 'migrations' => ['backup' => 0, 'production' => 0]];
+        $this->postJson('/api/backups/restore-test-result', $run, $this->auth())->assertCreated()->assertJsonPath('state', 'bezig');
+        $done = [...$run, 'state' => 'geslaagd', 'finished_at' => '2026-12-21T04:36:00Z', 'backup_name' => 'hub-20261221-013000.dump.enc', 'message' => 'Teruggezet.', 'total_seconds' => 360,
+            'steps' => [['name' => 'terugzetten', 'seconds' => 200, 'ok' => true]], 'checks' => [['name' => 'Dump teruggezet', 'ok' => true]], 'tables' => ['backup' => 40, 'production' => 40]];
+        $this->postJson('/api/backups/restore-test-result', $done, $this->auth())->assertCreated();
+        $replay = [...$done, 'kind' => 'keten', 'started_at' => '2026-12-21T04:37:00Z', 'finished_at' => '2026-12-21T04:45:00Z'];
+        $this->postJson('/api/backups/restore-test-result', $replay, $this->auth())->assertCreated();
+
+        $restoreTest = app(RestoreTest::class);
+        $this->assertSame('keten', $restoreTest->last()['kind'] ?? null);
+        $history = $restoreTest->history();
+        $this->assertCount(1, $history, 'the bezig report was replaced by its outcome');
+        $this->assertSame('geslaagd', $history[0]['state']);
+        $this->assertSame(40, $history[0]['tables']['backup']);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('restore_test.kind', 'keten');
+    }
+
+    public function test_bewaking_checks_the_wal_archive(): void
+    {
+        $this->assertTrue($this->walCheck()['skip'] ?? false, 'no wal.json: nothing to check (apps01)');
+
+        $this->walStatus([]);
+        $this->assertTrue($this->walCheck()['ok']);
+
+        $this->walStatus(['archive_mode' => 'off']);
+        $this->assertSame('fout', $this->walCheck()['severity'] ?? null);
+
+        $this->walStatus(['failed_count' => 2, 'last_failed_at' => '2026-12-21T20:57:00Z']);
+        $this->assertStringContainsString('archive_command faalt', $this->walMessage());
+
+        $this->walStatus(['checked_at' => '2026-12-21T19:00:00Z']);
+        $this->assertStringContainsString('0021', $this->walMessage());
+
+        $this->walStatus(['not_on_drive' => 4, 'not_on_drive_oldest_minutes' => 400]);
+        $this->assertSame('waarschuwing', $this->walCheck()['severity'] ?? null);
+        $this->assertStringContainsString('Google Drive', $this->walMessage());
+    }
+
+    private function walMessage(): string
+    {
+        $message = $this->walCheck()['message'] ?? '';
+
+        return is_string($message) ? $message : '';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function walCheck(): array
+    {
+        foreach (app(MonitoringChecks::class)->all() as $check) {
+            if ($check['key'] === 'wal-archief') {
+                return ($check['run'])(app(MonitoringSettings::class)->config());
+            }
+        }
+        $this->fail('check wal-archief missing');
+    }
+
+    /**
+     * @param  array<string, mixed>  $patch
+     */
+    private function walStatus(array $patch): void
+    {
+        file_put_contents($this->status.'/wal.json', json_encode([
+            'archive_mode' => 'on', 'archived_count' => 10, 'failed_count' => 0, 'last_archived_at' => '2026-12-21T20:55:00Z', 'last_failed_at' => '',
+            'spool_files' => 0, 'spool_oldest_minutes' => 0, 'newest_shipped_at' => '2026-12-21T20:55:00Z', 'newest_base' => self::BASE_NEW,
+            'not_on_drive' => 1, 'not_on_drive_oldest_minutes' => 20, 'error' => '', 'checked_at' => '2026-12-21T20:58:00Z', ...$patch,
+        ]));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function auth(): array
+    {
+        return ['Authorization' => 'Bearer '.$this->token];
+    }
+
+    /** A WAL file or base backup in the mirror, with its .hmac. */
+    private function local(string $kind, string $name): void
+    {
+        file_put_contents($this->directory.'/'.$kind.'/'.$name, 'inhoud van '.$name);
+        file_put_contents($this->directory.'/'.$kind.'/'.$name.'.hmac', 'hmac van '.$name);
+    }
+
+    /** A file and its .hmac in a Drive folder. */
+    private function onDrive(string $parent, string $name): void
+    {
+        foreach ([$name, $name.'.hmac'] as $file) {
+            $this->drive['id-'.$file] = ['id' => 'id-'.$file, 'name' => $file, 'parent' => $parent, 'body' => 'inhoud van '.$file];
+        }
+    }
+
+    private function connect(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $drive = app(DriveSettings::class);
+        $drive->saveConfig(['enabled' => true, 'client_id' => '123-abc.apps.googleusercontent.com', 'keep_days' => 10]);
+        $drive->setClientSecret('GOCSPX-geheim');
+        $drive->setRefreshToken('refresh-token');
+        $drive->saveState(['folder_id' => 'map-1', 'folder_name' => 'AquaTech back-ups']);
+    }
+
+    /** A small Google with a back-up folder and its subfolders `wal` and `base`. */
+    private function fakeGoogle(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            $decoded = urldecode($url);
+            if ($url === DriveClient::TOKEN) {
+                return Http::response(['access_token' => 'access-1', 'expires_in' => 3600]);
+            }
+            if (str_starts_with($url, DriveClient::UPLOAD.'/files?uploadType=resumable')) {
+                $data = $request->data();
+                $parents = is_array($data['parents'] ?? null) ? $data['parents'] : [];
+                $parent = is_string($parents[0] ?? null) ? $parents[0] : '';
+                $name = is_string($data['name'] ?? null) ? $data['name'] : '';
+
+                return Http::response([], 200, ['Location' => DriveClient::UPLOAD.'/files?upload_id='.rawurlencode($parent.'|'.$name)]);
+            }
+            if (str_starts_with($url, DriveClient::UPLOAD.'/files?upload_id=')) {
+                [$parent, $name] = explode('|', rawurldecode(substr($url, strlen(DriveClient::UPLOAD.'/files?upload_id='))), 2);
+                $this->uploads[] = $name;
+                $this->drive['id-'.$name] = ['id' => 'id-'.$name, 'name' => $name, 'parent' => $parent, 'body' => $request->body()];
+
+                return Http::response(['id' => 'id-'.$name, 'size' => (string) strlen($request->body())]);
+            }
+            if ($request->method() === 'GET' && str_starts_with($url, DriveClient::API.'/files?')) {
+                if (str_contains($decoded, "mimeType='application/vnd.google-apps.folder'")) {
+                    foreach (['wal', 'base'] as $kind) {
+                        if (str_contains($decoded, "name='{$kind}'")) {
+                            return Http::response(['files' => [['id' => 'map-'.$kind]]]);
+                        }
+                    }
+
+                    return Http::response(['files' => [['id' => 'map-1']]]);
+                }
+                preg_match("/'([\\w-]+)' in parents/", $decoded, $match);
+                $files = array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) strlen($file['body']), 'sha256Checksum' => ''],
+                    array_filter($this->drive, static fn (array $file): bool => $file['parent'] === ($match[1] ?? ''))));
+
+                return Http::response(['files' => $files]);
+            }
+            if (str_starts_with($url, DriveClient::API.'/files/')) {
+                $id = rawurldecode((string) strtok(substr($url, strlen(DriveClient::API.'/files/')), '?'));
+                if ($id === 'map-1') {
+                    return Http::response(['id' => 'map-1', 'trashed' => false]);
+                }
+                if ($request->method() === 'DELETE') {
+                    $this->deleted[] = $id;
+
+                    return Http::response(null, 204);
+                }
+                if (isset($this->drive[$id])) {
+                    return Http::response($this->drive[$id]['body']);
+                }
+
+                return Http::response(['error' => ['message' => 'niet gevonden']], 404);
+            }
+
+            return Http::response(['error' => 'onbekend adres in de test: '.$url], 500);
+        });
+    }
+}

@@ -211,6 +211,52 @@ final class BackupHost
     }
 
     /**
+     * The WAL archive of a stack with its own database (wal.json of servertaak 0021, ADR 0165), or null on a host
+     * without it (apps01 archives in the old app's PostgreSQL set-up).
+     *
+     * @return array{archive_mode: string, failed_count: int, last_archived_at: string, last_failed_at: string, spool_files: int, spool_oldest_minutes: int, newest_shipped_at: string, newest_base: string, not_on_drive: int, not_on_drive_oldest_minutes: int, error: string, checked_at: string}|null
+     */
+    public function walArchive(): ?array
+    {
+        $raw = $this->read($this->status(), 'wal.json');
+        if ($raw === null) {
+            return null;
+        }
+        $base = self::text($raw['newest_base'] ?? '', 80);
+
+        return [
+            'archive_mode' => in_array($raw['archive_mode'] ?? '', ['on', 'off', 'always'], true) ? (string) $raw['archive_mode'] : '',
+            'failed_count' => self::count($raw['failed_count'] ?? 0),
+            'last_archived_at' => self::stamp($raw['last_archived_at'] ?? ''),
+            'last_failed_at' => self::stamp($raw['last_failed_at'] ?? ''),
+            'spool_files' => self::count($raw['spool_files'] ?? 0),
+            'spool_oldest_minutes' => self::count($raw['spool_oldest_minutes'] ?? 0),
+            'newest_shipped_at' => self::stamp($raw['newest_shipped_at'] ?? ''),
+            'newest_base' => preg_match(CloudArchive::BASE, $base) === 1 ? $base : '',
+            'not_on_drive' => self::count($raw['not_on_drive'] ?? 0),
+            'not_on_drive_oldest_minutes' => self::count($raw['not_on_drive_oldest_minutes'] ?? 0),
+            'error' => self::text($raw['error'] ?? '', 300),
+            'checked_at' => self::stamp($raw['checked_at'] ?? ''),
+        ];
+    }
+
+    /**
+     * Tells the host which WAL files and base backups are on Google Drive (request/drive-gekopieerd.json, ADR 0165):
+     * servertaak 0021 removes a local copy only when it is listed here and older than a day. Quietly does nothing on a
+     * host without the request directory.
+     *
+     * @param  list<string>  $names
+     */
+    public function reportDriveCopy(array $names): void
+    {
+        if ($this->request() === '') {
+            return;
+        }
+        $valid = array_values(array_filter($names, static fn (string $name): bool => CloudArchive::kindOf($name) !== null));
+        $this->write('drive-gekopieerd.json', ['names' => $valid, 'at' => now()->utc()->format('Y-m-d\TH:i:s\Z')]);
+    }
+
+    /**
      * The last full restore (herstel.json), or null when none ran.
      *
      * @return array{state: string, step: string, request_id: string, source: string, backup: string, started_at: string, finished_at: string, message: string, safety_backup: string, previous_schema: string, steps: list<array{name: string, seconds: int, ok: bool}>}|null

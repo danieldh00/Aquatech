@@ -172,7 +172,7 @@ prod_healthy || finish mislukt "De productie-database draait niet (healthy); ver
 # A project left by a killed run.
 COMPOSE_FILES=(-f "$OPS_DIR/compose.yaml" -f "$OPS_DIR/compose.db.yaml" -f "$OPS_DIR/compose.hersteltest.yaml")
 install -d -m 0700 "$WORK/secrets"
-install -d -m 0755 "$WORK/update" "$WORK/update/status" "$WORK/update/request"   # mounted by compose.db.yaml (next to secrets)
+install -d -m 0755 "$WORK/update" "$WORK/update/status" "$WORK/update/request" "$WORK/backups" "$WORK/wal-spool"   # mounted by compose.db.yaml (next to secrets)
 for name in app_key db_migrate_password db_app_password; do
   install -m 0444 "$STACK_DIR/secrets/$name" "$WORK/secrets/$name" 2>/dev/null || finish mislukt "Geheim $name van de stack ontbreekt."
 done

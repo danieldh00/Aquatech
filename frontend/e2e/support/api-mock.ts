@@ -786,6 +786,9 @@ async function mockBackups(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/admin/backups/pull-token'), (route) =>
+    route.fulfill({ json: { set: false, set_at: null } }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/admin/backups/drive'), (route) =>
     route.fulfill({
       json: {

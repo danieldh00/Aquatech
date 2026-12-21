@@ -20,7 +20,7 @@ MODE="${2:-}"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker du df
 
-OLD_APP_DIR="${OLD_APP_DIR:-/opt/apps/aquatech}"
+OLD_APP_DIR="${OLD_APP_DIR:-$(backup_home)}"
 JOURNAL_MAX="${JOURNAL_MAX:-200M}"
 DOCKER_ROOT="${DOCKER_DATA_ROOT:-/var/lib/docker}"
 

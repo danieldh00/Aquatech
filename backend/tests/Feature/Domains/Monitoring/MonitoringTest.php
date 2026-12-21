@@ -163,7 +163,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(17, $first['ran']);
+        $this->assertSame(18, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -183,8 +183,8 @@ final class MonitoringTest extends TestCase
             ->assertJsonPath('open_incidents.0.key', 'wachtrij')
             ->assertJsonPath('checks.0.key', 'database')
             ->assertJsonPath('checks.0.status', 'ok')
-            ->assertJsonPath('checks.7.key', 'wachtrij')
-            ->assertJsonPath('checks.7.status', 'open')
+            ->assertJsonPath('checks.8.key', 'wachtrij')
+            ->assertJsonPath('checks.8.status', 'open')
             ->assertJsonMissingPath('open_incidents.0.tenant_id');
 
         $this->getJson('/api/admin/monitoring/incidents?state=open')->assertOk()->assertJsonCount(1, 'incidents')->assertJsonPath('next', null);
@@ -225,7 +225,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 17);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 18);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)

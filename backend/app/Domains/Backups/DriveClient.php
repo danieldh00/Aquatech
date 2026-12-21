@@ -142,6 +142,32 @@ final class DriveClient
     }
 
     /**
+     * A subfolder of the back-up folder (`wal` or `base`, ADR 0165), found or made. Looked up every round, so a folder
+     * removed by hand comes back.
+     *
+     * @throws DriveError
+     */
+    public function ensureSubfolder(string $parentId, string $name): string
+    {
+        $found = $this->api('GET', self::API.'/files', [
+            'q' => "name='".self::escape($name)."' and mimeType='".self::FOLDER_MIME."' and trashed=false and '".self::escape($parentId)."' in parents",
+            'fields' => 'files(id)', 'pageSize' => '1', 'spaces' => 'drive',
+        ]);
+        $this->ensureOk($found, 'zoeken naar de map');
+        $folderId = $found->json('files.0.id');
+        if (! is_string($folderId) || $folderId === '') {
+            $made = $this->api('POST', self::API.'/files?fields=id', ['name' => $name, 'mimeType' => self::FOLDER_MIME, 'parents' => [$parentId]]);
+            $this->ensureOk($made, 'aanmaken van de map');
+            $folderId = $made->json('id');
+        }
+        if (! is_string($folderId) || preg_match('/^[\w-]{1,120}$/', $folderId) !== 1) {
+            throw new DriveError('google_error', 'Google gaf geen map terug.');
+        }
+
+        return $folderId;
+    }
+
+    /**
      * Puts one file in the folder with a resumable upload; the file is sent as a stream, never read whole.
      *
      * @return array{drive_id: string, size: int}
@@ -183,13 +209,15 @@ final class DriveClient
     }
 
     /**
-     * The back-ups in the folder (dumps and their .hmac), newest first by name; follows Drive's pages.
+     * The back-ups in the folder (dumps and their .hmac), newest first by name; follows Drive's pages. With
+     * `$archive` the WAL files or base backups of that subfolder instead (ADR 0165).
      *
+     * @param  'wal'|'base'|null  $archive
      * @return list<DriveFile>
      *
      * @throws DriveError
      */
-    public function list(string $folderId): array
+    public function list(string $folderId, ?string $archive = null): array
     {
         $listed = [];
         $pageToken = null;
@@ -213,7 +241,7 @@ final class DriveClient
                 continue;
             }
             $dump = str_ends_with($file['name'], '.hmac') ? substr($file['name'], 0, -5) : $file['name'];
-            if (ServerBackups::madeAt($dump) === null) {
+            if ($archive === null ? ServerBackups::madeAt($dump) === null : CloudArchive::kindOf($dump) !== $archive) {
                 continue;
             }
             $sha256 = $file['sha256Checksum'] ?? '';

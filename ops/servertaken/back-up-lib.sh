@@ -9,10 +9,16 @@
 #   STACK_DIR/update/request       written by the app (group 82): back-up-schema.json, back-up-aanvraag.json, herstelbestanden/
 #   STACK_DIR/update/status        written here, read-only in the app: back-ups.json, herstel.json, herstelbron.json
 #   STACK_DIR/backups              read-only mirror for the app (servertaak 0005), also hersteltest.json (0007)
+#   STACK_DIR/backups/wal, /base   WAL files and weekly base backups for the Drive copy (servertaak 0021, ADR 0165)
+#   STACK_DIR/wal-spool            PostgreSQL's archive_command writes here (DB_MODE=eigen, servertaak 0021)
+# OLD_APP_DIR is /opt/apps/aquatech on apps01; a stack with its own database names its own (BACKUP_HOME in .env).
 
-OLD_APP_DIR="${OLD_APP_DIR:-/opt/apps/aquatech}"
+OLD_APP_DIR="${OLD_APP_DIR:-$(backup_home)}"
 DUMP_DIR="${DUMP_DIR:-$OLD_APP_DIR/backups/postgres}"
 KEY_FILE="${KEY_FILE:-$OLD_APP_DIR/secrets/master-key}"
+if [ -z "${PROD_DB_CONTAINER:-}" ] && [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ]; then
+  PROD_DB_CONTAINER="$STACK-db-1"
+fi
 PROD_DB_CONTAINER="${PROD_DB_CONTAINER:-aquatech-postgres}"
 PROD_DB_NAME="${PROD_DB_NAME:-aquatech}"
 SCHEMA="${DB_SCHEMA:-hub}"
@@ -22,6 +28,13 @@ STATUS_DIR="$UPDATE_DIR/status"
 REQUEST_DIR="$UPDATE_DIR/request"
 FILES_DIR="$REQUEST_DIR/herstelbestanden"
 MIRROR_DIR="$STACK_DIR/backups"
+WAL_OUT_DIR="$MIRROR_DIR/wal"
+BASE_OUT_DIR="$MIRROR_DIR/base"
+WAL_SPOOL_DIR="${WAL_SPOOL_DIR:-$STACK_DIR/wal-spool}"
+# BACKUP_CHAIN=off (VPS, ADR 0165): no incremental chain; the weekly full backup is the base backup for WAL replay and
+# only the newest one stays local.
+BACKUP_CHAIN="${BACKUP_CHAIN:-$(env_get BACKUP_CHAIN "$STACK_DIR/.env" 2>/dev/null || true)}"
+[ "$BACKUP_CHAIN" = off ] || BACKUP_CHAIN=on
 APP_GID="${APP_GID:-82}"
 # A dump name as pg-backup.sh writes it; an uploaded or Drive file is renamed to <uuid>.dump.enc by the app.
 DUMP_NAME_RE='^hub-[0-9]{8}-[0-9]{6}\.dump\.enc$'
@@ -533,4 +546,159 @@ rename_dump_schema() { # <work dir> <new name>
   [ "$rc" = 0 ] || { SOURCE_ERROR="De back-up kon niet als kopie worden klaargezet."; rm -f "$work/hernoemd.dump"; return 1; }
   mv -f "$work/hernoemd.dump" "$work/bron.dump"; chmod 600 "$work/bron.dump"
   docker exec -i "$PROD_DB_CONTAINER" pg_restore -l <"$work/bron.dump" >"$work/bron.lijst" 2>/dev/null || true
+}
+
+# ---------- WAL archive and base backups for the cloud copy (DB_MODE=eigen, ADR 0165, servertaak 0021) ----------
+# PostgreSQL's archive_command copies each finished WAL file into WAL_SPOOL_DIR (plain, root/postgres only). The timer
+# of 0021 compresses, encrypts (master key) and signs (.hmac) each one into the read-only mirror (backups/wal), where
+# the app's Drive round picks it up. The newest full backup of 0009 is linked into backups/base under a name that holds
+# its first WAL segment, so the WAL needed for a replay is known from the name alone. After each Drive round the app
+# writes the names it saw on Drive to request/drive-gekopieerd.json; a local copy goes only when it is on Drive AND
+# older than LOCAL_KEEP_MINUTES (one day). The newest base backup always stays.
+
+WAL_FILE_RE='^([0-9A-F]{24}(\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)$'
+WAL_OUT_RE='^wal-([0-9A-F]{24}(\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)\.gz\.enc$'
+BASE_OUT_RE='^base-[0-9]{8}-[0-9]{6}-[0-9A-F]{24}\.tar\.enc$'
+DRIVE_ACK_FILE="$REQUEST_DIR/drive-gekopieerd.json"
+DRIVE_ACK_MAX_BYTES=1048576
+LOCAL_KEEP_MINUTES="${LOCAL_KEEP_MINUTES:-1440}"
+
+# The mirror directories for WAL and base backups: root:APP_GID 0750, like the mirror itself (servertaak 0005).
+ensure_cloud_dirs() {
+  local dir
+  for dir in "$MIRROR_DIR" "$WAL_OUT_DIR" "$BASE_OUT_DIR"; do
+    [ ! -L "$dir" ] || die "$dir is een symlink; weigert"
+    install -d -m 0750 "$dir"
+    chgrp "$APP_GID" "$dir" 2>/dev/null || log "LET OP: groep van $dir niet gezet; de app kan hem dan niet lezen"
+  done
+}
+
+# Makes <file> and its .hmac readable for the app (root:APP_GID 0640). Never through a symlink.
+publish_file() { # <file>
+  local path
+  for path in "$1" "$1.hmac"; do
+    [ -f "$path" ] && [ ! -L "$path" ] || continue
+    chgrp "$APP_GID" "$path" 2>/dev/null || true
+    chmod 0640 "$path"
+  done
+}
+
+# The first WAL segment a backup needs, from the WAL-Ranges of its backup_manifest (16 MB segments, the default).
+start_segment() { # <backup_manifest>
+  local timeline lsn high low
+  timeline="$(grep -o '"Timeline": *[0-9]\+' "$1" 2>/dev/null | head -n1 | grep -o '[0-9]\+$')"
+  lsn="$(grep -o '"Start-LSN": *"[0-9A-Fa-f]\+/[0-9A-Fa-f]\+"' "$1" 2>/dev/null | head -n1 | grep -o '[0-9A-Fa-f]\+/[0-9A-Fa-f]\+')"
+  [[ "$timeline" =~ ^[0-9]+$ && "$lsn" =~ ^[0-9A-Fa-f]{1,8}/[0-9A-Fa-f]{1,8}$ ]] || return 1
+  high="${lsn%/*}"; low="${lsn#*/}"
+  printf '%08X%08X%08X' "$timeline" "$((16#$high))" "$(( 16#$low >> 24 ))"
+}
+
+# Links the newest full backup of 0009 into backups/base as base-<stamp>-<first segment>.tar.enc (+ .hmac).
+# A hard link: no second copy on disk; another file system gets a copy.
+publish_base() {
+  local rel segment stamp out source
+  rel="$(list_physical | grep -- '-volledig$' | tail -n1)"
+  [ -n "$rel" ] || return 0
+  segment="$(start_segment "$PHYS_DIR/$rel/backup_manifest")" || { log "eerste WAL-segment van $rel onbekend"; return 1; }
+  stamp="${rel#*/}"; stamp="${stamp%-volledig}"
+  out="$BASE_OUT_DIR/base-$stamp-$segment.tar.enc"
+  [[ "${out##*/}" =~ $BASE_OUT_RE ]] || return 1
+  [ -f "$out" ] && [ -f "$out.hmac" ] && return 0
+  ensure_cloud_dirs
+  source="$PHYS_DIR/$rel/data.tar.enc"
+  [ -f "$source.hmac" ] || mac_of "$source" >"$source.hmac"
+  rm -f "$out.bezig"
+  ln "$source" "$out.bezig" 2>/dev/null || cp "$source" "$out.bezig" || { rm -f "$out.bezig"; return 1; }
+  cp "$source.hmac" "$out.hmac" || { rm -f "$out.bezig"; return 1; }
+  mv -f "$out.bezig" "$out"
+  publish_file "$out"
+  log "basisback-up klaargezet voor de Drive-kopie: ${out##*/}"
+}
+
+# Moves every finished WAL file from the spool into backups/wal: gzip, encrypt, check (decrypt + gzip -t), .hmac, then
+# the spool file goes. Sets SHIPPED (count) and SHIP_ERROR. Stops at the first failure; the rest stays in the spool.
+ship_wal() {
+  local name file out
+  SHIPPED=0; SHIP_ERROR=""
+  [ -d "$WAL_SPOOL_DIR" ] && [ ! -L "$WAL_SPOOL_DIR" ] || return 0
+  ensure_cloud_dirs
+  while read -r name; do
+    [[ "$name" =~ $WAL_FILE_RE ]] || continue
+    file="$WAL_SPOOL_DIR/$name"
+    [ -f "$file" ] && [ ! -L "$file" ] || continue
+    out="$WAL_OUT_DIR/wal-$name.gz.enc"
+    if ! gzip -c "$file" | encrypt >"$out.bezig" || ! decrypt_file "$out.bezig" 2>/dev/null | gzip -t 2>/dev/null; then
+      rm -f "$out.bezig"; SHIP_ERROR="WAL-bestand $name kon niet worden versleuteld"; return 1
+    fi
+    mac_of "$out.bezig" >"$out.hmac.bezig" && mv -f "$out.hmac.bezig" "$out.hmac" && mv -f "$out.bezig" "$out" \
+      || { rm -f "$out.bezig" "$out.hmac.bezig"; SHIP_ERROR="WAL-bestand $name kon niet worden weggezet"; return 1; }
+    publish_file "$out"
+    rm -f "$file"
+    SHIPPED=$((SHIPPED + 1))
+  done < <(find "$WAL_SPOOL_DIR" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort)
+}
+
+# The WAL and base names the app last saw on Google Drive (request/drive-gekopieerd.json). Only names in the exact form
+# of this task count; anything else in the file is ignored.
+drive_copied() {
+  [ -f "$DRIVE_ACK_FILE" ] && [ ! -L "$DRIVE_ACK_FILE" ] || return 0
+  [ "$(stat -c %s "$DRIVE_ACK_FILE")" -le "$DRIVE_ACK_MAX_BYTES" ] || return 0
+  grep -oE '"(wal|base)-[0-9A-F.a-z-]+"' "$DRIVE_ACK_FILE" | tr -d '"' | while read -r name; do
+    [[ "$name" =~ $WAL_OUT_RE || "$name" =~ $BASE_OUT_RE ]] && printf '%s\n' "$name"
+  done | sort -u
+}
+
+# Local WAL and base copies: the ones on Drive and older than LOCAL_KEEP_MINUTES go (with their .hmac); the newest base
+# backup always stays; half-written files of a crashed run go after six hours. Sets PRUNED (count).
+prune_local_copies() {
+  local copied newest_base dir name
+  PRUNED=0
+  copied="$(drive_copied)"
+  newest_base="$(find "$BASE_OUT_DIR" -maxdepth 1 -type f -name 'base-*.tar.enc' -printf '%f\n' 2>/dev/null | sort | tail -n1)"
+  for dir in "$WAL_OUT_DIR" "$BASE_OUT_DIR"; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    while read -r name; do
+      [[ "$name" =~ $WAL_OUT_RE || "$name" =~ $BASE_OUT_RE ]] || continue
+      [ "$name" != "$newest_base" ] || continue
+      grep -qxF -- "$name" <<<"$copied" || continue
+      rm -f -- "${dir:?}/$name" "${dir:?}/$name.hmac"
+      PRUNED=$((PRUNED + 1))
+    done < <(find "$dir" -maxdepth 1 -type f -mmin "+$LOCAL_KEEP_MINUTES" -printf '%f\n' 2>/dev/null)
+    find "$dir" -maxdepth 1 -type f -name '*.bezig' -mmin +360 -delete 2>/dev/null || true
+  done
+}
+
+# Minutes since the oldest of the given files was last changed (0 when there is none).
+oldest_minutes() { # <find args...>
+  local oldest
+  oldest="$(find "$@" -type f -printf '%T@\n' 2>/dev/null | sort -n | head -n1)"
+  [ -n "$oldest" ] || { echo 0; return 0; }
+  echo $(( ( $(date +%s) - ${oldest%.*} ) / 60 ))
+}
+
+# update/status/wal.json for Beheer and Bewaking (check `wal-archief`): archiver state, spool, what is not on Drive yet.
+write_wal_status() { # [error message]
+  local archiver archived_count failed_count last_archived last_failed spool spool_age pending=0 pending_age=0 copied name dir newest_epoch=0 mtime newest_base
+  archiver="$(prod_psql -c "SELECT archived_count, failed_count, coalesce(to_char(last_archived_time AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ''), coalesce(to_char(last_failed_time AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), '') FROM pg_stat_archiver" 2>/dev/null | head -n1)"
+  IFS='|' read -r archived_count failed_count last_archived last_failed <<<"$archiver"
+  [[ "$archived_count" =~ ^[0-9]+$ ]] || archived_count=0
+  [[ "$failed_count" =~ ^[0-9]+$ ]] || failed_count=0
+  [[ "$last_archived" =~ ^[0-9T:Z-]+$ ]] || last_archived=""
+  [[ "$last_failed" =~ ^[0-9T:Z-]+$ ]] || last_failed=""
+  spool="$(find "$WAL_SPOOL_DIR" -maxdepth 1 -type f 2>/dev/null | wc -l)"
+  spool_age="$(oldest_minutes "$WAL_SPOOL_DIR" -maxdepth 1)"
+  copied="$(drive_copied)"
+  local now; now="$(date +%s)"
+  for dir in "$WAL_OUT_DIR" "$BASE_OUT_DIR"; do
+    while read -r mtime name; do
+      [[ "$name" =~ $WAL_OUT_RE || "$name" =~ $BASE_OUT_RE ]] || continue
+      mtime="${mtime%.*}"
+      [[ "$name" =~ $WAL_OUT_RE ]] && (( mtime > newest_epoch )) && newest_epoch="$mtime"
+      grep -qxF -- "$name" <<<"$copied" && continue
+      pending=$((pending + 1))
+      (( (now - mtime) / 60 > pending_age )) && pending_age=$(( (now - mtime) / 60 ))
+    done < <(find "$dir" -maxdepth 1 -type f -printf '%T@ %f\n' 2>/dev/null)
+  done
+  newest_base="$(find "$BASE_OUT_DIR" -maxdepth 1 -type f -name 'base-*.tar.enc' -printf '%f\n' 2>/dev/null | sort | tail -n1)"
+  write_status wal.json "{\"archive_mode\":\"$(prod_psql -c 'SHOW archive_mode' 2>/dev/null | head -n1 | tr -cd 'a-z')\",\"archived_count\":$archived_count,\"failed_count\":$failed_count,\"last_archived_at\":\"$last_archived\",\"last_failed_at\":\"$last_failed\",\"spool_files\":${spool:-0},\"spool_oldest_minutes\":$spool_age,\"newest_shipped_at\":\"$( (( newest_epoch > 0 )) && date -u -d "@$newest_epoch" +%Y-%m-%dT%H:%M:%SZ)\",\"newest_base\":\"$newest_base\",\"not_on_drive\":$pending,\"not_on_drive_oldest_minutes\":$pending_age,\"error\":\"$(json_text "${1:-}")\",\"checked_at\":\"$(now_utc)\"}"
 }

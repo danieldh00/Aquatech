@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Log;
  * are not on Drive yet in the folder (each with its `.hmac`), then removes dumps on Drive older than `keep_days` (the
  * newest 3 per schema always stay). What goes to Google is already encrypted on the server: Google cannot read it.
  * One round at a time; automatic rounds wait 15 minutes after a failure and stop when Google asks to connect again;
- * "Nu uploaden" always runs.
+ * "Nu uploaden" always runs. On a stack with its own database the same round copies the WAL files and base backups
+ * (DriveArchiveCopy, ADR 0165).
  *
  * @phpstan-type SyncResult array{uploaded: list<string>, removed: list<string>, skipped?: string, error?: string, code?: string}
  */
@@ -28,6 +29,7 @@ final class DriveBackup
         private readonly DriveSettings $settings,
         private readonly DriveClient $client,
         private readonly ServerBackups $backups,
+        private readonly DriveArchiveCopy $archive,
     ) {}
 
     /**
@@ -117,12 +119,22 @@ final class DriveBackup
                 $this->settings->record(true, 'upload', $backup['name'].' geüpload ('.$backup['size'].' bytes)', $source);
             }
             $removed = $this->prune($folderId, $since);
+            // WAL files and base backups of a stack with its own database (ADR 0165); nothing on apps01.
+            $archive = $this->archive->sync($folderId, $keepDays);
+            if ($archive['uploaded'] !== []) {
+                $count = count($archive['uploaded']);
+                $this->settings->record(true, 'upload', $count.' WAL- en basisback-upbestand'.($count === 1 ? '' : 'en').' geüpload', $source);
+            }
+            if ($archive['removed'] !== []) {
+                $count = count($archive['removed']);
+                $this->settings->record(true, 'opruimen', $count.' oud'.($count === 1 ? ' WAL- of basisback-upbestand' : 'e WAL- en basisback-upbestanden').' op Drive verwijderd', $source);
+            }
             if ($removed !== []) {
                 $this->settings->saveState(['uploaded' => array_values(array_filter($this->settings->state()['uploaded'], static fn (array $entry): bool => ! in_array($entry['name'], $removed, true)))]);
                 $count = count($removed);
                 $this->settings->record(true, 'opruimen', $count.' oude back-up'.($count === 1 ? '' : 's')." op Drive verwijderd (bewaartermijn: {$keepDays} dagen)", $source);
             }
-            if ($uploaded === [] && $removed === [] && $source === 'handmatig') {
+            if ($uploaded === [] && $removed === [] && $archive['uploaded'] === [] && $source === 'handmatig') {
                 $this->settings->record(true, 'upload', 'Alles staat al op Google Drive', $source);
             }
 

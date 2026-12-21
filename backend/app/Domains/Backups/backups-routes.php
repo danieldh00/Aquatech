@@ -14,6 +14,12 @@ use App\Domains\Backups\Http\SyncDriveController;
 use App\Domains\Backups\Http\TestDriveController;
 use App\Domains\Backups\Http\UpdateCheckController;
 use App\Domains\Backups\Http\UpdateDriveController;
+use App\Domains\Backups\Pull\Http\CreateBackupPullTokenController;
+use App\Domains\Backups\Pull\Http\DownloadBackupController;
+use App\Domains\Backups\Pull\Http\LatestBackupController;
+use App\Domains\Backups\Pull\Http\RestoreTestResultController;
+use App\Domains\Backups\Pull\Http\ShowBackupPullTokenController;
+use App\Domains\Backups\Pull\RequireBackupPullToken;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -71,3 +77,19 @@ Route::middleware(['auth:sanctum', 'throttle:5,15,backups-restore', 'right:behee
     Route::post('/records/open', [RecordRestoreController::class, 'open'])->name('backups.records.open');
     Route::post('/records/{kind}/{id}', [RecordRestoreController::class, 'restore'])->name('backups.records.restore');
 });
+
+/*
+ * Pull API for the restore test on the home Proxmox (ADR 0165, servertaak 0022): no user, only the dedicated bearer
+ * token (60 calls a minute, file-cache limiter). It can read the newest encrypted backups and report a result,
+ * nothing else. The token is made in Beheer > Systeem > Back-ups > Hersteltest; making it acts on the whole database,
+ * so it also needs a single organisation.
+ */
+Route::middleware(RequireBackupPullToken::class)->prefix('backups')->group(function (): void {
+    Route::get('/latest', LatestBackupController::class)->name('backups.pull.latest');
+    Route::get('/files/{name}', DownloadBackupController::class)->where('name', '[A-Za-z0-9.-]{1,80}')->name('backups.pull.file');
+    Route::post('/restore-test-result', RestoreTestResultController::class)->name('backups.pull.restore-test-result');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->get('admin/backups/pull-token', ShowBackupPullTokenController::class)->name('backups.pull-token.show');
+Route::middleware(['auth:sanctum', 'throttle:6,1,backups-pull-token', 'right:beheer', RequireSingleOrganisation::class])
+    ->post('admin/backups/pull-token', CreateBackupPullTokenController::class)->name('backups.pull-token.create');

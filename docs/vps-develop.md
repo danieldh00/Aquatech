@@ -32,7 +32,7 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 - Changing ops files later: `0001` again on the new SHA moves the checkout, then `0002 hub-test --force`.
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
 - Roll back: `docker compose -p hub-test down` stops it; the tunnel can be paused in Cloudflare.
-- Not covered: production data, backups/WAL on the VPS, DNS switch of the production hostname.
+- Not covered here: DNS switch of the production hostname. Backups: see below (ADR 0165).
 
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
@@ -48,3 +48,25 @@ The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the 
 documents live in the `storage` volume. Run 0017 with `--geheimen-houden` to keep the service keys (inert while egress is closed). Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
 the other two files, then `0020 hub-test <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
 keep it closed (egress `dicht`, no real mail) and treat the VPS like production for access.
+
+## Backups on the VPS and the restore test at home (ADR 0165)
+
+The VPS keeps one day of backups; everything older is on Google Drive; the restore test runs on the home Proxmox.
+Run from a fixed commit `<sha>` of master that holds servertaken 0021/0022.
+
+On the VPS (as root):
+1. Put the checkout on `<sha>` and restart the stack on it, so the database gets the `/wal-spool` mount and the app the
+   `/backups` mount: `0001-stack-aanmaken.sh hub-test <sha>`, then `0002-stack-bijwerken.sh hub-test --force`.
+2. Master key: `0021-wal-archief-vps.sh hub-test --sleutel-zetten`, paste the master key from the vault (the same key
+   goes on the Proxmox). Only once; it is never overwritten.
+3. `0021-wal-archief-vps.sh hub-test --installeren`: archiving on (the database restarts once, a few seconds), dump
+   and WAL timers, and 0005/0008/0009/0010 for this stack. Check with `--diagnose`.
+4. In the app (Beheer > Systeem > Back-ups): connect Google Drive (tab Google Drive) and make the token in the tab
+   Hersteltest ("Hersteltest op de Proxmox").
+
+On a small Debian VM with Docker on the Proxmox (outbound HTTPS only):
+1. `git clone` the repository and check out `<sha>`.
+2. `0022-hersteltest-proxmox.sh --instellen https://<host>` and paste the token; `0022 --sleutel-zetten` and paste the
+   master key.
+3. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
+   Hersteltest tab; Bewaking warns when it is older than 9 days.

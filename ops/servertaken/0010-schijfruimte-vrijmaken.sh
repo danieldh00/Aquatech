@@ -14,7 +14,7 @@
 #            Never touched: the master key and other secrets, pgdata of any database, the physical chains (fysiek/),
 #            the restore-test and status files, the `laatste-geslaagd` marker. Every removed dump also leaves the
 #            read-only mirror of servertaak 0005 (hard link), otherwise no space would be freed.
-# Gebruik:   sudo ops/servertaken/0010-schijfruimte-vrijmaken.sh hub-prod [--uitvoeren|--installeren]
+# Gebruik:   sudo ops/servertaken/0010-schijfruimte-vrijmaken.sh <hub-prod|stack with its own database> [--uitvoeren|--installeren]
 #              zonder optie   dry run: lists what would go, with sizes and the expected free percentage; removes nothing
 #              --uitvoeren    removes it, reports free space before and after, refreshes schijf.json (servertaak 0008)
 #              --installeren  daily timer hub-schijfruimte.timer (05:45, before the backups and the 06:15 report) that
@@ -31,18 +31,20 @@ source "$HERE/lib.sh"
 
 use_stack "${1:-}"
 MODE="${2:-}"
-[ "$STACK" = hub-prod ] || die "alleen voor hub-prod (de oude app en de back-ups staan bij productie)"
+require_backup_stack
 [[ -z "$MODE" || "$MODE" == --uitvoeren || "$MODE" == --installeren ]] || die "onbekende optie: $MODE (alleen --uitvoeren of --installeren)"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker du df find
 
-OLD_APP_DIR="${OLD_APP_DIR:-/opt/apps/aquatech}"
+OLD_APP_DIR="${OLD_APP_DIR:-$(backup_home)}"
 DUMP_DIR="${DUMP_DIR:-$OLD_APP_DIR/backups/postgres}"
 BASE_DIR="${BASE_DIR:-$OLD_APP_DIR/backups/basebackup}"
 WAL_DIR="${WAL_DIR:-$OLD_APP_DIR/wal-archive}"
 OLD_APP_BACKUP_DIRS="${OLD_APP_BACKUP_DIRS:-$OLD_APP_DIR/backups $OLD_APP_DIR/data/backups}"
 MIRROR_DIR="$STACK_DIR/backups"
 DOCKER_ROOT="${DOCKER_DATA_ROOT:-/var/lib/docker}"
+# The VPS keeps one day locally (ADR 0165): KEEP_HUB_DUMPS=1 in the stack's .env (servertaak 0021 sets it).
+KEEP_HUB_DUMPS="${KEEP_HUB_DUMPS:-$(env_get KEEP_HUB_DUMPS "$STACK_DIR/.env" 2>/dev/null || true)}"
 KEEP_HUB_DUMPS="${KEEP_HUB_DUMPS:-7}"
 KEEP_OLD_DUMPS="${KEEP_OLD_DUMPS:-3}"
 KEEP_OLD_APP_BACKUPS="${KEEP_OLD_APP_BACKUPS:-3}"

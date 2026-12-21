@@ -182,3 +182,21 @@ write_update_status() { # <current> <available> <channel>
   printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s,"diskFreeGb":%s,"containers":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" "$free_gb" "$(container_health_json)" >"$tmp"
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/status.json"
 }
+
+# Backup tasks (0005, 0008, 0009, 0010, 0021) run on production next to the old app's PostgreSQL (hub-prod,
+# DB_MODE=bestaand on apps01) or on a stand-alone stack with its own database (DB_MODE=eigen: the VPS, ADR 0165, or a
+# rebuilt server). Anything else is refused.
+require_backup_stack() {
+  [ "$STACK" = hub-prod ] && return 0
+  [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ] && return 0
+  die "deze taak is alleen voor hub-prod of een stack met een eigen database (DB_MODE=eigen)"
+}
+
+# Where the host's own backup files and the master key live (dumps in backups/postgres, key in secrets/master-key).
+# apps01 and the noodherstel runbook: /opt/apps/aquatech. The VPS sets BACKUP_HOME in the stack's .env (0021).
+backup_home() {
+  local home=""
+  [ -f "$STACK_DIR/.env" ] && home="$(env_get BACKUP_HOME "$STACK_DIR/.env" 2>/dev/null || true)"
+  [[ "$home" =~ ^/[A-Za-z0-9/_.-]+$ ]] || home=/opt/apps/aquatech
+  printf '%s' "$home"
+}
