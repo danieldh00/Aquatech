@@ -108,6 +108,21 @@ describe('DriveSection', () => {
   })
 })
 
+describe('DriveSection scrolling', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('scrolls into view when opened with #drive', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    await mountView(GoogleDriveView, { 'GET /api/admin/backups/drive': [200, { drive: drive() }] }, '/back-ups#drive')
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('GoogleDriveTerugView', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

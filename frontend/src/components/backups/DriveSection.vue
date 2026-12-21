@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
 import {
@@ -45,6 +45,7 @@ interface DriveForm {
 }
 
 const route = useRoute()
+const section = useTemplateRef<HTMLElement>('section')
 const drive = ref<DriveBackup | null>(null)
 const form = ref<DriveForm | null>(null)
 const loadError = ref<string | null>(null)
@@ -85,6 +86,11 @@ onMounted(async () => {
   if (route.query.drive === 'verbonden') notice.value = 'Verbonden met Google Drive.'
   try {
     fill(await drivePreload.take())
+    // The router does not scroll to a hash: after the Google return or an old bookmark, bring this section into view.
+    if (route.hash === '#drive') {
+      await nextTick()
+      section.value?.scrollIntoView()
+    }
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
@@ -183,6 +189,7 @@ const kinds: Record<string, string> = {
 <template>
   <section
     id="drive"
+    ref="section"
     class="stack"
     aria-labelledby="drive-title"
   >
