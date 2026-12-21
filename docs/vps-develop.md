@@ -37,7 +37,14 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
 (scp asks for the VPS password), then on the VPS
-`sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test /root/hub-kopie/<file>.dump.enc /root/hub-kopie/<file>.sleutel`.
+`sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test ~/hub-kopie/<file>.dump.enc ~/hub-kopie/<file>.sleutel`.
 The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer, every stored secret,
 session, token and queued job deleted. Passwords of users stay, so log in with the normal account. Enter only test keys in
-Beheer. Delete `/root/hub-kopie/` after use; running 0017 again replaces everything with a fresh copy.
+Beheer. Delete `~/hub-kopie/` after use; running 0017 again replaces everything with a fresh copy.
+
+### App key and uploaded files (0019 + 0020)
+
+The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the production `app_key`, and photos and
+documents live in the `storage` volume. Run 0017 with `--geheimen-houden` to keep the service keys (inert while egress is closed). Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
+the other two files, then `0020 hub-test <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
+keep it closed (egress `dicht`, no real mail) and treat the VPS like production for access.

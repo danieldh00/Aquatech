@@ -4,7 +4,7 @@
 #            Read-only for production: only `pg_dump`. The copy is encrypted with a NEW random passphrase that is
 #            written next to it (never the master key: the key of the real backups never leaves apps01).
 # Gebruik:   sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod [--verzenden <gebruiker@host>]
-#            --verzenden  copies the two files with scp to /root/hub-kopie/ on that host (scp asks for the password).
+#            --verzenden  copies the files with scp to ~/hub-kopie/ (home of that user) on that host (scp asks for the password).
 #            Without it the files stay in <stack>/backups/kopie/ and you copy them yourself.
 # Vereist:   root; docker; the production database container (PROD_DB_CONTAINER, default aquatech-postgres, healthy).
 # Idempotent: yes; every run makes a fresh pair and removes the older pairs of this task (only this folder).
@@ -58,9 +58,9 @@ find "$OUT" -maxdepth 1 -type f \( -name 'hub-kopie-*.dump.enc' -o -name 'hub-ko
 log "klaar: $FILE ($(du -h "$FILE" | cut -f1), sha256 $(sha256sum "$FILE" | cut -c1-16)…)"
 
 if [ "$MODE" = --verzenden ]; then
-  log "versturen naar $TARGET:/root/hub-kopie/ (scp vraagt om het wachtwoord)"
-  ssh "$TARGET" 'umask 077; mkdir -p /root/hub-kopie' || die "verbinding met $TARGET mislukt"
-  scp "$FILE" "$KEY" "$TARGET:/root/hub-kopie/" || die "versturen mislukt"
+  log "versturen naar $TARGET:~/hub-kopie/ (scp vraagt om het wachtwoord)"
+  ssh "$TARGET" 'umask 077; mkdir -p hub-kopie' || die "verbinding met $TARGET mislukt"
+  scp "$FILE" "$KEY" "$TARGET:hub-kopie/" || die "versturen mislukt"
   log "verstuurd. Op de VPS: servertaak 0017 met deze twee bestanden"
 else
   log "kopieer beide bestanden apart naar de VPS (de .sleutel hoort er nooit in dezelfde chat of mail bij)"

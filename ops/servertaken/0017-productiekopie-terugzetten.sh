@@ -6,7 +6,9 @@
 #              - every stored secret (Laravel-encrypted value) is deleted from the settings, plus sessions, tokens,
 #                queued and failed jobs, cache and push subscriptions: nothing of production keeps working here.
 #            The stack's own app_key stays; the copy's encrypted values would be unreadable with it anyway.
-# Gebruik:   sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test <hub-kopie-….dump.enc> <hub-kopie-….sleutel>
+# Gebruik:   sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test <hub-kopie-….dump.enc> <hub-kopie-….sleutel> [--geheimen-houden]
+#            --geheimen-houden keeps the encrypted settings (keys of external services) in the copy. They only work
+#            after 0020 installed the production app_key, and stay inert while EGRESS=dicht (nothing can leave).
 # Vereist:   root; docker; stack hub-test with DB_MODE=eigen created and running (0001, 0002).
 # Idempotent: yes; every run starts with an empty schema. Whatever was entered on develop before is gone.
 # Terugdraaien: run it again with another copy, or `docker compose -p hub-test down -v` and 0001/0002 for an empty stack.
@@ -15,7 +17,12 @@ source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
 [ "$STACK" = hub-test ] || die "deze taak is alleen voor hub-test (nooit voor productie)"
-DUMP="${2:-}"; KEYFILE="${3:-}"
+DUMP="${2:-}"; KEYFILE="${3:-}"; KEEP_SECRETS=0
+case "${4:-}" in
+  '') ;;
+  --geheimen-houden) KEEP_SECRETS=1 ;;
+  *) die "onbekende optie: ${4} (alleen --geheimen-houden)" ;;
+esac
 [ -s "$DUMP" ] && [ -s "$KEYFILE" ] || die "geef <kopie.dump.enc> en <kopie.sleutel> (bestaande, niet lege bestanden)"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl
@@ -75,10 +82,13 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA :"schema" TO app;
 SQL
 
 log "geheimen, sessies en wachtrij uit de kopie wissen"
-psql_pg -v schema="$SCHEMA" <<'SQL'
+psql_pg -v schema="$SCHEMA" -v keep="$KEEP_SECRETS" <<'SQL'
 SET search_path = :"schema";
 -- Every secret setting is a Laravel-encrypted value ({"enc": ...}, also nested in a service's config).
+\if :keep
+\else
 DELETE FROM settings WHERE value::text LIKE '%eyJpdiI6%' OR key = 'healthApi';
+\endif
 DO $$
 DECLARE t text;
 BEGIN
@@ -92,7 +102,7 @@ BEGIN
 END $$;
 SQL
 left="$(psql_pg -At -v schema="$SCHEMA" -c "SELECT count(*) FROM $SCHEMA.settings WHERE value::text LIKE '%eyJpdiI6%'")"
-[ "$left" = 0 ] || die "er staan nog $left versleutelde instellingen in de kopie; de app is niet gestart"
+[ "$KEEP_SECRETS" = 1 ] || [ "$left" = 0 ] || die "er staan nog $left versleutelde instellingen in de kopie; de app is niet gestart"
 
 log "stack starten (migraties lopen mee)"
 bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
