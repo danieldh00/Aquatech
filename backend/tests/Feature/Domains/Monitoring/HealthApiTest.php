@@ -11,8 +11,10 @@ use App\Domains\Monitoring\MonitorIncident;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -44,6 +46,7 @@ final class HealthApiTest extends TestCase
     protected function tearDown(): void
     {
         @unlink(storage_path('app/private/health-api-token.sha256'));
+        Cache::store('file')->forget(HealthToken::CACHE_KEY);
         CarbonImmutable::setTestNow();
         parent::tearDown();
     }
@@ -123,6 +126,7 @@ final class HealthApiTest extends TestCase
     {
         (new Settings)->forget('healthApi');
         @unlink(storage_path('app/private/health-api-token.sha256'));
+        Cache::store('file')->forget(HealthToken::CACHE_KEY);
 
         $this->get('/api/health', $this->bearer())->assertStatus(401);
     }
@@ -163,6 +167,23 @@ final class HealthApiTest extends TestCase
         $this->get('/api/health', $this->bearer('wrong'))->assertStatus(429);
         $this->get('/api/health')->assertStatus(429);
         $this->get('/api/health', $this->bearer())->assertOk();
+    }
+
+    public function test_a_flood_of_wrong_tokens_reads_the_stored_hash_at_most_once(): void
+    {
+        Cache::store('file')->forget(HealthToken::CACHE_KEY);
+        $reads = 0;
+        DB::listen(function (QueryExecuted $query) use (&$reads): void {
+            if (str_contains($query->sql, 'settings')) {
+                $reads++;
+            }
+        });
+
+        for ($call = 0; $call <= RequireHealthToken::PER_MINUTE + 10; $call++) {
+            $this->get('/api/health', $this->bearer('wrong'));
+        }
+
+        $this->assertLessThanOrEqual(1, $reads);
     }
 
     public function test_the_token_never_appears_in_an_answer_a_log_line_or_an_error(): void
