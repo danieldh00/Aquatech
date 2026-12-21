@@ -211,13 +211,13 @@ for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afr
   out="$(get "$path" || true)"
   has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "$path got no answer: $out"
 done
-# The health API (Melding: TAK-0314): /health and /health/logs reach Laravel unredirected and refuse a call without token.
+# The health API (Melding: TAK-0314): /health and /health/logs reach Laravel unredirected and refuse a call without
+# token. nginx has no auth of its own, so a 401 can only come from Laravel. Busybox wget prints no headers on an error
+# status, so the WWW-Authenticate header and HSTS are checked in the backend tests, not here.
+if has "$conf" 'auth_basic\|auth_request'; then fail "nginx must not authenticate itself"; fi
 for path in /health /health/logs; do
   out="$(get "$path" -O /dev/null || true)"
   has "$out" 'HTTP/1.[01] 401' || fail "$path without token must be Laravel's 401: $out"
-  has "$out" 'www-authenticate: Bearer' || fail "$path did not answer from Laravel: $out"
-  out="$(get "$path" -O /dev/null --header 'X-Forwarded-Proto: https' || true)"
-  has "$out" 'strict-transport-security: max-age=31536000' || fail "$path: Strict-Transport-Security missing over https: $out"
 done
 # Other methods on page addresses: Laravel's 404 page.
 for path in /product/x/ /groep/x/ /zoeken/ /pagina/verzenden/ / /bestelling/abc/ /bestelling/abc/retour/; do
