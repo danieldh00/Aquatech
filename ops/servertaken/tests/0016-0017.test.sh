@@ -53,3 +53,5 @@ refuses 'geef <' bash "$T20" hub-test "$WORK/missing" "$WORK/k.sleutel"
 sed -i '/^EGRESS=/d' "$HUB_ROOT/hub-test/.env"
 refuses 'EGRESS is niet dicht' bash "$T20" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel"
 echo "ok - 0019/0020 guards"
+refuses 'onbekende optie' bash "$T17" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel" --alles
+echo "ok - 0017 refuses an unknown option"
