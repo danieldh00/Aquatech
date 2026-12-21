@@ -17,17 +17,22 @@ on the machine that fails do not protect against losing that machine.
 2. **Local = one day.** On the VPS `KEEP_HUB_DUMPS=1` (new `.env` setting read by `0010`; today fixed at 7). The dump of
    last night is the buffer between making it and the Drive upload; a failed upload stays visible in Bewaking
    (`fysieke-back-up`, Drive check).
-3. **Physical chain and WAL are not used on the VPS** (`BACKUP_CHAIN=off` in `.env`; `0009` then only runs the dump
-   and the restore requests). Recovery point is the last nightly dump (at most 24 h of data); the TransIP snapshot of the
-   subscription is the second layer for a whole-machine loss. If a smaller recovery point is needed later, WAL shipping to
-   the cloud is a separate decision. **This is a step back from point-in-time recovery on apps01: confirmed by Daniël
-   before it is built (decision card).**
+3. **WAL and weekly base backup go to the cloud too** (decision Daniël 2026-12-21, card: "WAL naar de cloud"; the
+   alternative "daily dump + snapshot only" was declined). PostgreSQL's `archive_command` writes to a local spool; the
+   Drive copy (same connection, one folder per kind: `dump/`, `wal/`, `base/`) uploads each WAL file and the weekly base
+   backup, each encrypted with its `.hmac`, and deletes the local copy only after a verified upload. Locally at most one day
+   (and the newest base backup) is kept. Recovery point is minutes, as on apps01. `0009`'s incremental physical chain is
+   not used on the VPS (`BACKUP_CHAIN=off`): base backup + WAL replace it. Cost: WAL volume on Drive (pruned with the
+   base backups it belongs to) and a longer restore (download + replay). The TransIP snapshot stays as a third layer.
+   If Drive is unreachable the spool keeps growing: Bewaking warns on spool age and a disk guard stops at the existing
+   free-space limits.
 4. **The restore test runs on the Proxmox** (a small VM with Docker, no inbound connection from the internet): a new
    task `0016-hersteltest-proxmox.sh` PULLS the newest dump from the production app, restores it into a throwaway
    `hub-hersteltest` project with the production images (compose.hersteltest.yaml, internal networks only), runs the same
-   smoke checks as `0007` and reports the outcome back. Nothing connects from the VPS to the home network.
-5. **Pull API** (same pattern as the health API, ADR 0163): `GET /api/backups/latest` (newest dump + `.hmac`, streamed
-   from the read-only `/backups` mount) and `POST /api/backups/restore-test-result` (the `hersteltest.json` document),
+   smoke checks as `0007` and reports the outcome back. Once a week it does a point-in-time trial from base backup +
+   WAL pulled the same way (replaces the weekly PITR trial of apps01, task 024). Nothing connects from the VPS to the home network.
+5. **Pull API** (same pattern as the health API, ADR 0163): `GET /api/backups/latest?kind=dump|base|wal` and a listing
+   (newest dump or base backup + `.hmac`, WAL files after it, streamed from Drive through the app or from the spool) and `POST /api/backups/restore-test-result` (the `hersteltest.json` document),
    both with a dedicated bearer token made in Beheer > Systeem > Back-ups (shown once, SHA-256 hash stored, 60 calls a
    minute). The token can do nothing else. The result lands in the same place `0007` writes today, so the Hersteltest
    tab, the Excel export and the Bewaking check `hersteltest` keep working; a missing result for more than 9 days warns.
@@ -39,6 +44,7 @@ on the machine that fails do not protect against losing that machine.
 - Production no longer needs the headroom of a second stack: one 4 GB VPS is enough (ADR 0164).
 - Restoring after losing the VPS needs the Drive copy plus the master key from the vault, as in the noodherstel runbook.
 - If the home connection or Proxmox is down, the test is late (the 9-day warning), not production.
-- Build order, one PR: (a) `KEEP_HUB_DUMPS`/`BACKUP_CHAIN` in `0010`/`0009` with tests; (b) token + the two API routes
+- Build order, one PR: (a) `KEEP_HUB_DUMPS`/`BACKUP_CHAIN` in `0010`/`0009`, WAL/base spool + upload job (`SyncDriveJob`
+  for `wal/` and `base/`) with tests; this slice is the largest and goes first; (b) token + the two API routes
   with tests (401/403/422, tenancy, rate limit); (c) `0016` + `compose.hersteltest.yaml` reuse + Proxmox runbook;
   (d) feature doc `docs/features/backups.md` and the Beheer text.
