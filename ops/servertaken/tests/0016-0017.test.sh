@@ -44,3 +44,12 @@ hosts="$(sed -n '/map \$ssl_preread_server_name/,/}/p' "$OPS/docker/web/egress.d
 [ -z "$hosts" ] || fail "egress.dicht.conf must allow no host: $hosts"
 echo "ok - the closed egress config allows no host"
 echo "all 0016/0017 tests passed"
+
+# 0019 / 0020: wrong stacks and missing input are refused before anything is touched
+T19="$HERE/../0019-productiebestanden-maken.sh"; T20="$HERE/../0020-productiebestanden-terugzetten.sh"
+refuses 'alleen voor hub-prod' bash "$T19" hub-test
+refuses 'alleen voor hub-test' bash "$T20" hub-prod "$WORK/k.dump.enc" "$WORK/k.sleutel"
+refuses 'geef <' bash "$T20" hub-test "$WORK/missing" "$WORK/k.sleutel"
+sed -i '/^EGRESS=/d' "$HUB_ROOT/hub-test/.env"
+refuses 'EGRESS is niet dicht' bash "$T20" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel"
+echo "ok - 0019/0020 guards"
