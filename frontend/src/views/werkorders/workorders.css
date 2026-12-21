@@ -341,6 +341,7 @@
 
 .pg-head {
   position: sticky;
+  /* `.pg` is overflow: hidden, so this sticks inside that box and never to the page: 0 is right (TAK-0319). */
   top: 0;
   z-index: 3;
   background: var(--color-surface);

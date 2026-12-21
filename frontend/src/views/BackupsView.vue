@@ -334,20 +334,26 @@ function fileNotes(run: CheckRun): string[] {
             >
               Laatste test: {{ moment(restoreTest.finished_at) }}<template v-if="restoreTest.backup_name !== ''"> ({{ restoreTest.backup_name }})</template>.
             </p>
-            <p v-if="restoreTest.message !== ''">
-              {{ restoreTest.message }}
-            </p>
-            <ul
-              v-if="restoreTest.checks.length > 0"
-              class="restore-checks"
+            <details
+              v-if="restoreTest.message !== '' || restoreTest.checks.length > 0"
+              class="more"
             >
-              <li
-                v-for="item in restoreTest.checks"
-                :key="item.name"
+              <summary>Details</summary>
+              <p v-if="restoreTest.message !== ''">
+                {{ restoreTest.message }}
+              </p>
+              <ul
+                v-if="restoreTest.checks.length > 0"
+                class="restore-checks"
               >
-                {{ item.ok ? '✓' : '✗' }} {{ item.name }}
-              </li>
-            </ul>
+                <li
+                  v-for="item in restoreTest.checks"
+                  :key="item.name"
+                >
+                  {{ item.ok ? '✓' : '✗' }} {{ item.name }}
+                </li>
+              </ul>
+            </details>
             <UiAlert
               v-if="exportingTest.error.value"
               tone="error"
@@ -385,17 +391,30 @@ function fileNotes(run: CheckRun): string[] {
             >
               Updates stoppen onder 20% vrij (servertaak 0008 ruimt ongebruikte images op).
             </p>
+            <meter
+              v-if="disk.total_mb > 0"
+              class="disk-meter"
+              :value="disk.used_mb"
+              :max="disk.total_mb"
+              :aria-label="`${megabytes(disk.used_mb)} van ${megabytes(disk.total_mb)} in gebruik`"
+            />
             <p class="muted">
               {{ megabytes(disk.used_mb) }} van {{ megabytes(disk.total_mb) }} in gebruik, {{ disk.images }} images. Stand: {{ disk.checked_at === '' ? 'onbekend' : moment(disk.checked_at) }}.
             </p>
-            <ul class="restore-checks">
-              <li
-                v-for="part in disk.parts"
-                :key="part.name"
-              >
-                {{ part.name }}: {{ megabytes(part.mb) }}
-              </li>
-            </ul>
+            <details
+              v-if="disk.parts.length > 0"
+              class="more"
+            >
+              <summary>Waar de ruimte heen gaat</summary>
+              <ul class="restore-checks">
+                <li
+                  v-for="part in disk.parts"
+                  :key="part.name"
+                >
+                  {{ part.name }}: {{ megabytes(part.mb) }}
+                </li>
+              </ul>
+            </details>
           </template>
           <p
             v-else
@@ -415,9 +434,7 @@ function fileNotes(run: CheckRun): string[] {
       <UiCard title="Back-ups op de server">
         <p class="muted">
           De extra back-up die de server elke nacht maakt (naast het schema hierboven). Terugzetten kan op de tab
-          <RouterLink :to="{ name: 'backups', hash: '#terugzetten' }">
-            Terugzetten
-          </RouterLink>.
+          <RouterLink :to="{ name: 'backups', hash: '#terugzetten' }">Terugzetten</RouterLink>.
         </p>
         <UiTable
           :columns="backupColumns"
@@ -608,8 +625,26 @@ function fileNotes(run: CheckRun): string[] {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 16px;
+  /* Each card is as tall as its own content: no stretched empty blocks next to a long card (TAK-0320). */
+  align-items: start;
+}
+
+.more {
+  margin-top: 8px;
+}
+
+.more summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.disk-meter {
+  width: 100%;
+  height: 10px;
 }
 
 .muted {

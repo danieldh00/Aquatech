@@ -772,6 +772,17 @@ async function mockBackups(page: Page): Promise<void> {
         server: { configured: true, readable: true, latest_name: dump.name, latest_at: dump.made_at, age_hours: 3, stale: false, stale_hours: 36, last_success_at: dump.made_at, items: [dump] },
         drive: { connected: true, enabled: true, needs_reconnect: false, last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', failing: false },
         check,
+        restore_test: {
+          state: 'geslaagd', trigger: 'gepland', kind: 'keten', total_seconds: 28, started_at: '2026-12-21T06:51:00Z', finished_at: '2026-12-21T06:51:28Z',
+          backup_name: '20261220-020200/20261221-020203-incrementeel', backup_at: '2026-12-21T01:02:00Z',
+          message: 'Het hele systeem kwam uit back-up 20261220-020200/20261221-020203-incrementeel op in 28 seconden (van leeg tot live, inclusief database terugzetten).',
+          checks: ['Database teruggezet zonder fouten', 'Gezondheidscontrole /up via nginx, PHP en database', 'Inlogpagina van de app', 'Winkelpagina via Vue SSR', 'Alle migraties gedraaid', 'Alle productietabellen staan in de back-up', 'Migratiestand gelijk aan productie', 'Rijtellingen binnen de marge van productie', 'Gebruikers aanwezig'].map((name) => ({ name, ok: true })),
+          tables: { backup: 80, production: 80 }, migrations: { backup: 300, production: 300 },
+        },
+        disk: {
+          checked_at: '2026-12-21T06:15:00Z', free_pct: 70, total_mb: 122_756, used_mb: 35_100, images: 26,
+          parts: [{ name: 'Docker (images, containers, volumes)', mb: 23_500 }, { name: 'Nieuwe stack (back-upspiegel, status)', mb: 2_100 }, { name: 'Oude app: back-ups', mb: 1_500 }, { name: 'Logs (/var/log)', mb: 248 }],
+        },
       },
     }),
   )

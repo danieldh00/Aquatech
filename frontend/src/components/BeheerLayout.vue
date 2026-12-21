@@ -189,7 +189,10 @@ function isOpen(title: string): boolean {
 }
 .beheer-nav {
   position: sticky;
-  top: 12px;
+  /* Below the sticky header bar, else the search box and the top menu items slide behind it (TAK-0319). */
+  top: calc(var(--topbar-height) + 12px);
+  max-height: calc(100vh - var(--topbar-height) - 24px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;

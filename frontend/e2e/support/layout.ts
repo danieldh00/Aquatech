@@ -108,3 +108,51 @@ export async function findLayoutProblems(page: Page): Promise<string[]> {
     return problems
   })
 }
+
+/**
+ * Scrolls the page top to bottom in steps and reports every sticky element that ends up under the header bar
+ * (TAK-0319: content must never sit behind the bar). A frozen table column (`th`/`td`, sticky on the left) is skipped, and
+ * so is the header bar itself. Also reports a page whose `scroll-padding-top` is smaller than the bar, because then a
+ * focused field or an anchor link scrolls under it.
+ */
+export async function findHeaderOverlap(page: Page): Promise<string[]> {
+  const problems: string[] = []
+  const probe = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const bar = document.querySelector('.topbar')
+      if (bar === null) return []
+      const barBottom = bar.getBoundingClientRect().bottom
+      const found: string[] = []
+      for (const el of Array.from(document.body.querySelectorAll('*'))) {
+        if (el === bar || bar.contains(el) || el.matches('th, td')) continue
+        const style = getComputedStyle(el)
+        if (style.position !== 'sticky' || style.visibility === 'hidden' || style.display === 'none') continue
+        const rect = el.getBoundingClientRect()
+        if (rect.width === 0 || rect.height === 0) continue
+        const top = Number.parseFloat(style.top)
+        // Only sticky elements that stick to the top edge can be stuck under the bar.
+        if (Number.isNaN(top)) continue
+        // Inside a box with its own overflow (hidden, auto, scroll) it sticks within that box, not to the page.
+        let boxed = false
+        for (let parent = el.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
+          if (getComputedStyle(parent).overflowY !== 'visible') boxed = true
+        }
+        if (boxed) continue
+        // It sticks at `top` once the page scrolls (also when this test page is too short to scroll that far), so
+        // either the place it is stuck at or its place right now must be below the bar.
+        if (top < barBottom - 0.5 && !el.closest('[data-layout-ignore]')) {
+          found.push(`${el.tagName.toLowerCase()}.${el.className.trim().split(/\s+/).join('.')} sticks at ${String(Math.round(top))}px, bar ends at ${String(Math.round(barBottom))}px`)
+        }
+      }
+      const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+      if (!(padding >= barBottom - bar.getBoundingClientRect().top)) found.push(`scroll-padding-top (${String(padding)}px) is smaller than the header bar`)
+      return found
+    })
+  const height = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+  for (let y = 0; y <= Math.max(height, 0); y += 300) {
+    await page.evaluate((to) => { window.scrollTo(0, to) }, y)
+    problems.push(...(await probe()))
+  }
+  await page.evaluate(() => { window.scrollTo(0, 0) })
+  return Array.from(new Set(problems))
+}
