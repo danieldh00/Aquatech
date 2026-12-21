@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.99.9
+
+- Health log (Melding: TAK-0318): the same unhandled exception stored at `error` 5 times within 10 minutes adds one `critical` entry (fingerprint `http.500.<exception fingerprint>`, context `count` and `window_minutes`), at most one per kind per window. One-off errors stay at `error`; contract v1 and the default `min_level` (critical) are unchanged.
+
+## 1.99.8
+
+- Melding: TAK-0316. De Google Drive-verbinding en -instellingen zijn verplaatst van Beheer > Koppelingen naar Beheer > Systeem > Back-ups (component `DriveSection.vue`, sectie `#drive`). Menu-item en route `google-drive` vervallen, `/beheer/koppelingen/google-drive` stuurt door. Het terugkeeradres `/beheer/koppelingen/google-drive/terug` blijft ongewijzigd. Geen backendwijziging.
+
 ## 1.99.7
 
 - New secured health API, contract v1 (Melding: TAK-0314, ADR 0163): `GET /health` and `GET /health/logs` with a bearer token (SHA-256 hash only, `hash_equals`, 60/min, empty 401), checks database, queue, scheduler heartbeat, disk and open Bewaking errors; urgent log store `health_log_entries` (migration 0651) filled by a Monolog handler, scrubbed, pruned to 30 days / 5,000 entries.

@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.99.9',
+      date: '2026-12-21',
+      title: 'Statusmonitor meldt alleen herhaalde serverfouten',
+      items: [
+        { text: 'De statusmonitor van het dashboard krijgt een melding als dezelfde serverfout binnen 10 minuten 5 keer of vaker optreedt. Een losse fout blijft stil.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.99.8',
+      date: '2026-12-21',
+      title: 'Google Drive-kopie nu onder Back-ups',
+      items: [
+        { text: 'Alles rond back-ups staat nu op één plek: Beheer > Systeem > Back-ups. De Google Drive-verbinding, de instellingen, wat er op Drive staat en het logboek zitten onderaan die pagina. Het aparte scherm onder Koppelingen en het menu-item "Back-ups naar Google Drive" zijn vervallen. Er gaat niets verloren: bestaande instellingen en de verbinding blijven werken.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.99.7',
       date: '2026-12-21',
       title: 'Beveiligde health-API voor de statusmonitor',
