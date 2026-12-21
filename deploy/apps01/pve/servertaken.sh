@@ -278,6 +278,7 @@ HOST_TASK_IDS=(
   035-oud-schema-verwijderen
   036-queue-meer-geheugen
   037-schijfgrens-8gb
+  038-hersteltest-zonder-oude-app
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -573,6 +574,23 @@ hosttask_037_schijfgrens_8gb() {
   bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
   rm -rf "$dir"
   return "$rc"
+}
+
+# Task 038 (Melding: TAK-0315): the restore test failed on every run since the old app was removed, because it still
+# passed compose.smoke.yaml (gone with TAK-0201). The update timer only swaps images, never the repo checkout, so this
+# task puts the servertaken of hub-prod on the fixed commit (0001) and runs the restore test once right away (0007
+# --installeren: the unit again, then one test); its outcome shows in Beheer > Systeem > Back-ups and in Bewaking.
+hosttask_038_hersteltest_zonder_oude_app() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  echo handmatig >"$stack_dir/.hersteltest-aanleiding"
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0007-hersteltest-back-up.sh" hub-prod --installeren || true
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is
