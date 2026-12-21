@@ -135,6 +135,12 @@ compose() {
     '' | none) ;;
     *) die "INGRESS in $STACK_DIR/.env moet none of cloudflared zijn" ;;
   esac
+  # EGRESS=dicht: the way out has an empty allowlist (a develop stack with a copy of production data, ADR 0164).
+  case "$(env_get EGRESS "$STACK_DIR/.env")" in
+    dicht) files+=(-f "$OPS_DIR/compose.uitgang-dicht.yaml") ;;
+    '' | open) ;;
+    *) die "EGRESS in $STACK_DIR/.env moet open of dicht zijn" ;;
+  esac
   # Shared with the app (read-only status, writable requests) for Beheer > Systeem > Updates (0006).
   UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
 }

@@ -33,3 +33,11 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
 - Roll back: `docker compose -p hub-test down` stops it; the tunnel can be paused in Cloudflare.
 - Not covered: production data, backups/WAL on the VPS, DNS switch of the production hostname.
+
+## Copy of production on develop (0016 + 0017)
+Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
+(scp asks for the VPS password), then on the VPS
+`sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test /root/hub-kopie/<file>.dump.enc /root/hub-kopie/<file>.sleutel`.
+The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer, every stored secret,
+session, token and queued job deleted. Passwords of users stay, so log in with the normal account. Enter only test keys in
+Beheer. Delete `/root/hub-kopie/` after use; running 0017 again replaces everything with a fresh copy.
