@@ -231,6 +231,20 @@ describe('Installatie-offerte', () => {
     await autosave()
     expect(saved[saved.length - 1]?.lines[0]?.post?.parts.map((sentPart) => sentPart.article_id)).toEqual([TALL, OTHER, ELBOW])
   })
+
+  it('marks a post with an open choice, and keeps a quantity typed on an article of a combination', async () => {
+    const { wrapper, saved } = await mountQuote([combined])
+    expect(wrapper.get('.qt-post__facts').text()).not.toContain('nog in te vullen')
+    await wrapper.get('.qt-post__toggle').trigger('click')
+    await flushPromises()
+    // 3 units with 9 couplings: 3 for each, so 4 units take 12.
+    await wrapper.findAll('.qt-post__parts .qt-part')[2]?.findAll('input')[1]?.setValue('9')
+    await wrapper.get('.qt-combination input').setValue('4')
+    await wrapper.findAll('.qt-combination select')[1]?.setValue('')
+    expect(wrapper.get('.qt-post__facts').text()).toContain('nog in te vullen')
+    await autosave()
+    expect(saved[saved.length - 1]?.lines[0]?.post?.parts.map((sent) => [sent.article_id, sent.quantity])).toEqual([[ARTICLE, '4'], [ELBOW, '12']])
+  })
 })
 
 describe('installation form', () => {

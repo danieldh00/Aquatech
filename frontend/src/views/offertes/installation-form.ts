@@ -193,6 +193,11 @@ export function countsTime(post: PostForm, part: PartForm): boolean {
   return post.choices.length > 0 ? part.row === null || part.choice === post.time_choice : post.unit_minutes.trim() === ''
 }
 
+/** A combination still misses an article in one of the choice fields. */
+export function hasOpenChoice(post: PostForm): boolean {
+  return post.rows.some((row) => post.choices.some((choice) => !post.parts.some((part) => part.row === row.key && part.choice === choice.key)))
+}
+
 export function postToSend(post: PostForm): Post {
   const expected = inputToHours(post.expected, post.expected_stored)
   return {

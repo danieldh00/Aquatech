@@ -11,7 +11,7 @@ import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
-import { countsTime, formatHours, hoursToInput, type PartForm } from './installation-form'
+import { countsTime, formatHours, hasOpenChoice, hoursToInput, type PartForm } from './installation-form'
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
 /**
@@ -27,7 +27,7 @@ const post = computed(() => line.value.post)
 const calc = computed(() => calcOf(line.value))
 const open = computed(() => openPosts.value.has(line.value.id))
 const articles = computed(() => post.value?.parts.filter((part) => part.kind === 'artikel').length ?? 0)
-const toFill = computed(() => line.value.section === 'post' && post.value?.kind === 'materiaal_werk' && articles.value === 0)
+const toFill = computed(() => line.value.section === 'post' && post.value?.kind === 'materiaal_werk' && (articles.value === 0 || hasOpenChoice(post.value)))
 /** From a template with choice fields: one row per combination (Melding: TAK-0367). */
 const combined = computed(() => (post.value?.choices.length ?? 0) > 0)
 const timeCounts = (part: PartForm): boolean => post.value !== null && countsTime(post.value, part)
@@ -209,6 +209,7 @@ function toggleLink(key: string): void {
           :calc="calc?.parts[part.key]"
           :targets="targetsOf(part)"
           :timeless="!timeCounts(part)"
+          :units="post.rows.find((row) => row.key === part.row)?.quantity"
           @remove="removePart(line, part.key)"
           @move="movePart(line, part, $event)"
         />
