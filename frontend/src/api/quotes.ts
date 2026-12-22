@@ -504,13 +504,6 @@ export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
   { value: 'webshop', label: 'Webshop-aanvraag' },
 ]
 
-/** The kind filter of the overview (Melding: TAK-0360). */
-export const KIND_FILTERS: { value: QuoteKind | ''; label: string }[] = [
-  { value: '', label: 'Alle soorten' },
-  { value: 'handel', label: 'Handel' },
-  { value: 'installatie', label: 'Installatie' },
-]
-
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
   { value: '', label: 'Alle statussen' },
   { value: 'concept', label: 'Concept' },

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Quotes\Quote;
 use App\Domains\Webshop\Orders\WebOrder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -22,6 +23,7 @@ final class ListOrdersRequest extends FormRequest
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', Rule::in(WebOrder::STATUSES)],
             'source' => ['nullable', 'string', Rule::in(WebOrder::SOURCES)],
+            'sales_kind' => ['nullable', 'string', Rule::in(array_keys(Quote::KINDS))],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -40,6 +42,12 @@ final class ListOrdersRequest extends FormRequest
     public function source(): ?string
     {
         return $this->filled('source') ? $this->string('source')->toString() : null;
+    }
+
+    /** Handel or Installatie (ADR 0172), or null for both. */
+    public function salesKind(): ?string
+    {
+        return $this->filled('sales_kind') ? $this->string('sales_kind')->toString() : null;
     }
 
     public function pageNumber(): int

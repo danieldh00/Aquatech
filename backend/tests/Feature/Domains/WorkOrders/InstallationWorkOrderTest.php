@@ -133,6 +133,40 @@ final class InstallationWorkOrderTest extends TestCase
         $this->assertSame('2000', DB::table('work_orders')->where('id', $id)->selectRaw("data #>> '{crew_days,0,cost_rate_cents}' as cost")->value('cost'));
     }
 
+    public function test_orders_work_orders_and_invoices_show_and_filter_the_kind_of_their_quote(): void
+    {
+        $work = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());
+        $invoice = $this->postJson('/api/workorders/'.$work.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoice);
+        $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
+        $trade = $this->idOf($this->postJson('/api/quotes', ['title' => 'Buis', 'kind' => 'handel', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'], 'lines' => [
+            ['code' => 'PE.25', 'article_id' => $this->pipe->id, 'description' => 'Leiding', 'quantity' => '10', 'unit' => 'm', 'unit_price_cents' => 300, 'vat_rate' => 21, 'section' => 'materiaal'],
+        ]])->assertCreated());
+        $this->postJson('/api/quotes/'.$trade.'/status', ['status' => 'akkoord'])->assertOk();
+        if (DB::table('web_orders')->where('quote_id', $trade)->doesntExist()) {
+            $this->postJson('/api/quotes/'.$trade.'/order', ['mail' => false])->assertCreated();
+        }
+        $order = $this->rows($this->getJson('/api/webshop/orders?sales_kind=handel')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sales_kind_label', 'Handel')->json('data'))[0]['id'];
+        $this->assertIsString($order);
+        DB::table('invoices')->insert([...(array) DB::table('invoices')->where('id', $invoice)->first(), 'id' => (string) Str::uuid(), 'status' => 'concept', 'number' => null, 'number_prefix' => null, 'number_year' => null, 'number_sequence' => null, 'finalized_at' => null, 'quote_id' => null, 'work_order_id' => null, 'web_order_id' => $order]);
+
+        $this->getJson('/api/webshop/orders?sales_kind=installatie')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/workorders?sales_kind=installatie')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sales_kind', 'installatie');
+        $this->getJson('/api/workorders?sales_kind=handel')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/invoices?sales_kind=installatie')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $invoice);
+        $this->getJson('/api/invoices?sales_kind=handel')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sales_kind', 'handel');
+        foreach (['webshop/orders', 'workorders', 'invoices'] as $list) {
+            $this->getJson('/api/'.$list.'?sales_kind=anders')->assertUnprocessable();
+        }
+
+        // The tiles and the Excel of Resultaat per project split revenue and margin.
+        $tiles = array_column($this->rows($this->getJson('/api/kpis')->assertOk()->json('kpis')), 'detail', 'key');
+        $this->assertIsString($tiles['omzet']);
+        $this->assertStringContainsString('installatie € ', $tiles['omzet']);
+        $this->assertStringNotContainsString('installatie € 0,00', $tiles['omzet']);
+        $this->get('/api/workorders-results.xlsx')->assertOk();
+    }
+
     /**
      * An accepted quote with one post: 40 m of pipe, 48 hours instead of 40, a machine, travel and a helper on two days.
      *

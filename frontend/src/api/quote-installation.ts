@@ -18,6 +18,12 @@ export type QuoteKind = (typeof QUOTE_KINDS)[number]
 export const DEFAULT_KIND: QuoteKind = 'handel'
 export const QUOTE_KIND_LABELS: Record<QuoteKind, string> = { handel: 'Handel', installatie: 'Installatie' }
 
+/** The filter Soort of the lists of quotes, orders, work orders and invoices (Melding: TAK-0360). */
+export const KIND_FILTERS: { value: QuoteKind | ''; label: string }[] = [
+  { value: '', label: 'Alle soorten' },
+  ...QUOTE_KINDS.map((kind) => ({ value: kind, label: QUOTE_KIND_LABELS[kind] })),
+]
+
 export const POST_KINDS = ['materiaal_werk', 'werk'] as const
 export type PostKind = (typeof POST_KINDS)[number]
 export const POST_KIND_LABELS: Record<PostKind, string> = { materiaal_werk: 'Materiaal en werk', werk: 'Alleen werk' }

@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Quotes\Quote;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,6 +28,7 @@ final class ListInvoicesRequest extends FormRequest
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in([...array_keys(Invoice::STATUSES), 'open', 'te_laat'])],
             'kind' => ['nullable', Rule::in(array_keys(Invoice::KINDS))],
+            'sales_kind' => ['nullable', Rule::in(array_keys(Quote::KINDS))],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'customer_id' => ['nullable', 'uuid'],

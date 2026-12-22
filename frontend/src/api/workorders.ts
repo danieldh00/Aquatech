@@ -4,7 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { planDrawingSchema } from './plan-drawing'
-import { POST_KINDS } from './quote-installation'
+import { POST_KINDS, QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -61,6 +61,8 @@ const itemSchema = z.object({
   appointment_state: z.optional(z.string()),
   appointment_reason: z.optional(z.string()),
   archived: z.optional(z.boolean()),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
 })
 export type WorkOrderItem = z.infer<typeof itemSchema>
 
@@ -372,6 +374,7 @@ export interface WorkOrderQuery {
   unlinked?: boolean
   /** The archive: hidden (default), shown with the rest, or only the archive. */
   archive?: ArchiveMode
+  salesKind?: QuoteKind | ''
   page?: number
   perPage?: number
 }
@@ -389,6 +392,7 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
   if (query.to) params.set('to', query.to)
   if (query.unplanned) params.set('unplanned', '1')
   if (query.unlinked) params.set('unlinked', '1')
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   if (query.archive && query.archive !== 'verberg') params.set('archief', query.archive)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))

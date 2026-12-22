@@ -2,6 +2,7 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\WorkOrders\WorkLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
@@ -20,7 +21,7 @@ final class ListWorkOrdersController
     public function __invoke(ListWorkOrdersRequest $request, WorkLog $log): JsonResponse
     {
         $query = self::filtered($request, WorkOrder::query()->select(WorkOrder::COLUMNS));
-        $page = $query->orderByRaw('planned_date is null')->orderBy('planned_date')->orderBy('start_time')->orderByDesc('number')
+        $page = DocumentKind::select($query, 'work_orders')->orderByRaw('planned_date is null')->orderBy('planned_date')->orderBy('start_time')->orderByDesc('number')
             ->paginate(perPage: max(1, $request->integer('per_page', 50)), page: max(1, $request->integer('page', 1)));
 
         /** @var list<WorkOrder> $items */
@@ -30,9 +31,9 @@ final class ListWorkOrdersController
         $names = self::names(array_values(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->assignee_id, $items))));
 
         return new JsonResponse([
-            'data' => array_map(static fn (WorkOrder $workOrder): array => WorkOrderJson::item(
+            'data' => array_map(static fn (WorkOrder $workOrder): array => [...WorkOrderJson::item(
                 $workOrder, $counts[$workOrder->id] ?? null, $workOrder->assignee_id === null ? null : ($names[$workOrder->assignee_id] ?? null),
-            ), $items),
+            ), ...DocumentKind::of($workOrder)], $items),
             'total' => $page->total(),
             'counts' => self::counts(),
             'page' => $page->currentPage(),
@@ -92,7 +93,7 @@ final class ListWorkOrdersController
                 ->whereRaw("planned_date >= (?::date - interval '30 days')", [$from]);
         }
 
-        return $query;
+        return DocumentKind::filter($query, 'work_orders', $request->string('sales_kind')->toString());
     }
 
     /**

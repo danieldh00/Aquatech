@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\Debtor;
+use App\Domains\Quotes\DocumentKind;
 use App\Support\Spreadsheet\XlsxWriter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +19,7 @@ final class InvoiceExport
     public function workbook(?string $from, ?string $to, bool $onlyNew): string
     {
         $categories = $this->settings->get()['categories'];
-        $invoices = $this->query($from, $to, $onlyNew)->select(Invoice::COLUMNS)->orderBy('number_year')->orderBy('number_prefix')->orderBy('number_sequence')->get();
+        $invoices = DocumentKind::select($this->query($from, $to, $onlyNew)->select(Invoice::COLUMNS), 'invoices')->orderBy('number_year')->orderBy('number_prefix')->orderBy('number_sequence')->get();
         $debtorIds = array_values(array_filter($invoices->pluck('debtor_id')->unique()->all(), 'is_string'));
         $numbers = [];
         if ($debtorIds !== []) {
@@ -66,7 +67,7 @@ final class InvoiceExport
                 $invoice->number, Invoice::KINDS[$invoice->kind] ?? $invoice->kind, $invoice->invoice_date->format('d-m-Y'), $invoice->due_date->format('d-m-Y'),
                 $debtorNumber, $invoice->customer_name, Invoice::STATUSES[$invoice->status] ?? $invoice->status,
                 self::euros($invoice->excl_cents), self::euros($vatOf(21)), self::euros($vatOf(9)), self::euros($invoice->total_cents),
-                $invoice->paid_at?->setTimezone('Europe/Amsterdam')->format('d-m-Y'),
+                $invoice->paid_at?->setTimezone('Europe/Amsterdam')->format('d-m-Y'), DocumentKind::of($invoice)['sales_kind_label'],
             ];
             $debtorKey = $debtorNumber ?? mb_strtolower(trim((string) $invoice->customer_name));
             if ($debtorKey !== '' && ! isset($debtors[$debtorKey])) {
@@ -85,7 +86,7 @@ final class InvoiceExport
             ],
             [
                 'name' => 'Facturen',
-                'header' => ['Nummer', 'Soort', 'Datum', 'Vervaldatum', 'Debiteur', 'Klant', 'Status', 'Excl. btw', 'Btw 21%', 'Btw 9%', 'Totaal', 'Betaald op'],
+                'header' => ['Nummer', 'Soort', 'Datum', 'Vervaldatum', 'Debiteur', 'Klant', 'Status', 'Excl. btw', 'Btw 21%', 'Btw 9%', 'Totaal', 'Betaald op', 'Handel of installatie'],
                 'rows' => $perInvoice,
             ],
             [

@@ -66,11 +66,13 @@ final class WorkOrderResults
     }
 
     /**
-     * The same report as .xlsx: one line per work order, a subtotal per project with more than one, and the total.
+     * The same report as .xlsx: one line per work order, a subtotal per project with more than one, and the total; and a
+     * sheet with what Handel and Installatie brought in.
      *
      * @param  Filters  $filters
+     * @param  list<list<string|float|null>>  $perKind  the rows of that sheet
      */
-    public function workbook(array $filters): string
+    public function workbook(array $filters, array $perKind = []): string
     {
         $report = $this->report($filters);
         $rows = [];
@@ -92,7 +94,7 @@ final class WorkOrderResults
 
         return $this->writer->build([['name' => 'Resultaat per project', 'header' => [
             'Project', 'Werkorder', 'Klant', 'Omschrijving', 'Afgerond', 'Nacalculatie', 'Opbrengst', 'Kosten materiaal', 'Kosten uren', 'Overige kosten', 'Kosten totaal', 'Kosten gepland', 'Verschil met planning', 'Marge', 'Marge %',
-        ], 'rows' => $rows]]);
+        ], 'rows' => $rows], ...($perKind === [] ? [] : [['name' => 'Handel en installatie', 'header' => ['Soort', 'Omzet', 'Kosten', 'Marge', 'Marge %', 'Opmerking'], 'rows' => $perKind]])]);
     }
 
     /**
