@@ -94,7 +94,14 @@ jobs:
         if: ${{ steps.bump.outputs.bumped == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref master
+        # A later run finds no fragments any more and skips this step, so retry here; otherwise the release stays unpublished.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref master && exit 0
+            sleep $((attempt * 10))
+          done
+          echo "::error::Images niet gestart na de versie-commit; start images.yml met de hand op master."
+          exit 1
       # Only after a real release: the half-hourly run without fragments starts no smoke tests (Melding: TAK-0336). They
       # wait themselves until the live environment runs this version.
       - name: Rooktests starten
