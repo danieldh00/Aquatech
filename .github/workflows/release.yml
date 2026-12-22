@@ -83,7 +83,15 @@ jobs:
               script=hub/backend/tools/release-notes.js
               files="changes hub/backend/package.json hub/CHANGELOG.md hub/frontend/nieuws/releases.js"
             fi
-            node "$script"
+            # Security (develop): RELEASE_PUSH_TOKEN can bypass the master ruleset, so code that only reached
+            # develop must never run while this job holds it. Run master's copy of the release script instead of
+            # the one on $BRANCH, and run node without the token in its environment.
+            if [ "$BRANCH" != master ]; then
+              git -c "http.https://github.com/.extraheader=$auth_header" fetch origin master
+              git show "origin/master:$script" > "$script"
+            fi
+            env -u PUSH_TOKEN node "$script"
+            git checkout -- "$script"
             if git diff --quiet HEAD; then
               echo "Niets te bumpen."
               break
