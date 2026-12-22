@@ -81,7 +81,7 @@ final class LabelPdf
     }
 
     /**
-     * Whether the code is wide enough on this label to scan: the narrowest bar (or square) is at least MIN_MODULE_MM.
+     * Whether the code is wide enough on this label to scan: the narrowest bar is at least MIN_MODULE_MM (a barcode) or the narrowest square MIN_QR_MODULE_MM (a QR code).
      *
      * @param  Template  $template
      * @param  array{type: string, text: string, modules: string, matrix: list<list<bool>>}  $code

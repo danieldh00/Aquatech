@@ -72,7 +72,7 @@ final class BarcodeTest extends TestCase
     {
         $withEan = Barcode::forArticle('4006381333931', 'ABC.1');
         $this->assertSame('qr', $withEan['type'] ?? null);
-        $this->assertSame('4006381333931', $withEan['text'] ?? null);
+        $this->assertSame('4006381333931', $withEan['text']);
         $this->assertSame('ABC.1', Barcode::forArticle(null, 'ABC.1')['text'] ?? null);
         // A QR code takes the longer codes a 1D code cannot, but not an empty or non-ASCII one.
         $this->assertSame('qr', Barcode::forArticle(null, str_repeat('A', 41))['type'] ?? null);
