@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { settingsMap } from '@/__tests__/settings-fixtures'
+import { refreshSession, resetSessionForTests } from '@/session'
 
 import InstellingenView from '../InstellingenView.vue'
 
@@ -66,5 +67,30 @@ describe('InstellingenView', () => {
   it('shows a load error', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/settings': [500, { message: 'Kapot' }] })
     expect(wrapper.text()).toContain('De instellingen konden niet worden geladen')
+  })
+
+  it('offers the colleagues as default for customer notes and sends the chosen one', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, modules: { pwa: true, 'pwa-klantnotities': true } }] }))
+    const justin = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/settings': [
+        200,
+        {
+          data: {
+            ...settingsMap,
+            pwaAttentionDays: { type: 'int', value: 7, default: 7, set: false, hint: null, min: 1, max: 60, options: [] },
+            customerNoteDefaultUser: { type: 'text', value: '', default: '', set: false, hint: null, min: null, max: null, options: [] },
+          },
+        },
+      ],
+      'GET /api/team/users?status=actief&page=1&per_page=100': [200, { data: [{ id: justin, name: 'Justin', email: 'j@example.nl', phone: null, role: { key: 'beheerder', name: 'Beheerder' }, disabled: false, disabled_at: null, invite_pending: false, two_factor_enabled: false }], total: 1, page: 1, per_page: 100 }],
+      'PUT /api/admin/settings': [200, { data: settingsMap }],
+    })
+    expect(wrapper.text()).toContain('Standaard collega voor klantnotities')
+    await wrapper.findAll('select')[wrapper.findAll('select').length - 1]?.setValue(justin)
+    await wrapper.get('#settings-form').trigger('submit')
+    await flushPromises()
+    expect(sentBody(fetchSpy)).toEqual({ customerNoteDefaultUser: justin })
   })
 })

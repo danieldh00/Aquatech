@@ -25,7 +25,7 @@ export interface NavItem {
    */
   readonly section?: string
   /** Field of /api/me with a number shown as a badge next to the label (for example unread news); 0 shows nothing. */
-  readonly count?: 'news_unread'
+  readonly count?: 'news_unread' | 'customer_notes_mine'
   /**
    * `phone`: a screen meant for the phone (scanning in the warehouse). The pc menu leaves it out, while its address keeps
    * working; the mobile app (/pwa) has it in its own menu (Melding: TAK-0132).
@@ -70,6 +70,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
       { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer', module: 'webshop' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
+      { label: 'Klantnotities', to: { name: 'customer-notes' }, icon: 'news', right: 'klanten', module: 'pwa-klantnotities', count: 'customer_notes_mine' },
       { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders', module: 'klantdossier' },
       { label: 'Facturen', to: { name: 'invoices' }, under: ['/facturen'], icon: 'invoice', right: 'facturen', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen', module: 'facturen' },

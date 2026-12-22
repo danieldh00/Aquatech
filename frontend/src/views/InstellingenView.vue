@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
+import { fetchUsers } from '@/api/team'
 import SettingsForm, { type SettingsSection } from '@/components/settings/SettingsForm.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { moduleOn } from '@/session'
@@ -10,7 +11,20 @@ import { moduleOn } from '@/session'
  * Beheer > Koppelingen (their own screens), like the other connections.
  */
 
-const allSections: SettingsSection[] = [
+/** Active colleagues for the picker "Standaard collega voor klantnotities" (Melding: TAK-0343); empty until loaded. */
+const colleagues = ref<{ value: string; label: string }[]>([])
+
+onMounted(async () => {
+  if (!moduleOn('pwa-klantnotities')) return
+  try {
+    const page = await fetchUsers({ status: 'actief', perPage: 100 })
+    colleagues.value = page.data.map((user) => ({ value: user.id, label: user.name }))
+  } catch {
+    // Without the list the field stays hidden; every other setting still works.
+  }
+})
+
+const allSections = computed<SettingsSection[]>(() => [
   {
     title: 'Algemeen',
     fields: [
@@ -38,9 +52,17 @@ const allSections: SettingsSection[] = [
     title: 'Mobiele app',
     fields: [
       { key: 'pwaAttentionDays', label: 'Aandacht nodig (dagen)', hint: 'Waarschuw zoveel dagen voor het einde van de free time, en als een leverancier zoveel dagen een bestelling niet bevestigt.' },
+      ...(colleagues.value.length === 0
+        ? []
+        : [{
+            key: 'customerNoteDefaultUser',
+            label: 'Standaard collega voor klantnotities',
+            hint: 'Deze collega staat bij een nieuwe klantnotitie vooraf bij "Voor". Leeg = niemand.',
+            options: [{ value: '', label: 'Niemand' }, ...colleagues.value],
+          }]),
     ],
   },
-]
+])
 
 /** Sections of a module (Beheer > Modules), by title: hidden while that module is off. */
 const sectionModules: Record<string, string> = {
@@ -48,7 +70,7 @@ const sectionModules: Record<string, string> = {
   'Mobiele app': 'pwa',
 }
 
-const sections = computed(() => allSections.filter((section) => sectionModules[section.title] === undefined || moduleOn(sectionModules[section.title] ?? '')))
+const sections = computed(() => allSections.value.filter((section) => sectionModules[section.title] === undefined || moduleOn(sectionModules[section.title] ?? '')))
 </script>
 
 <template>

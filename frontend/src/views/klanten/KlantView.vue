@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
+import { fetchCustomerNotes, type CustomerNote } from '@/api/customerNotes'
 import { ApiError } from '@/api/errors'
 import {
   anonymizeCustomer,
@@ -31,9 +32,10 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
-import { can } from '@/session'
+import { can, moduleOn } from '@/session'
 
 import CustomerDocumentsCard from './CustomerDocumentsCard.vue'
+import CustomerNotesCard from './CustomerNotesCard.vue'
 import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
@@ -54,6 +56,11 @@ const wholesale = ref(false)
 const discount = ref('')
 const remindersOff = ref(false)
 const autoInvoice = ref(true)
+
+/** Notes about this customer from the mobile app (Melding: TAK-0343); only while the part is on. */
+const notes = ref<CustomerNote[]>([])
+const openNotes = computed(() => notes.value.filter((note) => note.status === 'nieuw'))
+const lastOpenNote = computed(() => openNotes.value[0] ?? null)
 
 const saving = useSubmit()
 const acting = useSubmit()
@@ -91,6 +98,7 @@ async function load(id: string): Promise<void> {
   loadError.value = null
   try {
     show(await fetchCustomer(id))
+    notes.value = moduleOn('pwa-klantnotities') ? await fetchCustomerNotes(id).catch(() => []) : []
   } catch (error) {
     card.value = null
     loadError.value = error instanceof ApiError && error.status === 404 ? 'Deze klant bestaat niet (meer).' : error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -231,7 +239,16 @@ async function erase(): Promise<void> {
   <UiPageHeader
     :title="customer?.name ?? 'Klant'"
     :subtitle="customer?.company_name ?? undefined"
-  />
+  >
+    <template
+      v-if="openNotes.length > 0"
+      #actions
+    >
+      <UiPill tone="danger">
+        {{ openNotes.length }} {{ openNotes.length === 1 ? 'notitie' : 'notities' }}
+      </UiPill>
+    </template>
+  </UiPageHeader>
 
   <UiAlert
     v-if="loadError"
@@ -250,6 +267,12 @@ async function erase(): Promise<void> {
         tone="success"
       >
         {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="lastOpenNote"
+        tone="warning"
+      >
+        <span class="note-banner"><strong>{{ openNotes.length }} open klantnotitie{{ openNotes.length === 1 ? '' : 's' }}</strong> – laatste: "{{ lastOpenNote.body }}" ({{ lastOpenNote.kind_label }}, {{ lastOpenNote.author_name ?? 'onbekend' }}, {{ momentLabel(lastOpenNote.created_at) }})</span>
       </UiAlert>
       <UiAlert
         v-if="customer.anonymized"
@@ -489,6 +512,12 @@ async function erase(): Promise<void> {
         </p>
       </UiCard>
 
+      <CustomerNotesCard
+        v-if="moduleOn('pwa-klantnotities')"
+        :notes="notes"
+        @handled="(note) => (notes = notes.map((item) => (item.id === note.id ? note : item)))"
+      />
+
       <CustomerDocumentsCard
         :quotes="card.quotes"
         :work-orders="card.work_orders"
@@ -634,6 +663,10 @@ async function erase(): Promise<void> {
 </template>
 
 <style scoped>
+.note-banner {
+  overflow-wrap: anywhere;
+}
+
 .layout {
   display: grid;
   gap: 16px;

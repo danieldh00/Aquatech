@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -16,6 +16,7 @@ import { addNote, deleteNote, fetchNotes, notePhotoUrl, updateNote, type Note } 
 import { shortDayLabel, todayIso } from '../dates'
 import { usePwaActions } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
+import { useDictation } from '../use-dictation'
 
 /*
  * Taken en notities in the mobile app (Melding: TAK-0036): own tasks (optionally with a date) and notes, typed or
@@ -99,39 +100,8 @@ function dueLabel(note: Note): string {
   return note.due_on < todayIso() && note.done_at === null ? `Te laat: ${shortDayLabel(note.due_on)}` : shortDayLabel(note.due_on)
 }
 
-// Speaking instead of typing, where the browser can (Chrome on Android, Safari on iOS).
-interface Recognition {
-  lang: string
-  interimResults: boolean
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
-  onend: (() => void) | null
-  start(): void
-  stop(): void
-}
-type RecognitionConstructor = new () => Recognition
-const speechWindow = window as unknown as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor }
-const Speech = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
-const listening = ref(false)
-let recognition: Recognition | null = null
-
-function dictate(): void {
-  if (Speech === undefined) return
-  if (listening.value) {
-    recognition?.stop()
-    return
-  }
-  recognition = new Speech()
-  recognition.lang = 'nl-NL'
-  recognition.interimResults = false
-  const before = body.value.trim()
-  recognition.onresult = (event) => {
-    const spoken = Array.from(event.results).map((result) => result[0]?.transcript ?? '').join(' ').trim()
-    body.value = before === '' ? spoken : `${before} ${spoken}`
-  }
-  recognition.onend = () => { listening.value = false }
-  listening.value = true
-  recognition.start()
-}
+// Speaking instead of typing, where the browser can (shared with the customer note).
+const { supported: speechSupported, listening, toggle: dictate } = useDictation(body)
 
 usePwaActions(() => [
   { label: kind.value === 'taak' ? 'Taak opslaan' : 'Notitie opslaan', primary: true, disabled: saving.value || body.value.trim() === '', run: () => void save() },
@@ -140,7 +110,6 @@ usePwaActions(() => [
 onMounted(() => {
   if (allowed.value) void load()
 })
-onBeforeUnmount(() => { recognition?.stop() })
 </script>
 
 <template>
@@ -213,7 +182,7 @@ onBeforeUnmount(() => { recognition?.stop() })
           </UiField>
           <div class="pwa-note-tools">
             <UiButton
-              v-if="Speech !== undefined"
+              v-if="speechSupported"
               @click="dictate"
             >
               {{ listening ? 'Stop inspreken' : 'Inspreken' }}

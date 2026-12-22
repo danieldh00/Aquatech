@@ -24,14 +24,34 @@ describe('category page with specification filters', () => {
     expect(model.specFilters?.clearHref).toBe('./')
   })
 
-  it('draws the blocks in the side bar with the price-filter style and "N van M passen" on a card', async () => {
+  it('draws the blocks in the side bar with the price-filter style', async () => {
     const model = browseModel({ 'f-diameter-van': '21' })
     const html = stripVueMarkers(await renderToString(createSSRApp(BrowsePage, { model })))
     expect(html).toContain('<h2>Diameter (mm)</h2><form class="price-filter spec-filter" action="./" method="get">')
     expect(html).toContain('name="f-diameter-van" inputmode="decimal" value="21"')
-    expect(html).toContain('<span class="sub-item-count">1 van 2 passen</span>')
     expect(html).toContain('Diameter vanaf 21 mm ✕')
     expect(html).toContain('<span id="filters"></span>')
+  })
+
+  it('shows each fitting subartikel as the ordinary product card, linking to ?v=<code> (TAK-0340)', async () => {
+    const model = browseModel({ 'f-diameter-van': '21' })
+    expect(model.list?.cards).toHaveLength(1)
+    const html = stripVueMarkers(await renderToString(createSSRApp(BrowsePage, { model })))
+    expect(html).toContain('href="../../product/pe-buis/?v=PE.25"')
+    expect(html).toContain('PE-buis &quot;&lt;groot&gt;&quot; 25 mm')
+    expect(html).toContain('Artikelnr. PE.25')
+    expect(html).not.toContain('data-sub-item-select')
+    expect(html).not.toContain('passen')
+  })
+
+  it('keeps the grouped card with its subartikel select when no filter is active', async () => {
+    const model = structuredClone(browseModel({ 'f-diameter-van': '21' }))
+    const card = model.list?.cards[0]
+    if (!model.list || !card) throw new Error('the golden has no card')
+    model.list.cards = [{ ...card, variantCode: undefined, code: 'PE', name: 'PE-buis', subItems: [card] }]
+    const html = stripVueMarkers(await renderToString(createSSRApp(BrowsePage, { model })))
+    expect(html).toContain('data-sub-item-select')
+    expect(html).toContain('1 subartikelen')
   })
 
   it('adds nothing to the page without specification filters', async () => {

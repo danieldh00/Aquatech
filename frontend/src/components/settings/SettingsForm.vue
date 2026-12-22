@@ -29,6 +29,8 @@ export interface SettingsField {
   key: string
   label: string
   hint?: string
+  /** Choices the screen supplies itself (e.g. the colleagues), shown as a select for a text setting; the first value is "none". */
+  options?: { value: string; label: string }[]
 }
 
 export interface SettingsSection {
@@ -236,12 +238,12 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
               :error="saving.fieldError(field.key)"
             >
               <UiSelect
-                v-if="item.type === 'choice'"
+                v-if="item.type === 'choice' || field.options !== undefined"
                 :id="id"
                 :model-value="text(field.key)"
                 :described-by="describedBy"
                 :invalid="invalid"
-                :options="item.options"
+                :options="field.options ?? item.options"
                 @update:model-value="setText(field.key, $event)"
               />
               <div

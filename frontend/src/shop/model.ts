@@ -54,8 +54,8 @@ export interface CardItem extends ShopItem {
   analyticsItem: string
   /** The packagings the visitor may choose (only for an article without subartikelen). */
   packagings?: CardPackaging[]
-  /** With specification filters: how many subartikelen the artikelgroep has in all (`subItems` holds the fitting ones). */
-  subItemsTotal?: number
+  /** With an active specification filter: the card is one fitting subartikel of an artikelgroep and links to ?v=<code> (Melding: TAK-0340). */
+  variantCode?: string
 }
 
 /** One block of the specification filters in the side bar (TAK-0162): a van–tot range or a list of checkboxes. */
