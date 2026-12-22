@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
@@ -11,6 +11,9 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import UiRowMenu from '@/components/ui/UiRowMenu.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
 
@@ -211,31 +214,56 @@ async function tabToValue(row: SubRow): Promise<void> {
   if (await commitEdit(row, 'name')) await startEdit(rows.value.find((item) => item.id === row.id) ?? row, 'value')
 }
 
-/** The ⋯ menu of a row: one open at a time, closed again by an outside click, Esc or a choice. */
-const menu = ref<HTMLElement | null>(null)
-
-function closeMenus(event?: Event): void {
-  for (const open of menu.value?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? []) {
-    if (event === undefined || !(event.target instanceof Node) || !open.contains(event.target)) open.open = false
-  }
-}
-
-function closeOnEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeMenus()
-}
-
-onMounted(() => {
-  document.addEventListener('click', closeMenus)
-  document.addEventListener('keydown', closeOnEscape)
-})
 onBeforeUnmount(() => {
-  document.removeEventListener('click', closeMenus)
-  document.removeEventListener('keydown', closeOnEscape)
   clearTimeout(savedTimer)
 })
 
+/** The columns of the shared app table; the order is set by dragging, so no column sorts. */
+const columns = [
+  { key: 'handle', label: '', sortable: false },
+  { key: 'code', label: 'Code', sortable: false },
+  { key: 'name', label: 'Naam', width: 'large', sortable: false },
+  { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
+  { key: 'price', label: 'Verkoopprijs', align: 'right', sortable: false },
+  { key: 'status', label: 'Status', sortable: false },
+  { key: 'actions', label: '', sortable: false },
+] as const
+
+const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id === row.id)
+
+/** Each row is a drop target while a row is dragged; the placeholder line shows where it lands. */
+function dragAttrs(_row: SubRow, index: number): Record<string, unknown> {
+  return {
+    class: order.markOf(index),
+    onDragover: (event: DragEvent) => {
+      order.enter(index, event)
+    },
+    onDrop: (event: DragEvent) => {
+      order.drop(index, event)
+    },
+  }
+}
+
+/** The table header is the drop zone before the first row (TAK-0143); the rows handle their own drops. */
+function overHeader(event: DragEvent): boolean {
+  return event.target instanceof Element && event.target.closest('thead') !== null
+}
+
+function headerDragover(event: DragEvent): void {
+  if (overHeader(event)) order.enterSlot(0, event)
+}
+
+function headerDrop(event: DragEvent): void {
+  if (overHeader(event)) order.dropSlot(0, event)
+}
+
 /** The values in the set order: what the webshop dropdown lists. */
 const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_values)).filter((text) => text !== ''))
+const previewOptions = computed(() => [...new Set(previewValues.value)].map((text) => ({ value: text, label: text })))
+const previewChoice = ref('')
+watch(previewOptions, (options) => {
+  if (!options.some((option) => option.value === previewChoice.value)) previewChoice.value = options[0]?.value ?? ''
+}, { immediate: true })
 </script>
 
 <template>
@@ -258,223 +286,173 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
       >
         {{ listError }}
       </UiAlert>
-      <div
-        ref="menu"
-        class="table-scroll"
+      <UiTable
+        :columns="columns"
+        :rows="rows"
+        :row-key="(row) => row.id"
+        :row-attrs="dragAttrs"
+        caption="Subartikelen van deze artikelgroep"
+        empty="Nog geen subartikelen."
+        @dragover="headerDragover"
+        @drop="headerDrop"
       >
-        <table
-          class="grid sub-table"
-          aria-label="Subartikelen van deze artikelgroep"
-        >
-          <thead>
-            <tr
-              @dragover="order.enterSlot(0, $event)"
-              @drop="order.dropSlot(0, $event)"
-            >
-              <th />
-              <th>Code</th>
-              <th class="col-name">
-                Naam
-              </th>
-              <th>
-                {{ OPTION_VALUE_LABEL }}
-                <span
-                  class="info"
-                  role="img"
-                  tabindex="0"
-                  :title="OPTION_VALUE_INFO"
-                  :aria-label="OPTION_VALUE_INFO"
-                >ⓘ</span>
-              </th>
-              <th class="num">
-                Verkoopprijs
-              </th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="rows.length === 0">
-              <td colspan="7">
-                Nog geen subartikelen.
-              </td>
-            </tr>
-            <tr
-              v-for="(row, index) in rows"
-              :key="row.id"
-              :class="order.markOf(index)"
-              @dragover="order.enter(index, $event)"
-              @drop="order.drop(index, $event)"
-            >
-              <td class="cell-handle">
-                <span
-                  class="handle"
-                  draggable="true"
-                  title="Sleep om te ordenen"
-                  @dragstart="order.start(index, $event)"
-                  @dragend="order.end"
-                >⋮⋮</span>
-              </td>
-              <td
-                class="cell-code"
-                data-label="Code"
-              >
-                <RouterLink :to="{ name: 'article', params: { id: row.id } }">
-                  {{ row.code }}
-                </RouterLink>
-              </td>
-              <td
-                class="col-name"
-                data-label="Naam"
-              >
-                <UiInput
-                  v-if="isEditing(row, 'name')"
-                  v-model="draft"
-                  data-edit-input
-                  data-name-input
-                  autocomplete="off"
-                  :aria-label="`Naam van ${row.code}`"
-                  :invalid="editError !== null"
-                  @keydown.enter.prevent="commitEdit(row, 'name')"
-                  @keydown.tab.prevent="tabToValue(row)"
-                  @keydown.esc.prevent="cancelEdit"
-                  @blur="commitEdit(row, 'name')"
-                />
-                <button
-                  v-else
-                  type="button"
-                  class="value-edit name-edit"
-                  :title="`Naam van ${row.code} wijzigen`"
-                  @click="startEdit(row, 'name')"
-                >
-                  {{ row.name }}
-                </button>
-                <span
-                  v-if="isSaved(row, 'name')"
-                  class="saved"
-                  role="status"
-                >Opgeslagen</span>
-                <span
-                  v-if="isEditing(row, 'name') && editError"
-                  class="value-error"
-                  role="alert"
-                >{{ editError }}</span>
-              </td>
-              <td data-label="Optiewaarde in dropdown">
-                <UiInput
-                  v-if="isEditing(row, 'value')"
-                  v-model="draft"
-                  data-edit-input
-                  data-value-input
-                  autocomplete="off"
-                  :placeholder="OPTION_VALUE_PLACEHOLDER"
-                  :aria-label="`${OPTION_VALUE_LABEL} van ${row.code}`"
-                  :invalid="editError !== null"
-                  @keydown.enter.prevent="commitEdit(row, 'value')"
-                  @keydown.esc.prevent="cancelEdit"
-                  @blur="commitEdit(row, 'value')"
-                />
-                <button
-                  v-else
-                  type="button"
-                  class="value-edit"
-                  :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
-                  @click="startEdit(row, 'value')"
-                >
-                  {{ valuesText(row.sub_values) || '–' }}
-                </button>
-                <span
-                  v-if="isSaved(row, 'value')"
-                  class="saved"
-                  role="status"
-                >Opgeslagen</span>
-                <span
-                  v-if="isEditing(row, 'value') && editError"
-                  class="value-error"
-                  role="alert"
-                >{{ editError }}</span>
-              </td>
-              <td
-                class="num"
-                data-label="Verkoopprijs"
-              >
-                {{ formatCents(row.sale_price_cents) }}
-              </td>
-              <td data-label="Status">
-                <UiPill :tone="row.archived ? 'neutral' : 'success'">
-                  {{ row.archived ? 'Gearchiveerd' : 'Actief' }}
-                </UiPill>
-              </td>
-              <td class="actions">
-                <details class="row-menu">
-                  <summary
-                    class="row-menu__button"
-                    :aria-label="`Acties voor ${row.code}`"
-                  >
-                    ⋯
-                  </summary>
-                  <div
-                    class="row-menu__panel"
-                    @click="closeMenus()"
-                  >
-                    <button
-                      type="button"
-                      :aria-label="`${row.code} omhoog`"
-                      :disabled="index === 0"
-                      @click="order.move(index, index - 1)"
-                    >
-                      Omhoog
-                    </button>
-                    <button
-                      type="button"
-                      :aria-label="`${row.code} omlaag`"
-                      :disabled="index === rows.length - 1"
-                      @click="order.move(index, index + 1)"
-                    >
-                      Omlaag
-                    </button>
-                    <button
-                      type="button"
-                      @click="copying = row"
-                    >
-                      Kopiëren
-                    </button>
-                    <button
-                      type="button"
-                      @click="startMove(row)"
-                    >
-                      Verplaatsen
-                    </button>
-                    <button
-                      type="button"
-                      @click="detach(row)"
-                    >
-                      Losmaken
-                    </button>
-                  </div>
-                </details>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p
-        v-if="previewValues.length > 0"
-        class="hint preview"
-      >
-        Webshop: Variant
-        <select
-          aria-label="Voorbeeld van de keuzelijst in de webshop"
-          class="preview__select"
-        >
-          <option
-            v-for="text in previewValues"
-            :key="text"
+        <template #head-value>
+          {{ OPTION_VALUE_LABEL }}
+          <span
+            class="info"
+            role="img"
+            tabindex="0"
+            :title="OPTION_VALUE_INFO"
+            :aria-label="OPTION_VALUE_INFO"
+          >ⓘ</span>
+        </template>
+        <template #cell-handle="{ row }">
+          <span
+            class="handle"
+            draggable="true"
+            title="Sleep om te ordenen"
+            @dragstart="order.start(indexOf(row), $event)"
+            @dragend="order.end"
+          >⋮⋮</span>
+        </template>
+        <template #cell-code="{ row }">
+          <RouterLink
+            class="code"
+            :to="{ name: 'article', params: { id: row.id } }"
           >
-            {{ text }}
-          </option>
-        </select>
-      </p>
+            {{ row.code }}
+          </RouterLink>
+        </template>
+        <template #cell-name="{ row }">
+          <UiInput
+            v-if="isEditing(row, 'name')"
+            v-model="draft"
+            data-edit-input
+            data-name-input
+            autocomplete="off"
+            :aria-label="`Naam van ${row.code}`"
+            :invalid="editError !== null"
+            @keydown.enter.prevent="commitEdit(row, 'name')"
+            @keydown.tab.prevent="tabToValue(row)"
+            @keydown.esc.prevent="cancelEdit"
+            @blur="commitEdit(row, 'name')"
+          />
+          <button
+            v-else
+            type="button"
+            class="value-edit name-edit"
+            :title="`Naam van ${row.code} wijzigen`"
+            @click="startEdit(row, 'name')"
+          >
+            {{ row.name }}
+          </button>
+          <span
+            v-if="isSaved(row, 'name')"
+            class="saved"
+            role="status"
+          >Opgeslagen</span>
+          <span
+            v-if="isEditing(row, 'name') && editError"
+            class="value-error"
+            role="alert"
+          >{{ editError }}</span>
+        </template>
+        <template #cell-value="{ row }">
+          <UiInput
+            v-if="isEditing(row, 'value')"
+            v-model="draft"
+            data-edit-input
+            data-value-input
+            autocomplete="off"
+            :placeholder="OPTION_VALUE_PLACEHOLDER"
+            :aria-label="`${OPTION_VALUE_LABEL} van ${row.code}`"
+            :invalid="editError !== null"
+            @keydown.enter.prevent="commitEdit(row, 'value')"
+            @keydown.esc.prevent="cancelEdit"
+            @blur="commitEdit(row, 'value')"
+          />
+          <button
+            v-else
+            type="button"
+            class="value-edit"
+            :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
+            @click="startEdit(row, 'value')"
+          >
+            {{ valuesText(row.sub_values) || '–' }}
+          </button>
+          <span
+            v-if="isSaved(row, 'value')"
+            class="saved"
+            role="status"
+          >Opgeslagen</span>
+          <span
+            v-if="isEditing(row, 'value') && editError"
+            class="value-error"
+            role="alert"
+          >{{ editError }}</span>
+        </template>
+        <template #cell-price="{ row }">
+          {{ formatCents(row.sale_price_cents) }}
+        </template>
+        <template #cell-status="{ row }">
+          <UiPill :tone="row.archived ? 'neutral' : 'success'">
+            {{ row.archived ? 'Gearchiveerd' : 'Actief' }}
+          </UiPill>
+        </template>
+        <template #cell-actions="{ row }">
+          <UiRowMenu :label="`Acties voor ${row.code}`">
+            <button
+              type="button"
+              :aria-label="`${row.code} omhoog`"
+              :disabled="indexOf(row) === 0"
+              @click="order.move(indexOf(row), indexOf(row) - 1)"
+            >
+              Omhoog
+            </button>
+            <button
+              type="button"
+              :aria-label="`${row.code} omlaag`"
+              :disabled="indexOf(row) === rows.length - 1"
+              @click="order.move(indexOf(row), indexOf(row) + 1)"
+            >
+              Omlaag
+            </button>
+            <button
+              type="button"
+              @click="copying = row"
+            >
+              Kopiëren
+            </button>
+            <button
+              type="button"
+              @click="startMove(row)"
+            >
+              Verplaatsen
+            </button>
+            <button
+              type="button"
+              @click="detach(row)"
+            >
+              Losmaken
+            </button>
+          </UiRowMenu>
+        </template>
+      </UiTable>
+      <div
+        v-if="previewValues.length > 0"
+        class="preview"
+      >
+        <UiField
+          v-slot="{ id }"
+          label="Voorbeeld keuzelijst in de webshop"
+        >
+          <UiSelect
+            :id="id"
+            v-model="previewChoice"
+            :options="previewOptions"
+          />
+        </UiField>
+      </div>
       <p class="hint">
         Sleep een rij aan het ⋮⋮-handvat om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
       </p>
@@ -562,104 +540,33 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   gap: 8px;
 }
 
-/* No overflow container: it would clip the ⋯ menu of the last row. Below 900 px the rows stack instead of scrolling. */
-.table-scroll {
-  overflow: visible;
-}
-
 .handle {
   cursor: grab;
   color: var(--color-text-muted);
   user-select: none;
 }
 
-.drop-before > td {
+/* The placeholder line while dragging: the rows belong to the shared table, so the rule reaches into it. */
+.sub-items :deep(.drop-before > td) {
   box-shadow: inset 0 3px 0 var(--color-accent);
 }
 
-.drop-after > td {
+.sub-items :deep(.drop-after > td) {
   box-shadow: inset 0 -3px 0 var(--color-accent);
-}
-
-.num {
-  text-align: right;
-}
-
-.actions {
-  position: relative;
-  width: 1%;
-  white-space: nowrap;
-}
-
-.col-name {
-  min-width: 260px;
-  width: 42%;
-}
-
-.row-menu {
-  position: relative;
-}
-
-.row-menu__button {
-  display: inline-flex;
-  min-width: 36px;
-  min-height: 32px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  cursor: pointer;
-  list-style: none;
-}
-
-.row-menu__button::-webkit-details-marker {
-  display: none;
-}
-
-.row-menu__panel {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  display: grid;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
-}
-
-.row-menu__panel button {
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.row-menu__panel button:hover:not(:disabled) {
-  background: var(--color-bg, #f1f4f9);
-}
-
-.row-menu__panel button:disabled {
-  color: var(--color-text-muted);
-  cursor: default;
 }
 
 .info {
   margin-left: 4px;
-  color: var(--color-text-muted);
   cursor: help;
 }
 
+/* Text that edits in place on a click: looks like the cell text, with a dashed line on hover. */
 .value-edit {
   max-width: 100%;
-  padding: 4px 8px;
-  border: 1px dashed var(--color-border);
+  min-height: 24px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px dashed transparent;
   border-radius: 6px;
   background: none;
   color: inherit;
@@ -669,7 +576,8 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   cursor: text;
 }
 
-.value-edit:hover {
+.value-edit:hover,
+.value-edit:focus-visible {
   border-color: var(--color-accent);
 }
 
@@ -683,73 +591,16 @@ const previewValues = computed(() => rows.value.map((row) => valuesText(row.sub_
   display: block;
   color: var(--color-danger);
   font-size: 0.8125rem;
+  white-space: normal;
 }
 
-.preview__select {
-  min-height: 32px;
-  margin-left: 4px;
+.preview {
+  max-width: 320px;
 }
 
 .hint {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 0.8125rem;
-}
-
-@media (width <= 900px) {
-  .sub-table thead {
-    display: none;
-  }
-
-  .sub-table,
-  .sub-table tbody {
-    display: block;
-  }
-
-  .sub-table tr {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    gap: 6px 10px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .sub-table td {
-    min-width: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .sub-table td[data-label]:not(.cell-code, .num)::before {
-    display: block;
-    color: var(--color-text-muted);
-    font-size: 0.75rem;
-    content: attr(data-label);
-  }
-
-  .sub-table .cell-handle {
-    grid-row: 1;
-    grid-column: 1;
-  }
-
-  .sub-table .cell-code {
-    grid-row: 1;
-    grid-column: 2;
-  }
-
-  .sub-table .actions {
-    grid-row: 1;
-    grid-column: 3;
-    width: auto;
-  }
-
-  .sub-table td:not(.cell-handle, .cell-code, .actions) {
-    grid-column: 1 / -1;
-    width: auto;
-  }
-
-  .sub-table .num {
-    text-align: left;
-  }
 }
 </style>

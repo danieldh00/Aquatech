@@ -264,26 +264,41 @@ final class ManualOrders
     }
 
     /**
-     * Totals per VAT rate, then the shipping on top (VAT 21%, none when the VAT is shifted).
+     * Totals per VAT rate with the shipping in its own rate (21%, none when the VAT is shifted). The VAT of a rate is
+     * computed once over its lines and the shipping together, as the invoice does (InvoiceMath): order and invoice then
+     * add up to the same cent (Melding: TAK-0332). With prices excluding VAT the shipping VAT is the part of the rate's
+     * VAT the shipping adds; with prices including VAT the shipping keeps its own price including VAT.
      *
      * @param  list<array{vat_rate: int, line_excl_cents: int, line_incl_cents: int}>  $lines
      * @return EntryTotals
      */
     public static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted): array
     {
+        $vatOfSum = static fn (int $sum, int $rate): int => $business ? Money::vatOf($sum, $rate) : Money::vatInside($sum, $rate);
         $sums = [];
         foreach ($lines as $line) {
             $sums[$line['vat_rate']] = ($sums[$line['vat_rate']] ?? 0) + ($business ? $line['line_excl_cents'] : $line['line_incl_cents']);
         }
+
+        $shippingRate = $shifted ? 0 : WebOrder::SHIPPING_VAT_RATE;
+        $ownShippingVat = Money::vatOf($shippingExcl, $shippingRate);
+        $linesOfRate = $sums[$shippingRate] ?? 0;
+        $shippingVat = $ownShippingVat;
+        if ($shippingExcl > 0) {
+            $sums[$shippingRate] = $linesOfRate + ($business ? $shippingExcl : $shippingExcl + $ownShippingVat);
+            if ($business) {
+                $shippingVat = $vatOfSum($sums[$shippingRate], $shippingRate) - $vatOfSum($linesOfRate, $shippingRate);
+            }
+        }
+
         krsort($sums);
         $rows = [];
         foreach ($sums as $rate => $sum) {
-            $vat = $business ? Money::vatOf($sum, $rate) : Money::vatInside($sum, $rate);
+            $vat = $vatOfSum($sum, $rate);
             $rows[] = ['rate' => $rate, 'excl_cents' => $business ? $sum : $sum - $vat, 'vat_cents' => $vat];
         }
-        $shippingVat = $shifted ? 0 : Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE);
-        $excl = array_sum(array_column($rows, 'excl_cents')) + $shippingExcl;
-        $vat = array_sum(array_column($rows, 'vat_cents')) + $shippingVat;
+        $excl = array_sum(array_column($rows, 'excl_cents'));
+        $vat = array_sum(array_column($rows, 'vat_cents'));
 
         return ['excl_cents' => $excl, 'vat_cents' => $vat, 'incl_cents' => $excl + $vat, 'shipping_excl_cents' => $shippingExcl, 'shipping_vat_cents' => $shippingVat, 'by_rate' => $rows];
     }

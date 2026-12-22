@@ -6,3 +6,6 @@ Shop session required (TAK-0203): `POST /api/shop/prices` and `POST /api/shop/or
 
 ## VAT number typed at checkout (TAK-0024, TAK-0095)
 `POST /api/shop/orders` takes `vat_number`. For a logged-in private customer `VatShift::typed` checks it with VIES and the order keeps `vat_number` + `vat_check` (geldig/ongeldig/onbereikbaar); VAT stays 21% and an invalid number or VIES outage never blocks the order (Beheer can re-check). Guests are consumers: the number is ignored. Shift decisions (ADR 0092) are unchanged. The Node shop sends the typed number of a logged-in private customer (`storefront-vat-evidence.js`).
+
+## VAT once per rate (TAK-0332)
+Order totals (`ManualOrders::totals`, used by `OrderPlacer`, manual orders and `OrderEditor`) compute the VAT of a rate once over its lines plus the shipping (21%), as the invoice (`InvoiceMath`) and the checkout summary do, so order, Mollie amount and invoice match to the cent. With prices excl. VAT `shipping_vat_cents` is the part of the rate's VAT the shipping adds; with prices incl. VAT the shipping keeps its own price incl. VAT.

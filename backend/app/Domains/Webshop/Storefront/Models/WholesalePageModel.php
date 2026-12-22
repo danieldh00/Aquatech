@@ -22,9 +22,11 @@ final class WholesalePageModel
      * @param  int|float  $discount  The fixed discount (%) of the customer.
      * @param  list<Recent>  $recent  The customer's last orders that are not cancelled.
      * @param  array<string, mixed>  $page  Extra page fields: the outcome of an action and the pasted text (empty on a visit).
+     * @param  (\Closure(string, int): (float|null))|null  $customerPrice  The unit price excl. VAT of an article code at a
+     *                                                                     quantity as the cart charges this customer (its Prijsafspraken, Melding: TAK-0332); null = priceAt.
      * @return array<string, mixed>
      */
-    public static function of(array $input, int|float $discount, array $recent, array $page = []): array
+    public static function of(array $input, int|float $discount, array $recent, array $page = [], ?\Closure $customerPrice = null): array
     {
         $catalogue = $input['catalogue'];
         $shop = $input['shop'];
@@ -47,7 +49,7 @@ final class WholesalePageModel
                 'discount' => $discount,
                 'categories' => array_map(static fn (array $category): array => ['slug' => $category['slug'] ?? null, 'name' => $category['name'] ?? null], $categories),
                 'recent' => array_map(static fn (array $order): array => ['id' => $order['id'], 'number' => $order['number'], 'date' => self::date($order['createdAt']), 'total' => $order['total']], $recent),
-                'rows' => array_map(static fn (array $product): array => self::row($product, $discount), self::orderable($products, $subItemProducts)),
+                'rows' => array_map(static fn (array $product): array => self::row($product, $discount, $customerPrice), self::orderable($products, $subItemProducts)),
                 ...$page,
             ],
         ]);
@@ -100,10 +102,13 @@ final class WholesalePageModel
      *
      * @param  array<string, mixed>  $product  The article.
      * @param  int|float  $discount  The fixed discount (%) of the customer.
+     * @param  (\Closure(string, int): (float|null))|null  $customerPrice  The customer's own unit price (of).
      * @return array<string, mixed>
      */
-    private static function row(array $product, int|float $discount): array
+    private static function row(array $product, int|float $discount, ?\Closure $customerPrice = null): array
     {
+        $code = JsValue::string($product['code'] ?? null);
+        $priceAt = static fn (int|float $quantity): float => ($customerPrice !== null ? $customerPrice($code, max(1, (int) $quantity)) : null) ?? self::priceAt($product, $quantity, $discount);
         $minimum = $product['minimum'] ?? null;
         $minimumNumber = self::number($minimum);
         $packSize = self::number($product['packSize'] ?? null);
@@ -127,10 +132,10 @@ final class WholesalePageModel
             'meta' => $meta,
             'search' => JsValue::lower(JsValue::string($product['code'] ?? null).' '.JsValue::string($product['name'] ?? null).' '.(JsValue::truthy($categoryName) ? JsValue::string($categoryName) : '')),
             'category' => $product['categorySlug'] ?? null,
-            'price' => self::priceAt($product, $minimumNumber, $discount),
+            'price' => $priceAt($minimumNumber),
             'unit' => $product['unit'] ?? null,
             'tiers' => array_values(array_map(
-                static fn (array $tier): array => ['minQty' => $tier['minQty'], 'price' => self::priceAt($product, $tier['minQty'], $discount)],
+                static fn (array $tier): array => ['minQty' => $tier['minQty'], 'price' => $priceAt($tier['minQty'])],
                 array_filter(self::tiers($product), static fn (array $tier): bool => $tier['minQty'] > $minimumNumber),
             )),
             'terms' => implode(', ', $terms),

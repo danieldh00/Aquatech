@@ -125,17 +125,22 @@ final class ShopWholesaleNativePageTest extends TestCase
         $this->assertSame('', $drawn['rootPrefix']);
         $page = $drawn['model']['page'];
         $this->assertIsArray($page);
-        $this->assertSame(10, $page['discount']);
+        // The fixed discount of the customer card does not count with Prijsafspraken (Melding: TAK-0332): no note about it.
+        $this->assertSame(0, $page['discount']);
         $this->assertSame([$kept], array_column(is_array($page['recent']) ? $page['recent'] : [], 'id'));
         $date = data_get($page, 'recent.0.date');
         $this->assertIsString($date);
         $this->assertMatchesRegularExpression('/^\d{2}-\d{2}-\d{4}$/', $date);
         $rows = collect(is_array($page['rows']) ? $page['rows'] : [])->keyBy('code');
-        // 10.00 business list price, 10% customer discount at the minimum of 50, 20% from 100.
-        $this->assertSame(9, data_get($rows, 'DR-16.price'));
+        // The prices the cart charges this customer (Prijsafspraken, Melding: TAK-0332): 10.00 at the minimum of 50, the
+        // 20% tier from 100; the fixed 10% of the customer card is not applied by the cart, so not shown either.
+        $this->assertSame(10, data_get($rows, 'DR-16.price'));
         $this->assertSame([['minQty' => 100, 'price' => 8]], data_get($rows, 'DR-16.tiers'));
         $this->assertSame('per 25, min. 50', data_get($rows, 'DR-16.terms'));
-        $this->assertSame(4.05, data_get($rows, 'SP-100.price'));
+        $this->assertSame(4.5, data_get($rows, 'SP-100.price'));
+        $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        $cart = $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'DR-16', 'qty' => 50], ['code' => 'SP-100', 'qty' => 1]]], ShopCustomerSession::headers($this->shopHeaders(), $customer->id))->assertOk();
+        $this->assertSame([1000, 450], array_column((array) $cart->json('lines'), 'unit_excl_cents'));
         $this->assertSame('groothandel.js', data_get($drawn['model'], 'scripts.extra'));
     }
 

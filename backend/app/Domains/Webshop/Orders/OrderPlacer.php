@@ -9,7 +9,6 @@ use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingClasses\CartShipping;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
-use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
@@ -130,13 +129,16 @@ final class OrderPlacer
         $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
         $shippingExcl = $this->classShippingOr($input, $cart, $buyer);
-        $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
-        $vatCents = $shift === null ? $totals['vat_cents'] + $shippingVat : 0;
+        // VAT once per rate over the lines and the shipping together, as the invoice computes it (Melding: TAK-0332);
+        // with the VAT shifted every line counts at 0%.
+        $totalLines = $shift === null ? $cart['lines'] : array_map(static fn (array $line): array => [...$line, 'vat_rate' => 0, 'line_incl_cents' => $line['line_excl_cents']], $cart['lines']);
+        $orderTotals = ManualOrders::totals($totalLines, $totals['prices_excl'], $shippingExcl, $shift !== null);
+        $shippingVat = $orderTotals['shipping_vat_cents'];
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $orderTotals, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
@@ -166,9 +168,9 @@ final class OrderPlacer
                 'shipping_excl_cents' => $shippingExcl,
                 'shipping_vat_cents' => $shippingVat,
                 'prices_excl' => $totals['prices_excl'],
-                'excl_cents' => $totals['excl_cents'] + $shippingExcl,
-                'vat_cents' => $vatCents,
-                'total_incl_cents' => $totals['excl_cents'] + $shippingExcl + $vatCents,
+                'excl_cents' => $orderTotals['excl_cents'],
+                'vat_cents' => $orderTotals['vat_cents'],
+                'total_incl_cents' => $orderTotals['incl_cents'],
                 'note' => $input['note'],
                 'vat_shifted' => $shift !== null,
                 'vat_number' => $evidence['number'] ?? null,

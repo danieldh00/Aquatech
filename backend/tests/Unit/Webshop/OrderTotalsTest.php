@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Unit\Webshop;
+
+use App\Domains\Invoices\InvoiceMath;
+use App\Domains\Webshop\Orders\ManualOrders;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Support\Money;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The order totals with shipping equal the invoice of that order to the cent: VAT once per rate over the lines and the
+ * shipping together, as InvoiceMath computes it (Melding: TAK-0332).
+ */
+final class OrderTotalsTest extends TestCase
+{
+    public function test_business_order_with_shipping_equals_its_invoice(): void
+    {
+        // Lines 10,01 + shipping 5,02 excl. VAT: VAT over 15,03 = 3,16 (not 2,10 + 1,05 = 3,15).
+        $totals = ManualOrders::totals([self::line(1001, 21, true)], true, 502, false);
+
+        $this->assertSame(1503, $totals['excl_cents']);
+        $this->assertSame(316, $totals['vat_cents']);
+        $this->assertSame(1819, $totals['incl_cents']);
+        $this->assertSame(106, $totals['shipping_vat_cents']);
+        $this->assertSame([['rate' => 21, 'excl_cents' => 1503, 'vat_cents' => 316]], $totals['by_rate']);
+        $this->assertSame(1819, self::invoiceOf([[1001, 21]], 502, false)['total_cents']);
+    }
+
+    public function test_every_order_equals_its_invoice_in_total_and_vat(): void
+    {
+        foreach ([true, false] as $business) {
+            foreach (range(1, 40) as $step) {
+                $lineCents = 1000 + $step * 7;
+                $shippingExcl = 495 + $step * 3;
+                $lines = [self::line($lineCents, 21, $business), self::line(250 + $step, 9, $business)];
+                $order = ManualOrders::totals($lines, $business, $shippingExcl, false);
+                $invoice = self::invoiceOf([[$lineCents, 21], [250 + $step, 9]], $shippingExcl, ! $business);
+
+                $this->assertSame($invoice['total_cents'], $order['incl_cents'], "total, business={$business}, step {$step}");
+                $this->assertSame($invoice['vat_cents'], $order['vat_cents'], "VAT, business={$business}, step {$step}");
+                $this->assertSame($order['incl_cents'], $order['excl_cents'] + $order['vat_cents']);
+            }
+        }
+    }
+
+    public function test_private_order_keeps_its_total_and_shipping_price(): void
+    {
+        // A private customer pays the line prices incl. VAT plus the shipping incl. VAT, unchanged.
+        $totals = ManualOrders::totals([self::line(1211, 21, false)], false, 502, false);
+
+        $this->assertSame(1211 + 502 + 105, $totals['incl_cents']);
+        $this->assertSame(105, $totals['shipping_vat_cents']);
+    }
+
+    public function test_shifted_vat_and_no_shipping(): void
+    {
+        $shifted = ManualOrders::totals([['vat_rate' => 0, 'line_excl_cents' => 1001, 'line_incl_cents' => 1001]], true, 502, true);
+        $this->assertSame(['excl_cents' => 1503, 'vat_cents' => 0, 'incl_cents' => 1503, 'shipping_vat_cents' => 0], array_intersect_key($shifted, array_flip(['excl_cents', 'vat_cents', 'incl_cents', 'shipping_vat_cents'])));
+
+        $pickup = ManualOrders::totals([self::line(1001, 21, true)], true, 0, false);
+        $this->assertSame(210, $pickup['vat_cents']);
+        $this->assertSame(0, $pickup['shipping_vat_cents']);
+    }
+
+    /**
+     * One order line of one piece: excl. VAT for a business order, incl. VAT for a private one.
+     *
+     * @return array{vat_rate: int, line_excl_cents: int, line_incl_cents: int}
+     */
+    private static function line(int $cents, int $rate, bool $business): array
+    {
+        return $business
+            ? ['vat_rate' => $rate, 'line_excl_cents' => $cents, 'line_incl_cents' => Money::incl($cents, $rate)]
+            : ['vat_rate' => $rate, 'line_excl_cents' => $cents - Money::vatInside($cents, $rate), 'line_incl_cents' => $cents];
+    }
+
+    /**
+     * The invoice of an order as WebOrderInvoicer builds it: the lines and the shipping as a line at 21%.
+     *
+     * @param  list<array{0: int, 1: int}>  $lines  price (in the price mode of the invoice) and VAT rate
+     * @return array{total_cents: int, vat_cents: int}
+     */
+    private static function invoiceOf(array $lines, int $shippingExcl, bool $pricesIncl): array
+    {
+        $rows = array_map(static fn (array $line): array => ['quantity_hundredths' => 100, 'unit_price_cents' => $line[0], 'vat_rate' => $line[1], 'revenue_group' => 'producten'], $lines);
+        $rows[] = [
+            'quantity_hundredths' => 100,
+            'unit_price_cents' => $pricesIncl ? $shippingExcl + Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : $shippingExcl,
+            'vat_rate' => WebOrder::SHIPPING_VAT_RATE,
+            'revenue_group' => 'overig',
+        ];
+        $totals = InvoiceMath::totals($rows, $pricesIncl);
+
+        return ['total_cents' => $totals['total_cents'], 'vat_cents' => $totals['vat_cents']];
+    }
+}
