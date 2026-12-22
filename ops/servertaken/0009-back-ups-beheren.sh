@@ -271,8 +271,15 @@ volume_shell() { # <command> <docker -v args...>
   docker run --rm -i --network none "$@" "$(pg_image)" sh -c "$command"
 }
 
+wal_next() { # <segment name>: the name of the segment after it on the same timeline (16 MB segments: 256 per log file)
+  [[ "${1:-}" =~ ^[0-9A-F]{24}$ ]] || return 0
+  local log=$((16#${1:8:8})) seg=$((16#${1:16:8} + 1))
+  [ "$seg" -le 255 ] || { seg=0; log=$((log + 1)); }
+  printf '%s%08X%08X' "${1:0:8}" "$log" "$seg"
+}
+
 wal_restore() { # <directory>
-  local source_dir="$1" work base="" segment name plain count=0 last="" volume previous stamp temp="hub-walherstel-$$" need recovering=t deadline
+  local source_dir="$1" work base="" segment name plain expected count=0 last="" volume previous stamp temp="hub-walherstel-$$" need recovering=t deadline
   STARTED_AT="$(now_utc)"; SAFETY_NAME=""; PREVIOUS_SCHEMA=""
   work="$(mktemp -d "$STACK_DIR/.herstel-XXXXXX")"; chmod 700 "$work"
   # Values filled in now: the trap runs when the subshell ends, after these locals are gone.
@@ -298,7 +305,19 @@ wal_restore() { # <directory>
     if ! check_mac "$source_dir/$name" || ! decrypt_file "$source_dir/$name" 2>/dev/null | gzip -dc >"$work/wal/$plain" 2>/dev/null; then
       step_done controleren false; restore_status mislukt klaar "WAL-bestand $name klopt niet met zijn .hmac of is niet te ontsleutelen."; exit 1
     fi
-    [[ "$plain" =~ ^[0-9A-F]{24}$ ]] && { count=$((count + 1)); last="$plain"; }
+    [[ "$plain" =~ ^[0-9A-F]{24}$ ]] || continue
+    # A hole in the row of segments ends the replay there: everything after it would be lost without a word. Refuse,
+    # unless WAL_GAP=toestaan says to restore up to the hole (a new timeline starts a new row).
+    expected="$(wal_next "$last")"
+    if [ -n "$last" ] && [ "${plain:0:8}" = "${last:0:8}" ] && [ "$plain" != "$expected" ]; then
+      rm -f "$work/wal/$plain"
+      if [ "${WAL_GAP:-}" = toestaan ]; then
+        log "LET OP: WAL-bestand $expected ontbreekt; teruggezet wordt tot en met $last"; break
+      fi
+      step_done controleren false
+      restore_status mislukt klaar "WAL-bestand wal-$expected.gz.enc ontbreekt in de map (na $last); haal het van Google Drive. Bestaat het niet meer, dan zet WAL_GAP=toestaan terug tot en met $last."; exit 1
+    fi
+    count=$((count + 1)); last="$plain"
   done < <(find "$source_dir" -maxdepth 1 -type f -name 'wal-*.gz.enc' -printf '%f\n' 2>/dev/null | sort)
   if [ ! -f "$work/wal/$segment" ]; then
     step_done controleren false; restore_status mislukt klaar "Het eerste WAL-bestand na de basisback-up (wal-$segment.gz.enc) ontbreekt in de map; zonder is de back-up niet terug te spelen."; exit 1
@@ -324,13 +343,13 @@ wal_restore() { # <directory>
   step_begin onderhoud "Stack stoppen (onderhoud)…"
   compose stop app queue scheduler db >/dev/null 2>&1 || { step_done onderhoud false; compose up -d >/dev/null 2>&1; restore_status mislukt klaar "De stack kon niet worden gestopt; er is niets teruggezet."; exit 1; }
   stamp="$(TZ=Europe/Amsterdam date +%Y%m%d_%H%M%S)"; previous="${volume}_voor_herstel_$stamp"
+  # First only a copy: the live volume stays untouched until the copy is complete.
   if ! docker volume create "$previous" >/dev/null 2>&1 \
-    || ! volume_shell 'cp -a /d/. /p/ && find /d -mindepth 1 -delete' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1; then
+    || ! volume_shell 'cp -a /d/. /p/' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1; then
     step_done onderhoud false; docker volume rm "$previous" >/dev/null 2>&1
     compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || log "LET OP: stack start niet"
     restore_status mislukt klaar "De huidige gegevens konden niet opzij worden gezet; er is niets teruggezet."; exit 1
   fi
-  step_done onderhoud true
 
   # From here the database volume is changed: any failure puts the kept data back and starts the stack.
   wal_rollback() { # <message>
@@ -354,6 +373,11 @@ wal_restore() { # <directory>
     exit 1
   }
 
+  # Emptying the volume is the first change: when it fails halfway the kept copy goes back (it is never removed here).
+  volume_shell 'find /d -mindepth 1 -delete' -v "$volume:/d" >/dev/null 2>&1 \
+    || { step_done onderhoud false; wal_rollback "Het databasevolume kon niet worden leeggemaakt."; }
+  step_done onderhoud true
+
   step_begin terugzetten "Basisback-up terugzetten en WAL terugspelen…"
   decrypt_file "$source_dir/$base" 2>/dev/null \
     | volume_shell "tar -xf - -C /d && : >/d/recovery.signal && printf '%s\n' \"\$MARK\" \"restore_command = 'cp /wal/%f %p'\" \"recovery_target_action = 'promote'\" 'archive_mode = off' >>/d/postgresql.auto.conf && chown -R postgres:postgres /d && chmod 700 /d" \
@@ -374,7 +398,9 @@ wal_restore() { # <directory>
     step_done terugzetten false
     wal_rollback "PostgreSQL rondde het terugspelen niet af: $(docker logs "$temp" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | tr -cd '[:print:]' | head -c 200)."
   fi
-  docker logs "$temp" 2>&1 | grep -q "restored log file \"$last\"" || log "LET OP: het laatste WAL-bestand $last staat niet in het logboek; teruggespeeld tot het laatste aansluitende bestand"
+  # The row was checked before the volume changed; a last segment that was still not replayed is a failure, not a success.
+  docker logs "$temp" 2>&1 | grep -q "restored log file \"$last\"" \
+    || { step_done terugzetten false; wal_rollback "PostgreSQL speelde het laatste WAL-bestand $last niet terug."; }
   # The base backup carries the role passwords of the old server; this stack's secrets are the ones the app uses.
   docker exec -i "$temp" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' \
     || { step_done terugzetten false; wal_rollback "De wachtwoorden van de databaserollen konden niet worden gezet."; }

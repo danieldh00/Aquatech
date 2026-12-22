@@ -37,8 +37,13 @@ all="$*"
 case "$1" in
   compose) case "$all" in *" up "*) [ -z "${FAKE_UP_FAIL:-}" ] || exit 1 ;; *" stop "*) ;; esac ;;
   inspect) case "$all" in *Health*) echo "${FAKE_HEALTH:-healthy}" ;; *Mounts*) echo "${FAKE_VOLUME-hub-prod_db}" ;; *) echo postgres:17 ;; esac ;;
-  run) case "$all" in *"tar -xf"*) cat >/dev/null; [ -z "${FAKE_UNPACK_FAIL:-}" ] || exit 1 ;; esac ;;
-  cp|network|rm|volume|stop|logs) ;;
+  run) case "$all" in
+         *"tar -xf"*) cat >/dev/null; [ -z "${FAKE_UNPACK_FAIL:-}" ] || exit 1 ;;
+         *"find /d -mindepth 1 -delete"*"cp -a /p"*) ;;
+         *"find /d -mindepth 1 -delete"*) [ -z "${FAKE_EMPTY_FAIL:-}" ] || exit 1 ;;
+       esac ;;
+  logs) echo "LOG: restored log file \"${FAKE_LAST-000000010000000000000004}\" from archive" ;;
+  cp|network|rm|volume|stop) ;;
   exec)
     case "$all" in
       *pg_basebackup*)
@@ -291,6 +296,20 @@ stop_after="$(grep -n 'stop app queue scheduler db' "$FAKE_STATE/calls" | tail -
 swap="$(grep -n 'find /d -mindepth 1 -delete' "$FAKE_STATE/calls" | tail -n1 | cut -d: -f1)"
 [ "$last_up" -lt "$stop_after" ] && [ "$stop_after" -lt "$swap" ] || fail "database stopped before the kept data goes back"
 grep -q 'startte niet (bewaard' "$STATUS_DIR/herstel.json" || fail "status does not claim a running stack when the start failed"
+# Emptying the volume fails halfway: the kept copy is put back and never removed.
+FAKE_EMPTY_FAIL=1 run hub-prod --noodherstel-wal "$WALDIR" && fail "a volume that cannot be emptied must fail"
+grep -q "cp -a /p/. /d/" "$FAKE_STATE/calls" || fail "kept copy put back after a failed delete"
+if grep -q 'docker volume rm' "$FAKE_STATE/calls"; then fail "the kept copy is never removed once the volume may have changed"; fi
+# The last segment was not replayed: no success.
+FAKE_LAST=000000010000000000000003 run hub-prod --noodherstel-wal "$WALDIR" && fail "a replay that stops early must fail"
+grep -q 'speelde het laatste WAL-bestand' "$STATUS_DIR/herstel.json" || fail "early stop reported"
+# A hole in the row of segments is refused before anything changes; WAL_GAP=toestaan restores up to the hole.
+head -c 512 /dev/urandom | gzip -c >"$WORK/gap.gz"; seal "$WORK/gap.gz" "$WALDIR/wal-000000010000000000000006.gz.enc"
+run hub-prod --noodherstel-wal "$WALDIR" && fail "a gap in the WAL must be refused"
+grep -q 'wal-000000010000000000000005.gz.enc ontbreekt' "$STATUS_DIR/herstel.json" || fail "missing segment named"
+if grep -q 'stop app queue scheduler db' "$FAKE_STATE/calls"; then fail "a gap is refused before the stack stops"; fi
+WAL_GAP=toestaan run hub-prod --noodherstel-wal "$WALDIR" || fail "WAL_GAP=toestaan restores up to the gap: $(cat "$STATUS_DIR/herstel.json")"
+rm "$WALDIR"/wal-000000010000000000000006.gz.enc*
 FAKE_RECOVERING=t WAL_RESTORE_WAIT_SEC=0 run hub-prod --noodherstel-wal "$WALDIR" && fail "unfinished recovery must fail"
 grep -q 'rondde het terugspelen niet af' "$STATUS_DIR/herstel.json" || fail "unfinished recovery reported"
 printf 'x' >>"$WALDIR/wal-000000010000000000000004.gz.enc"

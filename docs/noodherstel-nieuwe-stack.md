@@ -80,7 +80,8 @@ server when the data is damaged.
    (older ones than the base are ignored). Put them all in one folder that only root can read, for example
    `/root/noodherstel/`.
 3. **Restore.** `ops/servertaken/0009-back-ups-beheren.sh <stack> --noodherstel-wal /root/noodherstel`.
-   It checks every HMAC with the master key, refuses when the first WAL segment of the base is missing, makes a safety
+   It checks every HMAC with the master key, refuses when the first WAL segment of the base is missing or the row of
+   segments has a hole (it names the missing file; `WAL_GAP=toestaan` restores up to the hole when the file is gone), makes a safety
    dump when the database still runs, stops the stack, keeps the current data in the Docker volume
    `<volume>_voor_herstel_<stamp>`, unpacks the base, replays the WAL without network, sets this stack's own database
    passwords again, empties cache and queue and starts the stack. Any failure puts the kept data back and starts the
