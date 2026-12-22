@@ -174,7 +174,7 @@ async function save(): Promise<void> {
         <UiCard title="Tarieven en marge">
           <UiFormGrid :columns="3">
             <UiField
-              v-if="can('gegevens.verkoopprijzen')"
+              v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
               label="Uurtarief (excl. btw)"
               :error="submit.fieldError('hourly_rate_cents')"
@@ -202,7 +202,7 @@ async function save(): Promise<void> {
               />
             </UiField>
             <UiField
-              v-if="can('gegevens.verkoopprijzen')"
+              v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
               label="Voorrijkosten"
               :error="submit.fieldError('call_out_cents')"

@@ -72,7 +72,7 @@ final class ShippingClassesTest extends TestCase
     public function test_the_screen_needs_beheer_creates_the_start_set_once_and_checks_the_input(): void
     {
         $this->getJson('/api/webshop/shipping-classes')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
         $this->getJson('/api/webshop/shipping-classes')->assertForbidden();
         $this->putJson('/api/webshop/shipping-classes', ['classes' => [], 'islands' => []])->assertForbidden();
 
@@ -171,7 +171,7 @@ final class ShippingClassesTest extends TestCase
             ->assertJsonPath('data.packagings.0.shipping_class_id', $classes['Europallet']);
         $this->assertSame(1, DB::table('audit_log')->where('event', 'articles.shipping_class_updated')->count());
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson($url)->assertForbidden();
         $this->putJson($url, $valid)->assertForbidden();
     }

@@ -76,15 +76,15 @@ const lineColumns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
   { key: 'qty', label: 'Aantal', align: 'right' as const },
-  { key: 'price', label: 'Prijs', right: 'gegevens.verkoopprijzen', align: 'right' as const },
-  { key: 'total', label: 'Bedrag', right: 'gegevens.verkoopprijzen', align: 'right' as const },
+  { key: 'price', label: 'Prijs', right: 'gegevens.projectbedragen', align: 'right' as const },
+  { key: 'total', label: 'Bedrag', right: 'gegevens.projectbedragen', align: 'right' as const },
 ]
 
 const refundColumns = [
   { key: 'created', label: 'Datum' },
   { key: 'status', label: 'Status' },
   { key: 'note', label: 'Toelichting' },
-  { key: 'amount', label: 'Bedrag', right: 'gegevens.verkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', right: 'gegevens.projectbedragen', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 /** The refunds load next to the order; without them the order still shows, only the refund block stays away. */

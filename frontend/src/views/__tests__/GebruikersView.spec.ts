@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
-import { roles, userActive, userDisabled, userInvited, userPage } from '@/__tests__/team-fixtures'
+import { rightsCatalogue, roles, userActive, userDisabled, userInvited, userPage } from '@/__tests__/team-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import GebruikersView from '../GebruikersView.vue'
@@ -12,6 +12,7 @@ const firstPage = 'GET /api/team/users?page=1&per_page=25'
 const baseRoutes: Routes = {
   [firstPage]: [200, userPage([userActive, userInvited, userDisabled])],
   'GET /api/team/roles': [200, { data: roles }],
+  'GET /api/team/rights': [200, rightsCatalogue],
 }
 
 async function mountWith(routes: Routes = {}) {

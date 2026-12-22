@@ -69,7 +69,7 @@ final class ExportOrdersController
         ];
 
         return new Response($writer->build(SensitiveData::sheets($sheets, [
-            SensitiveData::SALES => ['Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Verzendkosten', 'Prijs excl. btw', 'Prijs incl. btw'],
+            SensitiveData::PROJECT => ['Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Verzendkosten', 'Prijs excl. btw', 'Prijs incl. btw'],
             SensitiveData::CONTACT => ['E-mail', 'Telefoon'],
         ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

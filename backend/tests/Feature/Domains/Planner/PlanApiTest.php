@@ -109,7 +109,7 @@ final class PlanApiTest extends TestCase
     {
         $owner = $this->drawer();
         $own = $this->plan($owner);
-        $other = $this->plan(User::factory()->withRole('installateur')->create());
+        $other = $this->plan(User::factory()->staff()->create());
         $foreignTenant = Tenant::query()->create(['name' => 'Andere organisatie']);
         $foreign = new Plan;
         $foreign->forceFill(['tenant_id' => $foreignTenant->id, 'title' => 'Plan van een ander', 'data' => $this->drawing()])->save();
@@ -150,7 +150,7 @@ final class PlanApiTest extends TestCase
             ->assertJsonPath('review.status', 'ter_controle')->assertJsonPath('review.question', 'Klopt dit?');
         $this->postJson("/api/plans/{$id}/review", ['action' => 'approve'])->assertForbidden();
 
-        $installer = User::factory()->withRole('installateur')->create(['name' => 'Piet Installateur']);
+        $installer = User::factory()->staff()->create(['name' => 'Piet Installateur']);
         $this->actingAs($installer);
         $this->getJson('/api/plans?all=1&review=ter_controle')->assertJsonCount(1, 'items');
         $this->postJson("/api/plans/{$id}/review", ['action' => 'nee'])->assertUnprocessable();
@@ -242,7 +242,7 @@ final class PlanApiTest extends TestCase
     {
         $article = new Article;
         $article->forceFill(['code' => 'PE-25', 'name' => 'PE-buis 25 mm', 'unit' => 'm', 'vat_rate' => 21, 'sale_price_cents' => 120])->save();
-        $this->actingAs($this->drawer());
+        $this->actingAs(User::factory()->withRights('plannen.bewerken', 'gegevens.artikelprijzen')->create());
 
         $this->getJson('/api/catalog')->assertOk()
             ->assertJsonPath('assortment', ['PE-25'])
@@ -250,6 +250,11 @@ final class PlanApiTest extends TestCase
             ->assertJsonPath('articles.PE-25.price', 1.2)
             ->assertJsonPath('articles.PE-25.vatRate', 21)
             ->assertJsonPath('articles.PE-25.inStock', false);
+
+        // Someone who may not see the price of an article draws without it.
+        $this->actingAs($this->drawer())->getJson('/api/catalog')->assertOk()
+            ->assertJsonPath('articles.PE-25.name', 'PE-buis 25 mm')
+            ->assertJsonMissingPath('articles.PE-25.price');
     }
 
     public function test_sprinkler_library_upload_keeps_only_own_rows_and_resets(): void

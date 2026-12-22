@@ -23,7 +23,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/bestellingen', 'orders', 'verkooporders.inzien'],
   ['/bestellingen/te-picken', 'to-pick', 'verkooporders.inzien'],
   ['/bestellingen/backorders', 'webshop-backorders', 'verkooporders.inzien'],
-  ['/bestellingen/rapportage', 'webshop-report', 'rapportages.inzien+gegevens.verkoopprijzen'],
+  ['/bestellingen/rapportage', 'webshop-report', 'rapportages.inzien+gegevens.projectbedragen'],
   ['/bestellingen/zoektermen', 'webshop-search-misses', 'rapportages.inzien'],
   ['/bestellingen/funnel', 'webshop-funnel', 'rapportages.inzien'],
   ['/bestellingen/nieuw', 'order-new', 'verkooporders.bewerken'],

@@ -25,7 +25,7 @@ final class CustomersListTest extends TestCase
 
     public function test_wrong_query_gives_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/customers?group=vip')->assertUnprocessable()->assertJsonValidationErrors('group');
         $this->getJson('/api/customers?archive=weg')->assertUnprocessable()->assertJsonValidationErrors('archive');
@@ -37,7 +37,7 @@ final class CustomersListTest extends TestCase
     {
         $customer = $this->customer(['name' => 'Jan Jansen', 'email' => 'jan@example.com', 'phone' => '0612345678', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/customers')
+        $this->actingAs(User::factory()->staff()->create())->getJson('/api/customers')
             ->assertOk()
             ->assertExactJson([
                 'data' => [[
@@ -75,7 +75,7 @@ final class CustomersListTest extends TestCase
         $this->customer(['name' => 'Jan Jansen', 'address' => 'Nunspeet']);
         $this->customer(['name' => 'Piet Jansen', 'address' => 'Ermelo']);
         $this->customer(['name' => 'Karel', 'company_name' => 'Tuin_Plan BV', 'email' => 'info@tuinplan.nl']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->assertSame(['Jan Jansen', 'Piet Jansen'], $this->names('q=JANSEN'));
         $this->assertSame(['Jan Jansen'], $this->names('q=jansen%20nunspeet'));
@@ -90,7 +90,7 @@ final class CustomersListTest extends TestCase
         $this->customer(['name' => 'Groot', 'customer_group' => 'zakelijk', 'company_name' => 'Groot BV', 'wholesale' => true]);
         $this->customer(['name' => 'Vraagt', 'business_requested_at' => now()]);
         $this->customer(['name' => 'Oud', 'archived_at' => now()]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->assertSame(['Anna', 'Bedrijf', 'Groot', 'Vraagt'], $this->names(''));
         $this->assertSame(['Anna', 'Vraagt'], $this->names('group=particulier'));
@@ -108,7 +108,7 @@ final class CustomersListTest extends TestCase
         $this->customer(['name' => 'C uitgenodigd', 'user_id' => User::factory()->withRole('klant')->invited()->create()->id]);
         $this->customer(['name' => 'D uit', 'user_id' => User::factory()->withRole('klant')->disabled()->create()->id]);
 
-        $response = $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/customers')->assertOk();
+        $response = $this->actingAs(User::factory()->staff()->create())->getJson('/api/customers')->assertOk();
 
         $this->assertSame(['geen', 'actief', 'uitgenodigd', 'uitgeschakeld'], array_column($this->rows($response->json('data')), 'login'));
     }
@@ -118,7 +118,7 @@ final class CustomersListTest extends TestCase
         foreach (range(1, 3) as $number) {
             $this->customer(['name' => 'Klant '.$number]);
         }
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/customers?page=2&per_page=2')->assertOk()
             ->assertJsonPath('total', 3)->assertJsonPath('page', 2)->assertJsonPath('data.0.name', 'Klant 3');
@@ -133,7 +133,7 @@ final class CustomersListTest extends TestCase
     public function test_export_is_an_excel_file_and_follows_the_filter(): void
     {
         $this->customer(['name' => 'Jan Jansen']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $response = $this->get('/api/customers/export?q=jansen')->assertOk();
 

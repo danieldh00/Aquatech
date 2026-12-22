@@ -68,7 +68,7 @@ const refundColumns = [
   { key: 'created', label: 'Datum' },
   { key: 'status', label: 'Status' },
   { key: 'note', label: 'Toelichting' },
-  { key: 'amount', label: 'Bedrag', right: 'gegevens.verkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', right: 'gegevens.projectbedragen', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 const restockOptions = [

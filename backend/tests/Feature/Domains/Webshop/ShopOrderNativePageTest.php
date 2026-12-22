@@ -157,7 +157,7 @@ final class ShopOrderNativePageTest extends TestCase
     /** Puts stock of the article in the warehouse (as a staff member, who then leaves again). */
     private function stock(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive(Article::query()->where('code', self::CODE)->firstOrFail(), '10');
         auth()->forgetGuards();
     }

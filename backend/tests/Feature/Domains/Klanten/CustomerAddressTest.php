@@ -17,7 +17,7 @@ final class CustomerAddressTest extends TestCase
     {
         parent::setUp();
         $this->fakePdok();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
     }
 
     public function test_exact_bag_address_is_accepted(): void

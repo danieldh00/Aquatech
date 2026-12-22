@@ -21,19 +21,6 @@ final class ConversationTest extends TestCase
 {
     use PurchasingTestHelpers, RefreshDatabase;
 
-    /** Signs in a user whose role has voorraad and the rights of the mobile app (Mobiele app: inkoop). */
-    private function appUser(): User
-    {
-        $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
-        $this->assertNotNull($role);
-        $raw = $role->rights;
-        $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
-        $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'mobiel.app', 'mobiel.inkoop'], JSON_THROW_ON_ERROR)]);
-
-        return $this->stockUser();
-    }
-
     /** A placed order of one article at the supplier; returns its id. */
     private function placedOrder(Supplier $supplier, string $code = 'A-1'): string
     {
@@ -86,18 +73,18 @@ final class ConversationTest extends TestCase
         foreach ($routes as $uri) {
             $this->postJson($uri)->assertForbidden();
         }
-        $this->stockUser();
+        $this->receiver();
         foreach ($routes as $uri) {
             $this->postJson($uri)->assertForbidden();
         }
-        $this->appUser();
+        $this->stockUser();
         $this->postJson('/api/purchasing/conversations/recognize', ['text' => 'hallo'])->assertOk()->assertJsonPath('suppliers', []);
         $this->postJson('/api/purchasing/conversations', [])->assertUnprocessable();
     }
 
     public function test_recognises_the_supplier_by_phone_name_contact_and_order_number(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $irriplast = $this->supplier('Irriplast B.V.');
         $bosta = $this->supplier('Bosta');
@@ -136,7 +123,7 @@ final class ConversationTest extends TestCase
 
     public function test_saving_on_an_order_changes_the_ticked_dates_and_keeps_the_old_date(): void
     {
-        $user = $this->appUser();
+        $user = $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $id = $this->placedOrder($supplier);
@@ -161,7 +148,7 @@ final class ConversationTest extends TestCase
 
     public function test_saving_without_an_order_is_a_supplier_line_and_changes_no_dates(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $supplier = $this->supplier('Irriplast');
 
         $this->postJson('/api/purchasing/conversations', $this->conversation($supplier, ['topic' => 'prijs', 'channel' => 'plakken']))
@@ -177,7 +164,7 @@ final class ConversationTest extends TestCase
 
     public function test_the_order_must_be_open_and_of_that_supplier(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $irriplast = $this->supplier('Irriplast');
         $bosta = $this->supplier('Bosta');
@@ -199,7 +186,7 @@ final class ConversationTest extends TestCase
 
     public function test_a_supplier_or_order_of_another_organisation_is_not_seen(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $id = $this->placedOrder($supplier);

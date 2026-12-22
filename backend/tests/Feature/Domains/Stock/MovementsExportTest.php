@@ -22,13 +22,13 @@ final class MovementsExportTest extends TestCase
         $this->getJson('/api/stock/movements/export')->assertUnauthorized();
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/movements/export')->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->getJson('/api/stock/movements/export?kind=onzin')->assertUnprocessable();
     }
 
     public function test_movements_of_another_tenant_are_not_exported(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
         $foreign->save();
@@ -40,7 +40,7 @@ final class MovementsExportTest extends TestCase
 
     public function test_the_export_follows_the_filters_of_the_list(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->article('A.1');
         $second = $this->article('B.1');
         $this->receive($first, '5');

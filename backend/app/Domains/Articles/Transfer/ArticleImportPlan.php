@@ -3,6 +3,8 @@
 namespace App\Domains\Articles\Transfer;
 
 use App\Domains\Articles\Article;
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 
 /**
  * The outcome of checking an article file: per row new, changed, unchanged or wrong, with what would change.
@@ -49,13 +51,14 @@ final class ArticleImportPlan
      *
      * @return array{unknown: list<string>, counts: array<string, int>, rows: list<array<string, mixed>>}
      */
-    public function preview(): array
+    public function preview(?User $viewer = null): array
     {
+        $hidden = SensitiveData::hides(SensitiveData::PURCHASE, $viewer) ? ArticleImport::PRICE_FIELDS : [];
         $rows = [];
         foreach ($this->rows as $row) {
             $rows[] = [
                 'line' => $row['line'], 'status' => $row['status'], 'code' => $row['code'], 'name' => $row['name'],
-                'problems' => $row['problems'], 'changes' => $row['changes'],
+                'problems' => $row['problems'], 'changes' => array_values(array_filter($row['changes'], static fn (array $change): bool => ! in_array($change['field'], $hidden, true))),
             ];
         }
 

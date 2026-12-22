@@ -11,7 +11,7 @@ use App\Models\User;
 final class TeamUserData
 {
     /**
-     * @return array{id: string, name: string, email: string, phone: string|null, role: array{key: string, name: string}|null, disabled: bool, disabled_at: string|null, invite_pending: bool, two_factor_enabled: bool}
+     * @return array{id: string, name: string, email: string, phone: string|null, role: array{key: string, name: string}|null, disabled: bool, disabled_at: string|null, invite_pending: bool, two_factor_enabled: bool, rights_added: list<string>, rights_removed: list<string>}
      */
     public static function from(User $user): array
     {
@@ -28,6 +28,9 @@ final class TeamUserData
             // True until the user has chosen a password with the link from the invitation.
             'invite_pending' => $user->must_change_password,
             'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            // How this person differs from the role (Melding: TAK-0350).
+            'rights_added' => $user->right_changes['added'] ?? [],
+            'rights_removed' => $user->right_changes['removed'] ?? [],
         ];
     }
 }

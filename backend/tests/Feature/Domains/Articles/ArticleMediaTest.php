@@ -51,7 +51,7 @@ final class ArticleMediaTest extends TestCase
         $this->postJson("/api/articles/{$id}/image", [])->assertUnauthorized();
         $this->getJson("/api/articles/{$id}/documents/{$id}")->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson("/api/articles/{$id}/media")->assertForbidden();
         $this->postJson("/api/articles/{$id}/image", [])->assertForbidden();
         $this->postJson("/api/articles/{$id}/documents", [])->assertForbidden();
@@ -60,7 +60,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_unknown_article_and_unknown_document_are_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $unknown = (string) Str::uuid7();
 
@@ -76,7 +76,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_an_image_is_stored_encrypted_without_metadata_and_served_with_an_etag(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
         $this->assertStringContainsString('CREATOR', $jpeg);
@@ -105,7 +105,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_png_text_chunks_are_removed_and_webp_is_accepted(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $png = base64_decode(self::PNG, true);
         $text = 'Comment'."\x00".'verborgen';
@@ -125,7 +125,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_a_small_picture_comes_along_is_listed_as_pending_and_served_small(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
         $webp = base64_decode(self::WEBP, true);
@@ -166,7 +166,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_something_that_is_not_a_picture_is_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
 
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('x.jpg', '<?php echo 1;')])->assertUnprocessable()->assertJsonValidationErrors('image');
@@ -179,7 +179,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_the_image_can_be_removed(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk();
@@ -191,7 +191,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_a_pdf_is_stored_listed_downloaded_as_attachment_and_removed(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $pdf = $this->pdf();
 
@@ -222,7 +222,7 @@ final class ArticleMediaTest extends TestCase
     public function test_a_pdf_is_rebuilt_without_links_before_it_goes_public_and_an_unusable_one_stays_private(): void
     {
         // Melding: TAK-0311 (audit S-06): PdfCheck only screens uploads; a public PDF is rebuilt from its pages.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $url = "/api/articles/{$article->id}/documents";
         $linked = $this->pdf('', '/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Border [0 0 0] >>]');
@@ -248,7 +248,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_pdf_with_active_content_a_double_and_a_non_pdf_are_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $url = "/api/articles/{$article->id}/documents";
 
@@ -261,7 +261,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_a_stream_that_spells_a_forbidden_name_by_chance_is_fine(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $pdf = "%PDF-1.4\n1 0 obj\n<< /Length 9 >>\nstream\n/JS /Launch\nendstream\nendobj\n%%EOF\n";
 
@@ -270,7 +270,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_an_article_has_at_most_five_pdfs(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $url = "/api/articles/{$article->id}/documents";
         for ($number = 1; $number <= 5; $number++) {
@@ -282,7 +282,7 @@ final class ArticleMediaTest extends TestCase
 
     public function test_deleting_the_article_removes_its_media(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk();

@@ -47,11 +47,11 @@ final class NewArticleImportTest extends TestCase
     public function test_rights_and_template(): void
     {
         $this->getJson('/api/articles/import-new/template')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/import-new/template')->assertForbidden();
         $this->postJson('/api/articles/import-new', ['file' => $this->file([$this->good('A.1')])])->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->category();
         $response = $this->get('/api/articles/import-new/template')->assertOk();
         $this->assertStringStartsWith('PK', (string) $response->getContent());
@@ -61,7 +61,7 @@ final class NewArticleImportTest extends TestCase
 
     public function test_missing_column_gives_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $file = UploadedFile::fake()->createWithContent('a.xlsx', (new XlsxWriter)->build([['name' => 'A', 'header' => ['Artikelcode intern'], 'rows' => [['X']]]]));
 
         $this->postJson('/api/articles/import-new', ['file' => $file])->assertUnprocessable()->assertJsonValidationErrors('file');
@@ -74,7 +74,7 @@ final class NewArticleImportTest extends TestCase
         $article->forceFill(['code' => 'BEST.1', 'name' => 'Bestaand', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000, 'sale_price_cents' => 1500])->save();
         $archived = new Article;
         $archived->forceFill(['code' => 'ARCH.1', 'name' => 'Archief', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 100, 'archived_at' => now()])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->postJson('/api/articles/import-new', ['file' => $this->file([
             $this->good('NIEUW.1'),
@@ -104,7 +104,7 @@ final class NewArticleImportTest extends TestCase
         $supplier->forceFill(['code' => 'L1'])->save();
         $article = new Article;
         $article->forceFill(['code' => 'BEST.1', 'name' => 'Bestaand', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000, 'sale_price_cents' => 1500, 'price_mode' => 'vast'])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $rows = [
             $this->good('NIEUW.1', ['Merk' => 'ud brand', 'Leveranciersnummer' => 'l1', 'Artikelcode leverancier' => 'FAB-1']),
             $this->good('NIEUW.2', ['Prijsbepaling' => 'Vaste prijs', 'Waarde' => '14,95']),
@@ -133,7 +133,7 @@ final class NewArticleImportTest extends TestCase
     public function test_errors_come_as_excel(): void
     {
         $this->category();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->post('/api/articles/import-new', ['file' => $this->file([$this->good('FOUT.1', ['Eenheid' => 'onbekend'])]), 'errors' => '1'])->assertOk();
 

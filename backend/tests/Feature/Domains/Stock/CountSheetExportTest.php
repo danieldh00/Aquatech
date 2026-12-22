@@ -25,14 +25,14 @@ final class CountSheetExportTest extends TestCase
         $this->getJson('/api/stock/count-sheet')->assertUnauthorized();
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/count-sheet')->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->getJson('/api/stock/count-sheet?category='.Str::uuid7())->assertNotFound();
         $this->getJson('/api/stock/count-sheet?category=geen-uuid')->assertNotFound();
     }
 
     public function test_the_sheet_holds_the_counted_columns_of_one_category_and_reads_back_in(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $main = new Category;
         $main->forceFill(['name' => 'Beregening', 'level' => 1])->save();
         $second = new Category;
@@ -60,7 +60,7 @@ final class CountSheetExportTest extends TestCase
 
     public function test_the_sheet_filters_on_supplier_brand_and_only_with_stock(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $brand = new Brand;
         $brand->forceFill(['code' => 'UD', 'name' => 'Unidelta'])->save();
         $supplier = Supplier::query()->create(['name' => 'Bosta']);

@@ -44,12 +44,13 @@ final class SuppliersTest extends TestCase
         $this->deleteJson("/api/suppliers/{$id}")->assertUnauthorized();
     }
 
-    public function test_user_without_voorraad_gets_403_also_for_an_unknown_id(): void
+    public function test_user_without_inkoop_gets_403_also_for_an_unknown_id(): void
     {
-        $this->actingAs(User::factory()->withRole('planner')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
 
-        $this->getJson('/api/suppliers')->assertForbidden();
+        // The list has names only and fills the supplier filter of the articles.
+        $this->getJson('/api/suppliers')->assertOk();
         $this->postJson('/api/suppliers', self::SUPPLIER)->assertForbidden();
         $this->getJson("/api/suppliers/{$id}")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/archive")->assertForbidden();
@@ -60,7 +61,7 @@ final class SuppliersTest extends TestCase
 
     public function test_unknown_supplier_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = (string) Str::uuid7();
 
         $this->getJson("/api/suppliers/{$id}")->assertNotFound();
@@ -71,7 +72,7 @@ final class SuppliersTest extends TestCase
 
     public function test_store_and_show_with_contacts(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
 
         $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER)
@@ -94,28 +95,21 @@ final class SuppliersTest extends TestCase
         $this->postJson('/api/suppliers', $input('Jilin Yicheng'))->assertCreated()->assertJsonPath('code', 'L0001');
         Supplier::query()->create([...Supplier::query()->firstOrFail()->only(['order_email', 'country', 'currency']), 'name' => 'Teruplast', 'code' => 'L0002']);
         $this->postJson('/api/suppliers', $input('Derde'))->assertCreated()->assertJsonPath('code', 'L0003');
-        // Someone without the right to choose a code gets the number, whatever was typed.
-        $this->postJson('/api/suppliers', $input('Vierde', 'ZELF'))->assertCreated()->assertJsonPath('code', 'L0004');
 
         // A code that exists (capitals do not matter) is refused; a code on a supplier is kept when it is left empty.
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/suppliers', $input('Vijfde', 'l0002'))->assertUnprocessable()->assertJsonValidationErrors('code');
         $this->postJson('/api/suppliers', $input('Zesde', 'EIGEN'))->assertCreated()->assertJsonPath('code', 'EIGEN');
-        $this->postJson('/api/suppliers', $input('Zevende'))->assertCreated()->assertJsonPath('code', 'L0005');
+        $this->postJson('/api/suppliers', $input('Zevende'))->assertCreated()->assertJsonPath('code', 'L0004');
         $third = Supplier::query()->where('name', 'Derde')->firstOrFail();
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', ''))->assertOk()->assertJsonPath('code', 'L0003');
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertUnprocessable()->assertJsonValidationErrors('code');
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0099'))->assertOk()->assertJsonPath('code', 'L0099');
-
-        // Everyone else cannot change the code of an existing supplier, and a taken code they send is ignored, not refused.
-        $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
-        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertOk()->assertJsonPath('code', 'L0099');
-        $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'ANDERS'))->assertOk()->assertJsonPath('code', 'L0099');
     }
 
     public function test_the_financial_and_delivery_terms_are_saved_and_checked(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $terms = [
             'pickup_address' => 'Industrieweg 1, Nunspeet', 'bank' => 'ING', 'bic' => 'INGBNL2A', 'creditor_no' => 'C-77', 'currency' => 'usd',
             'prepayment' => true, 'deposit_pct' => 30, 'production_days' => 10, 'transport_days' => 21, 'incoterm' => 'FOB', 'discount_note' => '40% op alles',
@@ -135,7 +129,7 @@ final class SuppliersTest extends TestCase
 
     public function test_country_currency_and_order_email_are_required_and_contacts_keep_both_numbers(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         foreach (['country', 'currency', 'order_email'] as $field) {
             $input = self::SUPPLIER;
@@ -158,7 +152,7 @@ final class SuppliersTest extends TestCase
 
     public function test_an_older_supplier_without_these_fields_can_still_be_saved_by_a_partial_update(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER)->assertCreated());
         Supplier::query()->whereKey($id)->update(['order_email' => '']);
 
@@ -167,7 +161,7 @@ final class SuppliersTest extends TestCase
 
     public function test_store_rejects_wrong_input_with_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/suppliers', self::SUPPLIER)->assertCreated();
 
         $this->postJson('/api/suppliers', [])->assertUnprocessable()->assertJsonValidationErrors('name');
@@ -183,7 +177,7 @@ final class SuppliersTest extends TestCase
 
     public function test_update_replaces_contacts_and_keeps_its_own_name(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
 
         $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'city' => 'Ede', 'contacts' => []])
@@ -196,7 +190,7 @@ final class SuppliersTest extends TestCase
     {
         $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         foreach (['Alfa', 'Beta', 'Gamma'] as $name) {
-            $this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => $name, 'contacts' => []])->assertCreated();
+            $this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => $name, 'code' => '', 'contacts' => []])->assertCreated();
         }
         $gamma = Supplier::query()->where('name', 'Gamma')->firstOrFail();
         $this->postJson("/api/suppliers/{$gamma->id}/archive")->assertOk()->assertJsonPath('archived', true);
@@ -219,7 +213,7 @@ final class SuppliersTest extends TestCase
 
     public function test_delete_removes_an_unused_supplier(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
 
         $this->deleteJson("/api/suppliers/{$id}")->assertNoContent();
@@ -232,7 +226,7 @@ final class SuppliersTest extends TestCase
         Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
         $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
-        $with = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => 'Met btw', 'vat_no' => 'be 0123.456.789', 'contacts' => []]));
+        $with = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => 'Met btw', 'code' => '', 'vat_no' => 'be 0123.456.789', 'contacts' => []]));
 
         $this->postJson("/api/suppliers/{$without}/vat-check")->assertUnprocessable()->assertJsonValidationErrors('vat_no');
         $this->postJson('/api/suppliers/'.(string) Str::uuid7().'/vat-check')->assertNotFound();
@@ -242,7 +236,7 @@ final class SuppliersTest extends TestCase
         $this->getJson("/api/suppliers/{$with}")->assertJsonPath('vat_status', 'geldig')->assertJsonPath('vat_checked_at', fn ($value) => is_string($value));
 
         // A changed number was not checked yet: the old result goes.
-        $this->putJson("/api/suppliers/{$with}", ['name' => 'Met btw', 'vat_no' => 'BE0987654321'])->assertOk()
+        $this->putJson("/api/suppliers/{$with}", ['name' => 'Met btw', 'code' => '', 'vat_no' => 'BE0987654321'])->assertOk()
             ->assertJsonPath('vat_status', null)->assertJsonPath('vat_name', null);
 
         // VIES down is a result, not an error.
@@ -253,7 +247,7 @@ final class SuppliersTest extends TestCase
     {
         Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV', 'address' => "Industrieweg 1\n1234 AB  STAD"])->push(['valid' => true, 'name' => '---', 'address' => '---'])]);
         $this->getJson('/api/suppliers/vat-lookup?vat_number=BE0123456789')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/suppliers/vat-lookup')->assertUnprocessable()->assertJsonValidationErrors('vat_number');
         $this->getJson('/api/suppliers/vat-lookup?vat_number=onzin')->assertUnprocessable();
 

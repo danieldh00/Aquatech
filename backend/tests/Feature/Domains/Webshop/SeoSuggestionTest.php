@@ -63,13 +63,13 @@ final class SeoSuggestionTest extends TestCase
         $this->postJson("/api/webshop/articles/{$id}/seo-suggestion")->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson("/api/webshop/articles/{$id}/seo-suggestion")->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson("/api/webshop/articles/{$id}/seo-suggestion")->assertNotFound();
     }
 
     public function test_a_concept_is_returned_cleaned_and_nothing_is_saved(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         (new ShopArticleTerms)->forceFill(['article_id' => $article->id, 'keywords' => 'druppelen, slang'])->save();
         $this->answer = [
@@ -89,7 +89,7 @@ final class SeoSuggestionTest extends TestCase
 
     public function test_off_or_not_set_up_or_failing_ai_is_readable(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $settings = app(Settings::class);
         $settings->set('aiEnabled', false);

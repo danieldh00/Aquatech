@@ -90,6 +90,8 @@ export const userActive = {
   email: 'anna@example.com',
   phone: '0612345678',
   role: { key: 'installateur', name: 'Installateur' },
+  rights_added: [] as string[],
+  rights_removed: [] as string[],
   disabled: false,
   disabled_at: null,
   invite_pending: false,

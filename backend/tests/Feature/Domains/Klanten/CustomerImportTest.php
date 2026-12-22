@@ -37,7 +37,7 @@ final class CustomerImportTest extends TestCase
 
     public function test_template_is_an_excel_file(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $response = $this->get('/api/customers/import/template')->assertOk();
 
@@ -47,7 +47,7 @@ final class CustomerImportTest extends TestCase
 
     public function test_missing_or_wrong_file_gives_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/import', [])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->postJson('/api/customers/import', ['file' => UploadedFile::fake()->createWithContent('klanten.xlsx', 'naam;email')])
@@ -60,7 +60,7 @@ final class CustomerImportTest extends TestCase
     {
         $this->customer(['name' => 'Oud Naam', 'email' => 'oud@example.com', 'phone' => '0611111111']);
         $this->customer(['name' => 'Gelijk', 'email' => 'gelijk@example.com']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $response = $this->postJson('/api/customers/import', ['file' => $this->file([
             ['Naam' => 'Nieuwe Klant', 'E-mail' => 'nieuw@example.com'],
@@ -76,7 +76,7 @@ final class CustomerImportTest extends TestCase
     public function test_apply_writes_new_and_changed_customers(): void
     {
         $this->customer(['name' => 'Oud Naam', 'email' => 'oud@example.com']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/import', ['apply' => true, 'file' => $this->file([
             ['Naam' => 'Nieuwe Klant', 'E-mail' => 'nieuw@example.com', 'Adres' => 'Hoofdstraat 1, 8071 AB Nunspeet'],
@@ -90,7 +90,7 @@ final class CustomerImportTest extends TestCase
 
     public function test_apply_with_errors_gives_409_unless_skipped(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $rows = [['Naam' => 'Goed', 'E-mail' => 'goed@example.com'], ['Naam' => 'Fout', 'E-mail' => 'geen-mail']];
 
         $this->postJson('/api/customers/import', ['apply' => true, 'file' => $this->file($rows)])->assertStatus(409)->assertJsonPath('counts.fout', 1);
@@ -103,7 +103,7 @@ final class CustomerImportTest extends TestCase
 
     public function test_unknown_address_is_a_problem(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/import', ['file' => $this->file([['Naam' => 'Jan', 'Adres' => 'Nergens 9, 6000 AA Niemandsland']])])
             ->assertOk()->assertJsonPath('counts.fout', 1);
@@ -113,7 +113,7 @@ final class CustomerImportTest extends TestCase
     {
         $rows = [['Naam' => 'Jan', 'Bedrijfsnaam' => 'Tuin BV', 'Klantgroep' => 'zakelijk']];
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/api/customers/import', ['file' => $this->file($rows)])->assertOk()->assertJsonPath('counts.fout', 1);
 
         $this->actingAs(User::factory()->admin()->create());
@@ -122,7 +122,7 @@ final class CustomerImportTest extends TestCase
 
     public function test_same_email_twice_in_one_file_is_wrong(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/import', ['file' => $this->file([
             ['Naam' => 'Jan', 'E-mail' => 'dubbel@example.com'],

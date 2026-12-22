@@ -33,18 +33,18 @@ final class LabelsTest extends TestCase
         $this->putJson('/api/articles/label-templates', [])->assertUnauthorized();
         $this->postJson('/api/articles/labels', [])->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/label-templates')->assertForbidden();
         $this->postJson('/api/articles/labels', [])->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
         $this->getJson('/api/articles/label-templates')->assertOk();
         $this->putJson('/api/articles/label-templates', ['templates' => [$this->template()]])->assertForbidden();
     }
 
     public function test_without_templates_the_two_zebra_rolls_apply(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/articles/label-templates')->assertOk()
             ->assertJsonPath('default_key', 'zebra-57x32')

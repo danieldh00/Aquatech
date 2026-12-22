@@ -17,21 +17,18 @@ final class RoleTemplates
      */
     private const array TEMPLATES = [
         'verkoop' => ['label' => 'Verkoop', 'levels' => [2, 3, 2, 3, 1, 1, 1, 1, 0, 1, 1, 1, 2, 1, 0, 0], 'extra' => [
-            'plannen.alle', 'offertes.alle', 'offertes.versturen', 'verkooporders.retour', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+            'plannen.alle', 'offertes.alle', 'offertes.versturen', 'verkooporders.retour', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact',
         ]],
-        'installateur' => ['label' => 'Installateur', 'levels' => [3, 3, 2, 1, 2, 1, 1, 2, 1, 0, 0, 0, 0, 1, 0, 0], 'extra' => [
-            'plannen.alle', 'plannen.goedkeuren', 'offertes.alle', 'offertes.versturen', 'werkorders.uitvoerder', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
-            'mobiel.werkorders', 'mobiel.planning', 'mobiel.klanten', 'mobiel.artikelen',
+        'installateur' => ['label' => 'Installateur', 'levels' => [2, 0, 1, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => [
+            'werkorders.uitvoerder', 'gegevens.artikelprijzen', 'gegevens.klantcontact', 'mobiel.werkorders', 'mobiel.planning', 'mobiel.klanten', 'mobiel.artikelen',
         ]],
         'planner' => ['label' => 'Planner', 'levels' => [0, 1, 1, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => ['offertes.alle', 'gegevens.klantcontact']],
-        'magazijn' => ['label' => 'Picker / Magazijn', 'levels' => [0, 0, 1, 1, 0, 0, 1, 2, 0, 3, 0, 0, 0, 1, 0, 0], 'extra' => [
-            'voorraad.correctie', 'magazijn.labels', 'gegevens.klantcontact', 'mobiel.klanten', 'mobiel.artikelen', 'mobiel.voorraad', 'mobiel.magazijn',
+        'magazijn' => ['label' => 'Picker / Magazijn', 'levels' => [0, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0], 'extra' => [
+            'magazijn.labels', 'gegevens.artikelprijzen', 'mobiel.artikelen', 'mobiel.magazijn',
         ]],
-        'inkoper' => ['label' => 'Inkoper', 'levels' => [0, 0, 1, 1, 0, 0, 3, 2, 3, 1, 0, 1, 0, 1, 0, 0], 'extra' => [
-            'artikelen.prijzen', 'artikelen.importexport', 'voorraad.correctie', 'inkoop.versturen', 'gegevens.inkoopprijzen', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
-        ]],
-        'boekhouding' => ['label' => 'Boekhouding', 'levels' => [0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 3, 1, 0, 1, 1, 0], 'extra' => [
-            'offertes.alle', 'facturen.crediteren', 'facturen.boekhouding', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.nacalculatie', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+        // Without purchasing, purchase prices and margins: those stay with Beheerder (Melding: TAK-0350).
+        'boekhouding' => ['label' => 'Boekhouding', 'levels' => [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 3, 1, 0, 1, 1, 0], 'extra' => [
+            'offertes.alle', 'facturen.crediteren', 'facturen.boekhouding', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact',
         ]],
     ];
 

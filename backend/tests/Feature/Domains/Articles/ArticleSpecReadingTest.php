@@ -64,15 +64,15 @@ final class ArticleSpecReadingTest extends TestCase
     {
         $id = (string) Str::uuid7();
         $this->postJson("/api/articles/{$id}/documents/specs")->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$id}/documents/specs")->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson("/api/articles/{$id}/documents/specs")->assertNotFound();
     }
 
     public function test_only_proven_new_specifications_are_added(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->articleWithPdf(['specifications' => [['name' => 'Materiaal', 'value' => 'Messing']]]);
         $this->answer = ['specifications' => [
             ['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden'],
@@ -96,7 +96,7 @@ final class ArticleSpecReadingTest extends TestCase
 
     public function test_refused_without_pdf_for_a_sub_article_and_when_ai_is_off(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $bare = new Article;
         $bare->forceFill(['code' => 'BARE.1', 'name' => 'Kaal', 'unit' => 'st', 'vat_rate' => 21])->save();
         $this->postJson("/api/articles/{$bare->id}/documents/specs")->assertUnprocessable()->assertJsonPath('code', 'no_documents');
@@ -115,7 +115,7 @@ final class ArticleSpecReadingTest extends TestCase
 
     public function test_a_failing_service_gives_a_readable_error_and_nothing_is_written(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->articleWithPdf();
         $this->failure = new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.');
         $this->postJson("/api/articles/{$article->id}/documents/specs")->assertStatus(502)->assertJsonPath('code', 'auth');
@@ -124,7 +124,7 @@ final class ArticleSpecReadingTest extends TestCase
 
     public function test_pdfs_that_are_together_too_large_are_not_sent_and_cost_no_quota(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->articleWithPdf();
         ArticleDocument::query()->where('article_id', $article->id)->update(['size_bytes' => 25_000_000]);
 
@@ -134,7 +134,7 @@ final class ArticleSpecReadingTest extends TestCase
 
     public function test_an_article_of_another_tenant_is_not_found(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
         $foreign->save();

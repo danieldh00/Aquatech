@@ -21,7 +21,7 @@ final class CatalogueManagementTest extends TestCase
         $this->postJson('/api/articles/categories', ['name' => 'X'])->assertUnauthorized();
         $this->deleteJson("/api/articles/brands/{$id}")->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson('/api/articles/categories', ['name' => 'X'])->assertForbidden();
         $this->postJson('/api/articles/kinds', ['code' => 'K', 'name' => 'K'])->assertForbidden();
         $this->deleteJson("/api/articles/units/{$id}")->assertForbidden();
@@ -29,7 +29,7 @@ final class CatalogueManagementTest extends TestCase
 
     public function test_unknown_ids_are_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
 
         $this->putJson("/api/articles/categories/{$id}", ['name' => 'X'])->assertNotFound();
@@ -40,7 +40,7 @@ final class CatalogueManagementTest extends TestCase
 
     public function test_categories_have_five_levels_at_most(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $root = $this->idOf($this->postJson('/api/articles/categories', ['name' => 'Beregening'])->assertCreated());
         $second = $this->idOf($this->postJson('/api/articles/categories', ['name' => 'Sproeiers', 'parent_id' => $root])->assertCreated());
@@ -70,7 +70,7 @@ final class CatalogueManagementTest extends TestCase
 
     public function test_brands_and_kinds_keep_their_code(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $brand = $this->idOf($this->postJson('/api/articles/brands', ['code' => 'ud', 'name' => 'Unidrain'])->assertCreated());
         $this->postJson('/api/articles/brands', ['code' => 'UD', 'name' => 'Dubbel'])->assertUnprocessable()->assertJsonValidationErrors('code');
@@ -91,7 +91,7 @@ final class CatalogueManagementTest extends TestCase
 
     public function test_units_can_be_added_and_removed_when_unused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $unit = $this->idOf($this->postJson('/api/articles/units', ['name' => 'pallet'])->assertCreated());
         $this->postJson('/api/articles/units', ['name' => 'Pallet'])->assertUnprocessable()->assertJsonValidationErrors('name');

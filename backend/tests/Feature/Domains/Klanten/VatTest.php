@@ -35,7 +35,7 @@ final class VatTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create())
             ->getJson('/api/customers/vat-lookup?vat_number=BE0123456789')->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->getJson('/api/customers/vat-lookup')->assertUnprocessable()->assertJsonValidationErrors('vat_number');
         $this->getJson('/api/customers/vat-lookup?vat_number=XX1')->assertUnprocessable()->assertJsonValidationErrors('vat_number');
     }
@@ -44,7 +44,7 @@ final class VatTest extends TestCase
     {
         Http::fake(['ec.europa.eu/*' => Http::response(['valid' => true, 'name' => "TUIN\nBV"])]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())
+        $this->actingAs(User::factory()->staff()->create())
             ->getJson('/api/customers/vat-lookup?vat_number=be0123456789')
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
@@ -57,7 +57,7 @@ final class VatTest extends TestCase
     public function test_vies_down_is_unreachable_not_an_error(): void
     {
         Http::fake(['ec.europa.eu/*' => Http::response('storing', 503)]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/customers/vat-lookup?vat_number=BE0123456789')->assertOk()->assertJsonPath('status', 'onbereikbaar');
 
@@ -72,7 +72,7 @@ final class VatTest extends TestCase
         $without->forceFill(['name' => 'Zonder'])->save();
         $with = new Customer;
         $with->forceFill(['name' => 'Met', 'vat_number' => 'BE0123456789'])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/'.(string) Str::uuid().'/vat-check')->assertNotFound();
         $this->postJson('/api/customers/'.$without->id.'/vat-check')->assertUnprocessable()->assertJsonValidationErrors('vat_number');

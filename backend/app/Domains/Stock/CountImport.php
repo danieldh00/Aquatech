@@ -43,7 +43,7 @@ final class CountImport
      * @param  list<ImportRow>  $rows  in file order; line numbers start at 2 (row 1 is the heading)
      * @return list<Result>
      */
-    public function plan(array $rows): array
+    public function plan(array $rows, bool $showPrices = true): array
     {
         $found = $this->articles->byCodes(array_values(array_filter(array_map(static fn (array $row): string => trim($row['code']), $rows), static fn (string $code): bool => $code !== '')));
         /** @var array<string, Result> $groups */
@@ -94,7 +94,7 @@ final class CountImport
 
         $levels = $this->ledger->levels(array_values(array_filter(array_map(static fn (array $group): ?string => $group['article']['id'] ?? null, $groups))));
 
-        return array_values(array_map(fn (array $group): array => $this->judge($group, $levels), $groups));
+        return array_values(array_map(fn (array $group): array => $this->judge($group, $levels, $showPrices), $groups));
     }
 
     /**
@@ -175,7 +175,7 @@ final class CountImport
      * @param  array<string, array{on_hand: string, reserved: string, min_qty: string, reorder_qty: string|null}>  $levels
      * @return Result
      */
-    private function judge(array $group, array $levels): array
+    private function judge(array $group, array $levels, bool $showPrices): array
     {
         $article = $group['article'];
         if ($article === null) {
@@ -209,7 +209,7 @@ final class CountImport
             if (count($counted) > 1) {
                 $changed = true;
                 foreach ($counted as $index => $line) {
-                    $changes[] = ['label' => 'Laag '.($index + 1), 'from' => '', 'to' => Quantity::format((int) $line['quantity']).' × '.self::euro($line['unit_cost_cents'] ?? $article['cost_price_cents']).($line['date'] !== '' ? ' ('.$line['date'].')' : '')];
+                    $changes[] = ['label' => 'Laag '.($index + 1), 'from' => '', 'to' => Quantity::format((int) $line['quantity']).($showPrices ? ' × '.self::euro($line['unit_cost_cents'] ?? $article['cost_price_cents']) : '').($line['date'] !== '' ? ' ('.$line['date'].')' : '')];
                 }
             } else {
                 if ($counted[0]['date'] !== '') {

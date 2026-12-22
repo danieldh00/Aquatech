@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Domains\Team\Rights;
 use App\Domains\Team\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -68,10 +69,15 @@ class UserFactory extends Factory
     }
 
     /**
-     * A staff member with an own role that has exactly these rights (plus what they need).
+     * A staff member with an own role that has exactly these rights (plus what they need). A locked right (purchasing,
+     * margins, costing) only exists for the fixed role beheerder, so asking for one gives an administrator.
      */
     public function withRights(string ...$rights): static
     {
+        if (array_any($rights, Rights::isLocked(...))) {
+            return $this->admin();
+        }
+
         return $this->state(function (array $attributes) use ($rights): array {
             $key = 'rol-'.Str::lower(Str::random(8));
             $role = new Role;
@@ -79,6 +85,25 @@ class UserFactory extends Factory
 
             return ['role_id' => $role->id];
         });
+    }
+
+    /**
+     * Rights this person has on top of the role, and rights taken from this person.
+     *
+     * @param  list<string>  $added
+     * @param  list<string>  $removed
+     */
+    public function withRightChanges(array $added = [], array $removed = []): static
+    {
+        return $this->state(fn (array $attributes) => ['right_changes' => ['added' => $added, 'removed' => $removed]]);
+    }
+
+    /**
+     * A staff member with every right a role may be given: everything but the locked rights of the fixed role beheerder.
+     */
+    public function staff(): static
+    {
+        return $this->withRights(...Rights::forKind(Rights::KIND_STAFF))->withTwoFactor();
     }
 
     /**

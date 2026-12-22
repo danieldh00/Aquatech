@@ -21,7 +21,7 @@ final class WebshopAdminTest extends TestCase
     {
         $category = $this->category('Sproeiers', $this->category('Beregening'));
         $this->putJson('/api/webshop/category-discounts', ['rules' => []])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
         $this->putJson('/api/webshop/category-discounts', ['rules' => []])->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
@@ -47,7 +47,7 @@ final class WebshopAdminTest extends TestCase
     {
         $article = $this->shopArticle('B', 1000);
         $url = "/api/webshop/articles/{$article->id}/terms";
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $valid = ['published' => true, 'promo' => null, 'pack_size' => 1, 'min_qty' => 1, 'price_tiers' => []];
         $this->getJson($url)->assertOk()->assertJsonPath('brand', '')->assertJsonPath('seo_title', '')->assertJsonPath('seo_description', '');
         $this->putJson($url, [...$valid, 'seo_title' => str_repeat('x', 71)])->assertUnprocessable()->assertJsonValidationErrors('seo_title');
@@ -76,7 +76,7 @@ final class WebshopAdminTest extends TestCase
         $this->actingAs(User::factory()->withRole('planner')->create());
         $this->getJson($url)->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->getJson($url)->assertOk()->assertJsonPath('published', false)->assertJsonPath('promo', null);
         $valid = ['published' => true, 'promo' => null, 'pack_size' => 5, 'min_qty' => 7, 'price_tiers' => [['min_qty' => 50, 'discount_bp' => 1000], ['min_qty' => 20, 'discount_bp' => 500]]];
         $this->putJson($url, [...$valid, 'promo' => ['kind' => 'pct', 'value' => -10000]])->assertUnprocessable()->assertJsonValidationErrors('promo.value');

@@ -37,7 +37,7 @@ final class SalesReportTest extends TestCase
     public function test_report_needs_beheer_and_a_sane_period(): void
     {
         $this->getJson('/api/webshop/report')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig', 'offertes.volledig')->create());
         $this->getJson('/api/webshop/report')->assertForbidden();
         $this->getJson('/api/webshop/report.xlsx')->assertForbidden();
 
@@ -51,7 +51,7 @@ final class SalesReportTest extends TestCase
     {
         $known = $this->shopArticle('SPR-1', 1000);
         $unknown = $this->shopArticle('SPR-2', 500);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->receive($known, '10', 400);
         $this->receive($unknown, '10');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3], ['code' => 'SPR-2', 'qty' => 2]]);
@@ -105,7 +105,7 @@ final class SalesReportTest extends TestCase
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-16 23:30:00', 'UTC'));
         $article = $this->shopArticle('SPR-1', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->receive($article, '10', 400);
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
         $this->actingAs(User::factory()->withRole('picker')->create());
@@ -130,7 +130,7 @@ final class SalesReportTest extends TestCase
     private function returnedOrder(bool $restock): void
     {
         $article = $this->shopArticle('SPR-1', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->receive($article, '10', 400);
         $customer = $this->customer();
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]], ['customer_id' => $customer->id, 'payment_method' => 'rekening']);

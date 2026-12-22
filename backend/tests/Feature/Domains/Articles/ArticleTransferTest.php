@@ -51,7 +51,7 @@ final class ArticleTransferTest extends TestCase
         $this->getJson('/api/articles/import/template')->assertUnauthorized();
         $this->postJson('/api/articles/import')->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/export')->assertForbidden();
         $this->getJson('/api/articles/import/template')->assertForbidden();
         $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'A']])])->assertForbidden();
@@ -59,7 +59,7 @@ final class ArticleTransferTest extends TestCase
 
     public function test_template_is_an_excel_file_with_headings_only(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $response = $this->get('/api/articles/import/template')->assertOk();
 
@@ -70,7 +70,7 @@ final class ArticleTransferTest extends TestCase
 
     public function test_missing_wrong_or_headless_file_gives_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/articles/import', [])->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('a.xlsx', 'code;naam')])
@@ -84,7 +84,7 @@ final class ArticleTransferTest extends TestCase
         $this->article('OUD.1', 'Oude naam');
         $this->article('GELIJK.1', 'Gelijk');
         $this->category();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->postJson('/api/articles/import', ['file' => $this->file([
             ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50', 'Categorie' => 'Beregening > Sproeiers'],
@@ -106,7 +106,7 @@ final class ArticleTransferTest extends TestCase
     {
         $existing = $this->article('OUD.1', 'Oude naam');
         $category = $this->category();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $rows = [
             ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50', 'Inkoopprijs (€)' => '€ 8.25', 'Categorie' => 'Beregening > Sproeiers', 'Oude nummers' => '123;ABC', 'Voorraadbeheer' => 'nee'],
             ['Code' => 'OUD.1', 'Naam' => 'Nieuwe naam', 'Btw %' => '9'],
@@ -136,7 +136,7 @@ final class ArticleTransferTest extends TestCase
     {
         $this->article('TAKEN.1');
         $this->article('OTHER.1');
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->postJson('/api/articles/import', ['file' => $this->file([
             ['Code' => 'A B', 'Naam' => 'Spatie', 'Eenheid' => 'st'],
@@ -162,7 +162,7 @@ final class ArticleTransferTest extends TestCase
         $group->forceFill(['code' => 'GRP.1', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['1', '2']]]])->save();
         $sub = new Article;
         $sub->forceFill(['code' => 'GRP.1.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id, 'sub_values' => ['1']])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->postJson('/api/articles/import', ['file' => $this->file([
             ['Code' => 'GRP.1', 'Naam' => 'Groep nieuw', 'Verkoopprijs (€)' => '5'],
@@ -182,7 +182,7 @@ final class ArticleTransferTest extends TestCase
         $article = $this->article('RT.1', 'Rondje');
         $article->forceFill(['sale_price_cents' => 1495, 'business_price_cents' => 1300, 'weight_grams' => 250, 'price_factor' => '1.2500', 'unit_content' => '2.5000', 'description' => 'Tekst'])->save();
         $article->aliases()->create(['alias' => 'OUD-9', 'kind' => 'oud']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $export = $this->get('/api/articles/export')->assertOk();
         $this->assertStringContainsString('artikelen-', (string) $export->headers->get('content-disposition'));
@@ -202,7 +202,7 @@ final class ArticleTransferTest extends TestCase
         $group->forceFill(['code' => 'GRP.1', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['1', '2']]]])->save();
         $sub = new Article;
         $sub->forceFill(['code' => 'GRP.1.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id, 'sub_values' => ['1'], 'sale_price_cents' => 1500])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
         $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
@@ -216,7 +216,7 @@ final class ArticleTransferTest extends TestCase
         $with = $this->article('KW.1', 'Met zoekwoorden');
         $this->article('KW.2', 'Zonder');
         (new ShopArticleTerms)->forceFill(['article_id' => $with->id, 'keywords' => 'tuinslang, waterslang'])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $content = (string) $this->get('/api/articles/export')->assertOk()->getContent();
         $table = (new XlsxReader)->read($content);
@@ -241,7 +241,7 @@ final class ArticleTransferTest extends TestCase
         $existing = $this->article('KW.3', 'Pressflow');
         (new ShopArticleTerms)->forceFill(['article_id' => $existing->id, 'keywords' => 'pressflow'])->save();
         $this->article('KW.4', 'Leeg');
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $rows = [
             ['Code' => 'KW.3', 'Zoekwoorden' => ' presflo ,drukschakelaar,, Presflo '],
@@ -266,7 +266,7 @@ final class ArticleTransferTest extends TestCase
     public function test_the_shipping_class_column_is_exported_and_imported(): void
     {
         $this->category();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
         $with = $this->article('SC.1', 'Met klasse');
         $with->forceFill(['shipping_class_id' => $classes['Europallet']])->save();
@@ -318,7 +318,7 @@ final class ArticleTransferTest extends TestCase
 
     public function test_unknown_columns_are_reported_not_used(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'X.1', 'Naam' => 'X', 'Eenheid' => 'st', 'Kleur' => 'rood']])])
             ->assertOk()->assertJsonPath('unknown', ['Kleur']);

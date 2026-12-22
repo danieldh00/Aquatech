@@ -64,7 +64,7 @@ final class WorkOrderOnAcceptance implements ShouldQueue
                 return;
             }
         }
-        $actor = $actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id'])->whereKey($actorId)->first();
+        $actor = $actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id', 'right_changes'])->whereKey($actorId)->first();
         try {
             $workOrder = $this->book->fromQuote($quote, [], $actor, $quote['owner_id']);
         } catch (WorkOrderRefused $refused) {
