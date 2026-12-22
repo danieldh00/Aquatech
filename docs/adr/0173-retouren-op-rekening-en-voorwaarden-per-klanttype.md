@@ -32,7 +32,9 @@ shipping and returns were explained on several pages.
    - **Amount.** Exactly the order total, for an order from a quote minus the deposit. The part of the deposit that comes off is kept on
      the order (`web_orders.deposit_deduction`, per VAT rate) under the deposit lock of the quote, so one deposit never pays two
      orders, and the invoice deducts the same amount. A cancelled order gives it free again. An unpaid deposit invoice comes first.
-   - **Only the amount that is due counts**, compared with the order locked. Any other amount is refunded and the customer is told.
+   - **Fully covered.** An order that the deposit covers completely counts as paid once the deposit is paid (`QuoteDepositPaid`), or at
+     once when it is paid already; the customer is not asked for € 0,00.
+   - **Only the amount that is due counts**, compared with the order locked. Any other amount is refunded and the customer is told; a refunded payment never counts again.
 6. **One page explains shipping and returns**: `verzenden-en-retouren`, with the parts `#verzending`, `#retourneren` and
    `#herroepingsrecht`, found by the start of their H2 heading. The shop links to a part only when it has text. The old page
    `herroepingsrecht` redirects (302) only when the withdrawal part is published and contains the model form; until then all

@@ -27,6 +27,9 @@ final class OrderConfirmationText
 
     public const string BODY_PREPAID = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nJe betaalt deze bestelling vooraf: {bedrag}. Zodra je betaling binnen is, maken we je bestelling klaar en ontvang je de factuur.\n\n{betaalwijze}\n\n{statuslink}";
 
+    /** The deposit of the quote covers the whole order. */
+    public const string BODY_COVERED = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nDe aanbetaling op de offerte dekt deze bestelling: je betaalt niets extra. Zodra de aanbetaling binnen is, maken we je bestelling klaar en ontvang je de factuur.\n\n{statuslink}";
+
     public const string BODY_RECEIVED = "Beste {klant},\n\nWe hebben je betaling van {bedrag} ontvangen. We maken je bestelling klaar.\n\n{bestelling}\n\n{levertijd}\n\nJe ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
 
     /**
@@ -55,6 +58,7 @@ final class OrderConfirmationText
                 .' en kies bij je bestelling Retour aanvragen, of antwoord op deze mail. Onze algemene voorwaarden, de privacyverklaring en het retourbeleid met het modelformulier voor herroeping staan onderaan elke pagina van de webshop.';
 
         [$key, $body] = match (true) {
+            $prepay !== null && $prepay['amount_cents'] <= 0 => ['confirmation_covered', self::BODY_COVERED],
             $prepay !== null => ['confirmation_prepaid', self::BODY_PREPAID],
             $order['received'] ?? false => ['confirmation_received', self::BODY_RECEIVED],
             $order['paid'] => ['confirmation_paid', self::BODY_PAID],

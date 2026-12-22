@@ -294,7 +294,7 @@ final class WebOrderInvoicer
                 }, $open), static fn (array $deposit): bool => $deposit['gross_cents'] > 0));
             }
             $quoteNumber = $open === [] ? '' : $open[0]['quote_number'];
-            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate])) as $deduction) {
+            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate]), $pricesIncl ? null : $base) as $deduction) {
                 $lines[] = $deduction;
             }
         }

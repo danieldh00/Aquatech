@@ -56,6 +56,7 @@ final class MailTemplateCatalog
         'confirmation_paid' => ['Webshop: bestelling', 'Orderbevestiging (online betaald)'],
         'confirmation_account' => ['Webshop: bestelling', 'Orderbevestiging (op rekening)'],
         'confirmation_prepaid' => ['Webshop: bestelling', 'Orderbevestiging (vooraf betalen)'],
+        'confirmation_covered' => ['Webshop: bestelling', 'Orderbevestiging (gedekt door de aanbetaling)'],
         'confirmation_received' => ['Webshop: bestelling', 'Betaling ontvangen (vooraf betaald)'],
         'reminder_open' => ['Webshop: bestelling', 'Betalingsherinnering (nog niet betaald)'],
         'reminder_failed' => ['Webshop: bestelling', 'Betalingsherinnering (betaling mislukt)'],
@@ -94,6 +95,7 @@ final class MailTemplateCatalog
         $defaults['confirmation_paid'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_PAID];
         $defaults['confirmation_account'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_ON_ACCOUNT];
         $defaults['confirmation_prepaid'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_PREPAID];
+        $defaults['confirmation_covered'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_COVERED];
         $defaults['confirmation_received'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_RECEIVED];
         $defaults['reminder_open'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_OPEN];
         $defaults['reminder_failed'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_FAILED];

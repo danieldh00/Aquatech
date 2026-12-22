@@ -230,6 +230,9 @@ final class InvoiceLifecycle
         if ($changed) {
             $this->audit->record($paid ? 'factuur_betaald' : 'factuur_onbetaald', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
         }
+        if ($changed && $paid && $invoice->deposit !== null && $invoice->quote_id !== null) {
+            QuoteDepositPaid::dispatch($invoice->quote_id);
+        }
 
         return $this->book->fresh($invoice->id);
     }

@@ -7,6 +7,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\PrepaymentInstructions;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
@@ -111,6 +112,41 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame(6050, Invoice::query()->where('web_order_id', $second->id)->sole()->total_cents);
     }
 
+    public function test_an_order_that_the_deposit_covers_is_paid_as_soon_as_the_deposit_is(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $ids = array_column((array) $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines'), 'id');
+        // 24,20 of the 50,00: nothing left to pay, but the deposit itself is not paid yet.
+        $first = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 200]]);
+        $this->assertSame(WebOrder::PAY_OPEN, $first->pay_status);
+        $how = app(PrepaymentInstructions::class)->of($first);
+        $this->assertSame([0, false], [$how['amount_cents'], $how['online']]);
+        $this->assertStringContainsString('dekt deze bestelling', $how['transfer']);
+
+        $this->payDeposit($quote);
+        $this->assertSame(WebOrder::PAY_PAID, $first->refresh()->pay_status);
+        $this->assertSame(0, Invoice::query()->where('web_order_id', $first->id)->sole()->total_cents);
+
+        // The deposit is paid now: the next covered order is paid at once, one that is more than what is left is not.
+        $second = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 200]]);
+        $this->assertSame(WebOrder::PAY_PAID, $second->pay_status);
+        $third = $this->order($quote);
+        $this->assertSame(WebOrder::PAY_OPEN, $third->pay_status);
+        // 72,60 minus the last 1,60 of the deposit.
+        $this->getJson('/api/webshop/orders/'.$third->id)->assertOk()->assertJsonPath('prepayment.due_cents', 7100);
+    }
+
+    public function test_the_invoice_of_a_business_order_is_exactly_what_was_paid(): void
+    {
+        $quote = $this->accepted([['description' => 'Pomp', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 10007, 'vat_rate' => 21, 'section' => 'materiaal']], 5000);
+        $this->payDeposit($quote);
+        $order = $this->order($quote);
+        $order->forceFill(['prices_excl' => true])->save();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 7108])->assertOk();
+
+        $this->assertSame(7108, Invoice::query()->where('web_order_id', $order->id)->sole()->total_cents);
+    }
+
     public function test_a_cancelled_order_gives_its_deposit_to_the_next(): void
     {
         $quote = $this->accepted($this->lines(), 5000);
@@ -143,6 +179,13 @@ final class QuotePrepaymentTest extends TestCase
         // The employee still looks at the old amount.
         $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 7100])->assertConflict()->assertJsonPath('code', 'amount_changed');
         $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+
+        // A deposit is deducted again, so 71,00 is due again: the refunded payment still does not count.
+        Invoice::query()->where('quote_id', $quote)->whereNotNull('deposit')->update(['credited_at' => null]);
+        $this->getJson('/api/webshop/orders/'.$order->id)->assertOk()->assertJsonPath('prepayment.due_cents', 7100);
+        app(OrderPayments::class)->sync($order);
+        $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+        $this->assertSame(1, DB::table('web_order_refunds')->count());
     }
 
     public function test_an_online_payment_after_a_registered_bank_payment_goes_back(): void

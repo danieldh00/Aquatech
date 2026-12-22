@@ -30,7 +30,7 @@ final class QuoteOrderPlacer
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
         private readonly OrderReservations $reservations,
-        private readonly OrderAmountDue $amountDue,
+        private readonly OrderPayments $payments,
     ) {}
 
     /** The first order made from this quote, if any (cancelled ones included). */
@@ -159,11 +159,12 @@ final class QuoteOrderPlacer
             }
         }
         WebOrderLine::query()->insert($rows);
-        if (! $onAccount) {
-            $this->amountDue->claim($order);
-        }
         $shortages = $this->stock->reserveAvailable($order, $stockLines);
         $this->stock->issueFractions($order, $fractions);
+        if (! $onAccount) {
+            // Keeps its part of the deposit, and is paid at once when that covers everything.
+            $this->payments->settleCovered($order);
+        }
         $orderId = $order->id;
         DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
 

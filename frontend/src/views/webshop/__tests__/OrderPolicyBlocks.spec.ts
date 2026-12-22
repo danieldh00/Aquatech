@@ -95,8 +95,20 @@ describe('order blocks for returns, prepayment and terms', () => {
     await button(wrapper, 'Ja, betaling ontvangen').trigger('click')
     await flushPromises()
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(sent(fetchSpy, 'POST')).toEqual({ due_cents: 12100 })
     expect(wrapper.text()).toContain('Deze bestelling is al betaald.')
     expect(wrapper.emitted('registered')).toBeUndefined()
+  })
+
+  it('offers no registering to an employee who may not see the amount', () => {
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: Number.NaN, registered_by: null }, open: true } })
+    expect(wrapper.text()).toContain('alleen als je bedragen mag zien')
+    expect(wrapper.find('button').exists()).toBe(false)
+  })
+
+  it('says that the deposit covers the order', () => {
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 0, registered_by: null }, open: true } })
+    expect(wrapper.text()).toContain('De aanbetaling dekt deze bestelling')
   })
 
   it('names who registered the payment', () => {

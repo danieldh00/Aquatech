@@ -23,6 +23,10 @@ final class PrepaymentInstructions
         $company = $this->invoices->profile();
         $cents = $this->due->cents($order);
 
+        if ($cents <= 0) {
+            return ['amount_cents' => 0, 'transfer' => 'De aanbetaling op de offerte dekt deze bestelling: je betaalt niets extra.', 'online' => false];
+        }
+
         return [
             'amount_cents' => $cents,
             'transfer' => $company['iban'] === '' ? '' : 'Maak '.OrderConfirmationText::euro($cents).' over naar '.$company['iban'].($company['company_name'] === '' ? '' : ' ten name van '.$company['company_name']).', onder vermelding van '.$order->number.'.',
