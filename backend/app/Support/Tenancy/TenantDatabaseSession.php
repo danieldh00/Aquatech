@@ -90,7 +90,7 @@ final class TenantDatabaseSession
             return false;
         }
         try {
-            $id = $connection->scalar("select set_config('app.tenant_id', (select id::text from tenants order by created_at limit 1), false)");
+            $row = $connection->select("select set_config('app.tenant_id', (select id::text from tenants order by created_at limit 1), false) as id")[0] ?? null;
         } catch (QueryException $error) {
             if ($error->getCode() === self::UNDEFINED_TABLE) {
                 return false;
@@ -99,6 +99,6 @@ final class TenantDatabaseSession
             throw $error;
         }
 
-        return is_string($id) && $id !== '';
+        return $row instanceof stdClass && is_string($row->id) && $row->id !== '';
     }
 }

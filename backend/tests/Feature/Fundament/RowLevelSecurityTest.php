@@ -116,7 +116,7 @@ final class RowLevelSecurityTest extends TestCase
 
             $id = (string) Str::uuid();
             $connection->statement('create temporary table tenants (id uuid, created_at timestamptz)');
-            $this->assertSame('', (string) $connection->scalar("select current_setting('app.tenant_id', true)"));
+            $this->assertEmpty($connection->scalar("select current_setting('app.tenant_id', true)"));
             $connection->statement('insert into tenants values (?, now())', [$id]);
             $this->assertSame($id, $connection->scalar("select current_setting('app.tenant_id', true)"));
         } finally {
