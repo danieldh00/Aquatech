@@ -18,7 +18,7 @@ final class QuoteSettingsController
     public function show(Request $request, QuoteSettings $settings): JsonResponse
     {
         $values = $settings->get();
-        if (! QuoteAccess::user($request)->hasRight('nacalculatie')) {
+        if (! QuoteAccess::user($request)->hasRight('gegevens.marges')) {
             $values = ['hourly_cost_cents' => null, 'min_margin_bp' => null] + $values;
         }
 
@@ -28,7 +28,7 @@ final class QuoteSettingsController
     public function update(QuoteSettingsRequest $request, QuoteSettings $settings, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        if (! $user->hasRight('beheer')) {
+        if (! $user->hasRight('instellingen.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $saved = $settings->save($request->validated());

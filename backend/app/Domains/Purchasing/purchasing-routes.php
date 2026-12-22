@@ -57,51 +57,51 @@ use Illuminate\Support\Facades\Route;
  * Purchasing (ADR 0035): purchase orders, receipts, the purchase proposal with automatic proposals and supplier price
  * lists. Everything needs the right `voorraad`, as in the old application.
  */
-Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:inkoop'])->prefix('purchasing')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('purchasing.orders.index');
-    Route::get('/orders/export', ExportOrdersController::class)->name('purchasing.orders.export');
+    Route::get('/orders/export', ExportOrdersController::class)->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.export');
     Route::post('/orders', StoreOrderController::class)->name('purchasing.orders.store');
     Route::post('/orders/received', StoreReceivedOrderController::class)->name('purchasing.orders.store-received');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('purchasing.orders.show');
     Route::put('/orders/{order}', UpdateOrderController::class)->whereUuid('order')->name('purchasing.orders.update');
-    Route::delete('/orders/{order}', DeleteOrderController::class)->whereUuid('order')->name('purchasing.orders.destroy');
-    Route::get('/orders/{order}/document', ShowOrderDocumentController::class)->whereUuid('order')->name('purchasing.orders.document.show');
+    Route::delete('/orders/{order}', DeleteOrderController::class)->whereUuid('order')->middleware('right:inkoop.volledig')->name('purchasing.orders.destroy');
+    Route::get('/orders/{order}/document', ShowOrderDocumentController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.document.show');
     Route::post('/orders/{order}/document', StoreOrderDocumentController::class)->whereUuid('order')->name('purchasing.orders.document.store');
     Route::post('/orders/{order}/place', PlaceOrderController::class)->whereUuid('order')->name('purchasing.orders.place');
     Route::post('/orders/{order}/receive', ReceiveOrderController::class)->whereUuid('order')->name('purchasing.orders.receive');
     Route::post('/orders/{order}/close', CloseOrderController::class)->whereUuid('order')->name('purchasing.orders.close');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('purchasing.orders.cancel');
 
-    Route::get('/orders/{order}/excel', OrderExcelController::class)->whereUuid('order')->name('purchasing.orders.excel');
-    Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->name('purchasing.orders.pdf');
-    Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
+    Route::get('/orders/{order}/excel', OrderExcelController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.excel');
+    Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.pdf');
+    Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
     // Dates and logbook of an order and the logbook of a supplier (Melding: TAK-0036): reading needs only voorraad (the
     // pc screens show them); the status buttons and date changes of the mobile app also the right Mobiele app: inkoop.
     Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->name('purchasing.orders.timeline');
     Route::get('/suppliers/{supplier}/logbook', ShowSupplierLogbookController::class)->whereUuid('supplier')->name('purchasing.suppliers.logbook');
-    Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.milestone');
-    Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:pwa.inkoop')->name('purchasing.orders.dates');
-    Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.recognize');
-    Route::post('/conversations', StoreConversationController::class)->middleware('right:pwa.inkoop')->name('purchasing.conversations.store');
+    Route::post('/orders/{order}/milestone', ReachOrderMilestoneController::class)->whereUuid('order')->middleware('right:mobiel.inkoop')->name('purchasing.orders.milestone');
+    Route::put('/orders/{order}/dates', UpdateOrderDatesController::class)->whereUuid('order')->middleware('right:mobiel.inkoop')->name('purchasing.orders.dates');
+    Route::post('/conversations/recognize', RecognizeConversationController::class)->middleware('right:mobiel.inkoop')->name('purchasing.conversations.recognize');
+    Route::post('/conversations', StoreConversationController::class)->middleware('right:mobiel.inkoop')->name('purchasing.conversations.store');
     // Photos of the order (packing slip, CMR, damage): seen in the logbook, added from the mobile app.
     Route::get('/orders/{order}/photos', [OrderPhotosController::class, 'index'])->whereUuid('order')->name('purchasing.orders.photos.index');
     Route::get('/orders/{order}/photos/{photo}', [OrderPhotosController::class, 'show'])->whereUuid(['order', 'photo'])->name('purchasing.orders.photos.show');
     // Start screen of the mobile app: Aandacht nodig and Recent vastgelegd; the article screen: what is on the way.
-    Route::get('/attention', ShowAttentionController::class)->middleware('right:pwa.inkoop')->name('purchasing.attention');
-    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:pwa.artikel')->name('purchasing.articles.incoming');
+    Route::get('/attention', ShowAttentionController::class)->middleware('right:mobiel.inkoop')->name('purchasing.attention');
+    Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:mobiel.artikelen')->withoutMiddleware('right:inkoop')->middleware('right:inkoop|artikelen')->name('purchasing.articles.incoming');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
-    Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.apply');
+    Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.invoice.apply');
 
     // Purchase orders for customer orders (Melding: TAK-0022, ADR 0128).
     Route::get('/customer-orders', ListCustomerOrdersController::class)->name('purchasing.customer-orders.index');
     Route::post('/customer-orders/generate', GenerateCustomerOrdersController::class)->name('purchasing.customer-orders.generate');
 
     Route::get('/proposal', ShowProposalController::class)->name('purchasing.proposal');
-    Route::get('/proposal/export', ExportProposalController::class)->name('purchasing.proposal.export');
+    Route::get('/proposal/export', ExportProposalController::class)->middleware('right:gegevens.inkoopprijzen')->name('purchasing.proposal.export');
     Route::get('/proposals', ListProposalsController::class)->name('purchasing.proposals.index');
     Route::post('/proposals/approve', ApproveProposalsController::class)->name('purchasing.proposals.approve');
     Route::post('/proposals/restore', RestoreProposalsController::class)->name('purchasing.proposals.restore');
@@ -111,27 +111,27 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
 });
 
 // Heavier: a whole proposal round or a price list of up to 5000 rows.
-Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
-    Route::post('/documents/read', ReadOrderDocumentController::class)->name('purchasing.documents.read');
-    Route::post('/orders/{order}/invoice/read', ReadOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.read');
-    Route::post('/orders/{order}/freight-invoice/read', ReadFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoice.read');
+Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/documents/read', ReadOrderDocumentController::class)->middleware('right:gegevens.inkoopprijzen')->name('purchasing.documents.read');
+    Route::post('/orders/{order}/invoice/read', ReadOrderInvoiceController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.invoice.read');
+    Route::post('/orders/{order}/freight-invoice/read', ReadFreightInvoiceController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.freight-invoice.read');
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
-    Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
-    Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');
+    Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.price-lists.preview');
+    Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.price-lists.apply');
 });
 
 // A freight invoice on what an order received (ADR 0120): 30 per minute, as booking one on the Vracht screen.
-Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
-    Route::post('/orders/{order}/freight-invoices', StoreOrderFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoices.store');
+Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/freight-invoices', StoreOrderFreightInvoiceController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.freight-invoices.store');
 });
 
 // A purchase order by mail to the supplier (Melding: TAK-0022): 30 per 10 minutes per user, as in the old application.
-Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
-    Route::post('/orders/{order}/send', SendOrderController::class)->whereUuid('order')->name('purchasing.orders.send');
+Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:inkoop'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/send', SendOrderController::class)->whereUuid('order')->middleware(['right:inkoop.versturen', 'right:gegevens.inkoopprijzen'])->name('purchasing.orders.send');
 });
 
 // Goods receipt in the orderpick app (ADR 0141): right `orderpick`, modules `orderpick` and `ontvangst`, answers without prices.
-Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:magazijn|voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::get('/', ListReceiptsController::class)->name('orderpick.receipts.index');
     Route::get('/lookup', LookupReceiptController::class)->name('orderpick.receipts.lookup');
     // Goods without a purchase order (Melding: TAK-0093): suppliers, a scanned article and the receipt itself, no prices.
@@ -146,9 +146,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:o
 });
 
 // Adding a photo of a purchase order (Melding: TAK-0036): up to 3 MB each, so its own limit of 20 per minute per user.
-Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:voorraad', 'right:pwa.inkoop'])->prefix('purchasing')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:inkoop', 'right:mobiel.inkoop'])->prefix('purchasing')->group(function (): void {
     Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('purchasing.orders.photos.store');
 });
-Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:magazijn|voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::post('/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('orderpick.receipts.photos.store');
 });

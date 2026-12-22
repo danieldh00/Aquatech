@@ -27,5 +27,5 @@ Route::get('/mcp-download/{token}', DownloadReportController::class)
 
 // Overview for Beheer: which tools exist, what they need and which ones follow later.
 Route::get('/admin/ai-connector/tools', ToolCatalogueController::class)
-    ->middleware(['auth:sanctum', 'right:beheer', 'throttle:60,1,mcp-catalogue'])
+    ->middleware(['auth:sanctum', 'right:instellingen', 'throttle:60,1,mcp-catalogue'])
     ->name('mcp.catalogue');

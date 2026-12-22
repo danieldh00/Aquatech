@@ -60,7 +60,7 @@ final class ServiceRequestsController
             return new JsonResponse(['message' => 'Onbekende medewerker.', 'errors' => ['assignee_id' => ['Onbekende medewerker.']]], 422);
         }
         $user = $this->user($request);
-        if ($assignee !== null && ! $user->hasRight('planning')) {
+        if ($assignee !== null && ! $user->hasRight('planning.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $done = $this->requests->toWorkOrder($this->find($id), $assignee, $user);

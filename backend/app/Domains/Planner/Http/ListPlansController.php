@@ -18,7 +18,7 @@ final class ListPlansController
     {
         /** @var User $user */
         $user = $request->user();
-        $admin = $user->hasRight('beheer');
+        $admin = $user->hasRight('plannen.volledig');
         $review = $request->query('review');
         $archive = $request->query('archief');
 

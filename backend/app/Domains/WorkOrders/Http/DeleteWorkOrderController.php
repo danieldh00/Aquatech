@@ -20,7 +20,7 @@ final class DeleteWorkOrderController
     {
         /** @var User $user */
         $user = $request->user();
-        $book->delete($workOrder, $user, $user->hasRight('planning'), $invoicer->hasInvoice($workOrder->id), $request->query('confirm') === null ? null : $request->string('confirm')->toString());
+        $book->delete($workOrder, $user, $user->hasRight('planning.bewerken'), $invoicer->hasInvoice($workOrder->id), $request->query('confirm') === null ? null : $request->string('confirm')->toString());
         $audit->record('werkorder_verwijderd', $user->id, ['werkorder' => $workOrder->number]);
 
         return new Response(status: 204);

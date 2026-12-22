@@ -61,7 +61,7 @@ final class SalesShipmentData
     {
         $user = auth()->user();
 
-        return $user !== null && $user->hasRight('nacalculatie') && app(Modules::class)->isOn('nacalculatie');
+        return $user !== null && $user->hasRight('gegevens.marges') && app(Modules::class)->isOn('nacalculatie');
     }
 
     /**

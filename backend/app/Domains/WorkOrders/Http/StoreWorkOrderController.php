@@ -22,7 +22,7 @@ final class StoreWorkOrderController
         /** @var User $user */
         $user = $request->user();
         $input = $request->workOrderInput();
-        if (! $user->hasRight('planning')) {
+        if (! $user->hasRight('planning.bewerken')) {
             unset($input['planned_date'], $input['start_time'], $input['end_time'], $input['days'], $input['assignee_id']);
         }
         unset($input['status'], $input['revision']);

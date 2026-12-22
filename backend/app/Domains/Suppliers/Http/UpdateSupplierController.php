@@ -24,7 +24,7 @@ final class UpdateSupplierController
         DB::transaction(function () use ($request, $supplier, $actor): void {
             $values = $request->values();
             // The code is kept unless an admin sends another one; a supplier without a code gets the next free number.
-            if ($values['code'] === '' || ! $actor->hasRight(Rights::MANAGE)) {
+            if ($values['code'] === '' || ! $actor->hasRight('inkoop.volledig')) {
                 $values['code'] = $supplier->code !== '' ? $supplier->code : SupplierCodes::next();
             } else {
                 SupplierCodes::lock();

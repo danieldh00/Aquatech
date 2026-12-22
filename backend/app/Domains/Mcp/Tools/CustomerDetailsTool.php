@@ -29,7 +29,7 @@ final class CustomerDetailsTool implements McpTool
 
     public function rights(): array
     {
-        return ['klanten'];
+        return ['klanten.inzien'];
     }
 
     public function kind(): string
@@ -74,13 +74,13 @@ final class CustomerDetailsTool implements McpTool
             'documenttaal' => $customer->document_language === 'en' ? 'Engels' : 'Nederlands',
             'email' => $customer->email ?? '', 'telefoon' => $customer->phone ?? '', 'adres' => FindCustomerTool::address($customer->address),
         ];
-        if ($call->can('facturen')) {
+        if ($call->can('facturen.inzien')) {
             $card['openstaand'] = $this->lookups->customerBalance($customer->id);
         }
-        if ($call->can('offertes')) {
+        if ($call->can('offertes.inzien')) {
             $card['recenteOffertes'] = $this->lookups->recentQuotes($customer->id, $call->user);
         }
-        if ($call->can('werkorders')) {
+        if ($call->can('werkorders.inzien')) {
             $card['recenteWerkorders'] = $this->lookups->recentWorkOrders($customer->id);
         }
         $card['link'] = Endpoints::url('/app/klanten/'.rawurlencode($customer->id));

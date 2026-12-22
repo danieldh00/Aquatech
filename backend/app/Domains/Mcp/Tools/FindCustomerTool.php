@@ -24,7 +24,7 @@ final class FindCustomerTool implements McpTool
 
     public function rights(): array
     {
-        return ['offertes', 'klanten'];
+        return ['offertes.inzien', 'klanten.inzien'];
     }
 
     public function kind(): string

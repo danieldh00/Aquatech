@@ -3,12 +3,22 @@
 namespace App\Domains\Team;
 
 /**
- * The catalogue of rights (ADR 0020): the single source in the backend. Keys are those of the old application,
- * so the import can copy roles one to one. A role (table `roles`) stores which of these keys it has.
+ * The catalogue of rights (ADR 0020 and 0168): the single source in the backend. A role (table `roles`) stores which
+ * of these keys it has.
+ *
+ * Staff rights are per domain:
+ * - `<domain>.inzien`, `<domain>.bewerken`, `<domain>.volledig`: the level; a higher level needs the lower one
+ * - `<domain>.<action>`: an extra action, available from the level Bewerken
+ * - `mobiel.app` and `mobiel.<domain>`: the mobile app and which domains it shows
+ * - `gegevens.<group>`: sensitive data; without it the server leaves the fields out (SensitiveData)
+ * - `beheer`: users and roles, only for the fixed role beheerder
+ * Customer roles keep a small list of their own.
  *
  * - kinds:  for which kind of role the right can be chosen (medewerker, klant)
  * - locked: cannot be switched on or off; only the fixed role beheerder has it
  * - needs:  only works together with these rights, which are added automatically
+ *
+ * @phpstan-type Right array{label: string, description: string, kinds: list<string>, locked: bool, needs: list<string>, type: string, domain: string|null}
  */
 final class Rights
 {
@@ -19,48 +29,141 @@ final class Rights
     /** @var array<string, string> */
     public const array KINDS = [self::KIND_STAFF => 'Medewerker', self::KIND_CUSTOMER => 'Klant'];
 
-    /** The right that gives access to user, role and settings management; 2FA is mandatory with it (ADR 0013). */
+    /** The right that gives access to users and roles; 2FA is mandatory with it (ADR 0013). */
     public const string MANAGE = 'beheer';
 
-    /** @var array<string, array{label: string, description: string, kinds: list<string>, locked: bool, needs: list<string>}> */
-    private const array CATALOGUE = [
-        'plannen' => ['label' => 'Beregeningsplanner', 'description' => 'Plannen tekenen en de eigen plannen inzien.', 'kinds' => ['medewerker', 'klant'], 'locked' => false, 'needs' => []],
-        'plannen.alle' => ['label' => 'Alle plannen', 'description' => 'De plannen van de hele organisatie inzien en bewerken.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['plannen']],
-        'plannen.goedkeuren' => ['label' => 'Plannen goedkeuren', 'description' => 'Plannen controleren en goedkeuren; een plan van een klant is pas definitief na goedkeuring.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['plannen.alle']],
-        'offertes' => ['label' => 'Offertes opstellen', 'description' => 'Offertes maken, bewerken en naar de klant sturen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'offertes.alle' => ['label' => 'Alle offertes', 'description' => 'De offertes van de hele organisatie, niet alleen de eigen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['offertes']],
-        'klanten' => ['label' => 'Klanten', 'description' => 'De klantenlijst: klanten zoeken, aanmaken, hun gegevens wijzigen en hun offertes, werkorders en facturen zien.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'werkorders' => ['label' => 'Werkorders en klantdossiers', 'description' => 'Werkorders inzien en bijwerken, foto\'s toevoegen, klantdossiers bekijken en het blok Vandaag.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'planning' => ['label' => 'Planning', 'description' => 'Werkorders inplannen in de agenda en de afspraaklink naar de klant sturen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
-        'uitvoerder' => ['label' => 'Uitvoerder', 'description' => 'Kan als uitvoerder aan een werkorder worden toegewezen en staat als kolom in de planning.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
-        'nieuws' => ['label' => 'Nieuwsberichten plaatsen', 'description' => 'Berichten plaatsen op de pagina Nieuws voor de collega\'s (of ook voor klanten), eventueel ook per e-mail.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'voorraad' => ['label' => 'Artikelen', 'description' => 'De voorraad beheren: artikelen, ontvangsten, tellingen, correcties en wat er op werkorders gereserveerd en afgeboekt is.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'orderpick' => ['label' => 'Orders picken', 'description' => 'Webshopbestellingen picken in de orderpick-app: regels scannen, aantallen invullen en de bestelling als gepickt afmelden. Geen prijzen, klantgegevens of instellingen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'nacalculatie' => ['label' => 'Nacalculatie', 'description' => 'Per werkorder de begroting uit de offerte naast de geboekte uren, het materiaalverbruik en de facturen zien, met kosten en marge.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
-        'facturen' => ['label' => 'Facturen', 'description' => 'Facturen maken vanuit werkorders of als losse verkoop, crediteren, betalingen bijhouden en exporteren naar de boekhouding.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'pwa' => ['label' => 'Mobiele app', 'description' => 'De mobiele app op de telefoon (adres /pwa) installeren en gebruiken: startscherm met zoeken, snelknoppen en hetzelfde menu als op de pc. Wat de schermen erachter tonen, volgt de andere rechten.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
-        'pwa.inkoop' => ['label' => 'Mobiele app: inkoop', 'description' => 'In de mobiele app inkooporders openen, statusknoppen (Bevestigd, Gereed, Verzonden) gebruiken en datums van de leverancier vastleggen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'voorraad']],
-        'pwa.ontvangst' => ['label' => 'Mobiele app: ontvangst', 'description' => 'Het scherm Ontvangst in de mobiele app (snelknop Scannen): barcode scannen met de camera, aantallen per regel, foto\'s van pakbon, CMR en schade. Het ontvangen zelf volgt het recht Orders picken.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'orderpick']],
-        'pwa.artikel' => ['label' => 'Mobiele app: artikel', 'description' => 'Het artikelscherm in de mobiele app: voorraad, onderweg, prijzen, leverancier en locatie met snelknoppen voor tellen, bestellen, foto en webshop. Wat het toont volgt het recht Artikelen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'voorraad']],
-        'pwa.planning' => ['label' => 'Mobiele app: planning', 'description' => 'De planning in de mobiele app bekijken per dag en per week. Verschuiven en inplannen kan alleen wie ook het recht Planning heeft.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'werkorders']],
-        'pwa.werkbon' => ['label' => 'Mobiele app: werkbon afmelden', 'description' => 'In de mobiele app een werkorder afmelden: uren, materiaal, foto\'s en de handtekening van de klant.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'werkorders']],
-        'pwa.klanten' => ['label' => 'Mobiele app: klant opzoeken', 'description' => 'In de mobiele app een klant opzoeken en bellen, mailen of naar het adres navigeren.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'klanten']],
-        'pwa.offerte' => ['label' => 'Mobiele app: snelle offerte', 'description' => 'In de mobiele app een conceptofferte maken voor een klant, met artikelen en uren. Afmaken en versturen gaat op de pc.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'offertes']],
-        'pwa.notities' => ['label' => 'Mobiele app: taken en notities', 'description' => 'In de mobiele app eigen taken en notities vastleggen, met spraak of een foto, en afvinken.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa']],
-        'pwa.facturen' => ['label' => 'Mobiele app: openstaande facturen', 'description' => 'In de mobiele app de openstaande facturen zien, met bedrag, vervaldatum en de klant.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['pwa', 'facturen']],
-        'offertes.klant' => ['label' => 'Eigen offertes (klant)', 'description' => 'De offertes die voor dit account klaarstaan inzien en accorderen of afwijzen.', 'kinds' => ['klant'], 'locked' => false, 'needs' => []],
-        'portaal' => ['label' => 'Klantportaal', 'description' => 'Mijn portaal: offertes, afspraken, voortgang en het opleverdossier.', 'kinds' => ['klant'], 'locked' => false, 'needs' => []],
-        'beheer' => ['label' => 'Beheer', 'description' => 'Gebruikers, rollen, instellingen en historie van de organisatie.', 'kinds' => [], 'locked' => true, 'needs' => []],
+    public const string VIEW = 'inzien';
+
+    public const string EDIT = 'bewerken';
+
+    public const string FULL = 'volledig';
+
+    /** @var array<string, string> The levels, from low to high. */
+    public const array LEVELS = [self::VIEW => 'Inzien', self::EDIT => 'Bewerken', self::FULL => 'Volledig'];
+
+    /** The right to use the mobile app at all (start screen, own tasks and notes). */
+    public const string MOBILE = 'mobiel.app';
+
+    /** @var array<string, string> */
+    public const array GROUPS = [
+        'verkoop' => 'Verkoop',
+        'uitvoering' => 'Uitvoering',
+        'logistiek' => 'Logistiek',
+        'financieel' => 'Financieel',
+        'webshop' => 'Webshop & communicatie',
+        'beheer' => 'Beheer',
+    ];
+
+    /**
+     * The domains in display order. `actions` are the extra actions (key, label, description), `mobile` says whether
+     * the mobile app has a screen for the domain.
+     *
+     * @var array<string, array{group: string, label: string, description: string, mobile: bool, actions: array<string, array{string, string}>}>
+     */
+    public const array DOMAINS = [
+        'plannen' => ['group' => 'verkoop', 'label' => 'Beregeningsplanner', 'description' => 'Plannen tekenen en inzien.', 'mobile' => false, 'actions' => [
+            'alle' => ['Alle plannen', 'De plannen van de hele organisatie, niet alleen de eigen.'],
+            'goedkeuren' => ['Goedkeuren', 'Plannen controleren en goedkeuren; een plan van een klant is pas definitief na goedkeuring.'],
+        ]],
+        'offertes' => ['group' => 'verkoop', 'label' => 'Offertes', 'description' => 'Offertes en opvolging.', 'mobile' => true, 'actions' => [
+            'alle' => ['Alle offertes', 'De offertes van de hele organisatie, niet alleen de eigen.'],
+            'versturen' => ['Versturen', 'Offertes naar de klant sturen.'],
+        ]],
+        'klanten' => ['group' => 'verkoop', 'label' => 'Klanten', 'description' => 'Klantenlijst, klantkaart en dossiers.', 'mobile' => true, 'actions' => [
+            'exporteren' => ['Exporteren', 'De klantenlijst exporteren naar Excel.'],
+        ]],
+        'verkooporders' => ['group' => 'verkoop', 'label' => 'Verkooporders', 'description' => 'Webshop- en verkooporders en retouren.', 'mobile' => false, 'actions' => [
+            'retour' => ['Retour afhandelen', 'Retouren beoordelen en afhandelen.'],
+            'terugbetalen' => ['Terugbetalen', 'Geld terugbetalen aan de klant.'],
+        ]],
+        'werkorders' => ['group' => 'uitvoering', 'label' => 'Werkorders', 'description' => 'Werkorders, uren, materiaal en foto\'s.', 'mobile' => true, 'actions' => [
+            'uitvoerder' => ['Kan uitvoerder zijn', 'Kan aan een werkorder worden toegewezen en staat als kolom in de planning.'],
+        ]],
+        'planning' => ['group' => 'uitvoering', 'label' => 'Planning', 'description' => 'Agenda en afspraaklink.', 'mobile' => true, 'actions' => []],
+        'artikelen' => ['group' => 'logistiek', 'label' => 'Artikelen', 'description' => 'Artikelkaart, categorieën, specificaties en media.', 'mobile' => true, 'actions' => [
+            'prijzen' => ['Prijzen wijzigen', 'Kostprijs, prijsfactor en verkoopprijs aanpassen.'],
+            'importexport' => ['Import/export', 'Artikelen importeren en exporteren.'],
+        ]],
+        'voorraad' => ['group' => 'logistiek', 'label' => 'Voorraad', 'description' => 'Ontvangst, tellen, boeken en locaties.', 'mobile' => true, 'actions' => [
+            'correctie' => ['Correctie boeken', 'De voorraad buiten een telling of ontvangst om corrigeren.'],
+        ]],
+        'inkoop' => ['group' => 'logistiek', 'label' => 'Inkoop', 'description' => 'Leveranciers, inkooporders, prijslijsten en vracht.', 'mobile' => true, 'actions' => [
+            'versturen' => ['Bestelling versturen', 'Inkooporders naar de leverancier sturen.'],
+        ]],
+        'magazijn' => ['group' => 'logistiek', 'label' => 'Magazijn', 'description' => 'Orderpick, verzenden, labels en pakbon.', 'mobile' => true, 'actions' => [
+            'labels' => ['Labels printen', 'Verzendlabels en etiketten printen.'],
+        ]],
+        'facturen' => ['group' => 'financieel', 'label' => 'Facturen', 'description' => 'Facturen, betalingen, aanmaningen en Visma.', 'mobile' => true, 'actions' => [
+            'crediteren' => ['Crediteren', 'Creditfacturen maken.'],
+            'boekhouding' => ['Boekhouding-export', 'Facturen exporteren naar de boekhouding.'],
+        ]],
+        'rapportages' => ['group' => 'financieel', 'label' => 'Rapportages', 'description' => 'KPI\'s, verkooprapport en dashboard-cijfers.', 'mobile' => false, 'actions' => []],
+        'webshop' => ['group' => 'webshop', 'label' => 'Webshop-inhoud', 'description' => 'Pagina\'s, menu, SEO en media.', 'mobile' => false, 'actions' => [
+            'publiceren' => ['Publiceren', 'Wijzigingen op de webshop live zetten.'],
+        ]],
+        'nieuws' => ['group' => 'webshop', 'label' => 'Nieuws', 'description' => 'Berichten voor collega\'s en klanten.', 'mobile' => false, 'actions' => []],
+        'instellingen' => ['group' => 'beheer', 'label' => 'Instellingen & koppelingen', 'description' => 'Beheer > Instellingen en Beheer > Koppelingen.', 'mobile' => false, 'actions' => []],
+        'systeem' => ['group' => 'beheer', 'label' => 'Systeem', 'description' => 'Back-ups, bewaking, updates, logboek en audit.', 'mobile' => false, 'actions' => []],
+    ];
+
+    /** @var array<string, array{string, string}> The sensitive-data groups: label and description. */
+    public const array SENSITIVE = [
+        'inkoopprijzen' => ['Inkoopprijzen & kostprijs', 'Inkoopprijs, kostprijs, vrachtkosten, prijslijsten van leveranciers en bedragen op inkooporders.'],
+        'marges' => ['Marges & nacalculatie', 'Marge in procenten en euro\'s en de nacalculatie van werkorders.'],
+        'verkoopprijzen' => ['Verkoopprijzen & omzet', 'Bedragen op verkooporders, omzet-KPI\'s en het verkooprapport.'],
+        'klantcontact' => ['Klant-contactgegevens', 'Telefoonnummer en e-mailadres van klanten.'],
+    ];
+
+    /**
+     * Rights that only make sense together with sensitive data: whoever may change a record must see all its fields,
+     * otherwise saving would wipe what the server left out. An invoice without amounts is no invoice.
+     *
+     * @var array<string, list<string>>
+     */
+    private const array DATA_NEEDS = [
+        'offertes.bewerken' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+        'klanten.bewerken' => ['gegevens.klantcontact'],
+        'verkooporders.bewerken' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+        'werkorders.bewerken' => ['gegevens.klantcontact'],
+        'planning.bewerken' => ['gegevens.klantcontact'],
+        'artikelen.prijzen' => ['gegevens.inkoopprijzen'],
+        'artikelen.importexport' => ['gegevens.inkoopprijzen'],
+        'inkoop.bewerken' => ['gegevens.inkoopprijzen'],
+        'facturen.inzien' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+    ];
+
+    /**
+     * What a right of the flat list of before ADR 0168 stands for now. Only for old release notes, whose audience is
+     * written with those keys; roles themselves were converted by migration 0652.
+     *
+     * @var array<string, string>
+     */
+    public const array FORMER = [
+        'voorraad' => 'artikelen.inzien',
+        'orderpick' => 'magazijn.inzien',
+        'werkorders' => 'werkorders.inzien',
+        'planning' => 'planning.inzien',
+        'offertes' => 'offertes.inzien',
+        'klanten' => 'klanten.inzien',
+        'facturen' => 'facturen.inzien',
+        'nacalculatie' => 'gegevens.marges',
+        'nieuws' => 'nieuws.bewerken',
+        'uitvoerder' => 'werkorders.uitvoerder',
+        'plannen' => 'plannen.inzien',
+        'pwa' => 'mobiel.app',
     ];
 
     /**
      * The whole catalogue, in display order.
      *
-     * @return array<string, array{label: string, description: string, kinds: list<string>, locked: bool, needs: list<string>}>
+     * @return array<string, Right>
      */
     public static function all(): array
     {
-        return self::CATALOGUE;
+        /** @var array<string, Right>|null $catalogue */
+        static $catalogue = null;
+
+        return $catalogue ??= self::build();
     }
 
     /**
@@ -68,22 +171,45 @@ final class Rights
      */
     public static function keys(): array
     {
-        return array_keys(self::CATALOGUE);
+        return array_keys(self::all());
     }
 
     public static function exists(string $right): bool
     {
-        return isset(self::CATALOGUE[$right]);
+        return isset(self::all()[$right]);
     }
 
     public static function isLocked(string $right): bool
     {
-        return self::CATALOGUE[$right]['locked'] ?? false;
+        return self::all()[$right]['locked'] ?? false;
     }
 
     public static function label(string $right): string
     {
-        return self::CATALOGUE[$right]['label'] ?? $right;
+        return self::all()[$right]['label'] ?? $right;
+    }
+
+    /** True for rights with which someone can weaken the security of the whole app: 2FA is mandatory with them. */
+    public static function requiresTwoFactor(string $right): bool
+    {
+        return $right === self::MANAGE || in_array(self::all()[$right]['domain'] ?? null, ['instellingen', 'systeem'], true);
+    }
+
+    public static function isDomain(string $name): bool
+    {
+        return isset(self::DOMAINS[$name]);
+    }
+
+    /**
+     * The keys of which a route with `right:<spec>` asks at least one, for this HTTP method (see RequireRight).
+     *
+     * @return list<string>
+     */
+    public static function forRoute(string $spec, string $method): array
+    {
+        $level = in_array(strtoupper($method), ['GET', 'HEAD', 'OPTIONS'], true) ? self::VIEW : self::EDIT;
+
+        return array_map(static fn (string $part): string => self::isDomain($part) ? "$part.$level" : $part, explode('|', $spec));
     }
 
     /**
@@ -93,38 +219,79 @@ final class Rights
      */
     public static function forKind(string $kind): array
     {
-        $rights = [];
-        foreach (self::CATALOGUE as $key => $info) {
-            if (! $info['locked'] && in_array($kind, $info['kinds'], true)) {
-                $rights[] = $key;
-            }
-        }
-
-        return $rights;
+        return array_keys(array_filter(self::all(), static fn (array $info): bool => ! $info['locked'] && in_array($kind, $info['kinds'], true)));
     }
 
     /**
      * The given rights plus everything they need, in catalogue order. Unknown keys are dropped.
-     * Follows the whole chain: plannen.goedkeuren brings plannen.alle, which brings plannen.
+     * Follows the whole chain: plannen.goedkeuren brings plannen.alle, which brings plannen.bewerken and plannen.inzien.
      *
      * @param  array<array-key, mixed>  $rights
      * @return list<string>
      */
     public static function withNeeds(array $rights): array
     {
+        $catalogue = self::all();
         $set = [];
         $todo = array_values(array_filter($rights, is_string(...)));
         while ($todo !== []) {
             $right = array_pop($todo);
-            if (isset($set[$right]) || ! isset(self::CATALOGUE[$right])) {
+            if (isset($set[$right]) || ! isset($catalogue[$right])) {
                 continue;
             }
             $set[$right] = true;
-            foreach (self::CATALOGUE[$right]['needs'] as $needed) {
-                $todo[] = $needed;
-            }
+            array_push($todo, ...$catalogue[$right]['needs']);
         }
 
-        return array_values(array_filter(self::keys(), static fn (string $key): bool => isset($set[$key])));
+        return array_values(array_filter(array_keys($catalogue), static fn (string $key): bool => isset($set[$key])));
+    }
+
+    /**
+     * @return array<string, Right>
+     */
+    private static function build(): array
+    {
+        $staff = [self::KIND_STAFF];
+        $rights = [];
+        foreach (self::DOMAINS as $domain => $info) {
+            $below = [];
+            foreach (self::LEVELS as $level => $label) {
+                $rights["$domain.$level"] = self::right("{$info['label']}: ".mb_strtolower($label), $info['description'], $staff, $below, 'niveau', $domain);
+                $below = ["$domain.$level"];
+            }
+            foreach ($info['actions'] as $action => [$label, $description]) {
+                $needs = $domain === 'plannen' && $action === 'goedkeuren' ? ['plannen.alle'] : ["$domain.".self::EDIT];
+                $rights["$domain.$action"] = self::right("{$info['label']}: ".mb_lcfirst($label), $description, $staff, $needs, 'actie', $domain);
+            }
+        }
+        foreach (self::SENSITIVE as $group => [$label, $description]) {
+            $rights["gegevens.$group"] = self::right($label, $description, $staff, [], 'gegevens', null);
+        }
+        $rights[self::MOBILE] = self::right('Mobiele app', 'De mobiele app op de telefoon (adres /pwa) gebruiken, met eigen taken en notities.', $staff, [], 'mobiel', null);
+        foreach (self::DOMAINS as $domain => $info) {
+            if ($info['mobile']) {
+                $rights["mobiel.$domain"] = self::right("Mobiele app: {$info['label']}", "De schermen van {$info['label']} in de mobiele app. Wat ze tonen, volgt het niveau van het domein.", $staff, [self::MOBILE, "$domain.".self::VIEW], 'mobiel', $domain);
+            }
+        }
+        $customer = [self::KIND_CUSTOMER];
+        $rights['plannen'] = self::right('Eigen plannen (klant)', 'De eigen plannen tekenen en inzien.', $customer, [], 'klant', null);
+        $rights['offertes.klant'] = self::right('Eigen offertes (klant)', 'De offertes die voor dit account klaarstaan inzien en accorderen of afwijzen.', $customer, [], 'klant', null);
+        $rights['portaal'] = self::right('Klantportaal', 'Mijn portaal: offertes, afspraken, voortgang en het opleverdossier.', $customer, [], 'klant', null);
+        foreach (self::DATA_NEEDS as $key => $needs) {
+            array_push($rights[$key]['needs'], ...$needs);
+        }
+        $rights[self::MANAGE] = self::right('Gebruikers & rollen', 'Gebruikers, rollen en uitnodigingen; alleen de vaste rol Beheerder, met 2FA.', [], [], 'beheer', null, true);
+
+        return $rights;
+    }
+
+    /**
+     * @param  list<string>  $kinds
+     * @param  list<string>  $needs
+     * @return Right
+     */
+    private static function right(string $label, string $description, array $kinds, array $needs, string $type, ?string $domain, bool $locked = false): array
+    {
+        return ['label' => $label, 'description' => $description, 'kinds' => $kinds, 'locked' => $locked, 'needs' => $needs, 'type' => $type, 'domain' => $domain];
     }
 }

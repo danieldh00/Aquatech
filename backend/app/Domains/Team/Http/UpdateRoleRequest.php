@@ -21,7 +21,7 @@ final class UpdateRoleRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:40'],
             'description' => ['nullable', 'string', 'max:300'],
-            'rights' => ['present', 'array', 'max:50'],
+            'rights' => ['present', 'array', 'max:150'],
             'rights.*' => ['string', 'distinct'],
         ];
     }

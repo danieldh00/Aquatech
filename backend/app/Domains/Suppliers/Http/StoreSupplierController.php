@@ -23,7 +23,7 @@ final class StoreSupplierController
         $supplier = DB::transaction(function () use ($request, $actor): Supplier {
             $values = $request->values();
             // Only an admin may choose the code; everyone else gets the next free number (Melding: TAK-0054).
-            if ($values['code'] === '' || ! $actor->hasRight(Rights::MANAGE)) {
+            if ($values['code'] === '' || ! $actor->hasRight('inkoop.volledig')) {
                 $values['code'] = SupplierCodes::next();
             } else {
                 SupplierCodes::lock();

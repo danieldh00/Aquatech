@@ -49,14 +49,14 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,plans-review', 'right:plannen
     Route::post('/plans/{plan}/review', ReviewPlanController::class)->whereUuid('plan')->name('plans.review');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:beheer', 'module:beregening'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:plannen.volledig', 'module:beregening'])->group(function (): void {
     Route::get('/admin/plan-requests', ListPlanRequestsController::class)->name('plan-requests.index');
     Route::get('/admin/plan-requests.xlsx', ExportPlanRequestsController::class)->middleware('throttle:20,1,plan-requests-export')->name('plan-requests.export');
     Route::get('/plans/{plan}/history', PlanHistoryController::class)->whereUuid('plan')->name('plans.history');
     Route::get('/plans/{plan}/history/{entry}', PlanSnapshotController::class)->whereUuid(['plan', 'entry'])->name('plans.snapshot');
     Route::delete('/plans/{plan}/purge', PurgePlanController::class)->whereUuid('plan')->name('plans.purge');
-    Route::put('/sprinkler-library', UpdateSprinklerLibraryController::class)->name('sprinkler-library.update');
-    Route::delete('/sprinkler-library', ResetSprinklerLibraryController::class)->name('sprinkler-library.reset');
+    Route::put('/sprinkler-library', UpdateSprinklerLibraryController::class)->withoutMiddleware('right:plannen.volledig')->middleware('right:plannen.inzien')->middleware('right:instellingen')->name('sprinkler-library.update');
+    Route::delete('/sprinkler-library', ResetSprinklerLibraryController::class)->withoutMiddleware('right:plannen.volledig')->middleware('right:plannen.inzien')->middleware('right:instellingen')->name('sprinkler-library.reset');
 });
 
 /*

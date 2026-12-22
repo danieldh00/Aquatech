@@ -43,7 +43,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::post('/workorders', StoreWorkOrderController::class)->name('workorders.store');
     Route::get('/workorders/{workOrder}', ShowWorkOrderController::class)->whereUuid('workOrder')->name('workorders.show');
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
-    Route::delete('/workorders/{workOrder}', DeleteWorkOrderController::class)->whereUuid('workOrder')->name('workorders.destroy');
+    Route::delete('/workorders/{workOrder}', DeleteWorkOrderController::class)->whereUuid('workOrder')->middleware('right:werkorders.volledig')->name('workorders.destroy');
     Route::get('/workorders/{workOrder}.xlsx', ExportWorkOrderController::class)->whereUuid('workOrder')->name('workorders.export-one');
     Route::post('/workorders/{workOrder}/rezones', [RefreshWorkOrderController::class, 'zones'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rezones');
     Route::post('/workorders/{workOrder}/rematerials', [RefreshWorkOrderController::class, 'materials'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rematerials');
@@ -68,7 +68,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
 });
 
 // Nacalculatie (ADR 0084): purchase prices and the cost per hour, so its own right on top of `werkorders`.
-Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:nacalculatie', 'module:werkorders'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:gegevens.marges', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders/{workOrder}/costing', [CostingController::class, 'show'])->whereUuid('workOrder')->name('workorders.costing');
     Route::get('/workorders/{workOrder}/costing.xlsx', [CostingController::class, 'export'])->whereUuid('workOrder')->name('workorders.costing.export');
 });
@@ -84,7 +84,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:p
 });
 
 // Wiping for good (a request under the privacy law): only the administrator.
-Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-wissen', 'right:beheer', 'module:werkorders'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-wissen', 'right:systeem.volledig', 'module:werkorders'])->group(function (): void {
     Route::delete('/admin/workorders/{workOrderId}', PurgeWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.purge');
 });
 
@@ -108,7 +108,7 @@ Route::prefix('public/appointment')->middleware('module:werkorders')->group(func
 });
 
 // The archive: rights werkorders and beheer.
-Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-archief', 'right:werkorders', 'right:beheer', 'module:werkorders'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-archief', 'right:werkorders', 'right:systeem.volledig', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/archive', ArchiveWorkOrdersController::class)->name('workorders.archive');
 });
 

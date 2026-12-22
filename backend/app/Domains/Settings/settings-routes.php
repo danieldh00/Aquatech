@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 /*
  * Beheer > Instellingen, Modules, Kleuren, Documentopmaak and Captcha en spam: only with the right `beheer` (2FA mandatory with it).
  */
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('admin')->group(function (): void {
     Route::get('/settings', ShowSettingsController::class)->name('settings.index');
     Route::get('/modules', ShowModulesController::class)->name('settings.modules.index');
     Route::get('/theme', ShowThemeController::class)->name('settings.theme.show');
@@ -29,7 +29,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('ad
     Route::get('/captcha', ShowCaptchaController::class)->name('settings.captcha.show');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer'])->prefix('admin')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:instellingen'])->prefix('admin')->group(function (): void {
     Route::put('/settings', UpdateSettingsController::class)->name('settings.update');
     Route::put('/modules', UpdateModulesController::class)->name('settings.modules.update');
     Route::put('/theme', UpdateThemeController::class)->name('settings.theme.update');
@@ -38,7 +38,7 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
 });
 
 // Testing a key calls an outside service: a tight limit of its own.
-Route::middleware(['auth:sanctum', 'throttle:10,1,settings-test-key', 'right:beheer'])->prefix('admin')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:10,1,settings-test-key', 'right:instellingen'])->prefix('admin')->group(function (): void {
     Route::post('/settings/test-ai', TestAiKeyController::class)->name('settings.test-ai');
     Route::post('/captcha/test', TestCaptchaSecretController::class)->name('settings.captcha.test');
     Route::post('/document-layout/preview', PreviewDocumentLayoutController::class)->name('settings.document-layout.preview');
@@ -50,7 +50,7 @@ Route::middleware(['throttle:120,1,theme-css'])->group(function (): void {
 });
 
 /* AI-kosten: Beheer > Systeem > AI-kosten. Read only, right `beheer`. */
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin/ai-usage')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('admin/ai-usage')->group(function (): void {
     Route::get('/', ShowAiUsageController::class)->name('ai-usage.show');
     Route::get('/export', ExportAiUsageController::class)->name('ai-usage.export');
 });

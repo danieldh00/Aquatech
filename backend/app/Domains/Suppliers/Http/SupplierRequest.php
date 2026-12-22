@@ -94,7 +94,7 @@ final class SupplierRequest extends FormRequest
                 }
                 // A code is unique; an empty one is filled in with the next free number when the supplier is saved.
                 $code = $this->string('code')->trim()->toString();
-                if ($code !== '' && $this->user()?->hasRight(Rights::MANAGE) === true && SupplierCodes::taken($code, $current instanceof Supplier ? $current->id : null)) {
+                if ($code !== '' && $this->user()?->hasRight('inkoop.volledig') === true && SupplierCodes::taken($code, $current instanceof Supplier ? $current->id : null)) {
                     $validator->errors()->add('code', SupplierText::get('code_taken'));
                 }
             },

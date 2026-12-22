@@ -21,7 +21,7 @@ final class ChangeArticleCodeRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user instanceof User && $user->hasRight(Rights::MANAGE);
+        return $user instanceof User && $user->hasRight('artikelen.volledig');
     }
 
     /**

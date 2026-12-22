@@ -58,7 +58,7 @@ final class TimesheetController
         /** @var User $user */
         $user = $request->user();
         $asked = $request->input('user_id');
-        $userId = $user->hasRight('planning') ? (is_string($asked) && $asked !== '' ? $asked : null) : $user->id;
+        $userId = $user->hasRight('planning.inzien') ? (is_string($asked) && $asked !== '' ? $asked : null) : $user->id;
 
         return [$request->string('from')->toString(), $request->string('to')->toString(), $userId];
     }

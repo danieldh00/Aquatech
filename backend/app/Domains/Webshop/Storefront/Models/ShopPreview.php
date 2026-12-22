@@ -29,7 +29,7 @@ final class ShopPreview
         $active = false;
         if ($request->query('voorbeeld') === '1') {
             $user = $this->appStaff->user($request);
-            $active = $user !== null && $this->appStaff->isStaffUser($user) && $user->hasRight('beheer');
+            $active = $user !== null && $this->appStaff->isStaffUser($user) && $user->hasRight('webshop.inzien');
         }
         $request->attributes->set(self::ATTRIBUTE, $active);
 

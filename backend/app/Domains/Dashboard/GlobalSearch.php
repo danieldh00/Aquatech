@@ -47,12 +47,12 @@ final class GlobalSearch
         }
         $groups = [];
 
-        if ($this->allowed($user, 'klanten', null)) {
+        if ($this->allowed($user, 'klanten.inzien', null)) {
             $rows = $this->base('customers')->whereNull('archived_at')->tap(fn ($q) => $this->match($q, $words, ['name', 'company_name', 'email', 'phone']))
                 ->orderBy('name')->limit(self::PER_GROUP)->get(['id', 'name', 'company_name', 'email', 'phone']);
             $this->push($groups, 'klanten', 'Klanten', $this->items($rows, '/klanten/', static fn (object $row): array => [Cells::text($row, 'name'), [Cells::text($row, 'company_name'), Cells::text($row, 'email'), Cells::text($row, 'phone')]]));
         }
-        if ($this->allowed($user, 'offertes', 'offertes')) {
+        if ($this->allowed($user, 'offertes.inzien', 'offertes')) {
             $q = $this->base('quotes')->whereNull('deleted_at');
             if (! $user->hasRight('offertes.alle')) {
                 $q->where('owner_id', $user->id);
@@ -61,19 +61,19 @@ final class GlobalSearch
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('updated_at')->limit(self::PER_GROUP)->get(['id', 'number', 'title', 'customer_name', 'status']);
             $this->push($groups, 'offertes', 'Offertes', $this->items($rows, '/offertes/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'status')]]));
         }
-        if ($this->allowed($user, 'werkorders', 'werkorders')) {
+        if ($this->allowed($user, 'werkorders.inzien', 'werkorders')) {
             $q = $this->base('work_orders')->whereNull('deleted_at');
             $this->match($q, $words, ['number', 'title', 'customer_name', 'address']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('updated_at')->limit(self::PER_GROUP)->get(['id', 'number', 'title', 'customer_name', 'address']);
             $this->push($groups, 'werkorders', 'Werkorders', $this->items($rows, '/werkorders/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'address')]]));
         }
-        if ($this->allowed($user, 'facturen', 'facturen')) {
+        if ($this->allowed($user, 'facturen.inzien', 'facturen')) {
             $q = $this->base('invoices');
             $this->match($q, $words, ['number', 'customer_name']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('invoice_date')->limit(self::PER_GROUP)->get(['id', 'number', 'customer_name', 'status', 'total_cents']);
             $this->push($groups, 'facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.')]]));
         }
-        if ($this->allowed($user, 'voorraad', 'voorraad')) {
+        if ($this->allowed($user, 'artikelen.inzien', 'voorraad')) {
             $q = $this->base('articles')->whereNull('archived_at');
             $this->match($q, $words, ['code', 'name', 'ean']);
             $rows = $q->orderByRaw('CASE WHEN lower(code) = ? THEN 0 ELSE 1 END', [$query])->orderByRaw('lower(name)')->limit(self::PER_GROUP)->get(['id', 'code', 'name']);

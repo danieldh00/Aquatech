@@ -28,7 +28,7 @@ final class StoreRoleRequest extends FormRequest
             'name' => ['required', 'string', 'max:40'],
             'description' => ['nullable', 'string', 'max:300'],
             'kind' => ['required', 'string', Rule::in(array_keys(Rights::KINDS))],
-            'rights' => ['present', 'array', 'max:50'],
+            'rights' => ['present', 'array', 'max:150'],
             'rights.*' => ['string', 'distinct'],
         ];
     }

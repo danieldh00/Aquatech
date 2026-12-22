@@ -21,7 +21,7 @@ final class StoreQuoteFromPlanController
     public function __invoke(QuoteFromPlanRequest $request, PlanStore $plans, QuoteFromPlan $fromPlan, QuoteBook $book, QuoteAccess $access, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        $plan = $user->hasRight('plannen') ? $plans->find($user, $request->string('plan_id')->toString()) : null;
+        $plan = $user->hasRight('plannen.inzien') ? $plans->find($user, $request->string('plan_id')->toString()) : null;
         if ($plan === null) {
             throw new QuoteRefused('Geen plan met dit id gevonden.', 404, 'plan_not_found');
         }

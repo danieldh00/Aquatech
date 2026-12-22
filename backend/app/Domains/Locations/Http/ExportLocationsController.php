@@ -49,7 +49,7 @@ final class ExportLocationsController
 
         // Login emails are customer contact data: only with the right `klanten`, like the customer list. One query per chunk, never one per customer.
         $accounts = [];
-        if ($request->user()?->hasRight('klanten') === true) {
+        if ($request->user()?->hasRight('klanten.inzien') === true) {
             $names = array_map('strval', array_keys($customers));
             foreach (array_chunk($names, 500) as $chunk) {
                 $links = [];

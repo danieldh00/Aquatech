@@ -23,7 +23,7 @@ final class OpenDebtorsTool implements McpTool
 
     public function rights(): array
     {
-        return ['facturen'];
+        return ['facturen.inzien'];
     }
 
     public function kind(): string

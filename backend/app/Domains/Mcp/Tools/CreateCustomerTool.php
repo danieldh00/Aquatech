@@ -36,7 +36,7 @@ final class CreateCustomerTool implements McpTool
 
     public function rights(): array
     {
-        return ['klanten'];
+        return ['klanten.bewerken'];
     }
 
     public function kind(): string
