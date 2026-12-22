@@ -16,8 +16,9 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
    answer of that melding too and add it with another `--approvals`.
 3. `READY`: run again with `--open`. With `PARTIAL` above it, the release holds the approved oldest part of `develop`;
    the newer changes wait there. `WAITS` lines next to `READY` are normal then.
-4. `--open` pushes one branch `release/<date>-<sha>` with `git push` (the GitHub proxy refuses the REST call for it). A
-   session may do that only with the owner's permission for `release/*`. It never pushes to `master` or `develop`.
+4. `--open` pushes one branch `release/<date>-<sha>` with `git push` (the GitHub proxy refuses the REST call for it). The
+   owner allows the hourly run to do that from now on (2026-12-22), only for an approved commit. It never pushes to
+   `master` or `develop`. The PR gets auto-merge, also with workflow files in it.
 5. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
    (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
 
@@ -36,7 +37,16 @@ turns auto-merge on, or merges it at once when all checks are already green.
 | `SMOKE TEST FAILED` | report it to the owner right away |
 | `BLOCKED: TAK-x: ...` | nothing by itself: the oldest melding on `develop` is not approved yet; test that one first |
 | `BLOCKED: ... claude-review.yml differs from master` | the owner merges that file to `master` in its own PR |
-| `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |
+| `BLOCKED: ... conflicts with master` | see "Master and develop conflict" |
+
+## Master and develop conflict
+- **The release PR was squashed** (`git show -s --format=%P <merge>` gives one parent): `master` has the content but not
+  the history, so nearly every later change conflicts. Make one commit with the files of `master` and two parents,
+  `git commit-tree origin/master^{tree} -p origin/master -p <released develop commit>`, and bring it to `master` in a PR
+  without file changes, merged with a merge commit. The next run of `release.yml` merges `master` back into `develop`.
+- **Only a file in `changes/`**: a released fragment was edited on `develop` afterwards. Put the released text back on
+  `develop` and move the addition to an own fragment.
+- Anything else: a builder resolves it.
 
 ## Revert
 1. Branch from `origin/develop`, `git revert <commit on develop>`. Keep the line `This reverts commit <sha>.` in the message.
