@@ -13,28 +13,44 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * GET /api/workorders/{workOrder}/costing and /costing.xlsx: the nacalculatie of a work order (ADR 0084), rights
- * `werkorders` and `nacalculatie`. Purchase prices and the cost per hour are in it, so it is never cached and the
- * module Nacalculatie closes reading too (409 `module_off`).
+ * The nacalculatie of a work order (ADR 0170), rights `werkorders` and `gegevens.nacalculatie` (Beheerder). Purchase
+ * prices and the cost per hour are in it, so it is never cached and the module Nacalculatie closes reading too (409 `module_off`).
+ *
+ * @phpstan-import-type Costing from WorkOrderCosting
  */
 final class CostingController
 {
     /**
-     * The costing as JSON.
+     * GET /api/workorders/{workOrder}/costing.
      */
     public function show(WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules): JsonResponse
     {
-        if (! $modules->isOn('nacalculatie')) {
-            return self::moduleOff();
-        }
+        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->of($workOrder)) : self::moduleOff();
+    }
 
-        $found = $costing->of($workOrder);
+    /**
+     * POST /api/workorders/{workOrder}/costing/preview: the figures with the lines as typed, nothing is saved.
+     */
+    public function preview(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules): JsonResponse
+    {
+        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->preview($workOrder, $request->lines() ?? [])) : self::moduleOff();
+    }
 
-        return new JsonResponse([
-            'work_order' => ['id' => $workOrder->id, 'number' => $workOrder->number, 'title' => $workOrder->title],
-            'quote' => $found['quote'],
-            ...$found['costing'],
-        ], 200, ['Cache-Control' => 'no-store']);
+    /**
+     * PUT /api/workorders/{workOrder}/costing: saves the lines as a concept.
+     */
+    public function update(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules, AuditLog $audit): JsonResponse
+    {
+        return $this->save($request, $workOrder, $costing, $modules, $audit, false);
+    }
+
+    /**
+     * POST /api/workorders/{workOrder}/costing/finalize: makes it final and books the material off stock. Without `lines`
+     * everything is taken over as it stands. Again after a correction: only the difference is booked.
+     */
+    public function finalize(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules, AuditLog $audit): JsonResponse
+    {
+        return $this->save($request, $workOrder, $costing, $modules, $audit, true);
     }
 
     /**
@@ -54,6 +70,27 @@ final class CostingController
             'Content-Disposition' => 'attachment; filename="nacalculatie-'.$workOrder->number.'.xlsx"',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    private function save(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules, AuditLog $audit, bool $final): JsonResponse
+    {
+        if (! $modules->isOn('nacalculatie')) {
+            return self::moduleOff();
+        }
+        /** @var User $user */
+        $user = $request->user();
+        $costing->save($workOrder, $request->lines(), $request->integer('revision'), $final, $user);
+        $audit->record($final ? 'nacalculatie_definitief' : 'nacalculatie_opgeslagen', $user->id, ['werkorder' => $workOrder->number]);
+
+        return self::answer($workOrder, $costing->of($workOrder));
+    }
+
+    /**
+     * @param  Costing  $costing
+     */
+    private static function answer(WorkOrder $workOrder, array $costing): JsonResponse
+    {
+        return new JsonResponse(['work_order' => ['id' => $workOrder->id, 'number' => $workOrder->number, 'title' => $workOrder->title], ...$costing], 200, ['Cache-Control' => 'no-store']);
     }
 
     /** The answer while the module Nacalculatie is off. */

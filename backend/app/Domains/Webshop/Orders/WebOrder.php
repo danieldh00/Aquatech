@@ -71,11 +71,14 @@ final class WebOrder extends Model
 
     public const string NEW = 'nieuw';
 
+    /** Its material went to a work order (ADR 0170): that one reserves, books and invoices. */
+    public const string WORK_ORDER = 'werkorder';
+
     public const string SHIPPED = 'verzonden';
 
     public const string CANCELLED = 'geannuleerd';
 
-    public const array STATUSES = [self::NEW, self::SHIPPED, self::CANCELLED];
+    public const array STATUSES = [self::NEW, self::WORK_ORDER, self::SHIPPED, self::CANCELLED];
 
     public const string SOURCE_SHOP = 'webshop';
 

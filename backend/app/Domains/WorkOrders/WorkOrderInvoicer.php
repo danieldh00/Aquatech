@@ -8,16 +8,23 @@ use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The invoice of a work order (ADR 0080), through the invoice service of ADR 0050 (InvoiceBook::create with `links`).
- * With an accepted quote: the final invoice of the quote, plus the booked material that was not on the quote as
- * "Meerwerk". Without a quote: the booked material (else the planned material) at the sale price, plus the booked hours
- * rounded up to a quarter (else the hours of the steps) at the hourly rate. Always a draft: the office checks it.
+ * The invoice of a work order (ADR 0080, 0170), through the invoice service of ADR 0050 (InvoiceBook::create with
+ * `links`): the agreement plus the approved Meerwerk, each exactly once.
+ * - with an accepted quote: the final invoice of the quote; with a sales order that handed its material over: the
+ *   invoice of that order, plus planned lines the office added, hours and other costs;
+ * - on its own: the registered material (else the planned material), the booked hours rounded up to a quarter (else the
+ *   hours of the steps) at the hourly rate, and the other costs.
+ * Registered material outside the agreement is not billed by itself: that is Meerwerk. Meerwerk that is approved after
+ * the invoice was made gets an invoice of its own (source `meerwerk`). Always a draft: the office checks it. The
+ * nacalculatie is never read here.
  *
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type DraftLine from InvoiceBook
@@ -27,6 +34,8 @@ final class WorkOrderInvoicer
     public function __construct(
         private readonly InvoiceBook $invoices,
         private readonly QuoteSource $quotes,
+        private readonly OrderSource $orders,
+        private readonly WorkOrderExtras $extras,
         private readonly WorkLog $log,
         private readonly ArticleDirectory $articles,
         private readonly CustomerDirectory $customers,
@@ -36,30 +45,28 @@ final class WorkOrderInvoicer
     ) {}
 
     /**
-     * Makes the draft invoice. Refused when the work order already has an invoice that is not credited.
+     * Makes the draft invoice. When the work order already has one, only approved Meerwerk that is not billed yet makes
+     * another; without that it is refused.
      *
      * @return array{invoice_id: string, warnings: list<string>}
      *
-     * @throws WorkOrderRefused|InvoiceRefused
+     * @throws WorkOrderRefused|InvoiceRefused|QuoteRefused
      */
     public function invoice(WorkOrder $workOrder, ?User $actor, bool $skipEmpty = false): array
     {
         return DB::transaction(function () use ($workOrder, $actor, $skipEmpty): array {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-invoice:'.$workOrder->id]);
-            if ($this->hasInvoice($workOrder->id)) {
-                throw WorkOrderRefused::because('already_invoiced');
-            }
+            $extras = $this->extras->unbilled($workOrder->id);
             $warnings = [];
-            $fromQuote = $workOrder->quote_id === null ? null : $this->quotes->finalInvoiceDraft($workOrder->quote_id);
-            if ($fromQuote !== null) {
-                $draft = $fromQuote['draft'];
-                // With sales orders the final invoice holds only the labour, but the material of the quote was delivered and invoiced by the orders: it is not "Meerwerk" (TAK-0192, F-04).
-                $orderedCodes = array_values(array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $this->quotes->forCosting($fromQuote['links']['quote_id'] ?? $workOrder->quote_id)['lines'] ?? []))));
-                $draft['lines'] = [...($draft['lines'] ?? []), ...$this->extraMaterial($workOrder, $draft['lines'] ?? [], $warnings, $orderedCodes)];
-                $links = ['source' => 'werkorder', 'quote_id' => $fromQuote['links']['quote_id'] ?? $workOrder->quote_id, 'work_order_id' => $workOrder->id];
+            if (self::invoiced($workOrder->id)) {
+                if ($extras === []) {
+                    throw WorkOrderRefused::because('already_invoiced');
+                }
+                $draft = $this->supplement($workOrder->id, $extras);
+                $links = ['source' => 'meerwerk', 'work_order_id' => $workOrder->id];
             } else {
-                $draft = $this->standalone($workOrder, $warnings);
-                $links = ['source' => 'werkorder', 'work_order_id' => $workOrder->id];
+                $draft = $this->draft($workOrder, $extras, $warnings);
+                $links = ['source' => 'werkorder', 'work_order_id' => $workOrder->id, 'quote_id' => $workOrder->quote_id];
             }
             $reference = trim((string) ($draft['reference'] ?? ''));
             $draft['reference'] = mb_substr($reference !== '' ? $reference.' · '.$workOrder->number : 'Werkorder '.$workOrder->number, 0, 200);
@@ -69,35 +76,74 @@ final class WorkOrderInvoicer
             if (($draft['lines'] ?? []) === []) {
                 $warnings[] = 'Op deze werkorder is niets geboekt: vul de regels zelf in.';
             }
+            if ($this->extras->hasOpen($workOrder->id)) {
+                $warnings[] = 'Er is nog meerwerk waar niet over beslist is; dat staat niet op deze factuur.';
+            }
             $invoice = $this->invoices->create($draft, $links, $actor?->id);
+            WorkOrderExtra::query()->whereIn('id', array_map(static fn (WorkOrderExtra $extra): string => $extra->id, $extras))->update(['invoice_id' => $invoice->id]);
 
             return ['invoice_id' => $invoice->id, 'warnings' => $warnings];
         });
     }
 
     /**
-     * After Gereed: a draft invoice when the module Facturen is on, the setting "conceptfactuur bij Gereed" is on (default),
-     * the work order has none yet and something is booked. Never refuses.
+     * After Gereed, and after a decision on Meerwerk of a finished work order: a draft invoice when the module Facturen is on, the setting
+     * "conceptfactuur bij Gereed" is on (default), the work order has none yet, no Meerwerk waits for a decision and
+     * something is booked. Never refuses.
      */
     public function draftOnDone(WorkOrder $workOrder, ?User $actor): ?string
     {
-        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || $this->hasInvoice($workOrder->id)) {
+        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || self::invoiced($workOrder->id) || $this->extras->hasOpen($workOrder->id)) {
             return null;
         }
-        try {
-            return $this->invoice($workOrder, $actor, true)['invoice_id'];
-        } catch (WorkOrderRefused|InvoiceRefused) {
-            return null;
-        }
+
+        return $this->quietly($workOrder, $actor);
     }
 
     /**
-     * Whether the work order has an invoice that still counts (not credited, not a deposit).
+     * After a decision on Meerwerk: approved lines of a work order that was invoiced before get their own draft at once; a
+     * finished work order that waited for the decision gets its invoice.
+     */
+    public function draftAfterDecision(WorkOrder $workOrder, ?User $actor): ?string
+    {
+        if (! self::invoiced($workOrder->id)) {
+            return $workOrder->status === WorkOrder::DONE ? $this->draftOnDone($workOrder, $actor) : null;
+        }
+
+        return $this->modules->isOn('facturen') ? $this->quietly($workOrder, $actor) : null;
+    }
+
+    /**
+     * Whether the work order has its invoice: one that still counts (not credited, not a deposit, not only Meerwerk).
+     */
+    public static function invoiced(string $workOrderId): bool
+    {
+        return Invoice::query()->where('work_order_id', $workOrderId)->where('kind', Invoice::INVOICE)->where('source', '<>', 'meerwerk')
+            ->whereNull('credited_at')->whereNull('deposit')->exists();
+    }
+
+    /**
+     * Whether any invoice of the work order still counts, also one with only Meerwerk.
      */
     public function hasInvoice(string $workOrderId): bool
     {
         return Invoice::query()->where('work_order_id', $workOrderId)->where('kind', Invoice::INVOICE)
             ->whereNull('credited_at')->whereNull('deposit')->exists();
+    }
+
+    /**
+     * What the invoice will be excl. VAT, deposits included, while there is no invoice yet: the expected revenue.
+     *
+     * @param  list<WorkOrderExtra>  $extras  approved Meerwerk
+     *
+     * @throws InvoiceRefused|QuoteRefused
+     */
+    public function expectedCents(WorkOrder $workOrder, array $extras): int
+    {
+        $warnings = [];
+        $excl = $this->invoices->preview($this->draft($workOrder, $extras, $warnings))['excl_cents'];
+
+        return is_int($excl) ? $excl : 0;
     }
 
     /**
@@ -119,69 +165,134 @@ final class WorkOrderInvoicer
         return $rows;
     }
 
-    /**
-     * Booked material that is not on the quote: extra lines "Meerwerk: …" at the sale price.
-     *
-     * @param  list<DraftLine>  $quoted
-     * @param  list<string>  $warnings
-     * @param  list<string>  $alsoQuotedCodes  upper-case codes of the quote's own lines that are not in the draft (an order invoiced them)
-     * @return list<DraftLine>
-     */
-    private function extraMaterial(WorkOrder $workOrder, array $quoted, array &$warnings, array $alsoQuotedCodes = []): array
+    private function quietly(WorkOrder $workOrder, ?User $actor): ?string
     {
-        $quotedIds = array_filter(array_map(static fn (array $line): ?string => $line['article_id'] ?? null, $quoted));
-        $quotedCodes = [...array_map(mb_strtoupper(...), array_filter(array_map(static fn (array $line): string => (string) ($line['code'] ?? ''), $quoted))), ...$alsoQuotedCodes];
-        $extra = [];
-        foreach ($this->log->forWorkOrder($workOrder->id)['materials'] as $material) {
-            if ($material->quantity_hundredths <= 0) {
-                continue;
-            }
-            $code = mb_strtoupper($material->code);
-            if (($material->article_id !== null && in_array($material->article_id, $quotedIds, true)) || ($code !== '' && in_array($code, $quotedCodes, true))) {
-                continue;
-            }
-            $key = $material->article_id ?? $code;
-            $extra[$key] ??= ['article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit, 'quantity_hundredths' => 0];
-            $extra[$key]['quantity_hundredths'] += $material->quantity_hundredths;
+        try {
+            return $this->invoice($workOrder, $actor, true)['invoice_id'];
+        } catch (WorkOrderRefused|InvoiceRefused|QuoteRefused) {
+            return null;
         }
-        $lines = $this->priced(array_values($extra), $warnings);
-
-        return array_map(static fn (array $line): array => ['description' => 'Meerwerk: '.$line['description']] + $line, $lines);
     }
 
     /**
-     * The invoice of a work order without a quote.
+     * The agreement plus the given Meerwerk.
      *
+     * @param  list<WorkOrderExtra>  $extras
      * @param  list<string>  $warnings
      * @return Draft
+     *
+     * @throws QuoteRefused|InvoiceRefused
      */
-    private function standalone(WorkOrder $workOrder, array &$warnings): array
+    private function draft(WorkOrder $workOrder, array $extras, array &$warnings): array
+    {
+        $fromQuote = $workOrder->quote_id === null ? null : $this->quotes->finalInvoiceDraft($workOrder->quote_id);
+        $fromOrder = $fromQuote === null && $workOrder->order_material && $workOrder->web_order_id !== null ? $this->orders->invoiceDraft($workOrder->web_order_id) : null;
+        $draft = $fromQuote['draft'] ?? $fromOrder ?? $this->customerOf($workOrder);
+        $own = $fromQuote !== null ? [] : $this->ownLines($workOrder, $fromOrder !== null, $warnings);
+        $added = [...$own, ...self::extraLines($extras)];
+        $discount = $draft['discount_bp'] ?? 0;
+        if ($extras !== [] && ($draft['discount_type'] ?? 'pct') === 'pct' && $discount > 0) {
+            // The discount of the quote is on the quote: as a fixed amount it does not grow with the Meerwerk.
+            $preview = $this->invoices->preview($draft);
+            $draft['discount_type'] = 'amount';
+            $draft['discount_cents'] = is_int($preview['discount_total_cents']) ? $preview['discount_total_cents'] : 0;
+            $draft['discount_note'] ??= rtrim(rtrim(number_format($discount / 100, 2, ',', ''), '0'), ',').'%';
+            $draft['discount_bp'] = 0;
+        }
+        $draft['lines'] = [...($draft['lines'] ?? []), ...self::inMode($added, (bool) ($draft['prices_incl'] ?? false))];
+
+        return $draft;
+    }
+
+    /**
+     * Only Meerwerk, for the customer of the invoice the work order has already.
+     *
+     * @param  list<WorkOrderExtra>  $extras
+     * @return Draft
+     */
+    private function supplement(string $workOrderId, array $extras): array
+    {
+        $main = Invoice::query()->select(Invoice::COLUMNS)->where('work_order_id', $workOrderId)->where('kind', Invoice::INVOICE)
+            ->whereNull('credited_at')->whereNull('deposit')->where('source', '<>', 'meerwerk')->orderByDesc('created_at')->firstOrFail();
+
+        return [
+            'customer_id' => $main->customer_id, 'payment_days' => $main->payment_days, 'language' => $main->language, 'customer' => $main->customer,
+            'prices_incl' => $main->prices_incl, 'vat_reverse_charge' => $main->vat_reverse_charge, 'reference' => 'Meerwerk',
+            'lines' => self::inMode(self::extraLines($extras), $main->prices_incl),
+        ];
+    }
+
+    /**
+     * The Meerwerk lines under a heading (a line without quantity and price).
+     *
+     * @param  list<WorkOrderExtra>  $extras
+     * @return list<DraftLine>
+     */
+    private static function extraLines(array $extras): array
+    {
+        if ($extras === []) {
+            return [];
+        }
+        $lines = [['description' => 'Meerwerk', 'quantity_hundredths' => 0, 'unit_price_cents' => 0, 'vat_rate' => $extras[0]->vat_rate, 'revenue_group' => $extras[0]->kind === WorkOrderExtra::HOURS ? 'arbeid' : 'producten']];
+        foreach ($extras as $extra) {
+            $lines[] = [
+                'article_id' => $extra->article_id, 'code' => $extra->code !== '' ? $extra->code : null, 'description' => $extra->description,
+                'quantity_hundredths' => $extra->quantity_hundredths, 'unit' => $extra->unit !== '' ? $extra->unit : null,
+                'unit_price_cents' => $extra->unit_price_cents ?? 0, 'vat_rate' => $extra->vat_rate,
+                'revenue_group' => $extra->kind === WorkOrderExtra::HOURS ? 'arbeid' : 'producten',
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Lines priced excl. VAT in the price mode of the invoice.
+     *
+     * @param  list<DraftLine>  $lines
+     * @return list<DraftLine>
+     */
+    private static function inMode(array $lines, bool $pricesIncl): array
+    {
+        return $pricesIncl
+            ? array_map(static fn (array $line): array => ['unit_price_cents' => Money::incl($line['unit_price_cents'], $line['vat_rate'])] + $line, $lines)
+            : $lines;
+    }
+
+    /**
+     * What the work order itself adds: material, hours and other costs. Next to a sales order only the planned lines the
+     * order does not have; on its own per article what is registered, else what is planned.
+     *
+     * @param  list<string>  $warnings
+     * @return list<DraftLine>
+     */
+    private function ownLines(WorkOrder $workOrder, bool $withOrder, array &$warnings): array
     {
         $logged = $this->log->forWorkOrder($workOrder->id);
-        $used = [];
-        foreach ($logged['materials'] as $material) {
-            if ($material->quantity_hundredths > 0) {
-                $used[] = ['article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit, 'quantity_hundredths' => $material->quantity_hundredths];
+        $data = WorkOrderData::clean($workOrder->data);
+        $registered = [];
+        foreach ($withOrder ? [] : $logged['materials'] as $material) {
+            $registered[] = ['article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit,
+                'quantity_hundredths' => $material->quantity_hundredths, 'unit_price_cents' => $material->unit_price_cents, 'vat_rate' => $material->vat_rate];
+        }
+        $planned = array_values(array_filter($data['materials'], static fn (array $material): bool => $material['quantity_hundredths'] > 0 && ! ($withOrder && $material['from_order'])));
+        $merged = self::merge($registered);
+        foreach (self::merge($planned) as $key => $material) {
+            if (isset($merged[$key])) {
+                $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];
+                $merged[$key]['vat_rate'] ??= $material['vat_rate'];
+            } else {
+                $merged[$key] = $material;
             }
         }
-        $source = $used !== [] ? $used : array_values(array_filter(
-            WorkOrderData::clean($workOrder->data)['materials'],
-            static fn (array $material): bool => $material['quantity_hundredths'] > 0,
-        ));
-        $merged = [];
-        foreach ($source as $material) {
-            $key = $material['article_id'] ?? mb_strtoupper($material['code'] !== '' ? $material['code'] : $material['description']);
-            $merged[$key] ??= ['article_id' => $material['article_id'], 'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'], 'quantity_hundredths' => 0];
-            $merged[$key]['quantity_hundredths'] += $material['quantity_hundredths'];
-        }
-        $lines = $this->priced(array_values($merged), $warnings);
+        $lines = $this->priced(array_values(array_filter($merged, static fn (array $material): bool => $material['quantity_hundredths'] > 0)), $warnings);
 
         $minutes = array_sum(array_map(static fn (WorkOrderHour $hour): int => $hour->minutes, $logged['hours']));
         $hundredths = $minutes > 0
             ? (int) (ceil($minutes / 15) * 25)
             : (int) round(array_sum(array_map(
                 static fn (array $step): float => $step['actual_hours'] ?? $step['hours'],
-                WorkOrderData::clean($workOrder->data)['steps'],
+                $data['steps'],
             )) * 100);
         if ($hundredths > 0) {
             $rate = $this->hourlyRateCents();
@@ -193,6 +304,42 @@ final class WorkOrderInvoicer
                 'unit_price_cents' => $rate, 'vat_rate' => 21, 'revenue_group' => 'arbeid',
             ];
         }
+        foreach ($data['other_costs'] as $cost) {
+            if ($cost['description'] !== '' && $cost['quantity_hundredths'] > 0) {
+                $lines[] = ['description' => $cost['description'], 'quantity_hundredths' => $cost['quantity_hundredths'], 'unit_price_cents' => $cost['unit_price_cents'], 'vat_rate' => $cost['vat_rate'], 'revenue_group' => 'overig'];
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Material lines joined per article (else code, else description), quantities added up, the first own price kept.
+     *
+     * @param  list<array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}&array<string, mixed>>  $materials
+     * @return array<string, array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}>
+     */
+    private static function merge(array $materials): array
+    {
+        $merged = [];
+        foreach ($materials as $material) {
+            $key = mb_strtoupper($material['code'] !== '' ? $material['code'] : ($material['article_id'] ?? $material['description']));
+            $merged[$key] ??= ['article_id' => $material['article_id'], 'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'], 'quantity_hundredths' => 0, 'unit_price_cents' => null, 'vat_rate' => null];
+            $merged[$key]['quantity_hundredths'] += $material['quantity_hundredths'];
+            $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];
+            $merged[$key]['vat_rate'] ??= $material['vat_rate'];
+        }
+
+        return $merged;
+    }
+
+    /**
+     * The head of an invoice for the customer of the work order.
+     *
+     * @return Draft
+     */
+    private function customerOf(WorkOrder $workOrder): array
+    {
         $profile = $workOrder->customer_id === null ? null : $this->customers->invoiceProfile($workOrder->customer_id);
         $customer = $workOrder->customer;
 
@@ -208,14 +355,13 @@ final class WorkOrderInvoicer
                 'phone' => ($customer['phone'] ?? '') !== '' ? $customer['phone'] : ($profile['phone'] ?? null),
                 'vat_number' => $profile['vat_number'] ?? null,
             ],
-            'lines' => $lines,
         ];
     }
 
     /**
-     * Material lines with the sale price and VAT rate of the article (excl. VAT); an unknown price stays 0 with a warning.
+     * Material lines with their own price, else the sale price of the article (excl. VAT); an unknown price stays 0 with a warning.
      *
-     * @param  list<array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int}>  $materials
+     * @param  list<array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}>  $materials
      * @param  list<string>  $warnings
      * @return list<DraftLine>
      */
@@ -234,14 +380,14 @@ final class WorkOrderInvoicer
         $lines = [];
         foreach ($materials as $material) {
             $article = ($material['article_id'] !== null ? $byId[$material['article_id']] ?? null : null) ?? $byCode[mb_strtoupper($material['code'])] ?? null;
-            if ($article === null) {
+            if ($article === null && $material['unit_price_cents'] === null) {
                 $warnings[] = 'Geen verkoopprijs voor '.($material['code'] !== '' ? $material['code'] : $material['description']).': vul die op de factuur in.';
             }
             $lines[] = [
                 'article_id' => $article['id'] ?? $material['article_id'], 'code' => $material['code'] !== '' ? $material['code'] : null,
                 'description' => $material['description'] !== '' ? $material['description'] : $material['code'],
                 'quantity_hundredths' => $material['quantity_hundredths'], 'unit' => $material['unit'] !== '' ? $material['unit'] : null,
-                'unit_price_cents' => $article['sale_price_cents'] ?? 0, 'vat_rate' => $article['vat_rate'] ?? 21, 'revenue_group' => 'producten',
+                'unit_price_cents' => $material['unit_price_cents'] ?? $article['sale_price_cents'] ?? 0, 'vat_rate' => $material['vat_rate'] ?? $article['vat_rate'] ?? 21, 'revenue_group' => 'producten',
             ];
         }
 

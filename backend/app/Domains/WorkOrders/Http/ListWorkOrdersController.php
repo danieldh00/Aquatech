@@ -15,7 +15,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListWorkOrdersController
 {
-    private const array SEARCHED = ['number', 'title', 'customer_name', 'address', 'quote_number'];
+    private const array SEARCHED = ['number', 'title', 'customer_name', 'address', 'quote_number', 'web_order_number'];
 
     public function __invoke(ListWorkOrdersRequest $request, WorkLog $log): JsonResponse
     {

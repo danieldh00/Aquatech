@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * Used material on a work order (the stock follows): POST adds (idempotent with `client_id`), PUT changes, DELETE removes. Own lines; for
+ * Used material on a work order (the reservation follows): POST adds (idempotent with `client_id`), PUT changes, DELETE removes. Own lines; for
  * colleagues and after Gereed the right `planning`.
  */
 final class MaterialsController

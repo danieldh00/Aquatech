@@ -72,7 +72,7 @@ final class CodeChange
             ['quote_lines', 'quote_id', 'quotes', [Quote::DRAFT]],
             ['invoice_lines', 'invoice_id', 'invoices', [Invoice::DRAFT]],
             ['purchase_order_lines', 'order_id', 'purchase_orders', PurchaseOrder::OPEN_STATUSES],
-            ['web_order_lines', 'web_order_id', 'web_orders', [WebOrder::NEW]],
+            ['web_order_lines', 'web_order_id', 'web_orders', [WebOrder::NEW, WebOrder::WORK_ORDER]],
             ['stock_count_lines', 'count_id', 'stock_counts', [StockCount::COUNTING]],
         ];
         foreach ($targets as [$lines, $foreign, $parents, $statuses]) {
@@ -89,7 +89,7 @@ final class CodeChange
             ->where('tenant_id', $tenant)
             ->where('article_id', $articleId)
             ->where('code', 'like', str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $old).'@%')
-            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->whereIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER]))
             ->get(['id', 'code']);
         foreach ($packaged as $line) {
             if (is_string($line->code)) {
@@ -102,7 +102,7 @@ final class CodeChange
             ->where('tenant_id', $tenant)
             ->where('article_id', $articleId)
             ->where('base_code', $old)
-            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->whereIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER]))
             ->update(['base_code' => $new]);
 
         return $count;

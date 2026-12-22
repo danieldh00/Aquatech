@@ -17,7 +17,7 @@ final class ExportOrdersController
 {
     private const int LIMIT = 5000;
 
-    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
+    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'werkorder' => 'Via werkorder', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
 
     private const array SHIPPING_LABELS = ['dpd' => 'DPD', 'pallet' => 'Pallet', 'eigen' => 'Eigen transport', 'ophalen' => 'Afhalen'];
 

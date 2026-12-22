@@ -30,7 +30,7 @@ final class RefreshWorkOrderController
     public function materials(Request $request, WorkOrder $workOrder, WorkOrderRefresh $refresh, AuditLog $audit, WorkLog $log, WorkOrderInvoicer $invoicer): JsonResponse
     {
         $user = self::user($request);
-        $saved = $refresh->materialsFromQuote($workOrder, $user);
+        $saved = $refresh->materialsFromQuote($workOrder);
         $audit->record('werkorder_materialen_uit_offerte', $user->id, ['werkorder' => $workOrder->number]);
 
         return new JsonResponse(ShowWorkOrderController::payload($request, $saved, $log, $invoicer));

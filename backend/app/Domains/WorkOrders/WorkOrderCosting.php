@@ -4,275 +4,481 @@ namespace App\Domains\WorkOrders;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceRefused;
+use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
+use App\Domains\Stock\Quantity;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Nacalculatie per work order (ADR 0084): the budget (the accepted quote, else the steps and material of the work
- * order) next to what was booked (hours and material) and what was invoiced, with cost and margin. Port of the old
- * costing core (hub/frontend/werkorders/costing-core.js), in cents and hundredths.
+ * The nacalculatie of a work order (ADR 0170): per line what was planned and what was used, with the cost, next to the
+ * revenue. Until the administrator makes it final it is filled from the work order: registered material and hours, else
+ * what was planned, plus Meerwerk and other costs; only what he changed is saved. Making it final books the
+ * material off (WorkOrderStock::settle) and freezes the lines with the cost prices of that moment; doing so again books
+ * only the difference. It never changes an invoice.
  *
- * "Value" is at the sale price (quote price, else the sale price of the article; labour at the hourly rate of the
- * quote), "cost" is booked hours × the internal cost per hour plus used material × the purchase price. Revenue is what
- * was invoiced definitively (credit notes count negative, deposit invoices of the quote count once there is an invoice
- * of the work order itself); without an invoice the quote counts (net, after discount), and without a quote an estimate
- * from the work order. Purchase prices and the cost per hour never leave this calculation for a customer.
+ * Revenue is what was invoiced definitively (credit notes count negative, deposit invoices of the quote count once the
+ * work order itself has an invoice), and until then what the invoice will be.
  *
- * @phpstan-import-type CostingQuote from QuoteSource
- *
- * @phpstan-type CostingInvoice array{number: string|null, status: string, excl_cents: int}
- * @phpstan-type CostingArticle array{sale_price_cents: int|null, cost_price_cents: int|null}
- * @phpstan-type CostingInput array{quote: CostingQuote|null, steps_hundredths: int, planned: list<array{code: string, description: string, unit: string, quantity_hundredths: int}>, used: list<array{code: string, description: string, unit: string, quantity_hundredths: int}>, minutes: int, articles: array<string, CostingArticle>, invoices: list<CostingInvoice>, hourly_rate_cents: int, hourly_cost_cents: int}
- * @phpstan-type MaterialRow array{code: string, description: string, unit: string, planned_hundredths: int, used_hundredths: int, diff_hundredths: int, price_cents: int, cost_price_cents: int|null, planned_cents: int, used_cents: int, used_cost_cents: int|null, extra: bool}
- * @phpstan-type Totals array{labour_cents: int, materials_cents: int, other_cents: int, subtotal_cents: int, discount_cents: int, net_cents: int}
- * @phpstan-type Costing array{source: string, labour: array{planned_hundredths: int, actual_hundredths: int, diff_hundredths: int, rate_cents: int, cost_rate_cents: int, planned_cents: int, actual_cents: int, cost_cents: int}, materials: list<MaterialRow>, discount_note: string, has_discount: bool, budget: Totals, actual: Totals, cost: array{labour_cents: int, materials_cents: int, total_cents: int, complete: bool}, invoiced: array{amount_cents: int, count: int, concepts: int, numbers: list<string>}, revenue_cents: int, revenue_source: string, margin_cents: int, margin_bp: int|null, warnings: list<string>}
+ * @phpstan-type CostingLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool}
+ * @phpstan-type CostingLineInput array{key: string, kind: string, article_id?: string|null, description?: string, unit?: string, actual_hundredths: int, unit_cost_cents?: int|null}
+ * @phpstan-type CostedLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool, cost_cents: int|null}
+ * @phpstan-type Costs array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int}
+ * @phpstan-type Costing array{status: string, revision: int, finalized_at: string|null, finalized_by: string, blockers: list<string>, lines: list<CostedLine>, planned: Costs, cost: array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int, complete: bool}, invoiced: array{amount_cents: int, count: int, concepts: int, numbers: list<string>}, revenue_cents: int, revenue_source: key-of<self::REVENUE_LABELS>, margin_cents: int, margin_bp: int|null, warnings: list<string>}
  */
 final class WorkOrderCosting
 {
+    public const string MATERIAL = 'materiaal';
+
+    public const string HOURS = 'uren';
+
+    public const string OTHER = 'overig';
+
+    public const array KINDS = [self::MATERIAL, self::HOURS, self::OTHER];
+
+    public const array KIND_LABELS = [self::MATERIAL => 'Materiaal', self::HOURS => 'Uren', self::OTHER => 'Overige kosten'];
+
+    /** Where the revenue comes from. */
+    public const array REVENUE_LABELS = ['factuur' => 'gefactureerd', 'offerte' => 'volgens offerte', 'bestelling' => 'volgens bestelling', 'schatting' => 'verwacht'];
+
+    /** Prefix of the key of a line the administrator added. */
+    public const string MANUAL = 'm:';
+
     public function __construct(
         private readonly QuoteSource $quotes,
-        private readonly WorkLog $log,
+        private readonly WorkOrderInvoicer $invoicer,
+        private readonly WorkOrderBook $book,
+        private readonly WorkOrderStock $stock,
+        private readonly WorkOrderArticles $lookup,
         private readonly ArticleDirectory $articles,
         private readonly QuoteSettings $settings,
         private readonly XlsxWriter $writer,
     ) {}
 
     /**
-     * The costing of one work order, with the quote number when there is one.
-     *
-     * @return array{quote: array{id: string, number: string}|null, costing: Costing}
+     * @return Costing
      */
     public function of(WorkOrder $workOrder): array
     {
-        $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
-        $data = WorkOrderData::clean($workOrder->data);
-        $logged = $this->log->forWorkOrder($workOrder->id);
-        $used = [];
-        foreach ($logged['materials'] as $material) {
-            $used[] = ['code' => $material->code, 'description' => $material->description, 'unit' => $material->unit, 'quantity_hundredths' => $material->quantity_hundredths];
-        }
-        $planned = array_map(static fn (array $material): array => [
-            'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'], 'quantity_hundredths' => $material['quantity_hundredths'],
-        ], $data['materials']);
-        $codes = array_merge(
-            array_map(static fn (array $line): string => (string) $line['code'], $quote['lines'] ?? []),
-            array_column($planned, 'code'),
-            array_column($used, 'code'),
-        );
-        $settings = $this->settings->get();
-        $result = self::calculate([
-            'quote' => $quote,
-            'steps_hundredths' => (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 100),
-            'planned' => $planned,
-            'used' => $used,
-            'minutes' => array_sum(array_map(static fn (WorkOrderHour $hour): int => $hour->minutes, $logged['hours'])),
-            'articles' => $this->articlesFor($codes),
-            'invoices' => $this->invoices($workOrder),
-            'hourly_rate_cents' => $settings['hourly_rate_cents'],
-            'hourly_cost_cents' => $settings['hourly_cost_cents'],
-        ]);
-
-        return ['quote' => $quote === null ? null : ['id' => $quote['id'], 'number' => $quote['number']], 'costing' => $result];
+        return $this->forMany([$workOrder])[$workOrder->id];
     }
 
     /**
-     * The costing as .xlsx: a summary and the material lines, amounts in euros excl. VAT.
+     * The nacalculatie of several work orders with one set of queries for hours, material, Meerwerk, articles and invoices;
+     * only the quote behind a work order is read one by one.
+     *
+     * @param  list<WorkOrder>  $workOrders
+     * @return array<string, Costing>
+     */
+    public function forMany(array $workOrders): array
+    {
+        $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders);
+        $records = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->whereIn('work_order_id', $ids)->get()->keyBy('work_order_id');
+        $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->whereIn('work_order_id', $ids)->orderBy('created_at')->orderBy('id')->get()->groupBy('work_order_id');
+        $lines = $this->live(array_values(array_filter($workOrders, static fn (WorkOrder $workOrder): bool => $records->get($workOrder->id)?->status !== WorkOrderCostingRecord::FINAL)), $extras);
+        $invoices = $this->invoices($workOrders);
+        $out = [];
+        foreach ($workOrders as $workOrder) {
+            $record = $records->get($workOrder->id);
+            $found = $record !== null && $record->status === WorkOrderCostingRecord::FINAL
+                ? self::stored($record)
+                : self::withChanges($lines[$workOrder->id], $record === null ? [] : self::stored($record));
+            $mine = array_values($extras->get($workOrder->id, new Collection)->all());
+            $out[$workOrder->id] = $this->result($workOrder, $record, $found, $mine, $invoices[$workOrder->id] ?? []);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Saves the changes of the administrator as a concept, or makes the nacalculatie final. `$revision` is the one the
+     * screen started from. Null lines: as it stands now (taking everything over).
+     *
+     * @param  list<CostingLineInput>|null  $lines
+     *
+     * @throws WorkOrderRefused
+     */
+    public function save(WorkOrder $workOrder, ?array $lines, int $revision, bool $final, User $actor): void
+    {
+        DB::transaction(function () use ($workOrder, $lines, $revision, $final, $actor): void {
+            $locked = $this->book->lock($workOrder->id);
+            $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $locked->id)->lockForUpdate()->first();
+            if ($revision !== ($record->revision ?? 0)) {
+                throw WorkOrderRefused::because('costing_changed', extra: ['revision' => $record->revision ?? 0]);
+            }
+            $wasFinal = $record?->status === WorkOrderCostingRecord::FINAL;
+            if (($final || $wasFinal) && $locked->status !== WorkOrder::DONE) {
+                throw WorkOrderRefused::because('costing_not_done');
+            }
+            if ($wasFinal && ! $final) {
+                throw WorkOrderRefused::because('costing_final', 'De nacalculatie is definitief. Een aanpassing maak je meteen definitief.');
+            }
+            $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->where('work_order_id', $locked->id)->orderBy('created_at')->orderBy('id')->get();
+            if ($final && $extras->whereIn('status', WorkOrderExtra::OPEN)->isNotEmpty()) {
+                throw WorkOrderRefused::because('extra_open');
+            }
+            $stored = $record === null ? [] : self::stored($record);
+            $base = $wasFinal ? $stored : $this->live([$locked], $extras->groupBy('work_order_id'))[$locked->id];
+            $now = $lines === null ? ($wasFinal ? $base : self::withChanges($base, $stored)) : $this->changed($base, $lines);
+            $record ??= (new WorkOrderCostingRecord)->forceFill(['work_order_id' => $locked->id, 'revision' => 0]);
+            $record->revision++;
+            $record->lines = $final ? $now : self::onlyChanges($base, $now);
+            if ($final) {
+                $this->stock->settle($locked, self::perArticle($now), $actor);
+                $record->forceFill(['status' => WorkOrderCostingRecord::FINAL, 'finalized_at' => CarbonImmutable::now(), 'finalized_by' => $actor->id, 'finalized_by_name' => mb_substr($actor->name, 0, 200)]);
+            }
+            $record->save();
+            $this->stock->sync($locked);
+        });
+    }
+
+    /**
+     * The nacalculatie as it would be with these lines, without saving: the screen shows the figures while typing.
+     *
+     * @param  list<CostingLineInput>  $lines
+     * @return Costing
+     *
+     * @throws WorkOrderRefused
+     */
+    public function preview(WorkOrder $workOrder, array $lines): array
+    {
+        $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $workOrder->id)->first();
+        $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->where('work_order_id', $workOrder->id)->orderBy('created_at')->orderBy('id')->get();
+        $base = $record?->status === WorkOrderCostingRecord::FINAL ? self::stored($record) : $this->live([$workOrder], $extras->groupBy('work_order_id'))[$workOrder->id];
+
+        return $this->result($workOrder, $record, $this->changed($base, $lines), array_values($extras->all()), $this->invoices([$workOrder])[$workOrder->id] ?? []);
+    }
+
+    /**
+     * The nacalculatie as .xlsx: the result and the lines.
      */
     public function workbook(WorkOrder $workOrder): string
     {
-        $found = $this->of($workOrder);
-        $costing = $found['costing'];
+        $costing = $this->of($workOrder);
         $euro = static fn (?int $cents): ?float => $cents === null ? null : $cents / 100;
-        $qty = static fn (int $hundredths): float => $hundredths / 100;
+        /** @param  'materials_cents'|'labour_cents'|'other_cents'|'total_cents'  $field */
+        $pair = static fn (string $label, string $field): array => [$label, $euro($costing['planned'][$field]), $euro($costing['cost'][$field]), $euro($costing['cost'][$field] - $costing['planned'][$field])];
         $summary = [
             ['Werkorder', $workOrder->number, null, null],
-            ['Offerte', $found['quote']['number'] ?? 'geen', null, null],
-            ['Uren', $qty($costing['labour']['planned_hundredths']), $qty($costing['labour']['actual_hundredths']), $qty($costing['labour']['diff_hundredths'])],
-            ['Arbeid', $euro($costing['budget']['labour_cents']), $euro($costing['actual']['labour_cents']), $euro($costing['actual']['labour_cents'] - $costing['budget']['labour_cents'])],
-            ['Materiaal', $euro($costing['budget']['materials_cents']), $euro($costing['actual']['materials_cents']), $euro($costing['actual']['materials_cents'] - $costing['budget']['materials_cents'])],
-            ['Overig', $euro($costing['budget']['other_cents']), $euro($costing['actual']['other_cents']), 0.0],
-            ['Korting', $euro(-$costing['budget']['discount_cents']), $euro(-$costing['actual']['discount_cents']), $euro($costing['budget']['discount_cents'] - $costing['actual']['discount_cents'])],
-            ['Netto', $euro($costing['budget']['net_cents']), $euro($costing['actual']['net_cents']), $euro($costing['actual']['net_cents'] - $costing['budget']['net_cents'])],
-            ['Kosten arbeid', null, $euro($costing['cost']['labour_cents']), null],
-            ['Kosten materiaal', null, $euro($costing['cost']['materials_cents']), null],
-            ['Kosten totaal', null, $euro($costing['cost']['total_cents']), null],
-            ['Opbrengst ('.$costing['revenue_source'].')', null, $euro($costing['revenue_cents']), null],
+            ['Herkomst', $workOrder->quote_number ?? $workOrder->web_order_number ?? 'geen', null, null],
+            ['Status', $costing['status'] === WorkOrderCostingRecord::FINAL ? 'Definitief' : 'Concept', null, null],
+            $pair('Kosten materiaal', 'materials_cents'), $pair('Kosten uren', 'labour_cents'), $pair('Overige kosten', 'other_cents'), $pair('Kosten totaal', 'total_cents'),
+            ['Opbrengst ('.self::REVENUE_LABELS[$costing['revenue_source']].')', null, $euro($costing['revenue_cents']), null],
             ['Marge', null, $euro($costing['margin_cents']), null],
             ['Marge %', null, $costing['margin_bp'] === null ? null : $costing['margin_bp'] / 100, null],
         ];
         foreach ($costing['warnings'] as $warning) {
             $summary[] = ['Let op', $warning, null, null];
         }
-        $materials = array_map(static fn (array $row): array => [
-            $row['code'], $row['description'], $row['unit'], $qty($row['planned_hundredths']), $qty($row['used_hundredths']), $qty($row['diff_hundredths']),
-            $euro($row['price_cents']), $euro($row['cost_price_cents']), $euro($row['planned_cents']), $euro($row['used_cents']), $euro($row['used_cost_cents']),
-            $row['extra'] ? 'ja' : '',
-        ], $costing['materials']);
+        $lines = array_map(static fn (array $line): array => [
+            self::KIND_LABELS[$line['kind']] ?? $line['kind'], $line['code'], $line['description'], $line['unit'], $line['planned_hundredths'] / 100, $line['actual_hundredths'] / 100,
+            ($line['actual_hundredths'] - $line['planned_hundredths']) / 100, $euro($line['unit_cost_cents']), $euro($line['cost_cents']), $line['origin'] === 'meerwerk' ? 'ja' : '',
+        ], $costing['lines']);
 
         return $this->writer->build([
-            ['name' => 'Nacalculatie', 'header' => ['Post', 'Begroot', 'Werkelijk', 'Verschil'], 'rows' => $summary],
-            ['name' => 'Materiaal', 'header' => ['Code', 'Omschrijving', 'Eenheid', 'Begroot', 'Verbruikt', 'Verschil', 'Prijs', 'Inkoopprijs', 'Begroot bedrag', 'Verbruikt bedrag', 'Kosten', 'Extra'], 'rows' => $materials],
+            ['name' => 'Nacalculatie', 'header' => ['Post', 'Gepland', 'Werkelijk', 'Verschil'], 'rows' => $summary],
+            ['name' => 'Regels', 'header' => ['Soort', 'Code', 'Omschrijving', 'Eenheid', 'Gepland', 'Werkelijk', 'Verschil', 'Kostprijs', 'Kosten', 'Meerwerk'], 'rows' => $lines],
         ]);
     }
 
     /**
-     * The calculation itself, without database: see the class comment for what each figure means.
+     * The lines as the work orders have them now, without the changes of the administrator.
      *
-     * @param  CostingInput  $input
+     * @param  list<WorkOrder>  $workOrders
+     * @param  Collection<array-key, \Illuminate\Database\Eloquent\Collection<int, WorkOrderExtra>>|Collection<array-key, Collection<int, WorkOrderExtra>>  $extras
+     * @return array<string, list<CostingLine>>
+     */
+    private function live(array $workOrders, Collection $extras): array
+    {
+        if ($workOrders === []) {
+            return [];
+        }
+        $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders);
+        $minutes = [];
+        foreach (WorkOrderHour::query()->whereIn('work_order_id', $ids)->groupBy('work_order_id')->selectRaw('work_order_id, sum(minutes) as minutes')->get() as $row) {
+            $sum = $row->getAttribute('minutes');
+            $minutes[$row->work_order_id] = is_numeric($sum) ? (int) $sum : 0;
+        }
+        // Every material line of every work order first, so their articles are looked up in one go.
+        $materials = [];
+        foreach ($workOrders as $workOrder) {
+            foreach (WorkOrderData::clean($workOrder->data)['materials'] as $line) {
+                if ($line['quantity_hundredths'] > 0) {
+                    $materials[] = ['work_order_id' => $workOrder->id, 'planned' => $line['quantity_hundredths'], 'used' => null, 'extra' => null, 'article_id' => $line['article_id'], 'code' => $line['code'], 'description' => $line['description'], 'unit' => $line['unit']];
+                }
+            }
+        }
+        foreach (WorkOrderMaterial::query()->select(['work_order_id', 'article_id', 'code', 'description', 'unit', 'quantity_hundredths'])->whereIn('work_order_id', $ids)->orderBy('created_at')->orderBy('id')->get() as $line) {
+            $materials[] = ['work_order_id' => $line->work_order_id, 'planned' => 0, 'used' => $line->quantity_hundredths, 'extra' => null, 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit];
+        }
+        foreach ($workOrders as $workOrder) {
+            foreach ($extras->get($workOrder->id, new Collection) as $extra) {
+                if ($extra->kind === WorkOrderExtra::ARTICLE) {
+                    $materials[] = ['work_order_id' => $workOrder->id, 'planned' => 0, 'used' => $extra->quantity_hundredths, 'extra' => $extra->id, 'article_id' => $extra->article_id, 'code' => $extra->code, 'description' => $extra->description, 'unit' => $extra->unit];
+                }
+            }
+        }
+        $articles = $this->lookup->of($materials);
+        $hourCost = $this->hourCost();
+
+        /** @var array<string, array<string, CostingLine>> $out */
+        $out = array_fill_keys($ids, []);
+        /** @var array<string, array<string, true>> $registered */
+        $registered = [];
+        foreach ($materials as $index => $line) {
+            $article = $articles[$index] ?? null;
+            if ($article !== null && $article['is_group']) {
+                $article = null;
+            }
+            $key = match (true) {
+                $line['extra'] !== null => 'x:'.$line['extra'],
+                $article !== null => 'a:'.$article['id'],
+                default => 't:'.mb_strtoupper(trim($line['code']) !== '' ? trim($line['code']) : trim($line['description'])),
+            };
+            $row = $out[$line['work_order_id']][$key] ?? [
+                'key' => $key, 'kind' => self::MATERIAL, 'origin' => $line['extra'] !== null ? 'meerwerk' : ($line['used'] === null ? 'opdracht' : 'registratie'),
+                'article_id' => $article['id'] ?? null, 'code' => $article['code'] ?? $line['code'],
+                'description' => $line['description'] !== '' ? $line['description'] : $line['code'], 'unit' => $line['unit'],
+                'planned_hundredths' => 0, 'actual_hundredths' => 0, 'unit_cost_cents' => $article['cost_price_cents'] ?? null, 'edited' => false,
+            ];
+            $row['planned_hundredths'] += $line['planned'];
+            if ($line['used'] === null) {
+                $row['actual_hundredths'] += $line['planned'];
+            } else {
+                // The first registration replaces the planned quantity as the actual one, the next ones add up.
+                $row['actual_hundredths'] = (isset($registered[$line['work_order_id']][$key]) ? $row['actual_hundredths'] : 0) + $line['used'];
+                $registered[$line['work_order_id']][$key] = true;
+            }
+            $out[$line['work_order_id']][$key] = $row;
+        }
+        $line = static fn (string $key, string $kind, string $origin, string $description, string $unit, int $planned, int $actual, ?int $cost): array => [
+            'key' => $key, 'kind' => $kind, 'origin' => $origin, 'article_id' => null, 'code' => '', 'description' => $description, 'unit' => $unit,
+            'planned_hundredths' => $planned, 'actual_hundredths' => $actual, 'unit_cost_cents' => $cost, 'edited' => false,
+        ];
+        foreach ($workOrders as $workOrder) {
+            $data = WorkOrderData::clean($workOrder->data);
+            $rows = array_map(static fn (array $row): array => [...$row, 'actual_hundredths' => max(0, $row['actual_hundredths'])], array_values($out[$workOrder->id]));
+            $planned = (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 100);
+            $booked = isset($minutes[$workOrder->id]) ? intdiv($minutes[$workOrder->id] * 100 + 30, 60) : null;
+            if ($planned > 0 || $booked !== null) {
+                $rows[] = $line('uren', self::HOURS, $booked === null ? 'opdracht' : 'registratie', 'Uren', 'uur', $planned, $booked ?? $planned, $hourCost);
+            }
+            foreach ($extras->get($workOrder->id, new Collection) as $extra) {
+                if ($extra->kind === WorkOrderExtra::HOURS) {
+                    $rows[] = $line('x:'.$extra->id, self::HOURS, 'meerwerk', $extra->description, 'uur', 0, $extra->quantity_hundredths, $hourCost);
+                }
+            }
+            foreach ($data['other_costs'] as $cost) {
+                if ($cost['description'] !== '') {
+                    $rows[] = $line('o:'.$cost['id'], self::OTHER, 'opdracht', $cost['description'], '', $cost['quantity_hundredths'], $cost['quantity_hundredths'], $cost['unit_price_cents']);
+                }
+            }
+            $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
+            foreach ($quote['lines'] ?? [] as $index => $quoted) {
+                if (! in_array($quoted['section'], ['arbeid', 'materiaal'], true)) {
+                    $rows[] = $line('q:'.$index, self::OTHER, 'opdracht', $quoted['description'], (string) $quoted['unit'], $quoted['quantity_hundredths'], $quoted['quantity_hundredths'], $quoted['unit_price_cents']);
+                }
+            }
+            $out[$workOrder->id] = $rows;
+        }
+
+        return array_map(array_values(...), $out);
+    }
+
+    /**
+     * The lines after the input of the screen: the quantity of every line, an article for a line without one, a cost where the
+     * system has none of its own, and added lines. A line that is not in the input was removed: it was not used.
+     *
+     * @param  list<CostingLine>  $base
+     * @param  list<CostingLineInput>  $input
+     * @return list<CostingLine>
+     *
+     * @throws WorkOrderRefused
+     */
+    private function changed(array $base, array $input): array
+    {
+        $given = array_column($input, null, 'key');
+        $articles = $this->articles->byIds(array_values(array_unique(array_filter(array_map(static fn (array $line): ?string => $line['article_id'] ?? null, $input)))));
+        $lines = [];
+        foreach ($base as $line) {
+            $new = $given[$line['key']] ?? null;
+            unset($given[$line['key']]);
+            $lines[] = $new === null
+                ? [...$line, 'actual_hundredths' => 0, 'edited' => true]
+                : self::edited($line, $new, $articles);
+        }
+        foreach ($given as $key => $new) {
+            if (! str_starts_with((string) $key, self::MANUAL)) {
+                // The registration behind this line was removed in the meantime.
+                throw WorkOrderRefused::because('costing_changed');
+            }
+            $added = self::edited([
+                'key' => (string) $key, 'kind' => $new['kind'], 'origin' => 'handmatig', 'article_id' => null, 'code' => '', 'description' => $new['description'] ?? '', 'unit' => $new['unit'] ?? '',
+                'planned_hundredths' => 0, 'actual_hundredths' => 0, 'unit_cost_cents' => $new['kind'] === self::HOURS ? $this->hourCost() : null, 'edited' => true,
+            ], $new, $articles);
+            $lines[] = $added['description'] !== '' ? $added : throw new WorkOrderRefused('costing_text', 422, 'Vul bij elke toegevoegde regel een omschrijving in.');
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  CostingLine  $line
+     * @param  CostingLineInput  $new
+     * @param  array<string, array{id: string, code: string, name: string, unit: string, is_group: bool, archived: bool, cost_price_cents: int|null}&array<string, mixed>>  $articles
+     * @return CostingLine
+     *
+     * @throws WorkOrderRefused
+     */
+    private static function edited(array $line, array $new, array $articles): array
+    {
+        $before = $line;
+        $line['actual_hundredths'] = $new['actual_hundredths'];
+        $articleId = $new['article_id'] ?? null;
+        if ($line['kind'] === self::MATERIAL && $line['article_id'] === null && $articleId !== null) {
+            $article = $articles[$articleId] ?? null;
+            if ($article === null || $article['is_group'] || $article['archived']) {
+                throw WorkOrderRefused::because('costing_article');
+            }
+            $line = [...$line, 'article_id' => $article['id'], 'code' => $article['code'], 'description' => $line['description'] !== '' ? $line['description'] : $article['name'],
+                'unit' => $line['unit'] !== '' ? $line['unit'] : $article['unit'], 'unit_cost_cents' => $article['cost_price_cents']];
+        } elseif (array_key_exists('unit_cost_cents', $new) && ($line['kind'] === self::OTHER || ($line['kind'] === self::MATERIAL && $line['article_id'] === null))) {
+            $line['unit_cost_cents'] = $new['unit_cost_cents'];
+        }
+        $line['edited'] = $line['edited'] || $line !== $before;
+
+        return $line;
+    }
+
+    /**
+     * The saved changes laid over the live lines. A change whose line is gone (its registration was removed) lapses.
+     *
+     * @param  list<CostingLine>  $live
+     * @param  list<CostingLine>  $changes
+     * @return list<CostingLine>
+     */
+    private static function withChanges(array $live, array $changes): array
+    {
+        $byKey = array_column($changes, null, 'key');
+        $lines = [];
+        foreach ($live as $line) {
+            $change = $byKey[$line['key']] ?? null;
+            // What was planned stays that of the work order, the rest is as the administrator left it.
+            $lines[] = $change === null ? $line : [...$change, 'planned_hundredths' => $line['planned_hundredths']];
+        }
+
+        return [...$lines, ...array_values(array_filter($changes, static fn (array $line): bool => str_starts_with($line['key'], self::MANUAL)))];
+    }
+
+    /**
+     * What a concept keeps: the lines that differ from the live ones, and the added ones.
+     *
+     * @param  list<CostingLine>  $live
+     * @param  list<CostingLine>  $lines
+     * @return list<CostingLine>
+     */
+    private static function onlyChanges(array $live, array $lines): array
+    {
+        $byKey = array_column($live, null, 'key');
+
+        return array_values(array_filter($lines, static fn (array $line): bool => ! isset($byKey[$line['key']]) || $line !== $byKey[$line['key']]));
+    }
+
+    /**
+     * @param  list<CostingLine>  $lines
+     * @return array<string, int>
+     */
+    private static function perArticle(array $lines): array
+    {
+        $actual = [];
+        foreach ($lines as $line) {
+            if ($line['kind'] === self::MATERIAL && $line['article_id'] !== null) {
+                $actual[$line['article_id']] = ($actual[$line['article_id']] ?? 0) + $line['actual_hundredths'] * intdiv(Quantity::SCALE, 100);
+            }
+        }
+
+        return $actual;
+    }
+
+    /**
+     * The saved lines in their full shape.
+     *
+     * @return list<CostingLine>
+     */
+    private static function stored(WorkOrderCostingRecord $record): array
+    {
+        $text = static fn (mixed $value): string => is_string($value) ? $value : '';
+        $int = static fn (mixed $value): int => is_int($value) ? $value : 0;
+
+        return array_map(static fn (array $line): array => [
+            'key' => $text($line['key'] ?? null), 'kind' => $text($line['kind'] ?? null), 'origin' => $text($line['origin'] ?? null),
+            'article_id' => is_string($line['article_id'] ?? null) ? $line['article_id'] : null, 'code' => $text($line['code'] ?? null),
+            'description' => $text($line['description'] ?? null), 'unit' => $text($line['unit'] ?? null),
+            'planned_hundredths' => $int($line['planned_hundredths'] ?? null), 'actual_hundredths' => $int($line['actual_hundredths'] ?? null),
+            'unit_cost_cents' => is_int($line['unit_cost_cents'] ?? null) ? $line['unit_cost_cents'] : null, 'edited' => ($line['edited'] ?? false) === true,
+        ], $record->lines);
+    }
+
+    /**
+     * @param  list<CostingLine>  $lines
+     * @param  list<WorkOrderExtra>  $extras
+     * @param  list<array{number: string|null, status: string, excl_cents: int}>  $invoices
      * @return Costing
      */
-    public static function calculate(array $input): array
+    private function result(WorkOrder $workOrder, ?WorkOrderCostingRecord $record, array $lines, array $extras, array $invoices): array
     {
-        $quote = $input['quote'];
-        $articles = $input['articles'];
-        $rate = $input['hourly_rate_cents'];
-        $costRate = $input['hourly_cost_cents'];
-        $warnings = [];
-        /** @var list<array{code: string, description: string, unit: string, quantity_hundredths: int, planned: bool, price: int|null, amount: int|null}> $entries */
-        $entries = [];
-        $plannedHundredths = 0;
-        $plannedLabour = 0;
-        $plannedHourAmount = 0;
-        $plannedOther = 0;
-        $discountBp = 0;
-        $discountFixed = 0;
-        if ($quote !== null) {
-            $discountFixed = $quote['discount_type'] === 'amount' ? max(0, $quote['discount_cents']) : 0;
-            $discountBp = $discountFixed > 0 ? 0 : max(0, min(10000, $quote['discount_bp']));
-            foreach ($quote['lines'] as $line) {
-                $amount = $line['amount_cents'];
-                if ($line['section'] === 'arbeid') {
-                    $plannedLabour += $amount;
-                    if (self::isHours($line['unit'])) {
-                        $plannedHundredths += $line['quantity_hundredths'];
-                        $plannedHourAmount += $amount;
-                    }
-                } elseif ($line['section'] === 'materiaal' && self::keyOf($line['code'], $line['description']) !== '') {
-                    $entries[] = [
-                        'code' => (string) $line['code'], 'description' => $line['description'], 'unit' => (string) $line['unit'],
-                        'quantity_hundredths' => $line['quantity_hundredths'], 'planned' => true, 'price' => $line['unit_price_cents'], 'amount' => $amount,
-                    ];
-                } else {
-                    $plannedOther += $amount;
-                }
-            }
-        } else {
-            $plannedHundredths = $input['steps_hundredths'];
-            $plannedLabour = self::times($plannedHundredths, $rate);
-            foreach ($input['planned'] as $line) {
-                $entries[] = $line + ['planned' => true, 'price' => $articles[mb_strtoupper(trim($line['code']))]['sale_price_cents'] ?? null, 'amount' => null];
-            }
-        }
-        foreach ($input['used'] as $line) {
-            $entries[] = $line + ['planned' => false, 'price' => null, 'amount' => null];
-        }
-
-        /** @var array<string, array{code: string, description: string, unit: string, planned: int, used: int, price: int|null, planned_cents: int}> $materials */
-        $materials = [];
-        foreach ($entries as $entry) {
-            $key = self::keyOf($entry['code'], $entry['description']);
-            if ($key === '') {
-                continue;
-            }
-            $material = $materials[$key] ?? [
-                'code' => mb_strtoupper(trim($entry['code'])), 'description' => $entry['description'] !== '' ? $entry['description'] : $entry['code'],
-                'unit' => $entry['unit'], 'planned' => 0, 'used' => 0, 'price' => null, 'planned_cents' => 0,
-            ];
-            if ($entry['planned']) {
-                $material['price'] ??= $entry['price'];
-                $material['planned'] += $entry['quantity_hundredths'];
-                $material['planned_cents'] += $entry['amount'] ?? self::times($entry['quantity_hundredths'], $material['price'] ?? 0);
-            } else {
-                $material['used'] += $entry['quantity_hundredths'];
-            }
-            $materials[$key] = $material;
-        }
-        $actualHundredths = intdiv($input['minutes'] * 100 + 30, 60);
-
-        $missingPrice = [];
-        $missingCost = [];
-        $rows = [];
-        foreach ($materials as $material) {
-            $article = $material['code'] !== '' ? $articles[$material['code']] ?? null : null;
-            $price = $material['price'];
-            if ($price === null) {
-                $price = $article['sale_price_cents'] ?? null;
-                if ($price === null && ($material['used'] !== 0 || $material['planned'] > 0)) {
-                    $missingPrice[] = $material['code'] !== '' ? $material['code'] : $material['description'];
-                }
-            }
-            $costPrice = $article['cost_price_cents'] ?? null;
-            if ($costPrice === null && $material['used'] !== 0) {
-                $missingCost[] = $material['code'] !== '' ? $material['code'] : $material['description'];
-            }
-            $rows[] = [
-                'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'],
-                'planned_hundredths' => $material['planned'], 'used_hundredths' => $material['used'], 'diff_hundredths' => $material['used'] - $material['planned'],
-                'price_cents' => $price ?? 0, 'cost_price_cents' => $costPrice,
-                'planned_cents' => $material['planned_cents'], 'used_cents' => self::times($material['used'], $price ?? 0),
-                'used_cost_cents' => $costPrice === null ? null : self::times($material['used'], $costPrice),
-                'extra' => $material['planned'] === 0 && $material['used'] !== 0,
-            ];
-        }
-
-        $budgetMaterials = array_sum(array_column($rows, 'planned_cents'));
-        $actualMaterials = array_sum(array_column($rows, 'used_cents'));
-        $budgetSubtotal = $plannedLabour + $budgetMaterials + $plannedOther;
-        // Actual labour at the same rate as the budget: the average rate of the hour lines of the quote, else the
-        // hourly rate of the settings. Fixed labour items (no hours) are not booked: actual = budget.
-        $labourRate = $quote !== null && $plannedHundredths > 0 ? intdiv($plannedHourAmount * 100 + intdiv($plannedHundredths, 2), $plannedHundredths) : $rate;
-        $fixedLabour = $quote !== null ? $plannedLabour - $plannedHourAmount : 0;
-        $actualLabour = self::times($actualHundredths, $labourRate) + $fixedLabour;
-        $actualSubtotal = $actualLabour + $actualMaterials + $plannedOther;
-        $discount = static fn (int $subtotal): int => $discountFixed > 0 ? min($discountFixed, max(0, $subtotal)) : (int) round($subtotal * $discountBp / 10000);
-        $budget = ['labour_cents' => $plannedLabour, 'materials_cents' => $budgetMaterials, 'other_cents' => $plannedOther, 'subtotal_cents' => $budgetSubtotal, 'discount_cents' => $discount($budgetSubtotal), 'net_cents' => $budgetSubtotal - $discount($budgetSubtotal)];
-        $actual = ['labour_cents' => $actualLabour, 'materials_cents' => $actualMaterials, 'other_cents' => $plannedOther, 'subtotal_cents' => $actualSubtotal, 'discount_cents' => $discount($actualSubtotal), 'net_cents' => $actualSubtotal - $discount($actualSubtotal)];
-
-        $labourCost = self::times($actualHundredths, $costRate);
-        $materialCost = array_sum(array_map(static fn (array $row): int => $row['used_cost_cents'] ?? 0, $rows));
-        $cost = ['labour_cents' => $labourCost, 'materials_cents' => $materialCost, 'total_cents' => $labourCost + $materialCost, 'complete' => ($costRate > 0 || $actualHundredths === 0) && $missingCost === []];
-
-        $final = array_values(array_filter($input['invoices'], static fn (array $invoice): bool => in_array($invoice['status'], [Invoice::FINAL, Invoice::PAID], true)));
-        $concepts = count(array_filter($input['invoices'], static fn (array $invoice): bool => $invoice['status'] === Invoice::DRAFT));
+        $final = $record?->status === WorkOrderCostingRecord::FINAL;
+        $planned = self::costs($lines, 'planned_hundredths');
+        $cost = self::costs($lines, 'actual_hundredths');
+        $missing = array_values(array_filter($lines, static fn (array $line): bool => $line['actual_hundredths'] !== 0 && $line['kind'] !== self::HOURS && $line['unit_cost_cents'] === null));
+        $noRate = array_filter($lines, static fn (array $line): bool => $line['kind'] === self::HOURS && $line['actual_hundredths'] !== 0 && ($line['unit_cost_cents'] ?? 0) === 0) !== [];
+        $billed = array_values(array_filter($invoices, static fn (array $invoice): bool => in_array($invoice['status'], [Invoice::FINAL, Invoice::PAID], true)));
+        $concepts = count(array_filter($invoices, static fn (array $invoice): bool => $invoice['status'] === Invoice::DRAFT));
         $invoiced = [
-            'amount_cents' => array_sum(array_column($final, 'excl_cents')), 'count' => count($final), 'concepts' => $concepts,
-            'numbers' => array_values(array_filter(array_column($final, 'number'), static fn (?string $number): bool => $number !== null && $number !== '')),
+            'amount_cents' => array_sum(array_column($billed, 'excl_cents')), 'count' => count($billed), 'concepts' => $concepts,
+            'numbers' => array_values(array_filter(array_column($billed, 'number'), static fn (?string $number): bool => $number !== null && $number !== '')),
         ];
-        $revenueSource = $final !== [] ? 'factuur' : ($quote !== null ? 'offerte' : 'schatting');
-        $revenue = $final !== [] ? $invoiced['amount_cents'] : $budget['net_cents'];
+        [$revenue, $source] = $billed !== [] ? [$invoiced['amount_cents'], 'factuur'] : $this->expected($workOrder, $extras);
         $margin = $revenue - $cost['total_cents'];
 
-        if ($quote === null) {
-            $warnings[] = 'Geen offerte: de begroting komt uit de werkstappen en de materiaallijst van de werkorder.';
-        }
-        if ($actualHundredths > 0 && $costRate === 0) {
+        $warnings = [];
+        if ($noRate) {
             $warnings[] = 'Vul de kostprijs per uur in (Offertes > Instellingen); de arbeidskosten tellen nu niet mee.';
         }
-        if ($missingCost !== []) {
-            $warnings[] = 'Geen inkoopprijs voor '.implode(', ', $missingCost).'; die kosten tellen niet mee.';
+        if ($missing !== []) {
+            $warnings[] = 'Geen kostprijs voor '.implode(', ', array_map(static fn (array $line): string => $line['code'] !== '' ? $line['code'] : $line['description'], $missing)).'; die kosten tellen niet mee.';
         }
-        if ($missingPrice !== []) {
-            $warnings[] = 'Geen verkoopprijs voor '.implode(', ', $missingPrice).'; de waarde telt als € 0.';
+        $loose = array_filter($lines, static fn (array $line): bool => $line['kind'] === self::MATERIAL && $line['article_id'] === null && $line['actual_hundredths'] !== 0);
+        if ($loose !== []) {
+            $warnings[] = 'Materiaal zonder artikel wordt niet van de voorraad afgeboekt. Kies een artikel als dat wel moet.';
         }
         if ($concepts > 0) {
             $warnings[] = $concepts === 1 ? 'Eén conceptfactuur telt nog niet mee.' : $concepts.' conceptfacturen tellen nog niet mee.';
         }
+        $blockers = [];
+        if ($workOrder->status !== WorkOrder::DONE) {
+            $blockers[] = 'Zet de werkorder eerst op Gereed.';
+        }
+        if (array_filter($extras, static fn (WorkOrderExtra $extra): bool => in_array($extra->status, WorkOrderExtra::OPEN, true)) !== []) {
+            $blockers[] = 'Er is nog meerwerk waar niet over beslist is.';
+        }
 
         return [
-            'source' => $quote !== null ? 'offerte' : 'werkorder',
-            'labour' => [
-                'planned_hundredths' => $plannedHundredths, 'actual_hundredths' => $actualHundredths, 'diff_hundredths' => $actualHundredths - $plannedHundredths,
-                'rate_cents' => $labourRate, 'cost_rate_cents' => $costRate, 'planned_cents' => $plannedLabour, 'actual_cents' => $actualLabour, 'cost_cents' => $labourCost,
-            ],
-            'materials' => $rows,
-            'discount_note' => $quote['discount_note'] ?? '',
-            'has_discount' => $discountBp > 0 || $discountFixed > 0,
-            'budget' => $budget,
-            'actual' => $actual,
-            'cost' => $cost,
+            'status' => $final ? WorkOrderCostingRecord::FINAL : WorkOrderCostingRecord::CONCEPT,
+            'revision' => $record->revision ?? 0,
+            'finalized_at' => $record?->finalized_at?->toIso8601String(),
+            'finalized_by' => $record->finalized_by_name ?? '',
+            'blockers' => $blockers,
+            'lines' => array_map(static fn (array $line): array => [...$line, 'cost_cents' => $line['unit_cost_cents'] === null ? null : self::times($line['actual_hundredths'], $line['unit_cost_cents'])], $lines),
+            'planned' => $planned,
+            'cost' => [...$cost, 'complete' => $missing === [] && ! $noRate],
             'invoiced' => $invoiced,
             'revenue_cents' => $revenue,
-            'revenue_source' => $revenueSource,
+            'revenue_source' => $source,
             'margin_cents' => $margin,
             'margin_bp' => $revenue > 0 ? (int) round($margin * 10000 / $revenue) : null,
             'warnings' => $warnings,
@@ -280,66 +486,91 @@ final class WorkOrderCosting
     }
 
     /**
-     * The invoices that count for the work order: its own invoices and credit notes, and the deposit invoices of its
-     * quote (with their credit notes) once the work order itself has a final invoice; until then the quote counts.
+     * The revenue before anything is invoiced: what the invoice will be, with every approved Meerwerk line.
      *
-     * @return list<CostingInvoice>
+     * @param  list<WorkOrderExtra>  $extras
+     * @return array{0: int, 1: 'offerte'|'bestelling'|'schatting'}
      */
-    private function invoices(WorkOrder $workOrder): array
+    private function expected(WorkOrder $workOrder, array $extras): array
     {
-        $own = Invoice::query()->select(['number', 'status', 'excl_cents'])->where('work_order_id', $workOrder->id)->limit(200)->get();
-        $rows = [];
-        foreach ($own as $invoice) {
-            $rows[] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
+        $approved = array_values(array_filter($extras, static fn (WorkOrderExtra $extra): bool => $extra->status === WorkOrderExtra::APPROVED));
+        $source = match (true) {
+            $workOrder->quote_id !== null => 'offerte',
+            $workOrder->order_material => 'bestelling',
+            default => 'schatting',
+        };
+        try {
+            $amount = $this->invoicer->expectedCents($workOrder, $approved);
+        } catch (QuoteRefused|InvoiceRefused) {
+            // The quote was invoiced outside the work order: then the quote itself says what it brings in.
+            $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
+            $subtotal = array_sum(array_column($quote['lines'] ?? [], 'amount_cents'));
+            $discount = $quote === null ? 0 : ($quote['discount_type'] === 'amount' ? min($quote['discount_cents'], max(0, $subtotal)) : (int) round($subtotal * $quote['discount_bp'] / 10000));
+            $amount = $subtotal - $discount + array_sum(array_map(static fn (WorkOrderExtra $extra): int => self::times($extra->quantity_hundredths, $extra->unit_price_cents ?? 0), $approved));
+
+            return [$amount, $source];
         }
-        $hasFinal = array_filter($rows, static fn (array $row): bool => $row['status'] !== Invoice::DRAFT) !== [];
-        if ($hasFinal && $workOrder->quote_id !== null) {
-            $deposits = Invoice::query()->select(['number', 'status', 'excl_cents'])->where('quote_id', $workOrder->quote_id)
-                ->whereNull('work_order_id')->whereNotNull('deposit')->where('status', '<>', Invoice::DRAFT)->limit(50)->get();
-            foreach ($deposits as $invoice) {
-                $rows[] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
+        if ($workOrder->quote_id !== null) {
+            // The draft leaves out the deposit that was invoiced before.
+            $amount += (int) Invoice::query()->where('quote_id', $workOrder->quote_id)->whereNotNull('deposit')->where('status', '<>', Invoice::DRAFT)->sum('excl_cents');
+        }
+
+        return [$amount, $source];
+    }
+
+    /**
+     * @param  list<CostingLine>  $lines
+     * @param  'planned_hundredths'|'actual_hundredths'  $field
+     * @return Costs
+     */
+    private static function costs(array $lines, string $field): array
+    {
+        $sum = [self::MATERIAL => 0, self::HOURS => 0, self::OTHER => 0];
+        foreach ($lines as $line) {
+            if (isset($sum[$line['kind']])) {
+                $sum[$line['kind']] += self::times($line[$field], $line['unit_cost_cents'] ?? 0);
+            }
+        }
+
+        return ['materials_cents' => $sum[self::MATERIAL], 'labour_cents' => $sum[self::HOURS], 'other_cents' => $sum[self::OTHER], 'total_cents' => array_sum($sum)];
+    }
+
+    /**
+     * Per work order the invoices that count: its own invoices and credit notes, and the deposit invoices of its quote
+     * (with their credit notes) once the work order itself has a final invoice.
+     *
+     * @param  list<WorkOrder>  $workOrders
+     * @return array<string, list<array{number: string|null, status: string, excl_cents: int}>>
+     */
+    private function invoices(array $workOrders): array
+    {
+        $byQuote = [];
+        foreach ($workOrders as $workOrder) {
+            if ($workOrder->quote_id !== null) {
+                $byQuote[$workOrder->quote_id] = $workOrder->id;
+            }
+        }
+        $rows = [];
+        $billed = [];
+        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'work_order_id'])->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))->orderBy('created_at')->get() as $invoice) {
+            $rows[(string) $invoice->work_order_id][] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
+            if ($invoice->status !== Invoice::DRAFT) {
+                $billed[(string) $invoice->work_order_id] = true;
+            }
+        }
+        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'quote_id'])->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->whereNotNull('deposit')->where('status', '<>', Invoice::DRAFT)->orderBy('created_at')->get() as $invoice) {
+            $id = $byQuote[(string) $invoice->quote_id];
+            if (isset($billed[$id])) {
+                $rows[$id][] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
             }
         }
 
         return $rows;
     }
 
-    /**
-     * Sale and purchase prices per code in capitals (two queries, whatever the number of codes).
-     *
-     * @param  list<string>  $codes
-     * @return array<string, CostingArticle>
-     */
-    private function articlesFor(array $codes): array
+    private function hourCost(): int
     {
-        $codes = array_values(array_unique(array_filter(array_map(static fn (string $code): string => mb_strtoupper(trim($code)), $codes))));
-        if ($codes === []) {
-            return [];
-        }
-        $out = [];
-        foreach ($this->articles->byCodes($codes) as $code => $article) {
-            $out[$code] = ['sale_price_cents' => null, 'cost_price_cents' => $article['cost_price_cents']];
-        }
-        foreach ($this->articles->orderable(null, $codes) as $article) {
-            $code = mb_strtoupper($article['code']);
-            $out[$code] = ['sale_price_cents' => $article['sale_price_cents'], 'cost_price_cents' => $out[$code]['cost_price_cents'] ?? null];
-        }
-
-        return $out;
-    }
-
-    /** The key that joins material lines: the code, else the description, in capitals. */
-    private static function keyOf(?string $code, string $description): string
-    {
-        $code = trim((string) $code);
-
-        return mb_strtoupper($code !== '' ? $code : trim($description));
-    }
-
-    /** Whether a unit means hours. */
-    private static function isHours(?string $unit): bool
-    {
-        return preg_match('/^(uur|uren|u)$/i', trim((string) $unit)) === 1;
+        return $this->settings->get()['hourly_cost_cents'];
     }
 
     /** Quantity in hundredths × price in cents, rounded to whole cents. */

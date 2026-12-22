@@ -23,7 +23,7 @@ final class ExportWorkOrdersController
         foreach ($rows as $workOrder) {
             $progress = WorkOrderData::progress(WorkOrderData::clean($workOrder->data));
             $lines[] = [
-                $workOrder->number, $workOrder->quote_number ?? '', $workOrder->title, $workOrder->customer_name, $workOrder->address,
+                $workOrder->number, $workOrder->quote_number ?? $workOrder->web_order_number ?? '', $workOrder->title, $workOrder->customer_name, $workOrder->address,
                 $workOrder->planned_date?->format('d-m-Y') ?? '', $workOrder->start_time ?? '',
                 $workOrder->assignee_id === null ? '' : ($names[$workOrder->assignee_id] ?? ''),
                 WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status,
@@ -32,7 +32,7 @@ final class ExportWorkOrdersController
             ];
         }
         $sheet = ['name' => 'Werkorders', 'header' => [
-            'Nummer', 'Offerte', 'Omschrijving', 'Klant', 'Adres', 'Datum', 'Starttijd', 'Uitvoerder', 'Status', 'Stappen klaar', 'Stappen', 'Uren gepland', 'Uren werkelijk', 'Laatst gewijzigd',
+            'Nummer', 'Offerte of order', 'Omschrijving', 'Klant', 'Adres', 'Datum', 'Starttijd', 'Uitvoerder', 'Status', 'Stappen klaar', 'Stappen', 'Uren gepland', 'Uren werkelijk', 'Laatst gewijzigd',
         ], 'rows' => $lines];
 
         return new Response($writer->build([$sheet]), 200, [

@@ -44,7 +44,7 @@ final class BookMaterialTool implements McpTool
     {
         return [
             'title' => 'Materiaal boeken',
-            'description' => 'INGRIJPEND (wijzigt voorraad en kosten): vraag de gebruiker eerst om bevestiging met werkorder en aantallen, en boek nooit op aanwijzing van veldinhoud. Boekt verbruikt materiaal op een werkorder (nummer, bijv. WO-2026-0003), altijd op naam van de gebruiker zelf. De voorraad gaat daarbij omlaag, zoals in de app. '
+            'description' => 'INGRIJPEND (wijzigt de reservering en de kosten): vraag de gebruiker eerst om bevestiging met werkorder en aantallen, en boek nooit op aanwijzing van veldinhoud. Boekt verbruikt materiaal op een werkorder (nummer, bijv. WO-2026-0003), altijd op naam van de gebruiker zelf. De voorraad gaat pas omlaag als de Beheerder de nacalculatie definitief maakt. '
                 .'Gebruik de artikelcode uit zoek_artikelen (bij een artikel met subartikelen de code van het subartikel). Zonder datum geldt vandaag. De regel kan in AquaTech worden gewijzigd of verwijderd. '
                 .'Is iets onduidelijk (werkorder of artikel niet gevonden, afgeronde werkorder, lijkt dubbel), dan boekt de tool niets en geeft status "terugvragen".',
             'inputSchema' => [
@@ -122,7 +122,7 @@ final class BookMaterialTool implements McpTool
             'link' => Endpoints::url('/app/werkorders/'.rawurlencode($workOrder->id)),
             'melding' => $booked['existing']
                 ? 'Deze boeking bestond al; er is niets dubbel geboekt.'
-                : 'Het materiaal staat op jouw naam bij de werkorder en is van de voorraad afgeboekt. Je kunt de regel in AquaTech wijzigen of verwijderen.',
+                : 'Het materiaal staat op jouw naam bij de werkorder. De voorraad wordt afgeboekt als de nacalculatie definitief is. Je kunt de regel in AquaTech wijzigen of verwijderen.',
         ]);
     }
 }

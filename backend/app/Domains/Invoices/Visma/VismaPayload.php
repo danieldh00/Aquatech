@@ -89,6 +89,11 @@ final class VismaPayload
         ]];
         $missing = [];
         foreach ($invoice->lines as $line) {
+            if ($line->isHeading()) {
+                $rows[] = ['LineNumber' => count($rows), 'IsTextRow' => true, 'Text' => mb_substr($line->description, 0, 250)];
+
+                continue;
+            }
             $key = InvoiceMath::key($line->revenue_group, $line->vat_rate);
             $articleId = $articles[$key] ?? null;
             if ($articleId === null) {

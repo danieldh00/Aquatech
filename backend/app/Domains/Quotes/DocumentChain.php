@@ -43,6 +43,10 @@ final class DocumentChain
             $orderIds = array_values(array_unique([...$orderIds, ...self::ids(WebOrder::query()->where('quote_id', $quoteId)->limit(self::LIMIT)->pluck('id')->all())]));
             $workOrderIds = array_values(array_unique([...$workOrderIds, ...self::ids(WorkOrder::query()->where('quote_id', $quoteId)->whereNull('deleted_at')->limit(self::LIMIT)->pluck('id')->all())]));
         }
+        // A work order made from an order (ADR 0170) links both ways, also without a quote.
+        if ($orderIds !== []) {
+            $workOrderIds = array_values(array_unique([...$workOrderIds, ...self::ids(WorkOrder::query()->whereIn('web_order_id', $orderIds)->whereNull('deleted_at')->limit(self::LIMIT)->pluck('id')->all())]));
+        }
         $items = [];
         if ($quoteId !== null && $user->hasRight('offertes.inzien')) {
             $quote = Quote::query()->select(['id', 'number', 'status', 'owner_id'])->whereKey($quoteId)->whereNull('deleted_at')->first();
@@ -120,19 +124,20 @@ final class DocumentChain
 
                 return $order === null ? null : [$order->quote_id, [$order->id], []];
             case 'work_order':
-                $workOrder = WorkOrder::query()->select(['id', 'quote_id'])->whereKey($id)->whereNull('deleted_at')->first();
+                $workOrder = WorkOrder::query()->select(['id', 'quote_id', 'web_order_id'])->whereKey($id)->whereNull('deleted_at')->first();
 
-                return $workOrder === null ? null : [$workOrder->quote_id, [], [$workOrder->id]];
+                return $workOrder === null ? null : [$workOrder->quote_id, $workOrder->web_order_id === null ? [] : [$workOrder->web_order_id], [$workOrder->id]];
             case 'invoice':
                 $invoice = Invoice::query()->select(['id', 'quote_id', 'web_order_id', 'work_order_id'])->whereKey($id)->first();
                 if ($invoice === null) {
                     return null;
                 }
+                $workOrder = $invoice->work_order_id === null ? null : WorkOrder::query()->select(['id', 'quote_id', 'web_order_id'])->whereKey($invoice->work_order_id)->first();
                 $quoteId = $invoice->quote_id
                     ?? ($invoice->web_order_id === null ? null : WebOrder::query()->whereKey($invoice->web_order_id)->value('quote_id'))
-                    ?? ($invoice->work_order_id === null ? null : WorkOrder::query()->whereKey($invoice->work_order_id)->value('quote_id'));
+                    ?? $workOrder?->quote_id;
 
-                return [is_string($quoteId) ? $quoteId : null, $invoice->web_order_id === null ? [] : [$invoice->web_order_id], $invoice->work_order_id === null ? [] : [$invoice->work_order_id]];
+                return [is_string($quoteId) ? $quoteId : null, self::ids([$invoice->web_order_id ?? $workOrder?->web_order_id]), $invoice->work_order_id === null ? [] : [$invoice->work_order_id]];
             default:
                 $shipment = SalesShipment::query()->select(['id', 'quote_id', 'web_order_id'])->whereKey($id)->first();
                 if ($shipment === null) {

@@ -85,7 +85,7 @@ final class Invoice extends Model
 
     public const array KINDS = [self::INVOICE => 'Factuur', self::CREDIT => 'Creditfactuur'];
 
-    public const array SOURCES = ['handmatig', 'webshop', 'offerte', 'werkorder', 'import'];
+    public const array SOURCES = ['handmatig', 'webshop', 'offerte', 'werkorder', 'meerwerk', 'import'];
 
     /** The columns every reader of an invoice needs; never SELECT *. */
     public const array COLUMNS = [
