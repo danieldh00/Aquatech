@@ -31,6 +31,7 @@ final class BulkBookRequest extends FormRequest
             'rows.*.code' => ['nullable', 'string', 'max:60'],
             'rows.*.quantity' => ['nullable', 'max:40'],
             'rows.*.cost_price' => ['nullable', 'max:40'],
+            'batch' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,64}$/'],
             'apply' => ['nullable', 'boolean'],
             'skip_errors' => ['nullable', 'boolean'],
         ];
@@ -95,6 +96,14 @@ final class BulkBookRequest extends FormRequest
         $file = $this->file('file');
 
         return $file === null || is_array($file) ? null : (string) file_get_contents($file->getRealPath());
+    }
+
+    /** Key of one booking attempt; the same key again books nothing twice (Melding: TAK-0333). */
+    public function batch(): ?string
+    {
+        $batch = $this->string('batch')->toString();
+
+        return $batch === '' ? null : $batch;
     }
 
     public function applies(): bool

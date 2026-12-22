@@ -25,6 +25,7 @@ const allSections: SettingsSection[] = [
       { key: 'logRetentionDays', label: 'Applicatielogboek (dagen)' },
       { key: 'logErrorRetentionDays', label: 'Foutregels (dagen)', hint: 'Mislukte achtergrondtaken en opgeloste meldingen van de bewaking.' },
       { key: 'ipRetentionDays', label: 'IP-adressen (dagen)' },
+      { key: 'guestOrderRetentionDays', label: 'Gastbestellingen zonder klantkaart (dagen)', hint: 'Verzonden of geannuleerde bestellingen van gasten worden daarna geanonimiseerd. 0 = nooit. Definitieve facturen blijven bewaard (fiscale bewaarplicht).' },
     ],
   },
   {

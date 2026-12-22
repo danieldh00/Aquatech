@@ -29,6 +29,20 @@ interface OrderStock
     public function reserveAvailable(WebOrder $order, array $lines): array;
 
     /**
+     * Books off at once the quantities of an order made from a quote that are not whole units (2,5 m): such a line has
+     * no article on the order, so nothing else would ever take it from stock (Melding: TAK-0331).
+     * Runs inside the transaction of the order; never refuses for stock.
+     *
+     * @param  list<array{article_id: string, hundredths: int}>  $lines
+     */
+    public function issueFractions(WebOrder $order, array $lines): void;
+
+    /**
+     * Books back what `issueFractions` booked off, when the order is cancelled. Does nothing twice.
+     */
+    public function returnFractions(WebOrder $order): void;
+
+    /**
      * Frees what an order still holds (cancelled, or the online payment expired).
      */
     public function release(WebOrder $order): void;

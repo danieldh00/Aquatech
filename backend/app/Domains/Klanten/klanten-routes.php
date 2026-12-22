@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Klanten\Http\AnonymizeCustomerController;
+use App\Domains\Klanten\Http\AnonymizeGuestController;
 use App\Domains\Klanten\Http\AnonymizePreviewController;
 use App\Domains\Klanten\Http\ArchiveCustomerController;
 use App\Domains\Klanten\Http\BulkCustomersController;
@@ -10,6 +11,7 @@ use App\Domains\Klanten\Http\DisableCustomerLoginController;
 use App\Domains\Klanten\Http\EnableCustomerLoginController;
 use App\Domains\Klanten\Http\ExportCustomersController;
 use App\Domains\Klanten\Http\ExportDebtorsController;
+use App\Domains\Klanten\Http\GuestPrivacyExportController;
 use App\Domains\Klanten\Http\ImportCustomersController;
 use App\Domains\Klanten\Http\ImportTemplateController;
 use App\Domains\Klanten\Http\InviteCustomerController;
@@ -42,12 +44,15 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:klanten'])->prefix('c
     Route::post('/bulk', BulkCustomersController::class)->name('customers.bulk');
     // The rights of the person (AVG): administrators only, checked in the controllers (AdminOnly).
     Route::get('/{customer}/privacy-export', PrivacyExportController::class)->whereUuid('customer')->name('customers.privacy-export');
+    // Webshop guests without customer card, found by e-mail address (Melding: TAK-0334).
+    Route::get('/guest-privacy-export', GuestPrivacyExportController::class)->name('customers.guest-privacy-export');
     Route::get('/{customer}/anonymize-preview', AnonymizePreviewController::class)->whereUuid('customer')->name('customers.anonymize-preview');
 });
 
 // Erasing cannot be undone: a tight limit of its own (also against guessing the password).
 Route::middleware(['auth:sanctum', 'throttle:5,15,klanten-wissen', 'right:klanten'])->prefix('customers')->group(function (): void {
     Route::post('/{customer}/anonymize', AnonymizeCustomerController::class)->whereUuid('customer')->name('customers.anonymize');
+    Route::post('/guest-anonymize', AnonymizeGuestController::class)->name('customers.guest-anonymize');
     Route::post('/bulk-delete', DeleteCustomersController::class)->name('customers.bulk-delete');
 });
 

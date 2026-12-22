@@ -80,6 +80,62 @@ final class PersonDataService
     }
 
     /**
+     * The access export for a guest without customer card, found by e-mail address (Melding: TAK-0334).
+     */
+    public function exportGuest(string $email): string
+    {
+        return $this->writer->build(array_map(
+            static fn (PersonSheet $sheet): array => ['name' => $sheet->name, 'header' => $sheet->header, 'rows' => $sheet->rows],
+            $this->guestSheets($email),
+        ));
+    }
+
+    /**
+     * @return list<PersonSheet>
+     */
+    public function guestSheets(string $email): array
+    {
+        $sheets = [];
+        foreach ($this->guestSources() as $source) {
+            array_push($sheets, ...$source->sheets($email));
+        }
+
+        return $sheets;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function guestBlockers(string $email): array
+    {
+        $reasons = [];
+        foreach ($this->guestSources() as $source) {
+            array_push($reasons, ...$source->blockers($email));
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Erases a guest in one transaction: everything or nothing.
+     *
+     * @return array<string, int>
+     */
+    public function anonymizeGuest(string $email): array
+    {
+        return DB::transaction(function () use ($email): array {
+            $counts = [];
+            foreach ($this->guestSources() as $source) {
+                foreach ($source->anonymize($email) as $kind => $count) {
+                    $counts[$kind] = ($counts[$kind] ?? 0) + $count;
+                }
+            }
+
+            return $counts;
+        });
+    }
+
+    /**
      * Every table a source covers, for the convention test and the documentation of what erasure reaches.
      *
      * @return list<string>
@@ -102,6 +158,21 @@ final class PersonDataService
     private function sources(): array
     {
         return [$this->record, ...$this->domainSources()];
+    }
+
+    /**
+     * @return list<GuestDataSource>
+     */
+    private function guestSources(): array
+    {
+        $sources = [];
+        foreach ($this->container->tagged(GuestDataSource::TAG) as $source) {
+            if ($source instanceof GuestDataSource) {
+                $sources[] = $source;
+            }
+        }
+
+        return $sources;
     }
 
     /**

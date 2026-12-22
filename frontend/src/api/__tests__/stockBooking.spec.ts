@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fakeApi } from '@/__tests__/fake-api'
+import { createApiClient } from '@/api/http'
 
 import { applyBooking, downloadBookSheet, fetchBookLines, previewBooking, rememberBookSelection, takeBookSelection } from '../stockBooking'
 
@@ -48,6 +49,21 @@ describe('stockBooking api', () => {
 
     expect((await previewBooking(rows, { kind: 'ontvangst', reason: '', note: '' }, client)).counts.wijzigt).toBe(1)
     await expect(applyBooking(rows, { kind: 'ontvangst', reason: '', note: '' }, fakeApi({ 'POST /api/stock/bulk-book': [200, { updated: 1, skipped: 0, unchanged: 0, failed: [] }] }))).resolves.toMatchObject({ updated: 1 })
+  })
+
+  it('sends the batch key and lists the articles an earlier attempt already booked (TAK-0333)', async () => {
+    const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify({ updated: 0, skipped: 0, unchanged: 0, failed: [], already_booked: [{ line: 2, code: '14-1' }] }), { status: 200 })))
+    const client = createApiClient({ readCookies: () => 'XSRF-TOKEN=test', fetcher })
+    const rows = [{ code: '14-1', quantity: '50', cost_price: '' }]
+
+    const result = await applyBooking(rows, { kind: 'ontvangst', reason: '', note: '', batch: 'b1b2c3d4-0000-4000-8000-000000000001' }, client)
+
+    expect(result.already_booked).toEqual([{ line: 2, code: '14-1' }])
+    const sent = fetcher.mock.calls[0]?.[1]?.body
+    const body = JSON.parse(typeof sent === 'string' ? sent : '{}') as Record<string, unknown>
+    expect(body).toMatchObject({ apply: true, batch: 'b1b2c3d4-0000-4000-8000-000000000001' })
+    // Without the key of an older server answer the list is empty.
+    await expect(applyBooking(rows, { kind: 'ontvangst', reason: '', note: '' }, fakeApi({ 'POST /api/stock/bulk-book': [200, { updated: 1, skipped: 0, unchanged: 0, failed: [] }] }))).resolves.toMatchObject({ already_booked: [] })
   })
 
   it('hands the ticked articles to the page once', () => {

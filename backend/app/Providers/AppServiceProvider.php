@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Domains\Auth\LegacyAwareHashManager;
+use App\Domains\Invoices\GuestInvoiceData;
 use App\Domains\Invoices\InvoicePersonData;
+use App\Domains\Klanten\PersonData\GuestDataSource;
 use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
@@ -12,6 +14,7 @@ use App\Domains\Mail\MailerSwitch;
 use App\Domains\Planner\PlanPersonData;
 use App\Domains\Quotes\QuotePersonData;
 use App\Domains\ServiceRequests\ServiceRequestPersonData;
+use App\Domains\Webshop\GuestOrderData;
 use App\Domains\Webshop\WebshopPersonData;
 use App\Domains\WorkOrders\WorkOrderPersonData;
 use App\Support\Tenancy\Tenancy;
@@ -48,6 +51,8 @@ class AppServiceProvider extends ServiceProvider
             QuotePersonData::class, WorkOrderPersonData::class, ServiceRequestPersonData::class, PlanPersonData::class,
             WebshopPersonData::class, InvoicePersonData::class,
         ], PersonDataSource::TAG);
+        // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
+        $this->app->tag([GuestOrderData::class, GuestInvoiceData::class], GuestDataSource::TAG);
     }
 
     public function boot(): void

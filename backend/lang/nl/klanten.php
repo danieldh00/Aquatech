@@ -26,6 +26,8 @@ return [
     'delete_has_login' => 'Deze klant heeft een inlog. Verwijder of schakel die eerst uit (of archiveer de klant).',
     'delete_has_documents' => 'Deze klant heeft nog stukken (offertes, werkorders, facturen, bestellingen of meldingen) en blijft bewaard (bewaarplicht). Archiveer de klant om hem uit de lijst te halen.',
     'bulk_not_found' => 'Klant niet gevonden.',
+    'erase_guest_confirm_wrong' => 'Typ het e-mailadres van de gast precies zoals hierboven.',
+    'erase_guest_nothing' => 'Er is geen gastbestelling met dit e-mailadres gevonden.',
     'erase_confirm_wrong' => 'Typ de naam van de klant precies zoals hij op de kaart staat.',
     'erase_password_wrong' => 'Je wachtwoord klopt niet.',
     'already_erased' => 'Deze klant is al gewist.',

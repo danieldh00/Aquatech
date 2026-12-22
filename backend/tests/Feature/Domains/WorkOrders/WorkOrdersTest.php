@@ -263,6 +263,38 @@ final class WorkOrdersTest extends TestCase
         $this->assertTrue($this->doubleBookedCheck()['ok']);
     }
 
+    /**
+     * Melding: TAK-0331 (audit F-01). Material registered after Gereed nets against what Gereed already booked for that
+     * article: the stock drops once in total, and removing the line returns only what went beyond Gereed.
+     */
+    public function test_material_registered_after_gereed_does_not_take_the_article_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+
+        // The same 2 registered afterwards: Gereed already took them.
+        $line = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated());
+        $this->assertSame(8.0, $this->onHand($article->id));
+
+        // 3 instead of 2: only the extra 1 leaves the stock.
+        $this->putJson('/api/workorders/'.$id.'/materials/'.$line, ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 300])->assertOk();
+        $this->assertSame(7.0, $this->onHand($article->id));
+
+        // A second line adds fully (the first one already covers Gereed).
+        $second = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-06', 'article_id' => $article->id, 'quantity_hundredths' => 100])->assertCreated());
+        $this->assertSame(6.0, $this->onHand($article->id));
+
+        // Removing both returns only what went beyond Gereed.
+        $this->deleteJson('/api/workorders/'.$id.'/materials/'.$second)->assertNoContent();
+        $this->deleteJson('/api/workorders/'.$id.'/materials/'.$line)->assertNoContent();
+        $this->assertSame(8.0, $this->onHand($article->id));
+    }
+
     /** Melding: TAK-0185. Bewaking names old double Gereed bookings (from before the fix) with the excess. */
     public function test_bewaking_lists_work_orders_that_gereed_booked_off_twice(): void
     {
