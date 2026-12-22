@@ -42,7 +42,7 @@ Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/00
 (scp asks for the VPS password), then on the VPS
 `sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test ~/hub-kopie/<file>.dump.enc ~/hub-kopie/<file>.sleutel`.
 The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer and the copied mail
-settings switched off (`MAIL_SETTINGS_WIN=0`, and the closed-egress compose file does the same), every stored secret,
+settings switched off (`MAIL_SETTINGS_WIN=false`, and the closed-egress compose file does the same), every stored secret,
 session, shop session, token, OAuth grant and queued job deleted, also the tokens of the health API and the back-up pull
 API (make new ones on develop when needed). Passwords of users stay, so log in with the normal account. Enter only test
 keys in Beheer. After a good run 0017 deletes the dump (and the key, unless a 0019 archive waits next to it) and 0020

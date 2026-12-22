@@ -47,7 +47,7 @@ x-laravel-env: &laravel-env
   # Test stack only: every mail to this one address (config/mail.php `to`). Empty = off.
   MAIL_ALWAYS_TO: ${MAIL_ALWAYS_TO:-}
   # Whether the mail settings saved in Beheer (Graph) win over MAIL_MAILER (config/mail.php `settings_win`). A stack that
-  # holds a copy of production sets 0, so its copied settings can never send real mail (servertaak 0017, TAK-0330).
+  # holds a copy of production sets false, so its copied settings can never send real mail (servertaak 0017, TAK-0330).
   MAIL_SETTINGS_WIN: ${MAIL_SETTINGS_WIN:-true}
   GRAPH_TENANT_ID: ${GRAPH_TENANT_ID:-}
   GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}

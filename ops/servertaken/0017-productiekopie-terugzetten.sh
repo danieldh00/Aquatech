@@ -2,7 +2,7 @@
 # Servertaak 0017 — put a copy of production on a develop stack (ADR 0164). Runs on the VPS, only for hub-test.
 # Doel:      replaces ALL data of the develop stack with the copy made by 0016 and makes it safe to run:
 #              - the way out is closed (EGRESS=dicht: no Mollie, DPD, Visma, Graph, Drive, AI or push call can leave);
-#              - mail stays on the log mailer and the copied mail settings are switched off (MAIL_SETTINGS_WIN=0), so
+#              - mail stays on the log mailer and the copied mail settings are switched off (MAIL_SETTINGS_WIN=false), so
 #                nothing is sent to a real person, also if the way out is opened later;
 #              - every stored secret (Laravel-encrypted value) is deleted from the settings, plus sessions, shop
 #                sessions, tokens, OAuth grants (MCP), queued and failed jobs, cache and push subscriptions, and the
@@ -50,7 +50,7 @@ psql_pg() { dbexec psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$DB" "$@"; }
 set_env EGRESS dicht
 set_env MAIL_MAILER log
 set_env MAIL_ALWAYS_TO ''
-set_env MAIL_SETTINGS_WIN 0
+set_env MAIL_SETTINGS_WIN false
 log "uitgaand verkeer dicht, mail naar het log, mailinstellingen uit de kopie uitgeschakeld"
 
 [ "$(compose ps --status running --format '{{.Service}}' db 2>/dev/null | grep -c '^db$')" = 1 ] \
@@ -113,11 +113,12 @@ left="$(psql_pg -At -v schema="$SCHEMA" -c "SELECT count(*) FROM $SCHEMA.setting
 [ "$KEEP_SECRETS" = 1 ] || [ "$left" = 0 ] || die "er staan nog $left versleutelde instellingen in de kopie; de app is niet gestart"
 
 log "stack starten (migraties lopen mee)"
-bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
-# The copy is on the stack now: do not leave production data lying around. The key stays while a 0019 archive waits
-# next to it (0020 needs it and deletes it afterwards).
+# Wait for a running timer update instead of skipping: the copy is only deleted below once this start really ran.
+HUB_UPDATE_WAIT=900 bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+# The copy is on the stack now: do not leave production data lying around. The key stays while its 0019 archive
+# (same name, .bestanden.enc) waits next to it (0020 needs it and deletes it afterwards).
 rm -f "$DUMP"
-if compgen -G "$(dirname "$KEYFILE")/*.bestanden.enc" >/dev/null; then
+if [ -e "${KEYFILE%.sleutel}.bestanden.enc" ]; then
   log "kopie $DUMP verwijderd; de sleutel blijft voor servertaak 0020"
 else
   rm -f "$KEYFILE"; log "kopie $DUMP en de sleutel verwijderd"

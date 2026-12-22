@@ -53,7 +53,7 @@ docker run --rm --network none --entrypoint sh -v "$VOLUME:/v" -v "$WORK/x/s:/w:
   'cd /v && find . -mindepth 1 -maxdepth 1 ! -name framework ! -name logs -exec rm -rf {} + && cp -a /w/. /v/ && rm -f /v/app/private/*-token.sha256 && chown -R 82:82 /v' \
   || die "terugzetten mislukt; draai de taak opnieuw"
 log "stack starten"
-bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+HUB_UPDATE_WAIT=900 bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
 rm -f "$ARCH" "$KEYFILE"  # production key and uploads do not stay behind on disk
 log "archief en sleutel verwijderd"
 log "klaar. 2FA en afbeeldingen werken nu zoals op productie. Uitgaand verkeer blijft dicht."

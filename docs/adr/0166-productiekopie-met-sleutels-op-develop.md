@@ -13,7 +13,7 @@ ADR 0164 put a develop stack on the VPS with test data only. Daniël wants devel
   and 0020 (install key + uploads) make develop a 1-to-1 copy. Everything stays opt-in per run.
 - develop stays reachable on its public hostname without Cloudflare Access (Daniël's choice). Login + 2FA protect it.
 - Mitigations that remain: `EGRESS=dicht` (no outbound call to Mollie, DPD, Visma, Graph, Drive, AI or push), mail on the
-  log mailer with the copied mail settings switched off (`MAIL_SETTINGS_WIN=0` in `.env` and in
+  log mailer with the copied mail settings switched off (`MAIL_SETTINGS_WIN=false` in `.env` and in
   `compose.uitgang-dicht.yaml`; before TAK-0330 only the closed way out stopped the copied Graph account), sessions,
   tokens, OAuth grants and the health/back-up API tokens always wiped, the copy files deleted after use, `noindex`, the archive is encrypted with a one-off passphrase, no secrets or hostnames in the repository,
   `secrets/app_key.oud` keeps the previous develop key.

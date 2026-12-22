@@ -35,8 +35,8 @@ echo "ok - 0016/0017 refuse wrong stacks, bad options and missing files before t
 if bash "$T17" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel" >"$WORK/out" 2>&1; then fail "no db must stop the run"; fi
 grep -qx 'EGRESS=dicht' "$HUB_ROOT/hub-test/.env" || fail "EGRESS=dicht set first"
 grep -qx 'MAIL_MAILER=log' "$HUB_ROOT/hub-test/.env" || fail "mail on the log"
-grep -qx 'MAIL_SETTINGS_WIN=0' "$HUB_ROOT/hub-test/.env" || fail "copied mail settings switched off"
-echo "ok - 0017 sets EGRESS=dicht, MAIL_MAILER=log and MAIL_SETTINGS_WIN=0 before touching data"
+grep -qx 'MAIL_SETTINGS_WIN=false' "$HUB_ROOT/hub-test/.env" || fail "copied mail settings switched off"
+echo "ok - 0017 sets EGRESS=dicht, MAIL_MAILER=log and MAIL_SETTINGS_WIN=false before touching data"
 
 # Melding: TAK-0330. The copied Graph settings can never send real mail: compose passes MAIL_SETTINGS_WIN (default on)
 # and the closed-egress file switches it off for every container that can send.

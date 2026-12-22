@@ -152,7 +152,7 @@ fetch_latest() { # <dump|base> <work>
 # never falls back to a local copy (Melding: TAK-0329). Sets RUN_IMAGE, or IMAGE_ERROR and returns 1.
 # APP_IMAGE in the environment names one image outright (tests, emergencies); it is checked the same way.
 resolve_app_image() {
-  local ref refs=() digest
+  local ref refs=() digest base
   RUN_IMAGE=""; IMAGE_ERROR=""
   if [ -n "${APP_IMAGE:-}" ]; then refs=("$APP_IMAGE"); else
     [ -z "$PROD_BUILD" ] || refs+=("$APP_IMAGE_REPO:$PROD_BUILD")
@@ -168,8 +168,10 @@ resolve_app_image() {
   command -v cosign >/dev/null 2>&1 || { IMAGE_ERROR="cosign ontbreekt op de hersteltest-VM (draai 0022 --installeren); zonder handtekeningcontrole draait er geen app-image."; return 1; }
   for ref in "${refs[@]}"; do
     digest="$(cosign_digest "$ref")" || { log "handtekening van $ref niet bevestigd"; continue; }
-    if docker pull -q "${ref%:*}@$digest" >/dev/null 2>&1; then RUN_IMAGE="${ref%:*}@$digest"; return 0; fi
-    log "ophalen van ${ref%:*}@$digest mislukt"
+    # Repository without tag or digest (a registry port keeps its colon).
+    base="${ref%@*}"; [[ "${base##*/}" != *:* ]] || base="${base%:*}"
+    if docker pull -q "$base@$digest" >/dev/null 2>&1; then RUN_IMAGE="$base@$digest"; return 0; fi
+    log "ophalen van $base@$digest mislukt"
   done
   IMAGE_ERROR="Het app-image (${refs[*]}) heeft geen bevestigde handtekening of kon niet worden opgehaald."; return 1
 }
