@@ -548,9 +548,12 @@ final class ArticleImport
         }
         if (($values['price_mode'] ?? '') !== '') {
             $mode = Str::lower($values['price_mode']);
-            in_array($mode, [Article::PRICE_FIXED, Article::PRICE_FACTOR], true)
-                ? $out['price_mode'] = $mode
-                : $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('price_mode'), 'value' => $values['price_mode']]);
+            // The export writes `onderdelen` for a composed product; the import leaves that choice as it is (Melding: TAK-0373).
+            match (true) {
+                $mode === Article::PRICE_PARTS => null,
+                in_array($mode, [Article::PRICE_FIXED, Article::PRICE_FACTOR], true) => $out['price_mode'] = $mode,
+                default => $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('price_mode'), 'value' => $values['price_mode']]),
+            };
         }
         if (($values['stock_managed'] ?? '') !== '') {
             $answer = Str::lower($values['stock_managed']);

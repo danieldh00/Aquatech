@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Bulk;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\PriceSettings;
@@ -26,7 +27,7 @@ final class BulkPrices
     /** At most this many rows in the preview; the counts cover all articles. */
     public const int PREVIEW_ROWS = 200;
 
-    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges) {}
+    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges, private readonly Compositions $compositions) {}
 
     /**
      * What happens to each article. `patch` holds the columns that change; `skip` is the reason an article stays as it is.
@@ -42,6 +43,8 @@ final class BulkPrices
             ->whereIn('id', $ids)->get()->keyBy('id');
         $current = $this->factors->forArticles($articles->all());
 
+        $composed = isset($changes['cost']) ? $this->compositions->partsOf($ids) : [];
+
         $plans = [];
         foreach ($ids as $id) {
             $article = $articles->get($id);
@@ -51,7 +54,7 @@ final class BulkPrices
             $factorNow = $article->price_mode === Article::PRICE_FACTOR ? ($article->price_factor ?? $current[$id]['factor']) : null;
             $before = ['cost' => $article->cost_price_cents, 'sale' => $article->sale_price_cents, 'factor' => $factorNow];
             $plan = ['article' => $article, 'before' => $before, 'after' => $before, 'patch' => [], 'skip' => null];
-            $plan['skip'] = $this->skipReason($article);
+            $plan['skip'] = $this->skipReason($article) ?? (isset($composed[$id]) ? ArticleText::get('bulkprice_composed') : null);
             if ($plan['skip'] === null) {
                 $plan = $this->apply($plan, $changes, $current[$id]['factor']);
             }

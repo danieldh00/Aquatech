@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles;
 
+use App\Domains\Articles\Composition\ArticleComponent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -547,7 +548,9 @@ final class ArticleDirectory
     public function setCostPrice(string $id, int $cents, ?string $actorId, string $source): void
     {
         $old = Article::query()->whereKey($id)->value('cost_price_cents');
+        // The cost price of a composed product is the sum of its parts (Melding: TAK-0373), never a typed price.
         $changed = Article::query()->whereKey($id)->where('is_group', false)
+            ->whereNotIn('id', ArticleComponent::query()->select('article_id'))
             ->where(fn (Builder $other) => $other->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $cents))
             ->update(['cost_price_cents' => $cents]);
         if ($changed > 0) {

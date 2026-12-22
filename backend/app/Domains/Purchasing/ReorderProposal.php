@@ -3,13 +3,15 @@
 namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\CustomerOrders\CustomerOrderSource;
 
 /**
  * The purchase proposal: every stock-managed article whose available stock (on hand minus reserved) plus what is on
  * its way is below its minimum, ordered up to "order up to" (empty = twice the minimum) and rounded up to the order
  * multiple of the preferred supplier. The amount is at the price of that supplier, else the purchase price of the
  * article; no price stays unknown. Open backorder of customer orders (TAK-0023) comes on top: the proposal is at least the
- * backorder minus what is on its way, also for an article above its minimum.
+ * backorder minus what is on its way, also for an article above its minimum. Parts held for composed products that still
+ * have to be made count the same way; the composed product itself is made in house and never proposed (TAK-0373).
  */
 final class ReorderProposal
 {
@@ -18,6 +20,7 @@ final class ReorderProposal
         private readonly PurchasePrices $articles,
         private readonly PurchaseOrders $orders,
         private readonly BackorderDemand $backorders,
+        private readonly CustomerOrderSource $customerOrders,
     ) {}
 
     /**
@@ -26,11 +29,16 @@ final class ReorderProposal
     public function items(bool $excludeProposals = false): array
     {
         $levels = $this->stock->levels(null);
+        $partDemand = $this->stock->partDemand();
+        foreach ($partDemand as $articleId => $part) {
+            // A part that never had stock has no stock row yet, but an order already needs it.
+            $levels[$articleId] ??= ['on_hand' => '0', 'reserved' => Quantity::format($part['units']), 'min_qty' => '0', 'reorder_qty' => null];
+        }
         if ($levels === []) {
             return [];
         }
         $incoming = $this->orders->incomingUnits(null, $excludeProposals);
-        $backorder = $this->backorders->perArticle();
+        $backorder = $this->demand($partDemand);
 
         $below = [];
         foreach ($levels as $articleId => $level) {
@@ -51,6 +59,7 @@ final class ReorderProposal
             return [];
         }
 
+        $below = array_diff_key($below, array_flip($this->stock->composed(array_keys($below))));
         $ids = array_map('strval', array_keys($below));
         $articles = $this->articles->articles($ids);
         $links = $this->articles->supplierLinks($ids);
@@ -102,6 +111,27 @@ final class ReorderProposal
         usort($items, fn (array $left, array $right): int => strcmp($left['code'], $right['code']));
 
         return $items;
+    }
+
+    /**
+     * What orders still need per article: the open backorder plus the parts of composed products that still have to be made.
+     *
+     * @param  array<string, array{units: int, web_order_ids: list<string>}>  $parts
+     * @return array<string, array{units: int, orders: list<string>}>
+     */
+    private function demand(array $parts): array
+    {
+        $demand = $this->backorders->perArticle();
+        $numbers = $parts === [] ? [] : $this->customerOrders->numbers(array_values(array_unique(array_merge(...array_column($parts, 'web_order_ids')))));
+        foreach ($parts as $articleId => $part) {
+            $orders = array_values(array_filter(array_map(static fn (string $id): ?string => $numbers[$id] ?? null, $part['web_order_ids'])));
+            $demand[$articleId] = [
+                'units' => ($demand[$articleId]['units'] ?? 0) + $part['units'],
+                'orders' => array_values(array_unique([...($demand[$articleId]['orders'] ?? []), ...$orders])),
+            ];
+        }
+
+        return $demand;
     }
 
     /**

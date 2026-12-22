@@ -324,10 +324,12 @@ final class InvoiceLifecycle
             return false;
         }
         $articles = $this->articles->byIds($ids);
+        $stocked = array_filter($articles, static fn (array $article): bool => ! $article['archived'] && ! $article['is_group'] && $article['stock_managed']);
+        $this->stock->lockArticles(array_keys($stocked));
         $booked = false;
         foreach ($invoice->lines as $line) {
-            $article = $line->article_id === null ? null : ($articles[$line->article_id] ?? null);
-            if ($article === null || $article['archived'] || $article['is_group'] || ! $article['stock_managed'] || $line->quantity_hundredths === 0) {
+            $article = $line->article_id === null ? null : ($stocked[$line->article_id] ?? null);
+            if ($article === null || $line->quantity_hundredths === 0) {
                 continue;
             }
             $delta = -$line->quantity_hundredths * intdiv(Quantity::SCALE, 100);

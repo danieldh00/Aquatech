@@ -4,6 +4,8 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCostHistory;
+use App\Domains\Articles\Composition\CompositionInput;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -19,19 +21,26 @@ final class UpdateArticleController
     /** Fields a sub-article takes over from its group. */
     private const array INHERITED = ['unit', 'vat_rate', 'revenue_group', 'category_id'];
 
-    public function __invoke(UpdateArticleRequest $request, Article $article, PriceFactors $prices, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(UpdateArticleRequest $request, Article $article, PriceFactors $prices, Compositions $compositions, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
 
         // A new sale price from a chosen factor is written in the same transaction: never saved with a price of the old factor.
-        DB::transaction(function () use ($request, $article, $prices, $actor): void {
+        DB::transaction(function () use ($request, $article, $prices, $compositions, $actor): void {
             $oldCost = $article->cost_price_cents;
-            $article->fill(ArticleFields::values($request, $article->is_group));
+            $article->fill(ArticleFields::values($request, $article->is_group, $article->id));
             // A price mode or own factor chosen here, or the first price of a new article, is a direct choice: the price
             // follows now. A changed purchase price or a group change only gives a proposal (TAK-0165).
             $priceChosen = ! $article->is_group && ($article->isDirty(['price_mode', 'price_factor']) || $article->getOriginal('sale_price_cents') === null);
+            // The parts first: the database gives a composed product the cost price of its parts, and an article that stops
+            // being one keeps the cost price typed here (Melding: TAK-0373).
+            $parts = CompositionInput::parts($request);
+            if ($parts !== null && ! $article->is_group && ArticleFields::mayPrice($request)) {
+                $compositions->save($article, $parts);
+            }
             $article->save();
+            $article->refresh();
             if (! $article->is_group) {
                 ArticleCostHistory::note($article->id, $oldCost, $article->cost_price_cents, 'artikel', $actor->id);
             }

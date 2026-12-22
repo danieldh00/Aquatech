@@ -2,3 +2,4 @@
 The app proposes what to order per preferred supplier from minimum stock and backorders; nothing is ordered without approval.
 Where: frontend/src/views/inkoop/BestelvoorstelView.vue, backend/app/Domains/Purchasing/ReorderProposal.php, backend/app/Domains/Purchasing/AutoProposals.php
 ADR: 0035
+Composed products (TAK-0373): the parts held for pieces that still have to be made count as open demand, also for a part that never had stock; the composed product itself is never proposed.

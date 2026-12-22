@@ -238,7 +238,10 @@ final class SensitiveDataTest extends TestCase
 
     public function test_saving_without_seeing_the_prices_keeps_them(): void
     {
-        $article = $this->records()['article'];
+        $this->records();
+        // A loose article: the cost price of a composed one always comes from its parts (Melding: TAK-0373).
+        $article = DB::table('articles')->where('code', 'TEST-SPR-10')->value('id');
+        $this->assertIsString($article);
         DB::table('articles')->where('id', $article)->update(['cost_price_cents' => 1234]);
         $body = (array) $this->actingAs($this->admin)->getJson("/api/articles/$article")->assertOk()->json();
         $editor = User::factory()->withRights('artikelen.bewerken')->create();

@@ -4,6 +4,8 @@ namespace App\Domains\Orderpick;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockBudget;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -181,7 +183,11 @@ final class Picking
         $shipped = Shipments::shippedPerLine(array_map(static fn (PickOrderLine $line): string => $line->id, $order->lines));
         $articleIds = self::articleIds([$order]);
         $stock = $this->stock->snapshot($articleIds);
-        $articles = $this->articles->byIds($articleIds);
+        $partIds = [];
+        foreach ($stock as $row) {
+            $partIds = [...$partIds, ...array_column($row['parts'] ?? [], 'article_id')];
+        }
+        $articles = $this->articles->byIds(array_values(array_unique([...$articleIds, ...$partIds])));
         $packagingEans = [];
         $packagingLocations = [];
         foreach ($this->articles->packagings($articleIds) as $packaging) {
@@ -222,6 +228,9 @@ final class Picking
                 'ready' => $progress['ready'],
                 'packaging' => $packaging === null ? null : ['code' => $packaging, 'factor' => $line->stockPer],
                 'scan_codes' => $codes,
+                // Pieces of a composed product that are not assembled yet: what to fetch for them (Melding: TAK-0373).
+                'to_make' => $progress['to_make'],
+                'parts' => $progress['to_make'] === 0 ? [] : self::partsToFetch($line->articleId === null ? [] : ($stock[$line->articleId]['parts'] ?? []), $progress['to_make'], $articles),
             ];
             $sortKeys[$line->id] = ['category' => $article === null ? '' : ($categories[$article['id']] ?? ''), 'code' => $line->baseCode];
         }
@@ -644,7 +653,8 @@ final class Picking
                         $inShipment += ($wanted[$other->id] ?? 0) * $other->stockPer;
                     }
                 }
-                if ($actual < $inShipment) {
+                // Pieces of a composed product beyond the counted ones are made from the parts (Melding: TAK-0373).
+                if ($actual < $inShipment && ! isset($this->stock->snapshot([$line->articleId])[$line->articleId]['parts'])) {
                     throw new ShipmentRefused(422, 'actual_stock_low', ['line_id' => $line->id], ['code' => $line->code]);
                 }
                 $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
@@ -661,29 +671,70 @@ final class Picking
     }
 
     /**
-     * Per line (same index as the order): shipped so far, still to ship, and how much of that is on hand now.
+     * Per line (same index as the order): shipped so far, still to ship, how much of that can go now, and the base units
+     * of a composed product that are not on the shelf and still have to be made (Melding: TAK-0373).
      *
      * @param  array<string, int>  $shipped
-     * @param  array<string, array{on_hand: int, location: string}>  $stock
-     * @return list<array{shipped: int, remaining: int, ready: int}>
+     * @param  array<string, array{on_hand: int, location: string, parts?: list<array{article_id: string, quantity: int, on_hand: int, location: string}>}>  $stock
+     * @return list<array{shipped: int, remaining: int, ready: int, to_make: int}>
      */
     private static function progress(PickOrder $order, array $shipped, array $stock): array
     {
-        $free = array_map(static fn (array $row): int => $row['on_hand'], $stock);
+        $units = [];
+        $parts = [];
+        $assembled = [];
+        foreach ($stock as $articleId => $row) {
+            $units[$articleId] = $row['on_hand'] * Quantity::SCALE;
+            foreach ($row['parts'] ?? [] as $part) {
+                $parts[$articleId][] = ['article_id' => $part['article_id'], 'quantity' => $part['quantity']];
+                $units[$part['article_id']] ??= $part['on_hand'];
+                $assembled[$articleId] = $row['on_hand'];
+            }
+        }
+        $budget = new StockBudget($units, $parts);
         $progress = [];
-        foreach ($order->lines as $line) {
+        // Loose articles first, as the reservation and the shipment do (StockBudget::takeAll).
+        $composed = array_filter($order->lines, static fn (PickOrderLine $line): bool => isset($parts[$line->articleId ?? '']));
+        foreach (array_diff_key($order->lines, $composed) + $composed as $index => $line) {
             $done = $shipped[$line->id] ?? 0;
             $remaining = max(0, $line->qty - $done);
             // A line without a stock article (labour, discount, free code) books no stock and is always deliverable.
             $ready = $line->articleId === null ? $remaining : 0;
+            $toMake = 0;
             if ($line->articleId !== null && $remaining > 0) {
-                $ready = min($remaining, intdiv($free[$line->articleId] ?? 0, $line->stockPer));
-                $free[$line->articleId] = ($free[$line->articleId] ?? 0) - $ready * $line->stockPer;
+                $ready = $budget->take($line->articleId, $remaining, $line->stockPer)['pieces'];
+                if (isset($assembled[$line->articleId])) {
+                    $toMake = max(0, $remaining * $line->stockPer - $assembled[$line->articleId]);
+                    $assembled[$line->articleId] = max(0, $assembled[$line->articleId] - $remaining * $line->stockPer);
+                }
             }
-            $progress[] = ['shipped' => $done, 'remaining' => $remaining, 'ready' => $ready];
+            $progress[$index] = ['shipped' => $done, 'remaining' => $remaining, 'ready' => $ready, 'to_make' => $toMake];
+        }
+        ksort($progress);
+
+        return array_values($progress);
+    }
+
+    /**
+     * The parts to fetch for the pieces that still have to be made, with where they lie.
+     *
+     * @param  list<array{article_id: string, quantity: int, on_hand: int, location: string}>  $parts
+     * @param  array<string, array{code: string, name: string, unit: string, ean: string|null}>  $articles
+     * @return list<array{code: string, name: string, unit: string, quantity: string, location: string, enough: bool}>
+     */
+    private static function partsToFetch(array $parts, int $toMake, array $articles): array
+    {
+        $rows = [];
+        foreach ($parts as $part) {
+            $article = $articles[$part['article_id']] ?? null;
+            $rows[] = [
+                'code' => $article['code'] ?? '', 'name' => $article['name'] ?? '', 'unit' => $article['unit'] ?? '',
+                'quantity' => Quantity::format($part['quantity'] * $toMake), 'location' => $part['location'],
+                'enough' => $part['on_hand'] >= $part['quantity'] * $toMake,
+            ];
         }
 
-        return $progress;
+        return $rows;
     }
 
     /**

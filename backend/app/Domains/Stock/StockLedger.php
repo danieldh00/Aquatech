@@ -3,6 +3,7 @@
 namespace App\Domains\Stock;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\Composition\Compositions;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,8 @@ final class StockLedger
     public function __construct(
         private readonly ArticleDirectory $articles,
         private readonly CostLayers $layers,
+        private readonly Compositions $compositions,
+        private readonly ComponentDemand $demand,
     ) {}
 
     /**
@@ -106,7 +109,8 @@ final class StockLedger
     }
 
     /**
-     * The reserved quantity per article in ten-thousandths.
+     * The reserved quantity per article in ten-thousandths: its own reservations and what composed products that still
+     * have to be made hold of it (ADR 0174).
      *
      * @param  list<string>  $articleIds
      * @return array<string, int>
@@ -124,11 +128,17 @@ final class StockLedger
             $reserved[$row->article_id] = Quantity::parse((string) $row->quantity);
         }
 
+        foreach ($this->demand->held($articleIds) as $articleId => $quantity) {
+            $reserved[$articleId] = ($reserved[$articleId] ?? 0) + $quantity;
+        }
+
         return $reserved;
     }
 
     /**
      * Books for an article already looked up. Locks the stock row first, so two bookings never read the same balance.
+     * An issue (sale, work order) of a composed product beyond its assembled stock makes the missing pieces first, so
+     * the parts leave the stock exactly once; a count or correction never touches the parts (ADR 0174).
      *
      * @param  ArticleBrief  $article
      *
@@ -144,6 +154,9 @@ final class StockLedger
         }
         $level = $this->lockedLevel($article['id']);
         $before = Quantity::parse($level->on_hand);
+        if ($kind === StockMovement::ISSUE && -$delta > max(0, $before) && $this->make($article, -$delta - max(0, $before), $source, $note, $actor)) {
+            $before = Quantity::parse($this->lockedLevel($article['id'])->on_hand);
+        }
         $after = $before + $delta;
         $at = CarbonImmutable::now();
         StockLevel::query()->whereKey($level->id)->update(['on_hand' => Quantity::forDatabase($after), 'updated_at' => $at]);
@@ -162,6 +175,126 @@ final class StockLedger
         $this->layers->record($article['id'], $article['cost_price_cents'], $movement->id, $kind, $delta, $before, $unitCostCents, $at);
 
         return $movement->id;
+    }
+
+    /**
+     * Makes pieces of a composed product from its parts (positive) or takes them apart again (negative), for "Mutatie
+     * boeken" (Melding: TAK-0373). Refuses when a part, or for taking apart the product itself, has too little on hand.
+     *
+     * @param  ArticleBrief  $article
+     * @param  int  $quantity  in ten-thousandths, not zero
+     *
+     * @throws StockException
+     */
+    public function assemble(array $article, int $quantity, string $note, ?User $actor): void
+    {
+        DB::transaction(function () use ($article, $quantity, $note, $actor): void {
+            $this->lockArticles([$article['id']]);
+            $parts = $this->compositions->stockPartsOf([$article['id']])[$article['id']] ?? [];
+            if ($parts === []) {
+                throw new StockException(StockText::get('assemble_not_composed'));
+            }
+            $needed = $quantity > 0 ? array_map(static fn (array $part): array => ['article_id' => $part['article_id'], 'quantity' => self::times($quantity, $part['quantity'])], $parts)
+                : [['article_id' => $article['id'], 'quantity' => -$quantity]];
+            $stock = $this->snapshot(array_column($needed, 'article_id'));
+            foreach ($needed as $need) {
+                $onHand = $stock[$need['article_id']]['on_hand'] ?? 0;
+                if ($need['quantity'] > $onHand) {
+                    throw new StockException(StockText::get('assemble_short', [
+                        'code' => $this->articles->codeOf($need['article_id']) ?? '', 'needed' => self::dutch($need['quantity']), 'stock' => self::dutch($onHand),
+                    ]));
+                }
+            }
+            $quantity > 0 ? $this->make($article, $quantity, 'handmatig', $note, $actor) : $this->takeApart($article, -$quantity, $parts, $note, $actor);
+        });
+    }
+
+    /**
+     * Books the parts off (FIFO) and the made pieces in, at the value of the layers the parts came from; an unknown price
+     * of a part makes the price of the pieces unknown, never a guess. False when the article is not composed.
+     *
+     * @param  ArticleBrief  $article
+     *
+     * @throws StockException
+     */
+    private function make(array $article, int $quantity, string $source, string $note, ?User $actor): bool
+    {
+        $parts = $this->compositions->stockPartsOf([$article['id']])[$article['id']] ?? [];
+        if ($parts === []) {
+            return false;
+        }
+        $value = 0;
+        $text = self::assemblyNote(self::dutch($quantity).' × '.$article['code'].' samengesteld', $note);
+        foreach ($this->briefsOf($parts) as [$part, $perPiece]) {
+            $taken = $this->layers->valueTaken($this->bookFor($part, -self::times($quantity, $perPiece), StockMovement::ASSEMBLY, $source, $text, $actor));
+            $value = $value === null || $taken === null ? null : $value + $taken;
+        }
+        $this->bookFor($article, $quantity, StockMovement::ASSEMBLY, $source, $text, $actor, $value === null ? null : (int) round($value * Quantity::SCALE / $quantity));
+
+        return true;
+    }
+
+    /**
+     * Books the pieces off and the parts back in. The value of the pieces is spread over the parts by their current cost
+     * price; without a known value the parts come back at their current cost price.
+     *
+     * @param  ArticleBrief  $article
+     * @param  list<array{article_id: string, quantity: int}>  $parts
+     *
+     * @throws StockException
+     */
+    private function takeApart(array $article, int $quantity, array $parts, string $note, ?User $actor): void
+    {
+        $text = self::assemblyNote(self::dutch($quantity).' × '.$article['code'].' uit elkaar gehaald', $note);
+        $value = $this->layers->valueTaken($this->bookFor($article, -$quantity, StockMovement::ASSEMBLY, 'handmatig', $text, $actor));
+        $briefs = $this->briefsOf($parts);
+        $current = 0;
+        foreach ($briefs as [$part, $perPiece]) {
+            $current += self::times($quantity, $perPiece) * ($part['cost_price_cents'] ?? 0) / Quantity::SCALE;
+        }
+        foreach ($briefs as [$part, $perPiece]) {
+            $unit = $value === null || $current <= 0 || $part['cost_price_cents'] === null ? false : (int) round($part['cost_price_cents'] * $value / $current);
+            $this->bookFor($part, self::times($quantity, $perPiece), StockMovement::ASSEMBLY, 'handmatig', $text, $actor, $unit);
+        }
+    }
+
+    /**
+     * The parts looked up, in the order of the composition. Whoever books more than one line calls lockArticles() first.
+     *
+     * @param  list<array{article_id: string, quantity: int}>  $parts
+     * @return list<array{0: ArticleBrief, 1: int}>
+     *
+     * @throws StockException
+     */
+    private function briefsOf(array $parts): array
+    {
+        $articles = $this->articles->byIds(array_column($parts, 'article_id'));
+        $found = [];
+        foreach ($parts as $part) {
+            $article = $articles[$part['article_id']] ?? throw new StockException(StockText::get('not_found'));
+            if ($article['archived']) {
+                throw new StockException(StockText::get('assemble_archived', ['code' => $article['code']]));
+            }
+            $found[] = [$article, $part['quantity']];
+        }
+
+        return $found;
+    }
+
+    /** A number of pieces times the quantity per piece, both in ten-thousandths. */
+    private static function times(int $pieces, int $perPiece): int
+    {
+        return (int) round($pieces * $perPiece / Quantity::SCALE);
+    }
+
+    private static function dutch(int $quantity): string
+    {
+        return str_replace('.', ',', Quantity::format($quantity));
+    }
+
+    private static function assemblyNote(string $what, string $note): string
+    {
+        return $note === '' ? $what : $what.' — '.$note;
     }
 
     /**
@@ -202,13 +335,15 @@ final class StockLedger
 
     /**
      * Locks the stock rows of the given articles for this transaction, in a fixed order (no deadlock), creating missing
-     * rows. A booking that commits now is visible afterwards; a new one waits until the transaction ends.
+     * rows. A booking that commits now is visible afterwards; a new one waits until the transaction ends. The parts of a
+     * composed product are locked with it: making pieces books them too.
      *
      * @param  list<string>  $articleIds
      */
     public function lockArticles(array $articleIds): void
     {
-        $ids = array_values(array_unique($articleIds));
+        $parts = $this->compositions->stockPartsOf($articleIds);
+        $ids = array_values(array_unique([...$articleIds, ...array_column(array_merge(...array_values($parts)), 'article_id')]));
         sort($ids);
         foreach (array_chunk($ids, 500) as $chunk) {
             $now = CarbonImmutable::now();

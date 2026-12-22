@@ -27,6 +27,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
 import OrderpickHead from './OrderpickHead.vue'
+import OrderpickParts from './OrderpickParts.vue'
 import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
@@ -530,6 +531,7 @@ onBeforeUnmount(() => {
             <span class="op-sub">
               Besteld {{ current.ordered }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }} {{ current.unit }}</template>
             </span>
+            <OrderpickParts :line="current" />
             <p
               class="op-scan-state"
               :class="{ 'op-scan-state--good': scanned[current.id] }"
@@ -673,6 +675,10 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="op-row-qty">{{ lineRight(line) }}</span>
               </button>
+              <OrderpickParts
+                v-if="line.id !== currentId"
+                :line="line"
+              />
             </li>
           </ul>
         </template>

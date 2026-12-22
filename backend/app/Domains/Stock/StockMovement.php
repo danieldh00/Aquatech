@@ -37,10 +37,13 @@ final class StockMovement extends Model
 
     public const string COUNT = 'telling';
 
+    /** A composed product is made from its parts, or taken apart again (Melding: TAK-0373). */
+    public const string ASSEMBLY = 'samenstellen';
+
     /** Kinds a user books by hand on the stock screen. */
     public const array MANUAL = [self::RECEIPT, self::CORRECTION, self::COUNT];
 
-    public const array KINDS = [self::RECEIPT, self::ISSUE, self::RETURN, self::CORRECTION, self::COUNT];
+    public const array KINDS = [self::RECEIPT, self::ISSUE, self::RETURN, self::CORRECTION, self::COUNT, self::ASSEMBLY];
 
     public const null UPDATED_AT = null;
 

@@ -40,6 +40,9 @@ const lineSchema = z.object({
   ready: z.int(),
   packaging: z.nullable(z.object({ code: z.string(), factor: z.int() })),
   scan_codes: z.array(z.string()),
+  /** Pieces of a composed product that still have to be made, and the parts to fetch for them (Melding: TAK-0373). */
+  to_make: z.optional(z.int()),
+  parts: z.optional(z.array(z.object({ code: z.string(), name: z.string(), unit: z.string(), quantity: z.string(), location: z.string(), enough: z.boolean() }))),
 })
 export type PickLine = z.infer<typeof lineSchema>
 

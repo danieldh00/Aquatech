@@ -107,6 +107,9 @@ function date(value: string | null): string {
           </template>
           <template #cell-owner="{ row }">
             {{ row.owner === 'werkorder' ? 'Werkorder' : 'Webshopbestelling' }}
+            <template v-if="row.part_of">
+              (onderdeel van {{ row.part_of }})
+            </template>
           </template>
           <template #cell-quantity="{ row }">
             {{ formatQuantity(row.quantity) }} {{ row.unit ?? '' }}

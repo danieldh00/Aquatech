@@ -27,6 +27,16 @@ final class FakeStockGateway implements StockGateway
         return $articleIds === null ? $this->levels : array_intersect_key($this->levels, array_flip($articleIds));
     }
 
+    public function partDemand(): array
+    {
+        return [];
+    }
+
+    public function composed(array $articleIds): array
+    {
+        return [];
+    }
+
     /** @var array<string, string> */
     public array $locations = [];
 

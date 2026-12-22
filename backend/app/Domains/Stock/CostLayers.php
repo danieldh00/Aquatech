@@ -54,7 +54,7 @@ final class CostLayers
                 'quantity' => Quantity::forDatabase($delta),
                 'remaining' => Quantity::forDatabase($remaining),
                 'unit_cost_cents' => $cost,
-                'source' => in_array($kind, [StockMovement::RECEIPT, StockMovement::COUNT, StockMovement::RETURN, StockMovement::CORRECTION], true) ? $kind : StockMovement::RECEIPT,
+                'source' => in_array($kind, [StockMovement::RECEIPT, StockMovement::COUNT, StockMovement::RETURN, StockMovement::CORRECTION, StockMovement::ASSEMBLY], true) ? $kind : StockMovement::RECEIPT,
                 'freight_cents' => $estimate,
                 'freight_source' => $estimate === null ? '' : self::ESTIMATED,
                 'created_at' => $at,
@@ -71,6 +71,23 @@ final class CostLayers
                 $this->entry($movementId, $articleId, null, -$shortage, $currentCostCents, $at);
             }
         }
+    }
+
+    /**
+     * What a movement took from the stock is worth: the price of the used layers with their freight, in cents. Null when
+     * a part of it has no known price.
+     */
+    public function valueTaken(string $movementId): ?int
+    {
+        $value = 0.0;
+        foreach (StockCostEntry::query()->select(['quantity', 'unit_cost_cents', 'freight_cents'])->where('movement_id', $movementId)->get() as $entry) {
+            if ($entry->unit_cost_cents === null) {
+                return null;
+            }
+            $value += -Quantity::parse($entry->quantity) * $entry->unit_cost_cents / Quantity::SCALE - ($entry->freight_cents ?? 0);
+        }
+
+        return max(0, (int) round($value));
     }
 
     /**

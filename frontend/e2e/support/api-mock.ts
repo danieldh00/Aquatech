@@ -496,7 +496,7 @@ const articleSummary = {
   promo: { lowered: true, status: 'actief' },
 }
 
-const article = {
+export const article = {
   ...articleSummary,
   description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
   business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null,
@@ -504,7 +504,7 @@ const article = {
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
   suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, lead_days_min: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
-  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, stock: 0, cost_price_cents: 3000 }],
+  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, location: '', stock: 0, cost_price_cents: 3000 }],
   stock_split: [],
   stock_loose: null,
   sub_items: [],
@@ -702,8 +702,8 @@ async function mockStock(page: Page): Promise<void> {
 
 const pickOrderId = '0193a1c2-7d4e-7f00-8a00-000000100001'
 
-const pickOrder = {
-  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, shipment_count: 0,
+export const pickOrder = {
+  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
   lines: [{
     id: '0193a1c2-7d4e-7f00-8a00-000000100002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
     ordered: 3, shipped: 0, remaining: 3, ready: 3, packaging: null, scan_codes: ['8712345678906', 'UD.KBI.20.12'],

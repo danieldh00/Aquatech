@@ -50,12 +50,15 @@ final class SensitiveData
             'default_discount_pct', 'extra_cents', 'extra_per_unit_cents', 'order_freight_cents', 'gross_price_cents',
             // With the sale price next to it, the factor gives away the cost price.
             'price_factor', 'default_factor', 'factor_price_cents',
+            // The cost price of a composed product (Melding: TAK-0373).
+            'parts_cost_price_cents',
         ],
         self::MARGIN => [
             'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'markup_bp', 'below_cost',
         ],
         self::COSTING => ['hourly_cost_cents', 'cost_rate_cents', 'own_crew', 'own_crew_result', 'helpers', 'crew_prices', 'tempo_pct', 'hired_cents'],
-        self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents'],
+        self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents',
+            'sale_total_cents', 'parts_sale_price_cents', 'fixed_sale_price_cents', 'total_sale_price_cents'],
         self::PROJECT => ['hourly_rate_cents'],
     ];
 

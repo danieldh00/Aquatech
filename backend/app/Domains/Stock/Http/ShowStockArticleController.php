@@ -3,8 +3,10 @@
 namespace App\Domains\Stock\Http;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Stock\ComponentDemand;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
@@ -13,13 +15,14 @@ use App\Domains\Stock\StockReservation;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The stock of one article: stock line, open FIFO layers, the last movements and the reservations.
+ * The stock of one article: stock line, open FIFO layers, the last movements and the reservations. A composed product
+ * (Melding: TAK-0373) also has `assembly`: how many pieces can still be made, the part that runs out first and the total.
  */
 final class ShowStockArticleController
 {
     private const int MOVEMENTS = 25;
 
-    public function __invoke(string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers): JsonResponse
+    public function __invoke(string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers, StockDirectory $stock, ComponentDemand $demand): JsonResponse
     {
         $found = StockArticle::findOrFail($articles, $article);
         $level = StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'reorder_qty', 'location'])->where('article_id', $found['id'])->first();
@@ -49,12 +52,22 @@ final class ShowStockArticleController
         foreach (StockReservation::query()->select(['id', 'article_id', 'work_order_id', 'web_order_id', 'quantity', 'updated_at'])->where('article_id', $found['id'])->orderBy('created_at')->get() as $reservation) {
             $reservations[] = ReservationData::of($reservation);
         }
+        $holding = $demand->ofPart($found['id']);
+        $composed = $articles->byIds(array_values(array_unique(array_column($holding, 'composed_id'))));
+        foreach ($holding as $held) {
+            $reservations[] = ReservationData::ofPart($held, $composed[$held['composed_id']]['code'] ?? '');
+        }
+        $assembly = $stock->assembly($found['id']);
 
         return new JsonResponse([
             ...StockData::line($found, $level, $reserved, $value),
             'layers' => $openLayers,
             'movements' => $movements,
             'reservations' => $reservations,
+            'assembly' => $assembly === null ? null : [
+                'makeable' => $assembly['makeable'], 'total' => $assembly['total'],
+                'limited_by' => $assembly['limited_by'] === null ? null : $articles->codeOf($assembly['limited_by']),
+            ],
         ]);
     }
 }
