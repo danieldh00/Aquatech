@@ -12,7 +12,7 @@ enough to release, without the owner.
    dashboard, so the session passes the raw answer of the dashboard tools; the script decides, not the session.
 2. **Only an approval after the last change counts**, at least 25 minutes later (before that the test environment still
    runs the old build) and only while the melding is "te testen" or done. Meldingen come from the PR title and the `Melding:` line. One
-   melding without it stops the whole release. Work without a melding is listed in the release PR and does not block.
+   melding without it stops itself and everything newer (point 9). Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
 4. **No bypass.** All required checks and both Claude reviews run on the release PR. With workflow files in it the
@@ -25,7 +25,14 @@ enough to release, without the owner.
    `(covers TAK-0001, TAK-0002)`, approved like any other.
 8. **Version back into develop**: `release.yml` merges `master` into `develop` after the version commit (separate
    workflow PR).
+9. **Approved oldest part first** (decision of the owner, 2026-12-22, Melding: TAK-0375). When newer meldingen wait, the
+   gate releases the newest commit of `develop` up to which everything is approved. Never a change from the middle: later
+   work may build on what comes before it. A melding that changed again or was reverted later on `develop` holds back its
+   older version too. Technical work alone starts no partial release.
 
 ## Consequences
+- With a partial release the tester tried the change on a newer `develop` than what goes to `master`. Accepted: `master` is
+  still staging, and all checks and reviews run on exactly the released commit.
+- The oldest unapproved melding decides what can go out, so test in the order of merging.
 - A melding is done after the release to `master`, with its version, no longer at the merge into `develop`.
-- A melding is approved by its own reporter or the owner. The business partner cannot approve what the owner filed.
+- A melding is approved by its own reporter, a tester of the project (dashboard setting) or the owner.

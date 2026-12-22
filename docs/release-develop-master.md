@@ -14,7 +14,8 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 1. Save the raw JSON answer of `list-open-requests` (project AquaTech) to a file, unchanged. Never write an approval yourself.
 2. `node scripts/release/release-gate.js --approvals open.json`. Says a line "status unknown"? Save the `get-request`
    answer of that melding too and add it with another `--approvals`.
-3. `READY`: run again with `--open`.
+3. `READY`: run again with `--open`. With `PARTIAL` above it, the release holds the approved oldest part of `develop`;
+   the newer changes wait there. `WAITS` lines next to `READY` are normal then.
 4. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
    (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
 
@@ -31,6 +32,8 @@ turns auto-merge on, or merges it at once when all checks are already green.
 | `RELEASE PR MERGED` | nothing; every check was already green, the next run gives the version |
 | `RELEASE PR OPEN` with a red check | a builder looks at it; fixes go through `develop`, then close this PR |
 | `SMOKE TEST FAILED` | report it to the owner right away |
+| `BLOCKED: TAK-x: ...` | nothing by itself: the oldest melding on `develop` is not approved yet; test that one first |
+| `BLOCKED: ... claude-review.yml differs from master` | the owner merges that file to `master` in its own PR |
 | `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |
 
 ## Revert
