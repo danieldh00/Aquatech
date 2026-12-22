@@ -80,14 +80,59 @@ test('codes come from the title and the Melding line, not from other mentions', 
   assert.deepStrictEqual(tool.meldingCodes('Iets', 'Zie TAK-0004'), []);
 });
 
-test('one unapproved melding stops the release, also with --open', () => {
+test('an unapproved oldest melding stops the release, also with --open', () => {
   const world = makeWorld();
-  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
   world.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
+  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
   const result = world.run([request('TAK-0001', 'te testen', LATER), request('TAK-0002', 'te testen')], true);
   assert.strictEqual(result.code, 3);
   assert.match(result.text, /WAITS TAK-0002: waits for the tester/);
   assert.deepStrictEqual(world.writes, []);
+});
+
+test('the approved oldest part is released while newer meldingen wait', () => {
+  const world = makeWorld();
+  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  const technical = world.commit('develop', { 'e.txt': 'e' }, 'Techniek', '');
+  world.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
+  world.commit('develop', { 'f.txt': 'f' }, 'Drie', 'Melding: TAK-0003');
+  const requests = [request('TAK-0001', 'te testen', LATER), request('TAK-0002', 'te testen'), request('TAK-0003', 'te testen', LATER)];
+  const dry = world.run(requests);
+  assert.strictEqual(dry.code, 0);
+  assert.match(dry.text, /WAITS TAK-0002[\s\S]*PARTIAL: 2 of 4[\s\S]*READY: 2 change/);
+  assert.strictEqual(world.run(requests, true).code, 0);
+  const [ref, pull] = world.writes;
+  assert.strictEqual(ref[2].sha, technical);
+  assert.match(pull[2].body, /release-codes: TAK-0001 -->/);
+  assert.doesNotMatch(pull[2].body, /TAK-0002|TAK-0003/);
+
+  // The next run leaves that pull request open, although develop is not approved.
+  world.open.push({ number: 5, html_url: 'https://github.test/5', labels: [{ name: 'geen-releasenotes' }], auto_merge: {}, head: { ref: 'release/x', sha: technical, repo: { full_name: 'danieldh00/aquatech' } } });
+  const next = world.run(requests, true);
+  assert.strictEqual(next.code, 0);
+  assert.match(next.text, /WAITS TAK-0002[\s\S]*RELEASE PR OPEN/);
+});
+
+test('no partial release of a melding that changed again or was reverted later, nor of technical work alone', () => {
+  const again = makeWorld();
+  again.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  again.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
+  again.commit('develop', { 'c.txt': 'fixed' }, 'Herstel', 'Melding: TAK-0001');
+  assert.match(again.run([request('TAK-0001', 'te testen', LATER), request('TAK-0002', 'te testen')], true).text, /BLOCKED/);
+  assert.deepStrictEqual(again.writes, []);
+
+  const back = makeWorld();
+  const first = back.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  back.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
+  back.commit('develop', { 'c.txt': null }, `Terug\n\nThis reverts commit ${first}.`, '');
+  assert.match(back.run([request('TAK-0001', 'te testen', LATER), request('TAK-0002', 'te testen')], true).text, /BLOCKED/);
+  assert.deepStrictEqual(back.writes, []);
+
+  const technical = makeWorld();
+  technical.commit('develop', { 'e.txt': 'e' }, 'Techniek', '');
+  technical.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
+  assert.match(technical.run([request('TAK-0002', 'te testen')], true).text, /BLOCKED/);
+  assert.deepStrictEqual(technical.writes, []);
 });
 
 test('everything approved: one PR on the frozen commit, merge commit, technical work listed', () => {

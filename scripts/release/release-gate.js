@@ -2,7 +2,8 @@
 /**
  * Release gate develop -> master (ADR 0169, Melding: TAK-0348). Lists what is on develop and not on master, checks that
  * every melding in it is approved in the dashboard after its last change, and with --open opens one release pull request
- * from a branch frozen on exactly the checked commit, with auto-merge (merge commit). It never merges by itself: the
+ * from a branch frozen on exactly the checked commit, with auto-merge (merge commit). While newer meldingen still wait, it
+ * takes the approved oldest part of develop (Melding: TAK-0375). It never merges by itself: the
  * required checks and both Claude reviews decide that. Run by the hourly run; runbook: docs/release-develop-master.md.
  *
  * Usage: node scripts/release/release-gate.js --approvals <file.json> [--approvals <file.json>] [--open]
@@ -127,6 +128,9 @@ function judge(code, changedAt, approvals, now) {
  */
 function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   const git = (args, input) => execFileSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+  const pulls = new Map();
+  /** The merged pull requests of a commit; asked once per run, because several commits of develop may be evaluated. */
+  const pullsOf = (sha) => { if (!pulls.has(sha)) pulls.set(sha, api(`repos/${REPOSITORY}/commits/${sha}/pulls`)); return pulls.get(sha); };
   const lines = (...args) => git(args).split('\n').filter(Boolean);
   const isAncestor = (older, newer) => { try { git(['merge-base', '--is-ancestor', older, newer]); return true; } catch (error) { if (error.status === 1) return false; throw error; } };
 
@@ -189,7 +193,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     }
     const all = own.map((commit) => {
       // Throws when GitHub does not answer: a change whose pull request is unknown must not pass as work without a melding.
-      const pull = api(`repos/${REPOSITORY}/commits/${commit.sha}/pulls`).find((candidate) => candidate.merge_commit_sha === commit.sha);
+      const pull = pullsOf(commit.sha).find((candidate) => candidate.merge_commit_sha === commit.sha);
       const codes = [...new Set([...meldingCodes(commit.title, commit.body), ...(pull ? meldingCodes(pull.title, pull.body) : [])])];
       return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, reverts: targets(commit), codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
     });
@@ -220,6 +224,44 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
       workflows: files.filter((file) => file.startsWith(WORKFLOWS)),
       hasNotes: tree ? lines('ls-tree', '--name-only', tree, 'changes/').some((file) => FRAGMENT.test(file)) : false,
     };
+  }
+
+  /**
+   * Why an older commit of develop may not be released, looking at what came after it on develop.
+   * @param {object} result Result of evaluate for the older commit.
+   * @param {object} latest Result of evaluate for develop itself.
+   * @returns {string[]} Reasons, empty when nothing later touches it.
+   */
+  function outdated(result, latest) {
+    const codes = new Set(result.verdicts.map((verdict) => verdict.code));
+    const later = latest.all.filter((change) => !isAncestor(change.sha, result.head));
+    // An approval given for a later fix on develop says nothing about this older commit.
+    const reasons = [...new Set(later.flatMap((change) => change.codes))].filter((code) => codes.has(code)).map((code) => `${code}: changed on develop after this release PR`);
+    // An inexact revert keeps the original in the list, so its reference counts as well.
+    const kept = new Set(latest.changes.map((change) => change.sha));
+    const reverted = new Set(later.flatMap((change) => change.reverts));
+    for (const change of result.changes) if (isAncestor(change.sha, latest.head) && (!kept.has(change.sha) || reverted.has(change.sha))) reasons.push(`${change.title}: reverted on develop after this release PR`);
+    return reasons;
+  }
+
+  /**
+   * The newest older commit of develop that may go to master while newer changes still wait.
+   * @param {object} latest Result of evaluate for develop itself.
+   * @param {Map<string, object>} approvals Result of readApprovals.
+   * @returns {?object} Result of evaluate for that commit, null when there is none.
+   */
+  function approvedPart(latest, approvals) {
+    const waiting = new Set(latest.verdicts.filter((verdict) => !verdict.approved).map((verdict) => verdict.code));
+    const first = latest.all.find((change) => change.codes.some((code) => waiting.has(code)));
+    // Nothing waits: another blocker (a conflict, the review workflow) needs a person, not a smaller release.
+    if (!first) return null;
+    for (const sha of lines('rev-list', '--first-parent', `${base}..${first.sha}^1`)) {
+      const result = evaluate(sha, approvals);
+      // Without a melding nobody tested anything: technical work alone starts no partial release.
+      if (!result.verdicts.length) return null;
+      if (!result.blockers.length && !outdated(result, latest).length) return result;
+    }
+    return null;
   }
 
   /**
@@ -329,7 +371,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     return [...found].map(([code, version]) => ({ code, version }));
   }
 
-  return { evaluate, describe, openRelease, missing, settle, open, released, isAncestor };
+  return { evaluate, outdated, approvedPart, describe, openRelease, missing, settle, open, released, isAncestor };
 }
 
 /**
@@ -351,25 +393,20 @@ function ghApi(endpoint, { method = 'GET', body } = {}) {
  */
 function run({ gate, api, approvals, head, act, print, base = 'origin/master' }) {
   const current = gate.openRelease();
-  const result = gate.evaluate(current ? current.head.sha : head, approvals);
-  const pending = new Set(result.verdicts.map((verdict) => verdict.code));
+  const latest = gate.evaluate(head, approvals);
+  const result = current ? gate.evaluate(current.head.sha, approvals) : latest;
+  const verdicts = [...new Map([...latest.verdicts, ...result.verdicts].map((verdict) => [verdict.code, verdict])).values()];
+  const pending = new Set(verdicts.map((verdict) => verdict.code));
   for (const { code, version } of gate.released(approvals, pending)) print(version ? `SET DONE ${code} version ${version}` : `RELEASED ${code}, waits for its version number`);
   for (const issue of api(`repos/${REPOSITORY}/issues?labels=rooktest&state=open&per_page=20`)) print(`SMOKE TEST FAILED: ${issue.html_url}`);
   if (!gate.isAncestor(base, head)) print('NOTE master is not merged back into develop yet (release.yml does that after a release)');
-  for (const verdict of result.verdicts) {
+  for (const verdict of verdicts) {
     print(verdict.approved ? `APPROVED ${verdict.code} by ${verdict.by}${verdict.via ? ` via ${verdict.via}` : ''}` : `${verdict.revert ? 'REVERT' : 'WAITS'} ${verdict.code}: ${verdict.reason}`);
   }
   for (const change of result.changes.filter((entry) => !entry.codes.length)) print(`NO MELDING ${change.title}${change.mentions.length ? ` (mentions ${change.mentions.join(', ')})` : ''}`);
 
   if (current) {
-    // The PR is frozen: an approval given for a later fix on develop says nothing about this older commit.
-    const latest = gate.evaluate(head, approvals);
-    const later = latest.all.filter((change) => !gate.isAncestor(change.sha, current.head.sha));
-    for (const code of new Set(later.flatMap((change) => change.codes))) if (pending.has(code)) result.blockers.push(`${code}: changed on develop after this release PR`);
-    // An inexact revert keeps the original in the list, so its reference counts as well.
-    const kept = new Set(latest.changes.map((change) => change.sha));
-    const reverted = new Set(later.flatMap((change) => change.reverts));
-    for (const change of result.changes) if (gate.isAncestor(change.sha, head) && (!kept.has(change.sha) || reverted.has(change.sha))) result.blockers.push(`${change.title}: reverted on develop after this release PR`);
+    result.blockers.push(...gate.outdated(result, latest));
     // A draft cannot merge. It stays open also with blockers: closing it would let a later run open a new one and lose the hold.
     if (current.draft) {
       print(`RELEASE PR ON HOLD (draft): ${current.html_url}${result.blockers.length ? `; blocked: ${result.blockers.join('; ')}` : ''}`);
@@ -401,15 +438,17 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
     print('NOTHING TO RELEASE');
     return 0;
   }
-  if (result.blockers.length) {
+  const part = result.blockers.length ? gate.approvedPart(latest, approvals) : result;
+  if (!part) {
     print(`BLOCKED: ${result.blockers.join('; ')}`);
     return 3;
   }
+  if (part !== result) print(`PARTIAL: ${part.changes.length} of ${result.changes.length} change(s); the newer ones wait on develop`);
   if (!act) {
-    print(`READY: ${result.changes.length} change(s) on ${result.head}; run again with --open`);
+    print(`READY: ${part.changes.length} change(s) on ${part.head}; run again with --open`);
     return 0;
   }
-  const pull = gate.open(result);
+  const pull = gate.open(part);
   print(`RELEASE PR OPENED: ${pull.url} (${pull.auto ? 'auto-merge on' : 'workflow files: the owner merges it'})`);
   return 0;
 }
