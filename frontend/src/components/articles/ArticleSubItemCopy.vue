@@ -11,6 +11,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { fieldErrorText } from '@/utils/fieldErrors'
 import { centsToInput, inputToCents } from '@/utils/money'
 import { nameForValue } from '@/utils/variant-names'
@@ -236,6 +237,7 @@ async function saveAndAgain(): Promise<void> {
           />
         </UiField>
         <UiField
+          v-if="can('artikelen.prijzen')"
           v-slot="{ id, describedBy, invalid }"
           label="Inkoopprijs"
           :error="submit.fieldError('cost_price_cents')"
@@ -249,6 +251,7 @@ async function saveAndAgain(): Promise<void> {
           />
         </UiField>
         <UiField
+          v-if="can('artikelen.prijzen')"
           v-slot="{ id, describedBy, invalid }"
           label="Verkoopprijs"
           :error="submit.fieldError('sale_price_cents')"

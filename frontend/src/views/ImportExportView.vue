@@ -283,11 +283,11 @@ function apply(): Promise<void> | undefined {
       </div>
     </UiCard>
 
-    <NewArticleImportCard />
+    <NewArticleImportCard v-if="can('artikelen.prijzen')" />
 
     <SpecTransferCard />
 
-    <CountImportCard v-if="can('voorraad.correctie+gegevens.inkoopprijzen')" />
+    <CountImportCard v-if="can('voorraad.correctie')" />
 
     <PriceListImportCard v-if="can('inkoop.bewerken+gegevens.inkoopprijzen')" />
 

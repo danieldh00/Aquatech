@@ -49,7 +49,10 @@ describe('screensFor', () => {
   })
 
   it.each(['mobiel.magazijn', 'mobiel.voorraad'])('opens Ontvangen and Tellen with %s', (own) => {
-    const can = (right: string): boolean => right.split('|').includes(own)
+    const may = (rights: string[]) => (right: string): boolean => right.split('+').every((part) => part.split('|').some((key) => rights.includes(key)))
+    const can = may([own, 'voorraad.bewerken'])
+    // Without booking stock there is nothing to receive.
+    expect(screensFor(may([own]), () => true).map((screen) => screen.label)).not.toContain('Ontvangen')
     expect(screensFor(can, () => true).map((screen) => screen.label)).toEqual(expect.arrayContaining(['Ontvangen', 'Tellen']))
     expect(screenAllowed('/ontvangst', can, () => true)).toBe(true)
     expect(screenAllowed('/ontvangst', (right) => right.split('|').includes('mobiel.klanten'), () => true)).toBe(false)

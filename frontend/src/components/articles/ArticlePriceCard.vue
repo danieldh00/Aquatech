@@ -100,6 +100,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
+            v-if="can('gegevens.artikelprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Verkoopprijs"
             :error="priceErrors.sale ?? fieldError('sale_price_cents')"
@@ -113,6 +114,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
+            v-if="can('gegevens.artikelprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Zakelijke prijs"
             :error="priceErrors.business ?? fieldError('business_price_cents')"

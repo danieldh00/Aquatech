@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Client for the stock count from Excel (domain Stock, `POST /api/stock/count-import`). The .xlsx goes up twice, as
@@ -13,7 +14,7 @@ export type CountImportStatus = (typeof STATUSES)[number]
 export const countImportPreviewSchema = z.object({
   counts: z.object({ wijzigt: z.int(), ongewijzigd: z.int(), overgeslagen: z.int(), fout: z.int() }),
   // What the count changes in the stock value; `without_price` articles could not be valued (no purchase price known).
-  totals: z.object({ value_difference_cents: z.int(), without_price: z.int() }),
+  totals: z.object({ value_difference_cents: sensitiveNumber(), without_price: z.int() }),
   rows: z.array(
     z.object({
       line: z.int(),
@@ -23,7 +24,7 @@ export const countImportPreviewSchema = z.object({
       problems: z.array(z.string()),
       warnings: z.array(z.string()),
       changes: z.array(z.object({ label: z.string(), from: z.string(), to: z.string() })),
-      value_difference_cents: z.nullable(z.int()),
+      value_difference_cents: sensitiveNullable(z.int()),
     }),
   ),
 })

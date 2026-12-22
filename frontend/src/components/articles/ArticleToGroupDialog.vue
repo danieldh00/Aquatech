@@ -11,6 +11,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
+import { can } from '@/session'
 import { formatCents } from '@/utils/money'
 import type { VariantSibling } from '@/utils/variant-names'
 import { proposeGroupCode, proposeVariantNames, proposeVariantNamesLike } from '@/utils/variant-names'
@@ -267,7 +268,7 @@ async function confirm(): Promise<void> {
                 :aria-label="OPTION_VALUE_INFO"
               >ⓘ</span>
             </th>
-            <th>Prijs</th>
+            <th v-if="can('gegevens.artikelprijzen')">Prijs</th>
             <th />
           </tr>
         </thead>
@@ -300,7 +301,7 @@ async function confirm(): Promise<void> {
                 :invalid="isOutlined(row.code)"
               />
             </td>
-            <td>{{ row.sale_price_cents === null ? '' : formatCents(row.sale_price_cents) }}</td>
+            <td v-if="can('gegevens.artikelprijzen')">{{ row.sale_price_cents === null ? '' : formatCents(row.sale_price_cents) }}</td>
             <td class="moves">
               <button
                 type="button"

@@ -172,6 +172,8 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
     email: `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`,
     phone: null,
     role: { key: 'installateur', name: 'Installateur' },
+    rights_added: [],
+    rights_removed: [],
     disabled: false,
     disabled_at: null,
     invite_pending: false,
@@ -184,7 +186,7 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
 async function mockTeam(page: Page): Promise<void> {
   const users = [
     teamUser(1, 'Eigenaar', { id: owner.id, email: owner.email, role: { key: 'beheerder', name: 'Beheerder' } }),
-    teamUser(2, 'Anna de Vries'),
+    teamUser(2, 'Anna de Vries', { rights_added: ['voorraad.inzien', 'voorraad.bewerken'], rights_removed: ['plannen.bewerken'] }),
     teamUser(3, 'Bram Jansen', { invite_pending: true, two_factor_enabled: false }),
     teamUser(4, 'Carla Smit', { disabled: true, disabled_at: '2026-12-01T10:00:00Z' }),
   ]
