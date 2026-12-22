@@ -22,7 +22,7 @@ final class UpdateWorkOrderController
         /** @var User $user */
         $user = $request->user();
         $before = $workOrder->status;
-        $saved = $book->update($workOrder, $request->workOrderInput(), $user, $user->hasRight('planning.bewerken'));
+        $saved = $book->update($workOrder, $request->workOrderInput(), $user, $user->hasRight('planning.bewerken'), $user->hasRight(WorkOrderRequest::PRICES));
         $audit->record('werkorder_gewijzigd', $user->id, ['werkorder' => $saved->number, 'status' => $saved->status]);
         if ($before !== WorkOrder::DONE && $saved->status === WorkOrder::DONE) {
             $invoiceId = $invoicer->draftOnDone($saved, $user);

@@ -49,4 +49,10 @@ final class InvoiceLine extends Model
             'is_deposit' => 'boolean',
         ];
     }
+
+    /** A line that only heads the lines below it (Meerwerk): no quantity and no price. */
+    public function isHeading(): bool
+    {
+        return $this->quantity_hundredths === 0 && $this->unit_price_cents === 0;
+    }
 }

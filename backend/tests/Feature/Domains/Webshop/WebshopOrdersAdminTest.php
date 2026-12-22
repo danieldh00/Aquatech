@@ -72,7 +72,7 @@ final class WebshopOrdersAdminTest extends TestCase
         $this->getJson('/api/webshop/orders?source=balie')->assertOk()->assertJsonPath('total', 0);
         $this->getJson('/api/webshop/orders?status=geannuleerd')->assertOk()->assertJsonPath('total', 0);
         // The counts are over all orders, whatever the filter.
-        $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('counts', ['nieuw' => 2, 'verzonden' => 0, 'geannuleerd' => 0]);
+        $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('counts', ['nieuw' => 2, 'werkorder' => 0, 'verzonden' => 0, 'geannuleerd' => 0]);
         $this->getJson('/api/webshop/orders?status=weg&per_page=500')->assertUnprocessable()->assertJsonValidationErrors(['status', 'per_page']);
         $this->getJson('/api/webshop/orders?source=post')->assertUnprocessable()->assertJsonValidationErrors(['source']);
 

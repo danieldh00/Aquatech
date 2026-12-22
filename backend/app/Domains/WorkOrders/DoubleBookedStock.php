@@ -27,6 +27,8 @@ final class DoubleBookedStock
     public function list(): array
     {
         $rows = StockMovement::query()->whereNotNull('work_order_id')->where('source', 'like', 'gereed:%')
+            // A final nacalculatie has set the stock right already (ADR 0170).
+            ->whereNotIn('work_order_id', WorkOrderCostingRecord::query()->select('work_order_id')->where('status', WorkOrderCostingRecord::FINAL))
             ->groupBy('work_order_id', 'article_id')
             ->selectRaw('work_order_id, article_id, sum(quantity) as moved')
             ->havingRaw('count(*) > 1')->get();

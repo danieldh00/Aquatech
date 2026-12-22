@@ -2,7 +2,6 @@
 
 namespace App\Domains\WorkOrders;
 
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,9 +60,9 @@ final class WorkOrderRefresh
      *
      * @throws WorkOrderRefused
      */
-    public function materialsFromQuote(WorkOrder $workOrder, ?User $actor): WorkOrder
+    public function materialsFromQuote(WorkOrder $workOrder): WorkOrder
     {
-        return DB::transaction(function () use ($workOrder, $actor): WorkOrder {
+        return DB::transaction(function () use ($workOrder): WorkOrder {
             $locked = $this->book->lock($workOrder->id);
             if ($locked->quote_id === null) {
                 throw WorkOrderRefused::because('no_quote');
@@ -75,7 +74,7 @@ final class WorkOrderRefresh
             $locked->data = WorkOrderData::clean([...$locked->data, 'materials' => WorkOrderBook::materialsFromQuote($quote['lines'])]);
             $locked->revision++;
             $locked->save();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
 
             return $this->book->fresh($locked->id);
         });

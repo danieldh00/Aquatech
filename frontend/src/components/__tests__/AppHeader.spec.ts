@@ -63,6 +63,7 @@ function makeRouter() {
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
       { path: '/planning', name: 'planning', component: { template: '<div />' } },
       { path: '/werkorders/urenstaat', name: 'timesheet', component: { template: '<div />' } },
+      { path: '/werkorders/resultaten', name: 'project-results', component: { template: '<div />' } },
       { path: '/meldingen', name: 'meldingen', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
       { path: '/beheer', name: 'beheer', component: { template: '<div />' } },

@@ -4,6 +4,7 @@ namespace App\Domains\WorkOrders\Http;
 
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
+use App\Domains\WorkOrders\WorkOrderData;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,6 +16,9 @@ use Illuminate\Validation\Rule;
  */
 final class WorkOrderRequest extends FormRequest
 {
+    /** Whoever sees project amounts may set the prices of a work order; for anyone else they stay as they are. */
+    public const string PRICES = 'gegevens.projectbedragen';
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -22,6 +26,7 @@ final class WorkOrderRequest extends FormRequest
     {
         return [
             'quote_id' => ['nullable', 'uuid'],
+            'order_id' => ['nullable', 'uuid', 'prohibits:quote_id'],
             'title' => ['sometimes', 'string', 'max:200'],
             'customer' => ['sometimes', 'array:name,contact,address,email,phone'],
             'customer.*' => ['nullable', 'string', 'max:400'],
@@ -39,6 +44,7 @@ final class WorkOrderRequest extends FormRequest
             'data' => ['sometimes', 'array'],
             'data.steps' => ['sometimes', 'array', 'max:200'],
             'data.materials' => ['sometimes', 'array', 'max:400'],
+            'data.other_costs' => ['sometimes', 'array', 'max:'.WorkOrderData::MAX_OTHER_COSTS],
             'revision' => ['sometimes', 'nullable', 'integer', 'min:0'],
         ];
     }
@@ -49,6 +55,16 @@ final class WorkOrderRequest extends FormRequest
     public function quoteId(): ?string
     {
         $id = $this->input('quote_id');
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * The sales order to make a work order from, or null.
+     */
+    public function orderId(): ?string
+    {
+        $id = $this->input('order_id');
 
         return is_string($id) && $id !== '' ? $id : null;
     }

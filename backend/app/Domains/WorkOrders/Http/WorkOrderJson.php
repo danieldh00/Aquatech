@@ -34,6 +34,8 @@ final class WorkOrderJson
             'customer_id' => $workOrder->customer_id,
             'quote_id' => $workOrder->quote_id,
             'quote_number' => $workOrder->quote_number,
+            'web_order_id' => $workOrder->web_order_id,
+            'web_order_number' => $workOrder->web_order_number,
             'assignee_id' => $workOrder->assignee_id,
             'assignee_name' => $assigneeName,
             'planned_date' => $workOrder->planned_date?->toDateString(),
@@ -62,7 +64,7 @@ final class WorkOrderJson
      * @param  array<string, mixed>  $share  the appointment link (Appointments::shareOf)
      * @return array<string, mixed>
      */
-    public static function detail(WorkOrder $workOrder, array $log, ?array $invoices, ?string $assigneeName, string $viewerId, bool $canPlan, array $share = [], int $photos = 0): array
+    public static function detail(WorkOrder $workOrder, array $log, ?array $invoices, ?string $assigneeName, string $viewerId, bool $canPlan, array $share = [], int $photos = 0, bool $costingFinal = false): array
     {
         $minutes = 0;
         foreach ($log['hours'] as $hour) {
@@ -72,6 +74,8 @@ final class WorkOrderJson
         return [
             ...self::item($workOrder, ['minutes' => $minutes, 'materials' => count($log['materials'])], $assigneeName),
             'owner_id' => $workOrder->owner_id,
+            // Whether the sales order handed its material over (ADR 0170); else that order delivers and invoices it.
+            'order_material' => $workOrder->order_material,
             'plan_id' => $workOrder->plan_id,
             'plan_title' => $workOrder->plan_title,
             'customer' => $workOrder->customer,
@@ -81,9 +85,11 @@ final class WorkOrderJson
             'internal_note' => $workOrder->internal_note,
             'data' => WorkOrderData::clean($workOrder->data),
             'locked' => $workOrder->isLocked(),
+            // After a final nacalculatie nobody registers any more.
+            'costing_final' => $costingFinal,
             'work_days' => $workOrder->planned_date === null ? [] : WorkOrderData::workDays($workOrder->planned_date->toDateString(), $workOrder->days),
-            'hours' => array_map(static fn (WorkOrderHour $hour): array => self::hour($hour, $viewerId, $canPlan, $workOrder->isLocked()), $log['hours']),
-            'materials' => array_map(static fn (WorkOrderMaterial $material): array => self::material($material, $viewerId, $canPlan, $workOrder->isLocked()), $log['materials']),
+            'hours' => array_map(static fn (WorkOrderHour $hour): array => self::hour($hour, $viewerId, $canPlan && ! $costingFinal, $workOrder->isLocked()), $log['hours']),
+            'materials' => array_map(static fn (WorkOrderMaterial $material): array => self::material($material, $viewerId, $canPlan && ! $costingFinal, $workOrder->isLocked()), $log['materials']),
             'invoices' => $invoices,
             'appointment' => Appointments::stateOf($workOrder),
             'share' => $share,
@@ -117,7 +123,7 @@ final class WorkOrderJson
         return [
             'id' => $material->id, 'user_id' => $material->user_id, 'user_name' => $material->user_name, 'used_on' => $material->used_on->toDateString(),
             'article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit,
-            'quantity_hundredths' => $material->quantity_hundredths, 'note' => $material->note,
+            'quantity_hundredths' => $material->quantity_hundredths, 'unit_price_cents' => $material->unit_price_cents, 'vat_rate' => $material->vat_rate, 'note' => $material->note,
             'editable' => $canPlan || (! $locked && $material->user_id === $viewerId),
         ];
     }

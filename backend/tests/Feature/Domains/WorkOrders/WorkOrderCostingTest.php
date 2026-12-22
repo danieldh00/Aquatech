@@ -2,9 +2,10 @@
 
 namespace Tests\Feature\Domains\WorkOrders;
 
+use App\Domains\Orderpick\OrderShipped;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
-use App\Domains\WorkOrders\WorkOrderCosting;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,14 +15,16 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
- * Nacalculatie per work order (ADR 0084): rights, organisation, the module, the figures with and without a quote,
- * the invoiced revenue and the Excel file.
+ * Nacalculatie per work order (ADR 0170) and the result per project (Melding: TAK-0356, TAK-0357): rights, organisation, the
+ * module, the figures with and without a quote, saving, the invoiced revenue and the Excel files.
  */
 final class WorkOrderCostingTest extends TestCase
 {
+    use OrderRows;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -56,7 +59,31 @@ final class WorkOrderCostingTest extends TestCase
         }
     }
 
-    public function test_without_a_quote_the_work_order_is_the_budget(): void
+    public function test_writing_needs_the_same_rights_and_valid_lines(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());
+        $calls = [['PUT', ''], ['POST', '/preview'], ['POST', '/finalize']];
+        $body = ['revision' => 0, 'lines' => []];
+        foreach ($calls as [$method, $path]) {
+            $this->json($method, '/api/workorders/'.$id.'/costing'.$path, ['revision' => 0, 'lines' => [['key' => 'm:1', 'kind' => 'kapot', 'actual_hundredths' => -1]]])
+                ->assertUnprocessable()->assertJsonValidationErrors(['lines.0.kind', 'lines.0.actual_hundredths']);
+            $this->json($method, '/api/workorders/'.Str::uuid().'/costing'.$path, $body)->assertNotFound();
+        }
+        $this->putJson('/api/workorders/'.$id.'/costing', ['lines' => []])->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 0, 'lines' => [['key' => 'm:1', 'kind' => 'uren', 'actual_hundredths' => 100]]])->assertUnprocessable()->assertJsonPath('code', 'costing_text');
+
+        $this->actingAs($this->worker());
+        foreach ($calls as [$method, $path]) {
+            $this->json($method, '/api/workorders/'.$id.'/costing'.$path, $body)->assertForbidden();
+        }
+        $this->app['auth']->forgetGuards();
+        foreach ($calls as [$method, $path]) {
+            $this->json($method, '/api/workorders/'.$id.'/costing'.$path, $body)->assertUnauthorized();
+        }
+    }
+
+    public function test_without_a_quote_planned_and_registered_are_compared_at_cost(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 3000]);
@@ -67,30 +94,56 @@ final class WorkOrderCostingTest extends TestCase
             'data' => [
                 'steps' => [['title' => 'Repareren', 'hours' => 2]],
                 'materials' => [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 400, 'unit' => 'st']],
+                'other_costs' => [['description' => 'Parkeren', 'quantity_hundredths' => 100, 'unit_price_cents' => 500, 'vat_rate' => 21]],
             ],
         ])->assertCreated());
+
+        // Nothing registered: actual is as planned.
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
+            ->assertJsonPath('status', 'concept')->assertJsonPath('revision', 0)->assertJsonPath('planned.total_cents', 400 + 6000 + 500)->assertJsonPath('cost.total_cents', 6900);
+
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 90])->assertCreated();
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 300])->assertCreated();
+        $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
+            ->assertJsonPath('lines.0.planned_hundredths', 400)->assertJsonPath('lines.0.actual_hundredths', 300)->assertJsonPath('lines.0.cost_cents', 300)
+            ->assertJsonPath('lines.1.kind', 'uren')->assertJsonPath('lines.1.planned_hundredths', 200)->assertJsonPath('lines.1.actual_hundredths', 150)
+            ->assertJsonPath('cost.total_cents', 300 + 4500 + 500)->assertJsonPath('cost.complete', true)
+            // Expected revenue = the invoice it would make: 3 x 2,50 + 1,5 h x 60 + 5,00.
+            ->assertJsonPath('revenue_source', 'schatting')->assertJsonPath('revenue_cents', 750 + 9000 + 500)->assertJsonPath('margin_cents', 10250 - 5300);
 
-        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
-            ->assertJsonPath('source', 'werkorder')
-            ->assertJsonPath('quote', null)
-            ->assertJsonPath('labour.planned_hundredths', 200)
-            ->assertJsonPath('labour.actual_hundredths', 150)
-            ->assertJsonPath('labour.rate_cents', 6000)
-            // Budget: 2 h × € 60 + 4 × € 2,50; actual 1,5 h × € 60 + 3 × € 2,50.
-            ->assertJsonPath('budget.net_cents', 12000 + 1000)
-            ->assertJsonPath('actual.net_cents', 9000 + 750)
-            // Cost: 1,5 h × € 30 + 3 × € 1,00.
-            ->assertJsonPath('cost.total_cents', 4500 + 300)
-            ->assertJsonPath('cost.complete', true)
-            ->assertJsonPath('revenue_source', 'schatting')
-            ->assertJsonPath('revenue_cents', 13000)
-            ->assertJsonPath('margin_cents', 13000 - 4800)
-            ->assertJsonPath('materials.0.diff_hundredths', -100);
+        // The preview computes with typed lines and saves nothing.
+        $lines = array_map(static fn (mixed $line): array => is_array($line) ? ['key' => $line['key'], 'kind' => $line['kind'], 'actual_hundredths' => $line['actual_hundredths'], 'unit_cost_cents' => $line['unit_cost_cents']] : [], $this->listOf($costing->json('lines')));
+        $lines[0]['unit_cost_cents'] = 99999;
+        $lines[1]['actual_hundredths'] = 200;
+        $lines[2]['unit_cost_cents'] = 800;
+        $lines[] = ['key' => 'm:a', 'kind' => 'overig', 'description' => 'Kraan', 'actual_hundredths' => 100, 'unit_cost_cents' => 2500];
+        // The cost of an article is that of the system, whatever is sent.
+        $total = 300 + 6000 + 800 + 2500;
+        $this->postJson('/api/workorders/'.$id.'/costing/preview', ['lines' => $lines])->assertOk()->assertJsonPath('cost.total_cents', $total)->assertJsonPath('revision', 0);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.total_cents', 5300);
+        $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 0, 'lines' => $lines])->assertOk()->assertJsonPath('cost.total_cents', $total)->assertJsonPath('revision', 1)->assertJsonPath('lines.1.edited', true);
+
+        // The lines of a screen that was opened before a registration are refused: that material would count as not used.
+        $basis = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->json('basis');
+        $this->postJson('/api/workorders/'.$id.'/costing/preview', ['basis' => $basis, 'lines' => $lines])->assertOk()->assertJsonPath('basis', $basis);
+
+        // An untouched line of a concept follows a later registration; a changed one stays as the administrator left it.
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-06', 'minutes' => 60])->assertCreated();
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('lines.0.actual_hundredths', 500)->assertJsonPath('lines.1.actual_hundredths', 200);
+        $this->postJson('/api/workorders/'.$id.'/costing/preview', ['basis' => $basis, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_changed');
+        $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 1, 'basis' => $basis, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_changed');
+
+        // Final freezes the cost prices.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/costing/finalize', ['revision' => 1])->assertOk()->assertJsonPath('cost.total_cents', $total + 200)->assertJsonPath('status', 'definitief');
+        DB::table('articles')->where('id', $article->id)->update(['cost_price_cents' => 900]);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 9000]);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.total_cents', $total + 200);
+        $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 2, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_final');
     }
 
-    public function test_with_a_quote_discount_extra_material_and_the_invoice(): void
+    public function test_with_a_quote_the_revenue_is_the_quote_until_it_is_invoiced(): void
     {
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
@@ -113,42 +166,68 @@ final class WorkOrderCostingTest extends TestCase
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'description' => 'Losse koppeling', 'quantity_hundredths' => 100])->assertCreated();
 
         $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
-            ->assertJsonPath('source', 'offerte')
-            ->assertJsonPath('quote.id', $quote)
-            ->assertJsonPath('has_discount', true)
-            ->assertJsonPath('labour.rate_cents', 5500)
-            // Budget: 1,5 h × € 55 + 2 × € 12,50 (the unchosen option does not count), minus 10%.
-            ->assertJsonPath('budget.subtotal_cents', 8250 + 2500)
-            ->assertJsonPath('budget.net_cents', 10750 - 1075)
-            // Actual: 2 h × € 55 + 3 × € 12,50 + the loose part at € 0, minus 10%.
-            ->assertJsonPath('actual.subtotal_cents', 11000 + 3750)
-            ->assertJsonPath('actual.net_cents', 14750 - 1475)
-            ->assertJsonPath('cost.total_cents', 6000 + 300)
+            ->assertJsonPath('planned.total_cents', 200 + 4500)
+            ->assertJsonPath('cost.total_cents', 300 + 6000)
             ->assertJsonPath('cost.complete', false)
             ->assertJsonPath('revenue_source', 'offerte')
+            // 2 x 12,50 + 1,5 h x 55, minus 10%.
             ->assertJsonPath('revenue_cents', 9675)
             ->assertJsonPath('margin_cents', 9675 - 6300)
             ->assertJsonPath('margin_bp', 3488);
-        $materials = $costing->json('materials');
-        $this->assertIsArray($materials);
-        $this->assertCount(2, $materials);
+        $this->assertCount(3, $this->listOf($costing->json('lines')));
         $this->assertCount(2, $this->listOf($costing->json('warnings')));
 
-        // The invoice of the work order: a draft only warns, a final one is the revenue.
+        // The invoice of the work order is the quote, without the extra registered material. A draft only warns.
         $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
         $this->assertIsString($invoice);
-        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('invoiced.concepts', 1)->assertJsonPath('revenue_source', 'offerte');
+        $this->assertSame(9675, DB::table('invoices')->where('id', $invoice)->value('excl_cents'));
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('invoiced.concepts', 1)->assertJsonPath('revenue_source', 'offerte')->assertJsonPath('revenue_cents', 9675);
         $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
-        $excl = DB::table('invoices')->where('id', $invoice)->value('excl_cents');
-        $this->assertIsNumeric($excl);
         $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
             ->assertJsonPath('revenue_source', 'factuur')
             ->assertJsonPath('invoiced.count', 1)
-            ->assertJsonPath('revenue_cents', (int) $excl);
+            ->assertJsonPath('revenue_cents', 9675);
 
         $file = $this->get('/api/workorders/'.$id.'/costing.xlsx')->assertOk();
         $this->assertStringStartsWith('PK', (string) $file->getContent());
         $this->assertSame(1, DB::table('audit_log')->where('event', 'nacalculatie_export')->count());
+    }
+
+    public function test_result_per_project_groups_and_says_the_same_as_the_nacalculatie(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 3000]);
+        $first = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie', 'customer' => ['name' => 'Jan Tuin'], 'data' => ['steps' => [['title' => 'Repareren', 'hours' => 2]]]])->assertCreated());
+        $second = $this->id($this->postJson('/api/workorders', ['title' => 'Onderhoud', 'data' => ['steps' => [['title' => 'Onderhoud', 'hours' => 1]]]])->assertCreated());
+        $this->postJson('/api/workorders', ['title' => 'Nog bezig'])->assertCreated();
+        foreach ([$first, $second] as $id) {
+            $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        }
+        $this->postJson('/api/workorders/'.$first.'/costing/finalize', ['revision' => 0])->assertOk();
+        DB::table('work_orders')->where('id', $second)->update(['completed_at' => '2026-01-31 23:30:00+00']);
+
+        $this->getJson('/api/workorders-results')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('count', 2)->assertJsonCount(2, 'groups')
+            ->assertJsonPath('totals.revenue_cents', 18000)->assertJsonPath('totals.cost_cents', 9000)->assertJsonPath('totals.margin_cents', 9000)->assertJsonPath('totals.margin_bp', 5000);
+        $this->getJson('/api/workorders-results?status=definitief')->assertOk()->assertJsonPath('count', 1)->assertJsonPath('groups.0.rows.0.id', $first)
+            ->assertJsonPath('groups.0.rows.0.margin_cents', $this->getJson('/api/workorders/'.$first.'/costing')->json('margin_cents'));
+        $this->getJson('/api/workorders-results?q=tuin')->assertOk()->assertJsonPath('count', 1);
+        // Finished at half past midnight Dutch time on 1 February.
+        $this->getJson('/api/workorders-results?from=2026-02-01&to=2026-02-01')->assertOk()->assertJsonPath('count', 1)->assertJsonPath('groups.0.rows.0.completed_on', '2026-02-01');
+        $this->getJson('/api/workorders-results?from=2026-02-02&to=2026-02-01')->assertUnprocessable();
+
+        // Two work orders of one quote are one project with a subtotal.
+        $quote = $this->quoteRow();
+        DB::table('work_orders')->where('id', $first)->update(['quote_id' => $quote, 'quote_number' => 'O-1', 'deleted_at' => null]);
+        $this->getJson('/api/workorders-results?q=O-1')->assertOk()->assertJsonPath('groups.0.label', 'Offerte O-1');
+        $this->assertStringStartsWith('PK', (string) $this->get('/api/workorders-results.xlsx')->assertOk()->getContent());
+
+        $this->putJson('/api/admin/modules', ['flags' => ['nacalculatie' => false]])->assertOk();
+        $this->getJson('/api/workorders-results')->assertConflict()->assertJsonPath('code', 'module_off');
+        $this->actingAs(User::factory()->staff()->create());
+        $this->getJson('/api/workorders-results')->assertForbidden();
+        $this->get('/api/workorders-results.xlsx')->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/workorders-results')->assertUnauthorized();
     }
 
     public function test_material_invoiced_by_a_sales_order_is_not_extra_work_on_the_final_invoice(): void
@@ -179,22 +258,54 @@ final class WorkOrderCostingTest extends TestCase
         $this->assertSame(1, DB::table('invoice_lines')->where('invoice_id', $invoice)->count());
     }
 
-    public function test_a_fixed_discount_counts_once(): void
+    public function test_next_to_a_sales_order_only_the_labour_and_its_part_of_the_deposit_count(): void
     {
-        $quote = [
-            'id' => (string) Str::uuid(), 'number' => 'OF-1', 'discount_type' => 'amount', 'discount_bp' => 0, 'discount_cents' => 500, 'discount_note' => 'Actie',
-            'lines' => [['section' => 'arbeid', 'code' => null, 'description' => 'Voorrijden', 'unit' => 'st', 'quantity_hundredths' => 100, 'unit_price_cents' => 3500, 'amount_cents' => 3500]],
-        ];
-        $result = WorkOrderCosting::calculate([
-            'quote' => $quote, 'steps_hundredths' => 0, 'planned' => [], 'used' => [], 'minutes' => 0, 'articles' => [],
-            'invoices' => [], 'hourly_rate_cents' => 6000, 'hourly_cost_cents' => 0,
-        ]);
-        // A fixed labour item is not booked: actual = budget; the discount is € 5 in both.
-        $this->assertSame(3000, $result['budget']['net_cents']);
-        $this->assertSame(3000, $result['actual']['net_cents']);
-        $this->assertSame('Actie', $result['discount_note']);
-        $this->assertTrue($result['cost']['complete']);
-        $this->assertSame(10000, $result['margin_bp']);
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false, 'facturen' => true]])->assertOk();
+        $this->receive($this->article('KBI.20.12'), '10', 100);
+        // Without a deposit, with one that the work order invoice deducts, and with one that the order deducted before.
+        foreach ([[0, false], [5000, false], [5000, true]] as [$deposit, $orderFirst]) {
+            $quote = $this->id($this->postJson('/api/quotes', [
+                'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
+                ...($deposit === 0 ? [] : ['deposit' => ['on' => true, 'type' => 'amount', 'bp' => 0, 'cents' => $deposit]]),
+                'lines' => [
+                    ['code' => 'KBI.20.12', 'description' => 'Knie', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
+                    ['description' => 'Huur graafmachine', 'quantity' => '1', 'unit' => 'dag', 'unit_price_cents' => 50000, 'vat_rate' => 21, 'section' => 'overig'],
+                    ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+                ],
+            ])->assertCreated());
+            $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+            if ($deposit > 0 && DB::table('invoices')->where('quote_id', $quote)->doesntExist()) {
+                $this->postJson('/api/quotes/'.$quote.'/deposit-invoice')->assertCreated();
+            }
+            foreach (DB::table('invoices')->where('quote_id', $quote)->where('status', 'concept')->pluck('id') as $open) {
+                $this->assertIsString($open);
+                $this->postJson('/api/invoices/'.$open.'/finalize')->assertOk();
+            }
+            $this->assertSame($deposit === 0 ? 0 : 1, DB::table('invoices')->where('quote_id', $quote)->whereNotNull('deposit')->where('status', 'definitief')->count());
+            $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+            $this->assertIsString($order);
+            $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+            if ($orderFirst) {
+                WebOrder::query()->whereKey($order)->update(['status' => WebOrder::SHIPPED]);
+                OrderShipped::dispatch($order);
+                $this->assertSame(1, DB::table('invoice_lines')->whereIn('invoice_id', DB::table('invoices')->select('id')->where('web_order_id', $order))->where('is_deposit', true)->count());
+            }
+
+            // Revenue is the labour of 55,00 before the invoice, with a draft and once it is final; the order has the rest.
+            $check = function (string $source) use ($id): void {
+                $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('revenue_source', $source)->assertJsonPath('revenue_cents', 5500)->assertJsonPath('cost.other_cents', 0);
+                $this->assertNotContains('Huur graafmachine', array_column($this->listOf($costing->json('lines')), 'description'));
+            };
+            $check('offerte');
+            $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+            $this->assertIsString($invoice);
+            $this->assertSame($deposit === 0 || $orderFirst ? 0 : 1, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('is_deposit', true)->count());
+            $check('offerte');
+            $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
+            $check('factuur');
+        }
     }
 
     /**

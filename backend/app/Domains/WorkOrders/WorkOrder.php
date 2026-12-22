@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $customer_id
  * @property string|null $quote_id
  * @property string|null $quote_number
+ * @property string|null $web_order_id
+ * @property string|null $web_order_number
+ * @property bool $order_material
  * @property string|null $plan_id
  * @property string|null $plan_title
  * @property array<string, string> $customer
@@ -44,6 +47,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $sent_at
  * @property string|null $sent_to
  * @property list<array<array-key, mixed>> $appointment
+ * @property CarbonImmutable|null $completed_at
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $deleted_at
  * @property CarbonImmutable|null $created_at
@@ -74,15 +78,16 @@ final class WorkOrder extends Model
 
     /** The columns every reader of a work order needs; never SELECT *. */
     public const array COLUMNS = [
-        'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'plan_id', 'plan_title',
+        'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'web_order_id', 'web_order_number', 'order_material',
+        'plan_id', 'plan_title',
         'customer', 'customer_name', 'address', 'planned_date', 'start_time', 'end_time', 'days', 'crew', 'instructions', 'site_notes',
-        'internal_note', 'data', 'revision', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+        'internal_note', 'data', 'revision', 'completed_at', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
         'share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment',
     ];
 
     /** The columns of the lists (the document `data` only for the summary and progress). */
     public const array LIST_COLUMNS = [
-        'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'customer_name', 'address',
+        'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'web_order_id', 'web_order_number', 'customer_name', 'address',
         'planned_date', 'start_time', 'end_time', 'days', 'instructions', 'data', 'revision', 'archived_at', 'created_at', 'updated_at',
         'share_hash', 'appointment',
     ];
@@ -101,6 +106,7 @@ final class WorkOrder extends Model
         'address' => '',
         'title' => '',
         'appointment' => '[]',
+        'order_material' => false,
     ];
 
     /**
@@ -123,9 +129,11 @@ final class WorkOrder extends Model
             'customer' => 'array',
             'data' => 'array',
             'appointment' => 'array',
+            'order_material' => 'boolean',
             'days' => 'integer',
             'revision' => 'integer',
             'planned_date' => 'immutable_date',
+            'completed_at' => 'immutable_datetime',
             'archived_at' => 'immutable_datetime',
             'shared_at' => 'immutable_datetime',
             'viewed_at' => 'immutable_datetime',

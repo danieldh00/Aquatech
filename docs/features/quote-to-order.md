@@ -9,3 +9,5 @@ Confirmation (TAK-0144): orders not from the shop get the confirmation PDF (`Ord
 Document chain (TAK-0144): `GET /api/document-chain` returns quote, orders, work orders, invoices and shipments around a document, each only with the right of its screen; shown on all five screens.
 Fractional quote lines (Melding: TAK-0331): a line like 2,5 m cannot be an order line with an article (orders count whole units), so it stays 1 x the line amount without article. Its article and quantity travel along (`fraction_article_id`, `quote_hundredths`) and `OrderStock::issueFractions` books the quantity off when the order is made (source `offerte-order:<order number>`, never refused for stock); cancelling the order books it back (`returnFractions`).
 Quote invoice stock (Melding: TAK-0331): the final invoice of a quote that has neither a work order nor a live sales order books its article lines off at finalising, like a loose sale (`QuoteStockOwner`); a credit note books back only what its invoice booked. Deposit invoices carry no articles.
+
+Work order of a quote that also has a sales order: labour only, the material stays with the order (ADR 0170).

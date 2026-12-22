@@ -297,7 +297,7 @@ async function restore(id: string): Promise<void> {
   <section class="wo-intro">
     <h1>Werkorders</h1>
     <p>
-      Maak van een geaccordeerde offerte een werkorder: het uitvoeringsplan met werkstappen en uren, de zone-indeling uit het plan en de materiaallijst.
+      Maak een werkorder van een geaccordeerde offerte of een bestelling, of begin met een lege: het uitvoeringsplan met werkstappen en uren, de zone-indeling uit het plan en de materiaallijst.
       Plan de klus in, wijs hem toe en vink af wat klaar is.
     </p>
   </section>
@@ -336,7 +336,7 @@ async function restore(id: string): Promise<void> {
         v-model="search"
         type="search"
         aria-label="Zoeken"
-        placeholder="Zoek op nummer, klant, adres of offerte"
+        placeholder="Zoek op nummer, klant, adres, offerte of bestelling"
         autocomplete="off"
       />
       <UiSelect
@@ -390,7 +390,7 @@ async function restore(id: string): Promise<void> {
         variant="primary"
         @click="router.push({ name: 'workorder', params: { id: 'nieuw' } })"
       >
-        Nieuwe werkorder uit offerte
+        + Nieuwe werkorder
       </UiButton>
       <UiButton
         v-if="canPlan"
@@ -455,9 +455,9 @@ async function restore(id: string): Promise<void> {
             {{ row.number }}
           </RouterLink>
           <span
-            v-if="row.quote_number"
+            v-if="row.quote_number || row.web_order_number"
             class="wo-sub"
-          >{{ row.quote_number }}</span>
+          >{{ [row.quote_number, row.web_order_number].filter(Boolean).join(' · ') }}</span>
         </template>
         <template #cell-customer="{ row }">
           <span class="wo-plain">{{ row.customer_name || '–' }}</span>
@@ -468,7 +468,11 @@ async function restore(id: string): Promise<void> {
           <UiPill v-if="row.archived">
             Archief
           </UiPill>
-          <span class="wo-sub">{{ row.address || row.title }}</span>
+          <span class="wo-sub">{{ row.title }}</span>
+          <span
+            v-if="row.address"
+            class="wo-sub"
+          >{{ row.address }}</span>
         </template>
         <template #cell-planned="{ row }">
           <template v-if="row.planned_date !== null">

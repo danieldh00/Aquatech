@@ -4,7 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
-import { sensitiveNullable, sensitiveText } from './sensitive'
+import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Werkorders (ADR 0080): list, detail, change and plan, booked hours and used material, the invoice from a work order
@@ -41,6 +41,9 @@ const itemSchema = z.object({
   customer_id: z.nullable(z.guid()),
   quote_id: z.nullable(z.guid()),
   quote_number: z.nullable(z.string()),
+  /** The sales order it was made from (ADR 0170); a copy kept for offline reading may still miss it. */
+  web_order_id: z._default(z.nullable(z.guid()), null),
+  web_order_number: z._default(z.nullable(z.string()), null),
   assignee_id: z.nullable(z.guid()),
   assignee_name: z.nullable(z.string()),
   planned_date: z.nullable(z.string()),
@@ -77,9 +80,23 @@ const plannedMaterialSchema = z.object({
   description: z.string(),
   quantity_hundredths: z.int(),
   unit: z.string(),
+  /** Sales price excl. VAT of a line that is not on a quote or order; left out without `gegevens.projectbedragen`. */
+  unit_price_cents: sensitiveNullable(z.int()),
+  vat_rate: z._default(z.nullable(z.int()), null),
+  from_order: z._default(z.boolean(), false),
   picked: z.boolean(),
 })
 export type PlannedMaterial = z.infer<typeof plannedMaterialSchema>
+
+/** A cost that is no material and no hours, such as hiring a machine. */
+const otherCostSchema = z.object({
+  id: z.string(),
+  description: z.string(),
+  quantity_hundredths: z.int(),
+  unit_price_cents: sensitiveNumber(),
+  vat_rate: z.int(),
+})
+export type OtherCost = z.infer<typeof otherCostSchema>
 
 const hourSchema = z.object({
   id: z.guid(),
@@ -107,6 +124,8 @@ const materialSchema = z.object({
   description: z.string(),
   unit: z.string(),
   quantity_hundredths: z.int(),
+  unit_price_cents: sensitiveNullable(z.int()),
+  vat_rate: z._default(z.nullable(z.int()), null),
   note: z.string(),
   editable: z.boolean(),
 })
@@ -184,9 +203,14 @@ export const workOrderSchema = z.extend(itemSchema, {
     heads: z.optional(z.array(headSchema)),
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
+    other_costs: z._default(z.array(otherCostSchema), []),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
   }),
   locked: z.boolean(),
+  /** Whether the sales order handed its material over; if not, that order delivers and invoices it. */
+  order_material: z._default(z.boolean(), false),
+  /** After a final nacalculatie nobody registers any more. */
+  costing_final: z._default(z.boolean(), false),
   work_days: z.array(z.string()),
   hours: z.array(hourSchema),
   materials: z.array(materialSchema),
@@ -237,6 +261,9 @@ export type Timesheet = z.infer<typeof timesheetSchema>
 
 /** What the detail screen sends: only the fields it changes, plus the revision it started from. */
 export interface WorkOrderInput {
+  /** Only for a new one: made from this accepted quote, or from this sales order. */
+  quote_id?: string
+  order_id?: string
   title?: string
   customer?: { name?: string; contact?: string; address?: string; email?: string; phone?: string }
   customer_id?: string | null
@@ -250,7 +277,7 @@ export interface WorkOrderInput {
   instructions?: string | null
   site_notes?: string | null
   internal_note?: string | null
-  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; report?: WorkOrder['data']['report'] }
+  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; report?: WorkOrder['data']['report'] }
   revision?: number
 }
 
@@ -275,6 +302,8 @@ export interface MaterialInput {
   description?: string
   unit?: string
   quantity_hundredths: number
+  unit_price_cents?: number | null
+  vat_rate?: number | null
   note?: string
   client_id?: string
 }
@@ -358,6 +387,17 @@ export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: Abo
   return client.request(one(id), { schema: workOrderSchema, signal })
 }
 
+const sourceSchema = z.object({
+  data: z.array(z.object({ id: z.guid(), number: z.string(), title: z.string(), customer_name: z.nullable(z.string()), date: z.nullable(z.string()) })),
+})
+export type WorkOrderSource = z.infer<typeof sourceSchema>['data'][number]
+
+/** What a new work order can be made from: accepted quotes or open sales orders without a work order, newest first. */
+export function fetchWorkOrderSources(kind: 'quotes' | 'orders', search: string, client: ApiClient = api): Promise<WorkOrderSource[]> {
+  return client.request(`/api/workorder-sources/${kind}?${new URLSearchParams({ q: search.trim() }).toString()}`, { schema: sourceSchema }).then((result) => result.data)
+}
+
+/** Makes a work order; a sales order that has one already answers with that one. */
 export function createWorkOrder(input: WorkOrderInput, client: ApiClient = api): Promise<WorkOrder> {
   return client.request(base, { method: 'POST', body: input, schema: workOrderSchema })
 }

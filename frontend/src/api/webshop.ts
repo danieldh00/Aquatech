@@ -11,7 +11,7 @@ import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
  * shows them.
  */
 
-export const ORDER_STATUSES = ['nieuw', 'verzonden', 'geannuleerd'] as const
+export const ORDER_STATUSES = ['nieuw', 'werkorder', 'verzonden', 'geannuleerd'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
 /** Where an order came from: the "Bron" column and filter of the list. */
@@ -115,6 +115,8 @@ const orderDetailSchema = z.object({
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
+  /** The work order made from this order (staff screen only). */
+  work_order: z.optional(z.nullable(z.object({ id: z.guid(), number: z.string() }))),
   /** Picking status (TAK-0042): not started, in picking by someone, or picked. */
   picking: z.optional(z.object({
     status: z.enum(['none', 'in_picking', 'picked']),
@@ -262,7 +264,7 @@ export async function setAllowPartial(id: string, allow: boolean, client: ApiCli
 /** First data of the Bestellingen screen: the first page without filters. */
 export const ordersPreload = preloaded(() => fetchOrders())
 
-export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', verzonden: 'Verzonden', geannuleerd: 'Geannuleerd' }
+export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', werkorder: 'Via werkorder', verzonden: 'Verzonden', geannuleerd: 'Geannuleerd' }
 
 const PAY_LABELS: Record<string, string> = { open: 'Open', betaald: 'Betaald', mislukt: 'Mislukt', verlopen: 'Verlopen' }
 

@@ -10,7 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, new webshop orders, unsent deposit invoices,
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, new webshop orders, unsent deposit invoices,
  * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the right and the module of its own
  * screen; only tasks with at least one open point are returned, with at most five lines each.
  */
@@ -35,6 +35,13 @@ final class OpenTasks
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
             $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
+        }
+        if ($user->hasRight('gegevens.nacalculatie') && $this->modules->isOn('werkorders') && $this->modules->isOn('nacalculatie')) {
+            // Material only leaves stock with a final nacalculatie (ADR 0170), so a finished work order without one is open work.
+            $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'gereed')
+                ->whereNotExists(fn (Builder $costing): Builder => $costing->selectRaw('1')->from('work_order_costings as c')->whereColumn('c.work_order_id', 'work_orders.id')->where('c.tenant_id', $this->tenancy->id())->where('c.status', 'definitief'));
+            $tasks[] = $this->task('nacalculatie', 'Nacalculaties definitief maken', $query, '/werkorders?status=gereed', ['id', 'number', 'customer_name', 'title'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title')), 'meta' => 'Voorraad nog niet afgeboekt', 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('verkooporders.inzien') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');

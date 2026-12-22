@@ -133,6 +133,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
       { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
+      { label: 'Resultaat per project', to: { name: 'project-results' }, icon: 'chart', right: 'gegevens.nacalculatie', module: 'nacalculatie' },
       { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
     ],
   },

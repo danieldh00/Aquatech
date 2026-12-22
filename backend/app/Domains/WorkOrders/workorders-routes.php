@@ -7,6 +7,7 @@ use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportPlanningController;
 use App\Domains\WorkOrders\Http\ExportWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportWorkOrdersController;
+use App\Domains\WorkOrders\Http\ExtrasController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
 use App\Domains\WorkOrders\Http\LinkWorkOrderCustomersController;
@@ -25,6 +26,8 @@ use App\Domains\WorkOrders\Http\StockPanelController;
 use App\Domains\WorkOrders\Http\StoreWorkOrderController;
 use App\Domains\WorkOrders\Http\TimesheetController;
 use App\Domains\WorkOrders\Http\UpdateWorkOrderController;
+use App\Domains\WorkOrders\Http\WorkOrderResultsController;
+use App\Domains\WorkOrders\Http\WorkOrderSourcesController;
 use App\Domains\WorkOrders\Http\WorkOrderStaffController;
 use Illuminate\Support\Facades\Route;
 
@@ -57,6 +60,19 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::put('/workorders/{workOrder}/materials/{entry}', [MaterialsController::class, 'update'])->whereUuid(['workOrder', 'entry'])->name('workorders.materials.update');
     Route::delete('/workorders/{workOrder}/materials/{entry}', [MaterialsController::class, 'destroy'])->whereUuid(['workOrder', 'entry'])->name('workorders.materials.destroy');
 
+    // Meerwerk (ADR 0170): anyone who works on the work order adds and sends, only the administrator decides.
+    Route::get('/workorders/{workOrder}/extras', [ExtrasController::class, 'index'])->whereUuid('workOrder')->name('workorders.extras.index');
+    Route::get('/workorders/{workOrder}/extras/articles', [ExtrasController::class, 'articles'])->whereUuid('workOrder')->name('workorders.extras.articles');
+    Route::post('/workorders/{workOrder}/extras', [ExtrasController::class, 'store'])->whereUuid('workOrder')->name('workorders.extras.store');
+    Route::put('/workorders/{workOrder}/extras/{extra}', [ExtrasController::class, 'update'])->whereUuid(['workOrder', 'extra'])->name('workorders.extras.update');
+    Route::delete('/workorders/{workOrder}/extras/{extra}', [ExtrasController::class, 'destroy'])->whereUuid(['workOrder', 'extra'])->name('workorders.extras.destroy');
+    Route::post('/workorders/{workOrder}/extras/submit', [ExtrasController::class, 'submit'])->whereUuid('workOrder')->name('workorders.extras.submit');
+    Route::post('/workorders/{workOrder}/extras/decide', [ExtrasController::class, 'decide'])->whereUuid('workOrder')->middleware('right:gegevens.nacalculatie')->name('workorders.extras.decide');
+
+    // What a new work order can be made from: numbers, names and dates, no amounts.
+    Route::get('/workorder-sources/quotes', [WorkOrderSourcesController::class, 'quotes'])->middleware(['right:werkorders.bewerken', 'right:offertes.inzien'])->name('workorders.sources.quotes');
+    Route::get('/workorder-sources/orders', [WorkOrderSourcesController::class, 'orders'])->middleware(['right:werkorders.bewerken', 'right:verkooporders.inzien'])->name('workorders.sources.orders');
+
     Route::get('/my-day', MyDayController::class)->name('workorders.my-day');
 
     Route::get('/workorders/{workOrder}/photos', [PhotosController::class, 'index'])->whereUuid('workOrder')->name('workorders.photos.index');
@@ -67,10 +83,15 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::get('/worklog.xlsx', [TimesheetController::class, 'export'])->name('worklog.export');
 });
 
-// Nacalculatie (ADR 0084): purchase prices and the cost per hour, so its own right on top of `werkorders`.
+// Nacalculatie and result per project (ADR 0084, 0170): purchase prices and the cost per hour, so its own right on top of `werkorders`.
 Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:gegevens.nacalculatie', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders/{workOrder}/costing', [CostingController::class, 'show'])->whereUuid('workOrder')->name('workorders.costing');
     Route::get('/workorders/{workOrder}/costing.xlsx', [CostingController::class, 'export'])->whereUuid('workOrder')->name('workorders.costing.export');
+    Route::post('/workorders/{workOrder}/costing/preview', [CostingController::class, 'preview'])->whereUuid('workOrder')->withoutMiddleware('throttle:60,1,werkorders-nacalculatie')->middleware('throttle:240,1,werkorders-nacalculatie-voorbeeld')->name('workorders.costing.preview');
+    Route::put('/workorders/{workOrder}/costing', [CostingController::class, 'update'])->whereUuid('workOrder')->name('workorders.costing.update');
+    Route::post('/workorders/{workOrder}/costing/finalize', [CostingController::class, 'finalize'])->whereUuid('workOrder')->name('workorders.costing.finalize');
+    Route::get('/workorders-results', [WorkOrderResultsController::class, 'index'])->name('workorders-results.index');
+    Route::get('/workorders-results.xlsx', [WorkOrderResultsController::class, 'export'])->name('workorders-results.export');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:planning', 'module:werkorders'])->group(function (): void {

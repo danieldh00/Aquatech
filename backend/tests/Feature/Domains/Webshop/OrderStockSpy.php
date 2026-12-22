@@ -38,6 +38,11 @@ final class OrderStockSpy implements OrderStock
 
     public function returnFractions(WebOrder $order): void {}
 
+    public function issuedFractions(array $orderNumbers): array
+    {
+        return [];
+    }
+
     public function release(WebOrder $order): void
     {
         $this->released++;

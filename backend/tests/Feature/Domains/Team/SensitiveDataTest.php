@@ -28,8 +28,8 @@ final class SensitiveDataTest extends TestCase
     /** Names that look like a purchase price or a margin. */
     private const string COST_OR_MARGIN = '/cost|margin|marge|markup|purchase_price|profit|landed|freight|price_factor|default_factor|value_cents|value_\w+_cents|discount_pct/i';
 
-    /** Look like it, but are a count, a source or the price of an AI call. */
-    private const array HARMLESS = ['no_cost_lines', 'cost_source', 'freight', 'freight_source', 'cost_eur', 'cost_usd'];
+    /** Look like it, but are a count, a source, the price of an AI call or a state; `other_costs` are lines for the customer. */
+    private const array HARMLESS = ['no_cost_lines', 'cost_source', 'freight', 'freight_source', 'cost_eur', 'cost_usd', 'other_costs', 'costing_final'];
 
     private User $admin;
 

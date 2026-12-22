@@ -122,7 +122,7 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.get('.sales-tab--active').text()).toBe('Bestellingen')
     expect(wrapper.findAll('.sales-tab').map((tab) => tab.text())).toEqual(['Bestellingen', 'Te picken', 'Backorders', 'Retouren', 'Rapportage', 'Zoektermen', 'Funnel'])
-    expect(wrapper.text()).toContain('Nieuw: 3 · Verzonden: 10 · Geannuleerd: 1')
+    expect(wrapper.text()).toContain('Nieuw: 3 · Via werkorder: 0 · Verzonden: 10 · Geannuleerd: 1')
     expect(calls).not.toContain('GET /api/webshop/orders.xlsx?page=1&per_page=50')
   })
 

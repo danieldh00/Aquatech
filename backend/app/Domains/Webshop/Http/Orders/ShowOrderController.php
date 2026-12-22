@@ -6,6 +6,7 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Domains\WorkOrders\WorkOrderBook;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,8 @@ final class ShowOrderController
 
         $quoteId = $found->getAttributes()['quote_id'] ?? null;
         $quote = is_string($quoteId) ? DB::table('quotes')->select(['id', 'number'])->where('tenant_id', app(Tenancy::class)->id())->where('id', $quoteId)->first() : null;
+
+        $workOrder = app(WorkOrderBook::class)->ofOrder($found->id, is_string($quoteId) ? $quoteId : null);
 
         // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
         $tenant = app(Tenancy::class)->id();
@@ -78,6 +81,7 @@ final class ShowOrderController
             'order' => OrderData::full($found, $found->lines),
             'payments' => $payments,
             'quote' => $quote === null ? null : ['id' => $quote->id, 'number' => $quote->number],
+            'work_order' => $workOrder === null ? null : ['id' => $workOrder->id, 'number' => $workOrder->number],
             'entry' => [
                 'customer_reference' => $entry?->customer_reference,
                 'contact_person' => $entry?->contact_person,

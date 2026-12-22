@@ -12,7 +12,7 @@ import { formatHundredths, formatMinutes, KIND_LABELS, workOrderDate, type HourK
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Uren en materiaalverbruik of the work order: book, change and remove hours and used material. */
-const { bookHours, bookMaterial, bookTab, booking, canPlan, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
+const { bookHours, bookMaterial, bookTab, booking, canPlan, canPrice, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
 </script>
 
 <template>
@@ -311,7 +311,7 @@ const { bookHours, bookMaterial, bookTab, booking, canPlan, cancelHours, cancelM
         <UiField
           v-slot="{ id: fieldId, describedBy, invalid }"
           label="Artikelcode"
-          hint="Een bekende code boekt de voorraad af."
+          hint="De voorraad wordt afgeboekt bij de nacalculatie."
           :error="booking.fieldError('code')"
         >
           <UiInput
@@ -342,6 +342,19 @@ const { bookHours, bookMaterial, bookTab, booking, canPlan, cancelHours, cancelM
           <UiInput
             :id="fieldId"
             v-model="materialForm.unit"
+            :described-by="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-if="canPrice && materialForm.code.trim() === ''"
+          v-slot="{ id: fieldId, describedBy }"
+          label="Prijs excl. btw"
+          hint="Voor los materiaal zonder artikel."
+        >
+          <UiInput
+            :id="fieldId"
+            v-model="materialForm.price"
+            inputmode="decimal"
             :described-by="describedBy"
           />
         </UiField>

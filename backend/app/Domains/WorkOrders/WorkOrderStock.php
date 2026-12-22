@@ -9,39 +9,41 @@ use App\Domains\Stock\StockException;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
- * What a work order does to the stock (ADR 0080, through the domain Stock, ADR 0030):
- * - an open work order reserves per article what it still needs: planned minus what is already booked as used;
- * - a booked material line takes its quantity from stock (source `verbruik:<line>`), a change books only the difference;
- * - Gereed books what is still reserved off, unless material was booked on the work order (then only the rest of the
- *   reservation lapses); Geannuleerd and deleting release the reservation.
- * - what Gereed booked off (source `gereed:<number>`) counts as booked: a later save of a Gereed work order books
- *   nothing again, and reopen + Gereed books only the difference (Melding: TAK-0185).
+ * What a work order does to the stock (ADR 0170, through the domain Stock, ADR 0030):
+ * - from the plan until the nacalculatie is final it reserves per article what it needs: the larger of planned and
+ *   registered, plus Meerwerk, minus what it already took from stock; registered material that a sales order next to it
+ *   delivers (OrderSource::delivered) belongs to that order;
+ * - registering material and Gereed move nothing;
+ * - only settle(), called when the nacalculatie is made final, moves stock: the actual quantity minus everything this
+ *   work order booked before, so a repeat moves nothing and a correction only the difference;
+ * - cancelling, deleting and a final nacalculatie release the reservation.
+ * What a work order booked before this rule (sources `verbruik:<line>` and `gereed:<number>`) counts as already taken.
  * Every method runs inside the caller's transaction.
+ *
+ * @phpstan-import-type ArticleBrief from \App\Domains\Articles\ArticleDirectory
  */
 final class WorkOrderStock
 {
+    private const int PER_HUNDREDTH = Quantity::SCALE / 100;
+
     public function __construct(
         private readonly StockLedger $ledger,
         private readonly Reservations $reservations,
         private readonly ArticleDirectory $articles,
+        private readonly WorkOrderArticles $lookup,
+        private readonly OrderSource $orders,
     ) {}
 
     /**
-     * After every change of a work order: reserve, or on Gereed book off.
-     *
-     * @throws WorkOrderRefused
+     * After every change of a work order, its material or its Meerwerk: the reservation follows.
      */
-    public function sync(WorkOrder $workOrder, ?User $actor): void
+    public function sync(WorkOrder $workOrder): void
     {
-        if ($workOrder->deleted_at !== null || $workOrder->status === WorkOrder::CANCELLED) {
-            $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
-
-            return;
-        }
-        if ($workOrder->status === WorkOrder::DONE) {
-            $this->complete($workOrder, $actor);
+        if ($workOrder->deleted_at !== null || $workOrder->status === WorkOrder::CANCELLED || WorkOrderCostingRecord::isFinal($workOrder->id)) {
+            $this->release($workOrder);
 
             return;
         }
@@ -49,55 +51,95 @@ final class WorkOrderStock
     }
 
     /**
-     * Books a material line against the stock: the line now takes `quantity` (0 when it is removed) of its article.
-     * A line without a known article (free text) takes nothing. What an earlier Gereed already took from stock for the
-     * article counts as booked: lines only take what goes beyond it (Melding: TAK-0331).
+     * Frees everything the work order reserves.
+     */
+    public function release(WorkOrder $workOrder): void
+    {
+        $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
+    }
+
+    /**
+     * Makes the stock taken by this work order exactly `$actual`: books per article only the difference with what it
+     * booked before. The caller holds the lock on the work order.
+     *
+     * An article in `$corrected` was put right by hand before: what comes back to stock leaves it again as a correction without
+     * the work order, so the stock stays as it is and the work order has taken exactly what it used.
+     *
+     * @param  array<string, int>  $actual  article id => ten-thousandths
+     * @param  list<string>  $corrected
      *
      * @throws WorkOrderRefused
      */
-    public function bookUsage(WorkOrder $workOrder, WorkOrderMaterial $line, int $quantityHundredths, ?string $articleId, ?User $actor): void
+    public function settle(WorkOrder $workOrder, array $actual, ?User $actor, array $corrected = []): void
     {
-        $source = 'verbruik:'.$line->id;
-        $wanted = $quantityHundredths * (Quantity::SCALE / 100);
-        try {
-            // Another article than before: return the old one first.
-            if ($line->stock_article_id !== null && $line->stock_booked !== 0 && $line->stock_article_id !== $articleId) {
-                $this->bookLine($workOrder, $line, $line->stock_article_id, 0, $source, $actor);
-                $line->stock_booked = 0;
+        $ids = array_values(array_unique([...array_keys($actual), ...array_keys($this->bookedOff($workOrder->id))]));
+        $this->ledger->lockArticles($ids);
+        $booked = $this->bookedOff($workOrder->id);
+        $articles = $this->articles->byIds($ids);
+        sort($ids);
+        foreach ($ids as $articleId) {
+            $delta = ($actual[$articleId] ?? 0) - ($booked[$articleId] ?? 0);
+            if ($delta === 0) {
+                continue;
             }
-            if ($articleId === null) {
-                $line->stock_article_id = null;
-                $line->stock_booked = 0;
-
-                return;
+            try {
+                $this->ledger->book($articleId, -$delta, $delta > 0 ? StockMovement::ISSUE : StockMovement::RETURN, 'nacalculatie:'.$workOrder->number, 'Nacalculatie '.$workOrder->number, $actor, false, $workOrder->id);
+                if ($delta < 0 && in_array($articleId, $corrected, true)) {
+                    $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, 'nacalculatie:'.$workOrder->number, 'Was al met de hand gecorrigeerd ('.$workOrder->number.')', $actor);
+                }
+            } catch (StockException $error) {
+                throw WorkOrderRefused::because('stock_refused', trim(($articles[$articleId]['code'] ?? '').': '.$error->getMessage(), ': '));
             }
-            $this->bookLine($workOrder, $line, $articleId, $wanted, $source, $actor);
-            $line->stock_article_id = $articleId;
-            $line->stock_booked = $wanted;
-        } catch (StockException $error) {
-            throw WorkOrderRefused::because('stock_refused', $error->getMessage());
         }
     }
 
     /**
-     * Per article (ten-thousandths) what the work order still needs: planned minus booked usage and minus what an
-     * earlier Gereed booked off, never below zero.
+     * What making the nacalculatie final for the first time would put back in stock because registering or Gereed booked
+     * more off before ADR 0170 (also double, TAK-0185). `corrected`: a correction upwards or a count was booked for the article since, so the stock was
+     * probably put right by hand already.
+     *
+     * @param  array<string, int>  $actual  article id => ten-thousandths
+     * @return array<string, array{quantity: int, corrected: bool}> per article, ten-thousandths
+     */
+    public function returns(WorkOrder $workOrder, array $actual): array
+    {
+        $returns = [];
+        foreach ($this->bookedOff($workOrder->id) as $articleId => $booked) {
+            $back = $booked - ($actual[$articleId] ?? 0);
+            if ($back <= 0) {
+                continue;
+            }
+            $last = StockMovement::query()->where('work_order_id', $workOrder->id)->where('article_id', $articleId)->max('created_at');
+            $returns[$articleId] = ['quantity' => $back, 'corrected' => StockMovement::query()->where('article_id', $articleId)->whereNull('work_order_id')->where('created_at', '>=', $last)
+                ->where(static fn (Builder $query): Builder => $query->where('kind', StockMovement::COUNT)->orWhere(static fn (Builder $either): Builder => $either->where('kind', StockMovement::CORRECTION)->where('quantity', '>', 0)))
+                ->exists()];
+        }
+
+        return $returns;
+    }
+
+    /**
+     * Per article (ten-thousandths) what the work order still needs, never below zero.
      *
      * @return array<string, int>
      */
     public function stillNeeded(WorkOrder $workOrder): array
     {
-        $planned = $this->planned($workOrder);
-        if ($planned === []) {
-            return [];
+        $wanted = $this->planned($workOrder);
+        $delivered = $this->orders->delivered([$workOrder])[$workOrder->id] ?? [];
+        foreach ($this->registered($workOrder->id) as $articleId => $quantity) {
+            $wanted[$articleId] = max($wanted[$articleId] ?? 0, $quantity - ($delivered[$articleId] ?? 0) * self::PER_HUNDREDTH);
+        }
+        foreach (WorkOrderExtra::query()->where('work_order_id', $workOrder->id)->where('kind', WorkOrderExtra::ARTICLE)->whereNotNull('article_id')->get(['article_id', 'quantity_hundredths']) as $extra) {
+            $wanted[(string) $extra->article_id] = ($wanted[(string) $extra->article_id] ?? 0) + $extra->quantity_hundredths * self::PER_HUNDREDTH;
         }
         foreach ($this->bookedOff($workOrder->id) as $articleId => $booked) {
-            if (isset($planned[$articleId])) {
-                $planned[$articleId] -= $booked;
+            if (isset($wanted[$articleId])) {
+                $wanted[$articleId] -= $booked;
             }
         }
 
-        return array_filter($planned, static fn (int $quantity): bool => $quantity > 0);
+        return array_filter($wanted, static fn (int $quantity): bool => $quantity > 0);
     }
 
     /**
@@ -108,57 +150,58 @@ final class WorkOrderStock
      */
     public function planned(WorkOrder $workOrder): array
     {
-        $materials = is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [];
-        $codes = [];
-        $ids = [];
-        foreach ($materials as $material) {
-            if (! is_array($material)) {
-                continue;
-            }
-            if (is_string($material['article_id'] ?? null) && $material['article_id'] !== '') {
-                $ids[] = $material['article_id'];
-            } elseif (is_string($material['code'] ?? null) && trim($material['code']) !== '') {
-                $codes[] = trim($material['code']);
-            }
-        }
-        $byId = $this->articles->byIds($ids);
-        $byCode = $codes === [] ? [] : $this->articles->byCodes($codes);
         $planned = [];
-        foreach ($materials as $material) {
-            if (! is_array($material) || ! is_int($material['quantity_hundredths'] ?? null) || $material['quantity_hundredths'] <= 0) {
-                continue;
+        foreach ($this->plannedLines($workOrder) as [$material, $article]) {
+            if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
+                $planned[$article['id']] = ($planned[$article['id']] ?? 0) + $material['quantity_hundredths'] * self::PER_HUNDREDTH;
             }
-            $id = is_string($material['article_id'] ?? null) ? $material['article_id'] : '';
-            $article = $id !== '' ? ($byId[$id] ?? null) : ($byCode[mb_strtoupper(trim(is_string($material['code'] ?? null) ? $material['code'] : ''))] ?? null);
-            if ($article === null || $article['is_group'] || $article['archived']) {
-                continue;
-            }
-            $planned[$article['id']] = ($planned[$article['id']] ?? 0) + $material['quantity_hundredths'] * (Quantity::SCALE / 100);
         }
 
         return $planned;
     }
 
     /**
+     * The free stock per article (on hand minus every reservation), as text.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    public function free(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $levels = $this->ledger->levels($ids);
+        $reserved = $this->ledger->reserved($ids);
+        $free = [];
+        foreach ($ids as $id) {
+            $free[$id] = Quantity::format(Quantity::parse($levels[$id]['on_hand'] ?? '0') - ($reserved[$id] ?? 0));
+        }
+
+        return $free;
+    }
+
+    /**
      * The stock picture of a work order for its screen: per planned article what the plan asks for, what is booked
-     * off, what this work order still reserves, and the stock of the warehouse.
+     * off, what this work order still reserves, and the stock of the warehouse. Registered material and Meerwerk outside the plan are in it too.
      *
      * @return list<array{article_id: string, code: string, name: string, unit: string, planned: string, used: string, reserved: string, on_hand: string, free: string, booked_off: bool}>
      */
     public function panel(WorkOrder $workOrder): array
     {
         $planned = $this->planned($workOrder);
-        if ($planned === []) {
+        $used = $this->bookedOff($workOrder->id);
+        $reservedHere = $this->reservations->totalsFor(Reservations::WORK_ORDER, $workOrder->id);
+        $ids = array_map(strval(...), array_keys($planned + $used + $reservedHere));
+        if ($ids === []) {
             return [];
         }
-        $ids = array_keys($planned);
         $articles = $this->articles->byIds($ids);
         $levels = $this->ledger->levels($ids);
         $reservedAll = $this->ledger->reserved($ids);
-        $reservedHere = $this->reservations->totalsFor(Reservations::WORK_ORDER, $workOrder->id);
-        $used = $this->bookedOff($workOrder->id);
         $rows = [];
-        foreach ($planned as $articleId => $quantity) {
+        foreach ($ids as $articleId) {
+            $quantity = $planned[$articleId] ?? 0;
             $article = $articles[$articleId] ?? null;
             if ($article === null) {
                 continue;
@@ -186,38 +229,17 @@ final class WorkOrderStock
      */
     public function unreserved(WorkOrder $workOrder): array
     {
-        $materials = is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [];
-        $ids = [];
-        $codes = [];
-        foreach ($materials as $material) {
-            if (! is_array($material)) {
-                continue;
-            }
-            if (is_string($material['article_id'] ?? null) && $material['article_id'] !== '') {
-                $ids[] = $material['article_id'];
-            } elseif (is_string($material['code'] ?? null) && trim($material['code']) !== '') {
-                $codes[] = trim($material['code']);
-            }
-        }
-        $byId = $this->articles->byIds($ids);
-        $byCode = $codes === [] ? [] : $this->articles->byCodes($codes);
         $result = ['not_in_stock' => [], 'choose_sub_item' => []];
-        foreach ($materials as $material) {
-            if (! is_array($material) || ! is_int($material['quantity_hundredths'] ?? null) || $material['quantity_hundredths'] <= 0) {
-                continue;
-            }
-            $id = is_string($material['article_id'] ?? null) ? $material['article_id'] : '';
-            $code = is_string($material['code'] ?? null) ? trim($material['code']) : '';
-            $article = $id !== '' ? ($byId[$id] ?? null) : ($byCode[mb_strtoupper($code)] ?? null);
+        foreach ($this->plannedLines($workOrder) as [$material, $article]) {
             if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
                 continue;
             }
             $key = $article !== null && $article['is_group'] && ! $article['archived'] ? 'choose_sub_item' : 'not_in_stock';
             $result[$key][] = [
-                'code' => $code !== '' ? $code : ($article['code'] ?? ''),
-                'description' => is_string($material['description'] ?? null) ? $material['description'] : '',
-                'quantity' => Quantity::format($material['quantity_hundredths'] * (Quantity::SCALE / 100)),
-                'unit' => is_string($material['unit'] ?? null) ? $material['unit'] : '',
+                'code' => $material['code'] !== '' ? $material['code'] : ($article['code'] ?? ''),
+                'description' => $material['description'],
+                'quantity' => Quantity::format($material['quantity_hundredths'] * self::PER_HUNDREDTH),
+                'unit' => $material['unit'],
             ];
         }
 
@@ -225,110 +247,60 @@ final class WorkOrderStock
     }
 
     /**
-     * Gereed: what is still reserved is booked off, unless usage was booked; then only the reservation lapses.
+     * The planned material lines with a quantity, each with its article (or null).
      *
-     * @throws WorkOrderRefused
+     * @return list<array{0: array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int}, 1: ArticleBrief|null}>
      */
-    private function complete(WorkOrder $workOrder, ?User $actor): void
+    private function plannedLines(WorkOrder $workOrder): array
     {
-        if ($this->used($workOrder->id) === []) {
-            try {
-                foreach ($this->stillNeeded($workOrder) as $articleId => $quantity) {
-                    $this->ledger->book($articleId, -$quantity, StockMovement::ISSUE, 'gereed:'.$workOrder->number, 'Werkorder gereed', $actor, false, $workOrder->id);
-                }
-            } catch (StockException $error) {
-                throw WorkOrderRefused::because('stock_refused', $error->getMessage());
+        $lines = [];
+        foreach (is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [] as $material) {
+            if (is_array($material) && ($line = WorkOrderData::material($material))['quantity_hundredths'] > 0) {
+                $lines[] = ['article_id' => $line['article_id'], 'code' => $line['code'], 'description' => $line['description'], 'unit' => $line['unit'], 'quantity_hundredths' => $line['quantity_hundredths']];
             }
         }
-        $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
+        $articles = $this->lookup->of($lines);
+
+        return array_map(static fn (int $index): array => [$lines[$index], $articles[$index]], array_keys($lines));
     }
 
     /**
-     * Per article (ten-thousandths) what is booked off for the work order: usage of its material lines plus the net
-     * movements an earlier Gereed booked (a later return on the same source counts back).
+     * Per article (ten-thousandths) what the material lines of the work order register, returns subtracted.
      *
      * @return array<string, int>
      */
-    private function bookedOff(string $workOrderId): array
+    private function registered(string $workOrderId): array
     {
-        $booked = $this->used($workOrderId);
-        foreach ($this->issuedAtDone($workOrderId) as $articleId => $issued) {
-            $booked[$articleId] = ($booked[$articleId] ?? 0) + $issued;
+        $registered = [];
+        foreach (WorkOrderMaterial::query()->where('work_order_id', $workOrderId)->whereNotNull('article_id')
+            ->groupBy('article_id')->selectRaw('article_id, sum(quantity_hundredths) as used')->get() as $row) {
+            $article = $row->getAttribute('article_id');
+            $used = $row->getAttribute('used');
+            if (is_string($article) && is_numeric($used)) {
+                $registered[$article] = (int) $used * self::PER_HUNDREDTH;
+            }
+        }
+
+        return $registered;
+    }
+
+    /**
+     * Per article (ten-thousandths) what this work order took from stock so far: every stock movement that carries the
+     * work order, whatever booked it.
+     *
+     * @return array<string, int>
+     */
+    public function bookedOff(string $workOrderId): array
+    {
+        $booked = [];
+        foreach (StockMovement::query()->where('work_order_id', $workOrderId)->groupBy('article_id')->selectRaw('article_id, sum(quantity) as moved')->get() as $row) {
+            $article = $row->getAttribute('article_id');
+            $moved = $row->getAttribute('moved');
+            if (is_string($article) && is_numeric($moved) && ($quantity = -Quantity::parse((string) $moved)) !== 0) {
+                $booked[$article] = $quantity;
+            }
         }
 
         return $booked;
-    }
-
-    /**
-     * Per article (ten-thousandths) what Gereed booked off for the work order, from the stock log (source
-     * `gereed:<number>`, positive = taken from stock).
-     *
-     * @return array<string, int>
-     */
-    private function issuedAtDone(string $workOrderId): array
-    {
-        $issued = [];
-        $rows = StockMovement::query()->where('work_order_id', $workOrderId)->where('source', 'like', 'gereed:%')
-            ->groupBy('article_id')->selectRaw('article_id, sum(quantity) as moved')->get();
-        foreach ($rows as $row) {
-            $moved = $row->getAttribute('moved');
-            $article = $row->getAttribute('article_id');
-            if (is_string($article) && is_numeric($moved)) {
-                $quantity = -Quantity::parse((string) $moved);
-                if ($quantity !== 0) {
-                    $issued[$article] = $quantity;
-                }
-            }
-        }
-
-        return $issued;
-    }
-
-    /**
-     * Booked usage per article (ten-thousandths) of the material lines of a work order.
-     *
-     * @return array<string, int>
-     */
-    private function used(string $workOrderId): array
-    {
-        $used = [];
-        $rows = WorkOrderMaterial::query()->where('work_order_id', $workOrderId)->whereNotNull('stock_article_id')
-            ->groupBy('stock_article_id')->selectRaw('stock_article_id, sum(stock_booked) as booked')->get();
-        foreach ($rows as $row) {
-            $booked = $row->getAttribute('booked');
-            $article = $row->getAttribute('stock_article_id');
-            if (is_string($article) && is_numeric($booked) && (int) $booked !== 0) {
-                $used[$article] = (int) $booked;
-            }
-        }
-
-        return $used;
-    }
-
-    /**
-     * Moves the stock for one line from what it booked so far to `$wanted` (ten-thousandths). The stock only moves for
-     * the part of the usage of all lines on this article that is not covered by what Gereed booked off (source
-     * `gereed:<number>`): material registered after Gereed does not take the same article a second time.
-     *
-     * @throws StockException
-     */
-    private function bookLine(WorkOrder $workOrder, WorkOrderMaterial $line, string $articleId, int $wanted, string $source, ?User $actor): void
-    {
-        $before = $line->stock_article_id === $articleId ? $line->stock_booked : 0;
-        $others = (int) WorkOrderMaterial::query()->where('work_order_id', $workOrder->id)->where('stock_article_id', $articleId)
-            ->whereKeyNot($line->id)->sum('stock_booked');
-        $covered = $this->issuedAtDone($workOrder->id)[$articleId] ?? 0;
-        $delta = max(0, $others + $wanted - $covered) - max(0, $others + $before - $covered);
-        if ($delta !== 0) {
-            $this->book($articleId, -$delta, $source, $workOrder, $actor);
-        }
-    }
-
-    /**
-     * @throws StockException
-     */
-    private function book(string $articleId, int $delta, string $source, WorkOrder $workOrder, ?User $actor): void
-    {
-        $this->ledger->book($articleId, $delta, $delta < 0 ? StockMovement::ISSUE : StockMovement::RETURN, $source, 'Materiaalverbruik '.$workOrder->number, $actor, false, $workOrder->id);
     }
 }

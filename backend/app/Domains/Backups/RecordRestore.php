@@ -223,7 +223,7 @@ final class RecordRestore
             return;
         }
         try {
-            $this->workOrderStock->sync($workOrder, null);
+            $this->workOrderStock->sync($workOrder);
         } catch (WorkOrderRefused $refused) {
             report($refused);
         }

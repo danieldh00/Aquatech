@@ -43,6 +43,14 @@ interface OrderStock
     public function returnFractions(WebOrder $order): void;
 
     /**
+     * What `issueFractions` booked off and is still off, per order.
+     *
+     * @param  list<string>  $orderNumbers
+     * @return array<string, array<string, int>> order number => article id => hundredths
+     */
+    public function issuedFractions(array $orderNumbers): array;
+
+    /**
      * Frees what an order still holds (cancelled, or the online payment expired).
      */
     public function release(WebOrder $order): void;
