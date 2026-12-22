@@ -3,6 +3,7 @@
 namespace App\Support\ApiToken;
 
 use FilesystemIterator;
+use Illuminate\Support\Facades\File;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -50,7 +51,7 @@ final class ExpiredCacheFiles
 
                 continue;
             }
-            if (preg_match(self::NAME, $entry->getFilename()) === 1 && $this->expired($entry->getPathname(), $now) && @unlink($entry->getPathname())) {
+            if (preg_match(self::NAME, $entry->getFilename()) === 1 && $this->expired($entry->getPathname(), $now) && File::delete($entry->getPathname())) {
                 $removed++;
             }
         }
