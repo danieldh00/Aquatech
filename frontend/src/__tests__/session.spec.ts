@@ -68,9 +68,13 @@ describe('can', () => {
 
   it('answers from the rights of the signed-in user, and no for a guest', async () => {
     expect(can('beheer')).toBe(false)
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
-    expect(can('plannen')).toBe(true)
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen.inzien', 'plannen.bewerken'] }] }))
+    expect(can('plannen.inzien')).toBe(true)
     expect(can('beheer')).toBe(false)
+    // `|` asks for one of them, `+` for both.
+    expect(can('beheer|plannen.bewerken')).toBe(true)
+    expect(can('plannen.inzien+plannen.bewerken')).toBe(true)
+    expect(can('plannen.inzien+beheer')).toBe(false)
   })
 })
 

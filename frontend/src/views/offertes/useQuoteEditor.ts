@@ -128,7 +128,8 @@ export function useQuoteEditor() {
   const acting = useSubmit()
 
   const isNew = computed(() => route.params.id === 'nieuw')
-  const locked = computed(() => quote.value?.locked === true)
+  /** After an acceptance, and for a role that may only view: no preview, no autosave. */
+  const locked = computed(() => quote.value?.locked === true || !can('offertes.bewerken'))
   const title = computed(() => (isNew.value ? 'Nieuwe offerte' : `Offerte ${quote.value?.number ?? ''}`))
 
   const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))

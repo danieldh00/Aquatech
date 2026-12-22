@@ -65,7 +65,7 @@ const columns = computed(() => [
   { key: 'expected', label: 'Verwacht', sortKey: 'expected_qty', align: 'right' as const },
   { key: 'counted', label: 'Geteld', align: 'right' as const },
   { key: 'difference', label: 'Verschil', align: 'right' as const },
-  { key: 'value', label: 'Waarde verschil', align: 'right' as const },
+  { key: 'value', label: 'Waarde verschil', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   ...(running.value ? [{ key: 'actions', label: 'Acties', align: 'right' as const }] : []),
 ])
 const filterOptions = [

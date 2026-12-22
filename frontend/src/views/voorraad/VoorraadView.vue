@@ -34,6 +34,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { can } from '@/session'
 
 /**
  * Artikelen > Voorraad: stock per article with location and minimum, the KPI's (in stock, below minimum, shortage,
@@ -64,7 +65,7 @@ const columns = [
   { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
   { key: 'available', label: 'Beschikbaar', align: 'right' as const },
   { key: 'min_qty', label: 'Minimum', align: 'right' as const },
-  { key: 'value', label: 'Waarde', align: 'right' as const },
+  { key: 'value', label: 'Waarde', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'actions', label: 'Acties', align: 'right' as const },
 ]
 const showOptions = [
@@ -85,7 +86,9 @@ const kpis = computed(() => {
     { label: 'Op voorraad', value: String(values.in_stock) },
     { label: 'Onder minimum', value: String(values.below_minimum) },
     { label: 'Tekort', value: String(values.shortage) },
-    { label: values.unknown_articles > 0 ? `Waarde inkoop (${String(values.unknown_articles)} zonder prijs)` : 'Waarde inkoop', value: formatCents(values.value_cents) },
+    ...(can('gegevens.inkoopprijzen')
+      ? [{ label: values.unknown_articles > 0 ? `Waarde inkoop (${String(values.unknown_articles)} zonder prijs)` : 'Waarde inkoop', value: formatCents(values.value_cents) }]
+      : []),
   ]
 })
 
@@ -264,7 +267,7 @@ function dateTime(value: string): string {
 <template>
   <UiPageHeader
     title="Voorraad"
-    subtitle="Voorraad per artikel met locatie, minimum en waarde tegen inkoopprijs."
+    subtitle="Voorraad per artikel met locatie en minimum."
   />
 
   <div class="stack">
@@ -375,7 +378,10 @@ function dateTime(value: string): string {
           :total="total"
           :page-sizes="[25, 50, 100, 200]"
         />
-        <p class="muted">
+        <p
+          v-if="can('gegevens.inkoopprijzen')"
+          class="muted"
+        >
           * Een deel van de voorraad heeft geen inkoopprijs; die telt niet mee in de waarde.
         </p>
       </div>
@@ -391,7 +397,7 @@ function dateTime(value: string): string {
     >
       <p class="muted">
         {{ detail.name }}: {{ formatQuantity(detail.on_hand) }} {{ detail.unit }} op voorraad, {{ formatQuantity(detail.reserved) }} gereserveerd,
-        {{ formatQuantity(detail.available) }} beschikbaar. Waarde {{ formatCents(detail.value_cents) }}.
+        {{ formatQuantity(detail.available) }} beschikbaar.<template v-if="can('gegevens.inkoopprijzen')"> Waarde {{ formatCents(detail.value_cents) }}.</template>
       </p>
 
       <UiEditArea right="voorraad.bewerken" note>

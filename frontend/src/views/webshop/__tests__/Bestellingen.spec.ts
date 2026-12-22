@@ -225,7 +225,7 @@ describe('Bestellingen', () => {
 
   it('shows the shipments, saves a tracking code and ships what is ready', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
     const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
     const pickOrder = {
@@ -264,7 +264,7 @@ describe('Bestellingen', () => {
   })
   it('makes the packing slip of one order from its detail', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
     const pickOrder = {
       id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
@@ -287,7 +287,7 @@ describe('Bestellingen', () => {
   })
   it('downloads the packing slip of one shipment from the order detail', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
     const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
     const pickOrder = {
@@ -311,7 +311,7 @@ describe('Bestellingen', () => {
   })
   it('asks a reason and the real stock when a line ships short', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick', 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
     const pickOrder = {
       id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,

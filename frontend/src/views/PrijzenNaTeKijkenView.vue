@@ -36,7 +36,7 @@ const columns = [
   { key: 'pick', label: 'Kies' },
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
-  { key: 'cost', label: 'Kostprijs', sortKey: 'cost_cents' },
+  { key: 'cost', label: 'Kostprijs', right: 'gegevens.inkoopprijzen', sortKey: 'cost_cents' },
   { key: 'current', label: 'Verkoop nu', sortKey: 'current_cents' },
   { key: 'proposed', label: 'Voorstel', sortKey: 'proposed_cents' },
   { key: 'difference', label: 'Verschil', sortKey: 'difference_pct' },

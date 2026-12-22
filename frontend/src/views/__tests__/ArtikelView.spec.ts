@@ -119,7 +119,7 @@ describe('ArtikelView', () => {
       value_cents: 0, value_complete: true, layers: [], movements: [], reservations: [],
     }
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper, calls } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article()],
       [`GET /api/stock/articles/${articleId}`]: [200, line],
@@ -142,7 +142,7 @@ describe('ArtikelView', () => {
       value_cents: 0, value_complete: true, layers: [], movements: [], reservations: [],
     }
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article({ stock_managed: false })],
       [`GET /api/stock/articles/${articleId}`]: [200, line],
@@ -154,7 +154,7 @@ describe('ArtikelView', () => {
 
   it('says why the stock figures are missing instead of hiding them (Melding: TAK-0078)', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article()],
       [`GET /api/stock/articles/${articleId}`]: [500, { message: 'Server error' }],

@@ -287,7 +287,7 @@ describe('Offertes', () => {
   })
 
   it('applies and saves a template', async () => {
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'nacalculatie'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     vi.useFakeTimers()
     const template = {
       id: 'sjabloon-1', name: 'Gazon', intro: 'Intro tekst', terms: 'Voorwaarden',
@@ -329,7 +329,7 @@ describe('Offertes', () => {
     })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
     await flushPromises()
-    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('fieldset.qt-fieldset').attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('ligt vast')
     expect(wrapper.text()).toContain('Akkoord door Jan Tuin')
     expect(wrapper.text()).toContain('Factuur maken')

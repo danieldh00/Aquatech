@@ -149,7 +149,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
       {{ notice }}
     </UiAlert>
     <UiAlert
-      v-if="locked"
+      v-if="quote?.locked"
       tone="info"
     >
       Deze offerte is akkoord en ligt vast. Je kunt hem niet meer wijzigen.

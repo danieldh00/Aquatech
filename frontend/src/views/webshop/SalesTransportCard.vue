@@ -25,6 +25,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { useSupplierOptions } from '../inkoop/supplier-options'
+import { can } from '@/session'
 
 /**
  * Transport orders and price requests of one sales shipment (Melding: TAK-0034). A price request ("Prijsaanvraag,
@@ -190,6 +191,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             class="form-actions"
           >
             <UiButton
+v-if="can('inkoop.versturen')"
               variant="primary"
               :busy="submit.busy.value"
               @click="send(order)"

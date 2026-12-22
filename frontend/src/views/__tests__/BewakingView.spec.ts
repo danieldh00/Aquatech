@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import { signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import type { Incident, MonitoringOverview } from '@/api/monitoring'
 
 import BewakingView from '../BewakingView.vue'
@@ -62,6 +62,8 @@ function bodyOf(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknown 
   const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === method)
   return call?.[1]?.body === undefined ? undefined : JSON.parse(call[1].body as string)
 }
+
+beforeEach(() => signIn())
 
 describe('BewakingView', () => {
   afterEach(() => {

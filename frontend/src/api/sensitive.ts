@@ -6,7 +6,7 @@ import * as z from 'zod/mini'
  * and which stays NaN in a sum; a left-out nullable field becomes null and a left-out text empty.
  */
 export function sensitiveNumber() {
-  return z.pipe(z.optional(z.number()), z.transform((value: number | undefined) => value ?? Number.NaN))
+  return z.pipe(z.optional(z.int()), z.transform((value: number | undefined) => value ?? Number.NaN))
 }
 
 /** For a field that may be null of its own. */

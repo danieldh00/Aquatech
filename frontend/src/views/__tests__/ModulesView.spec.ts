@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import { signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { modulesOverview } from '@/__tests__/settings-fixtures'
 
 import ModulesView from '../ModulesView.vue'
@@ -13,6 +13,8 @@ async function mountWith(routes: Routes) {
   await flushPromises()
   return { wrapper, fetchSpy }
 }
+
+beforeEach(() => signIn())
 
 describe('ModulesView', () => {
   afterEach(() => {

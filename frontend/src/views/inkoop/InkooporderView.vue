@@ -122,8 +122,8 @@ const columns = computed(() => {
       article,
       { key: 'sku', label: 'Art.nr. leverancier' },
       { key: 'quantity', label: 'Aantal' },
-      { key: 'price', label: 'Prijs per eenheid (€)' },
-      { key: 'amount', label: 'Bedrag', align: 'right' as const },
+      { key: 'price', label: 'Prijs per eenheid (€)', right: 'gegevens.inkoopprijzen' },
+      { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', align: 'right' as const },
       { key: 'actions', label: 'Acties', align: 'right' as const },
     ]
   }
@@ -133,12 +133,12 @@ const columns = computed(() => {
     { key: 'ordered', label: 'Besteld', align: 'right' as const },
     { key: 'received', label: 'Ontvangen', align: 'right' as const },
     { key: 'open', label: 'Nog open', align: 'right' as const },
-    { key: 'unit_cost', label: 'Prijs', align: 'right' as const },
-    { key: 'amount', label: 'Bedrag', align: 'right' as const },
+    { key: 'unit_cost', label: 'Prijs', right: 'gegevens.inkoopprijzen', align: 'right' as const },
+    { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', align: 'right' as const },
     ...(hasFreightLines.value
       ? [
           { key: 'freight', label: 'Vracht', align: 'right' as const },
-          { key: 'cost_incl', label: 'Kostprijs per eenheid incl. vracht', align: 'right' as const },
+          { key: 'cost_incl', label: 'Kostprijs per eenheid incl. vracht', right: 'gegevens.inkoopprijzen', align: 'right' as const },
         ]
       : []),
     ...(receiving.value ? [{ key: 'receive', label: 'Nu ontvangen' }] : []),

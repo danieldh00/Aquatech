@@ -160,9 +160,9 @@ const itemColumns = [
   { key: 'category', label: 'Categorie' },
   { key: 'qty', label: 'Aantal', align: 'right' as const },
   { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
-  { key: 'cost', label: 'Inkoop', align: 'right' as const },
+  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
-  { key: 'margin', label: 'Marge', align: 'right' as const },
+  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
 ]
 </script>
 

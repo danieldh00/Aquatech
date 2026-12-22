@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner as everything, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import { useBeheerTrail } from '@/composables/useSubmit'
 
 import AppHeader from '../AppHeader.vue'
+
+/** A role without the domains of the warehouse, so the menu stays small. */
+const HIDDEN = ['artikelen', 'voorraad', 'inkoop', 'magazijn', 'rapportages']
+const owner = { ...everything, rights: everything.rights.filter((right) => !HIDDEN.includes(right.split('.')[0] ?? '')) }
 
 function makeRouter() {
   return createRouter({
@@ -59,6 +63,7 @@ function makeRouter() {
       { path: '/werkorders/urenstaat', name: 'timesheet', component: { template: '<div />' } },
       { path: '/meldingen', name: 'meldingen', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
+      { path: '/beheer', name: 'beheer', component: { template: '<div />' } },
       { path: '/plannen', name: 'plans', component: { template: '<div />' } },
       { path: '/beheer/sproeiers', name: 'sprinklers', component: { template: '<div />' } },
       { path: '/facturen/visma', name: 'visma', component: { template: '<div />' } },
@@ -211,7 +216,7 @@ describe('AppHeader rights', () => {
     expect(wrapper.text()).not.toContain('Gebruikers')
     expect(wrapper.text()).not.toContain('Rollen')
 
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen.inzien'] }] }))
     await flushPromises()
     expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Planner & werk'])
     expect(wrapper.findAll('.at-nav-single a')).toHaveLength(0)

@@ -1,0 +1,341 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import type { Right, RightsCatalogue } from '@/api/team'
+import { neededBy } from '@/utils/rights'
+import { actionsOf, levelOf, mobileOf, shortLabel, withLevel, withRight } from '@/utils/role-rights'
+
+/** Domains by group with a level, extra actions and the mobile app per domain (option A, Melding: TAK-0338). */
+const props = defineProps<{ catalogue: RightsCatalogue }>()
+
+const rights = defineModel<string[]>({ required: true })
+
+const levels = computed(() => [['', 'Geen'], ...Object.entries(props.catalogue.levels)] as [string, string][])
+
+const groups = computed(() =>
+  Object.entries(props.catalogue.groups).map(([key, label]) => ({
+    key,
+    label,
+    rows: props.catalogue.domains
+      .filter((domain) => domain.group === key)
+      .map((domain) => {
+        const level = levelOf(domain.key, rights.value, props.catalogue)
+        return { ...domain, level, canAct: level === 'bewerken' || level === 'volledig', actions: actionsOf(domain.key, props.catalogue), mobile: mobileOf(domain.key, props.catalogue) }
+      }),
+  })),
+)
+
+/** The right that only the fixed role Beheerder has. */
+const locked = computed(() => props.catalogue.data.filter((right) => right.locked))
+
+function setLevel(domain: string, level: string): void {
+  rights.value = withLevel(domain, level, rights.value, props.catalogue)
+}
+
+function toggle(right: Right, on: boolean): void {
+  rights.value = withRight(right.key, on, rights.value, props.catalogue)
+}
+
+/** Another chosen action needs this one ("Goedkeuren" needs "Alle plannen"). */
+function isNeeded(right: Right): boolean {
+  return neededBy(right.key, rights.value, props.catalogue.data).length > 0
+}
+</script>
+
+<template>
+  <div class="rm">
+    <div
+      class="rm-row rm-head"
+      aria-hidden="true"
+    >
+      <span>Domein</span>
+      <span>Niveau</span>
+      <span>Extra acties</span>
+      <span>Mobiel</span>
+    </div>
+    <section
+      v-for="group in groups"
+      :key="group.key"
+      :aria-labelledby="`rm-${group.key}`"
+    >
+      <h3
+        :id="`rm-${group.key}`"
+        class="rm-group"
+      >
+        {{ group.label }}
+      </h3>
+      <template v-if="group.key === 'beheer'">
+        <div
+          v-for="right in locked"
+          :key="right.key"
+          class="rm-row"
+        >
+          <div class="rm-name">
+            <b>{{ right.label }}</b>
+            <span class="hint">{{ right.description }}</span>
+          </div>
+          <span class="rm-locked">🔒 Alleen Beheerder</span>
+        </div>
+      </template>
+      <div
+        v-for="row in group.rows"
+        :key="row.key"
+        class="rm-row"
+        :data-domain="row.key"
+      >
+        <div class="rm-name">
+          <b>{{ row.label }}</b>
+          <span class="hint">{{ row.description }}</span>
+        </div>
+        <div
+          class="rm-levels"
+          role="radiogroup"
+          :aria-label="`Niveau ${row.label}`"
+        >
+          <label
+            v-for="[level, label] in levels"
+            :key="level"
+            :class="{ on: row.level === level, none: level === '' }"
+          >
+            <input
+              type="radio"
+              :name="`niveau-${row.key}`"
+              :value="level"
+              :checked="row.level === level"
+              @change="setLevel(row.key, level)"
+            >{{ label }}
+          </label>
+        </div>
+        <div class="rm-actions">
+          <label
+            v-for="action in row.actions"
+            :key="action.key"
+            class="rm-chip"
+            :class="{ on: rights.includes(action.key), off: !row.canAct }"
+            :title="row.canAct ? action.description : `${action.description} Kan vanaf niveau Bewerken.`"
+          >
+            <input
+              type="checkbox"
+              :name="action.key"
+              :checked="rights.includes(action.key)"
+              :disabled="!row.canAct || isNeeded(action)"
+              @change="toggle(action, ($event.target as HTMLInputElement).checked)"
+            ><span aria-hidden="true">{{ rights.includes(action.key) ? '✓' : '+' }}</span> {{ shortLabel(action) }}
+          </label>
+        </div>
+        <label
+          v-if="row.mobile"
+          class="rm-mobile"
+        >
+          <input
+            type="checkbox"
+            :name="row.mobile.key"
+            :aria-label="row.mobile.label"
+            :checked="rights.includes(row.mobile.key)"
+            :disabled="row.level === ''"
+            @change="toggle(row.mobile, ($event.target as HTMLInputElement).checked)"
+          >
+          <span
+            class="rm-mobile__text"
+            aria-hidden="true"
+          >Mobiel</span>
+        </label>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.rm-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) auto minmax(0, 1fr) 52px;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.rm-head {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* The level column is as wide as the segmented control below it. */
+.rm-head span:nth-child(2) {
+  width: 292px;
+}
+
+.rm-head span:last-child {
+  grid-column: 4;
+}
+
+.rm-group {
+  margin: 18px 0 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.rm-name b,
+.rm-name .hint {
+  display: block;
+}
+
+.rm-name .hint {
+  font-size: 0.8125rem;
+}
+
+.rm-locked {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.rm-levels {
+  display: grid;
+  grid-template-columns: 58px 62px 86px 86px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.rm-levels label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.rm-levels label + label {
+  border-left: 1px solid var(--color-border);
+}
+
+.rm-levels label.on {
+  color: #fff;
+  background: var(--at-navy);
+}
+
+.rm-levels label.on.none {
+  color: var(--color-text);
+  background: var(--color-border);
+}
+
+/* The real control covers its label: clickable and focusable, but not drawn. */
+.rm-levels input,
+.rm-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.rm-levels label:focus-within,
+.rm-chip:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.rm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rm-chip {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.rm-chip.on {
+  border-color: var(--at-green);
+  color: var(--at-green-dark);
+  background: var(--at-green-soft);
+  font-weight: 600;
+}
+
+.rm-chip.off {
+  border-style: dashed;
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.rm-mobile {
+  grid-column: 4;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.rm-mobile input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.rm-mobile__text {
+  display: none;
+}
+
+@media (width <= 1180px) {
+  .rm-head {
+    display: none;
+  }
+
+  .rm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rm-levels,
+  .rm-actions {
+    grid-column: 1 / -1;
+  }
+
+  .rm-levels {
+    grid-template-columns: 1fr 1fr 1.25fr 1.25fr;
+    max-width: 420px;
+  }
+
+  .rm-levels label {
+    min-height: 40px;
+  }
+
+  .rm-actions:empty {
+    display: none;
+  }
+
+  .rm-mobile {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .rm-mobile__text {
+    display: inline;
+    font-size: 0.8125rem;
+    color: var(--color-text-muted);
+  }
+}
+</style>

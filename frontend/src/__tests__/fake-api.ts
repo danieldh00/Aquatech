@@ -1,6 +1,9 @@
 import { vi } from 'vitest'
 
 import { createApiClient, type ApiClient } from '@/api/http'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import { ALL_RIGHTS } from './all-rights'
 
 export type Routes = Record<string, [number, unknown?]>
 
@@ -39,5 +42,11 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'facturen', 'beheer'],
+  rights: [...ALL_RIGHTS],
+}
+
+/** Signs in for a test: as the owner with every right, or with only these rights. */
+export async function signIn(rights: readonly string[] = ALL_RIGHTS): Promise<void> {
+  resetSessionForTests()
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...rights] }] }))
 }

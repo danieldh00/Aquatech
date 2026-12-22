@@ -31,7 +31,7 @@ const columns = [
   { key: 'status', label: 'Status' },
   { key: 'delivery', label: 'Levering' },
   { key: 'mail', label: 'Gemaild' },
-  { key: 'total', label: 'Bedrag', align: 'right' as const },
+  { key: 'total', label: 'Bedrag', right: 'gegevens.inkoopprijzen', align: 'right' as const },
 ]
 
 /** Loads the orders; a failure only hides the table, the rest of the page stays. */

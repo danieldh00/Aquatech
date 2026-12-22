@@ -8,7 +8,7 @@ import { platformOf, showInstallTip } from '../install-tip'
 import { PWA_SCREENS, screenAllowed, screensFor } from '../pwa-screens'
 import { pwaRoutes } from '../router'
 
-const withPwa = { ...owner, rights: [...owner.rights, 'pwa'], modules: {} }
+const withPwa = { ...owner, modules: {} }
 
 describe('pwaAccess', () => {
   it('asks to sign in without a session', () => {
@@ -24,7 +24,7 @@ describe('pwaAccess', () => {
   })
 
   it('refuses a role without the right Mobiele app', () => {
-    expect(pwaAccess({ ...withPwa, rights: owner.rights })).toBe('no-right')
+    expect(pwaAccess({ ...withPwa, rights: owner.rights.filter((right) => right !== 'mobiel.app') })).toBe('no-right')
   })
 
   it('opens the app for a role with the right while the module is on', () => {
@@ -38,8 +38,8 @@ describe('pwaAccess', () => {
 
 describe('screensFor', () => {
   it('shows only the screens the role and the modules allow', () => {
-    const labels = screensFor((right) => right === 'pwa.inkoop', () => true).map((screen) => screen.label)
-    expect(labels).toEqual(['Start', 'Gesprek vastleggen', 'Inkooporders'])
+    const labels = screensFor((right) => ['mobiel.app', 'mobiel.inkoop', 'mobiel.inkoop+inkoop.bewerken'].includes(right), () => true).map((screen) => screen.label)
+    expect(labels).toEqual(['Start', 'Gesprek vastleggen', 'Inkooporders', 'Notities'])
   })
 
   it('hides a screen whose module is off', () => {
@@ -48,9 +48,9 @@ describe('screensFor', () => {
     expect(labels).toContain('Picken')
   })
 
-  it('opens Ontvangen only with the right Mobiele app: ontvangst', () => {
-    expect(screensFor((right) => right === 'orderpick', () => true).map((screen) => screen.label)).not.toContain('Ontvangen')
-    expect(screenAllowed('/ontvangst', (right) => right === 'pwa.ontvangst', () => true)).toBe(true)
+  it('opens Ontvangen only with the right Mobiele app: Voorraad', () => {
+    expect(screensFor((right) => right === 'mobiel.magazijn', () => true).map((screen) => screen.label)).not.toContain('Ontvangen')
+    expect(screenAllowed('/ontvangst', (right) => right === 'mobiel.voorraad', () => true)).toBe(true)
   })
 
   it('hides a part switched off in Beheer > Modules, and a part whose own module is off', () => {
@@ -68,13 +68,13 @@ describe('screensFor', () => {
 
   it('shows each new part only with its own right', () => {
     const only = (right: string) => screensFor((given) => given === right, () => true).map((screen) => screen.label)
-    expect(only('pwa.planning')).toEqual(['Start', 'Planning'])
-    expect(only('pwa.werkbon')).toEqual(['Start', 'Werkbon'])
-    expect(only('pwa.klanten')).toEqual(['Start', 'Klanten'])
-    expect(only('pwa.artikel')).toEqual(['Start', 'Voorraad'])
-    expect(only('pwa.offerte')).toEqual(['Start', 'Offerte'])
-    expect(only('pwa.notities')).toEqual(['Start', 'Notities'])
-    expect(only('pwa.facturen')).toEqual(['Start', 'Facturen'])
+    expect(only('mobiel.planning')).toEqual(['Start', 'Planning'])
+    expect(only('mobiel.werkorders')).toEqual(['Start', 'Werkbon'])
+    expect(only('mobiel.klanten')).toEqual(['Start', 'Klanten'])
+    expect(only('mobiel.artikelen')).toEqual(['Start', 'Voorraad'])
+    expect(only('mobiel.offertes+offertes.bewerken')).toEqual(['Start', 'Offerte'])
+    expect(only('mobiel.app')).toEqual(['Start', 'Notities'])
+    expect(only('mobiel.facturen')).toEqual(['Start', 'Facturen'])
   })
 
   it('names only paths inside the app that its router knows', () => {

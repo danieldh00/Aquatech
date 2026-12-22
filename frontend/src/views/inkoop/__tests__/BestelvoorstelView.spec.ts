@@ -49,7 +49,7 @@ function button(wrapper: ReturnType<typeof mount>, text: string) {
 describe('BestelvoorstelView', () => {
   beforeEach(async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
   })
 
   afterEach(() => {

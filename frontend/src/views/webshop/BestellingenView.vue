@@ -64,8 +64,8 @@ const columns = [
   { key: 'created', label: 'Besteld' },
   { key: 'source', label: 'Bron' },
   { key: 'customer', label: 'Klant' },
-  { key: 'email', label: 'E-mail' },
-  { key: 'total', label: 'Totaal', align: 'right' as const },
+  { key: 'email', label: 'E-mail', right: 'gegevens.klantcontact' },
+  { key: 'total', label: 'Totaal', right: 'gegevens.verkoopprijzen', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
 

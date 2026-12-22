@@ -67,8 +67,8 @@ const columns = [
   { key: 'name', label: 'Naam' },
   { key: 'company_name', label: 'Bedrijf' },
   { key: 'address', label: 'Adres' },
-  { key: 'email', label: 'E-mail' },
-  { key: 'phone', label: 'Telefoon' },
+  { key: 'email', label: 'E-mail', right: 'gegevens.klantcontact' },
+  { key: 'phone', label: 'Telefoon', right: 'gegevens.klantcontact' },
   { key: 'group', label: 'Groep' },
 ]
 

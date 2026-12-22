@@ -49,15 +49,15 @@ export const orderSummarySchema = z.object({
   ordered_at: z.nullable(z.string()),
   closed_at: z.nullable(z.string()),
   line_count: z.int().check(z.nonnegative()),
-  total_cents: sensitiveNumber(),
+  total_cents: sensitiveNullable(z.int()),
   open_quantity: quantitySchema,
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
 const backupSchema = z.object({
   preferred_supplier_name: z.string(),
-  extra_per_unit_cents: sensitiveNumber(),
-  extra_cents: sensitiveNumber(),
+  extra_per_unit_cents: sensitiveNullable(z.int()),
+  extra_cents: sensitiveNullable(z.int()),
 })
 
 export const orderLineSchema = z.object({
@@ -73,8 +73,8 @@ export const orderLineSchema = z.object({
   quantity: quantitySchema,
   received_quantity: quantitySchema,
   open_quantity: quantitySchema,
-  unit_cost_cents: sensitiveNumber(),
-  amount_cents: sensitiveNumber(),
+  unit_cost_cents: sensitiveNullable(z.int()),
+  amount_cents: sensitiveNullable(z.int()),
   /** Freight share and cost incl. freight of a received line (TAK-0093); null while unknown. */
   freight_cents: z.optional(z.nullable(centsSchema)),
   cost_incl_freight_cents: z.optional(z.nullable(centsSchema)),
@@ -143,14 +143,14 @@ export const proposalItemSchema = z.object({
   backorder_orders: z.array(z.string()),
   pack_plan: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_cents: sensitiveNumber(), count: z.int() })),
   order_quantity: quantitySchema,
-  unit_cost_cents: sensitiveNumber(),
-  amount_cents: sensitiveNumber(),
+  unit_cost_cents: sensitiveNullable(z.int()),
+  amount_cents: sensitiveNullable(z.int()),
   supplier: z.nullable(supplierRefSchema),
   supplier_sku: z.nullable(z.string()),
 })
 export type ProposalItem = z.infer<typeof proposalItemSchema>
 
-export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: sensitiveNumber() })
+export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: sensitiveNullable(z.int()) })
 export type Proposal = z.infer<typeof proposalSchema>
 
 const dismissedSchema = z.object({ article_id: z.guid(), code: z.string(), name: z.string(), dismissed_at: z.string() })
@@ -204,8 +204,8 @@ export const priceListPreviewSchema = z.object({
       changes: z.array(z.object({ label: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })),
       article_id: z.nullable(z.guid()),
       article_code: z.nullable(z.string()),
-      old_cost_price_cents: sensitiveNumber(),
-      new_cost_price_cents: sensitiveNumber(),
+      old_cost_price_cents: sensitiveNullable(z.int()),
+      new_cost_price_cents: sensitiveNullable(z.int()),
       old_sale_price_cents: centsSchema,
       new_sale_price_cents: centsSchema,
       /** The discount used for a gross price, with where it came from (artikel, categorie, lijst, leverancier). */

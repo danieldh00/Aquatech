@@ -1,0 +1,22 @@
+/** Every right of the fixed role beheerder (backend: `Rights::forKind('medewerker')`), for unit and e2e tests. */
+export const ALL_RIGHTS: readonly string[] = [
+  'plannen.inzien', 'plannen.bewerken', 'plannen.volledig', 'plannen.alle', 'plannen.goedkeuren',
+  'offertes.inzien', 'offertes.bewerken', 'offertes.volledig', 'offertes.alle', 'offertes.versturen',
+  'klanten.inzien', 'klanten.bewerken', 'klanten.volledig', 'klanten.exporteren',
+  'verkooporders.inzien', 'verkooporders.bewerken', 'verkooporders.volledig', 'verkooporders.retour', 'verkooporders.terugbetalen',
+  'werkorders.inzien', 'werkorders.bewerken', 'werkorders.volledig', 'werkorders.uitvoerder',
+  'planning.inzien', 'planning.bewerken', 'planning.volledig',
+  'artikelen.inzien', 'artikelen.bewerken', 'artikelen.volledig', 'artikelen.prijzen', 'artikelen.importexport',
+  'voorraad.inzien', 'voorraad.bewerken', 'voorraad.volledig', 'voorraad.correctie',
+  'inkoop.inzien', 'inkoop.bewerken', 'inkoop.volledig', 'inkoop.versturen',
+  'magazijn.inzien', 'magazijn.bewerken', 'magazijn.volledig', 'magazijn.labels',
+  'facturen.inzien', 'facturen.bewerken', 'facturen.volledig', 'facturen.crediteren', 'facturen.boekhouding',
+  'rapportages.inzien', 'rapportages.bewerken', 'rapportages.volledig',
+  'webshop.inzien', 'webshop.bewerken', 'webshop.volledig', 'webshop.publiceren',
+  'nieuws.inzien', 'nieuws.bewerken', 'nieuws.volledig',
+  'instellingen.inzien', 'instellingen.bewerken', 'instellingen.volledig',
+  'systeem.inzien', 'systeem.bewerken', 'systeem.volledig',
+  'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+  'mobiel.app', 'mobiel.offertes', 'mobiel.klanten', 'mobiel.werkorders', 'mobiel.planning', 'mobiel.artikelen', 'mobiel.voorraad', 'mobiel.inkoop', 'mobiel.magazijn', 'mobiel.facturen',
+  'beheer',
+]

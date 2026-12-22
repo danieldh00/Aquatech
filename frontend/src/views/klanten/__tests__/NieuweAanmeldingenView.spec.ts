@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 
 import NieuweAanmeldingenView from '../NieuweAanmeldingenView.vue'
 import { klantenRouter } from './klanten-router'
@@ -23,6 +23,8 @@ const list = {
     signUp(ERROR, { name: 'J. Jansen', vat_number: 'NL009999999B01', vat_status: 'onbereikbaar' }),
   ],
 }
+
+beforeEach(() => signIn())
 
 describe('NieuweAanmeldingenView', () => {
   afterEach(() => {

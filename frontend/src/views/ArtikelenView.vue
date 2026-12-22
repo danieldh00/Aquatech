@@ -49,7 +49,9 @@ const kpiItems = computed(() => {
     { value: values.below_minimum, label: 'onder de minimumvoorraad' },
     { value: values.shortage, label: 'met tekort (meer gereserveerd dan er ligt)' },
     { value: values.reserving_orders ?? 0, label: 'open werkorders met een reservering' },
-    { value: formatCents(values.value_cents), label: values.unknown_articles > 0 ? `voorraadwaarde (inkoop, ${String(values.unknown_articles)} zonder prijs)` : 'voorraadwaarde (inkoop)' },
+    ...(can('gegevens.inkoopprijzen')
+      ? [{ value: formatCents(values.value_cents), label: values.unknown_articles > 0 ? `voorraadwaarde (inkoop, ${String(values.unknown_articles)} zonder prijs)` : 'voorraadwaarde (inkoop)' }]
+      : []),
   ]
 })
 
@@ -107,9 +109,9 @@ const columns = [
   { key: 'available', label: 'Beschikbaar', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.available) },
   { key: 'min_qty', label: 'Minimum', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.min_qty) },
   { key: 'sale', label: 'Verkoopprijs', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.sale_price_cents },
-  { key: 'margin', label: 'Marge', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => marginOf(row) },
+  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => marginOf(row) },
   { key: 'webshop', label: 'Webshop', sortable: true, sortValue: (row: ArticleSummary) => row.shop_published === true },
-  { key: 'value', label: 'Waarde', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.stock?.value_cents },
+  { key: 'value', label: 'Waarde', right: 'gegevens.inkoopprijzen', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.stock?.value_cents },
 ]
 
 /** A stock quantity as text ("22") to a number for sorting; undefined without stock. */
