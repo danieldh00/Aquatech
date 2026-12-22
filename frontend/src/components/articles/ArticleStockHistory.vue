@@ -124,6 +124,11 @@ function dateTime(value: string): string {
       caption="Reserveringen"
       empty="Niet gereserveerd."
     >
+      <template #cell-owner="{ row }">
+        {{ row.owner }}<template v-if="row.part_of">
+          (onderdeel van {{ row.part_of }})
+        </template>
+      </template>
       <template #cell-quantity="{ row }">
         {{ formatQuantity(row.quantity) }}
       </template>

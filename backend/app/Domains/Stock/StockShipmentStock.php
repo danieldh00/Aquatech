@@ -2,6 +2,7 @@
 
 namespace App\Domains\Stock;
 
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Orderpick\ShipmentRefused;
 use App\Domains\Orderpick\ShipmentStock;
 use App\Models\User;
@@ -17,13 +18,22 @@ final class StockShipmentStock implements ShipmentStock
         private readonly StockLedger $ledger,
         private readonly Reservations $reservations,
         private readonly WarehouseLocations $locations,
+        private readonly Compositions $compositions,
     ) {}
 
     public function snapshot(array $articleIds): array
     {
+        $parts = $this->compositions->stockPartsOf($articleIds);
+        $levels = $this->ledger->snapshot([...$articleIds, ...array_column(array_merge(...array_values($parts)), 'article_id')]);
         $snapshot = [];
-        foreach ($this->ledger->snapshot($articleIds) as $articleId => $row) {
-            $snapshot[$articleId] = ['on_hand' => max(0, intdiv($row['on_hand'], Quantity::SCALE)), 'location' => $row['location']];
+        foreach ($articleIds as $articleId) {
+            if (! isset($levels[$articleId]) && ! isset($parts[$articleId])) {
+                continue;
+            }
+            $snapshot[$articleId] = ['on_hand' => max(0, intdiv($levels[$articleId]['on_hand'] ?? 0, Quantity::SCALE)), 'location' => $levels[$articleId]['location'] ?? ''];
+            foreach ($parts[$articleId] ?? [] as $part) {
+                $snapshot[$articleId]['parts'][] = [...$part, 'on_hand' => $levels[$part['article_id']]['on_hand'] ?? 0, 'location' => $levels[$part['article_id']]['location'] ?? ''];
+            }
         }
 
         return $snapshot;
@@ -37,16 +47,15 @@ final class StockShipmentStock implements ShipmentStock
     public function issue(string $orderId, string $orderNumber, array $picked, array $remaining, ?User $actor): void
     {
         $this->ledger->lockArticles(array_keys($picked));
-        $levels = $this->ledger->snapshot(array_keys($picked));
-        $short = [];
-        foreach ($picked as $articleId => $qty) {
-            if ($qty * Quantity::SCALE > ($levels[$articleId]['on_hand'] ?? 0)) {
-                $short[] = $articleId;
-            }
-        }
+        $parts = $this->compositions->stockPartsOf(array_keys($picked));
+        $levels = $this->ledger->snapshot([...array_keys($picked), ...array_column(array_merge(...array_values($parts)), 'article_id')]);
+        $given = (new StockBudget(array_map(static fn (array $row): int => $row['on_hand'], $levels), $parts))->takeAll($picked);
+        $short = array_keys(array_filter($picked, static fn (int $qty, string $articleId): bool => $qty > ($given[$articleId] ?? 0), ARRAY_FILTER_USE_BOTH));
         if ($short !== []) {
             throw new ShipmentRefused(409, 'not_enough_stock', ['short' => $short]);
         }
+        // Loose articles first: the pieces of a composed product that are still made take what is left of the parts.
+        uksort($picked, static fn (string $left, string $right): int => isset($parts[$left]) <=> isset($parts[$right]));
         foreach ($picked as $articleId => $qty) {
             if ($qty > 0) {
                 try {

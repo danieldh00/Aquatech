@@ -10,9 +10,9 @@ import UiInput from '@/components/ui/UiInput.vue'
 
 /**
  * Search field with a short result list to choose one article: either an article group ("main product") or a loose
- * article (not in a group, not archived, not a group). The choice goes out as `pick`; nothing is saved here.
+ * article (not in a group, not archived, not a group), or any article that can be in stock (`any`: also a sub-article). The choice goes out as `pick`; nothing is saved here.
  */
-const props = defineProps<{ kind: 'group' | 'loose'; label: string; excludeIds?: readonly string[] }>()
+const props = defineProps<{ kind: 'group' | 'loose' | 'any'; label: string; excludeIds?: readonly string[] }>()
 const emit = defineEmits<{ pick: [article: ArticleSummary] }>()
 
 const search = ref('')
@@ -28,7 +28,7 @@ async function find(): Promise<void> {
   error.value = null
   try {
     const page = await fetchArticles({ search: search.value.trim(), perPage: 25 })
-    results.value = page.data.filter((row) => (props.kind === 'group' ? row.is_group : !row.is_group && row.group_id === null) && !row.archived && !(props.excludeIds ?? []).includes(row.id))
+    results.value = page.data.filter((row) => (props.kind === 'group' ? row.is_group : !row.is_group && (props.kind === 'any' || row.group_id === null)) && !row.archived && !(props.excludeIds ?? []).includes(row.id))
     searched.value = true
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'

@@ -49,7 +49,7 @@ final class FillTestDataTest extends TestCase
 
         $this->command('testdata:vullen')->assertSuccessful();
         $this->assertSame(3, Customer::query()->where('email', 'like', '%@example.test')->count());
-        $this->assertSame(6, Article::query()->where('code', 'like', 'TEST-%')->count());
+        $this->assertSame(7, Article::query()->where('code', 'like', 'TEST-%')->count());
         $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
         $this->assertSame(3, WebReturn::query()->count());
         $this->assertSame(3, Quote::query()->where('number', 'like', 'TEST-O-%')->count());

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Stock;
 
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -20,6 +21,7 @@ final class StockOrderStock implements OrderStock
         private readonly StockLedger $ledger,
         private readonly StockDirectory $stock,
         private readonly Tenancy $tenancy,
+        private readonly Compositions $compositions,
     ) {}
 
     /**
@@ -34,8 +36,8 @@ final class StockOrderStock implements OrderStock
             $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['qty'];
         }
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
-        $free = $this->stock->available(array_keys($wanted));
-        $short = array_keys(array_filter($wanted, static fn (int $qty, string $articleId): bool => $qty > ($free[$articleId] ?? 0), ARRAY_FILTER_USE_BOTH));
+        $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
+        $short = array_keys(array_filter($wanted, static fn (int $qty, string $articleId): bool => $qty > ($given[$articleId] ?? 0), ARRAY_FILTER_USE_BOTH));
         if ($short !== []) {
             throw new OrderRefused(409, 'cart_not_orderable', ['short' => $short]);
         }
@@ -52,12 +54,15 @@ final class StockOrderStock implements OrderStock
             return [];
         }
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
-        $free = $this->stock->available(array_keys($wanted));
+        $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
+        $composed = $this->compositions->stockPartsOf(array_keys($wanted));
         $reserve = [];
         $short = [];
         foreach ($wanted as $articleId => $qty) {
-            $reserved = max(0, min($qty, $free[$articleId] ?? 0));
-            $reserve[$articleId] = $reserved * Quantity::SCALE;
+            $reserved = $given[$articleId] ?? 0;
+            // A composed product is reserved in full: what is not assembled holds its parts, also when those still have to
+            // be bought, so the purchase proposal sees them (ADR 0174).
+            $reserve[$articleId] = (isset($composed[$articleId]) ? $qty : $reserved) * Quantity::SCALE;
             if ($reserved < $qty) {
                 $short[] = ['article_id' => $articleId, 'wanted' => $qty, 'reserved' => $reserved];
             }

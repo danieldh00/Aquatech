@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Webshop\BulkShopTerms;
 use App\Models\User;
@@ -24,7 +25,7 @@ final class BulkArticlesController
     /** How many articles the check step lists; the counts are for all of them. */
     private const int PREVIEW_ROWS = 25;
 
-    public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms): JsonResponse
+    public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -63,11 +64,13 @@ final class BulkArticlesController
         $change = [];
         $changes = $request->changes();
         $terms = $request->termsChanges();
+        $usedIn = $action === BulkArticlesRequest::ARCHIVE ? $compositions->usedIn($ids) : [];
         foreach ($ids as $id) {
             $article = $found[$id] ?? null;
             $reason = match (true) {
                 $article === null => ArticleText::get('bulk_not_found'),
                 $action === BulkArticlesRequest::ARCHIVE && $article->is_group && ($activeSubs[$article->id] ?? 0) > 0 => ArticleText::get('bulk_group_has_active_subs'),
+                isset($usedIn[$id]) => ArticleText::get('composition_in_use', ['codes' => implode(', ', $usedIn[$id])]),
                 $action === BulkArticlesRequest::RESTORE && $article->group_id !== null && isset($archivedGroups[$article->group_id]) => ArticleText::get('bulk_group_archived'),
                 $action === BulkArticlesRequest::SET && $article->group_id !== null && array_intersect(array_keys($changes), self::FOLLOWS_GROUP) !== [] => ArticleText::get('bulk_follows_group'),
                 $action === BulkArticlesRequest::SET && $article->is_group && array_key_exists('stock_managed', $changes) => ArticleText::get('bulk_group_no_stock'),

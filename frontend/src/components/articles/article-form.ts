@@ -23,6 +23,19 @@ export interface ArticleFormState {
   business: string
   priceMode: string
   priceFactor: string
+  /** Samengesteld product (Melding: TAK-0373): its parts, and the fixed amount on top of them. */
+  composed: boolean
+  parts: PartFormRow[]
+  fixed: string
+}
+
+/** One line of the block Samenstelling; the quantity as typed ("0,6"). */
+export interface PartFormRow {
+  articleId: string
+  code: string
+  name: string
+  unit: string
+  quantity: string
 }
 
 /** What only a new article chooses: group or not, kind and the parts of the code. Fixed once the draft exists. */

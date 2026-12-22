@@ -48,7 +48,7 @@ final class TestDataReset
                 'web_orders' => $orders,
                 'quotes' => $this->ids('quotes', 'number', 'TEST-O-%'),
                 'work_orders' => $this->ids('work_orders', 'number', 'TEST-WO-%'),
-                'articles' => self::idList(DB::table('articles')->where('tenant_id', $tenantId)->whereIn('code', array_keys(TestDataSet::ARTICLES))),
+                'articles' => self::idList(DB::table('articles')->where('tenant_id', $tenantId)->whereIn('code', [...array_keys(TestDataSet::ARTICLES), TestDataSet::COMPOSED_CODE])),
                 'suppliers' => self::idList(DB::table('suppliers')->where('tenant_id', $tenantId)->where('code', TestDataSet::SUPPLIER_CODE)),
                 'customers' => self::idList(DB::table('customers')->where('tenant_id', $tenantId)->whereIn('email', array_keys(TestDataSet::CUSTOMERS))),
             ];

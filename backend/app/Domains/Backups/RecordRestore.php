@@ -46,6 +46,7 @@ final class RecordRestore
                 ['table' => 'article_aliases', 'key' => 'article_id', 'label' => 'oude nummers'],
                 ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
                 ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
+                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen'],
             ], 'lock' => null, 'lock_message' => '',
         ],
         'leveranciers' => [
@@ -143,7 +144,7 @@ final class RecordRestore
             }
         }
         $children = [];
-        foreach ($entity['children'] as $child) {
+        foreach ($this->children($entity) as $child) {
             $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $child, $id), 'current' => $this->childCount($this->liveSchema(), $child, $id)];
         }
 
@@ -191,7 +192,7 @@ final class RecordRestore
                     DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM {$source} WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
                     $created = true;
                 }
-                foreach ($entity['children'] as $child) {
+                foreach ($this->children($entity) as $child) {
                     $childTarget = self::name($live).'.'.self::name($child['table']);
                     $childSource = self::name(self::SOURCE_SCHEMA).'.'.self::name($child['table']);
                     $key = self::name($child['key']);
@@ -238,6 +239,18 @@ final class RecordRestore
     private function columns(array $entity): array
     {
         return array_values(array_diff($this->shared($entity['table']), self::NEVER, $entity['never']));
+    }
+
+    /**
+     * The line tables that exist in the backup too: a backup of an older version can miss a newer table, and then the
+     * live lines stay as they are.
+     *
+     * @param  Entity  $entity
+     * @return list<array{table: string, key: string, label: string}>
+     */
+    private function children(array $entity): array
+    {
+        return array_values(array_filter($entity['children'], fn (array $child): bool => $this->shared($child['table']) !== []));
     }
 
     /**

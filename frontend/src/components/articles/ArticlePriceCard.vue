@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { FACTOR_SOURCES, type Article } from '@/api/articles'
+import { computed } from 'vue'
+
+import { FACTOR_SOURCES, type Article, type Composition } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -19,11 +21,20 @@ defineProps<{
   transportHint: string
   priceErrors: Record<string, string>
   fieldError: (field: string) => string | undefined
+  /** The amounts of the parts of a composed product (Melding: TAK-0373); null while unknown. */
+  amounts?: Composition | null
   busy: boolean
   actingBusy: boolean
 }>()
 const emit = defineEmits<{ submit: []; decide: [take: boolean] }>()
 const form = defineModel<ArticleFormState>('form', { required: true })
+
+/** The sale price is the sum of the parts plus the fixed amount. */
+const byParts = computed(() => form.value.composed && form.value.priceMode === 'onderdelen')
+
+function shown(cents: number | null | undefined): string {
+  return cents === null || cents === undefined ? '–' : formatCents(cents)
+}
 
 const PRICE_MODES = [
   { value: 'vast', label: 'Vaste verkoopprijs' },
@@ -68,9 +79,85 @@ const PRICE_MODES = [
             </UiButton>
           </div>
         </UiAlert>
+        <fieldset
+          v-if="form.composed"
+          class="full choice"
+        >
+          <legend>Verkoopprijs van dit samengestelde product</legend>
+          <label>
+            <input
+              :checked="form.priceMode !== 'onderdelen'"
+              type="radio"
+              name="composition-price"
+              @change="form.priceMode = 'vast'"
+            >
+            Zoals een normaal artikel
+          </label>
+          <label>
+            <input
+              :checked="form.priceMode === 'onderdelen'"
+              type="radio"
+              name="composition-price"
+              @change="form.priceMode = 'onderdelen'"
+            >
+            Optellen uit de onderdelen
+          </label>
+        </fieldset>
         <UiFormGrid :columns="3">
           <UiField
-v-if="can('gegevens.inkoopprijzen')"
+            v-if="byParts && can('gegevens.artikelprijzen')"
+            v-slot="{ id }"
+            label="Verkoopprijs onderdelen"
+          >
+            <UiInput
+              :id="id"
+              :model-value="shown(amounts?.parts_sale_price_cents)"
+              disabled
+            />
+          </UiField>
+          <UiField
+            v-if="byParts && can('gegevens.artikelprijzen')"
+            v-slot="{ id, describedBy, invalid }"
+            label="Vast bedrag erbij (prefab)"
+            hint="Mag 0 zijn."
+            :error="priceErrors.fixed ?? fieldError('composition_fixed_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.fixed"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-if="byParts && can('gegevens.artikelprijzen')"
+            v-slot="{ id, describedBy }"
+            label="Verkoopprijs excl. btw"
+            hint="Volgt de onderdelen vanzelf, ook in de webshop."
+          >
+            <UiInput
+              :id="id"
+              :model-value="shown(amounts?.total_sale_price_cents)"
+              :described-by="describedBy"
+              disabled
+            />
+          </UiField>
+          <UiField
+            v-if="form.composed && can('gegevens.inkoopprijzen')"
+            v-slot="{ id, describedBy }"
+            label="Kostprijs onderdelen"
+            hint="Som van de onderdelen, altijd automatisch."
+          >
+            <UiInput
+              :id="id"
+              :model-value="shown(amounts?.parts_cost_price_cents)"
+              :described-by="describedBy"
+              disabled
+            />
+          </UiField>
+          <UiField
+v-if="!form.composed && can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Inkoopprijs"
             hint="Meest recent, netto."
@@ -85,7 +172,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
-v-if="can('gegevens.inkoopprijzen')"
+v-if="!form.composed && can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Transportkosten inkoop"
             :hint="transportHint"
@@ -100,7 +187,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
-            v-if="can('gegevens.artikelprijzen')"
+            v-if="!byParts && can('gegevens.artikelprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Verkoopprijs"
             :error="priceErrors.sale ?? fieldError('sale_price_cents')"
@@ -128,6 +215,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
+            v-if="!byParts"
             v-slot="{ id, describedBy, invalid }"
             label="Prijsmethode"
             :error="fieldError('price_mode')"
@@ -141,7 +229,7 @@ v-if="can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <UiField
-v-if="can('gegevens.inkoopprijzen')"
+v-if="!byParts && can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Eigen factor"
             hint="Leeg: de factor wordt geërfd."
@@ -177,7 +265,7 @@ v-if="can('gegevens.inkoopprijzen')"
             <dt>Kostprijs</dt>
             <dd data-testid="cost-price">
               {{ formatCents(article.price.cost_cents ?? null) }}
-              <span class="muted">(inkoop + transport)</span>
+              <span class="muted">{{ article.composition ? '(som van de onderdelen)' : '(inkoop + transport)' }}</span>
             </dd>
           </div>
           <div v-if="can('gegevens.inkoopprijzen')">
@@ -239,6 +327,19 @@ v-if="can('gegevens.inkoopprijzen')"
 
 .checkbox label {
   display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target-min);
+}
+
+.choice {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.choice label {
+  display: flex;
   align-items: center;
   gap: 8px;
   min-height: var(--target-min);

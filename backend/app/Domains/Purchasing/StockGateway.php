@@ -30,6 +30,22 @@ interface StockGateway
     public function levels(?array $articleIds): array;
 
     /**
+     * Composed products that still have to be made for an order hold their parts (ADR 0174, Melding: TAK-0373): per part
+     * the held quantity in ten-thousandths (included in `reserved`) and the web orders it is for.
+     *
+     * @return array<string, array{units: int, web_order_ids: list<string>}>
+     */
+    public function partDemand(): array;
+
+    /**
+     * The composed products among these articles: they are made in house, never bought.
+     *
+     * @param  list<string>  $articleIds
+     * @return list<string>
+     */
+    public function composed(array $articleIds): array;
+
+    /**
      * Warehouse location per article id (empty text when none), for the goods receipt screen.
      *
      * @param  list<string>  $articleIds

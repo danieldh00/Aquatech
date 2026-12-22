@@ -60,6 +60,27 @@ const specificationSchema = z.object({ name: z.string(), value: z.string() })
 export const specDraftSchema = z.object({ name: z.string(), value: z.string(), source: z.string(), quote: z.string() })
 export type SpecDraft = z.infer<typeof specDraftSchema>
 
+/** What a composed product is made of, with the amounts of its parts (Melding: TAK-0373). Internal: never shown to a customer. */
+export const compositionSchema = z.object({
+  lines: z.array(z.object({
+    article_id: z.guid(),
+    code: z.string(),
+    name: z.string(),
+    unit: z.string(),
+    quantity: z.string(),
+    stock_managed: z.boolean(),
+    archived: z.boolean(),
+    cost_price_cents: sensitiveNullable(z.int()),
+    sale_price_cents: sensitiveNullable(z.int()),
+    sale_total_cents: sensitiveNullable(z.int()),
+  })),
+  parts_cost_price_cents: sensitiveNullable(z.int()),
+  parts_sale_price_cents: sensitiveNullable(z.int()),
+  fixed_sale_price_cents: sensitiveNullable(z.int()),
+  total_sale_price_cents: sensitiveNullable(z.int()),
+})
+export type Composition = z.infer<typeof compositionSchema>
+
 export const articleSchema = z.extend(articleSummarySchema, {
   description: z.nullable(z.string()),
   notes: z.nullable(z.string()),
@@ -115,6 +136,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     supplier_note: z.string(),
     packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: sensitiveNullable(z.int()) })),
   })),
+  /** Null for a normal article. */
+  composition: z.optional(z.nullable(compositionSchema)),
   packagings: z.array(z.object({
     id: z.guid(),
     code: z.string(),
@@ -301,6 +324,15 @@ export interface ArticleInput {
   stock_display?: string
   stock_display_days?: number | null
   specifications: { name: string; value: string }[] | null
+  /** The parts of a composed product; an empty list makes it a normal article, left out = unchanged (Melding: TAK-0373). */
+  components?: CompositionPart[]
+  composition_fixed_cents?: number
+}
+
+/** One part of a composed product with the quantity per piece ("0.6"). */
+export interface CompositionPart {
+  article_id: string
+  quantity: string
 }
 
 /** A new article: with a kind the server builds the code from brand, kind, diameter and thread; otherwise a free code. */
@@ -399,6 +431,11 @@ export function createArticle(input: NewArticleInput, client: ApiClient = api): 
 
 export function updateArticle(id: string, input: ArticleInput, client: ApiClient = api): Promise<Article> {
   return client.request(articlePath(id), { method: 'PUT', body: input, schema: articleSchema })
+}
+
+/** The amounts of a composition that is not saved yet; the server calculates, the screen only shows. */
+export function previewComposition(parts: CompositionPart[], fixedCents: number, client: ApiClient = api): Promise<Composition> {
+  return client.request('/api/articles/composition/preview', { method: 'POST', body: { components: parts, composition_fixed_cents: fixedCents }, schema: compositionSchema })
 }
 
 export function archiveArticle(id: string, client: ApiClient = api): Promise<Article> {

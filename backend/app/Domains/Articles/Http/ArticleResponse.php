@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockLayer;
@@ -15,7 +16,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ArticleResponse
 {
-    public function __construct(private readonly PriceFactors $prices, private readonly SupplierDirectory $suppliers) {}
+    public function __construct(private readonly PriceFactors $prices, private readonly SupplierDirectory $suppliers, private readonly Compositions $compositions) {}
 
     public function make(Article $article, int $status = 200): JsonResponse
     {
@@ -34,7 +35,13 @@ final class ArticleResponse
         }
         $names = $this->suppliers->names(array_map(strval(...), array_keys($supplierIds)));
 
-        return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article), $this->lastFreight($article)), $status);
+        $parts = $this->compositions->partsOf([$article->id])[$article->id] ?? [];
+
+        return new JsonResponse([
+            ...ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article), $this->lastFreight($article)),
+            // Only here, behind the right for articles: the webshop and customer documents never show the parts (Melding: TAK-0373).
+            'composition' => $parts === [] ? null : $this->compositions->overview($parts, $article->composition_fixed_cents),
+        ], $status);
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Audit\AuditLog;
@@ -29,7 +30,7 @@ final class CopySubItemController
         'created_at', 'updated_at', 'specs_looked_up_at', 'related_looked_up_at',
     ];
 
-    public function __invoke(CopySubItemRequest $request, Article $article, PriceFactors $prices, SubItemLinks $links, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(CopySubItemRequest $request, Article $article, PriceFactors $prices, SubItemLinks $links, Compositions $compositions, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -46,13 +47,14 @@ final class CopySubItemController
             'sale_price_cents' => $request->filled('sale_price_cents') ? $request->integer('sale_price_cents') : null,
             'business_price_cents' => null,
         ]);
-        DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $actor): void {
+        DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $compositions, $actor): void {
             // Re-read the group under a lock, so copies made at once keep each other's new values.
             $locked = Article::query()->lockForUpdate()->findOrFail($group->id);
             $locked->options = $request->grownOptions($locked);
             $locked->save();
             $copy->save();
             $this->copyRelated($article, $copy);
+            $compositions->save($copy, $compositions->partsOf([$article->id])[$article->id] ?? []);
             ArticleCostHistory::note($copy->id, null, $copy->cost_price_cents, 'artikel', $actor->id);
             $prices->reprice($actor->id, 'artikel', [$copy->id], direct: true);
             $links->placeAfter($group, $copy, $article);

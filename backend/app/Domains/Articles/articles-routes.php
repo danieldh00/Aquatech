@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Articles\Composition\Http\PreviewCompositionController;
 use App\Domains\Articles\Http\ApplyBulkPricesController;
 use App\Domains\Articles\Http\ApplyCodeConversionController;
 use App\Domains\Articles\Http\ApplySizeConversionController;
@@ -103,6 +104,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
     Route::get('/', ListArticlesController::class)->name('articles.index');
     Route::get('/ids', ListArticleIdsController::class)->name('articles.ids');
+    Route::post('/composition/preview', PreviewCompositionController::class)->name('articles.composition.preview');
     Route::post('/bulk', BulkArticlesController::class)->middleware('right:artikelen.volledig')->name('articles.bulk');
     Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->middleware('right:artikelen.volledig')->name('articles.bulk-image');
     Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.preview');

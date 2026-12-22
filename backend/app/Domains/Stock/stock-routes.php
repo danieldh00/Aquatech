@@ -20,6 +20,7 @@ use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
 use App\Domains\Stock\Http\ShowStockArticleController;
+use App\Domains\Stock\Http\StoreAssemblyController;
 use App\Domains\Stock\Http\StoreMovementController;
 use App\Domains\Stock\Http\UpdateLayerCostController;
 use App\Domains\Stock\Http\UpdateStockSettingsController;
@@ -43,6 +44,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
     Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->middleware('right:gegevens.inkoopprijzen')->name('stock.articles.layers.cost');
     Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->name('stock.articles.movements.store');
+    Route::post('/articles/{article}/assemblies', StoreAssemblyController::class)->whereUuid('article')->name('stock.articles.assemblies.store');
 });
 
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).

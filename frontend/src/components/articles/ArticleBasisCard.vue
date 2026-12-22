@@ -14,6 +14,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
+import { can } from '@/session'
 import { numberToInput } from '@/utils/money'
 
 import type { ArticleFormState, NewArticleMeta, SelectOption } from './article-form'
@@ -38,6 +39,12 @@ const props = defineProps<{
 const emit = defineEmits<{ submit: []; categoryCreated: [id: string]; codeChanged: [article: Article] }>()
 const form = defineModel<ArticleFormState>('form', { required: true })
 const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
+/** A new composed product adds up its parts; one that already has a sale price keeps it until the user chooses (Melding: TAK-0373). */
+function toggleComposed(): void {
+  form.value.composed = !form.value.composed
+  if (form.value.composed && form.value.sale.trim() === '') form.value.priceMode = 'onderdelen'
+  if (!form.value.composed && form.value.priceMode === 'onderdelen') form.value.priceMode = 'vast'
+}
 const inheritedMinutes = computed(() => numberToInput(props.article.install_minutes_inherited))
 </script>
 
@@ -310,6 +317,27 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
             :invalid="invalid"
           />
         </UiField>
+        <div
+          v-if="!isGroup"
+          class="full checkbox"
+        >
+          <label>
+            <input
+              :checked="form.composed"
+              type="checkbox"
+              aria-describedby="composed-hint"
+              :disabled="!can('artikelen.prijzen')"
+              @change="toggleComposed"
+            >
+            Samengesteld product
+          </label>
+          <p
+            id="composed-hint"
+            class="hint"
+          >
+            Opgebouwd uit andere artikelen. Kies de onderdelen hieronder in het blok Samenstelling.
+          </p>
+        </div>
         <div class="full checkbox">
           <label>
             <input

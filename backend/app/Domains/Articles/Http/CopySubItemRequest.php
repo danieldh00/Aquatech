@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Composition\ArticleComponent;
 use Illuminate\Validation\Validator;
 
 /**
@@ -49,7 +50,8 @@ final class CopySubItemRequest extends StoreSubItemRequest
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
-                if (ArticleFields::mayPrice($this) && $this->source()->price_mode === Article::PRICE_FACTOR && ! $this->filled('cost_price_cents')) {
+                if (ArticleFields::mayPrice($this) && $this->source()->price_mode === Article::PRICE_FACTOR && ! $this->filled('cost_price_cents')
+                    && ! ArticleComponent::query()->where('article_id', $this->source()->id)->exists()) {
                     $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
                 }
             },

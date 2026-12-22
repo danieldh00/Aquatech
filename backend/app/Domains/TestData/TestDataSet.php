@@ -3,6 +3,7 @@
 namespace App\Domains\TestData;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Klanten\Customer;
@@ -54,6 +55,12 @@ final class TestDataSet
         'TEST-DRUP-16' => ['name' => 'Druppelslang 16 mm (test)', 'unit' => 'm', 'cost' => 35, 'sale' => 89],
     ];
 
+    /** A composed product (TAK-0373) of the articles above, with a few pieces already assembled. */
+    public const string COMPOSED_CODE = 'TEST-SET-6';
+
+    /** @var array<string, string> code => quantity per piece */
+    private const array COMPOSED_PARTS = ['TEST-SPR-10' => '6', 'TEST-PE-25' => '12.5', 'TEST-KLEP-1' => '1'];
+
     public const string SUPPLIER_CODE = 'TEST';
 
     /** Stock every test article starts with. */
@@ -64,6 +71,7 @@ final class TestDataSet
         private readonly InvoiceBook $invoices,
         private readonly WorkOrderBook $workOrders,
         private readonly StockLedger $stock,
+        private readonly Compositions $compositions,
     ) {}
 
     /**
@@ -76,6 +84,7 @@ final class TestDataSet
         $added = [];
         $customers = $this->customers($added);
         $articles = $this->articles($added);
+        $this->composedArticle($articles, $added);
         $this->supplier($added);
         $orders = $this->orders($customers, $articles, $added);
         $this->quoteSet($customers, $articles, $added);
@@ -132,6 +141,32 @@ final class TestDataSet
         }
 
         return $result;
+    }
+
+    /**
+     * @param  array<string, Article>  $articles
+     * @param  array<string, int>  $added
+     */
+    private function composedArticle(array $articles, array &$added): void
+    {
+        if (Article::query()->where('code', self::COMPOSED_CODE)->exists()) {
+            return;
+        }
+        DB::transaction(function () use ($articles): void {
+            $article = new Article;
+            $article->forceFill([
+                'code' => self::COMPOSED_CODE, 'name' => 'Beregeningsset 6 sproeiers (test)', 'unit' => 'stuk', 'vat_rate' => 21,
+                'price_mode' => Article::PRICE_PARTS, 'composition_fixed_cents' => 2500, 'stock_managed' => true,
+                'notes' => 'Testdata: niet in de webshop gepubliceerd.',
+            ])->save();
+            $parts = [];
+            foreach (self::COMPOSED_PARTS as $code => $quantity) {
+                $parts[] = ['article_id' => $articles[$code]->id, 'quantity' => Quantity::parse($quantity)];
+            }
+            $this->compositions->save($article, $parts);
+            $this->stock->book($article->id, 2 * Quantity::SCALE, StockMovement::CORRECTION, 'testdata', 'Beginvoorraad testdata', null);
+        });
+        $added['artikelen'] = ($added['artikelen'] ?? 0) + 1;
     }
 
     /** @param  array<string, int>  $added */
