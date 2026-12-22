@@ -109,3 +109,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run rooktests.yml --repo "$GITHUB_REPOSITORY" --ref master
+      # develop gets the new version and the removed fragments, so the branches do not drift and the next release has no
+      # conflict on them (ADR 0169, Melding: TAK-0348). Everything on master passed its checks there; nothing from develop is
+      # executed here. Runs without a release too, so a hotfix on master or an earlier failed attempt is brought over as well.
+      - name: Master terug naar develop
+        if: ${{ !cancelled() && steps.bump.outcome == 'success' }}
+        env:
+          PUSH_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN || github.token }}
+          BUMPED: ${{ steps.bump.outputs.bumped }}
+        run: |
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
+          for attempt in 1 2 3 4 5; do
+            git -c "http.https://github.com/.extraheader=$auth_header" fetch origin master develop
+            if git merge-base --is-ancestor origin/master origin/develop; then echo "develop bevat master al."; exit 0; fi
+            git checkout --quiet --detach origin/develop
+            if ! git merge --no-ff -m "Merge master $(git show origin/master:VERSION) into develop" origin/master; then
+              git merge --abort
+              # The half-hourly run only warns: the release gate reports it every hour, a red run each half hour adds nothing.
+              if [ "$BUMPED" != true ]; then echo "::warning::master en develop conflicteren; voeg master met de hand samen in develop."; exit 0; fi
+              echo "::error::master en develop conflicteren; voeg master met de hand samen in develop."
+              exit 1
+            fi
+            if git -c "http.https://github.com/.extraheader=$auth_header" push origin HEAD:develop; then exit 0; fi
+            echo "Push mislukt (poging $attempt); opnieuw op de nieuwste develop."
+            sleep $((attempt * 5))
+          done
+          exit 1
