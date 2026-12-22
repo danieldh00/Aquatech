@@ -57,7 +57,7 @@ describe('InstallatieView', () => {
 
   it('shows the buttons, the counters and both lists, without amounts', async () => {
     const wrapper = await open(['werkorders.inzien', 'werkorders.bewerken', 'planning.inzien', 'plannen.inzien', 'offertes.inzien'], full)
-    expect(buttons(wrapper)).toEqual(['+ Nieuwe werkorder', 'Werkorders', 'Planning', 'Beregeningsplanner'])
+    expect(buttons(wrapper)).toEqual(['+ Nieuwe werkorder', 'Werkorders', 'Planning', 'Beregeningsplanner', 'Plannen', 'Urenstaat', 'Meldingen'])
     expect(wrapper.findAll('.wo-tile').map((tile) => tile.text())).toEqual(['1vandaag gepland', '7open werkorders', '3nog in te plannen', '1akkoord zonder werkorder'])
     expect(wrapper.text()).toContain('Vandaag 08:00')
     expect(wrapper.text()).toContain('vr 6 mrt')
@@ -92,15 +92,15 @@ describe('InstallatieView', () => {
 
   it('leaves out what the user may not use and what is switched off', async () => {
     const reader = await open(['werkorders.inzien', 'offertes.inzien'], full)
-    expect(buttons(reader)).toEqual(['Werkorders'])
+    expect(buttons(reader)).toEqual(['Werkorders', 'Urenstaat', 'Meldingen'])
     expect(reader.text()).not.toContain('Werkorder maken')
 
     const planner = await open(['plannen.inzien'], { today: '2026-03-04', work_orders: null, quotes: null })
-    expect(buttons(planner)).toEqual(['Beregeningsplanner'])
+    expect(buttons(planner)).toEqual(['Beregeningsplanner', 'Plannen'])
     expect(planner.findAll('.wo-tile')).toHaveLength(0)
     expect(planner.findAll('h2')).toHaveLength(0)
 
-    const off = await open(['werkorders.inzien', 'planning.inzien', 'plannen.inzien'], full, {}, { planning: false, beregening: false })
-    expect(buttons(off)).toEqual(['Werkorders'])
+    const off = await open(['werkorders.inzien', 'planning.inzien', 'plannen.inzien'], full, {}, { planning: false, beregening: false, plannen: false })
+    expect(buttons(off)).toEqual(['Werkorders', 'Urenstaat', 'Meldingen'])
   })
 })

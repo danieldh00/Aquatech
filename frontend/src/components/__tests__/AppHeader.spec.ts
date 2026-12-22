@@ -231,7 +231,7 @@ describe('AppHeader sub-headings and badges', () => {
     resetSessionForTests()
   })
 
-  it('opens the start page from the head of Installatie and unfolds the group; on that page the head folds it again', async () => {
+  it('opens the start page from the head of Installatie and unfolds the group, which a second click leaves open', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const router = makeRouter()
     await router.push('/klanten')
@@ -248,7 +248,7 @@ describe('AppHeader sub-headings and badges', () => {
 
     await head().trigger('click')
     await flushPromises()
-    expect(head().attributes('aria-expanded')).toBe('false')
+    expect(head().attributes('aria-expanded')).toBe('true')
     expect(router.currentRoute.value.path).toBe('/installatie')
   })
 
