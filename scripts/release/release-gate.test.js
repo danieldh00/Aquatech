@@ -133,6 +133,11 @@ test('a test round is not done while a change it covers still waits on develop',
   assert.match(world.run([round]).text, /SET DONE TAK-0009/);
   world.commit('develop', { 'd.txt': 'd' }, 'Drie', 'Melding: TAK-0003');
   assert.doesNotMatch(world.run([round]).text, /SET DONE TAK-0009/);
+  // Also when that change has its own answer: approved itself, or no longer approved through the round.
+  assert.doesNotMatch(world.run([round, request('TAK-0003', 'te testen', LATER)]).text, /SET DONE TAK-0009/);
+  world.wait(240);
+  world.commit('develop', { 'd.txt': 'd2' }, 'Herstel', 'Melding: TAK-0003');
+  assert.doesNotMatch(world.run([round, request('TAK-0003', 'te testen')]).text, /SET DONE TAK-0009/);
 });
 
 test('no partial release of a melding that changed again or was reverted later, nor of technical work alone', () => {

@@ -92,6 +92,15 @@ function addWorkingDay(from) {
 }
 
 /**
+ * The changes a test-round melding stands for, named in its title: "... (covers TAK-0001, TAK-0002)".
+ * @param {{title: string}} record The melding.
+ * @returns {string[]} Their codes, empty for an ordinary melding.
+ */
+function coveredBy(record) {
+  return codesIn((/\bcovers\b(.*)$/i.exec(record.title) || [])[1]);
+}
+
+/**
  * Judges one melding.
  * @param {string} code The melding.
  * @param {Date} changedAt When its last change reached develop.
@@ -105,10 +114,8 @@ function judge(code, changedAt, approvals, now) {
   // The status too: an approval left on a melding that is rejected or being rebuilt does not count.
   const isApproved = (record) => record && record.state === 'approved' && ['testing', 'done'].includes(record.status) && new Date(record.approvedAt) > testableFrom;
   if (isApproved(own)) return { approved: true, by: own.approvedBy };
-  // A test-round melding names the changes it stands for in its title: "... (covers TAK-0001, TAK-0002)".
   for (const round of approvals.values()) {
-    const covers = /\bcovers\b(.*)$/i.exec(round.title);
-    if (covers && codesIn(covers[1]).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
+    if (coveredBy(round).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
   }
   if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
   if (own.state === 'approved' && ['testing', 'done'].includes(own.status)) {
@@ -396,8 +403,10 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
   const latest = gate.evaluate(head, approvals);
   const result = current ? gate.evaluate(current.head.sha, approvals) : latest;
   const verdicts = [...new Map([...latest.verdicts, ...result.verdicts].map((verdict) => [verdict.code, verdict])).values()];
-  // A test round stays pending while a change it approved still waits on develop.
-  const pending = new Set(verdicts.flatMap((verdict) => [verdict.code, verdict.via]).filter(Boolean));
+  // A test round stays pending while a change it covers still waits on develop, approved through it or not.
+  const waiting = new Set(verdicts.map((verdict) => verdict.code));
+  const rounds = [...approvals.values()].filter((record) => coveredBy(record).some((code) => waiting.has(code)));
+  const pending = new Set([...waiting, ...rounds.map((round) => round.code)]);
   for (const { code, version } of gate.released(approvals, pending)) print(version ? `SET DONE ${code} version ${version}` : `RELEASED ${code}, waits for its version number`);
   for (const issue of api(`repos/${REPOSITORY}/issues?labels=rooktest&state=open&per_page=20`)) print(`SMOKE TEST FAILED: ${issue.html_url}`);
   if (!gate.isAncestor(base, head)) print('NOTE master is not merged back into develop yet (release.yml does that after a release)');
