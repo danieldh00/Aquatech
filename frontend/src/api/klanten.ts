@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for customers (`/api/customers`, right `klanten`) and debtors (`/api/debtors`, right `facturen`), ADR 0022.
@@ -379,7 +380,7 @@ export function downloadGuestPrivacyExport(email: string, client: ApiClient = ap
   return client.download(`/api/customers/guest-privacy-export?email=${encodeURIComponent(email)}`)
 }
 
-const guestErasedSchema = z.object({ counts: z.record(z.string(), z.int()) })
+const guestErasedSchema = z.object({ counts: record(z.int()) })
 
 /** Erases the personal data of a guest for good; needs the address typed again and the password of the administrator. */
 export function anonymizeGuest(email: string, confirm: string, password: string, client: ApiClient = api): Promise<z.infer<typeof guestErasedSchema>> {
