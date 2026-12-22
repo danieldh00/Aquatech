@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { searchBeheerMenu, visibleBeheerMenu, type BeheerItem } from '@/beheer-menu'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { useBeheerTrail } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 
@@ -39,6 +40,9 @@ const currentLabel = computed(() => {
   const item = group?.items.find(isCurrent)
   return group && item ? `${group.title}: ${item.label}` : 'Beheer'
 })
+
+/** The right to change the open screen, when that screen is one form (see `BeheerItem.edit`). */
+const editRight = computed(() => menu.value.flatMap((group) => group.items).find(isCurrent)?.edit ?? null)
 
 useBeheerTrail(() => {
   const group = menu.value.find((candidate) => candidate.items.some(isCurrent))
@@ -169,7 +173,14 @@ function isOpen(title: string): boolean {
       </div>
     </nav>
     <div class="beheer-content">
-      <slot />
+      <UiEditArea
+        v-if="editRight !== null"
+        :right="editRight"
+        note
+      >
+        <slot />
+      </UiEditArea>
+      <slot v-else />
     </div>
   </div>
 </template>

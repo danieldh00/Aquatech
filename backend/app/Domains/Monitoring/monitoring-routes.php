@@ -17,14 +17,14 @@ use Illuminate\Support\Facades\Route;
  * Bewaking (ADR 0116): Beheer > Systeem > Bewaking. Right `beheer` only. "Nu controleren" and the test notice reach
  * outside services and get a tight limit of their own.
  */
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin/monitoring')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:systeem'])->prefix('admin/monitoring')->group(function (): void {
     Route::get('/', ShowMonitoringController::class)->name('monitoring.show');
     Route::put('/config', UpdateMonitoringController::class)->name('monitoring.config.update');
     Route::get('/incidents', ListIncidentsController::class)->name('monitoring.incidents');
     Route::get('/incidents.xlsx', ExportIncidentsController::class)->name('monitoring.incidents.export');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:6,1,monitoring-run', 'right:beheer'])->prefix('admin/monitoring')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:6,1,monitoring-run', 'right:systeem'])->prefix('admin/monitoring')->group(function (): void {
     Route::post('/run', RunMonitoringController::class)->name('monitoring.run');
     Route::post('/test', TestMonitoringController::class)->name('monitoring.test');
 });
@@ -40,5 +40,5 @@ Route::middleware(RequireHealthToken::class)->prefix('health')->group(function (
 });
 
 // The token of the health API: Beheer > Systeem > Bewaking. Shown once when made; only its hash is stored.
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->get('/admin/health-token', ShowHealthTokenController::class)->name('health.token.show');
-Route::middleware(['auth:sanctum', 'throttle:6,1,health-token', 'right:beheer'])->post('/admin/health-token', CreateHealthTokenController::class)->name('health.token.create');
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:systeem'])->get('/admin/health-token', ShowHealthTokenController::class)->name('health.token.show');
+Route::middleware(['auth:sanctum', 'throttle:6,1,health-token', 'right:systeem'])->post('/admin/health-token', CreateHealthTokenController::class)->name('health.token.create');

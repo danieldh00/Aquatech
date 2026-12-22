@@ -36,7 +36,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
   <SalesTabs
     label="Webshopbestellingen"
     current="orders"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
   <UiAlert
     v-if="loadError"

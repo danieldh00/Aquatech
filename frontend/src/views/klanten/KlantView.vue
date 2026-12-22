@@ -39,6 +39,7 @@ import CustomerNotesCard from './CustomerNotesCard.vue'
 import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * The customer card (ADR 0022): the data of one customer, the VIES check of the VAT number, the sign-in and the
@@ -317,92 +318,95 @@ async function erase(): Promise<void> {
         </span>
       </UiAlert>
 
-      <UiCard title="Gegevens">
-        <form
-          id="customer-form"
-          novalidate
-          @submit.prevent="save()"
-        >
-          <fieldset
-            class="plain"
-            :disabled="customer.archived"
+      <UiEditArea right="klanten.bewerken" note>
+        <UiCard title="Gegevens">
+          <form
+            id="customer-form"
+            novalidate
+            @submit.prevent="save()"
           >
-            <UiFormGrid>
-              <CustomerFormFields
-                v-model="form"
-                id-prefix="card"
-                :may-manage="mayManage"
-                :field-error="saving.fieldError"
-              />
-              <label
-                v-if="business"
-                class="check full"
-              >
-                <input
-                  v-model="wholesale"
-                  type="checkbox"
-                  :disabled="!mayManage"
-                >
-                <span>Groothandelsklant (snelbestellijst en staffelprijzen in de webshop)</span>
-              </label>
-              <UiField
-                v-if="business && wholesale"
-                v-slot="{ id, describedBy, invalid }"
-                label="Vaste groothandelskorting (%)"
-                hint="0 tot en met 50. Telt niet op bij staffel- of categoriekorting; de hoogste geldt."
-                :error="saving.fieldError('wholesale_discount_bp') ?? saving.fieldError('wholesale')"
-              >
-                <UiInput
-                  :id="id"
-                  v-model="discount"
-                  inputmode="decimal"
-                  :described-by="describedBy"
-                  :invalid="invalid"
-                  :disabled="!mayManage"
-                  autocomplete="off"
-                />
-              </UiField>
-              <label class="check full">
-                <input
-                  v-model="remindersOff"
-                  type="checkbox"
-                >
-                <span>Geen betalingsherinneringen sturen</span>
-              </label>
-              <label class="check full">
-                <input
-                  v-model="autoInvoice"
-                  type="checkbox"
-                >
-                <span>Facturen automatisch maken en versturen (uit = concept om eerst te controleren)</span>
-              </label>
-              <UiAlert
-                v-if="saveGeneralError"
-                class="full"
-                tone="error"
-              >
-                {{ saveGeneralError }}
-              </UiAlert>
-            </UiFormGrid>
-          </fieldset>
-          <div class="actions">
-            <UiButton
-              variant="primary"
-              type="submit"
-              :busy="saving.busy.value"
+            <fieldset
+              class="plain"
               :disabled="customer.archived"
             >
-              Opslaan
-            </UiButton>
-          </div>
-        </form>
-      </UiCard>
+              <UiFormGrid>
+                <CustomerFormFields
+                  v-model="form"
+                  id-prefix="card"
+                  :may-manage="mayManage"
+                  :field-error="saving.fieldError"
+                />
+                <label
+                  v-if="business"
+                  class="check full"
+                >
+                  <input
+                    v-model="wholesale"
+                    type="checkbox"
+                    :disabled="!mayManage"
+                  >
+                  <span>Groothandelsklant (snelbestellijst en staffelprijzen in de webshop)</span>
+                </label>
+                <UiField
+                  v-if="business && wholesale"
+                  v-slot="{ id, describedBy, invalid }"
+                  label="Vaste groothandelskorting (%)"
+                  hint="0 tot en met 50. Telt niet op bij staffel- of categoriekorting; de hoogste geldt."
+                  :error="saving.fieldError('wholesale_discount_bp') ?? saving.fieldError('wholesale')"
+                >
+                  <UiInput
+                    :id="id"
+                    v-model="discount"
+                    inputmode="decimal"
+                    :described-by="describedBy"
+                    :invalid="invalid"
+                    :disabled="!mayManage"
+                    autocomplete="off"
+                  />
+                </UiField>
+                <label class="check full">
+                  <input
+                    v-model="remindersOff"
+                    type="checkbox"
+                  >
+                  <span>Geen betalingsherinneringen sturen</span>
+                </label>
+                <label class="check full">
+                  <input
+                    v-model="autoInvoice"
+                    type="checkbox"
+                  >
+                  <span>Facturen automatisch maken en versturen (uit = concept om eerst te controleren)</span>
+                </label>
+                <UiAlert
+                  v-if="saveGeneralError"
+                  class="full"
+                  tone="error"
+                >
+                  {{ saveGeneralError }}
+                </UiAlert>
+              </UiFormGrid>
+            </fieldset>
+            <div class="actions">
+              <UiButton
+                variant="primary"
+                type="submit"
+                :busy="saving.busy.value"
+                :disabled="customer.archived"
+              >
+                Opslaan
+              </UiButton>
+            </div>
+          </form>
+        </UiCard>
+      </UiEditArea>
 
-      <CustomerPriceAgreementsCard
-        v-if="customer.customer_group === 'zakelijk' && can('beheer')"
-        :key="customer.id"
-        :customer-id="customer.id"
-      />
+      <UiEditArea v-if="customer.customer_group === 'zakelijk' && can('instellingen.inzien')" right="instellingen.bewerken">
+        <CustomerPriceAgreementsCard
+          :key="customer.id"
+          :customer-id="customer.id"
+        />
+      </UiEditArea>
     </div>
 
     <div class="stack">
@@ -413,62 +417,64 @@ async function erase(): Promise<void> {
         {{ actionError }}
       </UiAlert>
 
-      <UiCard title="Inlog">
-        <p>
-          <UiPill :tone="loginLabel(customer.login).tone">
-            {{ loginLabel(customer.login).label }}
-          </UiPill>
-        </p>
-        <p class="hint">
-          Met een inlog ziet de klant de eigen offertes en afspraken en kan in de webshop bestellen.
-        </p>
-        <UiAlert
-          v-if="confirming === 'disable'"
-          tone="warning"
-        >
-          De klant kan dan niet meer inloggen en open sessies worden beëindigd. Klik nogmaals om te bevestigen.
-        </UiAlert>
-        <div
-          v-if="mayManage && !customer.archived"
-          class="buttons"
-        >
-          <UiButton
-            v-if="customer.login !== 'uitgeschakeld'"
-            :busy="acting.busy.value"
-            :disabled="!customer.email"
-            @click="invite"
+      <UiEditArea right="klanten.bewerken">
+        <UiCard title="Inlog">
+          <p>
+            <UiPill :tone="loginLabel(customer.login).tone">
+              {{ loginLabel(customer.login).label }}
+            </UiPill>
+          </p>
+          <p class="hint">
+            Met een inlog ziet de klant de eigen offertes en afspraken en kan in de webshop bestellen.
+          </p>
+          <UiAlert
+            v-if="confirming === 'disable'"
+            tone="warning"
           >
-            {{ customer.login === 'geen' ? 'Uitnodigen' : 'Uitnodiging opnieuw sturen' }}
-          </UiButton>
-          <UiButton
-            v-if="customer.login === 'uitgeschakeld'"
-            :busy="acting.busy.value"
-            @click="act(enableCustomerLogin, 'De inlog is weer ingeschakeld.')"
+            De klant kan dan niet meer inloggen en open sessies worden beëindigd. Klik nogmaals om te bevestigen.
+          </UiAlert>
+          <div
+            v-if="mayManage && !customer.archived"
+            class="buttons"
           >
-            Inlog inschakelen
-          </UiButton>
-          <UiButton
-            v-else-if="customer.login !== 'geen'"
-            :variant="confirming === 'disable' ? 'danger' : 'secondary'"
-            :busy="acting.busy.value"
-            @click="onDisable"
+            <UiButton
+              v-if="customer.login !== 'uitgeschakeld'"
+              :busy="acting.busy.value"
+              :disabled="!customer.email"
+              @click="invite"
+            >
+              {{ customer.login === 'geen' ? 'Uitnodigen' : 'Uitnodiging opnieuw sturen' }}
+            </UiButton>
+            <UiButton
+              v-if="customer.login === 'uitgeschakeld'"
+              :busy="acting.busy.value"
+              @click="act(enableCustomerLogin, 'De inlog is weer ingeschakeld.')"
+            >
+              Inlog inschakelen
+            </UiButton>
+            <UiButton
+              v-else-if="customer.login !== 'geen'"
+              :variant="confirming === 'disable' ? 'danger' : 'secondary'"
+              :busy="acting.busy.value"
+              @click="onDisable"
+            >
+              {{ confirming === 'disable' ? 'Ja, uitschakelen' : 'Inlog uitschakelen' }}
+            </UiButton>
+          </div>
+          <p
+            v-if="mayManage && !customer.email && customer.login === 'geen'"
+            class="hint"
           >
-            {{ confirming === 'disable' ? 'Ja, uitschakelen' : 'Inlog uitschakelen' }}
-          </UiButton>
-        </div>
-        <p
-          v-if="mayManage && !customer.email && customer.login === 'geen'"
-          class="hint"
-        >
-          Vul eerst een e-mailadres in om de klant uit te nodigen.
-        </p>
-        <p
-          v-if="!mayManage"
-          class="hint"
-        >
-          Alleen een beheerder geeft een klant een inlog.
-        </p>
-      </UiCard>
+            Vul eerst een e-mailadres in om de klant uit te nodigen.
+          </p>
+          <p
+            v-if="!mayManage"
+            class="hint"
+          >
+            Alleen een beheerder geeft een klant een inlog.
+          </p>
+        </UiCard>
+      </UiEditArea>
 
       <UiCard
         v-if="customer.vat_number"
@@ -486,6 +492,7 @@ async function erase(): Promise<void> {
           </span>
         </p>
         <UiButton
+          v-if="can('klanten.bewerken')"
           :busy="acting.busy.value"
           @click="act(checkCustomerVat, 'Het btw-nummer is opnieuw gecontroleerd bij VIES.')"
         >
@@ -501,7 +508,7 @@ async function erase(): Promise<void> {
       </UiCard>
 
       <UiCard
-        v-if="card.debtor && can('facturen')"
+        v-if="card.debtor && can('facturen.inzien')"
         title="Debiteur"
       >
         <p>
@@ -524,33 +531,35 @@ async function erase(): Promise<void> {
         :invoices="card.invoices"
       />
 
-      <UiCard title="Archief">
-        <p class="hint">
-          Een klant in het archief staat niet meer in de lijst en de keuzelijsten. Er wordt niets verwijderd.
-        </p>
-        <UiAlert
-          v-if="confirming === 'archive'"
-          tone="warning"
-        >
-          Klik nogmaals om {{ customer.name }} te archiveren.
-        </UiAlert>
-        <UiButton
-          v-if="customer.archived"
-          :busy="acting.busy.value"
-          :disabled="customer.anonymized"
-          @click="act(restoreCustomer, 'De klant is teruggehaald uit het archief.')"
-        >
-          Terughalen uit archief
-        </UiButton>
-        <UiButton
-          v-else
-          :variant="confirming === 'archive' ? 'danger' : 'secondary'"
-          :busy="acting.busy.value"
-          @click="onArchive"
-        >
-          {{ confirming === 'archive' ? 'Ja, archiveren' : 'Archiveren' }}
-        </UiButton>
-      </UiCard>
+      <UiEditArea right="klanten.bewerken">
+        <UiCard title="Archief">
+          <p class="hint">
+            Een klant in het archief staat niet meer in de lijst en de keuzelijsten. Er wordt niets verwijderd.
+          </p>
+          <UiAlert
+            v-if="confirming === 'archive'"
+            tone="warning"
+          >
+            Klik nogmaals om {{ customer.name }} te archiveren.
+          </UiAlert>
+          <UiButton
+            v-if="customer.archived"
+            :busy="acting.busy.value"
+            :disabled="customer.anonymized"
+            @click="act(restoreCustomer, 'De klant is teruggehaald uit het archief.')"
+          >
+            Terughalen uit archief
+          </UiButton>
+          <UiButton
+            v-else
+            :variant="confirming === 'archive' ? 'danger' : 'secondary'"
+            :busy="acting.busy.value"
+            @click="onArchive"
+          >
+            {{ confirming === 'archive' ? 'Ja, archiveren' : 'Archiveren' }}
+          </UiButton>
+        </UiCard>
+      </UiEditArea>
 
       <UiCard title="Privacy">
         <p class="hint">

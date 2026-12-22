@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 import { eurosToCents, parseTiersText, tiersText } from '@/api/webshop-settings'
 
 import VerzendenView from '../webshop/VerzendenView.vue'
@@ -97,6 +97,7 @@ describe('ZoekmachinesView', () => {
   })
 
   it('saves the measurement IDs and shows a refused one', async () => {
+    await signIn()
     stubFetch({
       'GET /api/webshop/seo': [200, { seo: { indexing: false } }],
       'GET /api/webshop/measurement': [200, { measurement: { analytics_id: '', clarity_id: '', analytics_on: false, clarity_on: true } }],

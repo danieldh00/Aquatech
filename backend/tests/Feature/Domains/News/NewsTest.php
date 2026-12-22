@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditEntry;
 use App\Domains\News\NewsItem;
 use App\Domains\News\NewsMail;
 use App\Domains\Team\Http\RejectCustomerAccount;
+use App\Domains\Team\Http\RequireRight;
 use App\Domains\Team\Role;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -155,7 +156,7 @@ final class NewsTest extends TestCase
     public function test_list_puts_pinned_first_and_customers_only_see_messages_for_everyone(): void
     {
         // The customer part of this code is dormant since TAK-0170 (customers never use the app API); it keeps its test.
-        $this->withoutMiddleware(RejectCustomerAccount::class);
+        $this->withoutMiddleware([RejectCustomerAccount::class, RequireRight::class]);
         $this->message(['title' => 'Oud', 'published_at' => now()->subDays(3)]);
         $this->message(['title' => 'Vast', 'pinned' => true, 'published_at' => now()->subDays(5)]);
         $this->message(['title' => 'Voor iedereen', 'audience' => 'iedereen', 'published_at' => now()->subDay()]);
@@ -176,7 +177,7 @@ final class NewsTest extends TestCase
     public function test_new_since_the_last_visit_and_marking_as_seen(): void
     {
         // The customer part of this code is dormant since TAK-0170 (customers never use the app API); it keeps its test.
-        $this->withoutMiddleware(RejectCustomerAccount::class);
+        $this->withoutMiddleware([RejectCustomerAccount::class, RequireRight::class]);
         $reader = User::factory()->withRole('installateur')->create(['created_at' => now()->subWeek()]);
         $this->message(['title' => 'Voor het account', 'published_at' => now()->subWeeks(2)]);
         $this->message(['title' => 'Na het account', 'published_at' => now()->subDays(2)]);
@@ -219,7 +220,7 @@ final class NewsTest extends TestCase
     private function writer(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'redactie', 'name' => 'Redactie', 'kind' => 'medewerker', 'rights' => ['nieuws']])->save();
+        $role->forceFill(['key' => 'redactie', 'name' => 'Redactie', 'kind' => 'medewerker', 'rights' => ['nieuws.volledig']])->save();
 
         return User::factory()->withRole('redactie')->create();
     }

@@ -107,7 +107,7 @@ final class OAuthServerTest extends TestCase
         $this->actingAs(User::factory()->withRole('klant')->create());
         $this->getJson("/api/ai-connector/requests/{$id}")->assertForbidden()->assertJsonPath('code', 'customer_account');
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson("/api/ai-connector/requests/{$id}")->assertForbidden()->assertJsonPath('code', 'no_scopes');
 
         $this->connectorOn(false);

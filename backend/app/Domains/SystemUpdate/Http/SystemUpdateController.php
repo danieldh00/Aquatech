@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Beheer > Systeem > Updates (ADR 0147), right `beheer`: what runs and what is available, "Nu controleren", "Nu updaten"
+ * Beheer > Systeem > Updates (ADR 0147), right `systeem`: what runs and what is available, "Nu controleren", "Nu updaten"
  * (own password again), automatic updating and the roll-out window. The app only writes request files; the host does
  * the work (servertaak 0006).
  */

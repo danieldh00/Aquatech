@@ -23,7 +23,7 @@ final class CountSheetExportTest extends TestCase
     public function test_guest_401_and_without_right_403_and_unknown_category_404(): void
     {
         $this->getJson('/api/stock/count-sheet')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/count-sheet')->assertForbidden();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/stock/count-sheet?category='.Str::uuid7())->assertNotFound();

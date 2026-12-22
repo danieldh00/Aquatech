@@ -42,7 +42,7 @@ final class ListNewsController
             'seen_release' => $lastSeen->seenRelease($user),
             'unread' => $lastSeen->unreadCount($user, $since),
             'seen_at' => $since->toIso8601ZuluString(),
-            'can_post' => $user->hasRight('nieuws'),
+            'can_post' => $user->hasRight('nieuws.bewerken'),
         ], headers: ['Cache-Control' => 'no-store']);
     }
 }

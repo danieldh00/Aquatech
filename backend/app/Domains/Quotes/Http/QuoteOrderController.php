@@ -26,7 +26,7 @@ final class QuoteOrderController
     {
         $user = QuoteAccess::check($request, $quote);
         $list = $orders->ordersOf($quote->id);
-        $open = $user->hasRight('beheer') && $quote->status === Quote::ACCEPTED ? $converter->openLines($quote) : null;
+        $open = $user->hasRight('verkooporders.inzien') && $quote->status === Quote::ACCEPTED ? $converter->openLines($quote) : null;
 
         return new JsonResponse([
             'order' => $list === [] ? null : ['id' => $list[0]['id'], 'number' => $list[0]['number'], 'status' => $list[0]['status']],
@@ -38,7 +38,7 @@ final class QuoteOrderController
     public function store(ConvertQuoteRequest $request, Quote $quote, QuoteOrderConverter $converter, WorkOrderOnAcceptance $workOrders, OrderConfirmations $confirmations, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::check($request, $quote);
-        if (! $user->hasRight('beheer')) {
+        if (! $user->hasRight('verkooporders.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $result = $converter->convert($quote, $user, $request->selection());

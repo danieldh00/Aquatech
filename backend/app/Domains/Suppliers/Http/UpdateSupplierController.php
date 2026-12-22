@@ -6,7 +6,6 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
-use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +23,7 @@ final class UpdateSupplierController
         DB::transaction(function () use ($request, $supplier, $actor): void {
             $values = $request->values();
             // The code is kept unless an admin sends another one; a supplier without a code gets the next free number.
-            if ($values['code'] === '' || ! $actor->hasRight(Rights::MANAGE)) {
+            if ($values['code'] === '' || ! $actor->hasRight('inkoop.volledig')) {
                 $values['code'] = $supplier->code !== '' ? $supplier->code : SupplierCodes::next();
             } else {
                 SupplierCodes::lock();

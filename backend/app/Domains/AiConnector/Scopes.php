@@ -13,16 +13,16 @@ final class Scopes
 {
     /** @var array<string, array{label: string, rights: list<string>}> */
     private const array CATALOGUE = [
-        'klanten.lezen' => ['label' => 'Klanten zoeken (naam, adres, e-mail, telefoon)', 'rights' => ['offertes', 'klanten']],
-        'klanten.aanmaken' => ['label' => 'Nieuwe klanten aanmaken (particulier, adres via de postcode)', 'rights' => ['klanten']],
-        'artikelen.lezen' => ['label' => 'Artikelen en verkoopprijzen opzoeken', 'rights' => ['offertes', 'voorraad', 'werkorders']],
-        'offertes.concept' => ['label' => 'Concept-offertes aanmaken (nooit versturen, wijzigen of verwijderen)', 'rights' => ['offertes']],
-        'werkorders.concept' => ['label' => 'Concept-werkorders aanmaken (status Nieuw, niet ingepland; nooit wijzigen of verwijderen)', 'rights' => ['werkorders']],
-        'werkregistratie.boeken' => ['label' => 'Uren en materiaal boeken op werkorders (alleen op je eigen naam; wijzigen of verwijderen doe je in AquaTech)', 'rights' => ['werkorders']],
-        'plannen.concept' => ['label' => 'Beregeningsplannen maken uit een tekening (als concept) en je eigen plannen bekijken', 'rights' => ['plannen']],
-        'rapporten.excel' => ['label' => 'Rapporten als Excel-bestand klaarzetten (urenstaat, openstaande facturen, voorraadlijst; wat jouw rol mag zien)', 'rights' => ['werkorders', 'facturen', 'voorraad']],
-        'status.lezen' => ['label' => 'De status van offertes, werkorders, facturen en bestellingen opvragen (wat jouw rol mag zien)', 'rights' => ['offertes', 'werkorders', 'facturen', 'beheer']],
-        'facturen.lezen' => ['label' => 'Openstaande facturen en wat klanten nog moeten betalen bekijken', 'rights' => ['facturen']],
+        'klanten.lezen' => ['label' => 'Klanten zoeken (naam, adres, e-mail, telefoon)', 'rights' => ['offertes.inzien', 'klanten.inzien']],
+        'klanten.aanmaken' => ['label' => 'Nieuwe klanten aanmaken (particulier, adres via de postcode)', 'rights' => ['klanten.bewerken']],
+        'artikelen.lezen' => ['label' => 'Artikelen en verkoopprijzen opzoeken', 'rights' => ['offertes.inzien', 'artikelen.inzien', 'werkorders.inzien']],
+        'offertes.concept' => ['label' => 'Concept-offertes aanmaken (nooit versturen, wijzigen of verwijderen)', 'rights' => ['offertes.bewerken']],
+        'werkorders.concept' => ['label' => 'Concept-werkorders aanmaken (status Nieuw, niet ingepland; nooit wijzigen of verwijderen)', 'rights' => ['werkorders.bewerken']],
+        'werkregistratie.boeken' => ['label' => 'Uren en materiaal boeken op werkorders (alleen op je eigen naam; wijzigen of verwijderen doe je in AquaTech)', 'rights' => ['werkorders.bewerken']],
+        'plannen.concept' => ['label' => 'Beregeningsplannen maken uit een tekening (als concept) en je eigen plannen bekijken', 'rights' => ['plannen.bewerken']],
+        'rapporten.excel' => ['label' => 'Rapporten als Excel-bestand klaarzetten (urenstaat, openstaande facturen, voorraadlijst; wat jouw rol mag zien)', 'rights' => ['werkorders.inzien', 'facturen.inzien', 'voorraad.inzien']],
+        'status.lezen' => ['label' => 'De status van offertes, werkorders, facturen en bestellingen opvragen (wat jouw rol mag zien)', 'rights' => ['offertes.inzien', 'werkorders.inzien', 'facturen.inzien', 'verkooporders.inzien']],
+        'facturen.lezen' => ['label' => 'Openstaande facturen en wat klanten nog moeten betalen bekijken', 'rights' => ['facturen.inzien']],
     ];
 
     /** A request may name at most this many scopes. */

@@ -33,7 +33,7 @@ import { saveFile } from '@/utils/save-file'
 
 /**
  * Plannenoverzicht: the own plans, or with plannen.alle every plan of the organisation. Details per plan with opening in
- * the planner, approving (plannen.goedkeuren), the timeline and purging for good (beheer). Excel export of what is
+ * the planner, approving (plannen.goedkeuren), the timeline and purging for good (plannen.volledig). Excel export of what is
  * shown. Same screen as plannen/ of the old app.
  */
 
@@ -43,8 +43,8 @@ const AREA_LABELS: Readonly<Record<string, string>> = {
 
 const team = can('plannen.alle')
 const approver = can('plannen.goedkeuren')
-const admin = can('beheer')
-const quotes = can('offertes')
+const admin = can('plannen.volledig+plannen.alle')
+const quotes = can('offertes.bewerken')
 
 const plans = ref<PlanRow[]>([])
 const loading = ref(true)
@@ -370,7 +370,7 @@ async function exportExcel(): Promise<void> {
           v-model="withDeleted"
           type="checkbox"
         > Ook verwijderde plannen</label>
-        <UiButton @click="openNewPlan">
+        <UiButton v-if="can('plannen.bewerken')" @click="openNewPlan">
           Nieuw plan
         </UiButton>
         <UiButton

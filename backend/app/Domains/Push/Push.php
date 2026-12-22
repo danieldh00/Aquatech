@@ -33,7 +33,7 @@ final class Push
     /** Whether this user may get this kind (role and organisation; the user's own choice not included). */
     public function available(User $user, PushTopic $topic): bool
     {
-        return ! $user->isDisabled() && $user->hasRight('pwa') && $user->hasRight($topic->right()) && $this->topicOn($topic);
+        return ! $user->isDisabled() && $user->hasRight('mobiel.app') && $user->hasRight($topic->right()) && $this->topicOn($topic);
     }
 
     /** Whether this user gets this kind now: allowed and not switched off by the user. */

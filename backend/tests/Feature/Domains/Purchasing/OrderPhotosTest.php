@@ -101,7 +101,7 @@ final class OrderPhotosTest extends TestCase
         $this->assertSame(2, DB::table('purchase_order_photos')->count());
 
         // The logbook of the order in the mobile app has one line per photo, naming the photo.
-        $this->userWith('pwa', 'pwa.inkoop');
+        $this->userWith('mobiel.app', 'mobiel.inkoop');
         $timeline = $this->getJson("/api/purchasing/orders/{$id}/timeline")->assertOk();
         $all = $timeline->json('events');
         $this->assertIsArray($all);

@@ -25,7 +25,7 @@ final class DashboardKpis
      */
     public function for(User $user, ?CarbonImmutable $today = null): array
     {
-        if (! $user->hasRight('beheer') || ! $this->modules->isOn('dashboard-cijfers')) {
+        if (! $user->hasRight('rapportages.inzien') || ! $this->modules->isOn('dashboard-cijfers')) {
             return [];
         }
         $today ??= CarbonImmutable::now('Europe/Amsterdam');
@@ -33,7 +33,7 @@ final class DashboardKpis
         $tiles = [];
         foreach ($setting['items'] as $item) {
             $kpi = KpiCatalog::find($item['key']);
-            if ($kpi === null || ! $item['enabled'] || ! $this->modules->isOn($kpi->module) || ! $user->hasRight($kpi->right)) {
+            if ($kpi === null || ! $item['enabled'] || ! $this->modules->isOn($kpi->module) || ! array_all($kpi->rights, $user->hasRight(...))) {
                 continue;
             }
             $tile = ['key' => $kpi->key, 'title' => $kpi->title, ...$this->values->compute($kpi, $setting['period'], $today), 'route' => $kpi->route];

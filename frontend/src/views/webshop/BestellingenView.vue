@@ -32,7 +32,8 @@ import { formatCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
+import { can } from '@/session'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -63,8 +64,8 @@ const columns = [
   { key: 'created', label: 'Besteld' },
   { key: 'source', label: 'Bron' },
   { key: 'customer', label: 'Klant' },
-  { key: 'email', label: 'E-mail' },
-  { key: 'total', label: 'Totaal', align: 'right' as const },
+  { key: 'email', label: 'E-mail', right: 'gegevens.klantcontact' },
+  { key: 'total', label: 'Totaal', right: 'gegevens.verkoopprijzen', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
 
@@ -176,7 +177,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
   <SalesTabs
     label="Webshopbestellingen"
     current="orders"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <UiAlert
@@ -217,6 +218,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       autocomplete="off"
     />
     <UiButton
+      v-if="can('verkooporders.bewerken')"
       variant="primary"
       @click="router.push({ name: 'order-new' })"
     >
@@ -243,6 +245,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
     >
       Concept: <RouterLink :to="{ name: 'order-new', query: { concept: draft.id } }">{{ draft.title }}</RouterLink>
       <UiButton
+        v-if="can('verkooporders.bewerken')"
         variant="ghost"
         @click="dropDraft(draft.id)"
       >

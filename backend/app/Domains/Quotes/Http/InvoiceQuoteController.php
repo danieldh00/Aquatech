@@ -19,7 +19,7 @@ final class InvoiceQuoteController
     public function __invoke(Request $request, Quote $quote, QuoteBook $book, QuoteInvoicer $invoicer, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::check($request, $quote);
-        if (! $user->hasRight('facturen')) {
+        if (! $user->hasRight('facturen.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $deposit = str_ends_with($request->path(), 'deposit-invoice');

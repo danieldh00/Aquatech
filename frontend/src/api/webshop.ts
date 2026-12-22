@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Webshop orders in the app (ADR 0046): list, detail and cancel. Amounts come from the API in cents; the app only
@@ -36,9 +37,9 @@ const orderSummarySchema = z.object({
   payment_method: z.enum(['online', 'rekening']),
   pay_status: z.nullable(z.enum(['open', 'betaald', 'mislukt', 'verlopen'])),
   name: z.string(),
-  email: z.string(),
+  email: sensitiveText(),
   shipping_method: z.string(),
-  total_incl_cents: z.int(),
+  total_incl_cents: sensitiveNumber(),
   paid_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
   source: z.enum(ORDER_SOURCES),
@@ -65,23 +66,23 @@ const orderLineSchema = z.object({
   unit: z.string(),
   qty: z.int(),
   vat_rate: z.int(),
-  unit_excl_cents: z.int(),
-  unit_incl_cents: z.int(),
-  line_excl_cents: z.int(),
-  line_incl_cents: z.int(),
+  unit_excl_cents: sensitiveNumber(),
+  unit_incl_cents: sensitiveNumber(),
+  line_excl_cents: sensitiveNumber(),
+  line_incl_cents: sensitiveNumber(),
 })
 
 export const orderSchema = z.extend(orderSummarySchema, {
   guest: z.boolean(),
   wholesale: z.boolean(),
-  phone: z.nullable(z.string()),
+  phone: sensitiveNullable(z.string()),
   address: addressSchema,
   billing_address: z.nullable(addressSchema),
-  shipping_excl_cents: z.int(),
-  shipping_vat_cents: z.int(),
+  shipping_excl_cents: sensitiveNumber(),
+  shipping_vat_cents: sensitiveNumber(),
   prices_excl: z.boolean(),
-  excl_cents: z.int(),
-  vat_cents: z.int(),
+  excl_cents: sensitiveNumber(),
+  vat_cents: sensitiveNumber(),
   note: z.nullable(z.string()),
   cancelled_at: z.nullable(z.string()),
   allow_partial: z.boolean(),
@@ -110,7 +111,7 @@ export type OrderPage = z.infer<typeof orderPageSchema>
 const orderDetailSchema = z.object({
   order: orderSchema,
   payments: z.array(
-    z.object({ provider_id: z.string(), status: z.string(), amount_cents: z.int(), created_at: z.nullable(z.string()) }),
+    z.object({ provider_id: z.string(), status: z.string(), amount_cents: sensitiveNumber(), created_at: z.nullable(z.string()) }),
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
@@ -131,8 +132,8 @@ const orderDetailSchema = z.object({
       by: z.string(),
       name: z.string(),
       summary: z.array(z.object({ op: z.string(), code: z.string(), name: z.string(), qty: z.int(), from: z.optional(z.int()) })),
-      total_before_cents: z.int(),
-      total_after_cents: z.int(),
+      total_before_cents: sensitiveNumber(),
+      total_after_cents: sensitiveNumber(),
       at: z.string(),
     })),
   })),
@@ -188,7 +189,7 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
-const orderInvoiceItemSchema = z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })
+const orderInvoiceItemSchema = z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: sensitiveNumber() })
 const orderInvoiceSchema = z.object({
   invoice: z.nullable(orderInvoiceItemSchema),
   // Every invoice of the order, oldest first (one per shipment for an order on account); absent on the create answer.

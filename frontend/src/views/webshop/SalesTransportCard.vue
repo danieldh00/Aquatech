@@ -25,6 +25,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { useSupplierOptions } from '../inkoop/supplier-options'
+import { can } from '@/session'
 
 /**
  * Transport orders and price requests of one sales shipment (Melding: TAK-0034). A price request ("Prijsaanvraag,
@@ -57,6 +58,7 @@ const TONES: Record<SalesTransportStatus, 'neutral' | 'info' | 'success' | 'dang
 const available = computed(() => props.shipment.transport_mode === 'transporteur' && props.shipment.status !== 'afgeleverd' && props.shipment.status !== 'geannuleerd')
 
 onMounted(async () => {
+  if (!can('inkoop.inzien')) return
   try {
     await suppliers.load()
   } catch {
@@ -172,7 +174,10 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             <span>{{ order.amount_cents > 0 ? formatCents(order.amount_cents) : 'Nog geen prijs' }}</span>
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
-          <div class="units-toggle">
+          <div
+            v-if="can('inkoop.inzien')"
+            class="units-toggle"
+          >
             <UiButton
               variant="ghost"
               :aria-expanded="unitsOpen[order.id] === true"
@@ -190,6 +195,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             class="form-actions"
           >
             <UiButton
+              v-if="can('inkoop.versturen')"
               variant="primary"
               :busy="submit.busy.value"
               @click="send(order)"
@@ -197,11 +203,12 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
               {{ order.mail_sent_at ? 'Opnieuw versturen' : 'Versturen' }}
             </UiButton>
             <a
+              v-if="can('inkoop.inzien')"
               :href="salesTransportPdfUrl(order.id)"
               target="_blank"
               rel="noopener"
             >PDF bekijken</a>
-            <template v-if="order.kind === 'prijsaanvraag'">
+            <template v-if="order.kind === 'prijsaanvraag' && can('inkoop.bewerken')">
               <UiField
                 v-slot="{ id, describedBy }"
                 label="Prijs van de transporteur"
@@ -221,7 +228,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
                 Prijs opslaan
               </UiButton>
               <UiButton
-                v-if="order.status === 'offerte_ontvangen'"
+                v-if="order.status === 'offerte_ontvangen' && can('inkoop.versturen')"
                 variant="primary"
                 :busy="submit.busy.value"
                 @click="convert(order)"
@@ -230,6 +237,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
               </UiButton>
             </template>
             <UiButton
+              v-if="can('inkoop.bewerken')"
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"
@@ -237,7 +245,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
               Annuleren
             </UiButton>
             <UiButton
-              v-if="deletable(order)"
+              v-if="deletable(order) && can('inkoop.volledig')"
               variant="ghost"
               :busy="submit.busy.value"
               @click="remove(order)"
@@ -248,7 +256,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
         </li>
       </ul>
 
-      <template v-if="available">
+      <template v-if="available && can('inkoop.inzien')">
         <UiFormGrid :columns="3">
           <UiField
             v-slot="{ id, describedBy }"

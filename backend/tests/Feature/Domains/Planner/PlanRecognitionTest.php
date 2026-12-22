@@ -69,7 +69,7 @@ final class PlanRecognitionTest extends TestCase
     /**
      * @param  list<string>  $rights
      */
-    private function user(array $rights = ['plannen']): User
+    private function user(array $rights = ['plannen.bewerken']): User
     {
         $key = 'r'.count(Role::query()->get());
         $role = new Role;
@@ -192,7 +192,7 @@ final class PlanRecognitionTest extends TestCase
         $plan = new Plan;
         $plan->forceFill(['owner_id' => $user->id, 'title' => 'Tuin', 'data' => ['areas' => []], 'review_status' => Plan::APPROVED])->save();
         $this->postJson('/api/plan/learn', ['planId' => $plan->id, 'samples' => self::samples()])->assertForbidden();
-        $approver = $this->user(['plannen', 'plannen.goedkeuren']);
+        $approver = $this->user(['plannen.bewerken', 'plannen.goedkeuren']);
         $this->actingAs($approver)->postJson('/api/plan/learn', ['planId' => $plan->id, 'samples' => self::samples()])->assertOk();
         $this->postJson('/api/plan/learn', ['planId' => $plan->id, 'samples' => self::samples()])->assertOk();
         // An approved plan counts twice; a second approval replaces the first.
@@ -201,7 +201,7 @@ final class PlanRecognitionTest extends TestCase
 
     public function test_never_uses_a_recognition_or_plan_of_another_organisation(): void
     {
-        $user = $this->user(['plannen', 'plannen.goedkeuren']);
+        $user = $this->user(['plannen.bewerken', 'plannen.goedkeuren']);
         $foreignTenant = Tenant::query()->create(['name' => 'Andere organisatie']);
         $recognition = new PlanRecognition;
         $recognition->forceFill(['tenant_id' => $foreignTenant->id, 'user_id' => $user->id, 'source' => 'ai', 'image_hash' => 'x', 'result' => ['areas' => []]])->save();

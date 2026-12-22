@@ -22,7 +22,7 @@ final class DocumentChain
     public const array KINDS = ['quote', 'order', 'work_order', 'invoice', 'shipment'];
 
     /** The right that opens the screen of each kind. */
-    public const array RIGHTS = ['quote' => 'offertes', 'order' => 'beheer', 'work_order' => 'werkorders', 'invoice' => 'facturen', 'shipment' => 'voorraad'];
+    public const array RIGHTS = ['quote' => 'offertes.inzien', 'order' => 'verkooporders.inzien', 'work_order' => 'werkorders.inzien', 'invoice' => 'facturen.inzien', 'shipment' => 'inkoop.inzien'];
 
     private const int LIMIT = 50;
 
@@ -44,23 +44,23 @@ final class DocumentChain
             $workOrderIds = array_values(array_unique([...$workOrderIds, ...self::ids(WorkOrder::query()->where('quote_id', $quoteId)->whereNull('deleted_at')->limit(self::LIMIT)->pluck('id')->all())]));
         }
         $items = [];
-        if ($quoteId !== null && $user->hasRight('offertes')) {
+        if ($quoteId !== null && $user->hasRight('offertes.inzien')) {
             $quote = Quote::query()->select(['id', 'number', 'status', 'owner_id'])->whereKey($quoteId)->whereNull('deleted_at')->first();
             if ($quote !== null && (QuoteAccess::seesAll($user) || $quote->owner_id === $user->id)) {
                 $items[] = ['kind' => 'quote', 'id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'label' => 'Offerte'];
             }
         }
-        if ($orderIds !== [] && $user->hasRight('beheer')) {
+        if ($orderIds !== [] && $user->hasRight('verkooporders.inzien')) {
             foreach (WebOrder::query()->select(['id', 'number', 'status', 'created_at'])->whereIn('id', $orderIds)->orderBy('created_at')->get() as $order) {
                 $items[] = ['kind' => 'order', 'id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'label' => 'Verkooporder'];
             }
         }
-        if ($workOrderIds !== [] && $user->hasRight('werkorders')) {
+        if ($workOrderIds !== [] && $user->hasRight('werkorders.inzien')) {
             foreach (WorkOrder::query()->select(['id', 'number', 'status', 'created_at'])->whereIn('id', $workOrderIds)->whereNull('deleted_at')->orderBy('created_at')->get() as $workOrder) {
                 $items[] = ['kind' => 'work_order', 'id' => $workOrder->id, 'number' => $workOrder->number, 'status' => $workOrder->status, 'label' => 'Werkorder'];
             }
         }
-        if ($user->hasRight('facturen') && ($quoteId !== null || $orderIds !== [] || $workOrderIds !== [])) {
+        if ($user->hasRight('facturen.inzien') && ($quoteId !== null || $orderIds !== [] || $workOrderIds !== [])) {
             $invoices = Invoice::query()->select(['id', 'number', 'status', 'kind', 'deposit', 'web_order_change_id', 'created_at'])
                 ->where(static function ($query) use ($quoteId, $orderIds, $workOrderIds): void {
                     $query->whereRaw('false');
@@ -84,7 +84,7 @@ final class DocumentChain
                 $items[] = ['kind' => 'invoice', 'id' => $invoice->id, 'number' => $invoice->number ?? 'concept', 'status' => $invoice->status, 'label' => $label];
             }
         }
-        if ($user->hasRight('voorraad') && ($quoteId !== null || $orderIds !== [])) {
+        if ($user->hasRight('inkoop.inzien') && ($quoteId !== null || $orderIds !== [])) {
             $shipments = SalesShipment::query()->select(['id', 'number', 'status', 'created_at'])
                 ->where(static function ($query) use ($quoteId, $orderIds): void {
                     $query->whereRaw('false');

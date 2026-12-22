@@ -68,6 +68,20 @@ class UserFactory extends Factory
     }
 
     /**
+     * A staff member with an own role that has exactly these rights (plus what they need).
+     */
+    public function withRights(string ...$rights): static
+    {
+        return $this->state(function (array $attributes) use ($rights): array {
+            $key = 'rol-'.Str::lower(Str::random(8));
+            $role = new Role;
+            $role->forceFill(['key' => $key, 'name' => $key, 'kind' => 'medewerker', 'rights' => $rights, 'locked' => false, 'is_default' => false])->save();
+
+            return ['role_id' => $role->id];
+        });
+    }
+
+    /**
      * A beheerder who can use every route: role beheerder plus confirmed 2FA.
      */
     public function admin(): static

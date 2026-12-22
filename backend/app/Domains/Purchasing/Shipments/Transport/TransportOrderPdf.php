@@ -31,7 +31,8 @@ final class TransportOrderPdf
         return 'Transportopdracht-'.preg_replace('/[^0-9A-Za-z._-]/', '-', $order->number).'.pdf';
     }
 
-    public function render(TransportOrder $order): string
+    /** `$price` and `$phone` are off for a user who may not see purchase prices or contact details; the carrier gets both. */
+    public function render(TransportOrder $order, bool $price = true, bool $phone = true): string
     {
         $sales = $order->sales_shipment_id !== null ? SalesShipment::query()->findOrFail($order->sales_shipment_id) : null;
         $carrier = $this->suppliers->contact($order->supplier_id);
@@ -46,7 +47,7 @@ final class TransportOrderPdf
         $day = static fn (?string $iso): string => $iso === null ? '' : PurchaseOrderLanguage::day($iso, 'nl');
         if ($sales !== null) {
             $parentNumber = $sales->number;
-            $blocks = $this->salesBlocks($order, $sales, $day);
+            $blocks = $this->salesBlocks($order, $sales, $day, $phone);
         } else {
             $purchase = Shipment::query()->findOrFail($order->shipment_id);
             $parentNumber = $purchase->number;
@@ -86,7 +87,7 @@ final class TransportOrderPdf
             }
             $top += 8;
         }
-        if ($order->amount_cents > 0 && $order->kind !== TransportOrder::KIND_QUOTE) {
+        if ($price && $order->amount_cents > 0 && $order->kind !== TransportOrder::KIND_QUOTE) {
             $pdf->text('Afgesproken prijs excl. btw', $left + 4, $top, 9.5);
             $pdf->text(PurchaseOrderLanguage::money($order->amount_cents, 'nl'), $right - 4, $top, 9.5, true, '#1d2733', 'right');
             $top += 20;
@@ -145,8 +146,9 @@ final class TransportOrderPdf
      * @param  callable(?string): string  $day
      * @return array<string, array<int, string>>
      */
-    private function salesBlocks(TransportOrder $order, SalesShipment $sales, callable $day): array
+    private function salesBlocks(TransportOrder $order, SalesShipment $sales, callable $day, bool $phone): array
     {
+        $contact = trim($sales->contact_name.' '.($phone ? $sales->contact_phone : ''));
         $unload = array_values(array_filter([$sales->unload_tail_lift ? 'laadklep' : null, $sales->unload_crane ? 'kraan' : null, $sales->unload_forklift ? 'heftruck' : null]));
         $when = $sales->planned_on === null ? [] : ['Geplande levering: '.$day($sales->planned_on->toDateString()).($sales->window_from !== '' && $sales->window_to !== '' ? ' tussen '.$sales->window_from.' en '.$sales->window_to : '')];
 
@@ -156,7 +158,7 @@ final class TransportOrderPdf
             'Afleveren' => array_values(array_filter([
                 ...array_slice($this->deliveryLines($order), 0, 6),
                 $order->delivery_times !== '' ? 'Aflevertijden: '.$order->delivery_times : null,
-                $sales->contact_name !== '' || $sales->contact_phone !== '' ? 'Contact ter plaatse: '.trim($sales->contact_name.' '.$sales->contact_phone) : null,
+                $contact !== '' ? 'Contact ter plaatse: '.$contact : null,
                 $unload !== [] ? 'Losmogelijkheid: '.implode(', ', $unload) : null,
             ])),
         ];

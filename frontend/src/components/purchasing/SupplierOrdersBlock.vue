@@ -10,6 +10,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
+import { can } from '@/session'
 
 /**
  * Purchase orders at suppliers for one webshop order (Melding: TAK-0022, ADR 0128). A concept is prepared by
@@ -30,7 +31,7 @@ const columns = [
   { key: 'status', label: 'Status' },
   { key: 'delivery', label: 'Levering' },
   { key: 'mail', label: 'Gemaild' },
-  { key: 'total', label: 'Bedrag', align: 'right' as const },
+  { key: 'total', label: 'Bedrag', right: 'gegevens.inkoopprijzen', align: 'right' as const },
 ]
 
 /** Loads the orders; a failure only hides the table, the rest of the page stays. */
@@ -68,6 +69,7 @@ async function generate(): Promise<void> {
   <UiCard title="Leveranciersbestellingen">
     <template #actions>
       <UiButton
+        v-if="can('inkoop.bewerken')"
         :busy="generating.busy.value"
         @click="generate"
       >

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
  * Stock counts (ADR 0030). Managing (start, lines with differences, recount, close, cancel) needs the right
  * `voorraad`; counting blind in the orderpick app needs `orderpick` and never sees an expected quantity or a price.
  */
-Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:orderpick'])->prefix('stock-counts')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:magazijn|voorraad'])->prefix('stock-counts')->group(function (): void {
     Route::get('/open', OpenCountController::class)->name('stock-counts.open');
     Route::get('/{count}/blind-lines', BlindLinesController::class)->whereUuid('count')->name('stock-counts.blind-lines');
     Route::post('/{count}/blind-lines/{line}/count', BlindRecordCountController::class)->whereUuid(['count', 'line'])->name('stock-counts.blind-lines.count');
@@ -43,5 +43,5 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:voorraa
 
 // Closing books every difference and asks the password again: a tight limit (5 per quarter, as in the old application).
 Route::middleware(['auth:sanctum', 'throttle:5,15,stock-count-close', 'right:voorraad'])->prefix('stock-counts')->group(function (): void {
-    Route::post('/{count}/close', CloseCountController::class)->whereUuid('count')->name('stock-counts.close');
+    Route::post('/{count}/close', CloseCountController::class)->whereUuid('count')->middleware('right:voorraad.correctie')->name('stock-counts.close');
 });

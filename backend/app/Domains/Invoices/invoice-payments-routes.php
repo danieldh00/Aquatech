@@ -38,5 +38,5 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,portaal-betalen', 'right:porta
 // Payment reminders (ADR 0053): settings in Facturen > Instellingen; the round itself runs from the scheduler.
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:facturen'])->prefix('invoices/reminders')->group(function (): void {
     Route::get('/settings', [ReminderSettingsController::class, 'show'])->name('invoices.reminders.settings');
-    Route::put('/settings', [ReminderSettingsController::class, 'update'])->name('invoices.reminders.settings.update');
+    Route::put('/settings', [ReminderSettingsController::class, 'update'])->middleware('right:facturen.volledig')->name('invoices.reminders.settings.update');
 });

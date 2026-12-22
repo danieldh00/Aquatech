@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Client for the shipments of sales orders (domain Webshop, Melding: TAK-0034): an external carrier or own transport,
@@ -63,7 +64,7 @@ const summaryShape = {
   pickup_address: z.string(),
   delivery_address: z.string(),
   contact_name: z.string(),
-  contact_phone: z.string(),
+  contact_phone: sensitiveText(),
   delivery_times: z.string(),
   unload_tail_lift: z.boolean(),
   unload_crane: z.boolean(),
@@ -91,8 +92,8 @@ const transportOrderSchema = z.object({
   supplier_id: z.guid(),
   supplier_name: z.string(),
   service: z.string(),
-  amount_cents: z.int(),
-  invoiced_cents: z.nullable(z.int()),
+  amount_cents: sensitiveNumber(),
+  invoiced_cents: sensitiveNullable(z.int()),
   pickup_location: z.string(),
   pickup_times: z.string(),
   delivery_to: z.string(),
@@ -108,11 +109,11 @@ const detailSchema = z.object({
   customer_mails: z.array(z.object({ moment: z.enum(CUSTOMER_MAIL_MOMENTS), enabled: z.boolean(), sent_at: textOrNull })),
   transport_orders: z.array(transportOrderSchema),
   internal: z.optional(z.object({
-    freight_cents: z.int(),
-    order_freight_cents: z.int(),
-    revenue_excl_cents: z.nullable(z.int()),
-    after_freight_cents: z.nullable(z.int()),
-    after_freight_pct: z.nullable(z.number()),
+    freight_cents: sensitiveNumber(),
+    order_freight_cents: sensitiveNumber(),
+    revenue_excl_cents: sensitiveNullable(z.int()),
+    after_freight_cents: sensitiveNullable(z.int()),
+    after_freight_pct: sensitiveNullable(z.number()),
   })),
 })
 export type SalesShipmentDetail = z.infer<typeof detailSchema>

@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable } from './sensitive'
 
 /** Client for the suppliers (domain Suppliers), under /api/suppliers. Every route needs the right `voorraad`. */
 
@@ -68,9 +69,9 @@ export const supplierSchema = z.object({
   payment_days: z.nullable(z.int()),
   min_order_amount_cents: z.nullable(z.int()),
   franco_amount_cents: z.nullable(z.int()),
-  default_discount_pct: z.nullable(z.string()),
+  default_discount_pct: sensitiveNullable(z.string()),
   notes: z.nullable(z.string()),
-  price_factor: z.nullable(z.string()),
+  price_factor: sensitiveNullable(z.string()),
   vat_status: z.nullable(z.string()),
   vat_checked_at: z.nullable(z.string()),
   vat_name: z.nullable(z.string()),

@@ -32,7 +32,7 @@ const open = computed(() => data.value?.open ?? null)
 const lines = computed<QuoteOpenLine[]>(() => open.value?.lines ?? [])
 const discounted = computed(() => open.value?.discounted === true)
 const anyOpen = computed(() => lines.value.some((line) => (discounted.value || line.to_order) && line.open_hundredths > 0))
-const canConvert = computed(() => props.accepted && can('beheer') && anyOpen.value && (!discounted.value || orders.value.every((order) => order.status === 'geannuleerd')))
+const canConvert = computed(() => props.accepted && can('offertes.bewerken+verkooporders.bewerken') && anyOpen.value && (!discounted.value || orders.value.every((order) => order.status === 'geannuleerd')))
 
 /** A quantity in hundredths as Dutch text ("2,5"). */
 function quantity(hundredths: number): string {
@@ -103,7 +103,7 @@ async function convert(): Promise<void> {
         :key="order.id"
       >
         <RouterLink
-          v-if="can('beheer')"
+          v-if="can('verkooporders.inzien')"
           :to="{ name: 'order', params: { id: order.id } }"
         >
           Verkooporder {{ order.number }}

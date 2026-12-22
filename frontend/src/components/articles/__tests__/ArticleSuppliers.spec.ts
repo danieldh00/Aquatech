@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Article, Catalogue } from '@/api/articles'
 
 import ArticleSuppliers from '../ArticleSuppliers.vue'
 import { article, ids, recordFetch } from './fixtures'
+import { signIn } from '@/__tests__/fake-api'
 
 const catalogue = {
   suppliers: [
@@ -32,6 +33,8 @@ const link = (supplierId: string, name: string, extra: Record<string, unknown> =
 function mountIt(suppliers: unknown[] = []) {
   return mount(ArticleSuppliers, { props: { article: article({ suppliers }) as unknown as Article, catalogue }, attachTo: document.body })
 }
+
+beforeEach(() => signIn())
 
 describe('ArticleSuppliers', () => {
   afterEach(() => {

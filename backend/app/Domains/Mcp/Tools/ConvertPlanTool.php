@@ -49,7 +49,7 @@ final class ConvertPlanTool implements McpTool
 
     public function rights(): array
     {
-        return ['plannen'];
+        return ['plannen.inzien'];
     }
 
     public function kind(): string
@@ -90,10 +90,10 @@ final class ConvertPlanTool implements McpTool
         if ($target !== 'offerte' && $target !== 'werkorder') {
             return ToolResult::error('Kies naar "offerte" of "werkorder".');
         }
-        if ($target === 'offerte' && ! ($call->grant->has('offertes.concept') && $call->can('offertes'))) {
+        if ($target === 'offerte' && ! ($call->grant->has('offertes.concept') && $call->can('offertes.bewerken'))) {
             return ToolResult::error('Je mag via deze koppeling geen offertes maken (toestemming of recht ontbreekt).');
         }
-        if ($target === 'werkorder' && ! ($call->grant->has('werkorders.concept') && $call->can('werkorders'))) {
+        if ($target === 'werkorder' && ! ($call->grant->has('werkorders.concept') && $call->can('werkorders.bewerken'))) {
             return ToolResult::error('Je mag via deze koppeling geen werkorders maken (toestemming of recht ontbreekt).');
         }
         $module = $target === 'offerte' ? 'offertes' : 'werkorders';
@@ -112,7 +112,7 @@ final class ConvertPlanTool implements McpTool
         $loose = [];
         $wantedId = ToolInput::text($arguments['klantId'] ?? null, 64);
         if ($wantedId !== '') {
-            if (! $call->can('klanten')) {
+            if (! $call->can('klanten.bewerken')) {
                 return ToolResult::error('Je mag in AquaTech geen klantgegevens opzoeken. Geef de klant als tekst op (klant.naam) in plaats van klantId.');
             }
             $customer = $this->lookups->customer($wantedId);

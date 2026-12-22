@@ -38,7 +38,7 @@ final class StockCountsTest extends TestCase
     public function test_rights_are_checked_before_anything_else(): void
     {
         $id = (string) Str::uuid7();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock-counts')->assertForbidden();
         $this->postJson('/api/stock-counts', [])->assertForbidden();
         $this->getJson("/api/stock-counts/{$id}/lines")->assertForbidden();

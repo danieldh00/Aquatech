@@ -23,7 +23,7 @@ final class CustomerCard
     {
         $user = $request->user();
         $debtor = null;
-        if ($user instanceof User && $user->hasRight('facturen')) {
+        if ($user instanceof User && $user->hasRight('facturen.inzien')) {
             $row = Debtor::query()->select(['id', 'number'])->where('customer_id', $customer->id)->first();
             $debtor = $row === null ? null : ['id' => $row->id, 'number' => $row->number];
         }
@@ -49,7 +49,7 @@ final class CustomerCard
             return [];
         }
         $documents = [];
-        if ($user->hasRight('offertes')) {
+        if ($user->hasRight('offertes.inzien')) {
             $query = Quote::query()->alive()->whereNull('archived_at')->where('customer_id', $customer->id);
             if (! $user->hasRight('offertes.alle')) {
                 $query->where('owner_id', $user->id);
@@ -59,7 +59,7 @@ final class CustomerCard
                 $documents['quotes'][] = ['id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status, 'title' => $quote->title, 'total_cents' => $quote->total_cents, 'date' => $quote->quote_date->toDateString()];
             }
         }
-        if ($user->hasRight('werkorders')) {
+        if ($user->hasRight('werkorders.inzien')) {
             $documents['work_orders'] = [];
             $rows = WorkOrder::query()->whereNull('deleted_at')->where('customer_id', $customer->id)
                 ->select(['id', 'number', 'status', 'title', 'planned_date'])->orderByDesc('created_at')->limit(100)->get();
@@ -67,7 +67,7 @@ final class CustomerCard
                 $documents['work_orders'][] = ['id' => $workOrder->id, 'number' => $workOrder->number, 'status' => $workOrder->status, 'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, 'title' => $workOrder->title, 'planned_date' => $workOrder->planned_date?->toDateString()];
             }
         }
-        if ($user->hasRight('facturen')) {
+        if ($user->hasRight('facturen.inzien')) {
             $documents['invoices'] = [];
             $rows = Invoice::query()->where('customer_id', $customer->id)
                 ->select(['id', 'number', 'status', 'kind', 'total_cents', 'invoice_date', 'due_date'])->orderByDesc('invoice_date')->orderByDesc('created_at')->limit(100)->get();

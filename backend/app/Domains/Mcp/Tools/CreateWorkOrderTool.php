@@ -38,7 +38,7 @@ final class CreateWorkOrderTool implements McpTool
 
     public function rights(): array
     {
-        return ['werkorders'];
+        return ['werkorders.bewerken'];
     }
 
     public function kind(): string
@@ -105,7 +105,7 @@ final class CreateWorkOrderTool implements McpTool
         $wantedId = ToolInput::text($arguments['klantId'] ?? null, 64);
         if ($wantedId !== '') {
             // The customer card (address, e-mail, phone) is for staff with the right klanten; others give the customer as text.
-            if (! $call->can('klanten')) {
+            if (! $call->can('klanten.bewerken')) {
                 return ToolResult::error('Je mag in AquaTech geen klantgegevens opzoeken. Geef de klant als tekst op (klant.naam) in plaats van klantId.');
             }
             $found = $this->lookups->customer($wantedId);

@@ -11,6 +11,7 @@ import ArticleBulkEdit from './ArticleBulkEdit.vue'
 import ArticleBulkLabels from './ArticleBulkLabels.vue'
 import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
+import { can } from '@/session'
 
 /**
  * Balk boven de artikellijst voor de gekozen rijen (TAK-0009, TAK-0014, TAK-0051): "Bulk bewerken" (prijzen, aanbieding,
@@ -69,6 +70,7 @@ function editDone(text: string): void {
       {{ articleCount }} {{ articleCount === 1 ? 'artikel' : 'artikelen' }} gekozen<template v-if="groupCount > 0"> (+ {{ groupCount }} {{ groupCount === 1 ? 'artikelgroep' : 'artikelgroepen' }})</template>
     </span>
     <UiButton
+      v-if="can('artikelen.volledig')"
       variant="primary"
       @click="openEdit"
     >
@@ -81,6 +83,7 @@ function editDone(text: string): void {
       Etiketten printen
     </UiButton>
     <UiButton
+      v-if="can('voorraad.correctie')"
       :disabled="labelIds.length === 0"
       data-test="bulk-book-stock"
       @click="bookStock"

@@ -26,8 +26,8 @@ const reasons = ref<Record<string, BackorderReason>>({})
 const actualStock = ref<Record<string, string>>({})
 const trackingCode = ref('')
 
-// Only someone with the right Voorraad may correct the stock; otherwise a line can only be short of stock.
-const reasonOptions = can('voorraad')
+// Only someone with the right Correctie boeken may correct the stock; otherwise a line can only be short of stock.
+const reasonOptions = can('voorraad.correctie')
   ? [
       { value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' },
       { value: 'voorraad_klopte_niet', label: 'Voorraad klopte niet (voorraad corrigeren)' },

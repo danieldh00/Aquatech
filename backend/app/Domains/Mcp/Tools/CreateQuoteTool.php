@@ -43,7 +43,7 @@ final class CreateQuoteTool implements McpTool
 
     public function rights(): array
     {
-        return ['offertes'];
+        return ['offertes.bewerken'];
     }
 
     public function kind(): string

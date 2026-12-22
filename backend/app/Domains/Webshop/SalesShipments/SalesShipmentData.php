@@ -55,13 +55,13 @@ final class SalesShipmentData
     }
 
     /**
-     * Whether the signed-in user may see freight, revenue and margin: right `nacalculatie` and the module on.
+     * Whether the signed-in user may see freight, revenue and margin: right `gegevens.nacalculatie` and the module on.
      */
     private function mayShowInternal(): bool
     {
         $user = auth()->user();
 
-        return $user !== null && $user->hasRight('nacalculatie') && app(Modules::class)->isOn('nacalculatie');
+        return $user !== null && $user->hasRight('gegevens.nacalculatie') && app(Modules::class)->isOn('nacalculatie');
     }
 
     /**

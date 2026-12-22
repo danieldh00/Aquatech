@@ -95,7 +95,7 @@ final class ReturnsTest extends TestCase
         $unknown = '00000000-0000-4000-8000-000000000000';
         $this->getJson('/api/webshop/returns')->assertUnauthorized();
         $this->postJson('/api/webshop/orders/'.$unknown.'/refunds', ['amount_cents' => 100])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/webshop/returns')->assertForbidden();
         $this->postJson('/api/webshop/returns/'.$unknown.'/complete', ['restock' => true])->assertForbidden();
         $this->asAdmin();
@@ -109,7 +109,7 @@ final class ReturnsTest extends TestCase
     public function test_the_returns_export_has_one_row_per_line_and_follows_the_status_filter(): void
     {
         $this->getJson('/api/webshop/returns/export')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/webshop/returns/export')->assertForbidden();
 
         $order = $this->shippedOrder();
@@ -260,6 +260,20 @@ final class ReturnsTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$order.'/refunds')->assertOk()->assertJsonPath('refundable_cents', 0)->assertJsonPath('refunds.0.status', 'terugbetaald');
         $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 1])->assertConflict()->assertJsonPath('code', 'refund_too_high');
         $this->assertSame(0, StockMovement::query()->where('kind', StockMovement::RETURN)->count());
+    }
+
+    public function test_completing_with_a_refund_needs_the_right_to_refund(): void
+    {
+        $order = $this->shippedOrder('online');
+        $return = $this->askReturn($order, 3);
+        $this->actingAs(User::factory()->withRights('verkooporders.retour')->create());
+        $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true])->assertOk();
+
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => false, 'refund_cents' => 1])->assertForbidden();
+        $this->assertSame(0, WebOrderRefund::query()->count());
+        $this->assertSame(0, $this->gateway->creates);
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => false, 'refund_cents' => 0])->assertOk()->assertJsonPath('return.status', 'afgerond');
+        $this->assertSame(0, WebOrderRefund::query()->count());
     }
 
     public function test_refund_without_return_and_only_for_online_payments(): void

@@ -55,7 +55,7 @@ let savedHere = false
 const columns = [
   { key: 'name', label: 'Leverancier' },
   { key: 'sku', label: 'Artikelnummer leverancier' },
-  { key: 'cost', label: 'Inkoopprijs' },
+  { key: 'cost', label: 'Inkoopprijs', right: 'gegevens.inkoopprijzen' },
   { key: 'order_qty', label: 'Bestellen per' },
   { key: 'lead_days', label: 'Levertijd (dagen)' },
   { key: 'preferred', label: 'Voorkeur' },

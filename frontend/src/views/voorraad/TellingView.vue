@@ -32,6 +32,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity } from '@/utils/quantity'
+import { can } from '@/session'
 
 /**
  * Artikelen > Telling > one count: totals, the lines with expected quantity, counted quantity and difference (live
@@ -64,7 +65,7 @@ const columns = computed(() => [
   { key: 'expected', label: 'Verwacht', sortKey: 'expected_qty', align: 'right' as const },
   { key: 'counted', label: 'Geteld', align: 'right' as const },
   { key: 'difference', label: 'Verschil', align: 'right' as const },
-  { key: 'value', label: 'Waarde verschil', align: 'right' as const },
+  { key: 'value', label: 'Waarde verschil', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   ...(running.value ? [{ key: 'actions', label: 'Acties', align: 'right' as const }] : []),
 ])
 const filterOptions = [
@@ -290,12 +291,14 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
       </template>
       <template v-if="running">
         <UiButton
+          v-if="can('voorraad.bewerken')"
           :busy="action.busy.value"
           @click="recountOverThreshold"
         >
           Hertellen boven drempel
         </UiButton>
         <UiButton
+          v-if="can('voorraad.bewerken')"
           :variant="confirmCancel ? 'danger' : 'secondary'"
           :busy="action.busy.value"
           @click="onCancel"
@@ -303,6 +306,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           {{ confirmCancel ? 'Ja, annuleren' : 'Annuleren' }}
         </UiButton>
         <UiButton
+          v-if="can('voorraad.correctie')"
           variant="primary"
           @click="openClose"
         >
@@ -418,6 +422,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           <template #cell-actions="{ row }">
             <div class="row-actions">
               <UiButton
+                v-if="can('voorraad.bewerken')"
                 variant="ghost"
                 :aria-label="`${row.code} tellen`"
                 @click="openCount(row)"
@@ -425,7 +430,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
                 Tellen
               </UiButton>
               <UiButton
-                v-if="row.status === 'geteld'"
+                v-if="row.status === 'geteld' && can('voorraad.bewerken')"
                 variant="ghost"
                 :aria-label="`${row.code} op hertellen zetten`"
                 @click="recountLine(row)"

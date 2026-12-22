@@ -30,7 +30,7 @@ final class BookHoursTool implements McpTool
 
     public function rights(): array
     {
-        return ['werkorders'];
+        return ['werkorders.bewerken'];
     }
 
     public function kind(): string
@@ -115,7 +115,7 @@ final class BookHoursTool implements McpTool
             return ToolResult::error('Te veel boekingen dit uur via de AI-koppeling. Probeer het later opnieuw of boek in AquaTech.');
         }
         try {
-            $booked = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning'));
+            $booked = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning.bewerken'));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }

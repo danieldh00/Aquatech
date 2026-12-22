@@ -8,6 +8,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 
 import { PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type PageType } from './content-model'
 import PageEditor from './PageEditor.vue'
+import { can } from '@/session'
 
 /**
  * Tab "Pagina's": the own pages of the shop (customer service, shipping & returns, …) with their state, and buttons to
@@ -101,7 +102,7 @@ defineExpose({ back })
     <p class="sc-muted sc-small">
       Artikelen voor de kennisbank, landingspagina's en vaste informatiepagina's zoals Verzending &amp; retour. Pas na Publiceren zien bezoekers de pagina; een concept is nooit zichtbaar.
     </p>
-    <div class="sc-toolbar">
+    <div v-if="can('webshop.bewerken')" class="sc-toolbar">
       <UiButton
         variant="primary"
         @click="edit('', true, 'artikel')"
@@ -175,10 +176,11 @@ defineExpose({ back })
       </template>
       <template #cell-actions="{ row }">
         <span class="sc-row-actions">
-          <UiButton @click="edit(row.slug)">
+          <UiButton v-if="can('webshop.bewerken')" @click="edit(row.slug)">
             Bewerken
           </UiButton>
           <UiButton
+            v-if="can('webshop.volledig')"
             variant="danger"
             @click="remove(row.slug)"
           >

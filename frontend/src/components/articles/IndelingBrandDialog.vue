@@ -11,6 +11,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import { toSort } from './indeling-sort'
+import { can } from '@/session'
 
 /**
  * Dialog of Artikelen > Indeling to add, change or delete a brand. `editing` is the brand being changed (null = new);
@@ -158,7 +159,7 @@ async function remove(): Promise<void> {
     </form>
     <template #actions>
       <UiButton
-        v-if="editing && !editing.in_use"
+        v-if="editing && !editing.in_use && can('artikelen.volledig')"
         :variant="confirm ? 'danger' : 'secondary'"
         :busy="save.busy.value"
         @click="remove"

@@ -20,7 +20,7 @@ final class StockExportTest extends TestCase
     public function test_guest_401_and_without_right_403(): void
     {
         $this->getJson('/api/stock/export')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/export')->assertForbidden();
     }
 

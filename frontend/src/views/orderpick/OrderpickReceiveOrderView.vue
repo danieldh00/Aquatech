@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchReceipt, receiveReceipt, type ReceiptLine, type ReceiptOrder, type ReceiptResult } from '@/api/receipts'
-import { session } from '@/session'
+import { can, session } from '@/session'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -27,6 +27,7 @@ import {
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import OrderPhotosCard from './OrderPhotosCard.vue'
 import OrderpickHead from './OrderpickHead.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './orderpick.css'
 
 /**
@@ -467,6 +468,7 @@ onBeforeUnmount(() => { camera.stop() })
             </UiAlert>
             <div class="op-finish">
               <UiButton
+                v-if="can('magazijn.bewerken|voorraad.bewerken')"
                 variant="primary"
                 :busy="sending"
                 :disabled="!finish.ok"
@@ -507,10 +509,12 @@ onBeforeUnmount(() => { camera.stop() })
           </ul>
         </template>
 
-        <OrderPhotosCard
-          :order-id="order.id"
-          base="receipt"
-        />
+        <UiEditArea right="magazijn.bewerken|voorraad.bewerken">
+          <OrderPhotosCard
+            :order-id="order.id"
+            base="receipt"
+          />
+        </UiEditArea>
       </div>
     </template>
   </div>

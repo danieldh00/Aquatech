@@ -80,7 +80,7 @@ function closeDetail(): void {
 <template>
   <UiPageHeader title="Meldingen">
     <template
-      v-if="can('beheer') && moduleOn('seizoensherinneringen')"
+      v-if="can('instellingen.inzien') && moduleOn('seizoensherinneringen')"
       #actions
     >
       <UiButton @click="router.push({ name: 'season-reminders' })">

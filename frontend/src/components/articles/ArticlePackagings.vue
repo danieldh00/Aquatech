@@ -55,7 +55,7 @@ const columns = [
   { key: 'audience', label: 'Voor wie' },
   { key: 'location', label: 'Locatie' },
   { key: 'stock', label: 'Voorraad' },
-  { key: 'cost', label: 'Kostprijs' },
+  { key: 'cost', label: 'Kostprijs', right: 'gegevens.inkoopprijzen' },
   { key: 'active', label: 'Actief' },
   { key: 'actions', label: '', align: 'right' as const },
 ]

@@ -11,6 +11,8 @@ import { useSubmit } from '@/composables/useSubmit'
 
 import KeywordListsCard from './KeywordListsCard.vue'
 import MeasurementCard from './MeasurementCard.vue'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Beheer > Webshop > Zoekmachines (ADR 0123): the switch that opens the shop for search engines. As long as it is off,
@@ -77,8 +79,8 @@ async function submit(): Promise<void> {
       {{ saving.error.value }}
     </UiAlert>
 
+    <UiEditArea v-if="indexing !== null" right="webshop.bewerken" note>
     <form
-      v-if="indexing !== null"
       class="stack"
       novalidate
       @submit.prevent="submit"
@@ -113,8 +115,13 @@ async function submit(): Promise<void> {
         </UiButton>
       </div>
     </form>
+    </UiEditArea>
+    <UiEditArea v-if="can('instellingen.inzien')" right="instellingen.bewerken">
     <MeasurementCard />
+    </UiEditArea>
+    <UiEditArea v-if="can('artikelen.inzien')" right="artikelen.bewerken">
     <KeywordListsCard />
+    </UiEditArea>
   </div>
 </template>
 

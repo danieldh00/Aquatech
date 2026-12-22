@@ -187,13 +187,14 @@ function size(bytes: number): string {
             :key="document.id"
             class="media__document"
           >
-            <button
-              type="button"
+            <!-- A link, not a button: it also works in a read-only area. -->
+            <a
+              href="#"
               class="media__link"
-              @click="open(document.id)"
+              @click.prevent="open(document.id)"
             >
               {{ document.name }}
-            </button>
+            </a>
             <span class="media__size">{{ size(document.size_bytes) }}</span>
             <label class="media__check">
               <input

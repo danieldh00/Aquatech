@@ -6,7 +6,7 @@ import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
-import { can, moduleOn, session, signOut } from '@/session'
+import { can, moduleOn, session, signOut, TASK_RIGHTS } from '@/session'
 
 import NavIcon from './NavIcon.vue'
 import NavLink from './NavLink.vue'
@@ -158,7 +158,7 @@ function onDocumentClick(event: MouseEvent): void {
 }
 
 /** The bell (open tasks) is for those who can have tasks, unless the module Openstaande taken is off. */
-const showBell = computed(() => (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken'))
+const showBell = computed(() => can(TASK_RIGHTS) && moduleOn('dashboard-taken'))
 const bellOpen = ref(false)
 const bellTotal = computed(() => taskTotal(openTasks.tasks))
 const bellTitle = computed(() => (bellTotal.value > 0 ? `${String(bellTotal.value)} openstaande ${bellTotal.value === 1 ? 'taak' : 'taken'}` : 'Geen openstaande taken'))

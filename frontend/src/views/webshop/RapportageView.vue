@@ -16,7 +16,7 @@ import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { type PeriodPreset, PERIOD_PRESETS, presetRange } from './report-periods'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -160,9 +160,9 @@ const itemColumns = [
   { key: 'category', label: 'Categorie' },
   { key: 'qty', label: 'Aantal', align: 'right' as const },
   { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
-  { key: 'cost', label: 'Inkoop', align: 'right' as const },
+  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
-  { key: 'margin', label: 'Marge', align: 'right' as const },
+  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
 ]
 </script>
 
@@ -174,7 +174,7 @@ const itemColumns = [
   <SalesTabs
     label="Webshopbestellingen"
     current="report"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <div class="sl-filters">

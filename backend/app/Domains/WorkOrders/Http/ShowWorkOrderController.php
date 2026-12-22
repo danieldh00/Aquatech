@@ -31,7 +31,7 @@ final class ShowWorkOrderController
         /** @var User $user */
         $user = $request->user();
         $share = app(Appointments::class)->shareOf($workOrder);
-        if (! $user->hasRight('planning')) {
+        if (! $user->hasRight('planning.bewerken')) {
             // The link is a bearer link to the customer's appointment page: only planners make, send and see it.
             $share['url'] = null;
         }
@@ -40,10 +40,10 @@ final class ShowWorkOrderController
         return WorkOrderJson::detail(
             $workOrder,
             $log->forWorkOrder($workOrder->id),
-            $user->hasRight('facturen') ? $invoicer->forWorkOrder($workOrder->id) : null,
+            $user->hasRight('facturen.inzien') ? $invoicer->forWorkOrder($workOrder->id) : null,
             $assignee,
             $user->id,
-            $user->hasRight('planning'),
+            $user->hasRight('planning.bewerken'),
             $share,
             app(WorkOrderPhotos::class)->count($workOrder->id),
         );

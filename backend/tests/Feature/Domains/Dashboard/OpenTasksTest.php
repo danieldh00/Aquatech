@@ -114,7 +114,7 @@ final class OpenTasksTest extends TestCase
 
     public function test_a_user_without_the_rights_sees_no_tasks(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         app(Modules::class)->update(['webshop' => true]);
         $this->newOrder(app(Tenancy::class)->id());
 

@@ -9,6 +9,7 @@ use App\Domains\Articles\Category;
 use App\Domains\Articles\Ean;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\Unit;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -21,6 +22,9 @@ use Illuminate\Validation\Validator;
 final class ArticleFields
 {
     private const int MAX_CENTS = 100_000_000_00;
+
+    /** Only changed with the right `artikelen.prijzen` (ADR 0168). */
+    private const array PRICE_FIELDS = ['cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'no_customer_discount'];
 
     /** Longest option value of an article group: as long as an article name, so a whole name fits as a value (TAK-0142). */
     public const VALUE_MAX = 200;
@@ -70,6 +74,17 @@ final class ArticleFields
     }
 
     /**
+     * True when the user may set prices (right `artikelen.prijzen`, which brings the right for cost prices). Without a
+     * user (the import, behind its own right) it is allowed.
+     */
+    public static function mayPrice(FormRequest $request): bool
+    {
+        $user = $request->user();
+
+        return ! $user instanceof User || $user->hasRight('artikelen.prijzen');
+    }
+
+    /**
      * Checks that need the database: unit, category (required: a second or third level one, so the main category follows), EAN, options and the price mode.
      */
     public static function check(FormRequest $request, Validator $validator, bool $isGroup, ?string $articleId): void
@@ -110,7 +125,7 @@ final class ArticleFields
             $validator->errors()->add('options', ArticleText::get('group_only'));
         }
 
-        if ($request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
+        if (self::mayPrice($request) && $request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
             $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
         }
     }
@@ -236,6 +251,11 @@ final class ArticleFields
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {
             $values['supplier_delivers'] = ! $isGroup && $request->boolean('supplier_delivers');
+        }
+        // Without the right to change prices they keep their value (and a new article starts without): the screen of
+        // such a user does not know the cost price, so what it sends must never overwrite it.
+        if (! self::mayPrice($request)) {
+            return array_diff_key($values, array_flip(self::PRICE_FIELDS));
         }
 
         return $values;

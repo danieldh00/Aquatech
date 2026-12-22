@@ -28,7 +28,7 @@ const article = {
 
 async function signIn(rights: string[], routes: Routes) {
   resetSessionForTests()
-  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules: {} }] }))
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights.filter((right) => !right.startsWith('mobiel.')), ...rights], modules: {} }] }))
   const calls: string[] = []
   document.cookie = 'XSRF-TOKEN=test'
   vi.stubGlobal('fetch', routeFetcher(routes, calls))
@@ -49,7 +49,7 @@ describe('PwaArticleView', () => {
   })
 
   it('says so and asks nothing without the right Mobiele app: artikel', async () => {
-    const { router, calls } = await signIn(['pwa', 'voorraad'], {})
+    const { router, calls } = await signIn(['mobiel.app'], {})
     const wrapper = mount(PwaArticleView, { props: { id: articleId }, global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('geen toegang tot het artikelscherm')
@@ -57,7 +57,7 @@ describe('PwaArticleView', () => {
   })
 
   it('shows stock, what is on the way, prices, supplier and location', async () => {
-    const { router } = await signIn(['pwa', 'voorraad', 'pwa.artikel', 'pwa.inkoop'], {
+    const { router } = await signIn(['mobiel.app', 'mobiel.artikelen', 'mobiel.inkoop'], {
       [`GET /api/articles/${articleId}`]: [200, article],
       [`GET /api/purchasing/articles/${articleId}/incoming`]: [200, { open: '120', orders: [{ id: orderId, number: 'IO2026-0041', expected_on: '2027-01-06', open: '120' }] }],
     })
@@ -82,7 +82,7 @@ describe('PwaStartView', () => {
   })
 
   it('lists Aandacht nodig and Recent vastgelegd for a role with Mobiele app: inkoop', async () => {
-    const { router } = await signIn(['pwa', 'voorraad', 'pwa.inkoop'], {
+    const { router } = await signIn(['mobiel.app', 'mobiel.inkoop'], {
       'GET /api/purchasing/attention': [200, {
         attention: [{ kind: 'not_confirmed', title: 'Leverdatum nog niet bevestigd', meta: 'IO2026-0044 · Irriplast · besteld 05-12 · 8 dagen geen reactie', order_id: orderId, shipment_id: null }],
         recent: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d1', kind: 'gesprek', topic: 'nieuwe_datum', channel: 'whatsapp', body: 'goods ready 18/12', occurred_at: '2026-12-13T13:02:00Z', by: 'Justin', supplier: 'Irriplast', order_id: orderId, order_number: 'IO2026-0041' }],
@@ -97,7 +97,7 @@ describe('PwaStartView', () => {
   })
 
   it('asks nothing about purchasing without that part', async () => {
-    const { router, calls } = await signIn(['pwa'], {})
+    const { router, calls } = await signIn(['mobiel.app'], {})
     mount(PwaStartView, { global: { plugins: [router] } })
     await flushPromises()
     expect(calls).toEqual([])

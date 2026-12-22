@@ -20,6 +20,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
+import { can } from '@/session'
 
 /**
  * Artikelen > Telling: the stock counts. A new count freezes the list on a reference date; counting, recounting and
@@ -180,6 +181,7 @@ async function submit(): Promise<void> {
   >
     <template #actions>
       <UiButton
+        v-if="can('voorraad.bewerken')"
         variant="primary"
         @click="openNew"
       >

@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Team;
 use App\Domains\Team\Http\RequireRight;
 use App\Domains\Team\Rights;
 use Illuminate\Routing\Route as RouteDefinition;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -27,8 +28,6 @@ final class RouteRightsTest extends TestCase
         'api/account/two-factor/disable' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
         'api/release' => 'only the release number the server runs, for the mobile app update check (Melding: TAK-0314)',
-        'api/news' => 'filters on the audience of the account; writing needs right nieuws',
-        'api/news/seen' => 'own read marker only',
         'api/search' => 'each result group checks its own right and module (Dashboard\GlobalSearch)',
         'api/tasks' => 'each task group checks its own right and module (Dashboard\OpenTasks)',
         'api/ai-connector/connections' => 'own connections; all of them only with beheer (checked in the controller)',
@@ -36,6 +35,33 @@ final class RouteRightsTest extends TestCase
         'api/ai-connector/requests/{pendingId}' => 'consent screen of the account itself (ConsentGate)',
         'api/mcp-download/{token}' => 'download tied to the account and organisation that made it',
         'api/document-chain' => 'asking needs the right of the document kind; each part checks its own right (Quotes\DocumentChain)',
+    ];
+
+    /** @var list<string> Writing methods an Inzien role may call: they compute an answer, or mark the news as read. */
+    private const array VIEWER_MAY = [
+        'POST api/articles/labels',
+        'POST api/invoices/preview',
+        'POST api/news/seen',
+        'POST api/quotes/margin',
+        'POST api/quotes/preview',
+        'POST api/quotes/shipping-class',
+    ];
+
+    /** @var list<string> DELETE routes for a part of a record, or for something of one's own. */
+    private const array EDITOR_DELETES = [
+        'api/admin/mail-templates/{key}', // back to the standard text
+        'api/admin/system-update/request', // withdraws the own request
+        'api/articles/{article}/documents/{document}',
+        'api/articles/{article}/image',
+        'api/plans/{plan}', // own plans; another's plan needs Volledig (PlanStore)
+        'api/purchasing/shipment-documents/{document}',
+        'api/quotes/templates/{template}',
+        'api/sprinkler-library', // back to the standard list; needs instellingen too
+        'api/webshop/order-drafts/{draft}',
+        'api/workorders/{workOrder}/hours/{entry}',
+        'api/workorders/{workOrder}/materials/{entry}',
+        'api/workorders/{workOrder}/photos/{photo}',
+        'api/workorders/{workOrder}/share',
     ];
 
     public function test_every_signed_in_route_checks_a_right_or_is_on_the_list(): void
@@ -59,10 +85,76 @@ final class RouteRightsTest extends TestCase
         foreach (self::routes() as $route) {
             foreach ($route->gatherMiddleware() as $middleware) {
                 if (is_string($middleware) && preg_match('/^(?:right|'.preg_quote(RequireRight::class, '/').'):(.+)$/', $middleware, $match) === 1) {
-                    $this->assertTrue(Rights::exists($match[1]), $route->uri().': '.$match[1]);
+                    foreach (explode('|', $match[1]) as $key) {
+                        $this->assertTrue(Rights::isDomain($key) || Rights::exists($key), $route->uri().': '.$key);
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * ADR 0168: an account with only Inzien everywhere cannot change anything: every writing route asks a right that
+     * is above that level. The exceptions below only read or compute, or change something of the account itself.
+     */
+    public function test_a_view_only_role_passes_no_writing_route(): void
+    {
+        $viewer = [];
+        foreach (array_keys(Rights::DOMAINS) as $domain) {
+            $viewer[] = "$domain.inzien";
+            $viewer[] = "mobiel.$domain";
+        }
+        foreach (array_keys(Rights::SENSITIVE) as $group) {
+            $viewer[] = "gegevens.$group";
+        }
+        $open = [];
+        foreach (self::routes() as $route) {
+            $specs = self::rightsOf(app(Router::class)->gatherRouteMiddleware($route));
+            foreach (array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']) as $method) {
+                $passes = $specs !== [] && array_all($specs, static fn (string $spec): bool => array_any(Rights::forRoute($spec, $method), static fn (string $key): bool => in_array($key, $viewer, true)));
+                if ($passes) {
+                    $open[] = $method.' '.$route->uri();
+                }
+            }
+        }
+        sort($open);
+
+        $this->assertSame(self::VIEWER_MAY, $open);
+    }
+
+    /** Deleting a whole record is the level Volledig (or a right of its own); parts of a record follow Bewerken. */
+    public function test_deleting_a_record_needs_more_than_edit(): void
+    {
+        $open = [];
+        foreach (self::routes() as $route) {
+            $specs = self::rightsOf(app(Router::class)->gatherRouteMiddleware($route));
+            if (! in_array('DELETE', $route->methods(), true) || $specs === []) {
+                continue;
+            }
+            $onlyEdit = array_all($specs, static fn (string $spec): bool => array_all(explode('|', $spec), static fn (string $part): bool => Rights::isDomain($part) || str_ends_with($part, '.inzien') || str_ends_with($part, '.bewerken')));
+            if ($onlyEdit) {
+                $open[] = $route->uri();
+            }
+        }
+        sort($open);
+
+        $this->assertSame(self::EDITOR_DELETES, $open);
+    }
+
+    /**
+     * @param  array<mixed>  $middleware
+     * @return list<string>
+     */
+    private static function rightsOf(array $middleware): array
+    {
+        $specs = [];
+        foreach ($middleware as $item) {
+            if (is_string($item) && preg_match('/^(?:right|'.preg_quote(RequireRight::class, '/').'):(.+)$/', $item, $match) === 1) {
+                $specs[] = $match[1];
+            }
+        }
+
+        return $specs;
     }
 
     /**

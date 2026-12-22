@@ -42,7 +42,7 @@ describe('PlannenView', () => {
 
   beforeEach(async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'plannen.goedkeuren'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     restoreDialog = stubDialogMethods()
   })
 

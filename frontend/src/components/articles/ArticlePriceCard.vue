@@ -10,6 +10,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents, formatFactor } from '@/utils/money'
 
 import type { ArticleFormState } from './article-form'
+import { can } from '@/session'
 
 /** The price card: purchase, transport, sale and business price, price method and factor, the open price proposal and the margin facts. */
 defineProps<{
@@ -69,6 +70,7 @@ const PRICE_MODES = [
         </UiAlert>
         <UiFormGrid :columns="3">
           <UiField
+v-if="can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Inkoopprijs"
             hint="Meest recent, netto."
@@ -83,6 +85,7 @@ const PRICE_MODES = [
             />
           </UiField>
           <UiField
+v-if="can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Transportkosten inkoop"
             :hint="transportHint"
@@ -136,6 +139,7 @@ const PRICE_MODES = [
             />
           </UiField>
           <UiField
+v-if="can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Eigen factor"
             hint="Leeg: de factor wordt geërfd."
@@ -167,14 +171,14 @@ const PRICE_MODES = [
           </div>
         </UiFormGrid>
         <dl class="facts">
-          <div>
+          <div v-if="can('gegevens.inkoopprijzen')">
             <dt>Kostprijs</dt>
             <dd data-testid="cost-price">
               {{ formatCents(article.price.cost_cents ?? null) }}
               <span class="muted">(inkoop + transport)</span>
             </dd>
           </div>
-          <div>
+          <div v-if="can('gegevens.inkoopprijzen')">
             <dt>Geldende factor</dt>
             <dd>
               {{ formatFactor(article.price.factor) }}
@@ -184,11 +188,11 @@ const PRICE_MODES = [
               >({{ FACTOR_SOURCES[article.price.source] ?? article.price.source }})</span>
             </dd>
           </div>
-          <div>
+          <div v-if="can('gegevens.inkoopprijzen')">
             <dt>Prijs volgens factor</dt>
             <dd>{{ formatCents(article.price.factor_price_cents) }}</dd>
           </div>
-          <div>
+          <div v-if="can('gegevens.marges')">
             <dt>Brutomarge</dt>
             <dd data-testid="margin">
               {{ article.price.margin_pct === null ? '–' : `${String(article.price.margin_pct).replace('.', ',')}%` }}

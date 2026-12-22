@@ -35,6 +35,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
@@ -432,11 +433,12 @@ function fileNotes(run: CheckRun): string[] {
         </UiCard>
       </div>
 
+      <UiEditArea v-if="host !== null" right="systeem.bewerken" note>
       <BackupScheduleCard
-        v-if="host !== null"
         :host="host"
         @changed="reload"
       />
+      </UiEditArea>
 
       <UiCard title="Back-ups op de server">
         <p class="muted">
@@ -473,37 +475,48 @@ function fileNotes(run: CheckRun): string[] {
         v-show="tab === 'terugzetten'"
         class="tab-panel"
       >
+      <UiEditArea right="beheer" note>
       <BackupRestoreCard
         @changed="reload"
         @opened="records?.refresh()"
       />
+      </UiEditArea>
 
+      <UiEditArea right="beheer">
       <RecordRestoreCard ref="records" />
+      </UiEditArea>
       </div>
 
       <div
         v-show="tab === 'hersteltest'"
         class="tab-panel"
       >
+      <UiEditArea right="systeem.bewerken" note>
       <RestoreTestCard
         :host="host"
         :run="restoreTest"
         :history="overview.restore_test_history ?? []"
         @changed="reload"
       />
+      </UiEditArea>
+      <UiEditArea right="beheer">
       <PullTokenCard />
+      </UiEditArea>
       </div>
 
       <div
         v-if="tab === 'drive'"
         class="tab-panel"
       >
+        <UiEditArea right="systeem.bewerken" note>
         <DriveSection />
+        </UiEditArea>
 
       <form
         novalidate
         @submit.prevent="submit"
       >
+        <UiEditArea right="systeem.bewerken">
         <UiCard title="Controle van de Drive-kopie">
           <p class="muted">
             Op het gekozen moment haalt de app de nieuwste kopie van Google Drive op en vergelijkt hem met de back-up
@@ -570,6 +583,7 @@ function fileNotes(run: CheckRun): string[] {
             </UiButton>
           </div>
         </UiCard>
+        </UiEditArea>
       </form>
 
       <UiCard title="Uitslagen van de controle">

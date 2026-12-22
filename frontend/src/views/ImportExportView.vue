@@ -25,7 +25,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { moduleOn } from '@/session'
+import { can, moduleOn } from '@/session'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -287,15 +287,15 @@ function apply(): Promise<void> | undefined {
 
     <SpecTransferCard />
 
-    <CountImportCard />
+    <CountImportCard v-if="can('voorraad.correctie+gegevens.inkoopprijzen')" />
 
-    <PriceListImportCard />
+    <PriceListImportCard v-if="can('inkoop.bewerken+gegevens.inkoopprijzen')" />
 
-    <ArticleThumbsCard />
+    <ArticleThumbsCard v-if="can('artikelen.volledig')" />
 
-    <ArticleSpecRunCard />
+    <ArticleSpecRunCard v-if="can('artikelen.volledig')" />
 
-    <ArticleRelatedRunCard v-if="moduleOn('gerelateerde-artikelen')" />
+    <ArticleRelatedRunCard v-if="moduleOn('gerelateerde-artikelen') && can('artikelen.volledig')" />
   </div>
 </template>
 

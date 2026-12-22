@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 import type { StockArticle } from '@/api/stock'
 
 import ArticleStockHead from '../ArticleStockHead.vue'
@@ -23,6 +23,8 @@ function stock(overrides: Partial<StockArticle> = {}): StockArticle {
     ...overrides,
   } as unknown as StockArticle
 }
+
+beforeEach(() => signIn())
 
 describe('ArticleStockHead', () => {
   afterEach(() => {

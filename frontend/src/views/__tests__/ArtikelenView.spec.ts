@@ -113,7 +113,7 @@ describe('ArtikelenView', () => {
   it('shows the stock figures above the list and the margin per article', async () => {
     const kpis = { in_stock: 7, below_minimum: 2, shortage: 1, value_cents: 123400, unknown_quantity: '0', unknown_articles: 3 }
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [200, { data: [], total: 0, page: 1, per_page: 1, kpis }] })
     expect(wrapper.text()).toContain('artikelen op voorraad')
     expect(wrapper.text()).toContain('voorraadwaarde (inkoop, 3 zonder prijs)')
@@ -124,7 +124,7 @@ describe('ArtikelenView', () => {
 
   it('leaves the figures out when the stock cannot be read', async () => {
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [500, { message: 'stuk' }] })
     expect(wrapper.text()).not.toContain('artikelen op voorraad')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
@@ -148,7 +148,7 @@ describe('ArtikelenView', () => {
   it('shows the five tiles of the old list, with the tracked count instead of the on-hand count', async () => {
     const kpis = { in_stock: 2, tracked: 1669, reserving_orders: 2, below_minimum: 1, shortage: 0, value_cents: 63197, unknown_quantity: '0', unknown_articles: 0 }
     resetSessionForTests()
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [200, { data: [], total: 0, page: 1, per_page: 1, kpis }] })
     const tiles = wrapper.findAll('.ui-stat').map((tile) => tile.text())
     expect(tiles).toHaveLength(5)

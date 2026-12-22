@@ -40,7 +40,7 @@ Route::middleware(['auth:sanctum', 'throttle:600,1,melding-foto', 'right:werkord
 });
 
 // Seizoensherinneringen (ADR 0102): the reminders in Beheer, and in Mijn portaal what is due plus the switch for the mails.
-Route::middleware(['auth:sanctum', 'throttle:60,1,seizoensherinneringen', 'right:beheer'])->prefix('admin/season-reminders')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1,seizoensherinneringen', 'right:instellingen'])->prefix('admin/season-reminders')->group(function (): void {
     Route::get('/', [SeasonRemindersController::class, 'show'])->name('season-reminders.show');
     Route::put('/', [SeasonRemindersController::class, 'update'])->name('season-reminders.update');
 });

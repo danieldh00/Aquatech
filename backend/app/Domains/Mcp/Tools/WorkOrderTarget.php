@@ -33,7 +33,7 @@ final class WorkOrderTarget
         if ($workOrder === null) {
             return ['error' => ToolResult::error('Geen werkorder met dit nummer gevonden in deze omgeving. Controleer het nummer (bijv. WO-2026-0003).')];
         }
-        if ($workOrder->isLocked() && ! $call->can('planning')) {
+        if ($workOrder->isLocked() && ! $call->can('planning.bewerken')) {
             return ['error' => ToolResult::error("Werkorder {$workOrder->number} is afgerond; vraag de planner of beheerder om de registratie aan te passen.")];
         }
 

@@ -27,6 +27,7 @@ import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import { inPwa } from '@/pwa/in-pwa'
 
 import OrderpickHead from './OrderpickHead.vue'
+import { can } from '@/session'
 import './orderpick.css'
 
 /**
@@ -436,6 +437,7 @@ onBeforeUnmount(() => { camera.stop() })
           </p>
           <div class="op-actions-block">
             <UiButton
+              v-if="can('magazijn.bewerken|voorraad.bewerken')"
               variant="primary"
               :busy="saving"
               @click="save(null)"
@@ -443,6 +445,7 @@ onBeforeUnmount(() => { camera.stop() })
               Opslaan
             </UiButton>
             <UiButton
+              v-if="can('magazijn.bewerken|voorraad.bewerken')"
               :disabled="saving"
               @click="save(0)"
             >

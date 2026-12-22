@@ -2,6 +2,8 @@
 import { computed, getCurrentInstance, inject, useSlots } from 'vue'
 import { routerKey, type RouteLocationRaw } from 'vue-router'
 
+import { can } from '@/session'
+
 import UiEmpty from './UiEmpty.vue'
 import { sortKeyOf, sortRows, type SortState } from './sort'
 
@@ -25,6 +27,8 @@ interface Column<Row> {
   sortKey?: string
   /** Value to sort on when no single row field fits (slot-filled columns). */
   sortValue?: (row: Row) => unknown
+  /** Only shown to a user whose role has this right, such as `gegevens.marges`; the server leaves the field out too. */
+  right?: string
 }
 
 const sort = defineModel<SortState | undefined>('sort', { default: undefined })
@@ -65,6 +69,8 @@ const slots = useSlots()
 /** True when the parent binds `v-model:sort` or `@update:sort`: then the parent sorts. */
 const controlled = ((getCurrentInstance()?.vnode.props ?? {}) as Record<string, unknown>)['onUpdate:sort'] !== undefined
 
+const shownColumns = computed(() => props.columns.filter((column) => column.right === undefined || can(column.right)))
+
 /** Whether a column has a sort button. */
 function isSortable(column: Column<Row>): boolean {
   if (slots[`head-${column.key}`]) return false
@@ -77,7 +83,7 @@ function isSortable(column: Column<Row>): boolean {
 
 const shownRows = computed<readonly Row[]>(() => {
   const choice = sort.value
-  const column = props.columns.find((candidate) => candidate.key === choice?.key)
+  const column = shownColumns.value.find((candidate) => candidate.key === choice?.key)
   if (controlled || !choice || !column || !isSortable(column)) return props.rows
   const field = column.sortKey
   return sortRows(props.rows, choice, column.sortValue ?? (field ? (row: Row) => (row as Record<string, unknown>)[field] : undefined))
@@ -121,7 +127,7 @@ function cellText(row: Row, key: string): string {
       <thead>
         <tr>
           <th
-            v-for="column in columns"
+            v-for="column in shownColumns"
             :key="column.key"
             scope="col"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
@@ -155,7 +161,7 @@ function cellText(row: Row, key: string): string {
           @click="openRow(row, $event)"
         >
           <td
-            v-for="column in columns"
+            v-for="column in shownColumns"
             :key="column.key"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
           >

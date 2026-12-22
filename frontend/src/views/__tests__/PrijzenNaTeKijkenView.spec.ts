@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import { signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import PrijzenNaTeKijkenView from '@/views/PrijzenNaTeKijkenView.vue'
 
 const first = '0193a1c2-7d4e-7f00-8a00-000000000001'
@@ -28,6 +28,8 @@ async function mountWith(routes: Routes) {
   await flushPromises()
   return { wrapper, calls }
 }
+
+beforeEach(() => signIn())
 
 describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
   afterEach(() => {

@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable } from './sensitive'
 
 /**
  * Client for articles, article groups with sub-articles, the classification (categories, brands, kinds, units) and the
@@ -24,7 +25,7 @@ export const articleSummarySchema = z.object({
   is_group: z.boolean(),
   group_id: z.nullable(z.guid()),
   sub_items_count: z.int().check(z.nonnegative()),
-  cost_price_cents: z.nullable(z.int()),
+  cost_price_cents: sensitiveNullable(z.int()),
   sale_price_cents: z.nullable(z.int()),
   price_mode: z.string(),
   archived: z.boolean(),
@@ -69,7 +70,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   revenue_group: z.nullable(z.string()),
   business_price_cents: z.nullable(z.int()),
   transport_cost_cents: z.optional(z.nullable(z.int())),
-  price_factor: factorSchema,
+  price_factor: sensitiveNullable(z.string()),
   weight_grams: z.nullable(z.int()),
   unit_content: z.nullable(z.string()),
   stock_managed: z.boolean(),
@@ -84,8 +85,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     factor: factorSchema,
     /** Where the factor comes from: artikel, leverancier, categorie or standaard. */
     source: z.nullable(z.string()),
-    factor_price_cents: z.nullable(z.int()),
-    margin_pct: z.nullable(z.number()),
+    factor_price_cents: sensitiveNullable(z.int()),
+    margin_pct: sensitiveNullable(z.number()),
     /** Kostprijs = purchase price + inbound transport per unit; the margin is on it (Melding: TAK-0165). */
     margin_cents: z.optional(z.nullable(z.int())),
     cost_cents: z.optional(z.nullable(z.int())),
@@ -101,7 +102,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     supplier_id: z.guid(),
     supplier_name: z.string(),
     supplier_sku: z.nullable(z.string()),
-    cost_price_cents: z.nullable(z.int()),
+    cost_price_cents: sensitiveNullable(z.int()),
     order_qty: z.nullable(z.int()),
     lead_days: z.nullable(z.int()),
     /** Lower bound of the lead time; equal to lead_days for a single number (Melding: TAK-0038). */
@@ -109,7 +110,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     preferred: z.boolean(),
     supplier_product_name: z.string(),
     supplier_note: z.string(),
-    packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(z.int()) })),
+    packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: sensitiveNullable(z.int()) })),
   })),
   packagings: z.array(z.object({
     id: z.guid(),
@@ -125,7 +126,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     active: z.boolean(),
     location: z.string(),
     stock: z.nullable(z.int()),
-    cost_price_cents: z.nullable(z.int()),
+    cost_price_cents: sensitiveNullable(z.int()),
   })),
   stock_split: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
   stock_loose: z.nullable(z.int()),
@@ -154,7 +155,7 @@ const categorySchema = z.object({
   level: z.int(),
   name: z.string(),
   sort: z.int(),
-  price_factor: factorSchema,
+  price_factor: sensitiveNullable(z.string()),
   archived: z.boolean(),
   article_count: z.int().check(z.nonnegative()),
 })
@@ -185,14 +186,14 @@ export const catalogueSchema = z.object({
     spec_draft_articles: z.optional(z.int()),
     spec_draft_specs: z.optional(z.int()),
   }),
-  price_settings: z.object({ default_factor: factorSchema, rounding_mode: z.string(), rounding_direction: z.string() }),
+  price_settings: z.object({ default_factor: sensitiveNullable(z.string()), rounding_mode: z.string(), rounding_direction: z.string() }),
 })
 export type Catalogue = z.infer<typeof catalogueSchema>
 
 const choiceSchema = z.object({ value: z.string(), label: z.string() })
 
 export const priceSettingsSchema = z.object({
-  default_factor: factorSchema,
+  default_factor: sensitiveNullable(z.string()),
   rounding_mode: z.string(),
   rounding_direction: z.string(),
   rounding_modes: z.array(choiceSchema),
@@ -677,13 +678,13 @@ const priceOverviewRowSchema = z.object({
   code: z.string(),
   name: z.string(),
   unit: z.string(),
-  cost_price_cents: z.nullable(z.number()),
+  cost_price_cents: sensitiveNullable(z.number()),
   factor: z.nullable(z.string()),
   source: z.nullable(z.string()),
   sale_price_cents: z.nullable(z.number()),
   new_price_cents: z.nullable(z.number()),
-  margin_pct: z.nullable(z.number()),
-  new_margin_pct: z.nullable(z.number()),
+  margin_pct: sensitiveNullable(z.number()),
+  new_margin_pct: sensitiveNullable(z.number()),
   problem: z.string(),
 })
 export type PriceOverviewRow = z.infer<typeof priceOverviewRowSchema>
@@ -703,7 +704,7 @@ const priceProposalRowSchema = z.object({
   id: z.string(),
   code: z.string(),
   name: z.string(),
-  cost_cents: z.nullable(z.number()),
+  cost_cents: sensitiveNullable(z.number()),
   current_cents: z.nullable(z.number()),
   proposed_cents: z.number(),
   difference_pct: z.nullable(z.number()),

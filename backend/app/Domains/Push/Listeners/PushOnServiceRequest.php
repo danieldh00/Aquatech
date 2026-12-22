@@ -20,7 +20,7 @@ final class PushOnServiceRequest
         if (! $this->push->topicOn(PushTopic::ServiceRequests)) {
             return;
         }
-        $this->push->notify($this->push->usersWithRights(['pwa', PushTopic::ServiceRequests->right()]), new PushMessage(
+        $this->push->notify($this->push->usersWithRights(['mobiel.app', PushTopic::ServiceRequests->right()]), new PushMessage(
             PushTopic::ServiceRequests,
             ($event->urgent ? 'Spoed: ' : '').'Nieuwe melding '.$event->number,
             $event->subject,

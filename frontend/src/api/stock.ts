@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Client for stock (domain Stock, ADR 0030), under /api/stock: stock per article with location and minimum, the
@@ -27,7 +28,7 @@ export const stockLineSchema = z.object({
   reorder_qty: z.nullable(quantitySchema),
   below_minimum: z.boolean(),
   shortage: z.boolean(),
-  value_cents: z.int(),
+  value_cents: sensitiveNumber(),
   value_complete: z.boolean(),
 })
 export type StockLine = z.infer<typeof stockLineSchema>
@@ -40,7 +41,7 @@ const kpisSchema = z.object({
   reserving_orders: z.optional(z.int().check(z.nonnegative())),
   below_minimum: z.int().check(z.nonnegative()),
   shortage: z.int().check(z.nonnegative()),
-  value_cents: z.int(),
+  value_cents: sensitiveNumber(),
   unknown_quantity: quantitySchema,
   unknown_articles: z.int().check(z.nonnegative()),
 })
@@ -105,7 +106,7 @@ const layerSchema = z.object({
   received_at: z.string(),
   quantity: quantitySchema,
   remaining: quantitySchema,
-  unit_cost_cents: z.nullable(z.int()),
+  unit_cost_cents: sensitiveNullable(z.int()),
   source: z.string(),
 })
 
@@ -243,7 +244,7 @@ export function setLayerCost(articleId: string, layerId: string, unitCostCents: 
   return client.request(`/api/stock/articles/${encodeURIComponent(articleId)}/layers/${encodeURIComponent(layerId)}`, {
     method: 'PUT',
     body: { unit_cost_cents: unitCostCents },
-    schema: z.object({ layer_id: z.guid(), unit_cost_cents: z.int() }),
+    schema: z.object({ layer_id: z.guid(), unit_cost_cents: sensitiveNumber() }),
   })
 }
 

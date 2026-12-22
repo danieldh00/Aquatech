@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { stubFetch, type Routes } from '@/__tests__/fake-api'
 import { rightsCatalogue, roleInstallateur, roleOwn, roles } from '@/__tests__/team-fixtures'
 
@@ -26,10 +25,13 @@ function button(wrapper: ReturnType<typeof mount>, text: string) {
   return found
 }
 
-function rightBox(wrapper: ReturnType<typeof mount>, label: string) {
-  const item = wrapper.findAll('fieldset li').find((candidate) => candidate.text().includes(label))
-  if (item === undefined) throw new Error(`right "${label}" not found`)
-  return item
+/** Clicks a level (Geen, Inzien, Bewerken, Volledig) of a domain. */
+async function setLevel(wrapper: ReturnType<typeof mount>, domain: string, level: string) {
+  await wrapper.get(`input[name="niveau-${domain}"][value="${level}"]`).setValue(true)
+}
+
+function isChecked(wrapper: ReturnType<typeof mount>, selector: string): boolean {
+  return (wrapper.get(selector).element as HTMLInputElement).checked
 }
 
 function sentBody(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknown {
@@ -39,22 +41,19 @@ function sentBody(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknow
 }
 
 describe('RollenView', () => {
-  let restoreDialog: () => void
-
   beforeEach(() => {
-    restoreDialog = stubDialogMethods()
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    restoreDialog()
     document.body.innerHTML = ''
   })
 
   it('lists the roles with kind, user count and the fixed and default marks', async () => {
     const { wrapper } = await mountWith()
-    const rows = wrapper.findAll('table:not(.matrix) tbody tr')
+    const rows = wrapper.findAll('table tbody tr')
     expect(rows).toHaveLength(4)
     expect(rows[0]?.text()).toContain('Vast')
     expect(rows[0]?.text()).toContain('Niet te wijzigen')
@@ -63,69 +62,81 @@ describe('RollenView', () => {
     expect(rows[3]?.text()).toContain('Klant')
   })
 
-  it('switches on what a right needs and shows it as needed', async () => {
+  it('sets a level per domain, offers extra actions from Bewerken and adds what they need', async () => {
     const { wrapper, fetchSpy } = await mountWith({ 'POST /api/team/roles': [201, roleOwn] })
     await button(wrapper, 'Nieuwe rol').trigger('click')
-    // Only staff rights for a staff role; the locked right beheer is not offered.
-    const labels = wrapper.findAll('fieldset li').map((item) => item.text())
-    expect(labels.some((text) => text.includes('Klantportaal'))).toBe(false)
-    expect(labels.some((text) => text.includes('Gebruikers en rollen'))).toBe(false)
+    expect(wrapper.text()).toContain('Alleen Beheerder')
+    expect(wrapper.find('input[name="portaal"]').exists()).toBe(false)
+    expect(wrapper.get('input[name="plannen.goedkeuren"]').attributes('disabled')).toBeDefined()
 
-    await rightBox(wrapper, 'Plannen goedkeuren').get('input').setValue(true)
-    const base = rightBox(wrapper, 'Beregeningsplanner').get('input')
-    expect((base.element as HTMLInputElement).checked).toBe(true)
-    expect(base.attributes('disabled')).toBeDefined()
-    expect(rightBox(wrapper, 'Beregeningsplanner').text()).toContain('Nodig voor Alle plannen, Plannen goedkeuren.')
+    await setLevel(wrapper, 'plannen', 'bewerken')
+    await wrapper.get('input[name="plannen.goedkeuren"]').setValue(true)
+    // Goedkeuren brings Alle plannen, which stays on as long as it is needed.
+    expect(isChecked(wrapper, 'input[name="plannen.alle"]')).toBe(true)
+    expect(wrapper.get('input[name="plannen.alle"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.get('#role-form input').setValue('Werkvoorbereider')
+    await wrapper.get('input[name="name"]').setValue('Werkvoorbereider')
     await wrapper.get('#role-form').trigger('submit')
     await flushPromises()
     expect(sentBody(fetchSpy, 'POST')).toEqual({
       name: 'Werkvoorbereider',
       description: null,
       kind: 'medewerker',
-      rights: ['plannen', 'plannen.alle', 'plannen.goedkeuren'],
+      rights: ['plannen.inzien', 'plannen.bewerken', 'plannen.alle', 'plannen.goedkeuren'],
     })
     expect(wrapper.text()).toContain('De rol Werkvoorbereider is toegevoegd.')
   })
 
-  it('drops rights that do not fit when the kind changes', async () => {
+  it('drops the extra actions below Bewerken', async () => {
     const { wrapper } = await mountWith()
     await button(wrapper, 'Nieuwe rol').trigger('click')
-    await rightBox(wrapper, 'Werkorders').get('input').setValue(true)
-    await wrapper.findAll('#role-form select')[0]?.setValue('klant')
-    const labels = wrapper.findAll('fieldset li').map((item) => item.text())
-    expect(labels.some((text) => text.includes('Werkorders'))).toBe(false)
-    expect(labels.some((text) => text.includes('Klantportaal'))).toBe(true)
+    await setLevel(wrapper, 'plannen', 'volledig')
+    await wrapper.get('input[name="plannen.goedkeuren"]').setValue(true)
+    await setLevel(wrapper, 'plannen', 'inzien')
+    expect(isChecked(wrapper, 'input[name="plannen.goedkeuren"]')).toBe(false)
+    expect(isChecked(wrapper, 'input[name="niveau-plannen"][value="inzien"]')).toBe(true)
+  })
+
+  it('keeps sensitive data on while a level needs it and says so in the summary', async () => {
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Nieuwe rol').trigger('click')
+    expect(wrapper.get('.re-summary').text()).toContain('Inkoopprijzen & kostprijs')
+    await setLevel(wrapper, 'inkoop', 'bewerken')
+    const data = wrapper.get('input[name="gegevens.inkoopprijzen"]')
+    expect((data.element as HTMLInputElement).checked).toBe(true)
+    expect(data.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Nodig voor Inkoop: bewerken.')
+    expect(wrapper.get('.re-summary').text()).toContain('Bewerken: Inkoop')
+    expect(wrapper.get('.re-summary').text()).not.toContain('Ziet niet')
+  })
+
+  it('starts from a template, and switching the mobile app off drops its screens', async () => {
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Nieuwe rol').trigger('click')
+    await wrapper.get('select[name="template"]').setValue('monteur')
+    expect(isChecked(wrapper, 'input[name="niveau-werkorders"][value="bewerken"]')).toBe(true)
+    expect(isChecked(wrapper, 'input[name="mobiel.werkorders"]')).toBe(true)
+    await wrapper.get('input[name="mobiel.app"]').setValue(false)
+    expect(isChecked(wrapper, 'input[name="mobiel.werkorders"]')).toBe(false)
+  })
+
+  it('offers a customer role only its own rights', async () => {
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Nieuwe rol').trigger('click')
+    await wrapper.get('select[name="kind"]').setValue('klant')
+    expect(wrapper.find('input[name="niveau-werkorders"]').exists()).toBe(false)
+    expect(wrapper.find('input[name="portaal"]').exists()).toBe(true)
   })
 
   it('saves a changed role without its kind', async () => {
     const { wrapper, fetchSpy } = await mountWith({ [`PUT /api/team/roles/${roleInstallateur.id}`]: [200, roleInstallateur] })
     await wrapper.get('button[aria-label="Rol Installateur bewerken"]').trigger('click')
+    expect(wrapper.text()).toContain('3 gebruikers hebben deze rol.')
     expect(wrapper.findAll('button').some((candidate) => candidate.text() === 'Rol verwijderen')).toBe(false)
-    await rightBox(wrapper, 'Werkorders').get('input').setValue(false)
+    await setLevel(wrapper, 'werkorders', '')
     await wrapper.get('#role-form').trigger('submit')
     await flushPromises()
-    expect(sentBody(fetchSpy, 'PUT')).toEqual({ name: 'Installateur', description: null, rights: ['plannen'] })
-  })
-
-  it('saves a tick in the rights matrix at once', async () => {
-    const { wrapper, fetchSpy } = await mountWith({ [`PUT /api/team/roles/${roleInstallateur.id}`]: [200, roleInstallateur] })
-    await wrapper.get(`input[aria-label="Werkorders en klantdossiers voor Installateur"]`).setValue(false)
-    await flushPromises()
-    expect(sentBody(fetchSpy, 'PUT')).toEqual({ name: 'Installateur', description: null, rights: ['plannen'] })
-    expect(wrapper.get(`input[aria-label="Beregeningsplanner voor Beheerder"]`).attributes('disabled')).toBeDefined()
-  })
-
-  it('keeps the boxes of a role off while its tick is saved, and of other roles on', async () => {
-    const { wrapper } = await mountWith({ [`PUT /api/team/roles/${roleInstallateur.id}`]: [200, roleInstallateur] })
-    const own = 'input[aria-label="Werkorders en klantdossiers voor Installateur"]'
-    const other = 'input[aria-label="Werkorders en klantdossiers voor Werkvoorbereider"]'
-    await wrapper.get(own).setValue(false)
-    expect(wrapper.get(own).attributes('disabled')).toBeDefined()
-    expect(wrapper.get(other).attributes('disabled')).toBeUndefined()
-    await flushPromises()
-    expect(wrapper.get(own).attributes('disabled')).toBeUndefined()
+    expect(sentBody(fetchSpy, 'PUT')).toEqual({ name: 'Installateur', description: null, rights: ['plannen.inzien'] })
   })
 
   it('deletes an own role after a second click and shows a refusal', async () => {
@@ -148,7 +159,7 @@ describe('RollenView', () => {
     await button(wrapper, 'Ja, verwijderen').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('De rol Werkvoorbereider is verwijderd.')
-    expect(wrapper.findAll('table:not(.matrix) tbody tr')).toHaveLength(3)
+    expect(wrapper.findAll('table tbody tr')).toHaveLength(3)
   })
 
   it('says when the roles cannot be loaded', async () => {

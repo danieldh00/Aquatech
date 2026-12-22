@@ -67,8 +67,8 @@ const columns = [
   { key: 'name', label: 'Naam' },
   { key: 'company_name', label: 'Bedrijf' },
   { key: 'address', label: 'Adres' },
-  { key: 'email', label: 'E-mail' },
-  { key: 'phone', label: 'Telefoon' },
+  { key: 'email', label: 'E-mail', right: 'gegevens.klantcontact' },
+  { key: 'phone', label: 'Telefoon', right: 'gegevens.klantcontact' },
   { key: 'group', label: 'Groep' },
 ]
 
@@ -285,12 +285,14 @@ async function submitNew(): Promise<void> {
       @update:model-value="archiveFilter = $event as ArchiveFilter"
     />
     <UiButton
+      v-if="can('klanten.bewerken')"
       variant="primary"
       @click="openNew"
     >
       Nieuwe klant
     </UiButton>
     <UiButton
+      v-if="can('klanten.exporteren')"
       :disabled="exporting"
       @click="exportExcel"
     >
@@ -304,7 +306,7 @@ async function submitNew(): Promise<void> {
       Importeren uit Excel
     </RouterLink>
     <RouterLink
-      v-if="mayManage"
+      v-if="can('instellingen.inzien')"
       class="klanten-import"
       :to="{ name: 'customer-sign-ups' }"
       title="Zakelijke aanmeldingen uit de webshop in een prijsgroep indelen"
@@ -324,6 +326,7 @@ async function submitNew(): Promise<void> {
   <div class="klanten-bulk">
     <b>{{ selected.length }} {{ selected.length === 1 ? 'klant' : 'klanten' }} geselecteerd</b>
     <UiButton
+      v-if="can('klanten.volledig')"
       class="small"
       :busy="bulkBusy"
       @click="runBulk('archive')"
@@ -331,7 +334,7 @@ async function submitNew(): Promise<void> {
       Archiveren
     </UiButton>
     <UiButton
-      v-if="archiveFilter !== 'verberg'"
+      v-if="archiveFilter !== 'verberg' && can('klanten.volledig')"
       class="small"
       :busy="bulkBusy"
       @click="runBulk('restore')"

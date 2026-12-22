@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import OrderpickReceiveDirectView from '../OrderpickReceiveDirectView.vue'
+import { signIn } from '@/__tests__/fake-api'
 
 const supplierId = '11111111-1111-4111-8111-111111111111'
 const articleId = '22222222-2222-4222-8222-222222222222'
@@ -33,6 +34,8 @@ async function mountView() {
 }
 
 document.cookie = 'XSRF-TOKEN=test'
+
+beforeEach(() => signIn())
 
 afterEach(() => { vi.unstubAllGlobals() })
 

@@ -36,9 +36,9 @@ final class MeController
             // Per module whether it works (Beheer > Modules); one query on the settings.
             'modules' => $modules->flags(),
             // Badge next to Nieuws in the sidebar: two small queries, none while the module is off.
-            'news_unread' => $modules->isOn('nieuws') ? $lastSeen->unreadCount($user, $lastSeen->of($user)) : 0,
+            'news_unread' => $modules->isOn('nieuws') && $user->hasRight('nieuws.inzien') ? $lastSeen->unreadCount($user, $lastSeen->of($user)) : 0,
             // Badge next to Klantnotities (Melding: TAK-0343): open notes for this user; one count query, none without the right.
-            'customer_notes_mine' => $modules->isOn('pwa-klantnotities') && $user->hasRight('klanten') ? CustomerNotes::mine($user) : 0,
+            'customer_notes_mine' => $modules->isOn('pwa-klantnotities') && $user->hasRight('klanten.inzien') ? CustomerNotes::mine($user) : 0,
         ]);
     }
 }

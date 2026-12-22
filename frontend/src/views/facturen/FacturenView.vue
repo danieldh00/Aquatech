@@ -39,6 +39,7 @@ import { saveFile as saveBlob } from '@/utils/save-file'
 import SalesStats from '../sales/SalesStats.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
 import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
+import { can } from '@/session'
 
 import '../sales/sales.css'
 import './invoices.css'
@@ -321,6 +322,7 @@ async function mailSelected(): Promise<void> {
         Exporteer naar Excel
       </UiButton>
       <UiButton
+        v-if="can('facturen.bewerken')"
         variant="primary"
         @click="router.push({ name: 'invoice', params: { id: 'nieuw' } })"
       >
@@ -540,6 +542,7 @@ async function mailSelected(): Promise<void> {
     </UiAlert>
     <div class="iv-actions">
       <UiButton
+        v-if="can('facturen.boekhouding')"
         variant="primary"
         :busy="exporting.busy.value"
         @click="exportPeriod"
@@ -547,6 +550,7 @@ async function mailSelected(): Promise<void> {
         Excel downloaden
       </UiButton>
       <UiButton
+        v-if="can('facturen.boekhouding')"
         variant="ghost"
         :busy="exporting.busy.value"
         @click="markExported"

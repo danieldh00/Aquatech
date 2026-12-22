@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Report;
 
+use App\Domains\Team\SensitiveData;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
 
@@ -49,7 +50,10 @@ final class ExportReportController
             ['name' => 'Per categorie', 'header' => ['Categorie', ...self::HEADER], 'rows' => $categoryRows],
         ];
 
-        return new Response($writer->build($sheets), 200, [
+        return new Response($writer->build(SensitiveData::sheets($sheets, [
+            SensitiveData::PURCHASE => ['Inkoop (FIFO)', 'Inkoopwaarde (FIFO)', 'Voorraadwaarde nu (FIFO)'],
+            SensitiveData::MARGIN => ['Brutowinst', 'Marge %'],
+        ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="webshop-rapportage_'.$report['from'].'_'.$report['to'].'.xlsx"',
             'Cache-Control' => 'no-store',

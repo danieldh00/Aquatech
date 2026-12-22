@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Saves the freight setting (right `beheer`, as in the old application). Existing rules keep their unit key; a rule
+ * Saves the freight setting (right `instellingen`, as in the old application). Existing rules keep their unit key; a rule
  * whose unit is gone falls back to the default percentage with a warning.
  */
 final class UpdateFreightSettingsController

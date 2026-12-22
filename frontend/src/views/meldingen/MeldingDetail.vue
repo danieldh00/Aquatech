@@ -22,6 +22,7 @@ import { can, moduleOn } from '@/session'
 
 import PortalModal from '../portaal/PortalModal.vue'
 import PortalPhotoView from '../portaal/PortalPhotoView.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 import '../portaal/portaal.css'
 import './meldingen.css'
@@ -51,9 +52,9 @@ const statusOptions = computed(() => {
 })
 const canMakeWorkOrder = computed(() => {
   const current = melding.value
-  return current !== null && current.work_order_id === null && current.status !== 'ingetrokken' && current.status !== 'afgewezen' && moduleOn('werkorders') && can('werkorders')
+  return current !== null && current.work_order_id === null && current.status !== 'ingetrokken' && current.status !== 'afgewezen' && moduleOn('werkorders') && can('werkorders.bewerken')
 })
-const canAssign = computed(() => can('planning'))
+const canAssign = computed(() => can('planning.bewerken'))
 
 /** Puts the stored values in the form. */
 function fill(item: Melding): void {
@@ -148,7 +149,7 @@ function enlarge(photoId: string, index: number): void {
         <dt>Klant</dt>
         <dd>
           <RouterLink
-            v-if="melding.customer_id && can('klanten')"
+            v-if="melding.customer_id && can('klanten.inzien')"
             :to="{ name: 'customer', params: { id: melding.customer_id } }"
           >
             {{ melding.customer_name }}
@@ -251,65 +252,67 @@ function enlarge(photoId: string, index: number): void {
         </div>
       </div>
 
-      <form
-        class="ml-stack"
-        @submit.prevent="save"
-      >
-        <h3>Reactie en status</h3>
-        <UiAlert
-          v-if="saving.error.value"
-          tone="error"
+      <UiEditArea right="werkorders.bewerken" note>
+        <form
+          class="ml-stack"
+          @submit.prevent="save"
         >
-          {{ saving.error.value }}
-        </UiAlert>
-        <UiAlert
-          v-else-if="saved"
-          tone="success"
-        >
-          Opgeslagen.
-        </UiAlert>
-        <label class="ml-field">
-          Reactie aan de klant (ziet hij in zijn portaal en per e-mail)
-          <textarea
-            v-model="form.reply"
-            class="input"
-            rows="3"
-            maxlength="4000"
-          />
-        </label>
-        <label class="ml-field">
-          Interne notitie (alleen voor medewerkers)
-          <textarea
-            v-model="form.note"
-            class="input"
-            rows="2"
-            maxlength="4000"
-          />
-        </label>
-        <div class="ml-actions">
-          <label class="ml-inline">
-            Status
-            <select
-              v-model="form.status"
-              class="input"
-              :disabled="melding.status === 'ingepland' || melding.status === 'ingetrokken'"
-            >
-              <option
-                v-for="option in statusOptions"
-                :key="option.value"
-                :value="option.value"
-              >{{ option.label }}</option>
-            </select>
-          </label>
-          <UiButton
-            type="submit"
-            variant="primary"
-            :busy="saving.busy.value"
+          <h3>Reactie en status</h3>
+          <UiAlert
+            v-if="saving.error.value"
+            tone="error"
           >
-            Opslaan
-          </UiButton>
-        </div>
-      </form>
+            {{ saving.error.value }}
+          </UiAlert>
+          <UiAlert
+            v-else-if="saved"
+            tone="success"
+          >
+            Opgeslagen.
+          </UiAlert>
+          <label class="ml-field">
+            Reactie aan de klant (ziet hij in zijn portaal en per e-mail)
+            <textarea
+              v-model="form.reply"
+              class="input"
+              rows="3"
+              maxlength="4000"
+            />
+          </label>
+          <label class="ml-field">
+            Interne notitie (alleen voor medewerkers)
+            <textarea
+              v-model="form.note"
+              class="input"
+              rows="2"
+              maxlength="4000"
+            />
+          </label>
+          <div class="ml-actions">
+            <label class="ml-inline">
+              Status
+              <select
+                v-model="form.status"
+                class="input"
+                :disabled="melding.status === 'ingepland' || melding.status === 'ingetrokken'"
+              >
+                <option
+                  v-for="option in statusOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >{{ option.label }}</option>
+              </select>
+            </label>
+            <UiButton
+              type="submit"
+              variant="primary"
+              :busy="saving.busy.value"
+            >
+              Opslaan
+            </UiButton>
+          </div>
+        </form>
+      </UiEditArea>
     </div>
     <PortalPhotoView
       v-if="enlarged"

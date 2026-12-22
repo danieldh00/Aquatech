@@ -18,6 +18,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import { can } from '@/session'
 import './orderpick.css'
 
 /**
@@ -216,6 +217,7 @@ onMounted(async () => {
         </ul>
       </UiCard>
       <UiButton
+        v-if="can('magazijn.bewerken|voorraad.bewerken')"
         variant="primary"
         :busy="busy"
         :disabled="!canBook"

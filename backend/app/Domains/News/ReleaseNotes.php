@@ -2,6 +2,7 @@
 
 namespace App\Domains\News;
 
+use App\Domains\Team\Rights;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
@@ -107,6 +108,11 @@ final class ReleaseNotes
      */
     private static function visibleItems(array $items, array $rights): array
     {
+        foreach (Rights::FORMER as $former => $right) {
+            if (in_array($right, $rights, true)) {
+                $rights[] = $former;
+            }
+        }
         $visible = [];
         foreach ($items as $item) {
             $needed = $item['for'] ?? [];

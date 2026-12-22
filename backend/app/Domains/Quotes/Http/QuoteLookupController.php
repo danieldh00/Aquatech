@@ -19,7 +19,7 @@ final class QuoteLookupController
     public function customers(SearchRequest $request, CustomerFinder $finder): JsonResponse
     {
         $data = [];
-        foreach ($finder->search($request->search(), self::LIMIT) as $customer) {
+        foreach ($finder->search($request->search(), self::LIMIT, $request->user()) as $customer) {
             $data[] = [
                 'id' => $customer['id'],
                 'name' => $customer['company_name'] ?? $customer['name'],

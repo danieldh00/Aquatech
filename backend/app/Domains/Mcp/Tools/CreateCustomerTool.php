@@ -36,7 +36,7 @@ final class CreateCustomerTool implements McpTool
 
     public function rights(): array
     {
-        return ['klanten'];
+        return ['klanten.bewerken'];
     }
 
     public function kind(): string
@@ -76,7 +76,7 @@ final class CreateCustomerTool implements McpTool
         if (! ToolLimits::allow('klant', $call)) {
             return ToolResult::error('Te veel nieuwe klanten dit uur via de AI-koppeling. Probeer het later opnieuw.');
         }
-        $sameName = array_values(array_filter($this->lookups->searchCustomers($name, 20), static fn (Customer $customer): bool => ToolInput::fold($customer->name) === ToolInput::fold($name)));
+        $sameName = array_values(array_filter($this->lookups->searchCustomers($name, 20, $call->user), static fn (Customer $customer): bool => ToolInput::fold($customer->name) === ToolInput::fold($name)));
         if ($sameName !== [] && ($arguments['ookAlsNaamBestaat'] ?? false) !== true) {
             return ToolResult::error('Er is al een klant met deze naam. Gebruik die (id), of zet ookAlsNaamBestaat op true als het echt een andere klant is.', [
                 'bestaand' => array_map(static fn (Customer $customer): array => [

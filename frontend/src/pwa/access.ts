@@ -1,6 +1,6 @@
 /**
  * Who may open the mobile app (Melding: TAK-0036): a signed-in staff member with 2FA in order, whose role has the right
- * `pwa`, while the module Mobiele app is on. For showing only: every screen behind it calls the API, which checks
+ * `mobiel.app`, while the module Mobiele app is on. For showing only: every screen behind it calls the API, which checks
  * the rights itself.
  */
 export type PwaAccess = 'login' | 'two-factor' | 'module-off' | 'no-right' | 'ok'
@@ -13,7 +13,7 @@ export interface PwaUser {
 }
 
 /** The right a role needs for the mobile app (Beheer > Rollen). */
-export const PWA_RIGHT = 'pwa'
+export const PWA_RIGHT = 'mobiel.app'
 
 /** The module of Beheer > Modules that switches the mobile app on or off. */
 export const PWA_MODULE = 'pwa'

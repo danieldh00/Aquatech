@@ -31,7 +31,7 @@ const card = ref<CustomerCard | null>(null)
 const failure = ref('')
 const router = useRouter()
 const notes = ref<CustomerNote[]>([])
-const notesOn = computed(() => moduleOn('pwa-klantnotities') && can('klanten'))
+const notesOn = computed(() => moduleOn('pwa-klantnotities') && can('klanten.inzien'))
 const openNotes = computed(() => notes.value.filter((note) => note.status === 'nieuw'))
 const noteFailure = ref('')
 const customer = computed(() => card.value?.customer ?? null)
@@ -133,6 +133,7 @@ onMounted(async () => {
         title="Klantnotities"
       >
         <UiButton
+v-if="can('klanten.bewerken')"
           variant="primary"
           @click="router.push({ name: 'pwa-customer-note', params: { id } })"
         >
@@ -160,7 +161,7 @@ onMounted(async () => {
             <span class="pwa-item-side">
               <UiPill :tone="note.status === 'nieuw' ? 'warning' : 'neutral'">{{ note.status_label }}</UiPill>
               <UiButton
-                v-if="note.status === 'nieuw'"
+                v-if="note.status === 'nieuw' && can('klanten.bewerken')"
                 @click="handle(note)"
               >
                 Afhandelen

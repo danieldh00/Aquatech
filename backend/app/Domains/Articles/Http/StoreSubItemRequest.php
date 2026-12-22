@@ -22,6 +22,14 @@ class StoreSubItemRequest extends FormRequest
     /** @var array<string, string> */
     protected array $values = [];
 
+    /** Prices sent by someone who may not set them are ignored (ADR 0168); the article starts without. */
+    protected function prepareForValidation(): void
+    {
+        if (! ArticleFields::mayPrice($this)) {
+            $this->replace($this->except(['cost_price_cents', 'sale_price_cents']));
+        }
+    }
+
     /**
      * @return array<string, list<mixed>>
      */

@@ -21,7 +21,7 @@ const note = { id: noteId, customer_id: customerId, customer_name: 'Familie Jans
 
 async function signIn(rights: string[], routes: Routes, modules: Record<string, boolean> = {}, init: RequestInit[] = []) {
   resetSessionForTests()
-  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules }] }))
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights.filter((right) => !right.startsWith('mobiel.')), ...rights], modules }] }))
   const calls: string[] = []
   document.cookie = 'XSRF-TOKEN=test'
   const fetcher = routeFetcher(routes, calls)
@@ -77,7 +77,7 @@ afterEach(() => {
 describe('PwaCustomerNoteView', () => {
   it('asks nothing when the part is switched off', async () => {
     stubSpeech(null)
-    const { router, calls } = await signIn(['pwa', 'pwa.klanten'], baseRoutes, { 'pwa-klantnotities': false })
+    const { router, calls } = await signIn(['mobiel.app', 'mobiel.klanten'], baseRoutes, { 'pwa-klantnotities': false })
     const wrapper = mount(PwaCustomerNoteView, { props: { id: customerId }, global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('geen toegang')
@@ -87,7 +87,7 @@ describe('PwaCustomerNoteView', () => {
   it('hides the microphone where the browser cannot recognise speech, and typing saves with an idempotency key', async () => {
     stubSpeech(null)
     const sent: RequestInit[] = []
-    const { router } = await signIn(['pwa', 'pwa.klanten'], { ...baseRoutes, [`POST /api/customers/${customerId}/notes`]: [201, note] }, {}, sent)
+    const { router } = await signIn(['mobiel.app', 'mobiel.klanten'], { ...baseRoutes, [`POST /api/customers/${customerId}/notes`]: [201, note] }, {}, sent)
     const wrapper = mount(PwaCustomerNoteView, { props: { id: customerId }, global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).not.toContain('Inspreken')
@@ -109,7 +109,7 @@ describe('PwaCustomerNoteView', () => {
   it('fills the same field by speech, which stays editable, and Niemand sends no colleague', async () => {
     stubSpeech('Wil een offerte voor zone 3')
     const sent: RequestInit[] = []
-    const { router } = await signIn(['pwa', 'pwa.klanten'], { ...baseRoutes, [`POST /api/customers/${customerId}/notes`]: [201, note] }, {}, sent)
+    const { router } = await signIn(['mobiel.app', 'mobiel.klanten'], { ...baseRoutes, [`POST /api/customers/${customerId}/notes`]: [201, note] }, {}, sent)
     const wrapper = mount(PwaCustomerNoteView, { props: { id: customerId }, global: { plugins: [router] } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Inspreken')?.trigger('click')
@@ -127,7 +127,7 @@ describe('PwaCustomerNoteView', () => {
   it('does not save an empty note', async () => {
     stubSpeech(null)
     const sent: RequestInit[] = []
-    const { router } = await signIn(['pwa', 'pwa.klanten'], baseRoutes, {}, sent)
+    const { router } = await signIn(['mobiel.app', 'mobiel.klanten'], baseRoutes, {}, sent)
     const wrapper = mount(PwaCustomerNoteView, { props: { id: customerId }, global: { plugins: [router] } })
     await flushPromises()
     await wrapper.find('textarea').setValue('   ')
@@ -142,7 +142,7 @@ describe('PwaCustomerView with customer notes', () => {
   it('shows the banner and the notes and handles one', async () => {
     stubSpeech(null)
     const handled = { ...note, status: 'afgehandeld', status_label: 'Afgehandeld', handled_by_name: 'Justin' }
-    const { router, calls } = await signIn(['pwa', 'pwa.klanten'], {
+    const { router, calls } = await signIn(['mobiel.app', 'mobiel.klanten'], {
       ...baseRoutes,
       [`GET /api/customers/${customerId}/notes`]: [200, { notes: [note] }],
       [`POST /api/customer-notes/${noteId}/handle`]: [200, handled],
@@ -163,7 +163,7 @@ describe('PwaCustomerView with customer notes', () => {
 
   it('shows no notes card while the part is off', async () => {
     stubSpeech(null)
-    const { router, calls } = await signIn(['pwa', 'pwa.klanten'], baseRoutes, { 'pwa-klantnotities': false })
+    const { router, calls } = await signIn(['mobiel.app', 'mobiel.klanten'], baseRoutes, { 'pwa-klantnotities': false })
     await router.push(`/klanten/${customerId}`)
     const wrapper = mount(PwaCustomerView, { props: { id: customerId }, global: { plugins: [router] } })
     await flushPromises()

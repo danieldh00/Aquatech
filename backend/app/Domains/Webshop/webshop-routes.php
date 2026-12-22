@@ -42,7 +42,8 @@ use Illuminate\Support\Facades\Route;
 /*
  * Webshop (ADR 0045, token API superseded by ADR 0156):
  * - /api/public/webshop/*: the webhook of the payment provider (no session, no token, throttled; ADR 0046);
- * - /api/webshop/*: the app. Category discounts, delivery rules per category and orders need `beheer` (as in the old app), the terms of an article `voorraad`.
+ * - /api/webshop/*: the app. each group has the right of its domain (ADR 0168): settings `instellingen`, orders `verkooporders`,
+ *   reports `rapportages`, content and SEO `webshop`, the terms of an article `artikelen`.
  * The old token API /api/shop/* (bearer shp_…, only used by the Node storefront) is gone (Melding: TAK-0304): the Vue
  * storefront runs the account, order and content controllers in this process (Storefront/Forms, ShopAccountApi).
  */
@@ -50,7 +51,7 @@ Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (
     Route::post('/payments/{order}', PaymentWebhookController::class)->whereUuid('order')->name('webshop.payments.webhook');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('webshop')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('webshop')->group(function (): void {
     Route::get('/category-discounts', ShowCategoryDiscountsController::class)->name('webshop.category-discounts.show');
     Route::put('/category-discounts', UpdateCategoryDiscountsController::class)->name('webshop.category-discounts.update');
     Route::get('/delivery-rules', ShowDeliveryRulesController::class)->name('webshop.delivery-rules.show');
@@ -59,29 +60,38 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::put('/shipping', UpdateShippingController::class)->name('webshop.shipping.update');
     Route::get('/payment', ShowPaymentOptionsController::class)->name('webshop.payment.show');
     Route::put('/payment', UpdatePaymentOptionsController::class)->name('webshop.payment.update');
-    Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
-    Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
     Route::get('/measurement', ShowMeasurementController::class)->name('webshop.measurement.show');
     Route::put('/measurement', UpdateMeasurementController::class)->name('webshop.measurement.update');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:webshop'])->prefix('webshop')->group(function (): void {
+    Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
+    Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:verkooporders'])->prefix('webshop')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
     Route::get('/orders.xlsx', ExportOrdersController::class)->name('webshop.orders.export');
-    Route::get('/search-misses', ListSearchMissesController::class)->name('webshop.search-misses.index');
-    Route::get('/search-misses.xlsx', ExportSearchMissesController::class)->name('webshop.search-misses.export');
-    Route::get('/funnel', ShowFunnelController::class)->name('webshop.funnel.show');
-    Route::get('/funnel.xlsx', ExportFunnelController::class)->name('webshop.funnel.export');
-    Route::get('/report', ShowReportController::class)->name('webshop.report.show');
-    Route::get('/report.xlsx', ExportReportController::class)->name('webshop.report.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/changes', ChangeOrderController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.changes');
-    Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
+    Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->middleware('right:verkooporders.volledig')->name('webshop.orders.cancel');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
     Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.customer-edit');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
 });
 
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:rapportages'])->prefix('webshop')->group(function (): void {
+    Route::get('/search-misses', ListSearchMissesController::class)->name('webshop.search-misses.index');
+    Route::get('/search-misses.xlsx', ExportSearchMissesController::class)->name('webshop.search-misses.export');
+    Route::get('/funnel', ShowFunnelController::class)->name('webshop.funnel.show');
+    Route::get('/funnel.xlsx', ExportFunnelController::class)->name('webshop.funnel.export');
+    Route::get('/report', ShowReportController::class)->middleware('right:gegevens.verkoopprijzen')->name('webshop.report.show');
+    Route::get('/report.xlsx', ExportReportController::class)->middleware('right:gegevens.verkoopprijzen')->name('webshop.report.export');
+});
+
 // Verkoop > Bestellingen > Nieuwe bestelling (TAK-0040): an order entered by hand. The price preview and the searches are
 // called while typing, so this group has a roomier limit than the rest of the order screens.
-Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:beheer'])->prefix('webshop')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:verkooporders'])->prefix('webshop')->group(function (): void {
     Route::get('/order-entry/customers', [OrderEntryLookupController::class, 'customers'])->name('webshop.order-entry.customers');
     Route::get('/order-entry/articles', [OrderEntryLookupController::class, 'articles'])->name('webshop.order-entry.articles');
     Route::post('/order-entry/price', PriceManualOrderController::class)->name('webshop.order-entry.price');
@@ -95,24 +105,24 @@ Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:beheer'])->prefix('w
 
 // Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree, pages and pictures, with draft and publish. A slug is checked
 // by ContentSanitizer (pages) or here (parts and actions).
-Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:beheer'])->prefix('webshop/content')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:webshop'])->prefix('webshop/content')->group(function (): void {
     Route::get('/', [ShopContentController::class, 'show'])->name('webshop.content.show');
     Route::put('/site', [ShopContentController::class, 'saveSite'])->name('webshop.content.site');
     Route::put('/menu', [ShopContentController::class, 'saveMenu'])->name('webshop.content.menu');
-    Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->name('webshop.content.act');
+    Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.act');
     Route::put('/pages/{slug}', [ShopContentController::class, 'savePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.save');
-    Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->name('webshop.content.pages.act');
-    Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.destroy');
+    Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.pages.act');
+    Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->middleware('right:webshop.volledig')->name('webshop.content.pages.destroy');
     Route::get('/images/{image}', [ShopContentImagesController::class, 'show'])->whereUuid('image')->name('webshop.content.images.show');
-    Route::delete('/images/{image}', [ShopContentImagesController::class, 'destroy'])->whereUuid('image')->name('webshop.content.images.destroy');
+    Route::delete('/images/{image}', [ShopContentImagesController::class, 'destroy'])->whereUuid('image')->middleware('right:webshop.volledig')->name('webshop.content.images.destroy');
 });
 
 // Uploading a picture is heavier: at most 30 a minute per user.
-Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('webshop/content')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:webshop'])->prefix('webshop/content')->group(function (): void {
     Route::post('/images', [ShopContentImagesController::class, 'store'])->name('webshop.content.images.store');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix('webshop')->group(function (): void {
     Route::get('/articles/{article}/terms', ShowArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.show');
     Route::put('/articles/{article}/terms', UpdateArticleTermsController::class)->whereUuid('article')->name('webshop.article-terms.update');
     Route::post('/articles/{article}/seo-suggestion', SuggestSeoController::class)->middleware('throttle:20,1,webshop-seo-suggestion')->whereUuid('article')->name('webshop.article-seo-suggestion');

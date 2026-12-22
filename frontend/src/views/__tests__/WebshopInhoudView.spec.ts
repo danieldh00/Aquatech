@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 
 import WebshopInhoudView from '../webshop/WebshopInhoudView.vue'
 import { bodyForEditor, bodyForServer, pageForServer, partStatus, startFields } from '../webshop/inhoud/content-model'
@@ -35,6 +35,8 @@ function contentView() {
     limits: { pages: 30, images: 100, image_bytes: 4194304 },
   }
 }
+
+beforeEach(() => signIn())
 
 afterEach(() => {
   vi.unstubAllGlobals()

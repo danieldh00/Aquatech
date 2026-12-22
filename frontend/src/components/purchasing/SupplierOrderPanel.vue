@@ -21,6 +21,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import { can } from '@/session'
 
 /**
  * The supplier side of a purchase order (Melding: TAK-0022): the PDF, mailing it to the supplier and, for an order
@@ -245,6 +246,7 @@ async function send(): Promise<void> {
           </p>
           <div class="buttons">
             <UiButton
+              v-if="can('inkoop.bewerken')"
               :busy="acting.busy.value"
               @click="saveDelivery"
             >
@@ -284,6 +286,7 @@ async function send(): Promise<void> {
           class="buttons"
         >
           <UiButton
+            v-if="can('inkoop.bewerken')"
             :busy="acting.busy.value"
             @click="saveTracking"
           >
@@ -298,7 +301,7 @@ async function send(): Promise<void> {
 
       <div class="buttons">
         <UiButton
-          v-if="sendable"
+          v-if="sendable && can('inkoop.versturen')"
           variant="primary"
           :busy="loadingMail.busy.value"
           @click="openMail"
@@ -306,12 +309,14 @@ async function send(): Promise<void> {
           {{ approve ? 'Goedkeuren en versturen' : 'Mailen naar leverancier' }}
         </UiButton>
         <UiButton
+          v-if="can('gegevens.inkoopprijzen')"
           :busy="acting.busy.value"
           @click="onPdf"
         >
           PDF downloaden
         </UiButton>
         <UiButton
+          v-if="can('gegevens.inkoopprijzen')"
           :busy="acting.busy.value"
           @click="onExcel"
         >

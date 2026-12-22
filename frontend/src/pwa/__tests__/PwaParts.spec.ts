@@ -16,7 +16,7 @@ const orderId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
 
 async function signIn(rights: string[], routes: Routes, modules: Record<string, boolean> = {}) {
   resetSessionForTests()
-  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules }] }))
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights.filter((right) => !right.startsWith('mobiel.')), ...rights], modules }] }))
   const calls: string[] = []
   document.cookie = 'XSRF-TOKEN=test'
   vi.stubGlobal('fetch', routeFetcher(routes, calls))
@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe('PwaNotesView', () => {
   it('asks nothing when the part is switched off', async () => {
-    const { router, calls } = await signIn(['pwa', 'pwa.notities'], {}, { 'pwa-notities': false })
+    const { router, calls } = await signIn(['mobiel.app'], {}, { 'pwa-notities': false })
     const wrapper = mount(PwaNotesView, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('geen toegang')
@@ -50,7 +50,7 @@ describe('PwaNotesView', () => {
 
   it('lists open tasks and ticks one off', async () => {
     const note = { id: noteId, kind: 'taak', body: 'Klep bestellen', due_on: null, done_at: null, has_photo: false, created_at: '2026-12-16T20:00:00Z' }
-    const { router, calls } = await signIn(['pwa', 'pwa.notities'], {
+    const { router, calls } = await signIn(['mobiel.app'], {
       'GET /api/notes': [200, { open: [note], done: [] }],
       [`PATCH /api/notes/${noteId}`]: [200, { ...note, done_at: '2026-12-16T21:00:00Z' }],
     })
@@ -73,7 +73,7 @@ describe('PwaPlanningView', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-16T09:00:00Z'))
     const page = { data: [item], total: 1, page: 1, per_page: 500 }
-    const { router } = await signIn(['pwa', 'werkorders', 'pwa.planning'], { 'GET /api/workorders': [200, page] })
+    const { router } = await signIn(['mobiel.app', 'mobiel.planning'], { 'GET /api/workorders': [200, page] })
     vi.stubGlobal('fetch', answer('/api/workorders', page))
     const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
     await flushPromises()
@@ -94,7 +94,7 @@ describe('PwaInvoicesView', () => {
     }
     const stats = { open_cents: 12100, open_count: 1, overdue_cents: 12100, overdue_count: 1, month_excl_cents: 0, draft_count: 0 }
     const page = { data: [row], total: 1, page: 1, per_page: 300, open_cents: 12100, stats }
-    const { router } = await signIn(['pwa', 'facturen', 'pwa.facturen'], {})
+    const { router } = await signIn(['mobiel.app', 'mobiel.facturen'], {})
     vi.stubGlobal('fetch', answer('/api/invoices', page))
     const wrapper = mount(PwaInvoicesView, { global: { plugins: [router] } })
     await flushPromises()
@@ -115,7 +115,7 @@ describe('PwaInvoiceView', () => {
       sent_to: null, send_error: null, credit_of_number: null, credits: [],
       lines: [{ id: noteId, article_id: null, code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false }],
     }
-    const { router } = await signIn(['pwa', 'facturen', 'pwa.facturen'], {})
+    const { router } = await signIn(['mobiel.app', 'mobiel.facturen'], {})
     vi.stubGlobal('fetch', answer('/api/invoices/', invoice))
     const wrapper = mount(PwaInvoiceView, { props: { id: orderId }, global: { plugins: [router] } })
     await flushPromises()

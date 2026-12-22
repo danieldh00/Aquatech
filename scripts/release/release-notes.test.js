@@ -174,5 +174,5 @@ test('a fragment with an audience tag after the text is refused', () => {
 
 test('rightKeys reads the catalogue of the backend', () => {
   const keys = tool.rightKeys();
-  for (const right of ['beheer', 'voorraad', 'pwa.werkbon']) assert.ok(keys.has(right), right);
+  for (const right of ['beheer', 'voorraad.inzien', 'verkooporders.terugbetalen', 'gegevens.marges', 'mobiel.werkorders', 'voorraad', 'portaal']) assert.ok(keys.has(right), right);
 });

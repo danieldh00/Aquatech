@@ -11,6 +11,12 @@ use LogicException;
  */
 final class SettingsRegistry
 {
+    /**
+     * General settings only the fixed role Beheerder (right `beheer`) changes: whoever controls the mailbox of the app can
+     * read the links with which a new administrator sets a password (ADR 0168).
+     */
+    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret'];
+
     /** @var array<string, SettingDefinition>|null */
     private static ?array $definitions = null;
 

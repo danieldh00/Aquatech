@@ -71,10 +71,10 @@ export function useWorkOrderEditor() {
 
   const id = computed(() => String(route.params.id))
   const isNew = computed(() => id.value === 'nieuw')
-  const canPlan = can('planning')
-  const canInvoice = can('facturen') && moduleOn('facturen')
-  const canWipe = can('beheer')
-  const canCost = can('nacalculatie') && moduleOn('nacalculatie')
+  const canPlan = can('planning.bewerken')
+  const canInvoice = can('facturen.bewerken+werkorders.bewerken') && moduleOn('facturen')
+  const canWipe = can('systeem.volledig')
+  const canCost = can('gegevens.nacalculatie') && moduleOn('nacalculatie')
 
   const workOrder = ref<WorkOrder | null>(null)
   useRecordLabel(() => workOrder.value?.number)

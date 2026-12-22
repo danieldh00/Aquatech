@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Team;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Team\Rights;
 use App\Domains\Team\Role;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -19,7 +20,7 @@ final class RolesTest extends TestCase
         'name' => 'Werkvoorbereider Noord',
         'description' => 'Bereidt het werk voor.',
         'kind' => 'medewerker',
-        'rights' => ['planning', 'offertes.alle'],
+        'rights' => ['planning.bewerken', 'offertes.alle'],
     ];
 
     public function test_guest_gets_401_on_every_role_route(): void
@@ -72,7 +73,8 @@ final class RolesTest extends TestCase
             array_keys($planner),
         );
         $this->assertSame(2, $planner['users_count']);
-        $this->assertSame(['werkorders', 'planning'], $planner['rights']);
+        $this->assertSame(Rights::withNeeds($this->role('planner')->rights), $planner['rights']);
+        $this->assertContains('planning.volledig', (array) $planner['rights']);
     }
 
     public function test_list_does_not_query_per_role(): void
@@ -101,10 +103,10 @@ final class RolesTest extends TestCase
             ->assertJsonPath('locked', false)
             ->assertJsonPath('is_default', false)
             ->assertJsonPath('users_count', 0)
-            ->assertJsonPath('rights', ['offertes', 'offertes.alle', 'werkorders', 'planning']);
+            ->assertJsonPath('rights', ['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.verkoopprijzen', 'gegevens.klantcontact']);
 
         $role = $this->role('werkvoorbereider-noord');
-        $this->assertSame(['offertes', 'offertes.alle', 'werkorders', 'planning'], $role->rights);
+        $this->assertSame(['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.verkoopprijzen', 'gegevens.klantcontact'], $role->rights);
         $this->assertTrue(AuditEntry::query()->where('event', 'team.role_created')->where('user_id', $admin->id)
             ->where('context->role', 'werkvoorbereider-noord')->exists());
     }
@@ -116,9 +118,9 @@ final class RolesTest extends TestCase
         $this->postJson('/api/team/roles', ['name' => 'Zakelijke klant', 'kind' => 'klant', 'rights' => ['portaal']])
             ->assertCreated()
             ->assertJsonPath('rights', ['portaal']);
-        $this->postJson('/api/team/roles', ['name' => 'Klant plus', 'kind' => 'klant', 'rights' => ['facturen']])
+        $this->postJson('/api/team/roles', ['name' => 'Klant plus', 'kind' => 'klant', 'rights' => ['facturen.inzien']])
             ->assertUnprocessable()
-            ->assertJsonPath('errors.rights.0', 'Het recht "Facturen" past niet bij deze soort rol.');
+            ->assertJsonPath('errors.rights.0', 'Het recht "Facturen: inzien" past niet bij deze soort rol.');
     }
 
     public function test_store_rejects_wrong_input_with_422(): void
@@ -146,7 +148,7 @@ final class RolesTest extends TestCase
 
         $this->postJson('/api/team/roles', [...self::OWN_ROLE, 'rights' => ['beheer']])
             ->assertUnprocessable()
-            ->assertJsonPath('errors.rights.0', 'Het recht "Beheer" ligt vast en is niet aan een rol te geven.');
+            ->assertJsonPath('errors.rights.0', 'Het recht "Gebruikers & rollen" ligt vast en is niet aan een rol te geven.');
     }
 
     public function test_store_rejects_a_name_that_is_taken(): void
@@ -165,15 +167,15 @@ final class RolesTest extends TestCase
         $role = $this->role('planner');
 
         $this->actingAs($admin)->putJson("/api/team/roles/{$role->id}", [
-            'name' => 'Planner binnendienst', 'description' => null, 'rights' => ['planning', 'klanten'],
+            'name' => 'Planner binnendienst', 'description' => null, 'rights' => ['planning.inzien', 'klanten.bewerken'],
         ])
             ->assertOk()
             ->assertJsonPath('key', 'planner')
             ->assertJsonPath('name', 'Planner binnendienst')
             ->assertJsonPath('description', null)
-            ->assertJsonPath('rights', ['klanten', 'werkorders', 'planning']);
+            ->assertJsonPath('rights', ['klanten.inzien', 'klanten.bewerken', 'planning.inzien', 'gegevens.klantcontact']);
 
-        $this->assertSame(['klanten', 'werkorders', 'planning'], $this->role('planner')->rights);
+        $this->assertSame(['klanten.inzien', 'klanten.bewerken', 'planning.inzien', 'gegevens.klantcontact'], $this->role('planner')->rights);
         $this->assertTrue(AuditEntry::query()->where('event', 'team.role_updated')->where('user_id', $admin->id)->exists());
     }
 
@@ -182,7 +184,7 @@ final class RolesTest extends TestCase
         $role = $this->role('beheerder');
 
         $this->actingAs(User::factory()->admin()->create())
-            ->putJson("/api/team/roles/{$role->id}", ['name' => 'Baas', 'rights' => ['plannen']])
+            ->putJson("/api/team/roles/{$role->id}", ['name' => 'Baas', 'rights' => ['plannen.inzien']])
             ->assertUnprocessable()
             ->assertJsonPath('errors.rights.0', 'De rol Beheerder ligt vast en is niet te wijzigen.');
 
@@ -192,16 +194,16 @@ final class RolesTest extends TestCase
     public function test_update_keeps_an_active_admin_when_a_role_would_lose_beheer(): void
     {
         $own = Role::query()->select(['id', 'key', 'rights'])->where('key', 'planner')->sole();
-        DB::table('roles')->where('id', $own->id)->update(['rights' => json_encode(['werkorders', 'planning', 'beheer'])]);
+        DB::table('roles')->where('id', $own->id)->update(['rights' => json_encode(['planning.bewerken', 'beheer'])]);
         $onlyAdmin = User::factory()->withRole('planner')->withTwoFactor()->create();
 
-        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning']])
+        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning.bewerken']])
             ->assertUnprocessable()
             ->assertJsonPath('errors.rights.0', 'Dit is de laatste actieve beheerder. Geef eerst iemand anders de rol Beheerder.');
         $this->assertContains('beheer', $this->role('planner')->rights);
 
         User::factory()->admin()->create();
-        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning']])
+        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning.bewerken']])
             ->assertOk();
         $this->assertNotContains('beheer', $this->role('planner')->rights);
     }
@@ -215,7 +217,7 @@ final class RolesTest extends TestCase
         $this->putJson("/api/team/roles/{$id}", [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'rights']);
         $this->putJson("/api/team/roles/{$id}", ['name' => 'Planner', 'rights' => ['beheer']])->assertUnprocessable()->assertJsonValidationErrors('rights');
         $this->putJson("/api/team/roles/{$id}", ['name' => 'Picker', 'rights' => []])->assertUnprocessable()->assertJsonValidationErrors('name');
-        $this->putJson("/api/team/roles/{$customer}", ['name' => 'Klant', 'rights' => ['voorraad']])->assertUnprocessable()->assertJsonValidationErrors('rights');
+        $this->putJson("/api/team/roles/{$customer}", ['name' => 'Klant', 'rights' => ['voorraad.inzien']])->assertUnprocessable()->assertJsonValidationErrors('rights');
     }
 
     public function test_update_and_delete_give_404_for_an_unknown_role_and_for_another_organisation(): void

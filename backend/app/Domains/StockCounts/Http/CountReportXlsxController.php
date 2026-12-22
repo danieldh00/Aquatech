@@ -16,7 +16,7 @@ final class CountReportXlsxController
     public function __invoke(Request $request, string $count, CountReport $report, AuditLog $audit): Response
     {
         $found = CountLookup::count($count);
-        $file = $report->workbook($found);
+        $file = $report->workbook($found, $request->user());
         /** @var User $actor */
         $actor = $request->user();
         $audit->record('stock_count.report_xlsx', $actor->id, ['count' => $found->number]);

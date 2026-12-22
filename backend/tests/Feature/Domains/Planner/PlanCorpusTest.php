@@ -25,7 +25,7 @@ final class PlanCorpusTest extends TestCase
     /**
      * @param  list<string>  $rights
      */
-    private function user(array $rights = ['plannen', 'plannen.goedkeuren']): User
+    private function user(array $rights = ['plannen.bewerken', 'plannen.goedkeuren']): User
     {
         $key = 'r'.count(Role::query()->get());
         $role = new Role;
@@ -91,7 +91,7 @@ final class PlanCorpusTest extends TestCase
         $this->actingAs($this->user())->postJson('/api/plan/corpus', $this->body($plan->id))->assertStatus(409)->assertJsonPath('error', 'disabled');
 
         app(Settings::class)->set('planCorpus', true);
-        $this->actingAs($this->user(['plannen']))->postJson('/api/plan/corpus', $this->body($plan->id))->assertForbidden();
+        $this->actingAs($this->user(['plannen.bewerken']))->postJson('/api/plan/corpus', $this->body($plan->id))->assertForbidden();
 
         $approver = $this->user();
         $this->actingAs($approver);

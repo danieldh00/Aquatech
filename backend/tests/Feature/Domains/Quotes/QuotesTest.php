@@ -116,8 +116,8 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/quotes/'.$id.'/pdf')->assertForbidden();
         $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'a@example.com'])->assertForbidden();
 
-        // An installateur has offertes but not beheer: settings can be read, not saved; no invoice without facturen.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        // Quote rights but not instellingen: settings can be read, not saved; no invoice without facturen.
+        $this->actingAs(User::factory()->withRights('offertes.volledig', 'offertes.alle')->create());
         // Internal cost per hour and margin norm only with nacalculatie.
         $settings = $this->getJson('/api/quotes/settings')->assertOk()->assertJsonPath('hourly_cost_cents', null)->assertJsonPath('min_margin_bp', null)->json();
         $this->assertIsArray($settings);
@@ -131,7 +131,7 @@ final class QuotesTest extends TestCase
         $other = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
 
         $role = new Role;
-        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes.volledig', 'offertes.versturen'], 'locked' => false, 'is_default' => false])->save();
         $this->actingAs(User::factory()->withRole('verkoper')->create());
         $own = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
 

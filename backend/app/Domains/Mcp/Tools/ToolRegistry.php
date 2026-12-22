@@ -99,7 +99,7 @@ final class ToolRegistry
             return ToolResult::error('Hiervoor heb je (of heeft deze koppeling) geen toestemming.');
         }
         try {
-            return $tool->run($arguments, $call);
+            return ToolResult::visibleTo($call->user, $tool->run($arguments, $call));
         } catch (Throwable $exception) {
             Log::error('mcp: tool mislukt', ['tool' => $name, 'error' => $exception::class]);
             report($exception);

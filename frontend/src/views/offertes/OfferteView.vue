@@ -20,6 +20,8 @@ import QuoteTemplateCard from './QuoteTemplateCard.vue'
 import QuoteLinesCard from './QuoteLinesCard.vue'
 import QuoteDialogs from './QuoteDialogs.vue'
 import { useQuoteEditor, QUOTE_EDITOR } from './useQuoteEditor'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './quotes.css'
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
@@ -41,7 +43,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         Status
         <select
           :value="quote.status"
-          :disabled="acting.busy.value || statusActions.length === 0"
+          :disabled="acting.busy.value || statusActions.length === 0 || !can('offertes.bewerken')"
           @change="chooseStatus(($event.target as HTMLSelectElement))"
         >
           <option :value="quote.status">{{ quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label }}</option>
@@ -58,7 +60,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         role="status"
       >{{ saveState }}</span>
       <UiButton
-        v-if="quote"
+        v-if="quote && can('gegevens.verkoopprijzen+gegevens.klantcontact')"
         :busy="acting.busy.value"
         @click="pdf"
       >
@@ -72,7 +74,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         Excel
       </UiButton>
       <details
-        v-if="quote"
+        v-if="quote && can('offertes.bewerken')"
         class="qt-menu"
       >
         <summary
@@ -82,24 +84,28 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         </summary>
         <div class="qt-menu__list">
           <button
+            v-if="can('offertes.versturen')"
             type="button"
             @click="openMail"
           >
             Versturen per e-mail
           </button>
           <button
+            v-if="can('offertes.bewerken')"
             type="button"
             @click="copy"
           >
             Kopie maken
           </button>
           <button
+            v-if="can('offertes.bewerken')"
             type="button"
             @click="archive(quote.archived_at === null)"
           >
             {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
           </button>
           <button
+            v-if="can('offertes.volledig')"
             type="button"
             class="qt-menu__danger"
             @click="deleteOpen = true"
@@ -143,7 +149,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
       {{ notice }}
     </UiAlert>
     <UiAlert
-      v-if="locked"
+      v-if="quote?.locked"
       tone="info"
     >
       Deze offerte is akkoord en ligt vast. Je kunt hem niet meer wijzigen.
@@ -171,7 +177,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
 
     <template v-else-if="!loadError">
       <UiCard
-        v-if="quote"
+        v-if="quote && can('offertes.versturen')"
         title="Digitale offerte"
       >
         <p class="qt-sub">
@@ -217,7 +223,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
       </UiCard>
 
       <UiCard
-        v-if="quote && (quote.archived_at || quote.sent_to || quote.send_error)"
+        v-if="quote && (quote.archived_at || quote.sent_at || quote.sent_to || quote.send_error)"
         title="Status"
       >
         <p>
@@ -243,35 +249,37 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         </UiAlert>
       </UiCard>
 
-      <fieldset
-        class="qt-fieldset"
-        :disabled="locked"
-      >
-        <div class="qt-two">
-        <QuoteCustomerCard />
-
-        <QuoteDetailsCard />
-        </div>
-
-        <QuoteTemplateCard />
-
-        <UiCard title="Inleiding">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Inleiding"
+      <UiEditArea right="offertes.bewerken" note>
+        <fieldset
+          class="qt-fieldset"
+          :disabled="locked"
         >
-          <UiTextarea
-            :id="id"
-            v-model="form.intro"
-            :described-by="describedBy"
-            :rows="3"
-          />
-        </UiField>
-        </UiCard>
+          <div class="qt-two">
+          <QuoteCustomerCard />
 
-        <QuoteLinesCard />
+          <QuoteDetailsCard />
+          </div>
 
-      </fieldset>
+          <QuoteTemplateCard />
+
+          <UiCard title="Inleiding">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Inleiding"
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.intro"
+              :described-by="describedBy"
+              :rows="3"
+            />
+          </UiField>
+          </UiCard>
+
+          <QuoteLinesCard />
+
+        </fieldset>
+      </UiEditArea>
 
       <UiCard
         v-if="totals"
@@ -352,73 +360,75 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         class="qt-fieldset"
         :disabled="locked"
       >
-        <UiCard title="Betaling in termijnen">
-          <label class="qt-check">
-            <input
-              v-model="form.deposit_on"
-              type="checkbox"
+        <UiEditArea right="offertes.bewerken">
+          <UiCard title="Betaling in termijnen">
+            <label class="qt-check">
+              <input
+                v-model="form.deposit_on"
+                type="checkbox"
+              >
+              Aanbetaling vragen bij akkoord
+            </label>
+            <UiFormGrid
+              v-if="form.deposit_on"
+              :columns="2"
             >
-            Aanbetaling vragen bij akkoord
-          </label>
-          <UiFormGrid
-            v-if="form.deposit_on"
-            :columns="2"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Soort"
-            >
-              <UiSelect
-                :id="id"
-                v-model="form.deposit_type"
-                :described-by="describedBy"
-                :options="depositOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-              :error="saving.fieldError('deposit')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.deposit_value"
-                inputmode="decimal"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-          </UiFormGrid>
-        </UiCard>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Soort"
+              >
+                <UiSelect
+                  :id="id"
+                  v-model="form.deposit_type"
+                  :described-by="describedBy"
+                  :options="depositOptions"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy, invalid }"
+                :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
+                :error="saving.fieldError('deposit')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.deposit_value"
+                  inputmode="decimal"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                />
+              </UiField>
+            </UiFormGrid>
+          </UiCard>
 
-        <UiCard title="Voorwaarden">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Voorwaarden"
-        >
-          <UiTextarea
-            :id="id"
-            v-model="form.terms"
-            :described-by="describedBy"
-            :rows="3"
-          />
-        </UiField>
-        </UiCard>
-
-        <UiCard title="Interne notitie">
+          <UiCard title="Voorwaarden">
           <UiField
             v-slot="{ id, describedBy }"
-            label="Interne notitie"
-            hint="Nooit zichtbaar voor de klant."
+            label="Voorwaarden"
           >
             <UiTextarea
               :id="id"
-              v-model="form.internal_note"
+              v-model="form.terms"
               :described-by="describedBy"
               :rows="3"
             />
           </UiField>
-        </UiCard>
+          </UiCard>
+
+          <UiCard title="Interne notitie">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Interne notitie"
+              hint="Nooit zichtbaar voor de klant."
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.internal_note"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+          </UiCard>
+        </UiEditArea>
       </fieldset>
 
       <UiCard

@@ -42,7 +42,7 @@ function stub(routes: Routes) {
 
 async function mountOrder(rights: string[], routes: Routes) {
   resetSessionForTests()
-  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules: {} }] }))
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights.filter((right) => !right.startsWith('mobiel.')), ...rights], modules: {} }] }))
   const calls = stub({ [`GET /api/purchasing/orders/${orderId}`]: [200, orderDetail({ status: 'besteld' })], ...routes })
   const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
   await router.push({ name: 'pwa-order', params: { id: orderId } })
@@ -69,13 +69,13 @@ describe('PwaOrderView', () => {
   })
 
   it('says so and asks nothing without the right Mobiele app: inkoop', async () => {
-    const { wrapper, calls } = await mountOrder(['pwa', 'voorraad'], {})
+    const { wrapper, calls } = await mountOrder(['mobiel.app'], {})
     expect(wrapper.text()).toContain('geen toegang tot inkoop')
     expect(calls).toEqual([])
   })
 
   it('presses a status button with one tap and shows the new date', async () => {
-    const { wrapper, calls, bodies } = await mountOrder(['pwa', 'voorraad', 'pwa.inkoop'], {
+    const { wrapper, calls, bodies } = await mountOrder(['mobiel.app', 'mobiel.inkoop'], {
       [`GET ${timelinePath}`]: [200, timeline()],
       [`POST ${milestonePath}`]: [200, timeline({ milestone: 'bevestigd', dates: { confirmed_on: '2026-12-16', ready_on: null, shipped_on: null, expected_on: '2026-12-12' } })],
     })
@@ -88,7 +88,7 @@ describe('PwaOrderView', () => {
   })
 
   it('saves a new date from the supplier and shows the old one in the logbook', async () => {
-    const { wrapper, bodies } = await mountOrder(['pwa', 'voorraad', 'pwa.inkoop'], {
+    const { wrapper, bodies } = await mountOrder(['mobiel.app', 'mobiel.inkoop'], {
       [`GET ${timelinePath}`]: [200, timeline()],
       [`PUT ${datesPath}`]: [200, timeline({
         dates: { confirmed_on: null, ready_on: null, shipped_on: null, expected_on: '2026-12-18' },
@@ -110,7 +110,7 @@ describe('PwaOrderView', () => {
   })
 
   it('offers no status buttons for an order that is in completely', async () => {
-    const { wrapper } = await mountOrder(['pwa', 'voorraad', 'pwa.inkoop'], {
+    const { wrapper } = await mountOrder(['mobiel.app', 'mobiel.inkoop'], {
       [`GET ${timelinePath}`]: [200, timeline({ status: 'ontvangen' })],
     })
     expect(button(wrapper, 'Bevestigd').attributes('disabled')).toBeDefined()
@@ -119,7 +119,7 @@ describe('PwaOrderView', () => {
 
   it('shows a photo of the packing slip in the logbook with its thumbnail', async () => {
     const photoId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
-    const { wrapper } = await mountOrder(['pwa', 'voorraad', 'pwa.inkoop'], {
+    const { wrapper } = await mountOrder(['mobiel.app', 'mobiel.inkoop'], {
       [`GET ${timelinePath}`]: [200, timeline({
         events: [{ id: eventId, kind: 'foto', topic: 'schade', channel: '', body: 'Doos ingedeukt', changes: [], occurred_at: '2026-12-16T10:00:00Z', by: 'Piet', photo_id: photoId }],
       })],

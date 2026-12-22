@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Team;
 
+use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,18 +42,23 @@ final class RightsCatalogueTest extends TestCase
         $response = $this->actingAs(User::factory()->admin()->create())
             ->getJson('/api/team/rights')
             ->assertOk()
-            ->assertJsonCount(27, 'data')
+            ->assertJsonCount(count(Rights::keys()), 'data')
             ->assertJsonPath('kinds', ['medewerker' => 'Medewerker', 'klant' => 'Klant'])
+            ->assertJsonPath('levels', ['inzien' => 'Inzien', 'bewerken' => 'Bewerken', 'volledig' => 'Volledig'])
+            ->assertJsonCount(6, 'templates')
+            ->assertJsonCount(16, 'domains')
             ->assertJsonPath('data.0', [
-                'key' => 'plannen',
-                'label' => 'Beregeningsplanner',
-                'description' => 'Plannen tekenen en de eigen plannen inzien.',
-                'kinds' => ['medewerker', 'klant'],
+                'key' => 'plannen.inzien',
+                'label' => 'Beregeningsplanner: inzien',
+                'description' => 'Plannen tekenen en inzien.',
+                'kinds' => ['medewerker'],
                 'locked' => false,
                 'needs' => [],
+                'type' => 'niveau',
+                'domain' => 'plannen',
             ]);
 
-        $response->assertJsonPath('data.26.key', 'beheer')->assertJsonPath('data.26.locked', true);
-        $response->assertJsonPath('data.7.needs', ['werkorders']);
+        $last = count(Rights::keys()) - 1;
+        $response->assertJsonPath("data.$last.key", 'beheer')->assertJsonPath("data.$last.locked", true);
     }
 }

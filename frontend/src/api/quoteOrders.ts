@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNumber } from './sensitive'
 
 /**
  * An accepted quote as sales orders (ADR 0129, TAK-0144), under /api/quotes/{id}/order. Reading needs the right
@@ -27,14 +28,14 @@ export type QuoteOpenLine = z.infer<typeof openLineSchema>
 
 const showSchema = z.object({
   order: z.nullable(quoteOrderSchema),
-  orders: z.optional(z.array(z.extend(quoteOrderSchema, { total_incl_cents: z.int() }))),
+  orders: z.optional(z.array(z.extend(quoteOrderSchema, { total_incl_cents: sensitiveNumber() }))),
   open: z.optional(z.nullable(z.object({ discounted: z.boolean(), lines: z.array(openLineSchema) }))),
 })
 export type QuoteOrders = z.infer<typeof showSchema>
 
 const shortageSchema = z.object({ article_id: z.string(), wanted: z.int(), reserved: z.int() })
 const convertSchema = z.object({
-  order: z.extend(quoteOrderSchema, { total_incl_cents: z.int() }),
+  order: z.extend(quoteOrderSchema, { total_incl_cents: sensitiveNumber() }),
   shortages: z.array(shortageSchema),
 })
 export type QuoteOrderResult = z.infer<typeof convertSchema>

@@ -18,6 +18,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 import { install, type LibraryBody, type LibraryNozzle, type LibraryRows, type SprinklerLibApi } from '@/planner/kern/sprinklerlib.js'
 import { saveFile } from '@/utils/save-file'
+import { can } from '@/session'
 
 /**
  * Beheer > Sproeiers: the sprinkler library of the organisation (bodies and nozzles with throw, arcs, pressure and
@@ -290,6 +291,7 @@ onMounted(load)
         Downloaden als Excel
       </UiButton>
       <UiButton
+        v-if="can('plannen.inzien+instellingen.bewerken')"
         variant="secondary"
         :disabled="busy || loading"
         @click="fileInput?.click()"
@@ -297,6 +299,7 @@ onMounted(load)
         Excel inlezen
       </UiButton>
       <UiButton
+        v-if="can('plannen.inzien+instellingen.bewerken')"
         variant="danger"
         :disabled="busy || loading || ownCount === 0"
         @click="reset"

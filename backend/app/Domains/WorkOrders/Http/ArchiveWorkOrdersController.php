@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
 /**
- * POST /api/workorders/archive: puts work orders in the archive or brings them back (right `beheer`, at most 500 at a time).
+ * POST /api/workorders/archive: puts work orders in the archive or brings them back (right `systeem.volledig`, at most 500 at a time).
  * Archiving does not change a work order, it only hides it from the list; an open one is skipped (finish or cancel it first).
  */
 final class ArchiveWorkOrdersController
