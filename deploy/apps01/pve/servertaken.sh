@@ -319,6 +319,7 @@ HOST_TASK_IDS=(
   039-servertaken-audit-herstel
   040-servertaken-ontwikkelomgeving
   041-servertaken-zelfde-commit
+  042-kaartdienst-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -658,6 +659,12 @@ hosttask_040_servertaken_ontwikkelomgeving() {
 # servertaken of hub-prod on the fixed commit. Restarts nothing.
 hosttask_041_servertaken_zelfde_commit() {
   hosttask_039_servertaken_audit_herstel
+}
+
+# Task 042 (Melding: TAK-0364): the route service for travel time (api.heigit.org) is a new allowed host. The alias is in
+# compose.yaml, so the stack needs the new checkout and one restart with it: the same steps as task 036.
+hosttask_042_kaartdienst_toestaan() {
+  hosttask_036_queue_meer_geheugen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

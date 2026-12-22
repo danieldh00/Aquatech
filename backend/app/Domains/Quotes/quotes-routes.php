@@ -26,6 +26,7 @@ use App\Domains\Quotes\Http\ShareQuoteController;
 use App\Domains\Quotes\Http\ShowQuoteController;
 use App\Domains\Quotes\Http\StoreQuoteController;
 use App\Domains\Quotes\Http\StoreQuoteFromPlanController;
+use App\Domains\Quotes\Http\TravelTimeController;
 use App\Domains\Quotes\Http\UpdateQuoteController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/installation-templates/{template}/post', [InstallationTemplatesController::class, 'post'])->name('quotes.installation-templates.post');
     Route::post('/article-facts', ArticleFactsController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.article-facts');
     Route::put('/article-times/{article}', SaveInstallTimeController::class)->whereUuid('article')->middleware('right:artikelen.bewerken')->name('quotes.article-times');
+    Route::post('/travel-time', TravelTimeController::class)->middleware('throttle:20,1,offerte-reistijd')->name('quotes.travel-time');
     Route::get('/{quote}/plan-update', [QuotePlanUpdateController::class, 'show'])->whereUuid('quote')->name('quotes.plan-update');
     Route::post('/{quote}/plan-update', [QuotePlanUpdateController::class, 'store'])->whereUuid('quote')->name('quotes.plan-update.store');
     Route::get('/{quote}', ShowQuoteController::class)->whereUuid('quote')->name('quotes.show');

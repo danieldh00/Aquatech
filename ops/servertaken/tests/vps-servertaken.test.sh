@@ -94,7 +94,7 @@ pass "a new server: tasks run in order, a failure stops the run and stays open"
 
 rm "$FAKE_STATE/fail"; VARS=()
 run --yes || fail "second run"
-[ "$(calls)" = "0001 0002 0006 0021 0021 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
+[ "$(calls)" = "0001 0002 0006 0021 0021 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
 node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 7 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
@@ -106,7 +106,7 @@ pass "the next run finishes the open tasks; after that there is nothing to do"
 # The VPS as it was set up by hand before this command existed: no ledger, everything in place.
 rm "$LEDGER"; touch "$FAKE_STATE/units-active"; before="$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")"
 run --yes || fail "existing server"
-[ "$(calls)" = "0001 0015 0001 0002 0021 " ] || fail "existing server: $(calls)"
+[ "$(calls)" = "0001 0015 0001 0002 0021 0002 " ] || fail "existing server: $(calls)"
 [ "$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")" = "$before" ] || fail "settings and secrets unchanged"
 pass "a server that was set up by hand is taken over without touching its settings or secrets"
 
