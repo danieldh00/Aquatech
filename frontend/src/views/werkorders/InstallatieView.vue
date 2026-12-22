@@ -12,12 +12,13 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit } from '@/composables/useSubmit'
+import { navigation, visibleNavigation, type NavItem } from '@/navigation'
 import { can, moduleOn } from '@/session'
 
 import './workorders.css'
 
 /**
- * Installatie (TAK-0351): the start page of the menu group. Buttons to the screens, counters, the work orders of this
+ * Installatie (TAK-0351): the start page of the menu group. A button per screen of the group, counters, the work orders of this
  * week and the accepted quotes that still need a work order. Every part follows its own right and module (the server
  * leaves a block out as well); no amounts on this page. A next block is one more card below.
  */
@@ -30,10 +31,10 @@ const loadError = ref<string | null>(null)
 const making = ref<string | null>(null)
 const creating = useSubmit()
 
-const seesWorkOrders = can('werkorders.inzien') && moduleOn('werkorders')
 const canCreate = can('werkorders.bewerken') && moduleOn('werkorders')
 const seesPlanning = can('planning.inzien') && moduleOn('planning')
-const seesPlanner = can('plannen.inzien') && moduleOn('beregening')
+/** Every screen of the menu group this user may open, so a new menu item gets its button here by itself. */
+const screens = visibleNavigation(navigation, can).find((group) => typeof group.to === 'object' && 'name' in group.to && group.to.name === 'installation')?.items ?? []
 
 interface Tile { count: number; label: string; to: RouteLocationRaw; section?: string }
 
@@ -88,8 +89,9 @@ async function makeWorkOrder(quoteId: string): Promise<void> {
 }
 
 /** The planner is a page of its own, so it opens with a full page load. */
-function openPlanner(): void {
-  window.location.assign('/app/beregening/')
+function openScreen(item: NavItem): void {
+  if (item.to !== undefined) void router.push(item.to)
+  else if (item.href !== undefined) window.location.assign(item.href)
 }
 
 onMounted(load)
@@ -111,22 +113,11 @@ onMounted(load)
         + Nieuwe werkorder
       </UiButton>
       <UiButton
-        v-if="seesWorkOrders"
-        @click="router.push({ name: 'workorders' })"
+        v-for="item in screens"
+        :key="item.label"
+        @click="openScreen(item)"
       >
-        Werkorders
-      </UiButton>
-      <UiButton
-        v-if="seesPlanning"
-        @click="router.push({ name: 'planning' })"
-      >
-        Planning
-      </UiButton>
-      <UiButton
-        v-if="seesPlanner"
-        @click="openPlanner"
-      >
-        Beregeningsplanner
+        {{ item.label }}
       </UiButton>
     </div>
 
