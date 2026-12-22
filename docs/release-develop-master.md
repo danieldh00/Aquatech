@@ -1,0 +1,44 @@
+# Runbook: release develop to master
+
+Decision: ADR 0169. The hourly run does this; by hand only when it failed.
+
+## Builder, after the merge into develop
+1. Wait until the development environment runs the merge (images about 10 minutes, update timer 15 minutes).
+2. `set-request-status` with `status: testing`, `test_instructions` (a few plain steps, Dutch) and `test_url` (the
+   screen on the development environment). Never `done` at this point.
+3. A follow-up fix for the same melding: after its merge set `testing` again. The old approval no longer counts,
+   nor does one given within 25 minutes after that merge (old build).
+4. Always put `Melding: TAK-xxxx` in the PR: without it the gate treats the change as technical and does not wait for a test.
+
+## Release run
+1. Save the raw JSON answer of `list-open-requests` (project AquaTech) to a file, unchanged. Never write an approval yourself.
+2. `node scripts/release/release-gate.js --approvals open.json`. Says a line "status unknown"? Save the `get-request`
+   answer of that melding too and add it with another `--approvals`.
+3. `READY`: run again with `--open`.
+4. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
+   (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
+
+To hold a release: set the release PR to draft. The gate leaves a draft alone. Set it back to ready and the next run
+turns auto-merge on, or merges it at once when all checks are already green.
+
+| Output | Action |
+|---|---|
+| `SET DONE TAK-x version y` | `set-request-status` done with that version |
+| `WAITS` | nothing; the tester or a builder is on it |
+| `REVERT TAK-x` | a builder reverts it, see below |
+| `MUST CLOSE` | run with `--open`; it closes the release PR |
+| `RELEASE PR INCOMPLETE` | run with `--open`; it adds the label or auto-merge that is missing |
+| `RELEASE PR MERGED` | nothing; every check was already green, the next run gives the version |
+| `RELEASE PR OPEN` with a red check | a builder looks at it; fixes go through `develop`, then close this PR |
+| `SMOKE TEST FAILED` | report it to the owner right away |
+| `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |
+
+## Revert
+1. Branch from `origin/develop`, `git revert <commit on develop>`. Keep the line `This reverts commit <sha>.` in the message.
+2. Restore the migration files (`git checkout origin/develop -- backend/database/migrations`): they already ran.
+3. PR to `develop` with the `Melding:` line. The melding stays open.
+4. Later work on the same lines makes the revert inexact; the gate then keeps waiting for an approval of that melding.
+
+## Test round
+Changes that are `done` without an approval cannot go back to "te testen". File one melding with a title that ends in
+`(covers TAK-0001, TAK-0002)`, set it to building and then testing, and let it be approved.

@@ -34,4 +34,5 @@ For PRs of the migration (`backend/`, `frontend/`, `ops/`). If the PR touches on
 8. Workflow files (`.github/workflows/`): a PR that changes them is **merged by the owner himself**. Preferably put such a
    change in a separate PR and report it, so the rest does not have to wait.
 9. Merge queue: never merge `master` into the branch only to get "up to date" (the queue tests PR + master). Only on a real conflict; a rebase that leaves the PR's own diff unchanged reuses the cached Claude verdicts. On a real conflict, silently (no warning, no question to anyone): numbering only (next free migration or ADR number) fix it yourself and push. Any other conflict (migration content, frozen domain, security-relevant code): keep both sides' intent, never drop the other change, and write what was resolved and how in the PR description. Rerun the touched tests, then push. Daniël is never asked or notified for this.
-10. After the merge: delete the branch, stop. A next task starts fresh from `origin/master`.
+10. After the merge into `develop`: set each melding to `testing` with `test_instructions` and `test_url`, never to done
+    (`docs/release-develop-master.md`). Delete the branch, stop. A next task starts fresh from `origin/develop`.
