@@ -1,0 +1,78 @@
+<?php
+
+namespace Tests\Unit\Webshop;
+
+use App\Domains\Webshop\Storefront\Models\ShopSpecFilters;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * With an active specification filter each fitting subartikel is a card of its own, next to the others of its
+ * artikelgroep; without a filter the group card stays (Melding: TAK-0340).
+ */
+final class ShopSpecFiltersLooseCardsTest extends TestCase
+{
+    private const string CATEGORY = 'cat-1';
+
+    /** @return array<string, mixed> */
+    private static function specs(): array
+    {
+        return [
+            'attributes' => [['key' => 'kleur', 'name' => 'Kleur', 'type' => 'keuze', 'unit' => '', 'choices' => ['Zwart', 'Groen']]],
+            'filters' => [self::CATEGORY => [['key' => 'kleur', 'mode' => 'list', 'step' => 0, 'position' => 0]]],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function products(): array
+    {
+        $sub = static fn (string $code, string $label, float $price): array => ['code' => $code, 'name' => 'Slang '.$label, 'label' => $label, 'slug' => 'slang-'.$code, 'image' => '', 'inStock' => true, 'priceIncl' => $price];
+
+        return [
+            ['code' => 'SL', 'name' => 'Slang', 'slug' => 'slang', 'image' => 'slang.jpg', 'attributeName' => 'Lengte', 'subItems' => [$sub('SL.10', '10 m', 5.0), $sub('SL.20', '20 m', 9.0), $sub('SL.30', '30 m', 12.0)]],
+            ['code' => 'LOS', 'name' => 'Los artikel', 'slug' => 'los', 'image' => '', 'inStock' => true, 'priceIncl' => 3.0],
+        ];
+    }
+
+    /** @return callable(string): ?array<string, mixed> */
+    private static function articles(): callable
+    {
+        $values = ['SL.10' => 'Zwart', 'SL.20' => 'Groen', 'SL.30' => 'Zwart', 'LOS' => 'Zwart'];
+
+        return static fn (string $code): ?array => isset($values[$code]) ? ['code' => $code, 'spec_values' => ['kleur' => [$values[$code]]], 'spec_category_id' => self::CATEGORY] : null;
+    }
+
+    public function test_a_filter_turns_each_fitting_subartikel_into_its_own_card(): void
+    {
+        $result = ShopSpecFilters::apply(self::products(), self::specs(), self::articles(), ['f-kleur' => 'Zwart']);
+
+        $cards = $result['products'];
+        $this->assertSame(['SL.10', 'SL.30', 'LOS'], array_column($cards, 'code'));
+        $this->assertSame(['Slang 10 m', 'Slang 30 m', 'Los artikel'], array_column($cards, 'name'));
+        // The card links to the artikelgroep with ?v=<code>, not to the page of the subartikel.
+        $this->assertSame('slang', $cards[0]['slug']);
+        $this->assertSame('SL.10', $cards[0]['variantCode']);
+        $this->assertSame(5.0, $cards[0]['priceIncl']);
+        $this->assertSame('slang.jpg', $cards[0]['image']);
+        $this->assertArrayNotHasKey('subItems', $cards[0]);
+        $this->assertArrayNotHasKey('variantCode', $cards[2]);
+        $this->assertNotNull($result['model']);
+        $this->assertSame(3, $result['model']['resultCount']);
+    }
+
+    public function test_without_a_chosen_filter_the_group_card_stays(): void
+    {
+        $result = ShopSpecFilters::apply(self::products(), self::specs(), self::articles(), []);
+
+        $this->assertSame(['SL', 'LOS'], array_column($result['products'], 'code'));
+        $this->assertCount(3, $result['products'][0]['subItems'] ?? []);
+        $this->assertNotNull($result['model']);
+        $this->assertSame(2, $result['model']['resultCount']);
+    }
+
+    public function test_a_group_without_a_fitting_subartikel_disappears(): void
+    {
+        $result = ShopSpecFilters::apply(self::products(), self::specs(), self::articles(), ['f-kleur' => 'Groen']);
+
+        $this->assertSame(['SL.20'], array_column($result['products'], 'code'));
+    }
+}

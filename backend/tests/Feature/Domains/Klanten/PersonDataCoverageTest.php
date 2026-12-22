@@ -78,11 +78,11 @@ final class PersonDataCoverageTest extends TestCase
         $zip->close();
         unlink($file);
 
-        foreach (['Klant', 'Offertes', 'Werkorders', 'Meldingen', 'Beregeningsplannen', 'Ingestuurde tekeningen', 'Webshopbestellingen', 'Leveringen', 'Projectlijsten', 'Voorraadmeldingen', 'Facturen'] as $sheet) {
+        foreach (['Klant', 'Offertes', 'Werkorders', 'Meldingen', 'Beregeningsplannen', 'Ingestuurde tekeningen', 'Webshopbestellingen', 'Leveringen', 'Projectlijsten', 'Voorraadmeldingen', 'Facturen', 'Klantnotities'] as $sheet) {
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook, "sheet {$sheet} missing");
         }
         // The person's data of the other domains is in the file (shared strings or inline).
-        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website'] as $value) {
+        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1'] as $value) {
             $this->assertTrue(str_contains($strings, $value) || str_contains($sheets, $value), "{$value} missing in the export");
         }
     }
@@ -107,6 +107,7 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame(1, $counts['kept_invoices']);
         $this->assertSame(1, $counts['kept_debtors']);
         $this->assertSame(1, $counts['web_orders']);
+        $this->assertSame(1, $counts['customer_notes']);
         $this->assertSame(1, $counts['work_order_photos']);
         $this->assertSame(1, $counts['shop_stock_alerts']);
 
@@ -187,6 +188,7 @@ final class PersonDataCoverageTest extends TestCase
         $request = $row(['number' => 'MLD-PRIVE-1', 'customer_id' => $customer->id, 'customer_name' => self::NAME, 'subject' => 'Lek bij '.self::STREET,
             'description' => 'Bel '.self::PHONE, 'address' => self::STREET.' 7', 'phone' => self::PHONE, 'email' => self::EMAIL, 'status' => $open ? 'nieuw' : 'afgehandeld']);
         DB::table('service_requests')->insert($request);
+        DB::table('customer_notes')->insert($row(['customer_id' => $customer->id, 'kind' => 'gesprek', 'body' => 'Notitie-PRIVE-1: bel '.self::NAME.' op '.self::PHONE, 'status' => 'nieuw', 'created_at' => $now, 'updated_at' => $now]));
         DB::table('service_request_photos')->insert($row(['request_id' => $request['id'], 'mime' => 'image/jpeg', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
         $plan = $row(['title' => 'Tuin '.self::NAME, 'customer_id' => null, 'owner_id' => $account->id, 'customer_name' => self::NAME, 'address' => self::STREET.' 7',

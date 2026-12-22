@@ -95,10 +95,21 @@ final class BrowsePageModel
         $state = ['onlyInStock' => $onlyInStock, 'min' => $min, 'max' => $max, 'sort' => $sort, 'params' => $params];
         $link = static fn (array $changes, array $withoutSpecs = []): string => self::link($state, $changes, $withoutSpecs);
         $ordered = $spec['products'];
-        if ($sort === 'prijs-laag') {
-            usort($ordered, static fn (array $left, array $right): int => self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right));
-        } elseif ($sort === 'prijs-hoog') {
-            usort($ordered, static fn (array $left, array $right): int => self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left));
+        if ($sort === 'prijs-laag' || $sort === 'prijs-hoog') {
+            $high = $sort === 'prijs-hoog';
+            // Loose subartikel cards of one artikelgroep stay together: the group sorts by its cheapest (laag) or dearest (hoog) card.
+            $groupPrice = [];
+            foreach ($ordered as $card) {
+                $groupCode = JsValue::string($card['variantGroup'] ?? null);
+                if ($groupCode !== '') {
+                    $price = self::shownPrice($shop, $card);
+                    $groupPrice[$groupCode] = isset($groupPrice[$groupCode]) ? ($high ? max($groupPrice[$groupCode], $price) : min($groupPrice[$groupCode], $price)) : $price;
+                }
+            }
+            $keyOf = static fn (array $card): float => $groupPrice[JsValue::string($card['variantGroup'] ?? null)] ?? self::shownPrice($shop, $card);
+            usort($ordered, static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
+                ?: strcmp(JsValue::string($left['variantGroup'] ?? null), JsValue::string($right['variantGroup'] ?? null))
+                ?: ($high ? self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left) : self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right)));
         }
         $total = count($ordered);
         $pageCount = max(1, (int) ceil($total / self::PAGE_SIZE));

@@ -118,6 +118,7 @@ const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path:
 const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName, string])[] = [
   ['/klanten', 'customers', 'klanten'],
   ['/klanten/importeren', 'customer-import', 'customerImport', 'klanten'],
+  ['/klanten/notities', 'customer-notes', 'customerNotes', 'klanten'],
   ['/klanten/:id', 'customer', 'klanten'],
   ['/offertes', 'quotes', 'offertes'],
   ['/offertes/instellingen', 'quote-settings', 'quoteSettings', 'offertes'],

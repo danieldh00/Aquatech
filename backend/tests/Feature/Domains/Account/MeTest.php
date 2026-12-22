@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Account;
 
+use App\Domains\CustomerNotes\CustomerNote;
+use App\Domains\Klanten\Customer;
 use App\Domains\News\NewsItem;
 use App\Domains\Settings\Modules;
 use App\Models\User;
@@ -35,6 +37,7 @@ final class MeTest extends TestCase
                 'rights' => [],
                 'modules' => app(Modules::class)->flags(),
                 'news_unread' => 0,
+                'customer_notes_mine' => 0,
             ]);
     }
 
@@ -59,6 +62,24 @@ final class MeTest extends TestCase
         $this->assertContains('beheer', $rights);
         $this->assertNotContains('uitbesteden', $rights);
         $this->assertNotContains('hoofdbeheer', $rights);
+    }
+
+    public function test_customer_notes_mine_counts_open_notes_for_the_user(): void
+    {
+        $user = User::factory()->admin()->create();
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen'])->save();
+        foreach (['nieuw', 'nieuw', 'afgehandeld'] as $status) {
+            $note = new CustomerNote;
+            $note->customer_id = $customer->id;
+            $note->kind = 'gesprek';
+            $note->body = 'x';
+            $note->for_user_id = $user->id;
+            $note->status = $status;
+            $note->save();
+        }
+
+        $this->actingAs($user)->getJson('/api/me')->assertOk()->assertJsonPath('customer_notes_mine', 2);
     }
 
     public function test_news_unread_counts_messages_since_the_last_visit_for_the_badge(): void
@@ -93,8 +114,8 @@ final class MeTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/me')->assertOk();
 
-        // The role, the settings row with the module switches, the last visit of Nieuws, the unread messages and the new versions.
-        $this->assertSame(5, $queries);
+        // The role, the settings row with the module switches, the last visit of Nieuws, the unread messages, the new versions and the open customer notes.
+        $this->assertSame(6, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void

@@ -35,6 +35,7 @@ export const screens = {
   firstStart: { load: () => import('../views/EersteStartView.vue') },
   security: { load: () => import('../views/ProfielView.vue') },
   customers: { load: () => import('../views/klanten/KlantenView.vue'), warm: warmWith(() => import('@/api/klanten'), (module) => module.customersPreload) },
+  customerNotes: { load: () => import('../views/klanten/KlantNotitiesView.vue') },
   customerImport: { load: () => import('../views/klanten/KlantenImportView.vue') },
   customer: { load: () => import('../views/klanten/KlantView.vue') },
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: warmWith(() => import('@/api/klanten'), (module) => module.debtorsPreload) },
