@@ -66,6 +66,14 @@ final class InstallationQuoteTest extends TestCase
         }
     }
 
+    public function test_a_post_line_without_content_or_price_is_calculated_from_what_is_added_later(): void
+    {
+        $this->beheer();
+        $line = ['description' => 'Uit een sjabloon', 'quantity' => '1', 'vat_rate' => 21, 'section' => 'post'];
+        $this->postJson('/api/quotes', $this->draft([[...$line, 'unit_price_cents' => 0], [...$line, 'unit_price_cents' => 5000]], []))->assertCreated()
+            ->assertJsonPath('lines.0.post.amount_cents', null)->assertJsonPath('lines.1.post.amount_cents', 5000)->assertJsonPath('excl_cents', 5000);
+    }
+
     public function test_hours_follow_the_installation_times_and_a_typed_time_becomes_the_default_once(): void
     {
         $this->beheer();

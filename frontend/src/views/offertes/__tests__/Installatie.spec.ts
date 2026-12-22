@@ -64,15 +64,20 @@ const settings = {
 
 interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
 
-async function mountQuote(): Promise<{ wrapper: VueWrapper; saved: Sent[] }> {
+async function mountQuote(lines: unknown[] = [line]): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
   const saved: Sent[] = []
+  const templates: Sent[] = []
   stubFetch({
-    [`GET /api/quotes/${ID}`]: [200, quote], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
-    'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'GET /api/quotes/templates': [200, { templates: [] }],
+    [`GET /api/quotes/${ID}`]: [200, { ...quote, lines }], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
+    'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'GET /api/quotes/templates': [200, { templates: [] }], 'PUT /api/quotes/templates': [200, { templates: [] }],
   })
   const inner = globalThis.fetch
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === 'PUT' && typeof init.body === 'string') saved.push(JSON.parse(init.body) as Sent)
+    if (init?.method === 'PUT' && typeof init.body === 'string') {
+      const body = JSON.parse(init.body) as Sent & { template?: Sent }
+      if (body.template === undefined) saved.push(body)
+      else templates.push(body.template)
+    }
     return inner(input, init)
   })
   const empty = { render: () => null }
@@ -85,7 +90,7 @@ async function mountQuote(): Promise<{ wrapper: VueWrapper; saved: Sent[] }> {
   await flushPromises()
   await vi.advanceTimersByTimeAsync(600)
   await flushPromises()
-  return { wrapper, saved }
+  return { wrapper, saved, templates }
 }
 
 const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('button').find((candidate) => candidate.text() === text)
@@ -148,6 +153,25 @@ describe('Installatie-offerte', () => {
     await flushPromises()
     await autosave()
     expect(saved[saved.length - 1]).toMatchObject({ kind: 'handel', lines: [], intro: 'Handelstekst' })
+  })
+
+  it('keeps a post whose name is cleared', async () => {
+    const { wrapper, saved } = await mountQuote()
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Zone gazon')?.setValue('')
+    await autosave()
+    expect(saved[saved.length - 1]?.lines).toMatchObject([{ description: 'Post zonder naam', post: { parts: [{ key: 'p1' }] } }])
+  })
+
+  it('leaves the posts out of a quote template and says so', async () => {
+    const { wrapper, saved, templates } = await mountQuote([line, { ...line, id: 'l2', key: 'k2', section: 'overig', description: 'Afvoer grond', post: undefined, calc: undefined }])
+    await button(wrapper, 'Deze offerte bewaren als sjabloon')?.trigger('click')
+    const dialog = wrapper.findAll('dialog').find((candidate) => candidate.text().includes('sjabloon') && candidate.find('input').exists())
+    await dialog?.find('input').setValue('Tuin')
+    await dialog?.findAll('button').find((candidate) => candidate.text() === 'Bewaren')?.trigger('click')
+    await flushPromises()
+    expect(templates[0]?.lines.map((sent) => sent.description)).toEqual(['Afvoer grond'])
+    expect(wrapper.text()).toContain('De installatieposten staan er niet in')
+    expect(saved).toEqual([])
   })
 
   it('puts a selected part of the plan under a post', async () => {

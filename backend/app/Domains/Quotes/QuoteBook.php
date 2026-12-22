@@ -489,8 +489,9 @@ final class QuoteBook
             if (($line['key'] ?? null) === InstallationCalculator::TRAVEL_KEY) {
                 continue;
             }
+            // A post line without its content keeps a price as the typed amount; without a price the parts decide.
             $post = $kind === Quote::INSTALLATION && ($section === 'post' || ($section === 'arbeid' && is_array($line['post'] ?? null)))
-                ? InstallationInput::post($line['post'] ?? ['amount_cents' => $line['unit_price_cents']]) : null;
+                ? InstallationInput::post($line['post'] ?? ['amount_cents' => $line['unit_price_cents'] === 0 ? null : $line['unit_price_cents']]) : null;
             $key = self::nullable($line['key'] ?? null, 40);
             if ($key === null || isset($keys[$key])) {
                 $key = Str::lower(Str::random(10));

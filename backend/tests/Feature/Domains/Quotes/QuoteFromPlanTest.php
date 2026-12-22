@@ -89,6 +89,28 @@ final class QuoteFromPlanTest extends TestCase
         $this->assertContains('werk:commissioning', $after);
     }
 
+    public function test_a_time_on_some_articles_leaves_the_hours_of_the_others(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $make = fn (): TestResponse => $this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated();
+        $parts = fn (TestResponse $made): array => array_column(InstallationInput::block(Quote::query()->findOrFail($this->idOf($made, 'id'))->installation ?? [])['unplaced'], 'quantity_hundredths', 'plan_key');
+        $before = $parts($make());
+        // The work on valves and boxes; only the box gets a time, of 15 minutes.
+        $boxes = array_sum(array_filter($before, static fn (int|string $key): bool => str_starts_with((string) $key, 'artikel:BOX-'), ARRAY_FILTER_USE_KEY));
+        $this->assertGreaterThan(0, $boxes);
+        Article::query()->where('code', 'like', 'BOX-%')->update(['install_minutes_hundredths' => 1500]);
+
+        $made = $make();
+        $after = $parts($made);
+        $this->assertSame($before['werk:valve'] - intdiv($boxes, 4), $after['werk:valve'] ?? null);
+        $this->assertStringContainsString('Niet elk artikel bij dit werk heeft een installatietijd', (string) json_encode($made->json()));
+        Article::query()->where('code', 'like', 'VAL-24V%')->update(['install_minutes_hundredths' => 1500]);
+        $this->assertArrayNotHasKey('werk:valve', $parts($make()));
+    }
+
     public function test_update_from_the_plan_keeps_the_grouping_and_puts_new_material_in_the_list(): void
     {
         $admin = User::factory()->admin()->create();

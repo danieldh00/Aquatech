@@ -27,6 +27,7 @@ final class QuoteWorkOrderSource implements QuoteSource
     public function plannable(string $search, ?string $ownerId, int $limit): array
     {
         $quotes = Quote::query()->select(['id', 'number', 'title', 'customer', 'quote_date'])->whereNull('deleted_at')->where('status', 'akkoord')
+            ->where('kind', Quote::INSTALLATION)
             ->when($ownerId !== null, static fn (Builder $query): Builder => $query->where('owner_id', $ownerId))
             ->whereNotIn('id', WorkOrder::query()->select('quote_id')->whereNotNull('quote_id')->whereNull('deleted_at'));
         foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $word) {
@@ -167,7 +168,9 @@ final class QuoteWorkOrderSource implements QuoteSource
             if ($line->counts() && (! $ordered || in_array($line->section, ['arbeid', 'post'], true))) {
                 $lines[] = [
                     'key' => $line->line_key, 'section' => $line->section, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit,
-                    'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->netUnitPriceCents(), 'amount_cents' => $line->amount_cents,
+                    'quantity_hundredths' => $line->quantity_hundredths,
+                    // The price stands for the cost of the line; its share of the travel costs is not in it, travel is costed on its own.
+                    'unit_price_cents' => LineDiscount::netUnitCents($line->basePriceCents(), $line->discount_type, $line->discount_bp, $line->discount_cents), 'amount_cents' => $line->amount_cents,
                 ];
             }
         }

@@ -269,8 +269,8 @@ export function useQuoteEditor() {
     return negative ? -cents : cents
   }
 
-  /** Lines that have a description: only these go to the server. */
-  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== ''))
+  /** The lines that go to the server: with a description, or a post, which would lose its parts and hours. */
+  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== '' || line.post !== null))
 
   /** The form as a draft for the API; prices, discount and deposit as whole cents or basis points. */
   function draft(): Draft {
@@ -312,7 +312,7 @@ export function useQuoteEditor() {
         ...(line.key === '' ? {} : { key: line.key }),
         article_id: line.article_id,
         code: line.code || null,
-        description: line.description,
+        description: line.description.trim() === '' ? 'Post zonder naam' : line.description,
         quantity: inputToQuantity(line.quantity) ?? '0',
         unit: line.unit || null,
         unit_price_cents: priceCents(line.price),
@@ -458,12 +458,15 @@ export function useQuoteEditor() {
 
   async function saveAsTemplate(): Promise<void> {
     const current = draft()
+    // Posts have their own templates (Beheer > Installatiesjablonen); here they would come back without their content.
+    const plain = current.lines.filter((line) => line.section !== 'post' && !line.post)
+    const skipped = current.lines.length - plain.length
     const ok = await templating.run(async () => {
-      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines.map(templateLineOf) })
+      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: plain.map(templateLineOf) })
     })
     if (ok) {
       templateSaveOpen.value = false
-      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.`
+      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.${skipped === 0 ? '' : ' De installatieposten staan er niet in; die hebben eigen sjablonen onder Beheer.'}`
       templateName.value = ''
     }
   }

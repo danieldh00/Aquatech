@@ -118,6 +118,21 @@ final class InstallationWorkOrderTest extends TestCase
         $this->assertSame([800, 150, 500], [$lines['uren']['actual_hundredths'], $lines['t:uren']['actual_hundredths'], $lines['h:hulp']['actual_hundredths']]);
     }
 
+    public function test_spread_travel_is_no_cost_of_the_other_lines(): void
+    {
+        $quote = $this->idOf($this->postJson('/api/quotes', [
+            'title' => 'Beregening', 'kind' => 'installatie', 'customer' => ['name' => 'Jan Tuin'],
+            'lines' => [['key' => 'huur', 'description' => 'Huur kraan', 'quantity' => '1', 'unit_price_cents' => 10000, 'vat_rate' => 21, 'section' => 'overig', 'discount_type' => 'pct', 'discount_bp' => 1000]],
+            'installation' => ['travel' => ['mode' => 'verdelen', 'km_hundredths' => 10000, 'minutes_hundredths' => 6000, 'days' => 1]],
+        ])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk();
+        $lines = array_column($this->rows($costing->json('lines')), null, 'key');
+        $this->assertSame(9000, $lines['q:0']['unit_cost_cents']);
+        $this->assertGreaterThan(9000, $costing->json('revenue_cents'));
+    }
+
     public function test_only_whoever_sees_the_nacalculatie_sees_or_changes_what_the_crew_costs(): void
     {
         $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());
@@ -165,6 +180,11 @@ final class InstallationWorkOrderTest extends TestCase
         if (DB::table('web_orders')->where('quote_id', $trade)->doesntExist()) {
             $this->postJson('/api/quotes/'.$trade.'/order', ['mail' => false])->assertCreated();
         }
+        // Only an Installatie quote can be picked for a work order, and only a Handel quote for an order.
+        $loose = $this->accepted();
+        $this->getJson('/api/workorder-sources/quotes')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $loose);
+        $this->getJson('/api/quotes/'.$loose.'/order')->assertOk()->assertJsonPath('open.lines', []);
+        $this->getJson('/api/quotes/'.$trade.'/order')->assertOk()->assertJsonCount(1, 'open.lines');
         $order = $this->rows($this->getJson('/api/webshop/orders?sales_kind=handel')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sales_kind_label', 'Handel')->json('data'))[0]['id'];
         $this->assertIsString($order);
         DB::table('invoices')->insert([...(array) DB::table('invoices')->where('id', $invoice)->first(), 'id' => (string) Str::uuid(), 'status' => 'concept', 'number' => null, 'number_prefix' => null, 'number_year' => null, 'number_sequence' => null, 'finalized_at' => null, 'quote_id' => null, 'work_order_id' => null, 'web_order_id' => $order]);

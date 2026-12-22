@@ -77,8 +77,7 @@ final class QuoteOrderConverter
             if ($locked->status !== Quote::ACCEPTED) {
                 throw self::refused('not_accepted');
             }
-            // Only a quote from before the kinds, that already has an order, may still convert its rest (ADR 0172).
-            if ($locked->kind !== Quote::TRADE && ! $this->orders->hasLiveOrder($locked->id)) {
+            if (! $this->convertible($locked)) {
                 throw self::refused('installation');
             }
             if ($this->workOrders->hasMaterial($locked->id)) {
@@ -126,6 +125,9 @@ final class QuoteOrderConverter
     public function openLines(Quote $quote): array
     {
         $full = $this->book->fresh($quote->id);
+        if (! $this->convertible($full)) {
+            return ['discounted' => false, 'lines' => []];
+        }
         $converted = $this->orders->converted($full->id);
         $lines = [];
         foreach ($full->lines as $line) {
@@ -142,6 +144,14 @@ final class QuoteOrderConverter
         }
 
         return ['discounted' => self::discounted($full), 'lines' => $lines];
+    }
+
+    /**
+     * Only a Handel quote becomes an order; one from before the kinds that already has an order may still convert its rest (ADR 0172).
+     */
+    private function convertible(Quote $quote): bool
+    {
+        return $quote->kind === Quote::TRADE || $this->orders->hasLiveOrder($quote->id);
     }
 
     /**

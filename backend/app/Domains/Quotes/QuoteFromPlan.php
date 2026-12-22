@@ -8,6 +8,7 @@ use App\Domains\Planner\PlanKernel;
 use App\Domains\Planner\PlannerData;
 use App\Domains\Quotes\Installation\ArticleFacts;
 use App\Domains\Quotes\Installation\InstallationInput;
+use App\Support\Money;
 
 /**
  * Quote lines from a stored irrigation plan (ADR 0070), the same as QuoteCore.fromPlan in the old app: the planner core
@@ -94,8 +95,8 @@ final class QuoteFromPlan
 
     /**
      * The plan as parts for "Nog in te delen": the material at the price of the customer, the parts without an own article
-     * (not linked) and the work that belongs to no article. Work that has its time on an article (Melding: TAK-0362) is left
-     * out, so hours never count twice; the call-out fee is replaced by the travel costs of the quote.
+     * (not linked) and the work that belongs to no article. Work that has its time on every article (Melding: TAK-0362) is left
+     * out; with a time on some, that time comes off, so hours never count twice; the call-out fee is replaced by the travel costs of the quote.
      *
      * @return PlanParts|array{problems: list<string>}
      */
@@ -110,9 +111,11 @@ final class QuoteFromPlan
             ...array_map(static fn (mixed $row): array => [...(is_array($row) ? $row : []), 'section' => 'missing'], is_array($answer['missing'] ?? null) ? array_values($answer['missing']) : []),
         ];
         $codes = [];
+        $amounts = [];
         foreach ($rows as $row) {
             if (is_array($row) && is_string($row['code'] ?? null) && $row['code'] !== '') {
                 $codes[] = $row['code'];
+                $amounts[$row['code']] = ($amounts[$row['code']] ?? 0) + (is_numeric($row['qty'] ?? null) ? (int) round((float) $row['qty'] * 100) : 0);
             }
         }
         $ids = [];
@@ -122,6 +125,7 @@ final class QuoteFromPlan
         $facts = $this->facts->of(array_values($ids), $customerId, true);
 
         $parts = [];
+        $partly = [];
         foreach (array_slice($rows, 0, InstallationInput::MAX_PARTS) as $row) {
             $quantity = is_array($row) && is_numeric($row['qty'] ?? null) ? (int) round((float) $row['qty'] * 100) : 0;
             if (! is_array($row) || $quantity <= 0 || ($row['section'] ?? null) === 'overig') {
@@ -129,11 +133,17 @@ final class QuoteFromPlan
             }
             $code = is_string($row['code'] ?? null) ? mb_substr($row['code'], 0, 40) : '';
             if (($row['section'] ?? null) === 'arbeid') {
-                $covered = false;
-                foreach (is_array($row['covers'] ?? null) ? $row['covers'] : [] as $cover) {
-                    $covered = $covered || (is_string($cover) && ($facts[$ids[$cover] ?? '']['minutes_hundredths'] ?? null) !== null);
+                $covers = array_unique(array_filter(is_array($row['covers'] ?? null) ? $row['covers'] : [], is_string(...)));
+                $timed = array_filter($covers, static fn (string $cover): bool => ($facts[$ids[$cover] ?? '']['minutes_hundredths'] ?? null) !== null);
+                if ($timed !== []) {
+                    // Only some articles have a time: the row keeps what those do not count already.
+                    $minutes = array_sum(array_map(static fn (string $cover): int => Money::mulDiv($amounts[$cover] ?? 0, $facts[$ids[$cover]]['minutes_hundredths'] ?? 0, 100), $timed));
+                    $quantity = count($timed) === count($covers) ? 0 : max(0, $quantity - intdiv($minutes + 30, 60));
+                    if (count($timed) < count($covers)) {
+                        $partly[] = (is_string($row['description'] ?? null) ? $row['description'] : 'Arbeid').': '.number_format($quantity / 100, 2, ',', '.').' uur';
+                    }
                 }
-                if (! $covered) {
+                if ($quantity > 0) {
                     // Hours as quantity: 60 minutes per unit.
                     $parts[] = InstallationInput::part([
                         'kind' => 'arbeid', 'description' => $row['description'] ?? '', 'quantity_hundredths' => $quantity, 'unit' => 'uur', 'minutes_hundredths' => 6000,
@@ -153,6 +163,10 @@ final class QuoteFromPlan
         }
         // Parts without an own article are in the list itself, so the sentence about them is not needed.
         $warnings = array_values(array_filter(self::warnings($answer), static fn (string $warning): bool => ! str_starts_with($warning, 'Niet in het eigen assortiment')));
+
+        if ($partly !== []) {
+            $warnings[] = 'Niet elk artikel bij dit werk heeft een installatietijd. Controleer de uren die overblijven voor de andere artikelen: '.implode('; ', $partly).'.';
+        }
 
         return ['parts' => $parts, 'summary' => self::summary($answer), 'warnings' => $warnings];
     }
