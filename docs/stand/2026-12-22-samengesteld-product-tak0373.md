@@ -7,3 +7,5 @@
    to change prices.
 4. **Also fixed:** the mocks of the article and pick screens in the e2e tests were out of date, so those tests checked an error
    message. Restoring a record from a backup of an older version skips a line table that the backup does not have yet.
+5. **Pre-push hook:** PHPStan now runs on the whole project, as in CI. On only the changed files it refused a push because of
+   members of `OrderPageModel` that only an unchanged trait uses.
