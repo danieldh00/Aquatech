@@ -150,4 +150,24 @@ describe('UpdatesView', () => {
     expect(text).toContain('TASKS_REF="$REF"')
     wrapper.unmount()
   })
+
+  it('shows the task list and its own fixed command on a stand-alone server (TAK-0335)', async () => {
+    const tasks = [
+      { id: '001-vps-voorbereiden', title: 'Server voorbereiden', done_at: '2026-12-22T08:00:00+00:00' },
+      { id: '006-back-ups', title: 'Back-ups inrichten', done_at: null },
+    ]
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ host_tasks: tasks })] })
+    expect(wrapper.text()).toContain('Er staat 1 servertaak open.')
+    expect(wrapper.text()).toContain('✓ Server voorbereiden')
+    expect(wrapper.text()).toContain('○ Back-ups inrichten')
+    expect(wrapper.text()).not.toContain('Proxmox-host')
+    const command = wrapper.find('[data-testid="servertaken-command"]').text()
+    expect(command).toContain('/$REF/deploy/vps/servertaken.sh')
+    expect(command).not.toContain('/master/')
+    wrapper.unmount()
+
+    const done = tasks.map((task) => ({ ...task, done_at: '2026-12-22T08:00:00+00:00' }))
+    const { wrapper: finished } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ host_tasks: done })] })
+    expect(finished.text()).toContain('Alle servertaken zijn gedaan.')
+  })
 })

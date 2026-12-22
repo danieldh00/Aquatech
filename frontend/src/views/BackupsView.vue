@@ -310,7 +310,13 @@ function fileNotes(run: CheckRun): string[] {
             </UiPill>
           </p>
           <p
-            v-if="overview.drive.last_ok_at !== ''"
+            v-if="!overview.drive.connected"
+            class="muted"
+          >
+            Er gaat nu geen kopie naar Google Drive.
+          </p>
+          <p
+            v-else-if="overview.drive.last_ok_at !== ''"
             class="muted"
           >
             Laatst gelukt: {{ moment(overview.drive.last_ok_at) }}.
@@ -631,6 +637,8 @@ function fileNotes(run: CheckRun): string[] {
   gap: 16px;
   /* Each card is as tall as its own content: no stretched empty blocks next to a long card (TAK-0320). */
   align-items: start;
+  /* A backup file name has no spaces: it wraps inside its card (Melding: TAK-0346). */
+  overflow-wrap: anywhere;
 }
 
 .more {

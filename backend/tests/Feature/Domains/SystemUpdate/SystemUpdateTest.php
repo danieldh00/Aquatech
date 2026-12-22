@@ -57,6 +57,31 @@ final class SystemUpdateTest extends TestCase
         $this->putJson('/api/admin/system-update/window', ['enabled' => true, 'start' => '22:00', 'end' => '06:00'])->assertForbidden();
     }
 
+    public function test_the_server_tasks_show_only_on_a_stand_alone_server(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('host_tasks', null);
+
+        // The WAL archive marks a stand-alone server before its first run of the starter: everything is open.
+        file_put_contents($this->status.'/wal.json', '{"archive_mode":"on"}');
+        $tasks = $this->getJson('/api/admin/system-update')->assertOk()->json('host_tasks');
+        $this->assertIsArray($tasks);
+        $this->assertSame(['001-vps-voorbereiden'], array_slice(array_column($tasks, 'id'), 0, 1));
+        $this->assertSame(array_fill(0, count($tasks), null), array_column($tasks, 'done_at'));
+        // A task in the list without its function in the starter would stop the fixed command on the server.
+        $starter = File::get(base_path('../deploy/vps/servertaken.sh'));
+        foreach (array_column($tasks, 'id') as $id) {
+            $this->assertIsString($id);
+            $this->assertStringContainsString("\nvpstask_".str_replace('-', '_', $id).'()', $starter);
+        }
+
+        file_put_contents($this->status.'/host-tasks.json', '{"done":{"001-vps-voorbereiden":"2026-12-22T08:00:00Z","999-onbekend":"x"},"checkedAt":"2026-12-22T08:00:00Z"}');
+        $this->getJson('/api/admin/system-update')->assertOk()
+            ->assertJsonPath('host_tasks.0.done_at', '2026-12-22T08:00:00+00:00')
+            ->assertJsonPath('host_tasks.1.done_at', null)
+            ->assertJsonCount(count($tasks), 'host_tasks');
+    }
+
     public function test_not_configured_says_so_and_refuses_writes(): void
     {
         config(['filesystems.update_status' => '', 'filesystems.update_request' => '']);

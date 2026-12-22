@@ -25,11 +25,12 @@ final class DriveArchiveCopy
     /**
      * Uploads, prunes and reports. Returns the uploaded and removed names.
      *
+     * @param  list<string>  $dumps  nightly dumps that are on Drive with their .hmac, for the report to the host
      * @return array{uploaded: list<string>, removed: list<string>}
      *
      * @throws DriveError
      */
-    public function sync(string $folderId, int $keepDays): array
+    public function sync(string $folderId, int $keepDays, array $dumps = []): array
     {
         $local = ['wal' => $this->archive->list('wal'), 'base' => $this->archive->list('base')];
         if ($local['wal'] === [] && $local['base'] === []) {
@@ -56,7 +57,7 @@ final class DriveArchiveCopy
             }
         }
         $removed = $this->prune($onDrive, CarbonImmutable::now()->subDays($keepDays));
-        $present = [];
+        $present = $dumps;
         foreach ($onDrive as $files) {
             foreach (array_keys($files) as $name) {
                 if (! str_ends_with((string) $name, '.hmac') && ! in_array($name, $removed, true) && isset($files[$name.'.hmac'])) {

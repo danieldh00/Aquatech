@@ -33,6 +33,7 @@ use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
+use App\Support\ApiToken\ExpiredCacheFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -59,6 +60,11 @@ Schedule::call(fn () => app(Monitor::class)->runRound())
 // Bewaking so a slow round below never makes it look stale; the urgent log store keeps 30 days or 5,000 entries.
 Schedule::call(fn () => app(SchedulerHeartbeat::class)->beat())->everyMinute()->name('health-hartslag');
 Schedule::call(fn () => app(HealthLog::class)->prune())->hourly()->name('health-logs-opruimen')->withoutOverlapping(30);
+
+// Expired files of the file cache (rate-limit counters of the health and pull API): Laravel only removes one when the
+// same key is read again, so calls from many addresses would slowly fill the storage volume (Melding: TAK-0335).
+Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
+    ->hourly()->name('cachebestanden-opruimen')->withoutOverlapping(30);
 
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())

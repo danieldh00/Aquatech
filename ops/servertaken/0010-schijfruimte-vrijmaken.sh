@@ -3,7 +3,10 @@
 # Doel:      bring the server back to at least TARGET_FREE_PCT (30%) free, so updates (8 GB limit in lib.sh), backups and
 #            the restore test keep working, and keep it there with a daily timer. Only old copies go; what is kept:
 #              - nightly dumps of the new stack (backups/postgres/hub-*.dump.enc): the newest KEEP_HUB_DUMPS (7);
-#                the physical backup chains of servertaak 0009 are the main backup and are never touched here
+#                the physical backup chains of servertaak 0009 are the main backup and are never touched here.
+#                With KEEP_HUB_DUMPS below 3 (the VPS keeps 1) a dump beyond that number only goes when the app reported
+#                it on Google Drive (update/request/drive-gekopieerd.json). Without that report the newest 3 stay, with a
+#                LET OP line: never the only copy, and still bounded so the disk cannot fill up (Melding: TAK-0335)
 #              - nightly dumps of the old app (backups/postgres/aquatech-*.dump.enc): the newest KEEP_OLD_DUMPS (3),
 #                so the fallback to the old app (0004 --terugval) always has a recent dump
 #              - app backups of the old app (aquatech-*.db.enc): the newest KEEP_OLD_APP_BACKUPS (3)
@@ -36,12 +39,11 @@ require_backup_stack
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker du df find
 
-OLD_APP_DIR="${OLD_APP_DIR:-$(backup_home)}"
-DUMP_DIR="${DUMP_DIR:-$OLD_APP_DIR/backups/postgres}"
+# OLD_APP_DIR, DUMP_DIR, MIRROR_DIR and drive_copied.
+source "$HERE/back-up-lib.sh"
 BASE_DIR="${BASE_DIR:-$OLD_APP_DIR/backups/basebackup}"
 WAL_DIR="${WAL_DIR:-$OLD_APP_DIR/wal-archive}"
 OLD_APP_BACKUP_DIRS="${OLD_APP_BACKUP_DIRS:-$OLD_APP_DIR/backups $OLD_APP_DIR/data/backups}"
-MIRROR_DIR="$STACK_DIR/backups"
 DOCKER_ROOT="${DOCKER_DATA_ROOT:-/var/lib/docker}"
 # The VPS keeps one day locally (ADR 0165): KEEP_HUB_DUMPS=1 in the stack's .env (servertaak 0021 sets it).
 KEEP_HUB_DUMPS="${KEEP_HUB_DUMPS:-$(env_get KEEP_HUB_DUMPS "$STACK_DIR/.env" 2>/dev/null || true)}"
@@ -96,7 +98,20 @@ beyond_newest() { # <dir> <glob> <keep>
   done < <(find "$dir" -maxdepth 1 -type f -name "$2" 2>/dev/null | sort -r)
 }
 
-beyond_newest "$DUMP_DIR" 'hub-*.dump.enc' "$KEEP_HUB_DUMPS"
+# Dumps that are only on this server: at least this many stay when KEEP_HUB_DUMPS is lower.
+KEEP_UNCOPIED_DUMPS=3
+if (( KEEP_HUB_DUMPS >= KEEP_UNCOPIED_DUMPS )); then
+  beyond_newest "$DUMP_DIR" 'hub-*.dump.enc' "$KEEP_HUB_DUMPS"
+else
+  copied="$(drive_copied)"; index=0; uncopied=0
+  while read -r file; do
+    [ -n "$file" ] || continue
+    index=$((index + 1))
+    (( index > KEEP_HUB_DUMPS )) || continue
+    if (( index > KEEP_UNCOPIED_DUMPS )) || grep -qxF -- "${file##*/}" <<<"$copied"; then CANDIDATES+=("$file"); else uncopied=$((uncopied + 1)); fi
+  done < <(find "$DUMP_DIR" -maxdepth 1 -type f -name 'hub-*.dump.enc' 2>/dev/null | sort -r)
+  (( uncopied == 0 )) || log "LET OP: $uncopied dump(s) meer dan $KEEP_HUB_DUMPS bewaard, want ze staan nog niet op Google Drive (koppel Drive in Beheer > Systeem > Back-ups)"
+fi
 beyond_newest "$DUMP_DIR" 'aquatech-*.dump.enc' "$KEEP_OLD_DUMPS"
 for dir in $OLD_APP_BACKUP_DIRS; do beyond_newest "$dir" 'aquatech-*.db.enc' "$KEEP_OLD_APP_BACKUPS"; done
 beyond_newest "$BASE_DIR" 'base-*.tar.gz.enc' "$KEEP_OLD_BASES"

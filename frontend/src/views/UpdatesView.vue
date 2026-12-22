@@ -41,6 +41,16 @@ const SERVERTAKEN_COMMAND = [
   '&& TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi',
 ].join(' ')
 
+/** The same for a stand-alone server (the VPS, Melding: TAK-0335): run it as root on that server itself. */
+const VPS_COMMAND = [
+  'if [ -x /usr/local/sbin/aquatech-servertaken ]; then /usr/local/sbin/aquatech-servertaken;',
+  "else REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master)",
+  '&& T=$(mktemp) && trap \'rm -f "$T"\' EXIT',
+  '&& curl -fsSL "https://raw.githubusercontent.com/danieldh00/Aquatech/$REF/deploy/vps/servertaken.sh" -o "$T"',
+  '&& bash -n "$T" && install -m 755 -o root -g root "$T" /usr/local/sbin/aquatech-servertaken',
+  '&& TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi',
+].join(' ')
+
 const POLL_MS = 4000
 const AWAIT_MAX_MS = 20 * 60 * 1000
 
@@ -64,6 +74,9 @@ const status = computed(() => view.value?.status ?? null)
 const configured = computed(() => view.value?.configured === true)
 const newer = computed(() => view.value?.newer === true)
 const pending = computed(() => view.value?.pending ?? null)
+/** The task list of a stand-alone server; null next to a Proxmox host. */
+const hostTasks = computed(() => view.value?.host_tasks ?? null)
+const openTasks = computed(() => (hostTasks.value ?? []).filter((task) => task.done_at === null).length)
 
 /** Is something going on that the screen has to keep following? */
 const busy = computed(() => {
@@ -415,14 +428,33 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
           </div>
         </UiCard>
         <UiCard title="Servertaken">
-          <p class="muted">
+          <template v-if="hostTasks !== null">
+            <p class="muted">
+              {{ openTasks === 0 ? 'Alle servertaken zijn gedaan.' : `Er ${openTasks === 1 ? 'staat 1 servertaak' : `staan ${String(openTasks)} servertaken`} open.` }}
+              Open taken voer je uit met dit ene vaste commando, als root op deze server. Het haalt zelf de nieuwste
+              taken op en voert alleen uit wat nog open staat.
+            </p>
+            <ul class="tasks">
+              <li
+                v-for="task in hostTasks"
+                :key="task.id"
+              >
+                {{ task.done_at === null ? '○' : '✓' }} {{ task.title }}
+                <span class="muted">{{ task.done_at === null ? '(open)' : `(${when(task.done_at)})` }}</span>
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
             Staat er server-werk open, dan draai je dit ene vaste commando als root op de Proxmox-host. Het haalt zelf de
             nieuwste taken op en voert alleen uit wat nog open staat.
           </p>
           <pre
             class="command"
             data-testid="servertaken-command"
-          >{{ SERVERTAKEN_COMMAND }}</pre>
+          >{{ hostTasks === null ? SERVERTAKEN_COMMAND : VPS_COMMAND }}</pre>
         </UiCard>
       </div>
     </template>
@@ -430,6 +462,12 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
 </template>
 
 <style scoped>
+.tasks {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
 .command {
   margin: 0;
   padding: 12px;
