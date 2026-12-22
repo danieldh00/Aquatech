@@ -251,5 +251,18 @@ grep -qx "APP_IMAGE=ghcr.io/x/app@sha256:$NEW2" "$SIGNED/images.env" || fail "re
 mv "$WORK/bin/cosign" "$WORK/cosign.off"
 if run; then fail "missing cosign must fail"; fi; grep -q 'cosign ontbreekt' "$WORK/out" || fail "missing cosign reported"
 mv "$WORK/cosign.off" "$WORK/bin/cosign"
+if grep -q 'refs/heads/(develop|master)' "$FAKE_STATE/cosign"; then fail "a master stack must never accept a develop signature"; fi
 pass "the new stack only starts images signed by images.yml on master, pulled by digest"
+# ADR 0167: a develop stack follows tag `develop` and accepts images signed on develop or master; a master stack never
+# runs the test data step, a develop stack with TESTDATA=aan tops it up after a good update.
+if grep -q 'testdata:vullen' "$FAKE_STATE/compose"; then fail "no test data without TESTDATA=aan"; fi
+set_env IMAGE_CHANNEL develop; echo "TESTDATA=aan" >>"$STACK_DIR/.env"
+echo "$NEW1" >"$FAKE_STATE/digest"; : >"$FAKE_STATE/cosign"; run --force || fail "develop update"
+grep -q 'ghcr.io/x/app:develop' "$FAKE_STATE/cosign" || fail "develop tag checked"
+grep -qF 'refs/heads/(develop|master)$' "$FAKE_STATE/cosign" || fail "develop channel accepts develop and master signatures"
+grep -q 'exec -T app php artisan testdata:vullen' "$FAKE_STATE/compose" || fail "test data topped up after the update"
+set_env TESTDATA uit; : >"$FAKE_STATE/compose"; echo "$NEW2" >"$FAKE_STATE/digest"; run --force || fail "develop update without test data"
+if grep -q 'testdata:vullen' "$FAKE_STATE/compose"; then fail "TESTDATA=uit must skip the test data"; fi
+set_env IMAGE_CHANNEL master; sed -i '/^TESTDATA=/d' "$STACK_DIR/.env"
+pass "develop channel: own tag, develop or master signature, test data only with TESTDATA=aan"
 echo "all 0002 tests passed"

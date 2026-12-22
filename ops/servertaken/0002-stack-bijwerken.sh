@@ -40,7 +40,7 @@ require_disk
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
 APP_IMAGE_REPO="$(env_get APP_IMAGE_REPO "$STACK_DIR/.env")"
 WEB_IMAGE_REPO="$(env_get WEB_IMAGE_REPO "$STACK_DIR/.env")"
-[[ "$IMAGE_CHANNEL" =~ ^(master|stable)$ ]] || die "IMAGE_CHANNEL moet master of stable zijn"
+[[ "$IMAGE_CHANNEL" =~ ^(master|stable|develop)$ ]] || die "IMAGE_CHANNEL moet master, stable of develop zijn"
 [ -n "$APP_IMAGE_REPO" ] && [ -n "$WEB_IMAGE_REPO" ] || die "APP_IMAGE_REPO/WEB_IMAGE_REPO ontbreken in .env"
 APP_URL="$(env_get APP_URL "$STACK_DIR/.env")"; APP_DOMAIN="$(env_get APP_DOMAIN "$STACK_DIR/.env")"
 [[ -n "$APP_URL" && -n "$APP_DOMAIN" && "$APP_URL$APP_DOMAIN" != *'<hostnaam>'* ]] || die "vul APP_URL en APP_DOMAIN in $STACK_DIR/.env in"
@@ -87,7 +87,7 @@ resolve() {
   # HUB_SIGN_RETRY_DELAY (seconds, default 20) is the wait between the 3 attempts.
   local attempt
   for attempt in 1 2 3; do
-    digest="$(cosign_digest "$1:$tag")" && break
+    digest="$(cosign_digest "$1:$tag" "$IMAGE_CHANNEL")" && break
     [ "$attempt" -lt 3 ] || return 2
     log "handtekening van $1:$tag nog niet bevestigd; poging $((attempt + 1)) van 3 over ${HUB_SIGN_RETRY_DELAY:-20}s" >&2
     sleep "${HUB_SIGN_RETRY_DELAY:-20}"
@@ -99,7 +99,7 @@ resolve() {
 resolve_or_die() {
   local result rc=0
   result="$(resolve "$1")" || rc=$?
-  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (images.yml op master); niets bijgewerkt"
+  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (images.yml op de branch van kanaal $IMAGE_CHANNEL); niets bijgewerkt"
   [ "$rc" -eq 0 ] || die "pull van $1:$IMAGE_CHANNEL mislukt"
   printf '%s' "$result"
 }
@@ -191,6 +191,11 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
   # Images pulled by digest are not dangling: remove the old releases that no stack or container uses any more.
   remove_unused_hub_images "$APP_IMAGE_REPO" "$WEB_IMAGE_REPO"
+  # Development environment only (ADR 0167): top up the test data set after the update. The app refuses itself
+  # without TESTDATA=aan, so this is a second lock, not the only one. A failure never fails the update.
+  if [ "$(env_get TESTDATA "$STACK_DIR/.env" 2>/dev/null || true)" = aan ]; then
+    compose exec -T app php artisan testdata:vullen --no-interaction || log "testdata aanvullen mislukt (update zelf is goed)"
+  fi
   exit 0
 fi
 
