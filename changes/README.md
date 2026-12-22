@@ -25,5 +25,7 @@ Technische beschrijving (markdown), komt onder "## <versie>" in CHANGELOG.md.
 
 - `## Nieuws` may be empty or missing (a change without a visible effect); `## Changelog` is required.
 - The rights between `[..]` are keys of `backend/app/Domains/Team/Rights.php`, usually `<domain>.inzien` (ADR 0168).
+- Never edit a fragment that is already on `develop`: it may be released before your change (ADR 0169), and then `master`
+  and `develop` conflict on it. Add your own file.
 - Docs or CI only, without effect on the app: give the PR the label `geen-releasenotes`; then no file is needed.
 - Only the owner raises a major version, by hand.

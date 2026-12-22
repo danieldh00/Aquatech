@@ -146,12 +146,13 @@ test('a test round is not done while a change it covers still waits on develop',
 
 test('a round split over two releases gets the version of the last one', () => {
   const world = makeWorld();
-  for (const [code, version] of [['TAK-0001', '1.0.1'], ['TAK-0003', '1.0.2']]) {
+  for (const [code, version, hour] of [['TAK-0001', '1.0.1', 11], ['TAK-0003', '1.0.2', 12]]) {
     world.commit('develop', { [`${code}.txt`]: code }, code, `Melding: ${code}`);
     world.merge('master', 'develop', 'Release');
     const merged = world.commit('master', { VERSION: `${version}\n` }, `Release ${version} [skip ci]`);
     world.merge('develop', 'master', `Merge master ${version} into develop`);
-    world.closed.unshift({ merged_at: '2026-12-22T11:30:00Z', merge_commit_sha: merged, body: `<!-- release-codes: ${code}${code === 'TAK-0001' ? ', TAK-0009' : ''} -->`, head: { ref: 'release/x' } });
+    // GitHub lists the last updated first: here the older release got a comment.
+    world.closed.push({ merged_at: `2026-12-22T${hour}:30:00Z`, merge_commit_sha: merged, body: `<!-- release-codes: ${code}${code === 'TAK-0001' ? ', TAK-0009' : ''} -->`, head: { ref: 'release/x' } });
   }
   assert.match(world.run([request('TAK-0009', 'te testen', LATER, { title: 'Ronde (covers TAK-0001, TAK-0003)' })]).text, /SET DONE TAK-0009 version 1\.0\.2/);
 });
@@ -284,12 +285,12 @@ test('a hotfix on both branches and the merge back of master are no changes; a t
   assert.match(world.run([]).text, /NO MELDING Merge master back/);
 });
 
-test('workflow files: PR without auto-merge; claude-review.yml or a conflict blocks', () => {
+test('workflow files: auto-merge too, listed in the PR; claude-review.yml or a conflict blocks', () => {
   const world = makeWorld();
   world.commit('develop', { '.github/workflows/x.yml': 'x' }, 'CI', '');
-  assert.match(world.run([], true).text, /the owner merges it/);
-  assert.ok(!world.writes.some(([, endpoint]) => endpoint.includes('auto_merge')));
-  assert.deepStrictEqual(world.writes.at(-1)[2], { labels: ['geen-releasenotes'] });
+  assert.match(world.run([], true).text, /RELEASE PR OPENED.*auto-merge on/);
+  assert.match(world.writes[0][2].body, /Workflow-bestanden[\s\S]*x\.yml/);
+  assert.match(world.writes.at(-1)[1], /auto_merge$/);
   world.commit('develop', { '.github/workflows/claude-review.yml': 'x' }, 'Review', '');
   assert.match(world.run([]).text, /BLOCKED: .*reviews cannot run/);
   world.commit('master', { '.github/workflows/claude-review.yml': 'x' }, 'Review');

@@ -15,8 +15,9 @@ enough to release, without the owner.
    melding without it stops itself and everything newer (point 9). Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
-4. **No bypass.** All required checks and both Claude reviews run on the release PR. With workflow files in it the
-   owner merges. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
+4. **No bypass.** All required checks and both Claude reviews run on the release PR. A release
+   PR with workflow files merges by itself too (decision of the owner, 2026-12-22, Melding: TAK-0375); only the PR that
+   brings workflow files to `develop` is merged by the owner. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
    `master` first in its own PR.
 5. **Approval lost, or a later fix or revert on `develop`** of something in the open release PR: the next run closes it. Between two runs the merge can win.
 6. **Reverts.** An exact `git revert` cancels its change, unless it adds or edits a migration. Executed migrations stay (they only add) and are listed.
