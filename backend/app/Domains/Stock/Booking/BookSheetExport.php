@@ -10,12 +10,16 @@ use App\Support\Spreadsheet\XlsxWriter;
 /**
  * The Excel file of "Voorraad boeken" (Melding: TAK-0322): exactly the listed articles, with Aantal empty to fill in
  * and the columns that `BookSheet` reads back. The same file is the import. Waarde = stock on hand at the purchase price.
+ * Omschrijving is the article's own name; the name of its article group is in the last column (Melding: TAK-0369).
  *
  * @phpstan-import-type BookLine from BookArticles
  */
 final class BookSheetExport
 {
-    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'];
+    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'];
+
+    /** Hoofdproduct is only there to filter on, so a long name does not widen the sheet. */
+    private const int GROUP_WIDTH = 20;
 
     public function __construct(private readonly XlsxWriter $writer) {}
 
@@ -28,7 +32,7 @@ final class BookSheetExport
         foreach ($lines as $line) {
             $rows[] = [
                 $line['code'],
-                $line['group_name'] === '' ? $line['name'] : $line['group_name'].' — '.$line['name'],
+                $line['name'],
                 $line['unit'],
                 (float) Quantity::format($line['on_hand']),
                 null,
@@ -41,12 +45,13 @@ final class BookSheetExport
                 $line['max_qty'] === null ? null : (float) Quantity::format($line['max_qty']),
                 $line['order_qty'],
                 $line['supplier'] === '' ? null : $line['supplier'],
+                $line['group_name'] === '' ? null : $line['group_name'],
             ];
         }
 
         return $this->writer->build(SensitiveData::sheets([['name' => 'Voorraad boeken', 'header' => self::HEADER, 'rows' => $rows]], [
             SensitiveData::PURCHASE => ['Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde'],
-        ], $viewer));
+        ], $viewer), ['Hoofdproduct' => self::GROUP_WIDTH]);
     }
 
     private static function euro(?int $cents): ?float

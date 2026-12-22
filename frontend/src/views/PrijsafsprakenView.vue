@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { categoryLabels, fetchCatalogue } from '@/api/articles'
+import { fetchCatalogue } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import {
   createPriceGroup, deletePriceGroup, fetchPriceAgreements, formatAdjustment, parseAdjustment, renamePriceGroup,
@@ -49,10 +49,8 @@ function fill(overview: PriceAgreementsOverview, keepTyped = false): void {
 onMounted(async () => {
   try {
     const [overview, catalogue] = await Promise.all([fetchPriceAgreements(), fetchCatalogue()])
-    const labels = categoryLabels(catalogue.categories)
     categories.value = catalogue.categories
       .filter((category) => !category.archived)
-      .sort((left, right) => left.sort - right.sort || (labels.get(left.id) ?? '').localeCompare(labels.get(right.id) ?? '', 'nl'))
       .map((category) => ({ id: category.id, parent_id: category.parent_id, level: category.level, name: category.name }))
     fill(overview)
   } catch (error) {

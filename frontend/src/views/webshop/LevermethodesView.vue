@@ -38,7 +38,6 @@ onMounted(async () => {
     categories.value = catalogue.categories
       .filter((category) => !category.archived)
       .map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))
-      .sort((left, right) => left.label.localeCompare(right.label, 'nl'))
     fill(entries)
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'

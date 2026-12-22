@@ -50,6 +50,30 @@ describe('VoorraadBoekenView', () => {
     sessionStorage.clear()
   })
 
+  it('groups the categories per main category in tree order, also after choosing one (TAK-0368)', async () => {
+    const uuid = (suffix: string): string => `0193a1c2-7d4e-7f00-8a00-0000000c00${suffix}`
+    const row = (suffix: string, parent: string | null, level: number, sort: number, name: string) => ({ ...catalogue.categories[0], id: uuid(suffix), parent_id: parent === null ? null : uuid(parent), level, sort, name })
+    // As the API sends them: per level, then by sort across all main categories.
+    const mixed = [
+      row('11', null, 1, 10, 'Pomp en techniek'), row('12', null, 1, 20, 'Beregening'),
+      row('13', '12', 2, 10, 'Sproeiers'), row('14', '11', 2, 10, 'Bronpompen'), row('15', '12', 2, 20, 'Druppelslangen'),
+      row('16', '14', 3, 10, 'Aansluitkasten'), row('17', '13', 3, 20, 'Pop-up sproeiers'),
+    ]
+    stubFetch({ 'GET /api/articles/catalogue': [200, { ...catalogue, categories: mixed }], [`GET /api/stock/book-lines?categories%5B%5D=${uuid('14')}`]: [200, { data: [] }] })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    const options = (): string[] => wrapper.findAll('select').find((select) => /Kies een categorie|Categorie toevoegen/.test(select.text()))?.findAll('option').slice(1).map((option) => option.text()) ?? []
+    const tree = [
+      'Pomp en techniek', 'Pomp en techniek › Bronpompen', 'Pomp en techniek › Bronpompen › Aansluitkasten',
+      'Beregening', 'Beregening › Sproeiers', 'Beregening › Sproeiers › Pop-up sproeiers', 'Beregening › Druppelslangen',
+    ]
+    expect(options()).toEqual(tree)
+
+    await wrapper.findAll('select').find((select) => select.text().includes('Kies een categorie'))?.setValue(uuid('14'))
+    await flushPromises()
+    expect(options()).toEqual(tree.filter((label) => label !== 'Pomp en techniek › Bronpompen'))
+  })
+
   it('lists nothing until a category is chosen, then lists the articles under their group', async () => {
     const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [bookLinesPath]: [200, { data: lines }] })
     const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })

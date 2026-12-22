@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 
-import { categoryLabels, categoryTreeOrder, fetchCatalogue, type Category } from '@/api/articles'
+import { categoryLabels, fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import { moveItem } from '@/api/warehouseLocations'
 import {
@@ -66,7 +66,7 @@ const form = ref<{ name: string; type: SpecType; unit: string; choices: string; 
 const labels = computed(() => categoryLabels(categories.value))
 const categoryOptions = computed(() => [
   { value: '', label: 'Kies een categorie' },
-  ...categoryTreeOrder(categories.value.filter((category) => !category.archived)).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+  ...categories.value.filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
 ])
 const typeOptions = SPEC_TYPES.map((type) => ({ value: type, label: SPEC_TYPE_LABELS[type] }))
 const modeOptions = [
