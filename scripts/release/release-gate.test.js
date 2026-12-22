@@ -145,6 +145,24 @@ test('a revert cancels its change; the executed migration stays and is listed', 
   assert.match(world.writes[1][2].body, /Achtergebleven migraties[\s\S]*0700_x\.php/);
 });
 
+test('a revert that brings its own migration still needs approval; one that removes the migration cancels', () => {
+  const dir = 'backend/database/migrations/';
+  for (const [extra, code] of [[{ [`${dir}0701_drop.php`]: 'd' }, 3], [{ [`${dir}0700_x.php`]: 'edited' }, 3], [{ [`${dir}0700_x.php`]: null }, 0]]) {
+    const world = makeWorld();
+    const bad = world.commit('develop', { 'c.txt': 'c', [`${dir}0700_x.php`]: 'm' }, 'Fout', 'Melding: TAK-0001');
+    world.commit('develop', { 'c.txt': null, ...extra }, `Terug\n\nThis reverts commit ${bad}.`, 'Melding: TAK-0001');
+    assert.strictEqual(world.run([request('TAK-0001', 'akkoord')]).code, code);
+  }
+});
+
+test('an approval on the old build, or left on a melding that is not in testing, does not count', () => {
+  const world = makeWorld();
+  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001'); // 08:02
+  assert.match(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:20:00+00:00')]).text, /set testing again/);
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:30:00+00:00')]).code, 0);
+  for (const status of ['afgewezen', 'in bouw', 'vraag open']) assert.strictEqual(world.run([request('TAK-0001', status, LATER)]).code, 3);
+});
+
 test('a commit that only claims to be a revert still needs approval', () => {
   const world = makeWorld();
   const bad = world.commit('develop', { 'c.txt': 'c' }, 'Fout', 'Melding: TAK-0001');

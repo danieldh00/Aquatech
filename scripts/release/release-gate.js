@@ -22,6 +22,8 @@ const WORKFLOWS = '.github/workflows/';
 const REVIEW_WORKFLOW = '.github/workflows/claude-review.yml';
 const MIGRATIONS = 'backend/database/migrations/';
 const NO_NOTES_LABEL = 'geen-releasenotes';
+/** Minutes until the development environment runs a merge (image build plus update timer); earlier approvals saw the old build. */
+const ROLLOUT_MINUTES = 25;
 const FRAGMENT = /^changes\/(?!README\.md$)[^/]+\.md$/i;
 /** Labels the dashboard shows for a status, mapped to the status keys its tools accept. */
 const STATUS_KEYS = {
@@ -98,7 +100,9 @@ function addWorkingDay(from) {
  */
 function judge(code, changedAt, approvals, now) {
   const own = approvals.get(code);
-  const isApproved = (record) => record && record.state === 'approved' && new Date(record.approvedAt) > changedAt;
+  const testableFrom = new Date(changedAt.getTime() + ROLLOUT_MINUTES * 60_000);
+  // The status too: an approval left on a melding that is rejected or being rebuilt does not count.
+  const isApproved = (record) => record && record.state === 'approved' && ['testing', 'done'].includes(record.status) && new Date(record.approvedAt) > testableFrom;
   if (isApproved(own)) return { approved: true, by: own.approvedBy };
   // A test-round melding names the changes it stands for in its title: "... (covers TAK-0001, TAK-0002)".
   for (const round of approvals.values()) {
@@ -106,7 +110,9 @@ function judge(code, changedAt, approvals, now) {
     if (covers && codesIn(covers[1]).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
   }
   if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
-  if (own.state === 'approved') return { approved: false, reason: `approved at ${own.approvedAt}, but changed on develop at ${changedAt.toISOString()}: set testing again` };
+  if (own.state === 'approved' && ['testing', 'done'].includes(own.status)) {
+    return { approved: false, reason: `approved at ${own.approvedAt}, but changed on develop at ${changedAt.toISOString()} (testable about ${ROLLOUT_MINUTES} minutes later): set testing again` };
+  }
   if (own.status === 'testing') return { approved: false, reason: 'waits for the tester' };
   if (own.status === 'done') return { approved: false, reason: 'done without an approval: test it through a test-round melding' };
   if (own.status === 'rejected') return { approved: false, revert: true, reason: 'rejected: revert it from develop' };
@@ -146,6 +152,17 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   }
 
   /**
+   * Whether a revert leaves the migrations alone or puts them back as they were; a new or edited one needs its own approval.
+   * @param {object} revert The reverting commit.
+   * @param {object} original The commit it reverts.
+   * @returns {boolean} True when every migration it touches equals the state before the original.
+   */
+  function restoresMigrations(revert, original) {
+    const content = (ref, file) => git(['ls-tree', ref, '--', file]);
+    return revert.files.filter((file) => file.startsWith(MIGRATIONS)).every((file) => original.files.includes(file) && content(revert.sha, file) === content(original.parent, file));
+  }
+
+  /**
    * What a commit brings to master, read from develop's own line of merges.
    * @param {string} head Commit to release.
    * @returns {{changes: object[], leftovers: string[]}} Live changes, oldest first, and migrations that stay behind after a revert.
@@ -166,7 +183,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     const target = (commit) => (/This reverts commit ([0-9a-f]{40})/.exec(commit.body) || [])[1];
     for (const revert of live.filter(target)) {
       const original = live.find((commit) => commit.sha === target(revert) && !target(commit));
-      if (!original || patchId(original.sha, original.parent) !== patchId(revert.parent, revert.sha)) continue;
+      if (!original || !restoresMigrations(revert, original) || patchId(original.sha, original.parent) !== patchId(revert.parent, revert.sha)) continue;
       leftovers.push(...original.files.filter((file) => file.startsWith(MIGRATIONS) && differs.has(file)));
       live = live.filter((commit) => commit !== original && commit !== revert);
     }

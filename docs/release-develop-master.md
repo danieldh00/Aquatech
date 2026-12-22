@@ -6,7 +6,8 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 1. Wait until the development environment runs the merge (images about 10 minutes, update timer 15 minutes).
 2. `set-request-status` with `status: testing`, `test_instructions` (a few plain steps, Dutch) and `test_url` (the
    screen on the development environment). Never `done` at this point.
-3. A follow-up fix for the same melding: after its merge set `testing` again. The old approval no longer counts.
+3. A follow-up fix for the same melding: after its merge set `testing` again. The old approval no longer counts,
+   nor does one given within 25 minutes after that merge (old build).
 4. Always put `Melding: TAK-xxxx` in the PR: without it the gate treats the change as technical and does not wait for a test.
 
 ## Release run

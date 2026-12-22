@@ -10,7 +10,8 @@ enough to release, without the owner.
 ## Decision
 1. **Gate as a script** (`scripts/release/release-gate.js`, with tests), run by the hourly run. GitHub cannot read the
    dashboard, so the session passes the raw answer of the dashboard tools; the script decides, not the session.
-2. **Only an approval after the last change counts.** Meldingen come from the PR title and the `Melding:` line. One
+2. **Only an approval after the last change counts**, at least 25 minutes later (before that the test environment still
+   runs the old build) and only while the melding is "te testen" or done. Meldingen come from the PR title and the `Melding:` line. One
    melding without it stops the whole release. Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
@@ -18,7 +19,7 @@ enough to release, without the owner.
    owner merges. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
    `master` first in its own PR.
 5. **Approval lost** while the release PR is open: the next run closes it. Between two runs the merge can win.
-6. **Reverts.** An exact `git revert` cancels its change. Executed migrations stay (they only add) and are listed.
+6. **Reverts.** An exact `git revert` cancels its change, unless it adds or edits a migration. Executed migrations stay (they only add) and are listed.
    Rejected, or not good for more than 1 working day: revert. A change that only waits for the tester is not reverted.
 7. **Changes that were done before "te testen" existed** need a test-round melding: title ending in
    `(covers TAK-0001, TAK-0002)`, approved like any other.
