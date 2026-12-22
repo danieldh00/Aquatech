@@ -42,7 +42,7 @@ final class RouteRightsTest extends TestCase
         'POST api/articles/labels',
         'POST api/invoices/preview',
         'POST api/news/seen',
-        'POST api/quotes/margin',
+        'POST api/quotes/article-facts', 'POST api/quotes/margin',
         'POST api/quotes/preview',
         'POST api/quotes/shipping-class',
     ];
@@ -55,7 +55,7 @@ final class RouteRightsTest extends TestCase
         'api/articles/{article}/image',
         'api/plans/{plan}', // own plans; another's plan needs Volledig (PlanStore)
         'api/purchasing/shipment-documents/{document}',
-        'api/quotes/templates/{template}',
+        'api/quotes/installation-templates/{template}', 'api/quotes/templates/{template}',
         'api/sprinkler-library', // back to the standard list; needs instellingen too
         'api/webshop/order-drafts/{draft}',
         'api/workorders/{workOrder}/extras/{extra}', // own lines that are not at the office yet (WorkOrderExtras)

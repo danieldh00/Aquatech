@@ -5,6 +5,7 @@ namespace App\Domains\Quotes\Installation;
 use App\Domains\Articles\InstallationTimes;
 use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Quotes\LineDiscount;
+use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Support\Money;
 
@@ -30,6 +31,9 @@ final class InstallationCalculator
     /** The line the quote makes itself for travel costs as a separate line. */
     public const string TRAVEL_KEY = 'reiskosten';
 
+    /** Above this a post is a typing error, and the sums would leave the range of whole numbers. */
+    private const int MAX_CENTS = 1_000_000_000;
+
     public function __construct(private readonly InstallationTimes $times) {}
 
     /**
@@ -37,6 +41,8 @@ final class InstallationCalculator
      * @param  Block  $block
      * @param  QuotingSettings  $settings
      * @return array{lines: list<WorkLine>, block: Block, result: Result}
+     *
+     * @throws QuoteRefused
      */
     public function apply(array $lines, array $block, array $settings, string $discountType, int $discountBp, int $discountCents): array
     {
@@ -65,6 +71,8 @@ final class InstallationCalculator
                 $missing++;
             }
         }
+
+        self::within('deze offerte', $expected, 0);
 
         $travel = $block['travel'];
         $km = $travel['km_hundredths'] ?? 0;
@@ -187,6 +195,8 @@ final class InstallationCalculator
     /**
      * @param  list<WorkLine>  $lines
      * @return list<WorkLine>
+     *
+     * @throws QuoteRefused
      */
     private static function posts(array $lines, int $rate, int $correctionBp): array
     {
@@ -239,7 +249,9 @@ final class InstallationCalculator
                 }
             }
             $expected = $post['expected_minutes_hundredths'] ?? $normal;
+            self::within($line['description'], max($normal, $expected), $material + $other);
             $labour = Money::mulDiv($expected, $rate, 6000);
+            self::within($line['description'], 0, $material + $other + $labour);
             $lines[$index]['post'] = [...$post, 'links' => $links, 'expected_basis_hundredths' => $post['expected_minutes_hundredths'] === null ? null : ($post['expected_basis_hundredths'] ?? $normal)];
             $lines[$index]['quantity_hundredths'] = 100;
             $lines[$index]['unit'] = null;
@@ -270,6 +282,16 @@ final class InstallationCalculator
     }
 
     /**
+     * @throws QuoteRefused
+     */
+    private static function within(string $what, int $minutes, int $cents): void
+    {
+        if (abs($minutes) > InstallationInput::MAX_MINUTES || abs($cents) > self::MAX_CENTS) {
+            throw QuoteRefused::text('too_large', ['what' => '"'.mb_substr($what, 0, 80).'"'], 422, field: 'lines');
+        }
+    }
+
+    /**
      * @param  Part  $part
      * @return PartCalc
      */
@@ -294,6 +316,7 @@ final class InstallationCalculator
         $minutes = 0;
         foreach ($parts as $part) {
             $calc = self::partCalc($part);
+            self::within($part['description'], $calc['minutes_hundredths'], $calc['amount_cents']);
             // The amount of a row that waits holds its labour too: that is what the quote misses without it.
             $calc['amount_cents'] += Money::mulDiv($calc['minutes_hundredths'], $rate, 6000);
             $calcs[$part['key']] = $calc;

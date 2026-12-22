@@ -10,6 +10,7 @@ use App\Domains\Quotes\QuoteBook;
 use App\Domains\Team\SensitiveData;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The content of a quote as the editor sends it: customer, dates, texts, discount, deposit and lines. Quantity as
@@ -20,6 +21,26 @@ use Illuminate\Validation\Rule;
  */
 class QuoteRequest extends FormRequest
 {
+    /** Over all posts together: every part costs a dozen rules, so this is checked before the rules run. */
+    private const int MAX_ALL_PARTS = 2000;
+
+    /**
+     * @throws ValidationException
+     */
+    protected function prepareForValidation(): void
+    {
+        $count = 0;
+        $lines = $this->input('lines');
+        foreach (is_array($lines) ? $lines : [] as $line) {
+            $post = is_array($line) ? ($line['post'] ?? null) : null;
+            $parts = is_array($post) ? ($post['parts'] ?? null) : null;
+            $count += is_array($parts) ? count($parts) : 0;
+        }
+        if ($count > self::MAX_ALL_PARTS) {
+            throw ValidationException::withMessages(['lines' => 'Een offerte kan hooguit '.self::MAX_ALL_PARTS.' onderdelen hebben.']);
+        }
+    }
+
     /**
      * @return array<string, list<mixed>>
      */

@@ -13,6 +13,7 @@ use App\Domains\Quotes\QuoteRefused;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Bijwerken uit plan" on an Installatie quote (Melding: TAK-0366): `show` gives the differences, `store` takes them over.
@@ -38,10 +39,15 @@ final class QuotePlanUpdateController
         if ($quote->isLocked()) {
             throw QuoteRefused::text('locked');
         }
-        $count = $update->apply($quote->load('lines'), $plan);
-        if ($count > 0 && $quote->status !== Quote::DRAFT) {
-            $flow->setStatus($quote, Quote::DRAFT, null, $user);
-        }
+        // Together: changed content must never stay behind the link of a sent quote.
+        $count = DB::transaction(static function () use ($update, $flow, $quote, $plan, $user): int {
+            $changes = $update->apply($quote->load('lines'), $plan);
+            if ($changes > 0 && $quote->status !== Quote::DRAFT) {
+                $flow->setStatus($quote, Quote::DRAFT, null, $user);
+            }
+
+            return $changes;
+        });
         $audit->record('offerte_bijgewerkt_uit_plan', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'plan' => $plan->id, 'changes' => $count]);
 
         return new JsonResponse($access->payload($quote->id));

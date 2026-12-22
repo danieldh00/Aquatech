@@ -333,6 +333,9 @@ final class QuoteBook
             $worked = $this->installation->apply($lines, $block, $settings, $discountType, $discountBp, $discountCents);
             $lines = $worked['lines'];
             $installation = [...$worked['block'], 'result' => $worked['result']];
+        } elseif (is_array($quote->installation['own_crew'] ?? null)) {
+            // Handel has no crew, but whoever switches the kind back finds it again: that person may not even see it.
+            $installation = ['own_crew' => $quote->installation['own_crew']];
         }
         $totals = QuoteMath::totals(array_map(static fn (array $line): array => [...$line, 'vat_rate' => $reverse ? 0 : $line['vat_rate']], $lines),
             $discountType, $discountBp, $discountCents, $reverse);

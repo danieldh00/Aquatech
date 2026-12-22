@@ -33,6 +33,7 @@ return new class extends Migration
             $table->bigInteger('base_unit_price_cents')->nullable();
             $table->boolean('price_manual')->default(true);
         });
+        // contract: only widens the check; the previous version never writes the new value.
         DB::statement('ALTER TABLE quote_lines DROP CONSTRAINT quote_lines_section_check');
         DB::statement("ALTER TABLE quote_lines ADD CONSTRAINT quote_lines_section_check CHECK (section IN ('materiaal', 'arbeid', 'post', 'overig'))");
 

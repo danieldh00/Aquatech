@@ -18,6 +18,7 @@ final class WorkOrderRefused extends RuntimeException
         'no_plan' => [409, 'Aan deze werkorder hangt geen plan (meer).'],
         'no_quote' => [409, 'Aan deze werkorder hangt geen offerte (meer).'],
         'plan_failed' => [422, 'De zone-indeling kon niet uit het plan worden gehaald.'],
+        'posts_without_quote' => [409, 'De offerte van deze werkorder is weg, dus de bedragen per post zijn niet bekend. Maak de factuur zelf bij Facturen.'],
         'not_accepted' => [409, 'Een werkorder kan alleen worden gemaakt van een offerte met status Akkoord.'],
         'has_work_order' => [409, 'Van deze offerte is al een werkorder.'],
         'order_not_found' => [404, 'Bestelling niet gevonden.'],

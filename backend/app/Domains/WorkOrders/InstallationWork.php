@@ -117,7 +117,7 @@ final class InstallationWork
     /**
      * The input of a screen with what it may not change put back: the posts and the travel come from the quote, only the
      * Beheerder ticks "geen materiaal", and the crew is for whoever sees what it costs. A client that does not know posts
-     * keeps the lines where they were.
+     * keeps the lines where they were: the post of a stored line never changes, because it decides what the customer sees.
      *
      * @param  Document  $stored
      * @param  array<array-key, mixed>  $data
@@ -136,6 +136,7 @@ final class InstallationWork
         if (! $canCrew) {
             unset($data['crew_days']);
         }
+        $postIds = array_column($stored['posts'], 'id');
         foreach (['steps' => ['post_id'], 'materials' => ['post_id', 'note'], 'other_costs' => ['post_id']] as $list => $fields) {
             if (! is_array($data[$list] ?? null)) {
                 continue;
@@ -143,9 +144,13 @@ final class InstallationWork
             $known = array_column($stored[$list], null, 'id');
             foreach ($data[$list] as $index => $line) {
                 $old = is_array($line) && is_string($line['id'] ?? null) ? ($known[$line['id']] ?? null) : null;
-                if (is_array($line) && $old !== null) {
-                    $data[$list][$index] = [...array_intersect_key($old, array_flip($fields)), ...$line];
+                if (! is_array($line)) {
+                    continue;
                 }
+                $post = $old['post_id'] ?? $line['post_id'] ?? '';
+                $data[$list][$index] = [
+                    ...array_intersect_key($old ?? [], array_flip($fields)), ...$line, 'post_id' => in_array($post, $postIds, true) ? $post : '',
+                ];
             }
         }
 

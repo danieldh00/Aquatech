@@ -12,6 +12,6 @@ final class RouteSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['enabled' => ['required', 'boolean'], 'api_key' => ['sometimes', 'nullable', 'string', 'max:500']];
+        return ['enabled' => ['required', 'boolean'], 'api_key' => ['sometimes', 'nullable', 'string', 'max:500', 'regex:/^[\x21-\x7E]+$/D']];
     }
 }

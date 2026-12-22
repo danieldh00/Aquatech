@@ -115,6 +115,15 @@ final class QuoteFromPlanTest extends TestCase
         $data['sprinklers'] = [...$sprinklers, [...$sprinklers[0], 'id' => 'extra', 'x' => 2, 'y' => 2]];
         $plan->forceFill(['data' => $data])->save();
 
+        // Not without the right on quotes, nor with a plan of a colleague that this user may not see.
+        $this->actingAs(User::factory()->withRights('klanten')->create())->postJson('/api/quotes/'.$id.'/plan-update')->assertForbidden();
+        $seller = User::factory()->withRights('offertes.volledig', 'offertes.alle', 'plannen.inzien')->create();
+        foreach (['getJson', 'postJson'] as $call) {
+            $this->actingAs($seller)->{$call}('/api/quotes/'.$id.'/plan-update')->assertNotFound()->assertJsonPath('code', 'plan_gone');
+        }
+        $this->actingAs($seller)->postJson('/api/quotes', ['plan_id' => $planId, 'lines' => []])->assertUnprocessable()->assertJsonValidationErrorFor('plan_id');
+        $this->actingAs($admin);
+
         $response = $this->getJson('/api/quotes/'.$id.'/plan-update')->assertOk();
         $changes = $response->json('changes');
         $this->assertIsArray($changes);
@@ -135,6 +144,12 @@ final class QuoteFromPlanTest extends TestCase
             $key = $this->idOf($response, 'changes.'.$index.'.plan_key');
             $this->assertSame(InvoiceRequest::hundredths($this->idOf($response, 'changes.'.$index.'.after')), $total[$key] ?? 0, $key);
         }
+        foreach (['verzonden', 'akkoord'] as $status) {
+            $this->postJson('/api/quotes/'.$id.'/status', ['status' => $status])->assertOk();
+        }
+        $this->postJson('/api/quotes/'.$id.'/plan-update')->assertConflict()->assertJsonPath('code', 'locked');
+        $this->app->make('auth')->forgetGuards();
+        $this->postJson('/api/quotes/'.$id.'/plan-update')->assertUnauthorized();
     }
 
     public function test_the_drawing_goes_to_the_customer_after_acceptance_and_always_to_the_work_order(): void

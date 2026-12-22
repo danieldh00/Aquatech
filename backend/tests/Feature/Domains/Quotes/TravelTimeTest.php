@@ -25,6 +25,7 @@ final class TravelTimeTest extends TestCase
         $this->postJson('/api/admin/route-service/test')->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/route-service', [])->assertUnprocessable();
+        $this->putJson('/api/admin/route-service', ['enabled' => true, 'api_key' => "geheim\n1"])->assertUnprocessable();
         $this->putJson('/api/admin/route-service', ['enabled' => true, 'api_key' => 'geheim-1'])->assertOk()
             ->assertExactJson(['route' => ['enabled' => true, 'api_key_set' => true, 'ready' => true]]);
         $this->putJson('/api/admin/route-service', ['enabled' => false])->assertOk()->assertJsonPath('route.api_key_set', true)->assertJsonPath('route.ready', false);
@@ -46,6 +47,9 @@ final class TravelTimeTest extends TestCase
         $expected = ['travel' => ['km_hundredths' => 8_420, 'minutes_hundredths' => 7_000], 'message' => ''];
         $this->postJson('/api/quotes/travel-time', ['address' => $address])->assertOk()->assertExactJson($expected);
         $this->postJson('/api/quotes/travel-time', ['address' => $address])->assertOk()->assertExactJson($expected);
+
+        // Without a postcode the last line may be a name: nothing leaves the server.
+        $this->postJson('/api/quotes/travel-time', ['address' => "Dorpsstraat 1, Ede\nt.a.v. Jan Jansen"])->assertOk()->assertJsonPath('travel', null);
 
         Http::assertSentCount(3);
         Http::assertNotSent(static fn (Request $request): bool => str_contains($request->url(), 'Jansen'));

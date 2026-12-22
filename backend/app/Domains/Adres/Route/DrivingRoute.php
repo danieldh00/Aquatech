@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Distance and driving time by road between two addresses, there and back (TAK-0364). PDOK turns an address into a
- * point, openrouteservice (HeiGIT) gives the route between two points. PDOK gets postcode and house number, or the
- * place when there is no postcode; the route service gets coordinates only. Neither ever gets a name. Both addresses
+ * point, openrouteservice (HeiGIT) gives the route between two points. PDOK gets postcode and house number, or
+ * only the postcode, or a text that is just a place; the route service gets coordinates only. Neither ever gets a name. Both addresses
  * are fixed, never input of a user. Answers are remembered, so a quote that is opened again asks nothing.
  */
 final class DrivingRoute
@@ -60,7 +60,8 @@ final class DrivingRoute
     }
 
     /**
-     * What goes to PDOK: postcode and house number when the text has them, otherwise the last line (the place).
+     * What goes to PDOK: postcode and house number, else the postcode, else a text of one part (a place). Never a part of
+     * a longer text without postcode: that can be a name.
      *
      * @return array{query: string, filter: string}|null
      */
@@ -73,10 +74,9 @@ final class DrivingRoute
                 'filter' => '&fq='.rawurlencode('type:adres').'&fq='.rawurlencode('postcode:'.$candidate['postcode']).'&fq='.rawurlencode('huisnummer:'.$candidate['house_number']),
             ];
         }
-        $parts = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $address) ?: []), static fn (string $part): bool => $part !== ''));
-        $place = $parts === [] ? '' : $parts[count($parts) - 1];
+        $place = preg_match('/\b[1-9]\d{3} ?[A-Z]{2}\b/i', $address, $match) === 1 ? $match[0] : trim($address);
 
-        return $place === '' ? null : ['query' => mb_substr($place, 0, 100), 'filter' => '&fq='.rawurlencode('type:(woonplaats OR postcode)')];
+        return $place === '' || preg_match('/[\r\n,]/', $place) === 1 ? null : ['query' => mb_substr($place, 0, 100), 'filter' => '&fq='.rawurlencode('type:(woonplaats OR postcode)')];
     }
 
     /** The point of an address as "lon,lat". */

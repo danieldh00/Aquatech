@@ -133,6 +133,25 @@ final class InstallationWorkOrderTest extends TestCase
         $this->assertSame('2000', DB::table('work_orders')->where('id', $id)->selectRaw("data #>> '{crew_days,0,cost_rate_cents}' as cost")->value('cost'));
     }
 
+    public function test_what_is_behind_a_post_never_reaches_the_customer_without_its_quote(): void
+    {
+        $quote = $this->accepted();
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $number = DB::table('quotes')->where('id', $quote)->value('number');
+        $this->assertIsString($number);
+        $this->deleteJson('/api/quotes/'.$quote.'?confirm='.$number)->assertConflict()->assertJsonPath('code', 'has_work_order');
+        DB::table('quotes')->where('id', $quote)->update(['deleted_at' => now()]);
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'posts_without_quote');
+
+        // Nobody moves material out of its post: loose material is shown to the customer.
+        $materials = $this->rows($this->getJson('/api/workorders/'.$id)->json('data.materials'));
+        $post = $materials[0]['post_id'];
+        $materials[0]['post_id'] = '';
+        $materials[] = ['id' => 'nieuw', 'description' => 'Bocht', 'quantity_hundredths' => 100, 'unit' => 'st', 'post_id' => 'bestaat-niet'];
+        $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => $materials]])->assertOk()
+            ->assertJsonPath('data.materials.0.post_id', $post)->assertJsonPath('data.materials.1.post_id', '');
+    }
+
     public function test_orders_work_orders_and_invoices_show_and_filter_the_kind_of_their_quote(): void
     {
         $work = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());

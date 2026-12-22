@@ -28,7 +28,8 @@ work order.
    amount after discounts; the price before travel is kept in `base_unit_price_cents`. A rounding difference goes to a line with
    quantity 1; only a quote without any such line can differ by some cents.
 7. **The crew never changes the price.** It is a separate block (`own_crew`) with its own result, visible and changeable for whoever
-   has `gegevens.nacalculatie` (Beheerder), enforced in the API.
+   has `gegevens.nacalculatie` (Beheerder), enforced in the API. The work order shows everyone who comes along on which day, for
+   the planning, without rate, pace or amount.
 8. **A plan gives parts, not lines.** Material and work of a plan wait in "Nog in te delen" (`installation.unplaced`), outside every
    total. "Bijwerken uit plan" compares with the quantities of the last take-over and moves only the difference. Work that has its
    time on an article is left out of the plan, so hours never count twice. A changed sent quote goes back to concept.

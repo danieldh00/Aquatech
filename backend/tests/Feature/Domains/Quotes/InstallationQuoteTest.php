@@ -152,6 +152,9 @@ final class InstallationQuoteTest extends TestCase
         }
         $this->putJson('/api/quotes/'.$id, $draft(['helpers' => [], 'companies' => []]))->assertOk();
         $this->putJson('/api/quotes/'.$id, $draft(null))->assertOk();
+        // Also when the kind goes to Handel and back.
+        $this->putJson('/api/quotes/'.$id, ['kind' => 'handel', 'lines' => []])->assertOk()->assertJsonPath('installation', null);
+        $this->putJson('/api/quotes/'.$id, $draft(null))->assertOk();
         $this->actingAs($admin)->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('installation.own_crew.helpers.0.name', 'Hulp');
     }
 
@@ -180,6 +183,9 @@ final class InstallationQuoteTest extends TestCase
     public function test_templates_have_five_defaults_and_make_a_post_for_a_number_of_units(): void
     {
         $this->getJson('/api/quotes/installation-templates')->assertUnauthorized();
+        $this->putJson('/api/quotes/installation-templates', [])->assertUnauthorized();
+        $this->deleteJson('/api/quotes/installation-templates/sleuven-maken')->assertUnauthorized();
+        $this->postJson('/api/quotes/installation-templates/sleuven-maken/post')->assertUnauthorized();
         $this->beheer();
         $this->getJson('/api/quotes/installation-templates')->assertOk()->assertJsonCount(5, 'templates')
             ->assertJsonPath('templates.0.name', 'Sleuven maken')->assertJsonPath('templates.0.unit_minutes_hundredths', null)->assertJsonPath('templates.2.parts.0.kind', 'kosten');
@@ -201,6 +207,29 @@ final class InstallationQuoteTest extends TestCase
         $this->getJson('/api/quotes/installation-templates')->assertOk();
         $this->putJson('/api/quotes/installation-templates', ['template' => ['name' => 'X', 'kind' => 'werk', 'unit' => 'm']])->assertForbidden();
         $this->deleteJson('/api/quotes/installation-templates/sleuven-maken')->assertForbidden();
+    }
+
+    public function test_the_article_routes_need_sign_in_a_right_and_valid_input(): void
+    {
+        $time = '/api/quotes/article-times/'.Str::uuid()->toString();
+        $this->postJson('/api/quotes/article-facts')->assertUnauthorized();
+        $this->putJson($time)->assertUnauthorized();
+        $this->actingAs(User::factory()->withRights('klanten')->create());
+        $this->postJson('/api/quotes/article-facts')->assertForbidden();
+        $this->putJson($time, ['minutes_hundredths' => 1])->assertForbidden();
+        $this->beheer();
+        $this->postJson('/api/quotes/article-facts', ['article_ids' => 'x'])->assertUnprocessable();
+    }
+
+    public function test_extreme_input_is_refused_and_never_an_error(): void
+    {
+        $this->beheer();
+        $part = ['kind' => 'artikel', 'description' => 'Buis', 'quantity' => '1000000', 'unit_price_cents' => 100, 'minutes_hundredths' => 60000000];
+        $post = fn (array $parts): array => $this->draft([$this->postLine('Werk', ['kind' => 'materiaal_werk', 'parts' => $parts])], []);
+        $this->postJson('/api/quotes/preview', $post([$part]))->assertUnprocessable()->assertJsonPath('code', 'too_large');
+        $this->postJson('/api/quotes/preview', $this->draft([], ['unplaced' => [$part]]))->assertUnprocessable()->assertJsonPath('code', 'too_large');
+        $line = $this->postLine('Werk', ['kind' => 'materiaal_werk', 'parts' => array_fill(0, 200, ['kind' => 'artikel', 'description' => 'Buis', 'quantity' => '1'])]);
+        $this->postJson('/api/quotes/preview', $this->draft(array_fill(0, 11, $line), []))->assertUnprocessable()->assertJsonValidationErrorFor('lines');
     }
 
     public function test_the_margin_of_a_post_counts_articles_hours_costs_and_travel(): void
