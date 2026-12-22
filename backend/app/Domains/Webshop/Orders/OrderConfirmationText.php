@@ -9,22 +9,25 @@ use App\Domains\Mail\MailTexts;
  * The texts of the order confirmation, word for word as the old shop sent them (hub/backend/src/webshop/
  * web-orders-mail.js `sendPlaced`, mail types `order_betaald` and `order_rekening`): to the customer the lines, the
  * totals (a business customer excl. VAT with the VAT per rate, or "btw verlegd"), shipping, delivery and billing
- * address, the note, the indicative delivery time, the personal link of a guest and the legal withdrawal text; to the company a notice with the same
- * details. `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
+ * address, the note, the indicative delivery time, the personal link of a guest and the legal text at the bottom; to the
+ * company a notice with the same details. `cooling_off_days` is null for a business order: that mail says nothing about
+ * returns (Melding: TAK-0370). A prepaid sales order (Melding: TAK-0371) has its own texts: asking for the payment (`prepay`)
+ * and confirming that it came in (`received`). `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
  *
  * @phpstan-type Place array{street: string, postcode: string, city: string}
- * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null}
+ * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
  */
 final class OrderConfirmationText
 {
-    /** Days a consumer has to withdraw (old legal-pages.js WITHDRAWAL_DAYS). */
-    public const int WITHDRAWAL_DAYS = 14;
-
     public const string SUBJECT = 'Bevestiging van je bestelling {nummer}';
 
     public const string BODY_PAID = "Beste {klant},\n\nBedankt voor je bestelling en je betaling. We hebben beide ontvangen en reserveren de artikelen voor je.\n\n{bestelling}\n\n{levertijd}\n\nJe hebt {bedrag} online betaald. Je ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
 
     public const string BODY_ON_ACCOUNT = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen en reserveren de artikelen voor je.\n\n{bestelling}\n\n{levertijd}\n\nJe bestelling gaat op rekening: je ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
+
+    public const string BODY_PREPAID = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nJe betaalt deze bestelling vooraf: {bedrag}. Zodra je betaling binnen is, maken we je bestelling klaar en ontvang je de factuur.\n\n{betaalwijze}\n\n{statuslink}";
+
+    public const string BODY_RECEIVED = "Beste {klant},\n\nWe hebben je betaling van {bedrag} ontvangen. We maken je bestelling klaar.\n\n{bestelling}\n\n{levertijd}\n\nJe ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
 
     /**
      * Subject and paragraphs of the mail to the customer.
@@ -35,24 +38,49 @@ final class OrderConfirmationText
     public static function customer(array $order): array
     {
         $link = (string) $order['link'];
+        $days = $order['cooling_off_days'];
+        $prepay = $order['prepay'] ?? null;
         $values = [
             'klant' => $order['name'],
             'nummer' => $order['number'],
-            'bedrag' => self::euro($order['total_incl_cents']),
+            'bedrag' => self::euro($prepay['amount_cents'] ?? $order['total_incl_cents']),
+            'betaalwijze' => $prepay === null ? '' : self::howToPay($prepay),
             'bestelling' => self::details($order),
             'levertijd' => self::etaSentence($order),
-            'statuslink' => $link !== '' ? "Bekijk de status van je bestelling, download de factuur of vraag een retour aan via deze persoonlijke link (bewaar deze mail en deel de link niet):\n".$link : '',
+            'statuslink' => $link !== '' ? 'Bekijk de status van je bestelling'.($days !== null ? ', download de factuur of vraag een retour aan' : ' of download de factuur')." via deze persoonlijke link (bewaar deze mail en deel de link niet):\n".$link : '',
         ];
-        // The withdrawal text is legal and always stands at the bottom.
-        $withdrawal = 'Als consument kun je binnen '.self::WITHDRAWAL_DAYS.' dagen na ontvangst herroepen: '.($link !== '' ? 'open je bestelling via de link hierboven' : 'log in')
-            .' en kies bij je bestelling Retour aanvragen, of antwoord op deze mail. Onze algemene voorwaarden, privacyverklaring en het herroepingsrecht met modelformulier staan onderaan elke pagina van de webshop.';
+        // The withdrawal text is legal and always stands at the bottom of a consumer's mail.
+        $legal = $days === null ? 'Onze algemene voorwaarden en privacyverklaring staan onderaan elke pagina van de webshop.'
+            : 'Als consument kun je binnen '.$days.' dagen na ontvangst herroepen: '.($link !== '' ? 'open je bestelling via de link hierboven' : 'log in')
+                .' en kies bij je bestelling Retour aanvragen, of antwoord op deze mail. Onze algemene voorwaarden, de privacyverklaring en het retourbeleid met het modelformulier voor herroeping staan onderaan elke pagina van de webshop.';
 
-        $text = MailTexts::resolve($order['paid'] ? 'confirmation_paid' : 'confirmation_account', ['subject' => self::SUBJECT, 'body' => $order['paid'] ? self::BODY_PAID : self::BODY_ON_ACCOUNT]);
+        [$key, $body] = match (true) {
+            $prepay !== null => ['confirmation_prepaid', self::BODY_PREPAID],
+            $order['received'] ?? false => ['confirmation_received', self::BODY_RECEIVED],
+            $order['paid'] => ['confirmation_paid', self::BODY_PAID],
+            default => ['confirmation_account', self::BODY_ON_ACCOUNT],
+        };
+        $text = MailTexts::resolve($key, ['subject' => self::SUBJECT, 'body' => $body]);
 
         return [
             'subject' => MailTemplate::subject($text['subject'], $values),
-            'paragraphs' => [...MailTemplate::paragraphs($text['body'], $values), $withdrawal],
+            'paragraphs' => [...MailTemplate::paragraphs($text['body'], $values), $legal],
         ];
+    }
+
+    /**
+     * How a prepaid order is paid: by bank transfer (when the bank account is filled in) and online (when that is on).
+     *
+     * @param  array{amount_cents: int, transfer: string, page: string|null}  $prepay
+     */
+    private static function howToPay(array $prepay): string
+    {
+        $ways = $prepay['transfer'] === '' ? [] : [$prepay['transfer']];
+        if ($prepay['page'] !== null) {
+            $ways[] = ($ways === [] ? 'Heb' : 'Of betaal online: heb')." je een account in de webshop, log dan in en open je bestelling:\n".$prepay['page'];
+        }
+
+        return $ways === [] ? 'We sturen je de betaalgegevens; je kunt ook op deze mail antwoorden.' : implode("\n\n", $ways);
     }
 
     /**
@@ -69,7 +97,7 @@ final class OrderConfirmationText
         return [
             'subject' => 'Nieuwe webshopbestelling '.$order['number'],
             'paragraphs' => [
-                'Nieuwe webshopbestelling '.$order['number'].' van '.$who.' ('.$order['email'].')'.($order['paid'] ? ', online betaald' : '').'.',
+                'Nieuwe webshopbestelling '.$order['number'].' van '.$who.' ('.$order['email'].')'.($order['paid'] ? (($order['received'] ?? false) ? ', betaling ontvangen' : ', online betaald') : (($order['prepay'] ?? null) !== null ? ', wacht op betaling' : '')).'.',
                 self::details($order),
                 ...($eta !== '' ? ['Aan de klant doorgegeven: '.$eta] : []),
             ],

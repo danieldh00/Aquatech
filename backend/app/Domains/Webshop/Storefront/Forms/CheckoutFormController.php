@@ -17,7 +17,9 @@ use App\Domains\Webshop\Orders\OrderPlacer;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -72,6 +74,7 @@ final class CheckoutFormController
         'customer_not_found' => 'Je account kon niet worden gevonden. Log opnieuw in en probeer het nog eens.',
         'guest_online_only' => 'Een bestelling als gast betaal je direct online.',
         'payment_unavailable' => 'Online betalen is nu niet mogelijk. Kies een andere betaalwijze of probeer het later opnieuw.',
+        'business_vat_invalid' => 'Dit btw-nummer is volgens VIES (de btw-database van de EU) niet geldig. Controleer het nummer, of laat het veld leeg en bestel als particulier.',
         'pickup_is_free' => 'Afhalen is gratis; vernieuw de pagina en probeer het opnieuw.',
         'guest_limit' => self::TOO_MANY_ORDERS,
         'guest_open_orders' => self::OPEN_ORDERS,
@@ -203,8 +206,16 @@ final class CheckoutFormController
         if (! array_key_exists('value', $dropshipping)) {
             return $this->again($request, $who, $fields, $dropshipping['error'], 400);
         }
+        // A VAT number of a private account means a business order, without cooling-off period (Melding: TAK-0370).
+        $typed = $who['user'] !== null && ! $business ? VatNumber::normalize(mb_substr($placed['vatNumber'] ?? '', 0, 40)) : '';
+        if ($typed !== '' && ! VatNumber::isValid($typed)) {
+            return $this->again($request, $who, $fields, 'Vul een geldig btw-nummer in, bijvoorbeeld NL123456789B01, of laat het leeg.', 400);
+        }
+        if ($typed !== '' && ($placed['businessOrder'] ?? '') !== 'ja') {
+            return $this->again($request, $who, $fields, 'Je hebt een btw-nummer ingevuld. Vink aan dat je zakelijk bestelt, zonder bedenktijd, of laat het btw-nummer leeg.', 400);
+        }
         if (($placed['terms'] ?? '') !== 'ja') {
-            return $this->again($request, $who, $fields, 'Ga akkoord met de algemene voorwaarden om te bestellen.', 400);
+            return $this->again($request, $who, $fields, 'Vink aan dat je akkoord gaat met de algemene voorwaarden en de informatie over verzending en retourneren om te bestellen.', 400);
         }
         $options = $who['payment_options'];
         $asked = $placed['paymentMethod'] ?? '';
@@ -248,12 +259,15 @@ final class CheckoutFormController
             }
         }
         try {
-            $outcome = $placer->place($input, $key);
+            $outcome = $placer->place([...$input, 'terms_version_id' => app(ShopTermsVersions::class)->current(app(NativeShopPages::class)->termsTexts($request))], $key);
         } catch (OrderRefused $refused) {
             if ($refused->reason === 'cart_not_orderable') {
                 return ProfilePageController::relative('../winkelwagen/', 303);
             }
-            $message = self::REFUSALS[$refused->reason] ?? null;
+            $reason = $refused->extra['reason'] ?? null;
+            $message = $refused->reason === 'on_account_not_allowed'
+                ? (CheckoutPage::ON_ACCOUNT_NOTES[is_string($reason) ? $reason : ''] ?? 'Op rekening bestellen kan niet met dit account. Kies een andere betaalwijze.')
+                : (self::REFUSALS[$refused->reason] ?? null);
             if ($message === null) {
                 throw $refused;
             }
@@ -333,6 +347,7 @@ final class CheckoutFormController
         // A VAT number typed by a signed-in private customer is checked and kept as evidence; the VAT stays 21%.
         if ($who['user'] !== null && ! $who['buyer']->isBusiness() && $typed !== '') {
             $input['vat_number'] = $typed;
+            $input['ordered_as_business'] = ($placed['businessOrder'] ?? '') === 'ja';
         }
 
         return $input;

@@ -257,6 +257,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .foot-legal + .foot-note { margin-top: 10px; border-top: 0; padding-top: 0; }
 .terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-size: 0.9rem; }
 .terms-check input { margin-top: 3px; }
+.terms-check[hidden] { display: none; }
 .dropship-block { margin: 14px 0; }
 .dropship-block .terms-check { margin-bottom: 8px; }
 .dropship-block .form-field[hidden] { display: none; }
@@ -373,7 +374,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .faq-topics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .faq-topics a { border: 1px solid var(--at-line); border-radius: 99px; padding: 7px 14px; font-size: 0.9rem; color: var(--at-shop-navy); text-decoration: none; background: var(--at-white); }
 .faq-topics a:hover { background: var(--at-shop-navy); border-color: var(--at-shop-navy); color: var(--at-white); }
-.faq-group { scroll-margin-top: 80px; }
+.faq-group, .cms-text h2[id] { scroll-margin-top: 80px; }
 .faq-group h3 { color: var(--at-shop-navy); font-size: 1.15rem; margin: 22px 0 10px; }
 .faq-group details, .cms-faq:has(.faq-group) details { border-radius: 10px; padding: 0; }
 .faq-group summary { list-style: none; position: relative; padding: 14px 44px 14px 16px; }

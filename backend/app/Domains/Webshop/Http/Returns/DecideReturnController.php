@@ -28,6 +28,6 @@ final class DecideReturnController
         $actor = $request->user();
         $decided = $returns->decide($return, $request->boolean('approve'), $request->string('note')->toString(), $approved, $actor);
 
-        return new JsonResponse(['return' => ReturnData::of($decided)]);
+        return new JsonResponse(['return' => ReturnData::forStaff($decided)]);
     }
 }

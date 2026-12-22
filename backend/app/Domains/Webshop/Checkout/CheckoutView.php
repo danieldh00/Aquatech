@@ -60,9 +60,10 @@ final class CheckoutView
      * @param  Choice  $choice  The country, method and totals.
      * @param  list<string>  $paymentOptions  The payment methods this visitor may choose.
      * @param  array{values: array<string, string>, error: string, analytics: bool}|null  $form  On a re-render: the filled-in values, the error and whether the page measures.
+     * @param  string  $paymentNote  Why ordering on account or paying is not possible now, else ''.
      * @return array<mixed> The view model.
      */
-    public static function apply(array $model, array $cart, array $choice, array $paymentOptions, ?array $form = null): array
+    public static function apply(array $model, array $cart, array $choice, array $paymentOptions, ?array $form = null, string $paymentNote = ''): array
     {
         $page = is_array($model['page'] ?? null) ? $model['page'] : [];
         if (($page['kind'] ?? null) !== 'checkout') {
@@ -100,6 +101,9 @@ final class CheckoutView
             'trust' => [...$trust, 'leadText' => $chosen !== null ? self::leadOf($chosen) : '', 'freeFrom' => 0, 'business' => $business, 'online' => $online],
         ];
         $page['payment'] = ['options' => $paymentOptions, 'selected' => $paymentOptions[0] ?? ''];
+        if ($paymentNote !== '') {
+            $page['payment']['note'] = $paymentNote;
+        }
         $page['submit'] = count($paymentOptions) === 1 && $paymentOptions[0] === 'online' ? 'Bestellen en betalen' : 'Bestelling plaatsen';
         if ($form !== null) {
             $page = self::withValues($page, $form['values'], $paymentOptions, $countries);
@@ -142,8 +146,11 @@ final class CheckoutView
             $page['dropship'] = ['on' => ($values['dropshipping'] ?? '') === 'ja', 'proofEmail' => $text('dropshipProofEmail')];
         }
         $asked = $values['paymentMethod'] ?? '';
-        $page['payment'] = ['options' => $paymentOptions, 'selected' => in_array($asked, $paymentOptions, true) ? $asked : ($paymentOptions[0] ?? '')];
+        $page['payment'] = [...(is_array($page['payment'] ?? null) ? $page['payment'] : []), 'options' => $paymentOptions, 'selected' => in_array($asked, $paymentOptions, true) ? $asked : ($paymentOptions[0] ?? '')];
         $page['terms'] = ($values['terms'] ?? '') === 'ja';
+        if (($values['businessOrder'] ?? '') === 'ja') {
+            $page['businessOrder'] = true;
+        }
         if (preg_match(self::ORDER_KEY, $values['orderKey'] ?? '') === 1) {
             $page['orderKey'] = $values['orderKey'];
         }

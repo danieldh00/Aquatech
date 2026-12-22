@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ final class OrderEditor
         private readonly OrderStock $stock,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
+        private readonly OnAccount $onAccount,
     ) {}
 
     /**
@@ -149,13 +151,20 @@ final class OrderEditor
                 return $order;
             }
 
+            $totals = $this->totalsOf($order, array_values($lines), $added);
+            // What a customer adds to an order on account or a paid order is invoiced afterwards, so that needs the same
+            // permission as a new order on account (Melding: TAK-0371). Staff decide for themselves.
+            if ($actor['kind'] === self::CUSTOMER && $totals['incl_cents'] > $before && ($paid || $order->payment_method === WebOrder::ON_ACCOUNT)
+                && ! $this->onAccount->decide($order->customer_id, $totals['incl_cents'] - $before)['allowed']) {
+                throw new OrderRefused(409, 'on_account_not_allowed');
+            }
+
             $changeId = (string) Str::uuid();
             $now = now();
             $rows = [];
             foreach ($added as $line) {
                 $rows[] = [...$line, 'id' => (string) Str::uuid(), 'tenant_id' => $this->tenancy->id(), 'web_order_id' => $order->id, 'created_at' => $now, 'updated_at' => $now];
             }
-            $totals = $this->totalsOf($order, array_values($lines), $added);
             DB::table('web_order_changes')->insert([
                 'id' => $changeId,
                 'tenant_id' => $this->tenancy->id(),

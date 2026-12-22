@@ -12,3 +12,5 @@ Fractional quote lines (Melding: TAK-0331): a line like 2,5 m cannot be an order
 Quote invoice stock (Melding: TAK-0331): the final invoice of a quote that has neither a work order nor a live sales order books its article lines off at finalising, like a loose sale (`QuoteStockOwner`); a credit note books back only what its invoice booked. Deposit invoices carry no articles.
 
 Work order of a quote that also has a sales order: labour only, the material stays with the order (ADR 0170).
+
+An accepted quote of a customer who may not order on account becomes an order that is paid up front (ADR 0173); see manual-sales-order.md.

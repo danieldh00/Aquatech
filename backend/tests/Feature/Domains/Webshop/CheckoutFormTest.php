@@ -271,7 +271,7 @@ final class CheckoutFormTest extends TestCase
             [['shippingMethod' => 'post'], 'Kies een verzendmethode.'],
             [['name' => 'J'], 'Vul je naam in.'],
             [['email' => 'geen-adres'], 'Vul een geldig e-mailadres in.'],
-            [['terms' => ''], 'Ga akkoord met de algemene voorwaarden om te bestellen.'],
+            [['terms' => ''], 'Vink aan dat je akkoord gaat met de algemene voorwaarden en de informatie over verzending en retourneren om te bestellen.'],
             [['paymentMethod' => 'rekening'], 'Kies hoe je wilt betalen.'],
             [['country' => 'DE', 'postcode' => '12345', 'street' => 'Hauptstrasse 1', 'city' => 'Berlin', 'expectedTotal' => '19.05'], 'Bezorging naar dit land is niet mogelijk.'],
         ];
@@ -291,7 +291,7 @@ final class CheckoutFormTest extends TestCase
         $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl']);
         $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
 
-        $response = $this->send(self::guestForm(['guest' => '', 'email' => 'iemand@anders.nl', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'vatNumber' => 'nl 123456789 b01']), [$session])->assertStatus(303);
+        $response = $this->send(self::guestForm(['guest' => '', 'email' => 'iemand@anders.nl', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'vatNumber' => 'nl 123456789 b01', 'businessOrder' => 'ja']), [$session])->assertStatus(303);
         $order = WebOrder::query()->sole();
         $response->assertHeader('Location', "../bestelling/{$order->id}/?bedankt=1");
         $this->assertSame($customer->id, $order->customer_id);
@@ -309,6 +309,77 @@ final class CheckoutFormTest extends TestCase
         $this->send(self::guestForm(['guest' => '', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d99']), [$session])
             ->assertStatus(429)->assertSee('Je hebt het afgelopen uur al veel bestellingen geplaatst.');
         $this->assertSame(10, WebOrder::query()->count());
+    }
+
+    public function test_a_vat_number_needs_the_tick_for_a_business_order_and_the_terms_are_kept_with_the_order(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'on_account_allowed' => false]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $form = ['guest' => '', 'vatNumber' => 'NL123456789B01'];
+
+        $this->send(self::guestForm($form), [$session])->assertStatus(400)->assertSee('Vink aan dat je zakelijk bestelt, zonder bedenktijd');
+        $this->send(self::guestForm([...$form, 'vatNumber' => 'NL12', 'businessOrder' => 'ja']), [$session])->assertStatus(400)->assertSee('Vul een geldig btw-nummer in');
+        // On account is not offered without permission, and refused when it is asked for anyway.
+        $refused = $this->send(self::guestForm([...$form, 'businessOrder' => 'ja', 'paymentMethod' => 'rekening']), [$session])->assertStatus(400);
+        $this->assertSame(['online'], data_get(self::drawn($refused), 'page.payment.options'));
+        $this->assertTrue(data_get(self::drawn($refused), 'page.businessOrder'));
+        $this->assertSame(0, WebOrder::query()->count());
+
+        $this->send(self::guestForm([...$form, 'businessOrder' => 'ja']), [$session])->assertStatus(303);
+        // A tick without a VAT number changes nothing.
+        $this->send(self::guestForm(['guest' => '', 'businessOrder' => 'ja', 'orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d01']), [$session])->assertStatus(303);
+        [$business, $private] = WebOrder::query()->orderBy('number')->get()->all();
+        $this->assertTrue($business->ordered_as_business);
+        $this->assertFalse($private->ordered_as_business);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/orders/'.$business->id)->assertOk()->assertJsonPath('ordered_as_business', true)->assertJsonPath('terms.version', 1);
+        $this->getJson('/api/webshop/orders/'.$private->id)->assertOk()->assertJsonPath('terms.version', 1);
+        $texts = $this->getJson('/api/webshop/orders/'.$private->id.'/terms')->assertOk()->assertJsonPath('number', 1)->json('texts');
+        $this->assertIsArray($texts);
+        $this->assertSame(['Algemene voorwaarden', 'Herroepingsrecht', 'Privacyverklaring'], array_column($texts, 'title'));
+
+        // A changed text is the next version; the earlier orders keep theirs.
+        $this->putJson('/api/webshop/content/pages/algemene-voorwaarden', ['title' => 'Algemene voorwaarden', 'body' => '<p>Nieuwe regels</p>'])->assertOk();
+        $this->postJson('/api/webshop/content/pages/algemene-voorwaarden/publish')->assertOk();
+        $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d02']))->assertStatus(303);
+        $last = WebOrder::query()->whereNull('customer_id')->sole();
+        $this->getJson('/api/webshop/orders/'.$last->id.'/terms')->assertOk()->assertJsonPath('number', 2)->assertJsonPath('texts.0.text', 'Nieuwe regels');
+        $this->getJson('/api/webshop/orders/'.$private->id.'/terms')->assertOk()->assertJsonPath('number', 1);
+    }
+
+    public function test_the_page_says_why_on_account_is_not_possible_now(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['email' => 'jan@account.nl']);
+        $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'on_account_limit_cents' => 1904]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $payment = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.payment');
+        $this->assertIsArray($payment);
+        $this->assertSame(['online'], $payment['options']);
+        $this->assertIsString($payment['note']);
+        $this->assertStringContainsString('maximale openstaande bedrag', $payment['note']);
+
+        $customer->forceFill(['on_account_limit_cents' => 1905])->save();
+        $payment = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.payment');
+        $this->assertSame(['options' => ['rekening', 'online'], 'selected' => 'rekening'], $payment);
+    }
+
+    public function test_the_withdrawal_page_goes_to_the_new_page_once_that_part_is_filled_in(): void
+    {
+        $this->visit('/pagina/herroepingsrecht/')->assertOk();
+        $this->actingAs(User::factory()->admin()->create());
+        $body = '<h2>Verzending</h2><p>Met DPD.</p><h2>Retourneren</h2><p>Stuur het terug.</p><h2>Herroepingsrecht</h2><p>Je hebt 14 dagen.</p>';
+        $publish = function (string $html): void {
+            $this->putJson('/api/webshop/content/pages/verzenden-en-retouren', ['title' => 'Verzenden en retouren', 'body' => $html])->assertOk();
+            $this->postJson('/api/webshop/content/pages/verzenden-en-retouren/publish')->assertOk();
+        };
+        $publish($body);
+        $this->visit('/pagina/herroepingsrecht/')->assertOk();
+        $publish($body.'<h3>Modelformulier voor herroeping</h3><p>Ik deel u hierbij mede dat ik onze overeenkomst herroep.</p>');
+        $this->visit('/pagina/herroepingsrecht/')->assertStatus(302)->assertHeader('Location', '../verzenden-en-retouren/#herroepingsrecht');
+        $page = data_get(self::drawn($this->visit('/pagina/verzenden-en-retouren/')->assertOk()), 'page.blocks');
+        $this->assertStringContainsString('id=\\"herroepingsrecht\\"', (string) json_encode($page));
     }
 
     public function test_the_captcha_of_the_new_stack_guards_the_form_and_is_on_the_page(): void

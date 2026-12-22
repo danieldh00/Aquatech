@@ -183,7 +183,7 @@ final class McpLookups
      */
     public function orderStatus(string $number): ?array
     {
-        $row = WebOrder::query()->toBase()->select(['id', 'number', 'status', 'name', 'total_incl_cents', 'payment_method', 'pay_status', 'created_at'])
+        $row = WebOrder::query()->toBase()->select(['id', 'number', 'status', 'name', 'total_incl_cents', 'payment_method', 'pay_status', 'source', 'created_at'])
             ->whereIn('number', self::numberCandidates($number))->first();
 
         return $row === null ? null : ['id' => self::str($row->id), ...self::orderView($row)];
@@ -198,7 +198,7 @@ final class McpLookups
     {
         $base = WebOrder::query()->toBase()->where('status', $status);
         $found = (clone $base)->count();
-        $rows = $base->select(['id', 'number', 'status', 'name', 'total_incl_cents', 'payment_method', 'pay_status', 'created_at'])
+        $rows = $base->select(['id', 'number', 'status', 'name', 'total_incl_cents', 'payment_method', 'pay_status', 'source', 'created_at'])
             ->orderBy('created_at')->orderBy('id')->limit($limit)->get();
 
         return [
@@ -217,7 +217,7 @@ final class McpLookups
         $view = [
             'nummer' => self::str($row->number), 'status' => self::str($row->status), 'klant' => self::str($row->name),
             'totaalInclBtw' => ToolInput::euros(self::num($row->total_incl_cents)), 'besteldOp' => self::moment($row->created_at),
-            'betaling' => $row->payment_method === WebOrder::ONLINE ? 'online' : 'op rekening',
+            'betaling' => $row->payment_method !== WebOrder::ONLINE ? 'op rekening' : ($row->source === 'webshop' ? 'online' : 'vooraf betalen'),
         ];
         if (is_string($row->pay_status) && $row->pay_status !== '') {
             $view['betaalstatus'] = $row->pay_status;

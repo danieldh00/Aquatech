@@ -97,6 +97,8 @@ final class TestDataSet
             if (! $customer->exists) {
                 $customer->forceFill([
                     'name' => $spec['name'], 'company_name' => $spec['company'], 'email' => $email, 'phone' => '0612345678',
+                    // One customer on account, the others pay up front (ADR 0173).
+                    'on_account_allowed' => $email === 'testklant-zakelijk@example.test',
                     'address' => "Teststraat 1\n8071 AB Nunspeet", 'customer_group' => $spec['group'], 'wholesale' => $spec['wholesale'],
                     'wholesale_discount_bp' => $spec['wholesale'] ? 1000 : 0, 'payment_days' => $spec['payment_days'], 'document_language' => 'nl',
                 ])->save();
@@ -172,6 +174,8 @@ final class TestDataSet
             'TEST-W-0006' => [$gardener, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 8, WebReturn::APPROVED, ['TEST-PE-25' => 100, 'TEST-SPR-10' => 20]],
             'TEST-W-0007' => [$business, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 30, WebReturn::COMPLETED, ['TEST-KLEP-1' => 3]],
             'TEST-W-0008' => [$private, WebOrder::CANCELLED, WebOrder::ONLINE, WebOrder::PAY_EXPIRED, null, null, ['TEST-DRUP-16' => 20]],
+            // A consumer inside the return period (ADR 0173); the business order 0004 can only get a return from staff.
+            'TEST-W-0009' => [$private, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 2, null, ['TEST-KOP-25' => 6, 'TEST-DRUP-16' => 25]],
         ];
 
         $result = [];

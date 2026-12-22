@@ -56,6 +56,8 @@ export const webReturnSchema = z.object({
   decided_at: z.nullable(z.string()),
   completed_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
+  /** The employee who entered the return; null when the customer asked for it in the shop. */
+  entered_by: z.optional(z.nullable(z.string())),
   lines: z.array(returnLineSchema),
 })
 export type WebReturn = z.infer<typeof webReturnSchema>
@@ -161,6 +163,36 @@ export function refundOrder(orderId: string, refund: { amount_cents: number; not
     body: refund,
     schema: z.object({ refund: refundSchema, refundable_cents: sensitiveNumber() }),
   })
+}
+
+const enterableSchema = z.object({
+  /** What was delivered and is not in a running or approved return. */
+  lines: z.array(z.object({ line_id: z.guid(), code: z.string(), name: z.string(), unit: z.string(), shipped: z.int(), returnable: z.int() })),
+  reasons: z.array(z.string()),
+  returns: z.array(webReturnSchema),
+})
+export type EnterableReturn = z.infer<typeof enterableSchema>
+
+/** The returns of an order and what staff can still enter a return for (ADR 0173). */
+export function fetchEnterable(orderId: string, client: ApiClient = api): Promise<EnterableReturn> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/returns`, { schema: enterableSchema })
+}
+
+export async function enterReturn(orderId: string, input: { lines: { line_id: string; qty: number }[]; reason: string; note: string }, client: ApiClient = api): Promise<WebReturn> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/returns`, { method: 'POST', body: input, schema: z.object({ return: webReturnSchema }) })
+  return result.return
+}
+
+const returnOptionsSchema = z.object({ returns: z.object({ cooling_off_days: z.int(), receipt_days: z.int() }) })
+export type ReturnOptions = z.infer<typeof returnOptionsSchema>['returns']
+
+/** The return period of consumers (Beheer > Webshop > Retouren). */
+export async function fetchReturnOptions(client: ApiClient = api): Promise<ReturnOptions> {
+  return (await client.request('/api/webshop/return-settings', { schema: returnOptionsSchema })).returns
+}
+
+export async function saveReturnOptions(options: ReturnOptions, client: ApiClient = api): Promise<ReturnOptions> {
+  return (await client.request('/api/webshop/return-settings', { method: 'PUT', body: options, schema: returnOptionsSchema })).returns
 }
 
 /** First data of the Retouren screen: the first page without filters. */

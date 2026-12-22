@@ -264,8 +264,10 @@ function customer(index: number, name: string, extra: Record<string, unknown> = 
     payment_days: null,
     document_language: 'nl',
     reminders_off: false,
+    auto_invoice: true,
     login: 'geen',
     archived: false,
+    anonymized: false,
     archived_at: null,
     created_at: '2026-12-01T09:00:00Z',
     ...extra,
@@ -837,7 +839,9 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
     route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
   )
-  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, hold_hours: 24, payment_reminder: true, account_hold_days: 14 } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/return-settings'), (route) => route.fulfill({ json: { returns: { cooling_off_days: 14, receipt_days: 5 } } }))
+  await page.route((url) => /\/api\/customers\/[^/]+\/on-account$/.test(url.pathname), (route) => route.fulfill({ json: { on_account: { allowed: true, limit_cents: 250000, open_cents: 84500, overdue: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content'), (route) => route.fulfill({ json: webshopContentView() }))
   await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
     route.fulfill({ body: tinyPng, contentType: 'image/png' }),
@@ -1184,7 +1188,7 @@ const approvedReturnId = '0193a1c2-7d4e-7f00-8a00-000000120002'
 const webOrder = {
   id: webOrderId, number: 'W2026-0012', customer_id: null, customer_group: 'particulier', status: 'verzonden', payment_method: 'online',
   pay_status: 'betaald', name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
-  paid_at: '2026-12-10T09:05:00Z', created_at: '2026-12-10T09:00:00Z', guest: false, wholesale: false, phone: '0612345678',
+  paid_at: '2026-12-10T09:05:00Z', created_at: '2026-12-10T09:00:00Z', guest: false, wholesale: false, phone: '0612345678', source: 'telefoon', allow_partial: true,
   address: { name: 'Jan Tuin', company: null, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' },
   billing_address: null, shipping_excl_cents: 595, shipping_vat_cents: 125, prices_excl: false, excl_cents: 2492, vat_cents: 523, note: null,
   cancelled_at: null,
@@ -1215,7 +1219,7 @@ async function mockReturns(page: Page): Promise<void> {
         data: [['W2026-0012', 'online', 'open'], ['W2026-0011', 'rekening', null]].map(([number, method, pay], index) => ({
           id: index === 0 ? webOrderId : '0193a1c2-7d4e-7f00-8a00-000000150009', number, customer_id: null, customer_group: 'particulier', status: 'nieuw',
           payment_method: method, pay_status: pay, name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
-          paid_at: null, created_at: '2026-12-11T08:00:00Z',
+          paid_at: null, created_at: '2026-12-11T08:00:00Z', source: 'webshop',
         })),
       },
     }),
@@ -1266,7 +1270,10 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/returns`), (route) =>
+    route.fulfill({ json: { lines: [{ line_id: '0193a1c2-7d4e-7f00-8a00-000000150002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', shipped: 2, returnable: 1 }], reasons: ['niet_nodig', 'verkeerd', 'defect', 'anders'], returns: [{ ...webReturn(approvedReturnId, 'R2026-0002', 'goedgekeurd'), entered_by: 'Medewerker' }] } }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
     route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),
   )

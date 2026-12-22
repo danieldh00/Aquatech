@@ -152,6 +152,7 @@ final class ShopFormsTest extends TestCase
     /** An open order on account of the session's customer; returns its id. */
     private function order(string $session): string
     {
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', [
             'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],

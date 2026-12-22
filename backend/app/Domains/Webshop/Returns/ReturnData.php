@@ -45,15 +45,43 @@ final class ReturnData
     }
 
     /**
+     * For staff: also which employee entered it (null when the customer asked); never shown in the shop.
+     *
+     * @return array<string, mixed>
+     */
+    public static function forStaff(WebReturn $return): array
+    {
+        return [...self::of($return), 'entered_by' => $return->entered_by_name];
+    }
+
+    /**
      * The returns of an order, oldest first.
      *
      * @return list<array<string, mixed>>
      */
     public static function ofOrder(string $orderId): array
     {
+        return array_map(self::of(...), self::records($orderId));
+    }
+
+    /**
+     * The same for staff, with who entered each return.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function ofOrderForStaff(string $orderId): array
+    {
+        return array_map(self::forStaff(...), self::records($orderId));
+    }
+
+    /**
+     * @return list<WebReturn>
+     */
+    private static function records(string $orderId): array
+    {
         $returns = WebReturn::query()->select(WebReturn::COLUMNS)->where('web_order_id', $orderId)->orderBy('created_at')
             ->with(['lines' => fn ($query) => $query->select(WebReturnLine::COLUMNS)])->get();
 
-        return array_values(array_map(self::of(...), $returns->all()));
+        return array_values($returns->all());
     }
 }

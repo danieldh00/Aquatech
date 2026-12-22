@@ -2,10 +2,12 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\Orders\OrderAccess;
 use App\Domains\Webshop\Orders\OrderBackorders;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
+use App\Domains\Webshop\Orders\PrepaymentInstructions;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +35,12 @@ final class ShowShopOrderController
             'full' => $editing !== null && OrderEditor::fullyEditable($editing, $hasShipments),
         ];
 
-        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'edit' => $edit]]);
+        // Adding to a paid order gives an extra invoice, so only for who may order on account (Melding: TAK-0371).
+        if ($edit['allowed'] && $edit['paid'] && ! app(OnAccount::class)->decide($found->customer_id, 0)['allowed']) {
+            $edit['allowed'] = false;
+        }
+        $prepayment = $found->isPrepaidSale() ? app(PrepaymentInstructions::class)->of($found) : null;
+
+        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'edit' => $edit, ...($prepayment === null ? [] : ['prepayment' => $prepayment])]]);
     }
 }

@@ -68,6 +68,8 @@ export type EntryLine = z.infer<typeof entryLineSchema>
 
 const entrySchema = z.object({
   business: z.boolean(),
+  /** How this order will be paid: on account, or up front with the reason why (ADR 0173). */
+  payment: z.optional(z.object({ method: z.enum(['online', 'rekening']), reason: z.nullable(z.enum(['not_enabled', 'overdue', 'limit'])) })),
   lines: z.array(entryLineSchema),
   totals: z.object({
     excl_cents: sensitiveNumber(),
@@ -135,7 +137,7 @@ export function priceEntry(input: EntryInput, client: ApiClient = api): Promise<
   return client.request(`${base}/order-entry/price`, { method: 'POST', body: input, schema: entrySchema })
 }
 
-/** Confirms the order: a normal order VO-<year>-<number> on account that reserves the free stock. */
+/** Confirms the order: a normal order VO-<year>-<number>, on account or paid up front, that reserves the free stock. */
 export function confirmEntry(input: EntryInput, details: EntryDetails, client: ApiClient = api): Promise<MadeOrder> {
   return client.request(`${base}/manual-orders`, { method: 'POST', body: { ...input, ...details }, schema: madeSchema })
 }

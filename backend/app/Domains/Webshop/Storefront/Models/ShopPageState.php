@@ -9,6 +9,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\Orders\ShopAddress;
+use App\Domains\Webshop\Returns\ReturnOptions;
 use App\Domains\Webshop\SeoSettings;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use App\Domains\Webshop\Storefront\Forms\ShopCart;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
  * choice, and whether search engines may index the shop. The settings are the ones of Beheer in this app (the old
  * storefront read its own copy of them).
  *
- * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string}
+ * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string, coolingOffDays?: int}
  */
 final class ShopPageState
 {
@@ -85,6 +86,8 @@ final class ShopPageState
             // The request form for a business account mails from the old app; in API mode it was never there.
             'businessForm' => false,
             'businessSent' => is_string($answer) && in_array($answer, ['ja', 'fout'], true) ? $answer : '',
+            // The cooling-off days of Beheer > Webshop > Retouren (Melding: TAK-0370).
+            'coolingOffDays' => app(ReturnOptions::class)->coolingOffDays(),
         ];
     }
 

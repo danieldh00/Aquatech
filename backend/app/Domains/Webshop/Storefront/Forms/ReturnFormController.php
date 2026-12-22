@@ -30,7 +30,6 @@ final class ReturnFormController
     /** The storefront's own texts for the API's refusal codes (REFUSALS in api-returns.js). */
     private const REFUSALS = [
         'not_shipped' => 'Een retour kan pas als de bestelling is verzonden.',
-        'period_over' => 'Een retour moet binnen '.WebReturn::RETURN_DAYS.' dagen na verzending worden aangevraagd.',
         'no_lines' => 'Kies minstens één artikel om terug te sturen.',
         'wrong_status' => 'Deze retour kan niet meer worden ingetrokken.',
         'return_not_found' => 'Retour niet gevonden.',
@@ -62,6 +61,10 @@ final class ReturnFormController
         $access = $visitor->orderAccess($request, $id);
         if ($access === null) {
             return $visitor->user($request) !== null ? $this->pages->notFound($request, '../../') : ProfilePageController::relative('../../inloggen/', 303);
+        }
+        // A business order has no returns in the shop, so there is no page to show the refusal on (Melding: TAK-0370).
+        if (! Returns::selfService($access['order'])) {
+            return self::businessOrder();
         }
         if (AccountLimit::exceeded('shop-return:'.ShopFormInput::clientKey((string) $request->ip()), self::MAX_PER_HOUR, 3600)) {
             return response('Te veel aanvragen vanaf dit adres. Probeer het later opnieuw.', 429, ['Content-Type' => 'text/plain; charset=utf-8']);
@@ -102,6 +105,9 @@ final class ReturnFormController
         if ($access === null) {
             return $visitor->user($request) !== null ? $this->pages->notFound($request, '../../../../') : ProfilePageController::relative('../../../../inloggen/', 303);
         }
+        if (! Returns::selfService($access['order'])) {
+            return self::businessOrder();
+        }
         // The return must belong to this order (the one the visitor has access to); a guest-asked return of an order that
         // was linked to an account later is withdrawn by its owner through the order (as returns.get in the storefront).
         $found = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $returnId) === 1
@@ -134,7 +140,7 @@ final class ReturnFormController
             return ['message' => self::REFUSALS['not_shipped'], 'status' => 409];
         }
         if (! $eligible['open']) {
-            return ['message' => self::REFUSALS['period_over'], 'status' => 409];
+            return ['message' => (new ReturnRefused(409, 'period_over', ['days' => $eligible['days']]))->getMessage(), 'status' => 409];
         }
         $reason = is_string($fields['reason'] ?? null) ? $fields['reason'] : '';
         if (! in_array($reason, WebReturn::REASONS, true)) {
@@ -229,7 +235,7 @@ final class ReturnFormController
 
     /**
      * The block Retourneren with the refusal and the filled-in values. Without a block (nothing returned yet and nothing
-     * shipped) the storefront shows only the message and the closed note.
+     * shipped) only the message shows.
      *
      * @param  array<mixed>|null  $returns  The block as the storefront drew it, or null.
      * @param  array<string, string|list<string>>  $fields  The form fields.
@@ -239,7 +245,7 @@ final class ReturnFormController
     public static function returnsWith(?array $returns, array $fields, string $error): array
     {
         if ($returns === null) {
-            return ['error' => $error, 'earlier' => [], 'form' => null, 'closedNote' => 'De termijn van '.WebReturn::RETURN_DAYS.' dagen om een retour aan te vragen is verstreken.'];
+            return ['error' => $error, 'earlier' => [], 'form' => null, 'closedNote' => ''];
         }
         $returns['error'] = $error;
         $form = is_array($returns['form'] ?? null) ? $returns['form'] : null;
@@ -297,6 +303,11 @@ final class ReturnFormController
         $number = floor((float) $value);
 
         return $number > 0 && $number <= PHP_INT_MAX ? (int) $number : 0;
+    }
+
+    private static function businessOrder(): Response
+    {
+        return response((new ReturnRefused(403, 'business_order'))->getMessage(), 403, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
     }
 
     /** A refusal status as the storefront passes it on (4xx or 5xx, otherwise 400). */

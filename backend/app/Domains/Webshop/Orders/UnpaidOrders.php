@@ -36,6 +36,8 @@ final class UnpaidOrders
             $orders = WebOrder::query()->select(['id', 'tenant_id', 'number', 'status', 'payment_method', 'pay_status'])
                 ->where('status', WebOrder::NEW)
                 ->where('payment_method', WebOrder::ONLINE)
+                // A prepaid sales order waits for its bank payment; staff cancel it themselves (Melding: TAK-0371).
+                ->where('source', WebOrder::SOURCE_SHOP)
                 ->where(fn ($query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
                 ->where('created_at', '<', now()->subHours($holdHours))
                 ->whereNotIn('id', $skip)

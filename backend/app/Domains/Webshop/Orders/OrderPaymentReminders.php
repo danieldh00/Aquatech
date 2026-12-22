@@ -43,6 +43,7 @@ final class OrderPaymentReminders
             ->select([...WebOrder::COLUMNS, 'tenant_id', 'guest_token_sealed'])
             ->where('status', WebOrder::NEW)
             ->where('payment_method', WebOrder::ONLINE)
+            ->where('source', WebOrder::SOURCE_SHOP)
             ->where(fn ($query) => $query->whereNull('pay_status')->orWhereIn('pay_status', [WebOrder::PAY_OPEN, WebOrder::PAY_FAILED]))
             ->whereNull('payment_reminder_sent_at')
             ->where('created_at', '<', now()->subMinutes(self::AFTER_MINUTES))

@@ -39,6 +39,7 @@ final class OrderPageModel
         'order_paid' => 'Bij een betaalde bestelling kun je alleen artikelen toevoegen of het aantal verhogen.',
         'order_not_open' => 'Deze bestelling is niet meer open. Neem contact met ons op om hem te wijzigen.',
         'payment_open' => 'Er loopt nog een betaling voor deze bestelling. Rond die eerst af of wacht tot hij verlopen is.',
+        'on_account_not_allowed' => 'Deze bestelling uitbreiden kan nu niet, omdat het extra bedrag vooraf betaald moet worden. Plaats een nieuwe bestelling of neem contact met ons op.',
         'unknown_article' => 'Dit artikelnummer kennen we niet. Controleer het nummer.',
         'invalid_quantity' => 'Vul een geldig aantal in.',
     ];
@@ -50,9 +51,6 @@ final class OrderPageModel
 
     /** The return reasons the customer can choose (REASONS in web-returns.js). */
     private const array RETURN_REASONS = ['niet_nodig' => 'Niet meer nodig', 'verkeerd' => 'Verkeerd besteld', 'defect' => 'Defect of beschadigd', 'anders' => 'Anders'];
-
-    /** Days after shipping to ask a return (RETURN_DAYS in web-returns.js). */
-    private const int RETURN_DAYS = 14;
 
     /** The VAT rate of shipping (Shipping.SHIPPING_VAT_RATE). */
     private const int SHIPPING_VAT_RATE = 21;
@@ -70,9 +68,10 @@ final class OrderPageModel
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again; null for the page itself.
      * @param  string  $orderKey  A fresh order key (crypto.randomUUID in the storefront).
      * @param  string  $opened  When the form was opened, in milliseconds (String(Date.now())).
+     * @param  string  $paymentNote  Why ordering on account or paying is not possible now, else ''.
      * @return array<string, mixed>
      */
-    public static function checkout(array $input, array $cart, array $choice, array $viewer, array $paymentOptions, bool $guest, ?array $form, string $orderKey, string $opened): array
+    public static function checkout(array $input, array $cart, array $choice, array $viewer, array $paymentOptions, bool $guest, ?array $form, string $orderKey, string $opened, string $paymentNote = ''): array
     {
         $business = $cart['prices_excl'];
         $total = $choice['summary'] !== null ? $choice['summary']['total'] : $cart['total'];
@@ -109,7 +108,7 @@ final class OrderPageModel
             ],
         ];
 
-        return self::finished(CheckoutView::apply($model, $cart, $choice, $paymentOptions, $form === null ? null : [...$form, 'analytics' => true]));
+        return self::finished(CheckoutView::apply($model, $cart, $choice, $paymentOptions, $form === null ? null : [...$form, 'analytics' => true], $paymentNote));
     }
 
     /**
@@ -147,6 +146,8 @@ final class OrderPageModel
         $online = $order['payment'] === 'online' && $pay !== null;
         $paid = $online && $pay['status'] === 'betaald';
         $waiting = $online && ! $paid && $order['status'] === 'nieuw';
+        /** @var array{transfer: string, online: bool}|null $prepaid */
+        $prepaid = $order['prepayment'] ?? null;
         /** @var array{number: string, shifted: bool}|null $vat */
         $vat = $order['vat'] ?? null;
         $shifted = $vat !== null && $vat['shifted'];
@@ -194,7 +195,7 @@ final class OrderPageModel
                 'number' => $order['number'],
                 'thanks' => $options['thanks'],
                 'thanksText' => $thanksText,
-                'placedText' => 'Geplaatst op '.self::formatDate($order['createdAt']).'. '.($online ? ($paid ? 'Je hebt online betaald.' : 'Je bestelling wordt online betaald.') : 'Je bestelling gaat op rekening.'),
+                'placedText' => 'Geplaatst op '.self::formatDate($order['createdAt']).'. '.($online ? self::paySentence($prepaid !== null, $paid) : 'Je bestelling gaat op rekening.'),
                 'business' => $business,
                 'rows' => array_map(static fn (array $line): array => [
                     'name' => $line['name'], 'code' => $line['code'], 'unit' => ShopPrices::format($business ? $line['unitExcl'] : $line['unitIncl']), 'qty' => $line['qty'],
@@ -209,7 +210,7 @@ final class OrderPageModel
                 ],
                 'vatNote' => $shifted ? 'Btw verlegd naar de afnemer'.($vat['number'] !== '' ? " (btw-nummer {$vat['number']})" : '').'.' : ($business && $vat !== null && $vat['number'] !== '' ? "Btw-nummer: {$vat['number']}" : ''),
                 'delivery' => self::delivery($order),
-                'payment' => $online ? self::payment($order, $pay, $options['payError'], $waiting) : null,
+                'payment' => $online ? [...self::payment($order, $pay, $options['payError'], $waiting), ...($waiting && $prepaid !== null ? ['prepay' => $prepaid] : [])] : null,
                 'statusLabel' => $order['statusLabel'],
                 'invoice' => $invoice !== null ? $invoice['number'] : '',
                 'fulfilment' => self::fulfilment($fulfilment),
@@ -388,6 +389,16 @@ final class OrderPageModel
         )));
     }
 
+    /** How the order is paid; a sales order (`$prepaid`) may also be paid by bank transfer (Melding: TAK-0371). */
+    private static function paySentence(bool $prepaid, bool $paid): string
+    {
+        if ($prepaid) {
+            return $paid ? 'Je betaling is ontvangen.' : 'Je betaalt deze bestelling vooraf.';
+        }
+
+        return $paid ? 'Je hebt online betaald.' : 'Je bestelling wordt online betaald.';
+    }
+
     /**
      * The payment block of an online order (paymentOf).
      *
@@ -473,7 +484,7 @@ final class OrderPageModel
         }
         /** @var list<array<string, mixed>> $items */
         $items = $view['items'];
-        /** @var array{shipped: bool, open: bool, until: mixed, lines: list<array{code: string, name: string, qty: int|float}>} $eligibility */
+        /** @var array{shipped: bool, open: bool, until: mixed, days: int, lines: list<array{code: string, name: string, qty: int|float}>} $eligibility */
         $eligibility = $view['eligibility'];
         $error = is_string($view['error'] ?? null) ? $view['error'] : '';
         /** @var array<string, mixed> $values */
@@ -531,7 +542,7 @@ final class OrderPageModel
 
         return [
             'error' => $error, 'earlier' => $earlier, 'form' => $form,
-            'closedNote' => $form !== null ? '' : (! $eligibility['open'] ? 'De termijn van '.self::RETURN_DAYS.' dagen om een retour aan te vragen is verstreken.' : 'Er is niets meer om terug te sturen.'),
+            'closedNote' => $form !== null ? '' : (! $eligibility['open'] ? 'De termijn van '.$eligibility['days'].' dagen om een retour aan te vragen is verstreken.' : 'Er is niets meer om terug te sturen.'),
         ];
     }
 

@@ -116,6 +116,7 @@ export const screens: Screen[] = [
   { name: 'price-agreements', path: './beheer/prijsafspraken', view: 'src/views/PrijsafsprakenView.vue' },
   { name: 'webshop-shipping', path: './beheer/webshop/verzenden', view: 'src/views/webshop/VerzendenView.vue' },
   { name: 'webshop-payment', path: './beheer/webshop/betalen', view: 'src/views/webshop/BetalenView.vue' },
+  { name: 'webshop-returns-settings', path: './beheer/webshop/retouren', view: 'src/views/webshop/RetourInstellingenView.vue' },
   { name: 'webshop-seo', path: './beheer/webshop/zoekmachines', view: 'src/views/webshop/ZoekmachinesView.vue' },
   {
     name: 'set-password',

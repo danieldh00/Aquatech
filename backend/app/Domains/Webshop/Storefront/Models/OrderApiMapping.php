@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Webshop\Checkout\CheckoutTotals;
+use App\Domains\Webshop\Returns\ReturnOptions;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -68,6 +69,10 @@ trait OrderApiMapping
             'packingSlip' => $slip !== null && JsValue::truthy($slip['printed_at'] ?? null) ? ['printedAt' => JsValue::string($slip['printed_at'])] : null,
             'fulfilment' => self::fulfilmentFromApi($order['fulfilment'] ?? null),
         ];
+        $prepayment = is_array($order['prepayment'] ?? null) ? $order['prepayment'] : null;
+        if ($prepayment !== null) {
+            $mapped['prepayment'] = ['transfer' => JsValue::text($prepayment['transfer'] ?? null), 'online' => JsValue::truthy($prepayment['online'] ?? null)];
+        }
         $edit = is_array($order['edit'] ?? null) ? $order['edit'] : null;
         if ($withEdit && $edit !== null) {
             $mapped['edit'] = ['allowed' => JsValue::truthy($edit['allowed'] ?? null), 'paid' => JsValue::truthy($edit['paid'] ?? null), 'full' => JsValue::truthy($edit['full'] ?? null)];
@@ -85,7 +90,7 @@ trait OrderApiMapping
      * The block Retourneren's data from the API's returns overview (api-returns.js listForOrder and eligibility).
      *
      * @param  array<string, mixed>  $overview  The API's answer: eligibility and returns.
-     * @return array{items: list<array<string, mixed>>, eligibility: array{shipped: bool, open: bool, until: mixed, lines: list<array<string, mixed>>}}
+     * @return array{items: list<array<string, mixed>>, eligibility: array{shipped: bool, open: bool, until: mixed, days: int, lines: list<array<string, mixed>>}}
      */
     public static function returnsFromApi(array $overview): array
     {
@@ -100,7 +105,7 @@ trait OrderApiMapping
             $items[] = self::returnFromApi(is_array($record) ? $record : []);
         }
 
-        return ['items' => $items, 'eligibility' => ['shipped' => JsValue::truthy($found['shipped'] ?? null), 'open' => JsValue::truthy($found['open'] ?? null), 'until' => JsValue::truthy($found['until'] ?? null) ? $found['until'] : null, 'lines' => $lines]];
+        return ['items' => $items, 'eligibility' => ['shipped' => JsValue::truthy($found['shipped'] ?? null), 'open' => JsValue::truthy($found['open'] ?? null), 'until' => JsValue::truthy($found['until'] ?? null) ? $found['until'] : null, 'days' => is_int($found['days'] ?? null) ? $found['days'] : ReturnOptions::MIN_COOLING_OFF_DAYS, 'lines' => $lines]];
     }
 
     /**

@@ -6,6 +6,7 @@ import CaptchaFields from '../CaptchaFields.vue'
 import TrustStrip from '../TrustStrip.vue'
 import CheckoutField from './CheckoutField.vue'
 import CheckoutAddressBlock from './CheckoutAddressBlock.vue'
+import { shopPolicy, useShop } from '../../context'
 import type { CheckoutContent } from '../../model'
 
 const props = defineProps<{
@@ -16,6 +17,9 @@ const props = defineProps<{
   action: string
 }>()
 const page = props.page
+const policy = shopPolicy(useShop().layout)
+/** The page about shipping and returns as a whole, without the part. */
+const policyPage = (policy.shipping || policy.returns).replace(/#.*$/, '')
 const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een andere betaalmethode: je betaalt direct op de beveiligde pagina van onze betaalprovider.', rekening: 'Op rekening: je ontvangt de factuur van ons.' }
 </script>
 
@@ -29,10 +33,11 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <input type="hidden" name="orderKey" :value="page.orderKey">
 <input v-if="page.guest" type="hidden" name="guest" value="ja">
 <h2>Je gegevens</h2>
-<p v-if="page.guest" class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk of op rekening te bestellen)? <a :href="`${root}inloggen/?volgende=afrekenen`">Log in</a> of <a :href="`${root}registreren/?volgende=afrekenen`">maak een account</a>.</p>
+<p v-if="page.guest" class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk te bestellen)? <a :href="`${root}inloggen/?volgende=afrekenen`">Log in</a> of <a :href="`${root}registreren/?volgende=afrekenen`">maak een account</a>.</p>
 <CheckoutField name="name" label="Naam" :value="page.name" autocomplete="name" />
 <CheckoutField v-if="!page.guest" name="company" :label="page.business ? 'Bedrijfsnaam' : 'Bedrijfsnaam (optioneel)'" :value="page.company" autocomplete="organization" :required="page.business" />
-<template v-if="page.vat === 'private'"><CheckoutField name="vatNumber" label="Btw-nummer (optioneel, voor zakelijke klanten)" :value="page.vatNumber" autocomplete="off" :required="false" /><p class="note" data-vat-check-status hidden></p></template>
+<template v-if="page.vat === 'private'"><CheckoutField name="vatNumber" label="Btw-nummer (optioneel, voor zakelijke klanten)" :value="page.vatNumber" autocomplete="off" :required="false" /><p class="note" data-vat-check-status hidden></p>
+<label class="terms-check" data-business-order><input type="checkbox" name="businessOrder" value="ja" :checked="page.businessOrder"><span>Ik bestel zakelijk, zonder bedenktijd</span></label></template>
 <CheckoutField v-if="page.vat === 'business'" name="vatNumber" label="Btw-nummer (optioneel, bijvoorbeeld BE0123456789)" :value="page.vatNumber" autocomplete="off" :required="false" />
 <label v-if="page.accountEmail" class="form-field"><span>E-mailadres</span><input name="email" type="email" :value="page.accountEmail" autocomplete="email" readonly><small>De bevestiging gaat naar het e-mailadres van je account; wijzigen kan in <a :href="`${root}account/profiel/`">Mijn profiel</a>.</small></label>
 <CheckoutField v-else name="email" :label="page.guest ? 'E-mailadres (hierheen sturen we de bevestiging en de link naar je bestelling)' : 'E-mailadres'" :value="page.email" autocomplete="email" type="email" />
@@ -59,13 +64,14 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <label class="terms-check"><input type="checkbox" name="dropshipping" value="ja" data-dropship :checked="page.dropship.on"><span>Dropshipping: bezorg deze bestelling rechtstreeks bij mijn eigen klant, met mijn eigen pakbon</span></label>
 <label class="form-field" data-dropship-fields><span>E-mailadres voor het afleverbewijs</span><input name="dropshipProofEmail" type="email" :value="page.dropship.proofEmail" autocomplete="off" maxlength="200"><small>Vul bij het afleveradres het adres van je klant in. Na het bestellen upload je op de pagina van de bestelling je eigen pakbon (PDF); die gaat dan in de doos in plaats van de onze.</small></label>
 </div>
-<template v-if="page.payment.options.length === 1"><h2>Betalen</h2><p class="note">{{ page.payment.options[0] === 'online' ? 'Na het bestellen betaal je online met iDEAL of een andere betaalmethode, op de beveiligde pagina van onze betaalprovider.' : texts.rekening }}</p><input v-if="page.payment.options[0] === 'online'" type="hidden" name="paymentMethod" value="online"></template>
-<template v-else><h2>Betalen</h2><label v-for="option in page.payment.options" :key="option" class="shipping-option"><input type="radio" name="paymentMethod" :value="option" :checked="option === page.payment.selected" required> <span>{{ texts[option] }}</span></label></template>
-<label class="terms-check"><input type="checkbox" name="terms" value="ja" required :checked="page.terms"><span>Ik ga akkoord met de <a :href="`${root}pagina/algemene-voorwaarden/`" target="_blank" rel="noopener">algemene voorwaarden</a> en heb de <a :href="`${root}pagina/privacyverklaring/`" target="_blank" rel="noopener">privacyverklaring</a> gelezen. Als consument heb je <a :href="`${root}pagina/herroepingsrecht/`" target="_blank" rel="noopener">herroepingsrecht</a>.</span></label>
+<h2>Betalen</h2><p v-if="page.payment.note" :class="page.payment.options.length ? 'note' : 'form-error'" role="status">{{ page.payment.note }}</p>
+<template v-if="page.payment.options.length === 1"><p class="note">{{ page.payment.options[0] === 'online' ? 'Na het bestellen betaal je online met iDEAL of een andere betaalmethode, op de beveiligde pagina van onze betaalprovider.' : texts.rekening }}</p><input v-if="page.payment.options[0] === 'online'" type="hidden" name="paymentMethod" value="online"></template>
+<template v-else><label v-for="option in page.payment.options" :key="option" class="shipping-option"><input type="radio" name="paymentMethod" :value="option" :checked="option === page.payment.selected" required> <span>{{ texts[option] }}</span></label></template>
+<label class="terms-check"><input type="checkbox" name="terms" value="ja" required :checked="page.terms"><span>Ik heb de <a :href="`${root}pagina/algemene-voorwaarden/`" target="_blank" rel="noopener">algemene voorwaarden</a> en de <a :href="`${root}${policyPage}`" target="_blank" rel="noopener">informatie over verzending en retourneren</a> gelezen en ga hiermee akkoord. Ik heb de <a :href="`${root}pagina/privacyverklaring/`" target="_blank" rel="noopener">privacyverklaring</a> gelezen.</span></label>
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <input type="hidden" name="opened" :value="page.opened">
 <CaptchaFields action="checkout" />
-<button class="button" type="submit" name="action" value="place">{{ page.submit }}</button>
+<button class="button" type="submit" name="action" value="place" :disabled="page.payment.options.length === 0">{{ page.submit }}</button>
 </form>
 <aside class="checkout-summary"><h2>Je bestelling</h2><ul><li v-for="(item, index) in page.summary.items" :key="index"><span>{{ item.text }}</span><span>{{ item.price }}</span></li><li data-ship-row :hidden="!page.summary.ship"><span data-ship-label>{{ page.summary.ship ? page.summary.ship.label : '' }}</span><span data-ship-price>{{ page.summary.ship ? page.summary.ship.price : '' }}</span></li></ul>
 <p class="checkout-total"><span data-total-caption>{{ page.summary.totalCaption }}</span><strong data-total-text>{{ page.summary.total }}</strong></p><p class="note" data-vat-note :hidden="!page.summary.vatNote">{{ page.summary.vatNote }}</p>
