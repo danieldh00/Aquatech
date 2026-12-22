@@ -9,7 +9,9 @@ on:
   workflow_run:
     workflows: [Release]
     types: [completed]
-    branches: [master]
+    # The live environment follows one branch (ADR 0167): repository variable SMOKE_BRANCH (default master; develop
+    # once apps01 follows develop). A release on the other branch only gives a skipped run.
+    branches: [master, develop]
   workflow_dispatch:
     inputs:
       wait_for_version:
@@ -32,7 +34,7 @@ env:
 
 jobs:
   rooktests:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == (vars.SMOKE_BRANCH || 'master')) }}
     runs-on: ubuntu-latest # holds secrets: never on the self-hosted VM (ADR 0159)
     environment: rooktest
     timeout-minutes: 70
@@ -42,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: master
+          ref: ${{ vars.SMOKE_BRANCH || 'master' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"

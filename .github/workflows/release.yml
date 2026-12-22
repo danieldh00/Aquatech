@@ -14,7 +14,9 @@ name: Release
 # schedule and a manual run are a safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
 on:
   push:
-    branches: [master]
+    # develop = development branch (ADR 0167): fragments merged there get their version there; the develop -> master
+    # merge carries VERSION, CHANGELOG.md and releases.js. The schedule runs on the default branch (master) only.
+    branches: [master, develop]
     paths:
       - "changes/**"
       - ".github/workflows/release.yml"
@@ -53,7 +55,7 @@ jobs:
         run: sleep 600
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: master
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           # Het push-token staat niet in de git-config: alleen de push-stap gebruikt het (via PUSH_TOKEN).
           persist-credentials: false
@@ -64,13 +66,15 @@ jobs:
         id: bump
         env:
           PUSH_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN || github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
+          case "$BRANCH" in master | develop) ;; *) echo "::error::alleen master of develop"; exit 1 ;; esac
           auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
-            git -c "http.https://github.com/.extraheader=$auth_header" fetch origin master
-            git reset --hard origin/master
+            git -c "http.https://github.com/.extraheader=$auth_header" fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
             # scripts/release/ once hub/ is gone from master (Melding: TAK-0201), the old place until then.
             if [ -f scripts/release/release-notes.js ]; then
               script=scripts/release/release-notes.js
@@ -88,11 +92,11 @@ jobs:
             # shellcheck disable=SC2086 # $files is a list of paths
             git add -A $files
             git commit -m "Release $version [skip ci]"
-            if git -c "http.https://github.com/.extraheader=$auth_header" push origin HEAD:master; then
+            if git -c "http.https://github.com/.extraheader=$auth_header" push origin "HEAD:$BRANCH"; then
               echo "bumped=true" >> "$GITHUB_OUTPUT"
               break
             fi
-            echo "Push mislukt (poging $attempt); opnieuw op de nieuwste master."
+            echo "Push mislukt (poging $attempt); opnieuw op de nieuwste $BRANCH."
             [ "$attempt" = 5 ] && exit 1
             sleep $((attempt * 5))
           done
@@ -103,4 +107,5 @@ jobs:
         if: ${{ steps.bump.outputs.bumped == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run images.yml --ref master
+          BRANCH: ${{ github.ref_name }}
+        run: gh workflow run images.yml --ref "$BRANCH"

@@ -1,6 +1,6 @@
 name: GHCR opruimen
 
-# Keeps the newest 10 image versions per package (plus latest/master/stable and their signatures) so private
+# Keeps the newest 10 image versions per package (plus latest/master/stable/develop and their signatures) so private
 # packages stay inside the storage quota. Weekly; run by hand with dry_run to see what would go.
 on:
   schedule:
