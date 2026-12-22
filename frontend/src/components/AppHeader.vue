@@ -140,9 +140,12 @@ function toggleGroup(group: NavGroup): void {
   }
 }
 
-/** A click on a head: a group with a start page unfolds while its link opens that page; on that page, and without one, it toggles. */
+/**
+ * A click on a head without a start page toggles the group. With one it opens that page and the group only unfolds: a
+ * second click must never hide the screens of the group (TAK-0351).
+ */
 function onHead(group: NavGroup): void {
-  if (group.to === undefined || isStart(group) || openGroup.value !== group.title) toggleGroup(group)
+  if (group.to === undefined || openGroup.value !== group.title) toggleGroup(group)
 }
 
 /** The element of a group head: a link when the group has a start page, else a button. */
