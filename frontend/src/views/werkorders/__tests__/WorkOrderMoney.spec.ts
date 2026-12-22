@@ -36,6 +36,7 @@ const costing = {
   lines: [line, { ...line, key: 't:KLEM', article_id: null, code: '', description: 'Klem', actual_hundredths: 100, planned_hundredths: 0, unit_cost_cents: null, cost_cents: null, origin: 'registratie' }],
   planned: costs, cost: { ...costs, complete: false }, invoiced: { amount_cents: 0, count: 0, concepts: 0, numbers: [] },
   revenue_cents: 12000, revenue_source: 'schatting', margin_cents: 5600, margin_bp: 4667, warnings: [],
+  returns: [{ article_id: ARTICLE, code: 'KBI.20.12', name: 'Knie', unit: 'st', quantity_hundredths: 200, corrected: true }],
 }
 
 const extra = {
@@ -151,7 +152,7 @@ describe('money of a work order', () => {
     const calls = stub({
       [`GET /api/workorders/${ID}/costing`]: [200, costing],
       [`POST /api/workorders/${ID}/costing/preview`]: [200, { ...costing, margin_cents: 5500, margin_bp: 4583 }],
-      [`POST /api/workorders/${ID}/costing/finalize`]: [200, { ...costing, status: 'definitief', revision: 1, finalized_by: 'Eigenaar', finalized_at: '2026-12-22T10:00:00Z' }],
+      [`POST /api/workorders/${ID}/costing/finalize`]: [200, { ...costing, status: 'definitief', returns: [], revision: 1, finalized_by: 'Eigenaar', finalized_at: '2026-12-22T10:00:00Z' }],
     })
     const wrapper = mount(WerkorderNacalculatie, { attachTo: document.body, props: { workOrderId: ID, version: '1' } })
     await flushPromises()
@@ -165,9 +166,12 @@ describe('money of a work order', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('45,8%')
 
+    // Corrected by hand before: nothing goes back to stock unless the administrator ticks it.
+    expect(wrapper.text()).toContain('KBI.20.12 Knie: 2 st terug op voorraad (daarna is al een correctie of telling geboekt)')
+    expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
     await wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.trigger('click')
     await flushPromises()
-    expect(calls[calls.length - 1]?.body).toMatchObject({ revision: 0, basis: 'b1', lines: [{ key: `a:${ARTICLE}`, actual_hundredths: 500 }, { key: 't:KLEM', actual_hundredths: 100, unit_cost_cents: null }] })
+    expect(calls[calls.length - 1]?.body).toMatchObject({ revision: 0, basis: 'b1', returns: [{ article_id: ARTICLE, book: false }], lines: [{ key: `a:${ARTICLE}`, actual_hundredths: 500 }, { key: 't:KLEM', actual_hundredths: 100, unit_cost_cents: null }] })
     expect(wrapper.text()).toContain('Definitief gemaakt door Eigenaar')
     expect(wrapper.emitted('finalized')).toHaveLength(1)
   })

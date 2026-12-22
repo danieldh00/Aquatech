@@ -1289,6 +1289,7 @@ const costing = {
   invoiced: { amount_cents: 0, count: 0, concepts: 0, numbers: [] },
   revenue_cents: 29675, revenue_source: 'offerte', margin_cents: 10875, margin_bp: 3665,
   warnings: ['Geen kostprijs voor Losse koppeling; die kosten tellen niet mee.'],
+  returns: [{ article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'KBI.20.12', name: 'Knie 20 mm × ½" met binnendraad en overgangskoppeling', unit: 'st', quantity_hundredths: 400, corrected: true }],
 }
 
 /** Meerwerk as the administrator gets it: an article and hours that wait for a decision. */

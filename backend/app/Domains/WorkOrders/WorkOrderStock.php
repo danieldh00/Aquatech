@@ -9,6 +9,7 @@ use App\Domains\Stock\StockException;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * What a work order does to the stock (ADR 0170, through the domain Stock, ADR 0030):
@@ -61,11 +62,15 @@ final class WorkOrderStock
      * Makes the stock taken by this work order exactly `$actual`: books per article only the difference with what it
      * booked before. The caller holds the lock on the work order.
      *
+     * An article in `$corrected` was put right by hand before: what comes back to stock leaves it again as a correction without
+     * the work order, so the stock stays as it is and the work order has taken exactly what it used.
+     *
      * @param  array<string, int>  $actual  article id => ten-thousandths
+     * @param  list<string>  $corrected
      *
      * @throws WorkOrderRefused
      */
-    public function settle(WorkOrder $workOrder, array $actual, ?User $actor): void
+    public function settle(WorkOrder $workOrder, array $actual, ?User $actor, array $corrected = []): void
     {
         $ids = array_values(array_unique([...array_keys($actual), ...array_keys($this->bookedOff($workOrder->id))]));
         $this->ledger->lockArticles($ids);
@@ -79,10 +84,38 @@ final class WorkOrderStock
             }
             try {
                 $this->ledger->book($articleId, -$delta, $delta > 0 ? StockMovement::ISSUE : StockMovement::RETURN, 'nacalculatie:'.$workOrder->number, 'Nacalculatie '.$workOrder->number, $actor, false, $workOrder->id);
+                if ($delta < 0 && in_array($articleId, $corrected, true)) {
+                    $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, 'nacalculatie:'.$workOrder->number, 'Was al met de hand gecorrigeerd ('.$workOrder->number.')', $actor);
+                }
             } catch (StockException $error) {
                 throw WorkOrderRefused::because('stock_refused', trim(($articles[$articleId]['code'] ?? '').': '.$error->getMessage(), ': '));
             }
         }
+    }
+
+    /**
+     * What making the nacalculatie final for the first time would put back in stock because registering or Gereed booked
+     * more off before ADR 0170 (also double, TAK-0185). `corrected`: a correction upwards or a count was booked for the article since, so the stock was
+     * probably put right by hand already.
+     *
+     * @param  array<string, int>  $actual  article id => ten-thousandths
+     * @return array<string, array{quantity: int, corrected: bool}> per article, ten-thousandths
+     */
+    public function returns(WorkOrder $workOrder, array $actual): array
+    {
+        $returns = [];
+        foreach ($this->bookedOff($workOrder->id) as $articleId => $booked) {
+            $back = $booked - ($actual[$articleId] ?? 0);
+            if ($back <= 0) {
+                continue;
+            }
+            $last = StockMovement::query()->where('work_order_id', $workOrder->id)->where('article_id', $articleId)->max('created_at');
+            $returns[$articleId] = ['quantity' => $back, 'corrected' => StockMovement::query()->where('article_id', $articleId)->whereNull('work_order_id')->where('created_at', '>=', $last)
+                ->where(static fn (Builder $query): Builder => $query->where('kind', StockMovement::COUNT)->orWhere(static fn (Builder $either): Builder => $either->where('kind', StockMovement::CORRECTION)->where('quantity', '>', 0)))
+                ->exists()];
+        }
+
+        return $returns;
     }
 
     /**

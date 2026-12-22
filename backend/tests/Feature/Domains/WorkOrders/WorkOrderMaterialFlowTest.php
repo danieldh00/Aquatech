@@ -276,6 +276,39 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->assertSame(6.0, $this->onHand());
     }
 
+    public function test_what_was_booked_twice_comes_back_only_after_a_choice_and_not_when_it_was_corrected_by_hand(): void
+    {
+        foreach (['none' => 6.0, 'by hand' => 6.0, 'by hand, back anyway' => 10.0] as $case => $left) {
+            DB::table('stock_levels')->where('article_id', $this->article->id)->update(['on_hand' => 10]);
+            $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => [$this->planned(400)]]])->assertCreated());
+            $number = $this->textOf(WorkOrder::query()->whereKey($id)->value('number'));
+            // Gereed booked the plan off twice.
+            foreach ([1, 2] as $ignored) {
+                app(StockLedger::class)->book($this->article->id, -40000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
+            }
+            $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+            if ($case !== 'none') {
+                $this->travel(1)->minutes();
+                app(StockLedger::class)->book($this->article->id, 40000, StockMovement::CORRECTION, 'handmatig', 'Dubbel afgeboekt', null);
+            }
+            $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonCount(1, 'returns')
+                ->assertJsonPath('returns.0.code', 'KOP-25')->assertJsonPath('returns.0.quantity_hundredths', 400)->assertJsonPath('returns.0.corrected', $case !== 'none');
+            $before = $this->onHand();
+            $refused = $this->finalize($id, 0)->assertConflict()->assertJsonPath('code', 'costing_returns');
+            $this->assertStringContainsString('KOP-25 4 st', $this->textOf($refused->json('message')));
+            $this->assertSame($before, $this->onHand());
+
+            $this->postJson('/api/workorders/'.$id.'/costing/finalize', ['revision' => 0, 'returns' => [['article_id' => $this->article->id, 'book' => $case !== 'by hand']]])
+                ->assertOk()->assertJsonCount(0, 'returns');
+            $this->assertSame($left, $this->onHand(), $case);
+            // The work order took exactly what it used, so a later correction books only its own difference.
+            $line = $this->listOf($this->getJson('/api/workorders/'.$id.'/costing')->json('lines.0'));
+            $this->finalize($id, 1, [['key' => $line['key'], 'kind' => 'materiaal', 'article_id' => $this->article->id, 'actual_hundredths' => 300]])->assertOk();
+            $this->assertSame($left + 1, $this->onHand(), $case);
+            $this->travelBack();
+        }
+    }
+
     public function test_a_text_line_leaves_stock_after_choosing_an_article_in_the_nacalculatie(): void
     {
         $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Leiding'])->assertCreated());

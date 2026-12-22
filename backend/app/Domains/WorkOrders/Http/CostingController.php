@@ -25,7 +25,7 @@ final class CostingController
      */
     public function show(WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules): JsonResponse
     {
-        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->of($workOrder)) : self::moduleOff();
+        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing, $costing->of($workOrder)) : self::moduleOff();
     }
 
     /**
@@ -33,7 +33,7 @@ final class CostingController
      */
     public function preview(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules): JsonResponse
     {
-        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->preview($workOrder, $request->lines() ?? [], $request->basis())) : self::moduleOff();
+        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing, $costing->preview($workOrder, $request->lines() ?? [], $request->basis())) : self::moduleOff();
     }
 
     /**
@@ -79,18 +79,18 @@ final class CostingController
         }
         /** @var User $user */
         $user = $request->user();
-        $costing->save($workOrder, $request->lines(), $request->integer('revision'), $final, $user, $request->basis());
+        $costing->save($workOrder, $request->lines(), $request->integer('revision'), $final, $user, $request->basis(), $request->returns());
         $audit->record($final ? 'nacalculatie_definitief' : 'nacalculatie_opgeslagen', $user->id, ['werkorder' => $workOrder->number]);
 
-        return self::answer($workOrder, $costing->of($workOrder));
+        return self::answer($workOrder, $costing, $costing->of($workOrder));
     }
 
     /**
-     * @param  Costing  $costing
+     * @param  Costing  $figures
      */
-    private static function answer(WorkOrder $workOrder, array $costing): JsonResponse
+    private static function answer(WorkOrder $workOrder, WorkOrderCosting $costing, array $figures): JsonResponse
     {
-        return new JsonResponse(['work_order' => ['id' => $workOrder->id, 'number' => $workOrder->number, 'title' => $workOrder->title], ...$costing], 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['work_order' => ['id' => $workOrder->id, 'number' => $workOrder->number, 'title' => $workOrder->title], ...$figures, 'returns' => $costing->returns($workOrder, $figures)], 200, ['Cache-Control' => 'no-store']);
     }
 
     /** The answer while the module Nacalculatie is off. */

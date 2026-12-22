@@ -23,6 +23,11 @@ final class CostingRequest extends FormRequest
         return [
             'revision' => [$this->routeIs('*.preview') ? 'sometimes' : 'required', 'integer', 'min:0'],
             'basis' => ['nullable', 'string', 'max:64'],
+            // Per article that would come back to stock: whether that is right (false: the stock was corrected by hand already).
+            'returns' => ['sometimes', 'array', 'max:2000'],
+            'returns.*' => ['array:article_id,book'],
+            'returns.*.article_id' => ['required', 'uuid', 'distinct'],
+            'returns.*.book' => ['required', 'boolean'],
             'lines' => [$this->routeIs('*.finalize') ? 'sometimes' : 'present', 'array', 'max:2000'],
             'lines.*' => ['array:key,kind,article_id,description,unit,actual_hundredths,unit_cost_cents'],
             'lines.*.key' => ['required', 'string', 'max:700', 'distinct:strict'],
@@ -38,6 +43,19 @@ final class CostingRequest extends FormRequest
     public function basis(): ?string
     {
         return $this->filled('basis') ? $this->string('basis')->toString() : null;
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function returns(): array
+    {
+        $returns = [];
+        foreach (array_keys($this->array('returns')) as $index) {
+            $returns[$this->string("returns.$index.article_id")->lower()->toString()] = $this->boolean("returns.$index.book");
+        }
+
+        return $returns;
     }
 
     /**

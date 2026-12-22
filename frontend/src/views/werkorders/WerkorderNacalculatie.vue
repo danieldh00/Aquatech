@@ -65,6 +65,10 @@ const outdated = ref(false)
 /** The line that is getting an article, or `new` for a line to add. */
 const picking = ref<string | null>(null)
 
+/** What the administrator chose per article that would come back to stock; without a choice: back, unless it was corrected since. */
+const returnChoice = ref<Record<string, boolean>>({})
+const returns = computed(() => (costing.value?.returns ?? []).map((line) => ({ ...line, book: returnChoice.value[line.article_id] ?? !line.corrected })))
+
 const isFinal = computed(() => costing.value?.status === 'definitief')
 const materials = computed(() => rows.value.filter((row) => row.kind !== 'overig'))
 const others = computed(() => rows.value.filter((row) => row.kind === 'overig'))
@@ -155,7 +159,15 @@ async function save(final: boolean): Promise<void> {
   const from = costing.value
   if (lines === null || from === null) return
   const ok = await saving.run(async () => {
-    show(await (final ? finalizeCosting : saveCosting)(props.workOrderId, from, lines))
+    try {
+      show(await (final
+        ? finalizeCosting(props.workOrderId, from, lines, returns.value.map((line) => ({ article_id: line.article_id, book: line.book })))
+        : saveCosting(props.workOrderId, from, lines)))
+    } catch (error) {
+      // Material that comes back and was not on the screen yet: fetch it, so there is something to choose.
+      if (error instanceof ApiError && error.code === 'costing_returns') changed()
+      throw error
+    }
   })
   if (ok && final) emit('finalized')
 }
@@ -438,6 +450,26 @@ async function exportExcel(): Promise<void> {
         >
           {{ warning }}
         </p>
+      </UiAlert>
+      <UiAlert
+        v-if="returns.length > 0"
+        tone="warning"
+      >
+        <p class="wo-costing__line">
+          Deze werkorder heeft eerder meer afgeboekt dan er is gebruikt. Wat is aangevinkt, komt bij definitief maken terug op de voorraad. Is de voorraad al met de hand gecorrigeerd? Vink het dan uit.
+        </p>
+        <label
+          v-for="line in returns"
+          :key="line.article_id"
+          class="wo-check"
+        >
+          <input
+            type="checkbox"
+            :checked="line.book"
+            @change="returnChoice[line.article_id] = !line.book"
+          >
+          <span>{{ line.code }} {{ line.name }}: {{ formatHundredths(line.quantity_hundredths) }} {{ line.unit }} terug op voorraad<template v-if="line.corrected"> (daarna is al een correctie of telling geboekt)</template></span>
+        </label>
       </UiAlert>
       <UiAlert
         v-if="costing.blockers.length > 0"

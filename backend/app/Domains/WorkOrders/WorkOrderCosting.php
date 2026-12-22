@@ -29,9 +29,12 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-type CostedLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool, cost_cents: int|null}
  * @phpstan-type Costs array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int}
  * @phpstan-type Costing array{status: string, revision: int, basis: string, finalized_at: string|null, finalized_by: string, blockers: list<string>, lines: list<CostedLine>, planned: Costs, cost: array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int, complete: bool}, invoiced: array{amount_cents: int, count: int, concepts: int, numbers: list<string>}, revenue_cents: int, revenue_source: key-of<self::REVENUE_LABELS>, margin_cents: int, margin_bp: int|null, warnings: list<string>}
+ * @phpstan-type CostingReturn array{article_id: string, code: string, name: string, unit: string, quantity_hundredths: int, corrected: bool}
  */
 final class WorkOrderCosting
 {
+    private const int PER_HUNDREDTH = Quantity::SCALE / 100;
+
     public const string MATERIAL = 'materiaal';
 
     public const string HOURS = 'uren';
@@ -99,13 +102,16 @@ final class WorkOrderCosting
      * screen started from and `$basis` the lines it showed: material or hours registered since then would otherwise count as
      * not used. Null lines: as it stands now (taking everything over).
      *
+     * `$returns` is the answer per article to returns(): true puts it back in stock, false leaves the stock as it is.
+     *
      * @param  list<CostingLineInput>|null  $lines
+     * @param  array<string, bool>  $returns
      *
      * @throws WorkOrderRefused
      */
-    public function save(WorkOrder $workOrder, ?array $lines, int $revision, bool $final, User $actor, ?string $basis = null): void
+    public function save(WorkOrder $workOrder, ?array $lines, int $revision, bool $final, User $actor, ?string $basis = null, array $returns = []): void
     {
-        DB::transaction(function () use ($workOrder, $lines, $revision, $final, $actor, $basis): void {
+        DB::transaction(function () use ($workOrder, $lines, $revision, $final, $actor, $basis, $returns): void {
             $locked = $this->book->lock($workOrder->id);
             $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $locked->id)->lockForUpdate()->first();
             if ($revision !== ($record->revision ?? 0)) {
@@ -130,12 +136,47 @@ final class WorkOrderCosting
             $record->revision++;
             $record->lines = $final ? $now : self::onlyChanges($base, $now);
             if ($final) {
-                $this->stock->settle($locked, self::perArticle($now), $actor);
+                $open = $wasFinal ? [] : array_filter($this->returnsOf($locked, $now), static fn (array $return): bool => ! isset($returns[$return['article_id']]));
+                if ($open !== []) {
+                    throw WorkOrderRefused::because('costing_returns', 'Er komt materiaal terug op de voorraad: '.implode(', ', array_map(
+                        static fn (array $return): string => $return['code'].' '.Quantity::format($return['quantity_hundredths'] * self::PER_HUNDREDTH).' '.$return['unit'], $open)).'. Kies per artikel of dat moet.');
+                }
+                $this->stock->settle($locked, self::perArticle($now), $actor, array_keys(array_filter($returns, static fn (bool $back): bool => ! $back)));
                 $record->forceFill(['status' => WorkOrderCostingRecord::FINAL, 'finalized_at' => CarbonImmutable::now(), 'finalized_by' => $actor->id, 'finalized_by_name' => mb_substr($actor->name, 0, 200)]);
             }
             $record->save();
             $this->stock->sync($locked);
         });
+    }
+
+    /**
+     * What making it final now would put back in stock because the work order booked too much off before (WorkOrderStock::returns).
+     * Empty once it is final: from then on a lower quantity is a correction the administrator makes on purpose.
+     *
+     * @param  Costing  $costing
+     * @return list<CostingReturn>
+     */
+    public function returns(WorkOrder $workOrder, array $costing): array
+    {
+        return $costing['status'] === WorkOrderCostingRecord::FINAL ? [] : $this->returnsOf($workOrder, $costing['lines']);
+    }
+
+    /**
+     * @param  list<CostingLine>|list<CostedLine>  $lines
+     * @return list<CostingReturn>
+     */
+    private function returnsOf(WorkOrder $workOrder, array $lines): array
+    {
+        $returns = $this->stock->returns($workOrder, self::perArticle($lines));
+        $articles = $this->articles->byIds(array_map(strval(...), array_keys($returns)));
+        $out = [];
+        foreach ($returns as $articleId => $return) {
+            $article = $articles[$articleId] ?? null;
+            $out[] = ['article_id' => $articleId, 'code' => $article['code'] ?? '', 'name' => $article['name'] ?? 'Onbekend artikel', 'unit' => $article['unit'] ?? '',
+                'quantity_hundredths' => intdiv($return['quantity'], self::PER_HUNDREDTH), 'corrected' => $return['corrected']];
+        }
+
+        return $out;
     }
 
     /**
@@ -409,7 +450,7 @@ final class WorkOrderCosting
     }
 
     /**
-     * @param  list<CostingLine>  $lines
+     * @param  list<CostingLine>|list<CostedLine>  $lines
      * @return array<string, int>
      */
     private static function perArticle(array $lines): array
@@ -417,7 +458,7 @@ final class WorkOrderCosting
         $actual = [];
         foreach ($lines as $line) {
             if ($line['kind'] === self::MATERIAL && $line['article_id'] !== null) {
-                $actual[$line['article_id']] = ($actual[$line['article_id']] ?? 0) + $line['actual_hundredths'] * intdiv(Quantity::SCALE, 100);
+                $actual[$line['article_id']] = ($actual[$line['article_id']] ?? 0) + $line['actual_hundredths'] * self::PER_HUNDREDTH;
             }
         }
 

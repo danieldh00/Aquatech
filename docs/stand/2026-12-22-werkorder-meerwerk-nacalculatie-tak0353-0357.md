@@ -4,5 +4,4 @@
    material, result per project with Excel; pc and mobile app. "Only once" is tested for reservation, booking and invoice.
 2. **Existing data:** finished work orders have no final nacalculatie yet. What Registering or Gereed booked before is counted, so
    making them final books only the difference.
-3. **Check by hand:** a work order in Bewaking check `werkorder-dubbel-afgeboekt` that was already corrected by hand gets that
-   correction back when made final.
+3. **Double booked in the past:** making such a work order final asks per article whether the excess goes back to stock.

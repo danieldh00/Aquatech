@@ -52,6 +52,8 @@ One owner per question, across order, work order and nacalculatie:
 ## Consequences
 - Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
   The dashboard lists finished work orders without a final nacalculatie.
-- A work order that was double booked before and corrected by hand gets the correction back when made final (the movements
-  of the correction carry no work order). Check those in Bewaking first.
+- A work order that booked too much off before (registration or Gereed) would get that back when made final, also when it was
+  corrected by hand meanwhile. So making final refuses (409 `costing_returns`) until the administrator chooses per article: back
+  in stock, or leave the stock as it is. The screen names article and quantity and proposes to leave it when a correction or
+  count was booked for the article since. Leaving it books the return and an equal correction without the work order.
 - The old comparison at sale prices is gone; planned next to actual is now in quantities and cost.

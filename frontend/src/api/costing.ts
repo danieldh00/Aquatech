@@ -46,6 +46,16 @@ export const costingSchema = z.object({
   margin_cents: z.int(),
   margin_bp: z.nullable(z.int()),
   warnings: z.array(z.string()),
+  /** What making it final would put back in stock, because the work order booked too much off in the past. */
+  returns: z.array(z.object({
+    article_id: z.guid(),
+    code: z.string(),
+    name: z.string(),
+    unit: z.string(),
+    quantity_hundredths: z.int(),
+    /** The stock was corrected or counted since, so it is probably right already. */
+    corrected: z.boolean(),
+  })),
 })
 export type Costing = z.infer<typeof costingSchema>
 
@@ -82,8 +92,8 @@ export function saveCosting(workOrderId: string, from: Pick<Costing, 'revision' 
   return client.request(base(workOrderId), { method: 'PUT', body: { revision: from.revision, basis: from.basis, lines }, schema: costingSchema })
 }
 
-export function finalizeCosting(workOrderId: string, from: Pick<Costing, 'revision' | 'basis'>, lines: CostingLineInput[], client: ApiClient = api): Promise<Costing> {
-  return client.request(`${base(workOrderId)}/finalize`, { method: 'POST', body: { revision: from.revision, basis: from.basis, lines }, schema: costingSchema })
+export function finalizeCosting(workOrderId: string, from: Pick<Costing, 'revision' | 'basis'>, lines: CostingLineInput[], returns: { article_id: string; book: boolean }[], client: ApiClient = api): Promise<Costing> {
+  return client.request(`${base(workOrderId)}/finalize`, { method: 'POST', body: { revision: from.revision, basis: from.basis, lines, returns }, schema: costingSchema })
 }
 
 export function downloadCosting(workOrderId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
