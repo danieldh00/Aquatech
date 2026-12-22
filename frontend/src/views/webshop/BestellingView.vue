@@ -76,8 +76,8 @@ const canRefund = computed(
   () => can('verkooporders.terugbetalen') && order.value !== null && order.value.payment_method === 'online' && order.value.pay_status === 'betaald' && (refunds.value?.refundable_cents ?? 0) > 0,
 )
 const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw'
-  // Paid by the deposit of its quote alone: nothing to pay back.
-  && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0)))
+  // Paid by the deposit of its quote alone: nothing to pay back, as long as nothing was shipped.
+  && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0 && (pick.value?.shipments.length ?? 0) === 0)))
 
 // A work order for the installation of this order (ADR 0170): it takes the material over; one per order.
 const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && !detail.value?.work_order)

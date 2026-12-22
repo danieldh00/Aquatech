@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\FakesPdok;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,7 @@ use Tests\TestCase;
 final class QuotePrepaymentTest extends TestCase
 {
     use FakesPdok;
+    use OrderRows;
     use RefreshDatabase;
 
     private string $providerStatus = 'open';
@@ -164,6 +166,38 @@ final class QuotePrepaymentTest extends TestCase
         $third = $this->order($quote);
         $this->postJson('/api/webshop/orders/'.$third->id.'/payment-received', ['due_cents' => $this->getJson('/api/webshop/orders/'.$third->id)->json('prepayment.due_cents')])->assertOk();
         $this->postJson('/api/webshop/orders/'.$third->id.'/cancel')->assertConflict()->assertJsonPath('code', 'paid_needs_refund');
+    }
+
+    public function test_a_covered_order_that_is_partly_shipped_keeps_its_deposit(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $line = $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines.0.id');
+        $first = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 400]]);
+        $second = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 200]]);
+        $this->shipmentRow($first->id);
+
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertConflict()->assertJsonPath('code', 'not_cancellable');
+        $this->assertSame([WebOrder::NEW, WebOrder::PAY_PAID], [$first->refresh()->status, $first->pay_status]);
+        $this->assertNull(Invoice::query()->where('web_order_id', $first->id)->where('kind', Invoice::INVOICE)->sole()->credited_at);
+        $this->assertSame(WebOrder::PAY_OPEN, $second->refresh()->pay_status);
+    }
+
+    public function test_cancelling_a_covered_order_with_a_running_payment_changes_nothing(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $line = $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines.0.id');
+        $first = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 400]]);
+        $second = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 200]]);
+        app(OrderPayments::class)->start($second);
+        // The deposit that comes free covers the second order while its online payment is still open.
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertOk();
+        $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
+
+        $this->postJson('/api/webshop/orders/'.$second->id.'/cancel')->assertConflict()->assertJsonPath('code', 'payment_running');
+        $this->assertSame([WebOrder::NEW, WebOrder::PAY_PAID], [$second->refresh()->status, $second->pay_status]);
+        $this->assertNull(Invoice::query()->where('web_order_id', $second->id)->where('kind', Invoice::INVOICE)->sole()->credited_at);
     }
 
     public function test_the_invoice_of_a_business_order_is_exactly_what_was_paid(): void
