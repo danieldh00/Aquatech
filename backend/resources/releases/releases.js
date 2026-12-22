@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.4',
+      date: '2026-12-22',
+      title: 'Veiliger updaten en herstellen op de VPS',
+      items: [
+        { text: 'Op de VPS maakt een update nu eerst een back-up en probeert de databasewijzigingen op een kopie; gaat dat mis, dan verandert er niets.', for: ['beheer'] },
+        { text: 'Na gegevensverlies op de VPS kan de database terug tot het laatste WAL-bestand op Google Drive, niet alleen tot de back-up van de nacht ervoor.', for: ['beheer'] },
+        { text: 'De wekelijkse hersteltest thuis loopt niet meer vast op de limiet van 60 aanvragen per minuut en test met de versie die in productie draait.', for: ['beheer'] },
+        { text: 'Een kopie van productie op de ontwikkelomgeving kan geen echte mail meer versturen; inlogsessies en tokens uit productie worden altijd gewist.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.101.3',
       date: '2026-12-21',
       title: 'Mollie staat nu bij Koppelingen',

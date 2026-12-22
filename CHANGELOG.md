@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.101.4
+
+Melding: TAK-0329, TAK-0330 (audit 1.101.2).
+
+- `0002-stack-bijwerken.sh`: pre-update backup + migration dry run for every stack with backups (`DB_MODE=bestaand`, `hub-prod`, or `BACKUP_HOME` in `.env`), was only `DB_MODE=bestaand`.
+- `0001-stack-aanmaken.sh`: a new stack follows channel `master` (no `stable` tag is published), so disaster recovery of `hub-prod` can pull images.
+- `0009-back-ups-beheren.sh --noodherstel-wal <folder>`: scripted restore from base backup + WAL for `DB_MODE=eigen`, with rollback to the kept data. Fix: the decrypted backup stayed in `<stack>/.herstel-*` after a restore (EXIT trap used function locals).
+- `0022-hersteltest-proxmox.sh`: waits and retries on 429 (`Retry-After`), runs the migrations with the image of the build production reports (`production.build` in `GET /api/backups/latest`), cosign-verified and pulled by digest, never a stale local copy. `lib.sh`: shared `cosign_digest` and `install_cosign`.
+- `0021-wal-archief-vps.sh --diagnose`: fingerprint of the master key.
+- `compose.yaml` passes `MAIL_SETTINGS_WIN`; `compose.uitgang-dicht.yaml` switches the copied mail settings off; `0017` sets `MAIL_SETTINGS_WIN=false`, always wipes `oauth_grants`, `shop_sessions` and the settings `healthApi`/`backupPullApi`, and deletes the copy after use; `0020` skips copied token hashes and deletes archive + key.
+- Host task 039 puts the servertaken of hub-prod on the fixed commit. Docs: noodherstel runbook, `docs/vps-develop.md`, ADR 0166 corrected.
+
 ## 1.101.3
 
 - Melding: TAK-0328. New screen `MollieView.vue` (route `/beheer/koppelingen/mollie`, right `beheer`, module `webshop`) with the existing settings `mollieApiKey` and `shopPublicUrl` via the shared `SettingsForm`; section "Webshop: online betalen" removed from Instellingen. Same setting keys, so no migration and no change to the payment flow. Beheer search finds Mollie under Koppelingen; Webshop > Betalen points to the new place.
