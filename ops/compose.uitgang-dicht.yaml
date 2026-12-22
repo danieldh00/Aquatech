@@ -1,6 +1,17 @@
 # Closes the way out of a stack (EGRESS=dicht in <stack>/.env, ADR 0164): `uitgang` gets an empty allowlist, so Laravel
 # can call no outside host at all. For a develop stack that holds a copy of production data. Use together with compose.yaml.
+# The mail settings copied from production are switched off as well (second layer next to the closed way out, TAK-0330):
+# mail only follows MAIL_MAILER (the log), never the Graph account saved in Beheer.
 services:
   uitgang:
     volumes:
       - ./docker/web/egress.dicht.conf:/etc/nginx/egress.conf:ro
+  app:
+    environment:
+      MAIL_SETTINGS_WIN: 'false'
+  queue:
+    environment:
+      MAIL_SETTINGS_WIN: 'false'
+  scheduler:
+    environment:
+      MAIL_SETTINGS_WIN: 'false'

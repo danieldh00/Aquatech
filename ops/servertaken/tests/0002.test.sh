@@ -198,6 +198,25 @@ sed -i '/^MIGRATION_DRYRUN=/d' "$STACK_DIR/.env"
 pass "production: a dry run that cannot run warns and goes on; no backup = no update; MIGRATION_DRYRUN=off skips only the dry run"
 set_env DB_MODE eigen
 
+# Stand-alone stack with backups (the VPS, TAK-0329): BACKUP_HOME in .env gives the same safety net, from its own
+# database container; without BACKUP_HOME a test stack updates as before.
+echo hhh >"$FAKE_STATE/digest"; rm -f "$DUMPS"/hub-*; : >"$FAKE_STATE/execs"; : >"$FAKE_STATE/runs"
+run || fail "eigen without backups updates"
+if grep -q 'Voorbereiding: back-up' "$WORK/out"; then fail "eigen without BACKUP_HOME must not make a backup"; fi
+echo "BACKUP_HOME=$OLD_APP_DIR" >>"$STACK_DIR/.env"
+echo iii >"$FAKE_STATE/digest"; n=$(ups); before="$(cat "$STACK_DIR/images.env")"; touch "$FAKE_STATE/migratefail"
+if run; then fail "eigen with backups: a failing dry run must stop the update"; fi
+grep -q 'migratie-proefdraai mislukt' "$WORK/out" || fail "eigen: dry-run failure reported"
+[ "$(ups)" = "$n" ] || fail "eigen: nothing started after a failed dry run"
+[ "$(cat "$STACK_DIR/images.env")" = "$before" ] || fail "eigen: images.env untouched"
+grep -q 'hub-test-db-1 pg_dump' "$FAKE_STATE/execs" || fail "eigen: safety dump from the stack's own database"
+rm "$FAKE_STATE/migratefail"
+run --force || fail "eigen with backups: update after a good dry run"
+grep -q 'Voorbereiding: migraties geslaagd op een kopie' "$WORK/out" || fail "eigen: dry run reported"
+grep -q 'ghcr.io/x/app@sha256:iii' "$STACK_DIR/images.env" || fail "eigen: new images pinned"
+sed -i '/^BACKUP_HOME=/d' "$STACK_DIR/.env"
+pass "a stand-alone stack with BACKUP_HOME gets the backup and migration dry run before an update; without it nothing changes"
+
 rm "$STACK_DIR/secrets/db_app_password"; if run --force; then fail "missing secret"; fi
 grep -q 'secrets/db_app_password ontbreekt' "$WORK/out" || fail "secret error"; echo secret >"$STACK_DIR/secrets/db_app_password"
 pass "a missing secret is refused"

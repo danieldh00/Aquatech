@@ -282,6 +282,7 @@ HOST_TASK_IDS=(
   036-queue-meer-geheugen
   037-schijfgrens-8gb
   038-hersteltest-zonder-oude-app
+  039-servertaken-audit-herstel
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -594,6 +595,20 @@ hosttask_038_hersteltest_zonder_oude_app() {
   [[ "$rc" -eq 0 ]] || return "$rc"
   echo handmatig >"$stack_dir/.hersteltest-aanleiding"
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0007-hersteltest-back-up.sh" hub-prod --installeren || true
+}
+
+# Task 039 (Melding: TAK-0329, TAK-0330): the servertaken got safer (a decrypted back-up no longer stays behind after a
+# restore from the app, shared cosign check, WAL emergency restore, safer production copy). Only puts the servertaken of
+# hub-prod on the fixed commit (0001 on an existing stack changes only the repo checkout). Restarts nothing.
+hosttask_039_servertaken_audit_herstel() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

@@ -26,6 +26,14 @@
 #              --noodherstel <file>  disaster recovery on a rebuilt server (docs/noodherstel-nieuwe-stack.md, TAK-0187):
 #                             the full restore from an encrypted dump file (with its .hmac next to it when there is
 #                             one), the same steps as "terugzetten" in the app
+#              --noodherstel-wal <map>  disaster recovery to the last archived WAL file (ADR 0165, TAK-0329), only for a
+#                             stack with its own database (DB_MODE=eigen: the VPS or a rebuilt server). <map> holds
+#                             the files downloaded from Google Drive: the newest base-*.tar.enc and every wal-*.gz.enc
+#                             after it, each with its .hmac. Checks all of them with the master key, makes a safety
+#                             dump when the database runs, stops the stack, keeps the current data in a second Docker
+#                             volume (<stack>_db_voor_herstel_<stamp>), puts the base backup in the database volume,
+#                             replays the WAL to the end in a container without network, sets the role passwords of
+#                             this stack and starts the stack (migrations included). A failure puts the kept data back.
 # Vereist:   root; docker, openssl, flock, tar; PostgreSQL 17 in the production container; servertaken 0001, 0004, 0005
 #            and 0006 done; the master key in OLD_APP_DIR/secrets/master-key.
 # Duur:      a full backup takes minutes (size of the cluster); a restore minutes plus the app start.
@@ -40,7 +48,7 @@ source "$(dirname "$0")/lib.sh"
 use_stack "${1:-}"
 require_backup_stack
 MODE="${2:-}"
-[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose|--noodherstel)$ ]] || die "geef --installeren, --aanvraag, --timer, --diagnose of --noodherstel <bestand>"
+[[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose|--noodherstel|--noodherstel-wal)$ ]] || die "geef --installeren, --aanvraag, --timer, --diagnose, --noodherstel <bestand> of --noodherstel-wal <map>"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl flock tar sha256sum
 # A stack with its own PostgreSQL (DB_MODE=eigen: the VPS or a rebuilt server) uses <stack>-db-1 (back-up-lib.sh).
@@ -208,7 +216,10 @@ full_restore() {
   local work stamp
   STARTED_AT="$(now_utc)"; SAFETY_NAME=""; PREVIOUS_SCHEMA=""
   work="$(mktemp -d "$STACK_DIR/.herstel-XXXXXX")"; chmod 700 "$work"
-  trap 'rm -rf "$work"' EXIT
+  # The path is filled in now: the trap runs when the (sub)shell ends, after this local is gone; with the name in
+  # the trap the decrypted backup stayed behind after a successful run (Melding: TAK-0329).
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
   # No update or restore test at the same time.
   exec 9>"$STACK_DIR/.update.lock"
   flock -w 900 9 || { restore_status mislukt klaar "Er loopt een update; probeer het later opnieuw."; exit 1; }
@@ -247,11 +258,149 @@ full_restore() {
   log "volledig teruggezet uit $SOURCE_LABEL"
 }
 
+# ---------- disaster recovery from base backup + WAL (ADR 0165, Melding: TAK-0329) ----------
+# The nightly dump loses up to a day; the base backup plus the archived WAL on Google Drive goes to the last WAL file
+# (at most ARCHIVE_TIMEOUT of servertaak 0021 old). Same steps as the weekly replay test on the Proxmox (0022), but
+# into the database volume of this stack. Only DB_MODE=eigen: next to the old app the server's own PITR applies.
+WAL_RESTORE_WAIT_SEC="${WAL_RESTORE_WAIT_SEC:-3600}"
+RECOVERY_MARK='# --- noodherstel-wal (servertaak 0009): tijdelijke herstelinstellingen ---'
+
+# Runs a short shell command as root in a container of the database image with the given volumes, without network.
+volume_shell() { # <command> <docker -v args...>
+  local command="$1"; shift
+  docker run --rm -i --network none "$@" "$(pg_image)" sh -c "$command"
+}
+
+wal_restore() { # <directory>
+  local source_dir="$1" work base="" segment name plain count=0 last="" volume previous stamp temp="hub-walherstel-$$" need recovering=t deadline
+  STARTED_AT="$(now_utc)"; SAFETY_NAME=""; PREVIOUS_SCHEMA=""
+  work="$(mktemp -d "$STACK_DIR/.herstel-XXXXXX")"; chmod 700 "$work"
+  # Values filled in now: the trap runs when the subshell ends, after these locals are gone.
+  # shellcheck disable=SC2064
+  trap "docker rm -f '$temp' >/dev/null 2>&1; rm -rf '$work'" EXIT
+  exec 9>"$STACK_DIR/.update.lock"
+  flock -w 900 9 || { restore_status mislukt klaar "Er loopt een update; probeer het later opnieuw."; exit 1; }
+
+  step_begin controleren "Basisback-up en WAL controleren…"
+  base="$(find "$source_dir" -maxdepth 1 -type f -name 'base-*.tar.enc' -printf '%f\n' 2>/dev/null | sort | tail -n1)"
+  if ! [[ "$base" =~ $BASE_OUT_RE ]]; then
+    step_done controleren false; restore_status mislukt klaar "Geen basisback-up (base-….tar.enc) in de map."; exit 1
+  fi
+  SOURCE_LABEL="$(json_text "Noodherstel met WAL: $base")"
+  segment="${base%.tar.enc}"; segment="${segment##*-}"
+  check_mac "$source_dir/$base" || { step_done controleren false; restore_status mislukt klaar "De basisback-up klopt niet met zijn .hmac (of het .hmac ontbreekt)."; exit 1; }
+  install -d -m 0700 "$work/wal"
+  while read -r name; do
+    [[ "$name" =~ $WAL_OUT_RE ]] || continue
+    plain="${name#wal-}"; plain="${plain%.gz.enc}"
+    # Segments from the first one the base backup needs, and every timeline history file.
+    [[ "$plain" == *.history || ! "${plain:0:24}" < "$segment" ]] || continue
+    if ! check_mac "$source_dir/$name" || ! decrypt_file "$source_dir/$name" 2>/dev/null | gzip -dc >"$work/wal/$plain" 2>/dev/null; then
+      step_done controleren false; restore_status mislukt klaar "WAL-bestand $name klopt niet met zijn .hmac of is niet te ontsleutelen."; exit 1
+    fi
+    [[ "$plain" =~ ^[0-9A-F]{24}$ ]] && { count=$((count + 1)); last="$plain"; }
+  done < <(find "$source_dir" -maxdepth 1 -type f -name 'wal-*.gz.enc' -printf '%f\n' 2>/dev/null | sort)
+  if [ ! -f "$work/wal/$segment" ]; then
+    step_done controleren false; restore_status mislukt klaar "Het eerste WAL-bestand na de basisback-up (wal-$segment.gz.enc) ontbreekt in de map; zonder is de back-up niet terug te spelen."; exit 1
+  fi
+  volume="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$PROD_DB_CONTAINER" 2>/dev/null | head -n1)"
+  if ! [[ "$volume" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]+$ ]]; then
+    step_done controleren false; restore_status mislukt klaar "Het databasevolume van $PROD_DB_CONTAINER is onbekend; start de stack eerst één keer (0002 --force)."; exit 1
+  fi
+  # Room for the unpacked base backup (compressed inside the tar it is not: about its own size) and the kept copy.
+  need=$(( $(file_kb "$source_dir/$base") * 3 )); SPACE_ERROR=""
+  enough_space_for "$need" "${DOCKER_DATA_ROOT:-/var/lib/docker}" "het terugzetten" || { step_done controleren false; restore_status mislukt klaar "$SPACE_ERROR"; exit 1; }
+  step_done controleren true
+
+  step_begin veiligheidsback-up "Veiligheidsback-up van de huidige stand…"
+  if prod_healthy; then
+    install -d -m 0700 "$DUMP_DIR"
+    SAFETY_NAME="$(safety_dump)" || { step_done veiligheidsback-up false; restore_status mislukt klaar "De veiligheidsback-up mislukte; er is niets teruggezet."; exit 1; }
+  else
+    log "de database draait niet; geen veiligheidsdump, de huidige gegevens blijven wel bewaard in een tweede volume"
+  fi
+  step_done veiligheidsback-up true
+
+  step_begin onderhoud "Stack stoppen (onderhoud)…"
+  compose stop app queue scheduler db >/dev/null 2>&1 || { step_done onderhoud false; compose up -d >/dev/null 2>&1; restore_status mislukt klaar "De stack kon niet worden gestopt; er is niets teruggezet."; exit 1; }
+  stamp="$(TZ=Europe/Amsterdam date +%Y%m%d_%H%M%S)"; previous="${volume}_voor_herstel_$stamp"
+  if ! docker volume create "$previous" >/dev/null 2>&1 \
+    || ! volume_shell 'cp -a /d/. /p/ && find /d -mindepth 1 -delete' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1; then
+    step_done onderhoud false; docker volume rm "$previous" >/dev/null 2>&1
+    compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || log "LET OP: stack start niet"
+    restore_status mislukt klaar "De huidige gegevens konden niet opzij worden gezet; er is niets teruggezet."; exit 1
+  fi
+  step_done onderhoud true
+
+  # From here the database volume is changed: any failure puts the kept data back and starts the stack.
+  wal_rollback() { # <message>
+    log "terugdraaien: $1"
+    docker rm -f "$temp" >/dev/null 2>&1
+    volume_shell 'find /d -mindepth 1 -delete && cp -a /p/. /d/' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1 \
+      || log "LET OP: de bewaarde gegevens konden niet terug; ze staan nog in volume $previous"
+    compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || log "LET OP: stack start niet na terugdraaien"
+    restore_status mislukt klaar "$1 De vorige stand draait weer (bewaard in volume $previous)."
+    exit 1
+  }
+
+  step_begin terugzetten "Basisback-up terugzetten en WAL terugspelen…"
+  decrypt_file "$source_dir/$base" 2>/dev/null \
+    | volume_shell "tar -xf - -C /d && : >/d/recovery.signal && printf '%s\n' \"\$MARK\" \"restore_command = 'cp /wal/%f %p'\" \"recovery_target_action = 'promote'\" 'archive_mode = off' >>/d/postgresql.auto.conf && chown -R postgres:postgres /d && chmod 700 /d" \
+      -e MARK="$RECOVERY_MARK" -v "$volume:/d" >/dev/null 2>&1 \
+    || { step_done terugzetten false; wal_rollback "De basisback-up liet zich niet uitpakken in het databasevolume."; }
+  chmod -R a+rX "$work/wal"
+  docker run -d --name "$temp" --network none --memory "${TEST_MEMORY:-768m}" -v "$volume:/var/lib/postgresql/data" \
+    -v "$work/wal:/wal:ro" -v "$STACK_DIR/secrets:/herstel-secrets:ro" "$(pg_image)" postgres -c shared_buffers=64MB >/dev/null 2>&1 \
+    || { step_done terugzetten false; wal_rollback "De database voor het terugspelen startte niet."; }
+  deadline=$(( $(date +%s) + WAL_RESTORE_WAIT_SEC ))
+  while (( $(date +%s) <= deadline )); do
+    recovering="$(docker exec "$temp" psql -U postgres -X -A -t -c 'SELECT pg_is_in_recovery()' 2>/dev/null | head -n1)"
+    [ "$recovering" = f ] && break
+    docker inspect -f '{{.State.Running}}' "$temp" 2>/dev/null | grep -q true || break
+    sleep "${READY_POLL_SEC:-2}"
+  done
+  if [ "$recovering" != f ]; then
+    step_done terugzetten false
+    wal_rollback "PostgreSQL rondde het terugspelen niet af: $(docker logs "$temp" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | tr -cd '[:print:]' | head -c 200)."
+  fi
+  docker logs "$temp" 2>&1 | grep -q "restored log file \"$last\"" || log "LET OP: het laatste WAL-bestand $last staat niet in het logboek; teruggespeeld tot het laatste aansluitende bestand"
+  # The base backup carries the role passwords of the old server; this stack's secrets are the ones the app uses.
+  docker exec -i "$temp" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' \
+    || { step_done terugzetten false; wal_rollback "De wachtwoorden van de databaserollen konden niet worden gezet."; }
+\set migrate_pw `cat /herstel-secrets/db_migrate_password`
+\set app_pw `cat /herstel-secrets/db_app_password`
+\set super_pw `cat /herstel-secrets/db_superuser_password`
+ALTER ROLE app_migrate PASSWORD :'migrate_pw';
+ALTER ROLE app PASSWORD :'app_pw';
+ALTER ROLE postgres PASSWORD :'super_pw';
+SQL
+  docker stop -t 300 "$temp" >/dev/null 2>&1 && docker rm "$temp" >/dev/null 2>&1 \
+    || { step_done terugzetten false; wal_rollback "De database voor het terugspelen stopte niet netjes."; }
+  # The temporary recovery settings go; the settings of the backup itself (WAL archiving of 0021) stay.
+  volume_shell 'sed -i "/^$MARK\$/,\$d" /d/postgresql.auto.conf && rm -f /d/recovery.signal' -e MARK="$RECOVERY_MARK" -v "$volume:/d" >/dev/null 2>&1 \
+    || { step_done terugzetten false; wal_rollback "De tijdelijke herstelinstellingen konden niet worden verwijderd."; }
+  step_done terugzetten true
+
+  step_begin opstarten "Migraties en app starten…"
+  compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" db >/dev/null 2>&1 || { step_done opstarten false; wal_rollback "De database startte niet op de teruggezette gegevens."; }
+  # Continue where the backup left off: stale cache entries and jobs that already ran are dropped (as full_restore).
+  prod_psql -c "DO \$\$ DECLARE name text; BEGIN FOREACH name IN ARRAY ARRAY['cache', 'cache_locks', 'jobs'] LOOP
+      IF to_regclass(format('%I.%I', '$SCHEMA', name)) IS NOT NULL THEN EXECUTE format('TRUNCATE %I.%I', '$SCHEMA', name); END IF; END LOOP; END \$\$;" >/dev/null 2>&1 \
+    || log "LET OP: cache/jobs leegmaken mislukt"
+  compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || { step_done opstarten false; wal_rollback "De app startte niet gezond op de teruggezette database."; }
+  step_done opstarten true
+  restore_status geslaagd klaar "Teruggezet uit $base met $count WAL-bestanden (tot en met $last).${SAFETY_NAME:+ Veiligheidsback-up: $SAFETY_NAME.} De vorige gegevens staan in Docker-volume $previous; verwijder dat na controle."
+  log "teruggezet uit $base met $count WAL-bestanden; vorige gegevens in volume $previous"
+}
+
 # ---------- per-record restore: read-only copy ----------
 open_scratch() {
   local work
   work="$(mktemp -d "$STACK_DIR/.herstelbron-XXXXXX")"; chmod 700 "$work"
-  trap 'rm -rf "$work"' EXIT
+  # The path is filled in now: the trap runs when the (sub)shell ends, after this local is gone; with the name in
+  # the trap the decrypted backup stayed behind after a successful run (Melding: TAK-0329).
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
   write_status herstelbron.json "{\"state\":\"bezig\",\"backup\":\"$(json_text "$SOURCE_LABEL")\",\"request_id\":\"$REQUEST_ID\",\"at\":\"$(now_utc)\"}"
   fail_scratch() { write_status herstelbron.json "{\"state\":\"mislukt\",\"backup\":\"$(json_text "$SOURCE_LABEL")\",\"request_id\":\"$REQUEST_ID\",\"message\":\"$(json_text "$1")\",\"at\":\"$(now_utc)\"}"; exit 1; }
   prod_healthy || fail_scratch "De database draait niet (healthy)."
@@ -388,6 +537,23 @@ UNIT
     rm -f "$FILES_DIR/$SOURCE_NAME" "$FILES_DIR/$SOURCE_NAME.hmac"
     cat "$STATUS_DIR/herstel.json" 2>/dev/null; echo
     exit "$full_restore_rc"
+    ;;
+  --noodherstel-wal)
+    source_dir="${3:-}"
+    [ -d "$source_dir" ] && [ ! -L "$source_dir" ] || die "geef de map met base-….tar.enc en wal-….gz.enc (elk met .hmac) als derde argument"
+    [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ] || die "--noodherstel-wal is alleen voor een stack met een eigen database (DB_MODE=eigen)"
+    [ -s "$KEY_FILE" ] || die "geen hoofdsleutel in $KEY_FILE; zet hem eerst terug uit de wachtwoordkluis"
+    for name in db_migrate_password db_app_password db_superuser_password; do
+      [ -s "$STACK_DIR/secrets/$name" ] || die "secrets/$name ontbreekt; draai eerst 0001"
+    done
+    require_cmd gzip find
+    ensure_dirs
+    REQUEST_ID="$(cat /proc/sys/kernel/random/uuid)"
+    SOURCE_KIND=bestand; SOURCE_LABEL="Noodherstel met WAL"
+    wal_restore_rc=0
+    ( wal_restore "$(cd "$source_dir" && pwd)" ) || wal_restore_rc=$?
+    cat "$STATUS_DIR/herstel.json" 2>/dev/null; echo
+    exit "$wal_restore_rc"
     ;;
   --aanvraag)
     ensure_dirs

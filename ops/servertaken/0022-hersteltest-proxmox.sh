@@ -5,8 +5,9 @@
 #            nothing connects from the VPS to the home network), checks and decrypts them with the master key that
 #            lives here and in the vault only, and restores them into throw-away containers without network:
 #              1. dump test: the newest nightly dump restored into PostgreSQL 17 (the image of compose.db.yaml), then
-#                 the migrations of the production app image run on it (`php artisan migrate`), tables and applied
-#                 migrations counted and compared with production.
+#                 the migrations of the app image production runs (the commit the pull API names, else the channel
+#                 tag `master`; only with a cosign signature of images.yml, pulled by digest) run on it
+#                 (`php artisan migrate`), tables and applied migrations counted and compared with production.
 #              2. replay test (point in time): the newest base backup plus every WAL file after it, replayed to the
 #                 end; checks that PostgreSQL finished recovery, replayed the last WAL file and has the app's tables.
 #            Each test reports its outcome to the app (Beheer > Systeem > Back-ups > Hersteltest; Bewaking warns when
@@ -18,8 +19,10 @@
 #              --installeren               weekly timer hub-hersteltest-proxmox.timer (Sunday 05:30) and one run
 #              --nu                        one run now (both tests)
 #              --diagnose                  read only: settings present, timer, last log lines
-# Vereist:   root on a Debian/Ubuntu VM on the Proxmox with Docker, curl, openssl, gzip, tar; outbound HTTPS to the
-#            production host and ghcr.io / mirror.gcr.io; free disk of three times the database size.
+# Vereist:   root on a Debian/Ubuntu VM on the Proxmox with Docker, curl, openssl, gzip, tar; cosign (--installeren
+#            installs it at a fixed version); outbound HTTPS to the production host and ghcr.io / mirror.gcr.io; free
+#            disk of three times the database size. IMAGE_SIGNATURE=off in the environment skips the signature check
+#            (emergency only, logged).
 # Duur:      minutes (download + restore + migrate; the replay depends on the WAL of the week).
 # Idempotent: yes; every run starts from scratch and cleans up.
 # Terugdraaien: `systemctl disable --now hub-hersteltest-proxmox.timer`, remove its units and /etc/aquatech-hersteltest
@@ -31,7 +34,12 @@ source "$HERE/lib.sh"
 CONFIG_DIR="${CONFIG_DIR:-/etc/aquatech-hersteltest}"
 WORK_ROOT="${WORK_ROOT:-/var/lib/aquatech-hersteltest}"
 UNITS="${SYSTEMD_DIR:-/etc/systemd/system}"
-APP_IMAGE="${APP_IMAGE:-ghcr.io/danieldh00/aquatech-app:master}"
+APP_IMAGE_REPO="${APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech-app}"
+IMAGE_SIGNATURE="${IMAGE_SIGNATURE:-required}"
+# The pull API allows 60 calls a minute and answers 429 with Retry-After beyond that (a week of WAL is hundreds of
+# files): wait and retry instead of failing (Melding: TAK-0329). API_RETRIES attempts per call, each wait capped.
+API_RETRIES="${API_RETRIES:-20}"
+API_WAIT_MAX_SEC="${API_WAIT_MAX_SEC:-90}"
 REPLAY_WAIT_SEC="${REPLAY_WAIT_SEC:-1800}"
 CURL_MAX_SEC="${CURL_MAX_SEC:-3600}"
 MODE="${1:-}"
@@ -66,15 +74,30 @@ load_config() {
   install -m 0600 /dev/null "$WORK_ROOT/.auth"
   printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$CONFIG_DIR/token")" >"$WORK_ROOT/.auth"
 }
+# One GET on the pull API. 0 = the file is in <output file>; 1 = any failure. A 429 (rate limit) waits for the
+# Retry-After the app gives (default 20 s, capped) and tries again.
 api_get() { # <path> <output file>
-  curl -fsS --proto =https --max-time "$CURL_MAX_SEC" -H "@$WORK_ROOT/.auth" -o "$2" "$BASE_URL$1"
+  local attempt code wait
+  for (( attempt = 1; attempt <= API_RETRIES; attempt++ )); do
+    code="$(curl -sS --proto =https --max-time "$CURL_MAX_SEC" -H "@$WORK_ROOT/.auth" -D "$WORK_ROOT/.headers" -o "$2" \
+      -w '%{http_code}' "$BASE_URL$1" 2>/dev/null)" || { rm -f "$2"; return 1; }
+    case "$code" in
+      200) return 0 ;;
+      429)
+        wait="$(tr -d '\r' <"$WORK_ROOT/.headers" 2>/dev/null | sed -n 's/^[Rr]etry-[Aa]fter: *\([0-9]\{1,4\}\)$/\1/p' | tail -n1)"
+        wait="${wait:-20}"; (( wait <= API_WAIT_MAX_SEC )) || wait="$API_WAIT_MAX_SEC"
+        sleep "$wait" ;;
+      *) rm -f "$2"; return 1 ;;
+    esac
+  done
+  rm -f "$2"; return 1
 }
 fetch_file() { # <name> <dir>: the file and its .hmac; both must be there
   [[ "$1" =~ ^[A-Za-z0-9.-]{1,80}$ ]] || return 1
   api_get "/api/backups/files/$1" "$2/$1" && api_get "/api/backups/files/$1.hmac" "$2/$1.hmac"
 }
 report() { # <json>
-  curl -fsS --proto =https --max-time 60 -H "@$WORK_ROOT/.auth" -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  curl -fsS --proto =https --max-time 60 --retry 5 -H "@$WORK_ROOT/.auth" -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -X POST --data-binary "$1" -o /dev/null "$BASE_URL/api/backups/restore-test-result" || log "LET OP: uitslag melden aan de app mislukt"
 }
 # One value from the API's JSON (flat keys only; no JSON is ever executed).
@@ -82,7 +105,7 @@ json_field() { grep -o "\"$2\":\(\"[^\"]*\"\|[0-9]\+\)" "$1" | head -n1 | sed 's
 
 # ---------- report bookkeeping (same shape as hersteltest.json of 0007) ----------
 STEPS=""; CHECKS=""; STARTED_AT=""; STARTED=0; STEP_STARTED=0; KIND=""; BACKUP_NAME=""; BACKUP_AT=""
-TABLES_BACKUP=0; TABLES_PROD=0; MIGRATIONS_BACKUP=0; MIGRATIONS_PROD=0; TRIGGER=gepland
+TABLES_BACKUP=0; TABLES_PROD=0; MIGRATIONS_BACKUP=0; MIGRATIONS_PROD=0; TRIGGER=gepland; PROD_BUILD=""; RUN_IMAGE=""; IMAGE_ERROR=""
 begin_run() { # <dump|keten>
   KIND="$1"; STEPS=""; CHECKS=""; STARTED="$(date +%s)"; STARTED_AT="$(now_utc)"; BACKUP_NAME=""; BACKUP_AT=""
   TABLES_BACKUP=0; TABLES_PROD=0; MIGRATIONS_BACKUP=0; MIGRATIONS_PROD=0
@@ -119,7 +142,36 @@ fetch_latest() { # <dump|base> <work>
   [[ "$BACKUP_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || BACKUP_AT=""
   TABLES_PROD="$(json_field "$2/latest.json" tables)"; MIGRATIONS_PROD="$(json_field "$2/latest.json" migrations)"
   TABLES_PROD="${TABLES_PROD:-0}"; MIGRATIONS_PROD="${MIGRATIONS_PROD:-0}"
+  PROD_BUILD="$(json_field "$2/latest.json" build)"
+  [[ "$PROD_BUILD" =~ ^[0-9a-f]{40}$ ]] || PROD_BUILD=""
   [[ "$BACKUP_NAME" =~ ^[A-Za-z0-9.-]{1,80}$ ]]
+}
+
+# The app image the migrations run with: the commit production runs (PROD_BUILD from the pull API), else the channel
+# tag `master`. Only an image signed by images.yml on master, pulled by its verified digest; a failed pull or check
+# never falls back to a local copy (Melding: TAK-0329). Sets RUN_IMAGE, or IMAGE_ERROR and returns 1.
+# APP_IMAGE in the environment names one image outright (tests, emergencies); it is checked the same way.
+resolve_app_image() {
+  local ref refs=() digest
+  RUN_IMAGE=""; IMAGE_ERROR=""
+  if [ -n "${APP_IMAGE:-}" ]; then refs=("$APP_IMAGE"); else
+    [ -z "$PROD_BUILD" ] || refs+=("$APP_IMAGE_REPO:$PROD_BUILD")
+    refs+=("$APP_IMAGE_REPO:master")
+  fi
+  if [ "$IMAGE_SIGNATURE" = off ]; then
+    log "LET OP: handtekening van het app-image wordt niet gecontroleerd (IMAGE_SIGNATURE=off)"
+    for ref in "${refs[@]}"; do
+      if docker pull -q "$ref" >/dev/null 2>&1; then RUN_IMAGE="$ref"; return 0; fi
+    done
+    IMAGE_ERROR="Het app-image ${refs[0]} kon niet worden opgehaald."; return 1
+  fi
+  command -v cosign >/dev/null 2>&1 || { IMAGE_ERROR="cosign ontbreekt op de hersteltest-VM (draai 0022 --installeren); zonder handtekeningcontrole draait er geen app-image."; return 1; }
+  for ref in "${refs[@]}"; do
+    digest="$(cosign_digest "$ref")" || { log "handtekening van $ref niet bevestigd"; continue; }
+    if docker pull -q "${ref%:*}@$digest" >/dev/null 2>&1; then RUN_IMAGE="${ref%:*}@$digest"; return 0; fi
+    log "ophalen van ${ref%:*}@$digest mislukt"
+  done
+  IMAGE_ERROR="Het app-image (${refs[*]}) heeft geen bevestigde handtekening of kon niet worden opgehaald."; return 1
 }
 
 # Checks the .hmac of a downloaded file; a missing or wrong one stops the test.
@@ -172,13 +224,17 @@ SQL
   fi
   step_done terugzetten true; check "Dump teruggezet" true
   step_begin migreren
-  docker pull -q "$APP_IMAGE" >/dev/null 2>&1 || log "LET OP: $APP_IMAGE ophalen mislukt; de lokale kopie wordt gebruikt"
+  if ! resolve_app_image; then
+    step_done migreren false; check "App-image met handtekening" false
+    finish_run mislukt "$IMAGE_ERROR"; cleanup_containers; rm -rf "$work"; return 1
+  fi
+  check "App-image met handtekening" "$([ "$IMAGE_SIGNATURE" = off ] && echo false || echo true)"
   output="$(timeout 900 docker run --rm --network "$NETWORK" --memory 512m --read-only --tmpfs /tmp \
     --tmpfs /var/www/html/bootstrap/cache:uid=82,gid=82 --tmpfs /var/www/html/storage:uid=82,gid=82 --cap-drop ALL \
     --security-opt no-new-privileges:true -e APP_ENV=production -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
     -e LOG_CHANNEL=stderr -e DB_CONNECTION=pgsql -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=aquatech -e DB_SCHEMA=hub \
     -e DB_SSLMODE=disable -e DB_USERNAME=app_migrate -e DB_PASSWORD=wegwerp -e CACHE_STORE=array -e QUEUE_CONNECTION=sync \
-    "$APP_IMAGE" php artisan migrate --force --no-interaction 2>&1)" || rc=$?
+    "$RUN_IMAGE" php artisan migrate --force --no-interaction 2>&1)" || rc=$?
   count_backup
   if [ "$rc" != 0 ]; then
     step_done migreren false; check "Migraties van de productieversie" false
@@ -278,7 +334,7 @@ run_tests() {
   exec 9>"$WORK_ROOT/.lock"
   flock -n 9 || { log "er loopt al een hersteltest"; return 0; }
   load_config
-  trap 'cleanup_containers; rm -f "$WORK_ROOT/.auth"' EXIT
+  trap 'cleanup_containers; rm -f "$WORK_ROOT/.auth" "$WORK_ROOT/.headers"' EXIT
   dump_test || rc=1
   replay_test || rc=1
   return "$rc"
@@ -302,10 +358,15 @@ case "$MODE" in
     echo "  token: $([ -s "$CONFIG_DIR/token" ] && echo aanwezig || echo ONTBREEKT)"
     echo "  hoofdsleutel: $([ -s "$KEY_FILE" ] && echo "aanwezig ($(sha256sum "$KEY_FILE" | cut -c1-12))" || echo ONTBREEKT)"
     echo "  timer: $(systemctl is-active hub-hersteltest-proxmox.timer 2>/dev/null || true)"
-    echo "  images: postgres $PG_IMAGE, app $APP_IMAGE"
+    echo "  images: postgres $PG_IMAGE, app ${APP_IMAGE:-$APP_IMAGE_REPO (versie van productie, anders master)}"
+    echo "  cosign: $(command -v cosign >/dev/null 2>&1 && echo aanwezig || echo "ONTBREEKT (--installeren zet het neer)")"
     journalctl -u hub-hersteltest-proxmox.service -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
     ;;
   --installeren)
+    if [ "$IMAGE_SIGNATURE" != off ] && ! command -v cosign >/dev/null 2>&1 && [ ! -x "${COSIGN_BIN:-/nonexistent}" ]; then
+      require_cmd curl sha256sum
+      install_cosign; log "cosign $COSIGN_VERSION geïnstalleerd"
+    fi
     cat >"$UNITS/hub-hersteltest-proxmox.service" <<UNIT
 [Unit]
 Description=AquaTech hersteltest van de productieback-ups (servertaak 0022)

@@ -36,8 +36,9 @@ echo "docker $*" >>"$FAKE_STATE/calls"
 all="$*"
 case "$1" in
   compose) case "$all" in *" up "*) [ -z "${FAKE_UP_FAIL:-}" ] || exit 1 ;; *" stop "*) ;; esac ;;
-  inspect) case "$all" in *Health*) echo "${FAKE_HEALTH:-healthy}" ;; *) echo postgres:17 ;; esac ;;
-  cp|run|network|rm) ;;
+  inspect) case "$all" in *Health*) echo "${FAKE_HEALTH:-healthy}" ;; *Mounts*) echo "${FAKE_VOLUME-hub-prod_db}" ;; *) echo postgres:17 ;; esac ;;
+  run) case "$all" in *"tar -xf"*) cat >/dev/null; [ -z "${FAKE_UNPACK_FAIL:-}" ] || exit 1 ;; esac ;;
+  cp|network|rm|volume|stop|logs) ;;
   exec)
     case "$all" in
       *pg_basebackup*)
@@ -51,6 +52,7 @@ case "$1" in
       *psql*)
         input="$(cat 2>/dev/null || true)"; echo "SQL $all $input" >>"$FAKE_STATE/sql"
         case "$all" in
+          *pg_is_in_recovery*) echo "${FAKE_RECOVERING:-f}" ;;
           *server_version_num*) echo "${FAKE_PG_VERSION:-170002}" ;;
           *"SHOW summarize_wal"*) echo on ;;
           *"voor_herstel_%"*) printf '%s\n' ${FAKE_OLD_SCHEMAS:-} ;;
@@ -235,6 +237,7 @@ request "{\"id\":\"$ID\",\"action\":\"terugzetten\",\"source\":\"bestand\",\"nam
 run hub-prod --aanvraag || fail "restore from upload"
 grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "upload restore"
 grep -q '"source":"bestand"' "$STATUS_DIR/herstel.json" || fail "source recorded"
+[ -z "$(find "$STACK_DIR" -maxdepth 1 -name '.herstel-*')" ] || fail "decrypted backup removed after a successful restore"
 pass "an uploaded or Drive file is checked (decrypt, HMAC, content) before anything changes"
 
 # Disaster recovery on a rebuilt server (TAK-0187): a fetched dump file, own PostgreSQL (DB_MODE=eigen).
@@ -250,8 +253,52 @@ grep -q 'exec -i hub-prod-db-1 psql' "$FAKE_STATE/calls" || fail "own PostgreSQL
 grep -q 'exec -i aquatech-postgres' "$FAKE_STATE/calls" && fail "never the old app's database on a rebuilt server"
 grep -q 'compose -f .*compose.db.yaml' "$FAKE_STATE/calls" || fail "compose with the own database"
 [ -z "$(ls "$REQUEST_DIR/herstelbestanden" | grep -v '^3c1b8e1e')" ] || fail "copied file cleaned up"
-printf 'STACK_NAME=hub-prod\nDB_MODE=bestaand\n' >"$STACK_DIR/.env"
 pass "--noodherstel restores a fetched file into the own PostgreSQL of a rebuilt server"
+
+# Disaster recovery to the last WAL file (ADR 0165, TAK-0329): base backup + WAL from Drive into the stack's own volume.
+seal() { # <plain file> <encrypted file>: encrypted with the master key, with .hmac
+  openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY" <"$1" >"$2"
+  mac_key="$( { printf 'aquatech-dump-hmac\n'; cat "$KEY"; } | sha256sum | cut -d' ' -f1)"
+  openssl dgst -sha256 -mac HMAC -macopt "hexkey:$mac_key" -r "$2" | cut -d' ' -f1 >"$2.hmac"
+}
+WALDIR="$WORK/drive-wal"; mkdir -p "$WALDIR" "$WORK/basedir" "$STACK_DIR/secrets"
+for name in db_migrate_password db_app_password db_superuser_password; do echo geheim >"$STACK_DIR/secrets/$name"; done
+echo 17 >"$WORK/basedir/PG_VERSION"; tar -cf "$WORK/base.tar" -C "$WORK/basedir" PG_VERSION
+seal "$WORK/base.tar" "$WALDIR/base-20261220-020000-000000010000000000000003.tar.enc"
+for segment in 000000010000000000000002 000000010000000000000003 000000010000000000000004; do
+  head -c 512 /dev/urandom | gzip -c >"$WORK/$segment.gz"; seal "$WORK/$segment.gz" "$WALDIR/wal-$segment.gz.enc"
+done
+run hub-prod --noodherstel-wal && fail "directory required"
+run hub-prod --noodherstel-wal "$WALDIR" || fail "WAL restore: $(cat "$STATUS_DIR/herstel.json")"
+grep -q '"state":"geslaagd"' "$STATUS_DIR/herstel.json" || fail "WAL restore geslaagd"
+grep -q 'met 2 WAL-bestanden (tot en met 000000010000000000000004)' "$STATUS_DIR/herstel.json" || fail "only WAL from the base backup's first segment counts"
+grep -q 'stop app queue scheduler db' "$FAKE_STATE/calls" || fail "stack stopped, database included"
+grep -q 'docker volume create hub-prod_db_voor_herstel_' "$FAKE_STATE/calls" || fail "current data kept in a second volume"
+grep -q 'docker run --rm -i --network none .*-v hub-prod_db:/d .*tar -xf' "$FAKE_STATE/calls" || fail "base backup unpacked into the database volume without network"
+grep -q 'docker run -d --name hub-walherstel-.* --network none .*-v hub-prod_db:/var/lib/postgresql/data' "$FAKE_STATE/calls" || fail "replay in a container without network"
+grep -q "ALTER ROLE app PASSWORD :'app_pw'" "$FAKE_STATE/sql" || fail "role passwords of this stack set"
+if grep -q 'geheim' "$FAKE_STATE/calls"; then fail "no password on a command line"; fi
+grep -q 'recovery.signal' "$FAKE_STATE/calls" || fail "recovery settings written and removed"
+[ -z "$(find "$STACK_DIR" -maxdepth 1 -name '.herstel-*')" ] || fail "decrypted WAL removed"
+pass "--noodherstel-wal puts base backup + WAL into the own database volume, keeps the old data and sets this stack's passwords"
+
+FAKE_UP_FAIL=1 run hub-prod --noodherstel-wal "$WALDIR" && fail "a stack that does not start must fail"
+grep -q '"state":"mislukt"' "$STATUS_DIR/herstel.json" || fail "failed WAL restore reported"
+grep -q "find /d -mindepth 1 -delete && cp -a /p/. /d/" "$FAKE_STATE/calls" || fail "kept data put back after a failure"
+FAKE_RECOVERING=t WAL_RESTORE_WAIT_SEC=0 run hub-prod --noodherstel-wal "$WALDIR" && fail "unfinished recovery must fail"
+grep -q 'rondde het terugspelen niet af' "$STATUS_DIR/herstel.json" || fail "unfinished recovery reported"
+printf 'x' >>"$WALDIR/wal-000000010000000000000004.gz.enc"
+run hub-prod --noodherstel-wal "$WALDIR" && fail "tampered WAL must be refused"
+grep -q 'klopt niet met zijn .hmac' "$STATUS_DIR/herstel.json" || fail "tampered WAL reported"
+grep -q 'volume create' "$FAKE_STATE/calls" && fail "nothing touched for a tampered WAL"
+rm "$WALDIR"/wal-000000010000000000000003.gz.enc*
+seal "$WORK/000000010000000000000004.gz" "$WALDIR/wal-000000010000000000000004.gz.enc"
+run hub-prod --noodherstel-wal "$WALDIR" && fail "missing first segment must be refused"
+grep -q 'eerste WAL-bestand na de basisback-up' "$STATUS_DIR/herstel.json" || fail "missing first segment explained"
+printf 'STACK_NAME=hub-prod\nDB_MODE=bestaand\n' >"$STACK_DIR/.env"
+run hub-prod --noodherstel-wal "$WALDIR" && fail "only for a stack with its own database"
+grep -q 'alleen voor een stack met een eigen database' "$WORK/out" || fail "bestaand refused with the reason"
+pass "--noodherstel-wal rolls back on failure and refuses a tampered or incomplete WAL set and a shared database"
 
 request "{\"id\":\"$ID\",\"action\":\"bron-openen\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
 run hub-prod --aanvraag || fail "open copy"
