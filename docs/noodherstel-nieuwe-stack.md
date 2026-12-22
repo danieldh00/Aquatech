@@ -6,7 +6,9 @@ run as root from a fixed commit SHA (see `ops/README.md`). The old app has its o
 (`deploy/apps01/README.md`, *Noodherstel na verlies van apps01*); it is only needed for the fallback.
 
 Target: the app runs again with the data of the newest backup. Expected loss: everything after that backup
-(the nightly dump, or the last physical backup when its disk survived). Expected time: 1 to 2 hours, most of it the
+(the nightly dump, or the last physical backup when its disk survived). On the VPS (WAL archive on Google Drive,
+ADR 0165) the loss is at most the last WAL segments that did not reach Drive (archive every 15 minutes, Drive round
+every hour): use *Restore from base backup + WAL* below instead of step 5. Expected time: 1 to 2 hours, most of it the
 server install and the restore itself.
 
 ## What must exist outside the server (check twice a year)
@@ -49,6 +51,7 @@ Check: Beheer > Systeem > Back-ups shows the fingerprint of the master key; comp
    `APP_URL`/`APP_DOMAIN` as before and the commit SHA of the newest release:
    `APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=eigen ops/servertaken/0001-stack-aanmaken.sh hub-prod <sha>`.
    Then `0002-stack-bijwerken.sh hub-prod --force`: pulls the signed images, makes the empty schema and starts the stack.
+   A new stack follows the image channel `master`, the only channel `images.yml` publishes (TAK-0329).
 4. **Backup file on the server.** Copy the downloaded `hub-<date>-<time>.dump.enc` and its `.hmac` to a folder that only
    root can read (for example `/root/noodherstel/`).
 5. **Restore.** `ops/servertaken/0009-back-ups-beheren.sh hub-prod --noodherstel /root/noodherstel/hub-<date>-<time>.dump.enc`.
@@ -64,11 +67,36 @@ Check: Beheer > Systeem > Back-ups shows the fingerprint of the master key; comp
 8. **Check.** Bewaking shows no errors; Beheer > Systeem > Back-ups shows a new full backup; a quote, an invoice PDF and
    a webshop order open; a test mail arrives.
 
+## Restore from base backup + WAL (VPS, ADR 0165; Melding: TAK-0329)
+
+For a stack with its own database whose WAL archive is on Google Drive. It brings the database back to the last
+archived WAL segment instead of the last nightly dump. Use it on a rebuilt server (after steps 1 to 3) or on the running
+server when the data is damaged.
+
+1. **Master key.** `0021-wal-archief-vps.sh <stack> --sleutel-zetten` and paste the master key from the vault
+   (on a rebuilt server; an existing key is never overwritten). `0021 --diagnose` shows its fingerprint.
+2. **Files from Google Drive.** In the back-up folder on Drive: from subfolder `base` the newest
+   `base-<stamp>-<segment>.tar.enc` with its `.hmac`; from subfolder `wal` every `wal-*.gz.enc` with its `.hmac`
+   (older ones than the base are ignored). Put them all in one folder that only root can read, for example
+   `/root/noodherstel/`.
+3. **Restore.** `ops/servertaken/0009-back-ups-beheren.sh <stack> --noodherstel-wal /root/noodherstel`.
+   It checks every HMAC with the master key, refuses when the first WAL segment of the base is missing or the row of
+   segments has a hole (it names the missing file; `WAL_GAP=toestaan` restores up to the hole when the file is gone), makes a safety
+   dump when the database still runs, stops the stack, keeps the current data in the Docker volume
+   `<volume>_voor_herstel_<stamp>`, unpacks the base, replays the WAL without network, sets this stack's own database
+   passwords again, empties cache and queue and starts the stack. Any failure puts the kept data back and starts the
+   stack as it was. The outcome is in `update/status/herstel.json` and in Beheer > Systeem > Back-ups.
+4. **Check** as in step 8, then remove the kept volume (`docker volume rm <volume>_voor_herstel_<stamp>`; the task
+   prints its name) and the folder of step 2. Run `0021 --installeren` again on a rebuilt server (step 7).
+
+The `app_key` must be the one of the lost server (step 2 of the list above), as with a dump.
+
 ## Practice
 
 The weekly restore test (server task 0007) already brings the whole stack up bare from a backup in separate containers
-without internet and times it: that covers steps 3 to 5 every week. The steps above (with `--noodherstel`) are covered
-by `ops/servertaken/tests/0009.test.sh`. Once a year, and after a big change of the server setup, walk through the
+without internet and times it: that covers steps 3 to 5 every week. The steps above (with `--noodherstel` and `--noodherstel-wal`) are covered
+by `ops/servertaken/tests/0009.test.sh` with a fake Docker; the weekly restore test at home (servertaak 0022) replays a
+real base backup + WAL every week. Once a year, and after a big change of the server setup, walk through the
 whole runbook on a throw-away VM on the Proxmox host with a real Drive copy and the vault keys, and note the date and
 the time it took here:
 

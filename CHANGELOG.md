@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.101.7
+
+- Frontend: `useBarcodeCamera` gebruikt het native `BarcodeDetector` waar dat bestaat en anders de ponyfill `barcode-detector` (zxing-wasm, eigen `.wasm`-bestand, lazy geladen). Formaten: EAN-13/8, UPC, Code 128/39 en QR. Nieuwe dependency: `barcode-detector` (iOS Safari heeft geen BarcodeDetector; een eigen decoder voor 1D + QR is niet te onderhouden).
+- ops: CSP van de SPA (`spa-headers.conf`, `smoke-test.sh`) krijgt `'wasm-unsafe-eval'` voor het compileren van de WebAssembly-decoder.
+- Backend: `Barcode::forArticle` geeft bij `auto` een QR-code (EAN, anders artikelcode, max. 60 tekens) met foutcorrectie H; `ean` en `code128` blijven 1D. `LabelPdf` tekent de QR als vierkantjes en weigert een etiket dat te laag is voor leesbare vierkantjes (0,25 mm).
+
+## 1.101.6
+
+- Melding: TAK-0332 (audit F-02): shop pages show a signed-in business customer the prices of its Prijsafspraken (`ShopPricer::customerCatalogue` / `unitPrices`, `CustomerShopPrices`, `ShopCatalogue::withBusinessPrices`); the wholesale window prices every row and tier with the cart's own line price and drops the fixed-discount note.
+- Melding: TAK-0332 (audit F-03): `ManualOrders::totals` computes VAT once per rate over lines plus shipping (as `InvoiceMath`); `OrderPlacer` and `OrderEditor` use it, `OrderEditor` also updates `shipping_vat_cents`.
+- Melding: TAK-0339: Subartikelen card uses `UiTable` (new `rowAttrs` prop), new shared `UiRowMenu` and `UiField` + `UiSelect` for the dropdown preview.
+
+## 1.101.5
+
+Audit 1.101.2 (Melding: TAK-0331, TAK-0333, TAK-0334).
+- F-01: `WorkOrderStock::bookUsage` nets material lines against what Gereed booked (`gereed:<number>`).
+- F-04: fractional quote lines keep their article (`fraction_article_id`); `OrderStock::issueFractions` / `returnFractions` book the quantity off at conversion and back at cancel.
+- F-07: `QuoteStockOwner`; `InvoiceLifecycle::bookStock` books the final invoice of a quote without work order or live order.
+- F-05: `bulk-book` takes a batch key (source `bulk-boeken:<key>`), skips articles already booked under it, answers `booked` and `already_booked`.
+- F-06: `GuestDataSource` + `GuestOrderData` + `GuestInvoiceData`, endpoints `customers/guest-privacy-export` and `customers/guest-anonymize`, setting `guestOrderRetentionDays` and the daily retention task.
+
+## 1.101.4
+
+Melding: TAK-0329, TAK-0330 (audit 1.101.2).
+
+- `0002-stack-bijwerken.sh`: pre-update backup + migration dry run for every stack with backups (`DB_MODE=bestaand`, `hub-prod`, or `BACKUP_HOME` in `.env`), was only `DB_MODE=bestaand`.
+- `0001-stack-aanmaken.sh`: a new stack follows channel `master` (no `stable` tag is published), so disaster recovery of `hub-prod` can pull images.
+- `0009-back-ups-beheren.sh --noodherstel-wal <folder>`: scripted restore from base backup + WAL for `DB_MODE=eigen`, with rollback to the kept data. Fix: the decrypted backup stayed in `<stack>/.herstel-*` after a restore (EXIT trap used function locals).
+- `0022-hersteltest-proxmox.sh`: waits and retries on 429 (`Retry-After`), runs the migrations with the image of the build production reports (`production.build` in `GET /api/backups/latest`), cosign-verified and pulled by digest, never a stale local copy. `lib.sh`: shared `cosign_digest` and `install_cosign`.
+- `0021-wal-archief-vps.sh --diagnose`: fingerprint of the master key.
+- `compose.yaml` passes `MAIL_SETTINGS_WIN`; `compose.uitgang-dicht.yaml` switches the copied mail settings off; `0017` sets `MAIL_SETTINGS_WIN=false`, always wipes `oauth_grants`, `shop_sessions` and the settings `healthApi`/`backupPullApi`, and deletes the copy after use; `0020` skips copied token hashes and deletes archive + key.
+- Host task 039 puts the servertaken of hub-prod on the fixed commit. Docs: noodherstel runbook, `docs/vps-develop.md`, ADR 0166 corrected.
+
+## 1.101.3
+
+- Melding: TAK-0328. New screen `MollieView.vue` (route `/beheer/koppelingen/mollie`, right `beheer`, module `webshop`) with the existing settings `mollieApiKey` and `shopPublicUrl` via the shared `SettingsForm`; section "Webshop: online betalen" removed from Instellingen. Same setting keys, so no migration and no change to the payment flow. Beheer search finds Mollie under Koppelingen; Webshop > Betalen points to the new place.
+
 ## 1.101.2
 
 ADR 0165. Servertaak 0021 (VPS, DB_MODE=eigen): master key, BACKUP_HOME/BACKUP_CHAIN=off/KEEP_HUB_DUMPS=1, archive_command into `<stack>/wal-spool`, nightly dump timer, WAL and newest full backup into the read-only mirror (`backups/wal`, `backups/base`), local retention only after the Drive round lists a file in `update/request/drive-gekopieerd.json`; 0005/0008/0009/0010 accept a stack with its own database (`require_backup_stack`, `backup_home`). compose.db.yaml mounts `/backups` in app/queue/scheduler and `/wal-spool` in db. Drive round copies `wal/` and `base/` subfolders and prunes them (DriveArchiveCopy). Pull API with its own bearer token (`/api/backups/latest`, `/files/{name}`, `/restore-test-result`), token storage and gate shared with the health API (`app/Support/ApiToken`). Servertaak 0022 on the home Proxmox: dump restore + production migrations and base + WAL replay, results via the API (RestoreTest merges them). Bewaking check `wal-archief`.

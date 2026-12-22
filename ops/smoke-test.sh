@@ -109,7 +109,7 @@ for _ in $(seq 1 30); do edge_get /api/status >/dev/null 2>&1 && break; sleep 2;
 out="$(edge_get /api/status)" || fail "edge does not recover after web is back"
 ok "edge: 503 maintenance page (HTML and JSON, no-store, noindex, Retry-After) while web is down, recovers by itself"
 
-CSP="content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+CSP="content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F' \
   /app/nieuws /app/klanten '/app/klanten/?id=1' /app/klanten/0193a1c2-7d4e-7f00-8a00-000000000001 /app/debiteuren /app/facturen /app/facturen/instellingen /app/beheer/koppelingen/visma \
   /app/artikelen/overzicht /app/artikelen/artikel/0193a1c2-7d4e-7f00-8a00-000000000001 /app/artikelen/indeling /app/artikelen/prijsfactor /app/artikelen/import-export /app/leveranciers \

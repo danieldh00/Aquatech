@@ -176,6 +176,8 @@ final class OrderEditor
                 'excl_cents' => $totals['excl_cents'],
                 'vat_cents' => $totals['vat_cents'],
                 'total_incl_cents' => $totals['incl_cents'],
+                // The shipping VAT follows the lines of its rate (VAT once per rate, Melding: TAK-0332).
+                'shipping_vat_cents' => $totals['shipping_vat_cents'],
             ]);
             if ($reopen) {
                 // Open again for a new round: the earlier picking and pre-pick slip belong to what was shipped already.
@@ -257,7 +259,7 @@ final class OrderEditor
      *
      * @param  list<WebOrderLine>  $lines
      * @param  list<AddedLine>  $added
-     * @return array{excl_cents: int, vat_cents: int, incl_cents: int}
+     * @return array{excl_cents: int, vat_cents: int, incl_cents: int, shipping_vat_cents: int}
      */
     private function totalsOf(WebOrder $order, array $lines, array $added): array
     {
@@ -270,7 +272,7 @@ final class OrderEditor
         }
         $totals = ManualOrders::totals($all, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
 
-        return ['excl_cents' => $totals['excl_cents'], 'vat_cents' => $totals['vat_cents'], 'incl_cents' => $totals['incl_cents']];
+        return ['excl_cents' => $totals['excl_cents'], 'vat_cents' => $totals['vat_cents'], 'incl_cents' => $totals['incl_cents'], 'shipping_vat_cents' => $totals['shipping_vat_cents']];
     }
 
     /**

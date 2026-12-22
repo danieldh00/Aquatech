@@ -1,0 +1,130 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopModelSource;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+/**
+ * A signed-in business customer sees in the shop the price the cart charges it: the price of its own Prijsafspraken,
+ * not the catalogue price after the old Zakelijke kortingen (Melding: TAK-0332, audit F-02).
+ */
+final class ShopCustomerPricesTest extends TestCase
+{
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // A catalogue another test left in the file store would hide the articles of this one.
+        Cache::store('file')->flush();
+        $this->withoutOldShop();
+        Http::fake(['api.pwnedpasswords.com/*' => Http::response('', 200), 'ssr.test:13714/*' => Http::response(['head' => ['<title>x</title>'], 'body' => '<body>drawn</body>'])]);
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true]);
+    }
+
+    protected function tearDown(): void
+    {
+        // The catalogue and the customer prices the shop pages cache in the file store must not leak into the next test.
+        Cache::store('file')->flush();
+        parent::tearDown();
+    }
+
+    /**
+     * GET as nginx passes it, with the shop session cookie.
+     *
+     * @return TestResponse<Response>
+     */
+    private function visit(string $uri, string $cookie): TestResponse
+    {
+        return TestResponse::fromBaseResponse($this->app->handle(new Request([], [], [], [], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $uri, 'QUERY_STRING' => '', 'SERVER_NAME' => 'localhost', 'HTTP_HOST' => 'localhost', 'HTTP_USER_AGENT' => 'Mozilla/5.0', 'HTTP_COOKIE' => $cookie])));
+    }
+
+    /**
+     * The model the SSR server was asked to draw for a component.
+     *
+     * @return array<string, mixed>
+     */
+    private static function drawn(string $component): array
+    {
+        $model = null;
+        Http::assertSent(function (ClientRequest $request) use (&$model, $component): bool {
+            if (! str_starts_with($request->url(), 'http://ssr.test:13714/render') || $request['component'] !== $component) {
+                return false;
+            }
+            $model = data_get($request->data(), 'props.model');
+
+            return true;
+        });
+        self::assertIsArray($model);
+
+        /** @var array<string, mixed> $model */
+        return $model;
+    }
+
+    /** The slug of the shop product with this code. */
+    private static function slugOf(string $code): string
+    {
+        $products = app(ShopModelSource::class)->catalogue()['products'] ?? null;
+        foreach (is_array($products) ? $products : [] as $product) {
+            if (is_array($product) && ($product['code'] ?? null) === $code && is_string($product['slug'] ?? null)) {
+                return $product['slug'];
+            }
+        }
+        self::fail("No shop product {$code}");
+    }
+
+    public function test_the_product_page_shows_the_price_of_the_cart_not_the_old_category_discount(): void
+    {
+        $beregening = $this->category('Beregening');
+        $article = $this->shopArticle('WC-5919', 1000, ['category_id' => $beregening->id]);
+        $this->packaging($article, 'DOOS10', 10);
+        // The old Zakelijke kortingen: 30% on the category, which the cart does not apply to a customer with Prijsafspraken.
+        $this->categoryDiscount($beregening, 3000);
+        $group = $this->priceGroup('Installateur T', [$beregening->id => -1500]);
+        $token = $this->postJson('/api/shop/account/register', [
+            'form_ms' => 5000, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'password' => 'Tuin-Plan-2026!', 'password_confirmation' => 'Tuin-Plan-2026!',
+        ], $this->shopHeaders())->assertCreated()->json('session');
+        $this->assertIsString($token);
+        $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        $customer->forceFill(['customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'price_group_id' => $group])->save();
+        $cookie = 'aquatech_shopsessie='.$token;
+
+        $cart = $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'WC-5919', 'qty' => 1], ['code' => 'WC-5919@DOOS10', 'qty' => 1]]], [...$this->shopHeaders(), ShopSessions::HEADER => $token])->assertOk();
+        // 10,00 - 15% from the price group; the box is 10 x that.
+        $this->assertSame([850, 8500], array_column((array) $cart->json('lines'), 'unit_excl_cents'));
+
+        self::answeredHere($this->visit('/product/'.self::slugOf('WC-5919').'/', $cookie), 200);
+
+        $model = self::drawn('Shop/ProductPage');
+        $this->assertSame(8.5, data_get($model, 'shown.priceBusiness'));
+        $this->assertSame(10.29, data_get($model, 'shown.priceBusinessIncl'));
+        $this->assertSame(85, data_get($model, 'packagings.0.price'));
+    }
+
+    public function test_a_guest_keeps_the_catalogue_price(): void
+    {
+        $beregening = $this->category('Beregening');
+        $this->shopArticle('WC-5919', 1000, ['category_id' => $beregening->id]);
+        $this->priceGroup('Installateur T', [$beregening->id => -1500]);
+
+        self::answeredHere($this->visit('/product/'.self::slugOf('WC-5919').'/', ''), 200);
+
+        $model = self::drawn('Shop/ProductPage');
+        $this->assertNull(data_get($model, 'shown.priceBusiness'));
+        $this->assertSame(12.1, data_get($model, 'shown.priceIncl'));
+    }
+}

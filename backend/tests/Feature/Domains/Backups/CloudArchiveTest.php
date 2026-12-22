@@ -175,7 +175,12 @@ final class CloudArchiveTest extends TestCase
             ->assertJsonPath('file.name', 'hub-20261221-013000.dump.enc')
             ->assertJsonPath('file.size', 5)
             ->assertJsonPath('wal', [])
+            ->assertJsonPath('production.build', '')
             ->assertJsonStructure(['production' => ['tables', 'migrations']]);
+        // The commit of the running image, for the restore test to migrate with production's version (TAK-0329).
+        config(['app.version' => '0.0.0-'.str_repeat('a1', 20)]);
+        $this->getJson('/api/backups/latest?kind=dump', $this->auth())->assertOk()->assertJsonPath('production.build', str_repeat('a1', 20));
+        config(['app.version' => '1.2.3']);
 
         $this->local('base', self::BASE_MID);
         $this->local('base', self::BASE_NEW);

@@ -10,6 +10,9 @@
 #   bash servertaken.sh pitr-test        trial point-in-time restore in a throw-away container (production untouched)
 #   bash servertaken.sh pitr-herstel ["YYYY-MM-DD HH:MM"]   REAL point-in-time restore of the database (Dutch time; without a
 #                                        time: up to the last WAL archive). The current database is kept as pgdata.voor-pitr-<stamp>.
+#   bash servertaken.sh ontwikkelomgeving aan|uit|testdata-opnieuw|testdata-weg
+#                                        apps01 as development environment (ADR 0167, servertaak 0023): aan = follow branch
+#                                        develop + test data; uit = back to master; testdata-opnieuw = fresh test data set
 #   bash servertaken.sh openstaand       runs every pending server task and remembers on the server which ones are done
 #                                        (with TASKS_REF=<full commit>; the fixed command aquatech-servertaken does that)
 #   bash servertaken.sh help             this help
@@ -202,6 +205,28 @@ remote_update_run() {
   echo "Klaar: versie $(health_version || echo '?') draait."
 }
 
+# ---------- ontwikkelomgeving (ADR 0167) ----------
+# Read only. Exit 10 = something to change; 0 = already in that state.
+remote_ontwikkel_check() { # <aan|uit|testdata-opnieuw|testdata-weg>
+  need_hub
+  [[ -f "$(hub_task 0023-ontwikkelomgeving.sh)" ]] || { echo "FOUT: servertaak 0023 staat nog niet op de server; draai eerst: servertaken.sh openstaand" >&2; return 1; }
+  local channel testdata
+  channel="$(grep -E '^IMAGE_CHANNEL=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
+  testdata="$(grep -E '^TESTDATA=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
+  echo "Nu: kanaal ${channel:-master}, testdata ${testdata:-uit}."
+  case "${1:-}" in
+    aan) [[ "$channel" == develop && "$testdata" == aan ]] && { echo "Staat al aan: niets te doen."; return 0; } ;;
+    uit) [[ "$channel" != develop && "$testdata" != aan ]] && { echo "Staat al uit: niets te doen."; return 0; } ;;
+    testdata-opnieuw | testdata-weg) [[ "$testdata" == aan ]] || { echo "FOUT: testdata staat uit; eerst: servertaken.sh ontwikkelomgeving aan" >&2; return 1; } ;;
+    *) echo "FOUT: geef aan, uit, testdata-opnieuw of testdata-weg." >&2; return 1 ;;
+  esac
+  return 10
+}
+remote_ontwikkel_run() { # <aan|uit|testdata-opnieuw|testdata-weg>
+  need_hub
+  bash "$(hub_task 0023-ontwikkelomgeving.sh)" "$HUB_STACK" "--${1:-}" || { echo "FOUT: servertaak 0023 --${1:-} mislukt (zie hierboven)." >&2; return 1; }
+}
+
 # ---------- migraties ----------
 # Read only. Exit 10 = migrations pending; 0 = nothing to do.
 remote_migrate_check() {
@@ -282,6 +307,8 @@ HOST_TASK_IDS=(
   036-queue-meer-geheugen
   037-schijfgrens-8gb
   038-hersteltest-zonder-oude-app
+  039-servertaken-audit-herstel
+  040-servertaken-ontwikkelomgeving
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -596,6 +623,27 @@ hosttask_038_hersteltest_zonder_oude_app() {
   OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0007-hersteltest-back-up.sh" hub-prod --installeren || true
 }
 
+# Task 039 (Melding: TAK-0329, TAK-0330): the servertaken got safer (a decrypted back-up no longer stays behind after a
+# restore from the app, shared cosign check, WAL emergency restore, safer production copy). Only puts the servertaken of
+# hub-prod on the fixed commit (0001 on an existing stack changes only the repo checkout). Restarts nothing.
+hosttask_039_servertaken_audit_herstel() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen nieuwe productiestack gevonden." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
+}
+
+# Task 040 (ADR 0167): the servertaken learn the `develop` channel (signature per channel) and the test data step, and
+# 0023 arrives on the server. Only puts the servertaken of hub-prod on the fixed commit; switching apps01 to develop is a
+# separate, conscious step (`servertaken.sh ontwikkelomgeving aan`). Restarts nothing.
+hosttask_040_servertaken_ontwikkelomgeving() {
+  hosttask_039_servertaken_audit_herstel
+}
+
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is
 # a conscious choice (everything on master runs here as root). Best effort: without an answer from GitHub only a note.
 show_ref_commit() {
@@ -657,6 +705,8 @@ remote_main() {
     pitr-test) remote_pitr_test ;;
     pitr-herstel-check) remote_pitr_herstel_check "$@" ;;
     pitr-herstel-run) remote_pitr_herstel_run "$@" ;;
+    ontwikkelomgeving-check) remote_ontwikkel_check "$@" ;;
+    ontwikkelomgeving-run) remote_ontwikkel_run "$@" ;;
     openstaand-check) remote_openstaand_check ;;
     openstaand-run) remote_openstaand_run ;;
     *) echo "Onbekende opdracht: $action" >&2; exit 2 ;;
@@ -685,7 +735,7 @@ for argument in "$@"; do
 done
 ACTION="${ARGS[0]:-status}"
 case "$ACTION" in
-  status | migraties | update | pitr-test | pitr-herstel | openstaand) ;;
+  status | migraties | update | pitr-test | pitr-herstel | openstaand | ontwikkelomgeving) ;;
   help) usage ;;
   *) usage ;;
 esac
@@ -780,6 +830,15 @@ case "$ACTION" in
   openstaand) two_step openstaand "De openstaande servertaken worden nu uitgevoerd (ze staan hierboven; de app kan daarbij even herstarten). Elke gelukte taak wordt vastgelegd." ;;
   update) two_step update "De app wordt na een back-up en een proefdraai van de migraties bijgewerkt naar de nieuwste build (servertaak 0002). Lukt het niet, dan gaat de vorige versie terug." ;;
   pitr-test) remote pitr-test ;;
+  ontwikkelomgeving)
+    case "${ARGS[1]:-}" in
+      aan) question="apps01 gaat branch develop volgen (nieuwste ontwikkelwerk, nog niet getest) en krijgt testdata (TEST-nummers, @example.test). De app herstart even. Echte data en accounts blijven staan." ;;
+      uit) question="apps01 gaat weer master volgen en vult geen testdata meer aan. De app herstart even. Bestaande testdata blijft staan (weg: ontwikkelomgeving testdata-weg)." ;;
+      testdata-opnieuw) question="De testdata (TEST-nummers) en alles wat tijdens het testen erop is gemaakt (retouren, creditfacturen, zendingen) wordt weggehaald en vers opgebouwd. Echte data en accounts blijven staan." ;;
+      testdata-weg) question="De testdata (TEST-nummers) en alles wat tijdens het testen erop is gemaakt, wordt weggehaald. Echte data en accounts blijven staan." ;;
+      *) die "Geef: ontwikkelomgeving aan|uit|testdata-opnieuw|testdata-weg" ;;
+    esac
+    two_step ontwikkelomgeving "$question" "${ARGS[1]}" ;;
   pitr-herstel)
     [[ "${#ARGS[@]}" -le 2 ]] || die "Geef de tijd als één argument tussen aanhalingstekens, bijv. pitr-herstel \"2026-12-19 08:30\"."
     two_step pitr-herstel "LET OP: dit vervangt de HELE database door de stand van ${ARGS[1]:-het laatste WAL-archief}. Alles wat daarna is ingevoerd, is uit de app weg. De app is tijdens het herstel niet bereikbaar. De huidige database blijft bewaard als pgdata.voor-pitr-<tijd>." "${ARGS[@]:1}" ;;

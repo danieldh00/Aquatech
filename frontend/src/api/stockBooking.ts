@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
-import { countImportDoneSchema, countImportPreviewSchema, type CountImportDone, type CountImportPreview } from './stockCountImport'
+import { countImportDoneSchema, countImportPreviewSchema, type CountImportPreview } from './stockCountImport'
 
 /**
  * Client for "Voorraad boeken" (TAK-0322, domain Stock): the articles of a category or selection, booking a receipt,
@@ -42,12 +42,19 @@ export interface BookFilter {
   articles: readonly string[]
 }
 
-/** What goes with a booking, besides the lines. */
+/** What goes with a booking, besides the lines. `batch` is the key of one booking attempt: the same key again books no article twice (TAK-0333). */
 export interface BookOptions {
   kind: BookKind
   reason: WriteOffReason | ''
   note: string
+  batch?: string
 }
+
+/** The result of a booking: the count result plus the articles that were skipped because this batch already booked them. */
+export const bookingDoneSchema = z.extend(countImportDoneSchema, {
+  already_booked: z._default(z.array(z.object({ line: z.int(), code: z.string() })), []),
+})
+export type BookingDone = z.infer<typeof bookingDoneSchema>
 
 /** A line the user filled in: the code, the amount and (receipt, count) the purchase price per unit as typed. */
 export interface BookRowInput {
@@ -79,6 +86,7 @@ function options(input: BookOptions, apply: boolean, skipErrors: boolean): Recor
     kind: input.kind,
     ...(input.kind === 'afboeken' ? { reason: input.reason } : {}),
     note: input.note,
+    ...(apply && input.batch !== undefined ? { batch: input.batch } : {}),
     ...(apply ? { apply: true } : {}),
     ...(skipErrors ? { skip_errors: true } : {}),
   }
@@ -97,8 +105,8 @@ export function previewBooking(rows: readonly BookRowInput[], input: BookOptions
 }
 
 /** Books the lines of the page. */
-export function applyBooking(rows: readonly BookRowInput[], input: BookOptions, client: ApiClient = api): Promise<CountImportDone> {
-  return client.request('/api/stock/bulk-book', { method: 'POST', body: { ...options(input, true, false), rows }, schema: countImportDoneSchema })
+export function applyBooking(rows: readonly BookRowInput[], input: BookOptions, client: ApiClient = api): Promise<BookingDone> {
+  return client.request('/api/stock/bulk-book', { method: 'POST', body: { ...options(input, true, false), rows }, schema: bookingDoneSchema })
 }
 
 /** Checks the filled-in Excel file; writes nothing. */
@@ -107,8 +115,8 @@ export function previewBookingFile(file: File, input: BookOptions, client: ApiCl
 }
 
 /** Books the filled-in Excel file; `skipErrors` leaves articles with errors out. */
-export function applyBookingFile(file: File, input: BookOptions, skipErrors: boolean, client: ApiClient = api): Promise<CountImportDone> {
-  return client.request('/api/stock/bulk-book', { method: 'POST', body: fileBody(file, input, true, skipErrors), schema: countImportDoneSchema })
+export function applyBookingFile(file: File, input: BookOptions, skipErrors: boolean, client: ApiClient = api): Promise<BookingDone> {
+  return client.request('/api/stock/bulk-book', { method: 'POST', body: fileBody(file, input, true, skipErrors), schema: bookingDoneSchema })
 }
 
 const SELECTION_KEY = 'stock-book-selection'

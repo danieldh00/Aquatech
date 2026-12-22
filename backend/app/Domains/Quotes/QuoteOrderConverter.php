@@ -392,7 +392,9 @@ final class QuoteOrderConverter
 
     /**
      * One order line for (a part of) a quote line. An order counts whole units; a quote line in metres or hours (2,5)
-     * becomes 1 x the line amount, as the import of old orders does. Such a line reserves no stock.
+     * becomes 1 x the line amount, as the import of old orders does. Such a line reserves nothing; its article and
+     * quantity travel in `fraction_article_id` and `quote_hundredths`, and the stock is booked off when the order is
+     * made (Melding: TAK-0331).
      *
      * @param  array<string, string>  $byCode
      * @return QuoteOrderLine
@@ -408,9 +410,11 @@ final class QuoteOrderConverter
             $name = mb_substr($name, 0, 170).' ('.self::quantity($hundredths).($unit !== '' ? ' '.$unit : '').')';
         }
         $unitExcl = $whole ? $line->netUnitPriceCents() : $exclCents;
+        $articleId = $line->article_id ?? $byCode[mb_strtoupper(trim((string) $line->code))] ?? null;
 
         return [
-            'article_id' => $whole ? ($line->article_id ?? $byCode[mb_strtoupper(trim((string) $line->code))] ?? null) : null,
+            'article_id' => $whole ? $articleId : null,
+            'fraction_article_id' => $whole ? null : $articleId,
             'code' => (string) $line->code,
             'name' => $name !== '' ? $name : '-',
             'unit' => $unit !== '' ? $unit : 'st',

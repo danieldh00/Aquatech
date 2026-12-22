@@ -128,11 +128,13 @@ describe('ArticleSubItems', () => {
 
   it('keeps Kopiëren, Verplaatsen and Losmaken in a ⋯ menu per row (TAK-0323)', async () => {
     const wrapper = await mountIt()
-    const menus = wrapper.findAll('details.row-menu')
+    const menus = wrapper.findAll('details.ui-row-menu')
     expect(menus).toHaveLength(2)
     expect(menus[0]?.get('summary').attributes('aria-label')).toBe('Acties voor UD.KBI.20.12')
     expect(menus[0]?.findAll('button').map((button) => button.text())).toEqual(['Omhoog', 'Omlaag', 'Kopiëren', 'Verplaatsen', 'Losmaken'])
-    expect(wrapper.find('.table-scroll > .actions').exists()).toBe(false)
+    // The shared table and select of the app, not a table and select of its own (TAK-0339).
+    expect(wrapper.find('table.ui-table').exists()).toBe(true)
+    expect(wrapper.find('select.ui-select').exists()).toBe(true)
   })
 
   it('opens the new-article screen with the group as Hoofdproduct and has no inline form', async () => {

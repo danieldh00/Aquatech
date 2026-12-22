@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for customers (`/api/customers`, right `klanten`) and debtors (`/api/debtors`, right `facturen`), ADR 0022.
@@ -372,6 +373,18 @@ export function fetchAnonymizePreview(id: string, client: ApiClient = api): Prom
 /** Erases the personal data of a customer for good; needs the exact name and the password of the administrator. */
 export function anonymizeCustomer(id: string, confirm: string, password: string, client: ApiClient = api): Promise<CustomerCard> {
   return client.request(`${customerPath(id)}/anonymize`, { method: 'POST', body: { confirm, password }, schema: customerCardSchema })
+}
+
+/** All personal data of a webshop guest without customer card, found by e-mail address, as an Excel file (TAK-0334). */
+export function downloadGuestPrivacyExport(email: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/customers/guest-privacy-export?email=${encodeURIComponent(email)}`)
+}
+
+const guestErasedSchema = z.object({ counts: record(z.int()) })
+
+/** Erases the personal data of a guest for good; needs the address typed again and the password of the administrator. */
+export function anonymizeGuest(email: string, confirm: string, password: string, client: ApiClient = api): Promise<z.infer<typeof guestErasedSchema>> {
+  return client.request('/api/customers/guest-anonymize', { method: 'POST', body: { email, confirm, password }, schema: guestErasedSchema })
 }
 
 /** Dutch label of the sign-in state, with the tone of its pill (never colour alone). */

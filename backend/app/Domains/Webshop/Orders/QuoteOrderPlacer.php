@@ -13,9 +13,11 @@ use Illuminate\Support\Str;
  * priced again, so the customer pays what was accepted. The order is on account and is delivered with own transport;
  * the stock that is free is reserved, the rest waits (never a refusal for stock). A quote can be converted in parts
  * (TAK-0144): every order line remembers its quote line and the quantity of it, so the rest stays open on the quote.
+ * A quote line with a fractional quantity (2,5 m) cannot be an order line with an article (orders count whole units):
+ * its stock is booked off when the order is made and comes back when the order is cancelled (Melding: TAK-0331).
  *
  * @phpstan-type QuoteOrderAddress array{name: string, company: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, quote_line_id?: string|null, quote_hundredths?: int|null}
+ * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, quote_line_id?: string|null, quote_hundredths?: int|null, fraction_article_id?: string|null}
  * @phpstan-type QuoteOrderSpec array{quote_id: string, quote_number: string, customer_id: string|null, business: bool, name: string, email: string, phone: string|null, address: QuoteOrderAddress, billing_address: QuoteOrderAddress|null, vat_shifted: bool, vat_number: string|null, note?: string|null, excl_cents: int, vat_cents: int, total_incl_cents: int, lines: list<QuoteOrderLine>}
  */
 final class QuoteOrderPlacer
@@ -118,6 +120,7 @@ final class QuoteOrderPlacer
         $now = now();
         $rows = [];
         $stockLines = [];
+        $fractions = [];
         foreach ($spec['lines'] as $position => $line) {
             $rows[] = [
                 'id' => (string) Str::uuid(),
@@ -144,9 +147,13 @@ final class QuoteOrderPlacer
             if ($line['article_id'] !== null) {
                 $stockLines[] = ['article_id' => $line['article_id'], 'qty' => $line['qty']];
             }
+            if (($line['fraction_article_id'] ?? null) !== null && ($line['quote_hundredths'] ?? 0) > 0) {
+                $fractions[] = ['article_id' => $line['fraction_article_id'], 'hundredths' => $line['quote_hundredths']];
+            }
         }
         WebOrderLine::query()->insert($rows);
         $shortages = $this->stock->reserveAvailable($order, $stockLines);
+        $this->stock->issueFractions($order, $fractions);
         $orderId = $order->id;
         DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
 

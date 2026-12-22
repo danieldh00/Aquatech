@@ -33,14 +33,20 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
 - Roll back: `docker compose -p hub-test down` stops it; the tunnel can be paused in Cloudflare.
 - Not covered here: DNS switch of the production hostname. Backups: see below (ADR 0165).
+- Updates on a stack with backups (`BACKUP_HOME` in `.env`, set by 0021): 0002 first makes a backup and tries the
+  migrations on a throwaway copy, as on apps01; a failing migration stops the update before anything changes (TAK-0329).
+- Restore after data loss: `docs/noodherstel-nieuwe-stack.md`, *Restore from base backup + WAL*.
 
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
 (scp asks for the VPS password), then on the VPS
 `sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test ~/hub-kopie/<file>.dump.enc ~/hub-kopie/<file>.sleutel`.
-The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer, every stored secret,
-session, token and queued job deleted. Passwords of users stay, so log in with the normal account. Enter only test keys in
-Beheer. Delete `~/hub-kopie/` after use; running 0017 again replaces everything with a fresh copy.
+The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer and the copied mail
+settings switched off (`MAIL_SETTINGS_WIN=false`, and the closed-egress compose file does the same), every stored secret,
+session, shop session, token, OAuth grant and queued job deleted, also the tokens of the health API and the back-up pull
+API (make new ones on develop when needed). Passwords of users stay, so log in with the normal account. Enter only test
+keys in Beheer. After a good run 0017 deletes the dump (and the key, unless a 0019 archive waits next to it) and 0020
+deletes the archive and the key; running 0017 again with a new copy replaces everything.
 
 ### App key and uploaded files (0019 + 0020)
 
@@ -69,4 +75,5 @@ On a small Debian VM with Docker on the Proxmox (outbound HTTPS only):
 2. `0022-hersteltest-proxmox.sh --instellen https://<host>` and paste the token; `0022 --sleutel-zetten` and paste the
    master key.
 3. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
-   Hersteltest tab; Bewaking warns when it is older than 9 days.
+   Hersteltest tab; Bewaking warns when it is older than 9 days. `--installeren` also installs cosign: the test only
+   runs an app image with a valid signature, the build production runs when the pull API names it, else `master`.

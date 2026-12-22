@@ -2,15 +2,22 @@
 
 namespace App\Domains\Articles\Labels;
 
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\Encoder;
+
 /**
- * Barcodes for labels (ADR 0111), same rules as hub/frontend/shared/barcode.js: EAN-13 and EAN-8 for the number of the
- * manufacturer, Code 128 for the own article code. A code is a string of modules ("1" = black, "0" = white); `bars`
- * turns it into black bars. Without dependencies.
+ * Codes for labels (ADR 0111): a QR code (the default, Melding: TAK-0341: a phone camera reads it where a creased 1D
+ * sticker fails, error correction H), or a 1D barcode as before: EAN-13 and EAN-8 for the number of the manufacturer,
+ * Code 128 for the own article code (same rules as hub/frontend/shared/barcode.js). A 1D code is a string of modules
+ * ("1" = black, "0" = white); `bars` turns it into black bars. A QR code is a matrix of dark squares.
  */
 final class Barcode
 {
     /** Longest text in a Code 128 on a label (longer gets too narrow to read). */
     public const int CODE128_MAX = 40;
+
+    /** Longest text in a QR code on a label (a longer one gets a denser code that a small label cannot print readable). */
+    public const int QR_MAX = 60;
 
     private const array EAN_LEFT_ODD = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
 
@@ -155,23 +162,50 @@ final class Barcode
     }
 
     /**
-     * The barcode of an article: the EAN when it is valid, else the own article code as Code 128. `$prefer` is `auto`,
-     * `ean` (only an EAN) or `code128` (always the code).
+     * The code of an article. `$prefer` is `auto` (a QR code of the EAN when valid, else of the own article code),
+     * `ean` (a 1D EAN, only with a valid EAN) or `code128` (a 1D Code 128 of the article code). A scanner reads a QR
+     * and a 1D code as the same text, so both kinds find the same article.
      *
-     * @return array{type: string, text: string, modules: string}|null
+     * @return array{type: string, text: string, modules: string, matrix: list<list<bool>>}|null
      */
     public static function forArticle(?string $ean, string $code, string $prefer = 'auto'): ?array
     {
         $clean = self::cleanEan($ean);
         $code = trim($code);
+        if ($prefer === 'auto') {
+            $text = $clean ?? ($code !== '' && strlen($code) <= self::QR_MAX && preg_match('/^[\x20-\x7e]+$/', $code) === 1 ? $code : null);
+
+            return $text === null ? null : ['type' => 'qr', 'text' => $text, 'modules' => '', 'matrix' => self::qrMatrix($text)];
+        }
         if ($prefer !== 'code128' && $clean !== null) {
-            return ['type' => strlen($clean) === 8 ? 'ean8' : 'ean13', 'text' => $clean, 'modules' => self::encodeEan($clean)];
+            return ['type' => strlen($clean) === 8 ? 'ean8' : 'ean13', 'text' => $clean, 'modules' => self::encodeEan($clean), 'matrix' => []];
         }
         if ($prefer !== 'ean' && self::code128Fits($code)) {
-            return ['type' => 'code128', 'text' => $code, 'modules' => self::encodeCode128($code)];
+            return ['type' => 'code128', 'text' => $code, 'modules' => self::encodeCode128($code), 'matrix' => []];
         }
 
         return null;
+    }
+
+    /**
+     * The dark squares of a QR code, row by row (true = dark), without the white border. Error correction H: a label
+     * that is creased or scratched still reads.
+     *
+     * @return list<list<bool>>
+     */
+    public static function qrMatrix(string $text): array
+    {
+        $matrix = Encoder::encode($text, ErrorCorrectionLevel::H(), 'ISO-8859-1')->getMatrix();
+        $rows = [];
+        for ($y = 0; $y < $matrix->getHeight(); $y++) {
+            $row = [];
+            for ($x = 0; $x < $matrix->getWidth(); $x++) {
+                $row[] = $matrix->get($x, $y) === 1;
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
     }
 
     /**

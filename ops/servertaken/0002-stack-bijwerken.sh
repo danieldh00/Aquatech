@@ -10,9 +10,10 @@
 #            DB_MODE=bestaand: de Docker-netwerken uit .env bestaan en de rollen/het schema staan op de server.
 # Idempotent: zonder nieuwe digest gebeurt er niets. Mislukte digests (images.failed.env) worden
 #            overgeslagen tot --force of een nieuwere image; de run faalt dan zichtbaar.
-# Productie (DB_MODE=bestaand, TAK-0187): bij een nieuw app-image eerst een back-up (of de dump van het afgelopen uur)
-#            en een proefdraai van de migraties op een wegwerpkopie daarvan; mislukt dat, dan stopt de update vóór er iets
-#            verandert. MIGRATION_DRYRUN=off in .env slaat alleen de proefdraai over.
+# Productie (TAK-0187, TAK-0329): een stack met back-ups (DB_MODE=bestaand, hub-prod, of BACKUP_HOME in .env zoals op
+#            de VPS) maakt bij een nieuw app-image eerst een back-up (of neemt de dump van het afgelopen uur) en draait de
+#            migraties op proef op een wegwerpkopie daarvan; mislukt dat, dan stopt de update vóór er iets verandert.
+#            MIGRATION_DRYRUN=off in .env slaat alleen de proefdraai over.
 # Let op:    migraties gaan alleen vooruit. Een teruggerolde image draait op het nieuwe schema;
 #            migraties zijn daarom altijd achterwaarts compatibel (eerst toevoegen, later verwijderen).
 set -euo pipefail
@@ -39,7 +40,7 @@ require_disk
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
 APP_IMAGE_REPO="$(env_get APP_IMAGE_REPO "$STACK_DIR/.env")"
 WEB_IMAGE_REPO="$(env_get WEB_IMAGE_REPO "$STACK_DIR/.env")"
-[[ "$IMAGE_CHANNEL" =~ ^(master|stable)$ ]] || die "IMAGE_CHANNEL moet master of stable zijn"
+[[ "$IMAGE_CHANNEL" =~ ^(master|stable|develop)$ ]] || die "IMAGE_CHANNEL moet master, stable of develop zijn"
 [ -n "$APP_IMAGE_REPO" ] && [ -n "$WEB_IMAGE_REPO" ] || die "APP_IMAGE_REPO/WEB_IMAGE_REPO ontbreken in .env"
 APP_URL="$(env_get APP_URL "$STACK_DIR/.env")"; APP_DOMAIN="$(env_get APP_DOMAIN "$STACK_DIR/.env")"
 [[ -n "$APP_URL" && -n "$APP_DOMAIN" && "$APP_URL$APP_DOMAIN" != *'<hostnaam>'* ]] || die "vul APP_URL en APP_DOMAIN in $STACK_DIR/.env in"
@@ -75,7 +76,7 @@ SIGNATURE="${SIGNATURE:-required}"
 # errexit does not apply inside $(...): a failed pull must not fall back to the stale local tag.
 # Exit 1 = pull failed, 2 = no valid signature.
 resolve() {
-  local tag="${2:-$IMAGE_CHANNEL}" output digest
+  local tag="${2:-$IMAGE_CHANNEL}" digest
   if [ "$SIGNATURE" = off ]; then
     docker pull --quiet "$1:$tag" >/dev/null || return 1
     docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
@@ -86,15 +87,11 @@ resolve() {
   # HUB_SIGN_RETRY_DELAY (seconds, default 20) is the wait between the 3 attempts.
   local attempt
   for attempt in 1 2 3; do
-    output="$(cosign verify \
-      --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
-      --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:$tag" 2>/dev/null)" && break
+    digest="$(cosign_digest "$1:$tag" "$IMAGE_CHANNEL")" && break
     [ "$attempt" -lt 3 ] || return 2
     log "handtekening van $1:$tag nog niet bevestigd; poging $((attempt + 1)) van 3 over ${HUB_SIGN_RETRY_DELAY:-20}s" >&2
     sleep "${HUB_SIGN_RETRY_DELAY:-20}"
   done
-  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 2
   docker pull --quiet "$1@$digest" >/dev/null || return 1
   printf '%s@%s' "$1" "$digest"
 }
@@ -102,7 +99,7 @@ resolve() {
 resolve_or_die() {
   local result rc=0
   result="$(resolve "$1")" || rc=$?
-  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (images.yml op master); niets bijgewerkt"
+  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (images.yml op de branch van kanaal $IMAGE_CHANNEL); niets bijgewerkt"
   [ "$rc" -eq 0 ] || die "pull van $1:$IMAGE_CHANNEL mislukt"
   printf '%s' "$result"
 }
@@ -131,13 +128,19 @@ if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/d
   exit 0
 fi
 
-# Production only (Melding: TAK-0187): a fresh backup first, then the new image migrates a throw-away copy of it. A
-# failure stops here, before anything changes: the running version keeps running and the images are marked failed,
-# so the quarter-hour timer does not make a backup every round. MIGRATION_DRYRUN=off in .env skips the dry run
-# (emergency only, logged); the backup always runs. Not for hub-test (own data, no rollback need).
+# Stacks with backups (Melding: TAK-0187, TAK-0329): a fresh backup first, then the new image migrates a throw-away
+# copy of it. A failure stops here, before anything changes: the running version keeps running and the images are
+# marked failed, so the quarter-hour timer does not make a backup every round. MIGRATION_DRYRUN=off in .env skips the
+# dry run (emergency only, logged); the backup always runs.
+# Which stacks: next to the old database (DB_MODE=bestaand), hub-prod, and a stand-alone stack whose backups are set
+# up (BACKUP_HOME in .env, servertaak 0021: the VPS). A bare test stack without backups has nothing to roll back to.
 # A first install (no version running yet, e.g. the switch-over in 0004) has nothing to keep and is left alone.
 current_app="$(env_get APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
-if [ "$DB_MODE" = bestaand ] && [ -n "$current_app" ] && [ "$new_app" != "$current_app" ]; then
+has_backups=false
+if [ "$DB_MODE" = bestaand ] || [ "$STACK" = hub-prod ] || [ -n "$(env_get BACKUP_HOME "$STACK_DIR/.env" 2>/dev/null || true)" ]; then
+  has_backups=true
+fi
+if [ "$has_backups" = true ] && [ -n "$current_app" ] && [ "$new_app" != "$current_app" ]; then
   source "$(dirname "$0")/back-up-lib.sh"
   if ! pre_update_backup; then
     printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
@@ -188,6 +191,11 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
   # Images pulled by digest are not dangling: remove the old releases that no stack or container uses any more.
   remove_unused_hub_images "$APP_IMAGE_REPO" "$WEB_IMAGE_REPO"
+  # Development environment only (ADR 0167): top up the test data set after the update. The app refuses itself
+  # without TESTDATA=aan, so this is a second lock, not the only one. A failure never fails the update.
+  if [ "$(env_get TESTDATA "$STACK_DIR/.env" 2>/dev/null || true)" = aan ]; then
+    compose exec -T app php artisan testdata:vullen --no-interaction || log "testdata aanvullen mislukt (update zelf is goed)"
+  fi
   exit 0
 fi
 

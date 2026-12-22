@@ -63,7 +63,7 @@ final class BulkBookController
         if ($counts[CountImport::ERROR] > 0 && ! $request->skipErrors()) {
             return new JsonResponse(['message' => StockText::get('import_has_errors'), 'code' => 'has_errors', ...$preview], 409);
         }
-        $done = $booking->apply($request->kind(), $request->reason(), $request->note(), $plans, $actor);
+        $done = $booking->apply($request->kind(), $request->reason(), $request->note(), $plans, $actor, $request->batch());
         $audit->record('stock.bulk_booked', $actor->id, ['kind' => $request->kind(), 'booked' => $done['updated'], 'skipped' => $counts[CountImport::SKIPPED], 'errors' => $counts[CountImport::ERROR], 'failed' => count($done['failed'])]);
 
         return new JsonResponse([...$done, 'skipped' => $counts[CountImport::SKIPPED] + $counts[CountImport::ERROR], 'unchanged' => $counts[CountImport::UNCHANGED]]);

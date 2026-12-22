@@ -13,6 +13,55 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.7',
+      date: '2026-12-22',
+      title: 'Scanner werkt op iPhone, etiketten met QR-code',
+      items: [
+        { text: 'De camera-scanner werkt nu ook op een iPhone: tik op Scannen, de camera opent in de app en het veld wordt gevuld. Dit leest ook gewone streepjescodes (EAN) en QR-codes.', for: ['pwa', 'orderpick'] },
+        { text: 'Etiketten en schapkaartjes krijgen standaard een QR-code in plaats van een streepjescode. Die blijft leesbaar als het stickertje verkreukeld is. In Beheer > Etiketten kun je per etiket nog steeds een streepjescode kiezen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.101.6',
+      date: '2026-12-22',
+      title: 'Zakelijke prijs in de webshop gelijk aan de winkelwagen, factuur en bestelling op de cent gelijk',
+      items: [
+        { text: 'Een ingelogde zakelijke klant ziet op product-, categorie-, zoek- en groothandelpagina nu dezelfde prijs als in de winkelwagen: die van zijn eigen prijsafspraken.' },
+        { text: 'Bij een zakelijke bestelling met verzendkosten wijken bestelling, online betaling en factuur niet langer 1 cent af: de btw wordt per tarief één keer berekend, net als op de factuur.', for: ['beheer'] },
+        { text: 'De tabel Subartikelen op de artikelkaart heeft nu dezelfde stijl als de andere tabellen in de app, met het ⋯-menu en de keuzelijst-voorbeeld in de vaste app-onderdelen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.101.5',
+      date: '2026-12-22',
+      title: 'Voorraad en AVG kloppen beter',
+      items: [
+        { text: 'Voorraad boeken (meerdere artikelen): wordt een boeking na een time-out opnieuw verstuurd, dan wordt geen artikel twee keer geboekt; de melding noemt wat al geboekt was.', for: ['voorraad'] },
+        { text: 'Materiaal dat na Gereed op een werkorder wordt geboekt, haalt de voorraad niet nog een keer weg.', for: ['werkorders'] },
+        { text: 'Een offerteregel met een deelhoeveelheid (bijv. 2,5 m) haalt de voorraad nu wel weg bij het omzetten naar een verkooporder, en de definitieve factuur van een offerte zonder werkorder of order boekt de voorraad af.', for: ['offertes'] },
+        { text: 'Klanten > Gastgegevens (AVG): inzage en wissen voor webshopgasten zonder klantkaart, op e-mailadres. Oude gastbestellingen worden na de bewaartermijn geanonimiseerd (Beheer > Instellingen).', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.101.4',
+      date: '2026-12-22',
+      title: 'Veiliger updaten en herstellen op de VPS',
+      items: [
+        { text: 'Op de VPS maakt een update nu eerst een back-up en probeert de databasewijzigingen op een kopie; gaat dat mis, dan verandert er niets.', for: ['beheer'] },
+        { text: 'Na gegevensverlies op de VPS kan de database terug tot het laatste WAL-bestand op Google Drive, niet alleen tot de back-up van de nacht ervoor.', for: ['beheer'] },
+        { text: 'De wekelijkse hersteltest thuis loopt niet meer vast op de limiet van 60 aanvragen per minuut en test met de versie die in productie draait.', for: ['beheer'] },
+        { text: 'Een kopie van productie op de ontwikkelomgeving kan geen echte mail meer versturen; inlogsessies en tokens uit productie worden altijd gewist.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.101.3',
+      date: '2026-12-21',
+      title: 'Mollie staat nu bij Koppelingen',
+      items: [
+        { text: 'De Mollie-sleutel en het webadres van de webshop staan nu op een eigen scherm onder Beheer > Koppelingen > Mollie, net als de andere koppelingen. Een al opgeslagen sleutel en webadres blijven gewoon werken.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.101.2',
       date: '2026-12-21',
       title: 'Back-ups op de VPS naar de cloud, hersteltest op de eigen Proxmox',

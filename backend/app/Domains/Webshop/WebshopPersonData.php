@@ -38,20 +38,8 @@ final class WebshopPersonData implements PersonDataSource
 
     public function sheets(Customer $customer): array
     {
-        $orders = [];
-        foreach ($this->orders($customer)->select(['id', 'number', 'status', 'created_at', 'name', 'email', 'phone', 'address', 'billing_address', 'contact_person', 'customer_reference', 'note', 'dropship_proof_email', 'total_incl_cents'])
-            ->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get() as $order) {
-            $orders[] = [
-                $order->number, $order->status, $order->created_at?->toIso8601String(), $order->name, $order->email, $order->phone,
-                self::addressText($order->address), self::addressText($order->billing_address), $order->contact_person, $order->customer_reference,
-                $order->note, $order->dropship_proof_email, $order->total_incl_cents / 100,
-            ];
-        }
-        $shipments = [];
-        foreach ($this->salesShipments($customer)->orderBy('created_at')->limit(self::EXPORT_LIMIT)
-            ->get(['id', 'number', 'status', 'delivery_address', 'contact_name', 'contact_phone', 'planned_on']) as $shipment) {
-            $shipments[] = [$shipment->number, $shipment->status, $shipment->delivery_address, $shipment->contact_name, $shipment->contact_phone, $shipment->planned_on?->toDateString()];
-        }
+        $orders = self::orderRows($this->orders($customer));
+        $shipments = self::shipmentRows($this->salesShipments($customer));
         $lists = [];
         foreach (ProjectList::query()->where('customer_id', $customer->id)->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get(['id', 'name', 'note', 'status', 'created_at']) as $list) {
             $lists[] = [$list->name, $list->note, $list->status, $list->created_at?->toIso8601String()];
@@ -83,21 +71,72 @@ final class WebshopPersonData implements PersonDataSource
 
     public function anonymize(Customer $customer): array
     {
-        $orderIds = $this->orders($customer)->select('id');
+        $counts = self::scrubOrders(fn (): Builder => $this->orders($customer), fn (): Builder => $this->salesShipments($customer));
+        $counts['shop_project_lists'] = PersonScrub::count(ProjectList::query()->where('customer_id', $customer->id)->delete());
+        $counts['order_drafts'] = PersonScrub::count(OrderDraft::query()->where('customer_id', $customer->id)->delete());
+        $counts['shop_stock_alerts'] = PersonScrub::count($this->alerts($customer)->delete());
+
+        return $counts;
+    }
+
+    /**
+     * The rows of the orders sheet of the access export (also used for guests, Melding: TAK-0334).
+     *
+     * @param  Builder<WebOrder>  $orders
+     * @return list<list<bool|float|int|string|null>>
+     */
+    public static function orderRows(Builder $orders): array
+    {
+        $rows = [];
+        foreach ($orders->select(['id', 'number', 'status', 'created_at', 'name', 'email', 'phone', 'address', 'billing_address', 'contact_person', 'customer_reference', 'note', 'dropship_proof_email', 'total_incl_cents'])
+            ->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get() as $order) {
+            $rows[] = [
+                $order->number, $order->status, $order->created_at?->toIso8601String(), $order->name, $order->email, $order->phone,
+                self::addressText($order->address), self::addressText($order->billing_address), $order->contact_person, $order->customer_reference,
+                $order->note, $order->dropship_proof_email, $order->total_incl_cents / 100,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  Builder<SalesShipment>  $shipments
+     * @return list<list<bool|float|int|string|null>>
+     */
+    public static function shipmentRows(Builder $shipments): array
+    {
+        $rows = [];
+        foreach ($shipments->orderBy('created_at')->limit(self::EXPORT_LIMIT)
+            ->get(['id', 'number', 'status', 'delivery_address', 'contact_name', 'contact_phone', 'planned_on']) as $shipment) {
+            $rows[] = [$shipment->number, $shipment->status, $shipment->delivery_address, $shipment->contact_name, $shipment->contact_phone, $shipment->planned_on?->toDateString()];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Anonymises the orders, their packing slips, labels, returns and sales shipments (shared by customers and guests).
+     * Order lines and amounts stay; no personal data in them.
+     *
+     * @param  \Closure(): Builder<WebOrder>  $orders
+     * @param  \Closure(): Builder<SalesShipment>  $shipments
+     * @return array<string, int>
+     */
+    public static function scrubOrders(\Closure $orders, \Closure $shipments): array
+    {
+        $orderIds = $orders()->select('id');
         $counts = [
             'web_order_slips' => PersonScrub::count(WebOrderSlip::query()->whereIn('web_order_id', $orderIds)->delete()),
             'web_order_labels' => Shipment::query()->whereIn('web_order_id', $orderIds)->whereNotNull('label_pdf')->update(['label_pdf' => null]),
             'web_returns' => WebReturn::query()->whereIn('web_order_id', $orderIds)->update(['note' => '', 'updated_at' => now()]),
-            'sales_shipment_mails' => SalesShipmentMailLog::query()->whereIn('sales_shipment_id', $this->salesShipments($customer)->select('id'))->update(['sent_to' => '']),
-            'sales_shipments' => $this->salesShipments($customer)->update([
+            'sales_shipment_mails' => SalesShipmentMailLog::query()->whereIn('sales_shipment_id', $shipments()->select('id'))->update(['sent_to' => '']),
+            'sales_shipments' => $shipments()->update([
                 'delivery_address' => '', 'contact_name' => '', 'contact_phone' => '', 'delivery_times' => '', 'notes' => '', 'updated_at' => now(),
             ]),
-            'shop_project_lists' => PersonScrub::count(ProjectList::query()->where('customer_id', $customer->id)->delete()),
-            'order_drafts' => PersonScrub::count(OrderDraft::query()->where('customer_id', $customer->id)->delete()),
-            'shop_stock_alerts' => PersonScrub::count($this->alerts($customer)->delete()),
             'web_orders' => 0,
         ];
-        foreach ($this->orders($customer)->select(['id', 'address', 'billing_address', 'vat_check', 'dropshipping'])->get() as $order) {
+        foreach ($orders()->select(['id', 'address', 'billing_address', 'vat_check', 'dropshipping'])->get() as $order) {
             $check = $order->vat_check;
             if (is_array($check)) {
                 $check['name'] = null;

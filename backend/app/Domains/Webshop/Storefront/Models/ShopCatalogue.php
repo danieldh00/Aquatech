@@ -465,6 +465,85 @@ final class ShopCatalogue
     }
 
     /**
+     * The catalogue with the business prices of one customer (its Prijsafspraken, Melding: TAK-0332) instead of the
+     * prices for every business customer: on loose articles, sub-articles and the choices of an artikelgroep, which
+     * then shows the lowest business price of its choices again. Articles without a price of their own stay as they are.
+     *
+     * @param  Catalogue  $catalogue  The catalogue (build).
+     * @param  array<string, array<string, mixed>>  $businessByCode  The business price per article code, as the feed carries it.
+     * @return Catalogue The catalogue for this customer.
+     */
+    public static function withBusinessPrices(array $catalogue, array $businessByCode): array
+    {
+        if ($businessByCode === []) {
+            return $catalogue;
+        }
+        foreach ($catalogue['subItemProducts'] as $key => $product) {
+            $catalogue['subItemProducts'][$key] = self::withOwnBusiness($product, $businessByCode);
+        }
+        foreach ($catalogue['products'] as $key => $product) {
+            if (! isset($product['subItems']) || ! is_array($product['subItems']) || $product['subItems'] === []) {
+                $catalogue['products'][$key] = self::withOwnBusiness($product, $businessByCode);
+
+                continue;
+            }
+            /** @var list<Product> $choices */
+            $choices = array_values(array_filter($product['subItems'], 'is_array'));
+            $choices = array_map(static fn (array $choice): array => self::withOwnBusiness($choice, $businessByCode), $choices);
+            $cheapest = $choices[0] ?? null;
+            foreach ($choices as $choice) {
+                if (self::lessThan($choice['priceBusiness'] ?? null, $cheapest['priceBusiness'] ?? null)) {
+                    $cheapest = $choice;
+                }
+            }
+            $product['subItems'] = $choices;
+            if ($cheapest !== null) {
+                $product['priceBusiness'] = $cheapest['priceBusiness'] ?? null;
+                $product['priceBusinessIncl'] = $cheapest['priceBusinessIncl'] ?? null;
+            }
+            $catalogue['products'][$key] = $product;
+        }
+        $byKey = [];
+        foreach ($catalogue['products'] as $product) {
+            $byKey[self::text($product['slug'])] = $product;
+        }
+        $catalogue['featured'] = array_map(static fn (array $product): array => $byKey[self::text($product['slug'])] ?? $product, $catalogue['featured']);
+
+        return $catalogue;
+    }
+
+    /**
+     * A product with its own business price from the map, when it has one.
+     *
+     * @param  Product  $product
+     * @param  array<string, array<string, mixed>>  $businessByCode
+     * @return Product
+     */
+    private static function withOwnBusiness(array $product, array $businessByCode): array
+    {
+        $business = $businessByCode[self::text($product['code'] ?? '')] ?? null;
+
+        return $business === null ? $product : self::applyBusiness($product, $business);
+    }
+
+    /**
+     * The business price fields of a product from a feed business price.
+     *
+     * @param  Product  $product
+     * @param  array<mixed>  $business
+     * @return Product
+     */
+    private static function applyBusiness(array $product, array $business): array
+    {
+        $product['priceBusiness'] = self::euros($business['excl_cents'] ?? 0);
+        $product['priceBusinessIncl'] = self::euros($business['incl_cents'] ?? 0);
+        $product['priceBusinessList'] = self::euros($business['list_excl_cents'] ?? 0);
+        $product['categoryDiscountPct'] = self::number($business['category_discount_bp'] ?? 0) / 100;
+
+        return $product;
+    }
+
+    /**
      * The prices and picture of an article from the feed on a product, sub-article or choice (applyPrices).
      *
      * @param  Product  $product
@@ -482,10 +561,7 @@ final class ShopCatalogue
             'percent' => $price['promo_percent'] ?? null, 'regularIncl' => self::euros($regularIncl), 'saveIncl' => self::euros(self::number($regularIncl) - self::number($price['incl_cents'] ?? 0)),
             'regularExcl' => self::euros($price['regular_excl_cents'] ?? 0), 'saveExcl' => self::euros(self::number($price['regular_excl_cents'] ?? 0) - self::number($price['excl_cents'] ?? 0)),
         ];
-        $product['priceBusiness'] = self::euros($business['excl_cents'] ?? 0);
-        $product['priceBusinessIncl'] = self::euros($business['incl_cents'] ?? 0);
-        $product['priceBusinessList'] = self::euros($business['list_excl_cents'] ?? 0);
-        $product['categoryDiscountPct'] = self::number($business['category_discount_bp'] ?? 0) / 100;
+        $product = self::applyBusiness($product, $business);
         $product['image'] = self::imageValueOf($article['id'] ?? '', $article['image'] ?? null);
 
         return $product;

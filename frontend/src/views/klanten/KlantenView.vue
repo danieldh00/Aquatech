@@ -33,6 +33,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 
 import CustomerFormFields from './CustomerFormFields.vue'
+import GuestPrivacyDialog from './GuestPrivacyDialog.vue'
 import { emptyCustomerForm, toCustomerInput } from './customer-form'
 
 /**
@@ -59,6 +60,7 @@ const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
 const mayManage = computed(() => can('beheer'))
+const guestOpen = ref(false)
 
 const columns = [
   { key: 'select', label: '', width: 'small' as const },
@@ -309,6 +311,14 @@ async function submitNew(): Promise<void> {
     >
       Nieuwe aanmeldingen
     </RouterLink>
+    <UiButton
+      v-if="mayManage"
+      class="small"
+      title="Inzage of wissen voor een webshopgast zonder klantkaart, op e-mailadres (AVG)"
+      @click="guestOpen = true"
+    >
+      Gastgegevens (AVG)
+    </UiButton>
   </div>
 
   <div class="klanten-bulk">
@@ -473,6 +483,11 @@ async function submitNew(): Promise<void> {
       </UiButton>
     </template>
   </UiDialog>
+
+  <GuestPrivacyDialog
+    v-if="mayManage"
+    v-model:open="guestOpen"
+  />
 
   <UiDialog
     v-model:open="newOpen"

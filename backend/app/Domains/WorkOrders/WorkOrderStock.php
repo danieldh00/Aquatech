@@ -50,7 +50,8 @@ final class WorkOrderStock
 
     /**
      * Books a material line against the stock: the line now takes `quantity` (0 when it is removed) of its article.
-     * A line without a known article (free text) takes nothing.
+     * A line without a known article (free text) takes nothing. What an earlier Gereed already took from stock for the
+     * article counts as booked: lines only take what goes beyond it (Melding: TAK-0331).
      *
      * @throws WorkOrderRefused
      */
@@ -61,7 +62,7 @@ final class WorkOrderStock
         try {
             // Another article than before: return the old one first.
             if ($line->stock_article_id !== null && $line->stock_booked !== 0 && $line->stock_article_id !== $articleId) {
-                $this->book($line->stock_article_id, $line->stock_booked, $source, $workOrder, $actor);
+                $this->bookLine($workOrder, $line, $line->stock_article_id, 0, $source, $actor);
                 $line->stock_booked = 0;
             }
             if ($articleId === null) {
@@ -70,10 +71,7 @@ final class WorkOrderStock
 
                 return;
             }
-            $delta = $wanted - ($line->stock_article_id === $articleId ? $line->stock_booked : 0);
-            if ($delta !== 0) {
-                $this->book($articleId, -$delta, $source, $workOrder, $actor);
-            }
+            $this->bookLine($workOrder, $line, $articleId, $wanted, $source, $actor);
             $line->stock_article_id = $articleId;
             $line->stock_booked = $wanted;
         } catch (StockException $error) {
@@ -305,6 +303,25 @@ final class WorkOrderStock
         }
 
         return $used;
+    }
+
+    /**
+     * Moves the stock for one line from what it booked so far to `$wanted` (ten-thousandths). The stock only moves for
+     * the part of the usage of all lines on this article that is not covered by what Gereed booked off (source
+     * `gereed:<number>`): material registered after Gereed does not take the same article a second time.
+     *
+     * @throws StockException
+     */
+    private function bookLine(WorkOrder $workOrder, WorkOrderMaterial $line, string $articleId, int $wanted, string $source, ?User $actor): void
+    {
+        $before = $line->stock_article_id === $articleId ? $line->stock_booked : 0;
+        $others = (int) WorkOrderMaterial::query()->where('work_order_id', $workOrder->id)->where('stock_article_id', $articleId)
+            ->whereKeyNot($line->id)->sum('stock_booked');
+        $covered = $this->issuedAtDone($workOrder->id)[$articleId] ?? 0;
+        $delta = max(0, $others + $wanted - $covered) - max(0, $others + $before - $covered);
+        if ($delta !== 0) {
+            $this->book($articleId, -$delta, $source, $workOrder, $actor);
+        }
     }
 
     /**

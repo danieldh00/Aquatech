@@ -34,6 +34,10 @@ final class OrderStockSpy implements OrderStock
         return [];
     }
 
+    public function issueFractions(WebOrder $order, array $lines): void {}
+
+    public function returnFractions(WebOrder $order): void {}
+
     public function release(WebOrder $order): void
     {
         $this->released++;

@@ -35,9 +35,9 @@ export interface LabelConfigInput {
 }
 
 export const BARCODE_CHOICES = [
-  { value: 'auto', label: 'EAN, anders artikelcode' },
-  { value: 'ean', label: 'Alleen EAN' },
-  { value: 'code128', label: 'Altijd artikelcode (Code 128)' },
+  { value: 'auto', label: 'QR-code (EAN, anders artikelcode)' },
+  { value: 'ean', label: 'Streepjescode, alleen EAN' },
+  { value: 'code128', label: 'Streepjescode, artikelcode (Code 128)' },
 ]
 
 export const PRICE_CHOICES = [

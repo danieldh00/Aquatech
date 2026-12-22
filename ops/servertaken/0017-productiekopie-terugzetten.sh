@@ -2,13 +2,18 @@
 # Servertaak 0017 — put a copy of production on a develop stack (ADR 0164). Runs on the VPS, only for hub-test.
 # Doel:      replaces ALL data of the develop stack with the copy made by 0016 and makes it safe to run:
 #              - the way out is closed (EGRESS=dicht: no Mollie, DPD, Visma, Graph, Drive, AI or push call can leave);
-#              - mail stays on the log mailer (nothing is sent to a real person);
-#              - every stored secret (Laravel-encrypted value) is deleted from the settings, plus sessions, tokens,
-#                queued and failed jobs, cache and push subscriptions: nothing of production keeps working here.
+#              - mail stays on the log mailer and the copied mail settings are switched off (MAIL_SETTINGS_WIN=false), so
+#                nothing is sent to a real person, also if the way out is opened later;
+#              - every stored secret (Laravel-encrypted value) is deleted from the settings, plus sessions, shop
+#                sessions, tokens, OAuth grants (MCP), queued and failed jobs, cache and push subscriptions, and the
+#                tokens of the health API and the back-up pull API: nothing of production keeps working here.
+#            After a good run the copy itself (the .dump.enc, and the .sleutel when no 0019 archive waits next to it)
+#            is deleted from disk.
 #            The stack's own app_key stays; the copy's encrypted values would be unreadable with it anyway.
 # Gebruik:   sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test <hub-kopie-….dump.enc> <hub-kopie-….sleutel> [--geheimen-houden]
 #            --geheimen-houden keeps the encrypted settings (keys of external services) in the copy. They only work
 #            after 0020 installed the production app_key, and stay inert while EGRESS=dicht (nothing can leave).
+#            Sessions, tokens, OAuth grants and the two API tokens are wiped with this option too.
 # Vereist:   root; docker; stack hub-test with DB_MODE=eigen created and running (0001, 0002).
 # Idempotent: yes; every run starts with an empty schema. Whatever was entered on develop before is gone.
 # Terugdraaien: run it again with another copy, or `docker compose -p hub-test down -v` and 0001/0002 for an empty stack.
@@ -45,7 +50,8 @@ psql_pg() { dbexec psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$DB" "$@"; }
 set_env EGRESS dicht
 set_env MAIL_MAILER log
 set_env MAIL_ALWAYS_TO ''
-log "uitgaand verkeer dicht, mail naar het log"
+set_env MAIL_SETTINGS_WIN false
+log "uitgaand verkeer dicht, mail naar het log, mailinstellingen uit de kopie uitgeschakeld"
 
 [ "$(compose ps --status running --format '{{.Service}}' db 2>/dev/null | grep -c '^db$')" = 1 ] \
   || die "de database van hub-test draait niet; draai eerst 0002 hub-test"
@@ -87,13 +93,15 @@ SET search_path = :"schema";
 -- Every secret setting is a Laravel-encrypted value ({"enc": ...}, also nested in a service's config).
 \if :keep
 \else
-DELETE FROM settings WHERE value::text LIKE '%eyJpdiI6%' OR key = 'healthApi';
+DELETE FROM settings WHERE value::text LIKE '%eyJpdiI6%';
 \endif
+-- Bearer tokens of production (health API, back-up pull API) never work on the copy, also with --geheimen-houden.
+DELETE FROM settings WHERE key IN ('healthApi', 'backupPullApi');
 DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['sessions', 'personal_access_tokens', 'password_reset_tokens', 'jobs', 'failed_jobs',
-                           'job_batches', 'cache', 'cache_locks', 'push_subscriptions']
+                           'job_batches', 'cache', 'cache_locks', 'push_subscriptions', 'oauth_grants', 'shop_sessions']
   LOOP
     IF to_regclass(format('%I.%I', current_schema(), t)) IS NOT NULL THEN
       EXECUTE format('DELETE FROM %I', t);
@@ -105,6 +113,15 @@ left="$(psql_pg -At -v schema="$SCHEMA" -c "SELECT count(*) FROM $SCHEMA.setting
 [ "$KEEP_SECRETS" = 1 ] || [ "$left" = 0 ] || die "er staan nog $left versleutelde instellingen in de kopie; de app is niet gestart"
 
 log "stack starten (migraties lopen mee)"
-bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+# Wait for a running timer update instead of skipping: the copy is only deleted below once this start really ran.
+HUB_UPDATE_WAIT=900 bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+# The copy is on the stack now: do not leave production data lying around. The key stays while its 0019 archive
+# (same name, .bestanden.enc) waits next to it (0020 needs it and deletes it afterwards).
+rm -f "$DUMP"
+if [ -e "${KEYFILE%.sleutel}.bestanden.enc" ]; then
+  log "kopie $DUMP verwijderd; de sleutel blijft voor servertaak 0020"
+else
+  rm -f "$KEYFILE"; log "kopie $DUMP en de sleutel verwijderd"
+fi
 log "klaar. Log in op de develop-hostname met je gewone account. Sleutels van externe diensten zijn gewist; voer in Beheer"
 log "alleen testsleutels in. Wil je de kopie vernieuwen: 0016 op apps01, dan deze taak opnieuw."
