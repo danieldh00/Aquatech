@@ -30,7 +30,8 @@ final class UpdatePackagingsRequest extends FormRequest
 
         return [
             'packagings' => ['present', 'array', 'max:10'],
-            'packagings.*' => ['array:code,name,parent_code,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,location'],
+            'packagings.*' => ['array:id,code,name,parent_code,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,location'],
+            'packagings.*.id' => ['nullable', 'uuid'],
             'packagings.*.code' => ['required', 'string', 'regex:/^[A-Za-z0-9._-]{1,40}$/'],
             'packagings.*.name' => ['required', 'string', 'max:60'],
             'packagings.*.parent_code' => ['nullable', 'string', 'max:40'],
@@ -128,7 +129,9 @@ final class UpdatePackagingsRequest extends FormRequest
                 $eans[$ean] = true;
             }
             $parent = Str::upper(self::text($row['parent_code'] ?? ''));
+            $id = Str::lower(self::text($row['id'] ?? ''));
             $this->resolved[] = [
+                'id' => $id === '' ? null : $id,
                 'code' => (string) $code,
                 'name' => trim(self::text($row['name'] ?? '')),
                 'parent_code' => $parent === '' ? null : $parent,

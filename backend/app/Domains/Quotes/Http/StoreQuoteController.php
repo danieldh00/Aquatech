@@ -22,7 +22,7 @@ final class StoreQuoteController
             $quote = $book->create($draft, $user->id);
             $audit->record('offerte_aangemaakt', $user->id, ['quote' => $quote->id, 'number' => $quote->number]);
 
-            return new JsonResponse($access->payload($quote->id), 201);
+            return new JsonResponse($access->payload($quote->id, $user), 201);
         });
     }
 }

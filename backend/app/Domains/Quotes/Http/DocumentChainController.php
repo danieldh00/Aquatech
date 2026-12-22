@@ -22,7 +22,7 @@ final class DocumentChainController
             throw new AccessDeniedHttpException;
         }
         $kind = $request->string('kind')->toString();
-        if (! $user->hasRight(DocumentChain::RIGHTS[$kind])) {
+        if (! DocumentChain::mayOpen($user, $kind)) {
             throw new AccessDeniedHttpException;
         }
         $items = $chain->of($kind, $request->string('id')->toString(), $user);

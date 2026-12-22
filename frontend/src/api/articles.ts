@@ -358,6 +358,8 @@ export interface SupplierLinkInput {
 }
 
 export interface PackagingInput {
+  /** Id of a stored packaging, so it keeps its prices under a new code; null for a new one. */
+  id: string | null
   code: string
   name: string
   parent_code: string | null

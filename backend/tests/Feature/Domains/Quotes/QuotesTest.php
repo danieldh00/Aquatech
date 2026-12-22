@@ -306,6 +306,23 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
     }
 
+    public function test_the_customer_link_is_only_given_to_who_may_send_the_quote(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+
+        // The link shows every amount and can accept or decline, so reading or editing alone does not give it.
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle')->create());
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('share.active', true)->assertJsonPath('share.url', null);
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle', 'offertes.bewerken')->create());
+        $this->postJson('/api/quotes/'.$id.'/archive', ['archived' => true])->assertOk()->assertJsonPath('share.url', null);
+
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle', 'offertes.versturen')->create());
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('share.url', $url);
+    }
+
     public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
     {
         Mail::fake();

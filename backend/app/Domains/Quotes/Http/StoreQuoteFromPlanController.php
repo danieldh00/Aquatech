@@ -54,6 +54,6 @@ final class StoreQuoteFromPlanController
         $quote = $book->create($draft, $user->id);
         $audit->record('offerte_uit_plan', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'plan' => $plan->id, 'parts' => count($converted['parts'])]);
 
-        return new JsonResponse([...$access->payload($quote->id), 'warnings' => $converted['warnings']], 201);
+        return new JsonResponse([...$access->payload($quote->id, $user), 'warnings' => $converted['warnings']], 201);
     }
 }

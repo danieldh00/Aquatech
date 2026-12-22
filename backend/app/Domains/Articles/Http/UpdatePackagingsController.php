@@ -24,11 +24,11 @@ final class UpdatePackagingsController
 
         DB::transaction(function () use ($article, $packagings, $mayPrice): void {
             // Without the right to change prices every packaging keeps the prices it had (ADR 0168).
-            $kept = $mayPrice ? null : $article->packagings()->get(['id', 'code', 'sale_price_cents', 'business_price_cents'])->keyBy('code');
+            $kept = $mayPrice ? [] : self::keptPrices($article, $packagings);
             $article->packagings()->delete();
             $ids = [];
             foreach ($packagings as $index => $row) {
-                $old = is_string($row['code']) ? $kept?->get($row['code']) : null;
+                $old = $kept[$index] ?? null;
                 $packaging = new ArticlePackaging;
                 $packaging->forceFill([
                     'article_id' => $article->id,
@@ -56,5 +56,30 @@ final class UpdatePackagingsController
         $audit->record('articles.packagings_updated', $actor->id, ['article' => $article->code, 'count' => count($packagings)]);
 
         return $response->make($article);
+    }
+
+    /**
+     * The stored packaging each row stands for, by row index: on its id first, so a new code keeps the prices, then on
+     * its code (a caller without ids, or a screen that was open during another save). A stored packaging counts once, so
+     * a new packaging never takes the prices of the one that gave up its code (Melding: TAK-0376).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<int, ArticlePackaging>
+     */
+    private static function keptPrices(Article $article, array $rows): array
+    {
+        $stored = $article->packagings()->get(['id', 'code', 'sale_price_cents', 'business_price_cents']);
+        $kept = [];
+        foreach (['id', 'code'] as $field) {
+            foreach ($rows as $index => $row) {
+                $match = isset($kept[$index]) || $row[$field] === null ? null : $stored->firstWhere($field, '===', $row[$field]);
+                if ($match !== null) {
+                    $kept[$index] = $match;
+                    $stored = $stored->except([$match->id]);
+                }
+            }
+        }
+
+        return $kept;
     }
 }
