@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * An online acceptance makes the sales order by itself (TAK-0040, module verkooporder-automatisch): material lines at
- * the quote prices with a VO number, the labour on a work order, one combined mail to the customer.
+ * the quote prices with a VO number and one combined mail to the customer. Only a Handel quote does (ADR 0172).
  */
 class QuoteAutoOrderTest extends TestCase
 {
@@ -35,7 +35,7 @@ class QuoteAutoOrderTest extends TestCase
         $settings->set('mailGraphSecret', 'geheim-van-graph');
     }
 
-    public function test_online_acceptance_makes_an_order_a_labour_work_order_and_one_mail(): void
+    public function test_online_acceptance_of_a_trade_quote_makes_an_order_and_one_mail(): void
     {
         Mail::fake();
         [$token, $version, $id] = $this->sharedQuote(true);
@@ -48,18 +48,13 @@ class QuoteAutoOrderTest extends TestCase
         $this->assertIsString($order->number);
         $this->assertSame('VO-'.now('Europe/Amsterdam')->year.'-0001', $order->number);
         $this->assertSame('offerte', $order->source);
-        // Only the material (2 x 12,50), not the labour; the lines add up to the order.
         $this->assertSame(2500, $order->excl_cents);
         $this->assertSame(3025, $order->total_incl_cents);
         $this->assertSame(1, DB::table('web_order_lines')->where('web_order_id', $order->id)->count());
         $this->assertSame(1, DB::table('audit_log')->where('event', 'offerte_automatisch_omgezet')->count());
 
-        // The work order holds the labour only: the material (and its reservation) is on the order.
-        $workOrder = DB::table('work_orders')->where('quote_id', $id)->first(['data']);
-        $this->assertNotNull($workOrder);
-        $data = json_decode(is_string($workOrder->data) ? $workOrder->data : '', true);
-        $this->assertIsArray($data);
-        $this->assertSame([], $data['materials'] ?? []);
+        // Handel: never a work order.
+        $this->assertSame(0, DB::table('work_orders')->where('quote_id', $id)->count());
 
         // One mail to the customer (combined), one notice to the company; no separate acceptance mail.
         Mail::assertQueued(OrderConfirmationMail::class, 1);
@@ -72,14 +67,13 @@ class QuoteAutoOrderTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$order->id)->assertOk()->assertJsonPath('quote.id', $id);
     }
 
-    public function test_a_quote_with_a_discount_or_staff_acceptance_keeps_the_normal_flow(): void
+    public function test_a_discount_goes_along_and_staff_acceptance_makes_no_order(): void
     {
         Mail::fake();
         [$token, $version, $id] = $this->sharedQuote(true, ['discount_type' => 'pct', 'discount_bp' => 1000]);
         $this->accept($token, $version);
-        $this->assertSame(0, DB::table('web_orders')->where('quote_id', $id)->count());
-        Mail::assertQueued(QuoteDecisionMail::class, 2);
-        Mail::assertNotQueued(OrderConfirmationMail::class);
+        $this->assertSame(2250, DB::table('web_orders')->where('quote_id', $id)->value('excl_cents'));
+        Mail::assertQueued(OrderConfirmationMail::class, 1);
 
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
@@ -89,7 +83,7 @@ class QuoteAutoOrderTest extends TestCase
         $this->assertSame(0, DB::table('web_orders')->where('quote_id', $other)->count());
     }
 
-    public function test_an_unexpected_conversion_error_falls_back_to_work_order_and_normal_mail(): void
+    public function test_an_unexpected_conversion_error_falls_back_to_the_normal_mail(): void
     {
         Mail::fake();
         [$token, $version, $id] = $this->sharedQuote(true);
@@ -101,6 +95,19 @@ class QuoteAutoOrderTest extends TestCase
 
         $this->assertSame(0, DB::table('web_orders')->where('quote_id', $id)->count());
         $this->assertSame(1, DB::table('audit_log')->where('event', 'offerte_automatisch_omzetten_mislukt')->count());
+        Mail::assertQueued(QuoteDecisionMail::class, 2);
+        Mail::assertNotQueued(OrderConfirmationMail::class);
+    }
+
+    public function test_an_installation_quote_makes_a_work_order_with_material_and_labour_and_no_order(): void
+    {
+        Mail::fake();
+        [$token, $version, $id] = $this->sharedQuote(true, [], [
+            ['description' => 'Aanleg', 'quantity' => '4', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+        ]);
+        $this->accept($token, $version);
+
+        $this->assertSame(0, DB::table('web_orders')->where('quote_id', $id)->count());
         $workOrder = DB::table('work_orders')->where('quote_id', $id)->first(['data']);
         $this->assertNotNull($workOrder);
         $data = json_decode(is_string($workOrder->data) ? $workOrder->data : '', true);
@@ -108,6 +115,8 @@ class QuoteAutoOrderTest extends TestCase
         $this->assertNotSame([], $data['materials'] ?? []);
         Mail::assertQueued(QuoteDecisionMail::class, 2);
         Mail::assertNotQueued(OrderConfirmationMail::class);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'installation');
     }
 
     public function test_module_off_keeps_the_normal_flow(): void
@@ -126,15 +135,17 @@ class QuoteAutoOrderTest extends TestCase
 
     /**
      * @param  array<string, mixed>  $extra
+     * @param  list<array<string, mixed>>  $lines  next to the article line
      * @return array{0: string, 1: string, 2: string}
      */
-    private function sharedQuote(bool $moduleOn, array $extra = []): array
+    private function sharedQuote(bool $moduleOn, array $extra = [], array $lines = []): array
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/modules', ['flags' => ['webshop' => $moduleOn, 'verkooporder-automatisch' => $moduleOn]])->assertOk();
         $article = $this->article('KBI.20.12');
         $this->receive($article, '5');
-        $id = $this->postJson('/api/quotes', $this->draft($article->id) + $extra)->assertCreated()->json('id');
+        $draft = $this->draft($article->id);
+        $id = $this->postJson('/api/quotes', [...$draft, 'lines' => [...$draft['lines'], ...$lines], ...$extra])->assertCreated()->json('id');
         $this->assertIsString($id);
         $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
         $this->assertIsString($url);
@@ -147,7 +158,7 @@ class QuoteAutoOrderTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{title: string, customer: array<string, string>, lines: list<array<string, mixed>>}
      */
     private function draft(?string $articleId = null): array
     {
@@ -156,7 +167,6 @@ class QuoteAutoOrderTest extends TestCase
             'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"],
             'lines' => [
                 ['article_id' => $articleId, 'code' => $articleId === null ? null : 'KBI.20.12', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
-                ['description' => 'Aanleg', 'quantity' => '4', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
             ],
         ];
     }

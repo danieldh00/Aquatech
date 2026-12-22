@@ -19,6 +19,10 @@ final class QuoteWorkOrderSource implements QuoteSource
             return null;
         }
         $quote = $this->book->fresh($quoteId);
+        // A Handel quote is delivered with a sales order; it never becomes a work order (ADR 0172).
+        if ($quote->kind !== Quote::INSTALLATION) {
+            return null;
+        }
         $customer = [];
         foreach (['name', 'contact', 'address', 'email', 'phone'] as $field) {
             $value = $quote->customer[$field] ?? null;

@@ -54,6 +54,7 @@ final class CustomersListTest extends TestCase
                     'business_requested' => false,
                     'wholesale' => false,
                     'wholesale_discount_bp' => 0,
+                    'quote_kind' => 'handel',
                     'payment_days' => null,
                     'document_language' => 'nl',
                     'reminders_off' => false,

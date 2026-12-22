@@ -1,9 +1,11 @@
 <?php
 
 use App\Domains\Quotes\Http\ArchiveQuoteController;
+use App\Domains\Quotes\Http\ArticleFactsController;
 use App\Domains\Quotes\Http\CopyQuoteController;
 use App\Domains\Quotes\Http\DeleteQuoteController;
 use App\Domains\Quotes\Http\DocumentChainController;
+use App\Domains\Quotes\Http\InstallationTemplatesController;
 use App\Domains\Quotes\Http\InvoiceQuoteController;
 use App\Domains\Quotes\Http\ListQuotesController;
 use App\Domains\Quotes\Http\PreviewQuoteController;
@@ -14,9 +16,11 @@ use App\Domains\Quotes\Http\QuoteMailDraftController;
 use App\Domains\Quotes\Http\QuoteMarginController;
 use App\Domains\Quotes\Http\QuoteOrderController;
 use App\Domains\Quotes\Http\QuotePdfController;
+use App\Domains\Quotes\Http\QuotePlanUpdateController;
 use App\Domains\Quotes\Http\QuoteSettingsController;
 use App\Domains\Quotes\Http\QuoteStatusController;
 use App\Domains\Quotes\Http\QuoteTemplatesController;
+use App\Domains\Quotes\Http\SaveInstallTimeController;
 use App\Domains\Quotes\Http\SendQuoteController;
 use App\Domains\Quotes\Http\ShareQuoteController;
 use App\Domains\Quotes\Http\ShowQuoteController;
@@ -41,6 +45,14 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::delete('/templates/{template}', [QuoteTemplatesController::class, 'destroy'])->middleware('module:offertesjablonen')->name('quotes.templates.destroy');
     Route::get('/customers', [QuoteLookupController::class, 'customers'])->name('quotes.customers');
     Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('quotes.articles');
+    Route::get('/installation-templates', [InstallationTemplatesController::class, 'index'])->name('quotes.installation-templates');
+    Route::put('/installation-templates', [InstallationTemplatesController::class, 'save'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.installation-templates.save');
+    Route::delete('/installation-templates/{template}', [InstallationTemplatesController::class, 'destroy'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.installation-templates.destroy');
+    Route::post('/installation-templates/{template}/post', [InstallationTemplatesController::class, 'post'])->name('quotes.installation-templates.post');
+    Route::post('/article-facts', ArticleFactsController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.article-facts');
+    Route::put('/article-times/{article}', SaveInstallTimeController::class)->whereUuid('article')->middleware('right:artikelen.bewerken')->name('quotes.article-times');
+    Route::get('/{quote}/plan-update', [QuotePlanUpdateController::class, 'show'])->whereUuid('quote')->name('quotes.plan-update');
+    Route::post('/{quote}/plan-update', [QuotePlanUpdateController::class, 'store'])->whereUuid('quote')->name('quotes.plan-update.store');
     Route::get('/{quote}', ShowQuoteController::class)->whereUuid('quote')->name('quotes.show');
     Route::put('/{quote}', UpdateQuoteController::class)->whereUuid('quote')->name('quotes.update');
     Route::delete('/{quote}', DeleteQuoteController::class)->whereUuid('quote')->middleware('right:offertes.volledig')->name('quotes.destroy');

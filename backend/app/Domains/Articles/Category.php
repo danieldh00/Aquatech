@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property int $sort
  * @property string|null $price_factor
+ * @property int|null $install_minutes_hundredths installation time per unit for the articles below it (TAK-0362)
  * @property CarbonImmutable|null $archived_at
  */
 final class Category extends Model
@@ -43,6 +44,7 @@ final class Category extends Model
             'level' => 'integer',
             'sort' => 'integer',
             'price_factor' => 'decimal:4',
+            'install_minutes_hundredths' => 'integer',
             'archived_at' => 'immutable_datetime',
         ];
     }

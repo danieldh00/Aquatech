@@ -5,6 +5,7 @@ namespace App\Domains\Quotes;
 use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanSummary;
+use App\Domains\Quotes\Installation\InstallationInput;
 
 /**
  * The fields of a quote the API returns (ADR 0070), never the whole model. Quantities as decimal text, money in cents.
@@ -12,6 +13,8 @@ use App\Domains\Planner\PlanSummary;
  * prices of the fixed lines.
  *
  * @phpstan-import-type QuoteInvoice from \App\Domains\Invoices\QuoteInvoices
+ * @phpstan-import-type Post from InstallationInput
+ * @phpstan-import-type Part from InstallationInput
  */
 final class QuoteData
 {
@@ -26,6 +29,8 @@ final class QuoteData
             'number' => $quote->number,
             'status' => $quote->status,
             'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status,
+            'kind' => $quote->kind,
+            'kind_label' => Quote::KINDS[$quote->kind] ?? $quote->kind,
             'title' => $quote->title,
             'customer_id' => $quote->customer_id,
             'customer_name' => $quote->customer_name,
@@ -90,6 +95,7 @@ final class QuoteData
             'vat' => $quote->vat_breakdown['vat'] ?? [],
             'sections' => self::sections($quote->vat_breakdown['sections'] ?? []),
             'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($line, true, true), $quote->lines->all())),
+            'installation' => self::installation($quote),
             'share' => [
                 'active' => $quote->share_hash !== null,
                 'url' => $link,
@@ -202,6 +208,10 @@ final class QuoteData
         if ($internal) {
             $data['note'] = $line->note;
             $data['note_checked'] = $line->note_checked;
+            $data['price_manual'] = $line->price_manual;
+            $data += self::lineWork($line->base_unit_price_cents, $line->unit_price_cents, $line->installation);
+            $data['travel_share_cents'] = $line->base_unit_price_cents === null ? 0
+                : $line->amount_cents - LineDiscount::amount([...$line->only(['quantity_hundredths', 'discount_type', 'discount_bp', 'discount_cents']), 'unit_price_cents' => $line->base_unit_price_cents]);
         } else {
             unset($data['id'], $data['article_id']);
         }
@@ -236,5 +246,83 @@ final class QuoteData
         $summary = PlanSummary::ofData($plan->data);
 
         return ['title' => $quote->plan_title, 'lawn_m2' => $summary['m2ByType']['lawn'] ?? 0.0, 'sprinklers' => $summary['sprinklers'], 'zones' => $summary['zones']];
+    }
+
+    /**
+     * The installation block of an Installatie quote with what the calculation made of it; internal. The crew and its
+     * result have names of their own (`own_crew`, `own_crew_result`), which SensitiveData keeps for the right Nacalculatie.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function installation(Quote $quote): ?array
+    {
+        if ($quote->kind !== Quote::INSTALLATION || $quote->installation === null) {
+            return $quote->kind === Quote::INSTALLATION ? [...array_diff_key(InstallationInput::block([]), ['plan' => true]), 'result' => null] : null;
+        }
+        $result = $quote->installation['result'] ?? null;
+
+        return [
+            ...array_diff_key(InstallationInput::block($quote->installation), ['plan' => true]),
+            'unplaced' => array_map(self::part(...), InstallationInput::parts($quote->installation['unplaced'] ?? null)),
+            'result' => is_array($result) ? array_intersect_key($result, array_flip([
+                'hourly_rate_cents', 'normal_minutes_hundredths', 'expected_minutes_hundredths', 'labour_cents', 'missing', 'km_rate_missing', 'unplaced',
+                'travel', 'own_crew_result', 'crew_prices',
+            ])) : null,
+        ];
+    }
+
+    /** What still waits in "Nog in te delen", in cents. */
+    public static function unplacedCents(Quote $quote): int
+    {
+        $result = $quote->installation['result'] ?? null;
+        $amount = is_array($result) && is_array($result['unplaced'] ?? null) ? ($result['unplaced']['amount_cents'] ?? 0) : 0;
+
+        return is_int($amount) ? $amount : 0;
+    }
+
+    /**
+     * A post for the editor, quantities as decimal text.
+     *
+     * @param  Post  $post
+     * @return array<string, mixed>
+     */
+    public static function post(array $post): array
+    {
+        $quantity = $post['quantity_hundredths'];
+        unset($post['quantity_hundredths']);
+
+        return [...$post, 'quantity' => $quantity === null ? null : InvoiceData::quantity($quantity), 'parts' => array_map(self::part(...), $post['parts'])];
+    }
+
+    /**
+     * @param  Part  $part
+     * @return array<string, mixed>
+     */
+    public static function part(array $part): array
+    {
+        $quantity = $part['quantity_hundredths'];
+        unset($part['quantity_hundredths']);
+
+        return [...$part, 'quantity' => InvoiceData::quantity($quantity)];
+    }
+
+    /**
+     * The internal side of a line of an Installatie quote: the price before travel, the post with its calculation, or the
+     * installation time of a material line.
+     *
+     * @param  array<string, mixed>|null  $installation
+     * @return array<string, mixed>
+     */
+    public static function lineWork(?int $base, int $unit, ?array $installation): array
+    {
+        $post = $installation['post'] ?? null;
+
+        return [
+            'base_unit_price_cents' => $base ?? $unit,
+            'minutes_hundredths' => $installation['minutes_hundredths'] ?? null,
+            'time_manual' => $installation['time_manual'] ?? false,
+            'post' => is_array($post) ? self::post(InstallationInput::post($post)) : null,
+            'calc' => $installation['calc'] ?? null,
+        ];
     }
 }

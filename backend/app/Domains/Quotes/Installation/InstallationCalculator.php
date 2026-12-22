@@ -1,0 +1,319 @@
+<?php
+
+namespace App\Domains\Quotes\Installation;
+
+use App\Domains\Articles\InstallationTimes;
+use App\Domains\Invoices\InvoiceMath;
+use App\Domains\Quotes\LineDiscount;
+use App\Domains\Quotes\QuoteSettings;
+use App\Support\Money;
+
+/**
+ * Works out an Installatie quote (ADR 0172): the hours and amount of every post, the correction on labour and the travel
+ * costs, and puts the result in the unit prices of the lines. After this the quote is an ordinary quote: a post is one
+ * line with quantity 1, so the totals, VAT, PDF, invoice and public page know nothing of what is behind it.
+ *
+ * Hours are counted once: a part in its post, a material line only in the labour post that links it.
+ *
+ * @phpstan-import-type Post from InstallationInput
+ * @phpstan-import-type Part from InstallationInput
+ * @phpstan-import-type Block from InstallationInput
+ * @phpstan-import-type QuotingSettings from QuoteSettings
+ *
+ * @phpstan-type PartCalc array{amount_cents: int, minutes_hundredths: int}
+ * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, missing: int, parts: array<string, PartCalc>}
+ * @phpstan-type WorkLine array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, base_unit_price_cents: int|null, price_manual: bool, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool, minutes_hundredths: int|null, time_manual: bool, post: Post|null, calc?: PostCalc}
+ * @phpstan-type Result array{hourly_rate_cents: int, normal_minutes_hundredths: int, expected_minutes_hundredths: int, labour_cents: int, missing: int, km_rate_missing: bool, unplaced: array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}, travel: array{amount_cents: int, days: int, vans: int, installers: int, km_hundredths: int, minutes_hundredths: int, km_rate_cents: int, hour_rate_cents: int, km_cents: int, hours_cents: int}, own_crew_result: array<string, int>, crew_prices: list<array{installers: int, days: int, price_cents: int}>}
+ */
+final class InstallationCalculator
+{
+    /** The line the quote makes itself for travel costs as a separate line. */
+    public const string TRAVEL_KEY = 'reiskosten';
+
+    public function __construct(private readonly InstallationTimes $times) {}
+
+    /**
+     * @param  list<WorkLine>  $lines  with the price before travel in unit_price_cents
+     * @param  Block  $block
+     * @param  QuotingSettings  $settings
+     * @return array{lines: list<WorkLine>, block: Block, result: Result}
+     */
+    public function apply(array $lines, array $block, array $settings, string $discountType, int $discountBp, int $discountCents): array
+    {
+        [$lines, $block] = $this->withArticleTimes($lines, $block);
+        $rate = $block['hourly_rate_cents'] ?? $settings['hourly_rate_cents'];
+        $lines = self::posts($lines, $rate, $block['correction_bp']);
+
+        $normal = 0;
+        $expected = 0;
+        $labour = 0;
+        $missing = 0;
+        foreach ($lines as $line) {
+            if ($line['optional'] && ! $line['selected']) {
+                continue;
+            }
+            if (isset($line['calc'])) {
+                $normal += $line['calc']['normal_minutes_hundredths'];
+                $expected += $line['calc']['expected_minutes_hundredths'];
+                $labour += $line['calc']['labour_cents'] + $line['calc']['correction_cents'];
+                $missing += $line['calc']['missing'];
+            } elseif (self::isHourLine($line)) {
+                $normal += $line['quantity_hundredths'] * 60;
+                $expected += $line['quantity_hundredths'] * 60;
+                $labour += LineDiscount::amount($line);
+            } elseif ($line['section'] === 'materiaal' && $line['article_id'] !== null && $line['minutes_hundredths'] === null) {
+                $missing++;
+            }
+        }
+
+        $travel = $block['travel'];
+        $km = $travel['km_hundredths'] ?? 0;
+        $minutes = $travel['minutes_hundredths'] ?? 0;
+        $kmRate = $settings['km_rate_cents'] ?? 0;
+        $hourRate = $settings['travel_rate_cents'] ?? $settings['hourly_rate_cents'];
+        $installers = $travel['installers'] ?? $settings['default_installers'];
+        $workMinutes = TravelCosts::workMinutes($settings['day_hours_hundredths'] * 60, $minutes, $settings['travel_in_day']);
+        $plan = static fn (int $people, ?int $days, ?int $vans): array => TravelCosts::plan($expected, $people, $days, $vans, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $hourRate);
+        $planned = $plan($installers, $travel['days'], $travel['vans']);
+        $amount = $travel['mode'] === 'niet' ? 0 : $planned['total_cents'];
+        if ($travel['mode'] === 'verdelen' && $amount > 0) {
+            $spread = TravelCosts::spread($lines, $amount, $discountType, $discountBp, $discountCents);
+            foreach ($lines as $index => $line) {
+                $lines[$index]['base_unit_price_cents'] = $line['unit_price_cents'];
+                $lines[$index]['unit_price_cents'] = $spread[$index] ?? $line['unit_price_cents'];
+            }
+        }
+        if ($travel['mode'] === 'regel' && $amount > 0) {
+            $lines[] = self::travelLine($amount, $settings['vat_rate']);
+        }
+
+        $crew = CrewCosts::of($block['own_crew'], $expected, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $settings['hourly_cost_cents']);
+        $crewPrices = [];
+        foreach ([1, 2, 3] as $people) {
+            $other = $plan($people, null, null);
+            $crewPrices[] = ['installers' => $people, 'days' => $other['days'], 'price_cents' => $labour + ($travel['mode'] === 'niet' ? 0 : $other['total_cents'])];
+        }
+
+        return ['lines' => $lines, 'block' => $block, 'result' => [
+            'hourly_rate_cents' => $rate,
+            'normal_minutes_hundredths' => $normal,
+            'expected_minutes_hundredths' => $expected,
+            'labour_cents' => $labour,
+            'missing' => $missing,
+            'km_rate_missing' => $settings['km_rate_cents'] === null,
+            'unplaced' => self::unplaced($block['unplaced'], $rate),
+            'travel' => [
+                'amount_cents' => $amount, 'days' => $planned['days'], 'vans' => $planned['vans'], 'installers' => $planned['installers'],
+                'km_hundredths' => $km, 'minutes_hundredths' => $minutes, 'km_rate_cents' => $kmRate, 'hour_rate_cents' => $hourRate,
+                'km_cents' => $planned['km_cents'], 'hours_cents' => $planned['hours_cents'],
+            ],
+            'own_crew_result' => [...$crew, 'price_cents' => $labour + $amount, 'margin_cents' => $labour + $amount - $crew['cost_cents']],
+            'crew_prices' => $crewPrices,
+        ]];
+    }
+
+    /**
+     * The travel as it was worked out for a quote, or null without one.
+     *
+     * @param  array<string, mixed>|null  $installation
+     * @return array<string, int>|null
+     */
+    public static function travelOf(?array $installation): ?array
+    {
+        $result = $installation['result'] ?? null;
+        $travel = is_array($result) ? ($result['travel'] ?? null) : null;
+        if (! is_array($travel)) {
+            return null;
+        }
+        $whole = [];
+        foreach ($travel as $key => $value) {
+            if (is_int($value)) {
+                $whole[(string) $key] = $value;
+            }
+        }
+
+        return $whole;
+    }
+
+    /**
+     * An old labour line with hours as quantity: it counts in the hours, but it is not a post.
+     *
+     * @param  array{section: string, unit?: string|null, post?: array<string, mixed>|null, ...}  $line
+     */
+    public static function isHourLine(array $line): bool
+    {
+        return $line['section'] === 'arbeid' && ($line['post'] ?? null) === null && preg_match('/^(uur|uren|u)$/i', trim((string) ($line['unit'] ?? ''))) === 1;
+    }
+
+    /**
+     * Times that were not typed on this quote follow the article.
+     *
+     * @param  list<WorkLine>  $lines
+     * @param  Block  $block
+     * @return array{0: list<WorkLine>, 1: Block}
+     */
+    private function withArticleTimes(array $lines, array $block): array
+    {
+        $ids = [];
+        foreach ($lines as $line) {
+            if ($line['section'] === 'materiaal' && $line['article_id'] !== null) {
+                $ids[] = $line['article_id'];
+            }
+            foreach ($line['post']['parts'] ?? [] as $part) {
+                $ids[] = $part['article_id'];
+            }
+        }
+        foreach ($block['unplaced'] as $part) {
+            $ids[] = $part['article_id'];
+        }
+        $times = $this->times->forArticles(array_values(array_filter($ids, is_string(...))));
+        $timed = static function (array $parts) use ($times): array {
+            /** @var list<Part> $parts */
+            return array_map(static fn (array $part): array => $part['article_id'] === null || $part['time_manual']
+                ? $part : [...$part, 'minutes_hundredths' => $times[$part['article_id']]['minutes_hundredths'] ?? null], $parts);
+        };
+        foreach ($lines as $index => $line) {
+            if ($line['section'] === 'materiaal' && $line['article_id'] !== null && ! $line['time_manual']) {
+                $lines[$index]['minutes_hundredths'] = $times[$line['article_id']]['minutes_hundredths'] ?? null;
+            }
+            if ($line['post'] !== null) {
+                $lines[$index]['post'] = [...$line['post'], 'parts' => $timed($line['post']['parts'])];
+            }
+        }
+
+        return [$lines, [...$block, 'unplaced' => $timed($block['unplaced'])]];
+    }
+
+    /**
+     * @param  list<WorkLine>  $lines
+     * @return list<WorkLine>
+     */
+    private static function posts(array $lines, int $rate, int $correctionBp): array
+    {
+        $byKey = [];
+        foreach ($lines as $line) {
+            if ($line['section'] === 'materiaal') {
+                $byKey[$line['key']] = $line;
+            }
+        }
+        $correctable = [];
+        foreach ($lines as $index => $line) {
+            $post = $line['post'];
+            if ($post === null) {
+                continue;
+            }
+            $normal = $post['unit_minutes_hundredths'] === null ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
+            $material = 0;
+            $other = 0;
+            $missing = 0;
+            $calcs = [];
+            foreach ($post['parts'] as $part) {
+                $calcs[$part['key']] = self::partCalc($part);
+                if ($part['kind'] === 'arbeid') {
+                    $normal += $calcs[$part['key']]['minutes_hundredths'];
+
+                    continue;
+                }
+                $cents = $calcs[$part['key']]['amount_cents'];
+                if ($part['kind'] === 'kosten') {
+                    $other += $cents;
+
+                    continue;
+                }
+                $material += $cents;
+                // A post with its own time per unit (template) counts that time instead of the times of its articles.
+                if ($post['unit_minutes_hundredths'] === null) {
+                    $normal += $calcs[$part['key']]['minutes_hundredths'];
+                    $missing += $part['minutes_hundredths'] === null ? 1 : 0;
+                }
+            }
+            $links = [];
+            foreach ($post['links'] as $key) {
+                // Linked once: the first labour post that names a material line counts its time.
+                if (isset($byKey[$key])) {
+                    $links[] = $key;
+                    if (! $byKey[$key]['optional'] || $byKey[$key]['selected']) {
+                        $normal += Money::mulDiv($byKey[$key]['quantity_hundredths'], $byKey[$key]['minutes_hundredths'] ?? 0, 100);
+                    }
+                    unset($byKey[$key]);
+                }
+            }
+            $expected = $post['expected_minutes_hundredths'] ?? $normal;
+            $labour = Money::mulDiv($expected, $rate, 6000);
+            $lines[$index]['post'] = [...$post, 'links' => $links, 'expected_basis_hundredths' => $post['expected_minutes_hundredths'] === null ? null : ($post['expected_basis_hundredths'] ?? $normal)];
+            $lines[$index]['quantity_hundredths'] = 100;
+            $lines[$index]['unit'] = null;
+            $lines[$index]['article_id'] = null;
+            $lines[$index]['code'] = null;
+            $lines[$index]['calc'] = [
+                'normal_minutes_hundredths' => $normal, 'expected_minutes_hundredths' => $expected, 'material_cents' => $material, 'labour_cents' => $labour,
+                'correction_cents' => 0, 'other_cents' => $other, 'calculated_cents' => $material + $labour + $other, 'missing' => $missing, 'parts' => $calcs,
+            ];
+            if ($post['amount_cents'] === null && $labour !== 0) {
+                $correctable[$index] = $labour;
+            }
+            $lines[$index]['unit_price_cents'] = $post['amount_cents'] ?? $lines[$index]['calc']['calculated_cents'];
+        }
+        if ($correctionBp !== 0 && $correctable !== []) {
+            $total = Money::mulDiv(array_sum($correctable), $correctionBp, Money::WHOLE_BP);
+            $shares = InvoiceMath::rateShares($total, $correctable, $correctionBp, Money::WHOLE_BP);
+            foreach ($lines as $index => $line) {
+                $share = $shares[$index] ?? 0;
+                if (isset($line['calc']) && $share !== 0) {
+                    $lines[$index]['calc'] = [...$line['calc'], 'correction_cents' => $share, 'calculated_cents' => $line['calc']['calculated_cents'] + $share];
+                    $lines[$index]['unit_price_cents'] = $line['unit_price_cents'] + $share;
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  Part  $part
+     * @return PartCalc
+     */
+    private static function partCalc(array $part): array
+    {
+        return [
+            'amount_cents' => $part['kind'] === 'arbeid' ? 0 : InvoiceMath::lineAmount($part['quantity_hundredths'], $part['unit_price_cents']),
+            'minutes_hundredths' => $part['kind'] === 'kosten' ? 0 : Money::mulDiv($part['quantity_hundredths'], $part['minutes_hundredths'] ?? 0, 100),
+        ];
+    }
+
+    /**
+     * What is not placed under a post yet: never part of the quote, only told to the employee.
+     *
+     * @param  list<Part>  $parts
+     * @return array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}
+     */
+    private static function unplaced(array $parts, int $rate): array
+    {
+        $calcs = [];
+        $amount = 0;
+        $minutes = 0;
+        foreach ($parts as $part) {
+            $calc = self::partCalc($part);
+            // The amount of a row that waits holds its labour too: that is what the quote misses without it.
+            $calc['amount_cents'] += Money::mulDiv($calc['minutes_hundredths'], $rate, 6000);
+            $calcs[$part['key']] = $calc;
+            $amount += $calc['amount_cents'];
+            $minutes += $calc['minutes_hundredths'];
+        }
+
+        return ['count' => count($parts), 'amount_cents' => $amount, 'minutes_hundredths' => $minutes, 'parts' => $calcs];
+    }
+
+    /**
+     * @return WorkLine
+     */
+    private static function travelLine(int $amount, int $vatRate): array
+    {
+        return [
+            'key' => self::TRAVEL_KEY, 'article_id' => null, 'code' => null, 'description' => 'Reiskosten', 'quantity_hundredths' => 100, 'unit' => null,
+            'unit_price_cents' => $amount, 'base_unit_price_cents' => null, 'price_manual' => false, 'discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0,
+            'vat_rate' => $vatRate, 'section' => 'overig', 'optional' => false, 'selected' => false, 'note' => null, 'note_checked' => false,
+            'minutes_hundredths' => null, 'time_manual' => false, 'post' => null,
+        ];
+    }
+}

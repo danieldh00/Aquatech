@@ -8,14 +8,14 @@ use App\Support\Money;
 /**
  * The money core of a quote (ADR 0016, ADR 0070), in whole cents. The totals use the invoice core (InvoiceMath) so a
  * quote and the invoice made from it always agree: section materiaal counts as revenue group producten, arbeid as
- * arbeid, overig as overig. An option only counts when it is selected. Prices are excl. VAT.
+ * arbeid, an installation post and overig as overig. An option only counts when it is selected. Prices are excl. VAT.
  *
  * @phpstan-type QuoteMathLine array{section: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, optional?: bool, selected?: bool, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null}
  * @phpstan-type QuoteTotals array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, amount_cents: int}>}
  */
 final class QuoteMath
 {
-    public const array GROUP_OF = ['materiaal' => 'producten', 'arbeid' => 'arbeid', 'overig' => 'overig'];
+    public const array GROUP_OF = ['materiaal' => 'producten', 'arbeid' => 'arbeid', 'post' => 'overig', 'overig' => 'overig'];
 
     /**
      * @param  list<QuoteMathLine>  $lines

@@ -59,6 +59,7 @@ final class InstallationOverviewTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $waiting = $this->quote('Wacht', Quote::ACCEPTED);
+        $this->quote('Handel', Quote::ACCEPTED, ['kind' => Quote::TRADE]);
         $this->quote('Verstuurd', Quote::SENT);
         $this->quote('Archief', Quote::ACCEPTED, ['archived_at' => now()]);
         $planned = $this->quote('Heeft werkorder', Quote::ACCEPTED);
@@ -151,7 +152,7 @@ final class InstallationOverviewTest extends TestCase
         $quote = new Quote;
         $quote->forceFill([
             'number' => 'OF-2026-'.str_pad((string) (Quote::query()->count() + 1), 4, '0', STR_PAD_LEFT),
-            'title' => $title, 'status' => $status, 'customer' => ['name' => 'Familie Test'], 'customer_name' => 'Familie Test', 'vat_breakdown' => ['vat' => []], 'quote_date' => '2026-03-01', 'valid_until' => '2026-04-01', ...$extra,
+            'title' => $title, 'status' => $status, 'kind' => Quote::INSTALLATION, 'customer' => ['name' => 'Familie Test'], 'customer_name' => 'Familie Test', 'vat_breakdown' => ['vat' => []], 'quote_date' => '2026-03-01', 'valid_until' => '2026-04-01', ...$extra,
         ])->save();
 
         return $quote;

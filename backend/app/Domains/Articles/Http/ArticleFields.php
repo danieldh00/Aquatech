@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Ean;
+use App\Domains\Articles\InstallationTimes;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\Unit;
 use App\Models\User;
@@ -64,6 +65,7 @@ final class ArticleFields
             'stock_managed' => ['nullable', 'boolean'],
             'supplier_delivers' => ['nullable', 'boolean'],
             'no_customer_discount' => ['nullable', 'boolean'],
+            'install_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationTimes::MAX],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'specifications' => ['nullable', 'array', 'max:50'],
@@ -247,6 +249,10 @@ final class ArticleFields
         // "Geen klantkorting" (Prijsafspraken, ADR 0150): only changed when the caller sends the field.
         if ($request->exists('no_customer_discount')) {
             $values['no_customer_discount'] = $request->boolean('no_customer_discount');
+        }
+        // Installation time per unit (Melding: TAK-0362): only changed when the caller sends the field; empty = from the category.
+        if ($request->exists('install_minutes_hundredths')) {
+            $values['install_minutes_hundredths'] = $optional('install_minutes_hundredths');
         }
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {

@@ -87,7 +87,7 @@ final class QuoteStockTest extends TestCase
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false]])->assertOk();
         $article = $this->article('SLANG.16');
         $this->receive($article, '10', 100);
-        $id = $this->id($this->postJson('/api/quotes', $this->draft($article->id, '2'))->assertCreated());
+        $id = $this->id($this->postJson('/api/quotes', [...$this->draft($article->id, '2'), 'kind' => 'installatie'])->assertCreated());
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
         $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated();
 

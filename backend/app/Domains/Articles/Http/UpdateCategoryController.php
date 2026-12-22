@@ -22,6 +22,7 @@ final class UpdateCategoryController
             'name' => $request->name(),
             'parent_id' => $request->parent()->id ?? $category->parent_id,
             'sort' => $request->has('sort') ? $request->integer('sort') : $category->sort,
+            'install_minutes_hundredths' => $request->exists('install_minutes_hundredths') ? $request->installMinutes() : $category->install_minutes_hundredths,
             'archived_at' => $request->has('archived') ? ($request->boolean('archived') ? ($category->archived_at ?? now()) : null) : $category->archived_at,
         ])->save();
         $audit->record('articles.category_updated', $actor->id, ['category' => $category->id, 'name' => $category->name]);

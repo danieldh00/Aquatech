@@ -166,7 +166,10 @@ final class WorkOrderCostingTest extends TestCase
             ],
         ])->assertCreated());
         $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        // A quote from before the kinds (ADR 0172): converted to an order first, marked Installatie by the migration.
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'handel']);
         $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated();
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'installatie']);
         $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
 

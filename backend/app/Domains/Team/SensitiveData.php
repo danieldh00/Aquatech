@@ -54,7 +54,7 @@ final class SensitiveData
         self::MARGIN => [
             'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'markup_bp', 'below_cost',
         ],
-        self::COSTING => ['hourly_cost_cents', 'cost_rate_cents'],
+        self::COSTING => ['hourly_cost_cents', 'cost_rate_cents', 'own_crew', 'own_crew_result', 'helpers', 'crew_prices'],
         self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents'],
         self::PROJECT => ['hourly_rate_cents'],
     ];
@@ -67,7 +67,7 @@ final class SensitiveData
             ['routes' => ['stock-counts.*'], 'fields' => ['difference_cents', 'booked_cents']],
         ],
         self::ARTICLE_PRICE => [
-            ['routes' => ['quotes.articles', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
+            ['routes' => ['quotes.articles', 'quotes.article-facts', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
             ['routes' => ['planner.catalog'], 'fields' => ['price']],
         ],
         self::PROJECT => [

@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $wholesale
  * @property int $wholesale_discount_bp
  * @property string|null $price_group_id
+ * @property string $quote_kind the kind a new quote starts with: `handel` or `installatie`
  * @property int|null $payment_days
  * @property string $document_language
  * @property bool $reminders_off
@@ -53,13 +54,16 @@ final class Customer extends Model
 
     public const array LANGUAGES = ['nl', 'en'];
 
+    /** The kind of quote a new quote of this customer starts with (ADR 0172). */
+    public const array QUOTE_KINDS = ['handel', 'installatie'];
+
     /** Highest fixed wholesale discount: 50,00%. */
     public const int MAX_WHOLESALE_DISCOUNT_BP = 5000;
 
     /** The columns every reader of a customer needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'name', 'company_name', 'email', 'phone', 'address', 'customer_group', 'kvk_number', 'vat_number', 'vat_status',
-        'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'price_group_id', 'payment_days',
+        'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'price_group_id', 'quote_kind', 'payment_days',
         'document_language', 'reminders_off', 'auto_invoice', 'user_id', 'archived_at', 'anonymized_at', 'created_at', 'updated_at',
     ];
 
@@ -85,6 +89,7 @@ final class Customer extends Model
         'business_requested_at' => null,
         'wholesale' => false,
         'wholesale_discount_bp' => 0,
+        'quote_kind' => 'handel',
         'payment_days' => null,
         'document_language' => 'nl',
         'reminders_off' => false,

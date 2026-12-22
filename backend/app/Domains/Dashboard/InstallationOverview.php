@@ -92,13 +92,13 @@ final class InstallationOverview
     }
 
     /**
-     * Accepted quotes without a (not deleted) work order, the longest waiting first. Without `offertes.alle` only the own quotes.
+     * Accepted Installatie quotes without a (not deleted) work order, the longest waiting first. Without `offertes.alle` only the own quotes.
      *
      * @return array{count: int, items: list<array{id: string, number: string, title: string, customer_name: string, accepted_on: string|null}>}
      */
     private function quotes(User $user): array
     {
-        $query = Quote::query()->alive()->whereNull('archived_at')->where('status', Quote::ACCEPTED)
+        $query = Quote::query()->alive()->whereNull('archived_at')->where('status', Quote::ACCEPTED)->where('kind', Quote::INSTALLATION)
             ->whereNotIn('id', WorkOrder::query()->whereNull('deleted_at')->whereNotNull('quote_id')->select('quote_id'))
             ->when(! $user->hasRight('offertes.alle'), static fn (Builder $own): Builder => $own->where('owner_id', $user->id));
 

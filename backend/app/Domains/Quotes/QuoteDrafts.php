@@ -23,7 +23,7 @@ final class QuoteDrafts
      *
      * @param  array{name?: string, email?: string, phone?: string}  $loose
      * @param  list<DraftLine>  $lines
-     * @param  array{plan_id?: string, plan_title?: string, internal_note?: string}  $extra  link to a plan and a note for the employee
+     * @param  array{plan_id?: string, plan_title?: string, internal_note?: string, kind?: string, installation?: array<string, mixed>}  $extra  link to a plan and a note for the employee
      *
      * @throws QuoteRefused
      */

@@ -31,6 +31,9 @@ final class ListQuotesController
         if ($request->filter('status') !== '') {
             $query->where('status', $request->filter('status'));
         }
+        if ($request->filter('kind') !== '') {
+            $query->where('kind', $request->filter('kind'));
+        }
         if ($request->filter('source') !== '') {
             $query->where('source', $request->filter('source'));
         }

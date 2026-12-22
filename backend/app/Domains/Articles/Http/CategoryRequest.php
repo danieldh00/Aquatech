@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\InstallationTimes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -26,6 +27,7 @@ final class CategoryRequest extends FormRequest
             'parent_id' => ['nullable', 'uuid'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'archived' => ['nullable', 'boolean'],
+            'install_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationTimes::MAX],
         ];
     }
 
@@ -91,6 +93,12 @@ final class CategoryRequest extends FormRequest
     public function parent(): ?Category
     {
         return $this->parent;
+    }
+
+    /** The installation time per unit in hundredths of a minute, or null for none (Melding: TAK-0362). */
+    public function installMinutes(): ?int
+    {
+        return $this->filled('install_minutes_hundredths') ? $this->integer('install_minutes_hundredths') : null;
     }
 
     public function name(): string

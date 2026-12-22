@@ -37,6 +37,7 @@ final class QuoteOrderConverter
     private const array TEXTS = [
         'already_converted' => 'Deze offerte is al omgezet naar een bestelling.',
         'not_accepted' => 'Alleen een geaccordeerde offerte kan worden omgezet naar een bestelling.',
+        'installation' => 'Een offerte Installatie wordt een werkorder; het materiaal loopt via die werkorder. Alleen een offerte Handel wordt een bestelling.',
         'has_work_order' => 'Van deze offerte is al een werkorder met materiaal gemaakt; omzetten naar een bestelling kan niet naast die werkorder. Verwijder de werkorder eerst als je liever een bestelling wilt.',
         'has_invoice' => 'Voor deze offerte is al een eindfactuur gemaakt; de bestelling zou dubbel factureren. Crediteer die factuur eerst of werk via de werkorder.',
         'empty' => 'Deze offerte heeft geen regels om te bestellen.',
@@ -75,6 +76,10 @@ final class QuoteOrderConverter
             $locked = $this->book->lock($quote->id);
             if ($locked->status !== Quote::ACCEPTED) {
                 throw self::refused('not_accepted');
+            }
+            // Only a quote from before the kinds, that already has an order, may still convert its rest (ADR 0172).
+            if ($locked->kind !== Quote::TRADE && ! $this->orders->hasLiveOrder($locked->id)) {
+                throw self::refused('installation');
             }
             if ($this->workOrders->hasMaterial($locked->id)) {
                 throw self::refused('has_work_order');
@@ -248,10 +253,8 @@ final class QuoteOrderConverter
     }
 
     /**
-     * The order that follows the customer's online acceptance: the material and other non-labour lines at the quote
-     * prices (the labour goes to the work order). The work order and the deposit invoice are made next to it, so those
-     * two are no reason to refuse. A quote with a discount is left to the manual conversion: the discount also covers
-     * the labour, so it cannot be split over the order lines without guessing.
+     * The order that follows the customer's online acceptance of a Handel quote: all its lines at the quote prices, a
+     * discount as one line per VAT rate. The deposit invoice is made next to it, so that is no reason to refuse.
      *
      * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}|null null when there is nothing to make
      *
@@ -268,13 +271,23 @@ final class QuoteOrderConverter
                 throw self::refused('not_accepted');
             }
             $full = $this->book->fresh($locked->id);
-            try {
-                $picks = self::picks($full, [], null);
-            } catch (QuoteRefused) {
+            if ($full->kind !== Quote::TRADE) {
                 return null;
             }
+            if (self::discounted($full)) {
+                $spec = $this->specOf($full);
+                if ($spec['lines'] === [] || ! self::addsUp($spec)) {
+                    throw self::refused($spec['lines'] === [] ? 'empty' : 'totals_mismatch');
+                }
+            } else {
+                try {
+                    $spec = $this->partialSpecOf($full, self::picks($full, [], null));
+                } catch (QuoteRefused) {
+                    return null;
+                }
+            }
 
-            $created = $this->orders->create($this->partialSpecOf($full, $picks));
+            $created = $this->orders->create($spec);
             // Inside the transaction: an audit failure rolls the order back, so the listener's fallback starts clean.
             $this->audit->record('offerte_automatisch_omgezet', null, ['quote' => $quoteId, 'order' => $created['order']->number]);
 
@@ -285,14 +298,14 @@ final class QuoteOrderConverter
     }
 
     /**
-     * Whether an online acceptance of this quote makes an order by itself (see convertAutomatically): there is a
-     * line to deliver and no discount. Pure: the mail listener asks it too, so the customer gets one mail either way.
+     * Whether an online acceptance of this quote makes an order by itself (see convertAutomatically): a Handel quote
+     * with a line to deliver. Pure: the mail listener asks it too, so the customer gets one mail either way.
      */
     public function appliesAutomatically(string $quoteId): bool
     {
         $quote = $this->book->fresh($quoteId);
 
-        return $this->automaticLines($quote) !== [] && ! self::discounted($quote);
+        return $quote->kind === Quote::TRADE && $this->automaticLines($quote) !== [];
     }
 
     /**

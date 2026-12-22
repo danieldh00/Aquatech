@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $selected
  * @property string|null $note
  * @property bool $note_checked
+ * @property int|null $base_unit_price_cents the price before the share of the travel costs; null = no share
+ * @property bool $price_manual typed by hand, so a recalculation leaves it alone
+ * @property array{post?: array<string, mixed>|null, calc?: array<string, int>|null, minutes_hundredths?: int|null, time_manual?: bool}|null $installation internal, never for the customer
  */
 final class QuoteLine extends Model
 {
@@ -41,6 +45,7 @@ final class QuoteLine extends Model
     public const array COLUMNS = [
         'id', 'quote_id', 'position', 'line_key', 'section', 'article_id', 'code', 'description', 'quantity_hundredths', 'unit',
         'unit_price_cents', 'discount_type', 'discount_bp', 'discount_cents', 'amount_cents', 'vat_rate', 'optional', 'selected', 'note', 'note_checked',
+        'base_unit_price_cents', 'price_manual', 'installation',
     ];
 
     /**
@@ -59,6 +64,9 @@ final class QuoteLine extends Model
             'optional' => 'boolean',
             'selected' => 'boolean',
             'note_checked' => 'boolean',
+            'base_unit_price_cents' => 'integer',
+            'price_manual' => 'boolean',
+            'installation' => 'array',
         ];
     }
 
@@ -72,5 +80,17 @@ final class QuoteLine extends Model
     public function counts(): bool
     {
         return ! $this->optional || $this->selected;
+    }
+
+    /** The unit price as the editor has it: without the share of the travel costs. */
+    public function basePriceCents(): int
+    {
+        return $this->base_unit_price_cents ?? $this->unit_price_cents;
+    }
+
+    /** The line the quote made itself for travel costs. */
+    public function isTravel(): bool
+    {
+        return $this->line_key === InstallationCalculator::TRAVEL_KEY;
     }
 }

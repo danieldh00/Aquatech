@@ -307,7 +307,7 @@ final class TestDataSet
     {
         return [
             'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity_hundredths' => $qty * 100,
-            'unit' => $article->unit, 'unit_price_cents' => (int) round((int) $article->sale_price_cents / 1.21), 'vat_rate' => 21, 'section' => 'Materiaal',
+            'unit' => $article->unit, 'unit_price_cents' => (int) round((int) $article->sale_price_cents / 1.21), 'vat_rate' => 21, 'section' => 'materiaal',
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Http;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\InstallationTimes;
 use App\Domains\Klanten\CustomerFinder;
 use App\Domains\PriceAgreements\CustomerPrices;
 use App\Domains\Webshop\Promo;
@@ -38,7 +39,7 @@ final class QuoteLookupController
         return new JsonResponse(['data' => $data]);
     }
 
-    public function articles(SearchRequest $request, ArticleDirectory $articles, CustomerPrices $customerPrices): JsonResponse
+    public function articles(SearchRequest $request, ArticleDirectory $articles, CustomerPrices $customerPrices, InstallationTimes $times): JsonResponse
     {
         $page = $articles->stockPage($request->search(), null, false, 1, self::LIMIT * 2);
         $ids = array_map(static fn (array $article): string => $article['id'], $page['data']);
@@ -46,7 +47,8 @@ final class QuoteLookupController
         foreach ($articles->orderable($ids) as $article) {
             $prices[$article['id']] = $article;
         }
-        $customerPrice = $customerPrices->forArticles($request->customerId(), array_values($prices), Promo::today());
+        $customerPrice = $customerPrices->forArticles($request->customerId(), array_values($prices), Promo::today(), $request->withSurcharge());
+        $minutes = $times->forArticles($ids);
         $data = [];
         foreach ($ids as $id) {
             if (isset($prices[$id]) && count($data) < self::LIMIT) {
@@ -54,6 +56,7 @@ final class QuoteLookupController
                 $data[] = [
                     'id' => $article['id'], 'code' => $article['code'], 'name' => $article['name'], 'unit' => $article['unit'],
                     'unit_price_cents' => $customerPrice[$id] ?? $article['sale_price_cents'], 'vat_rate' => $article['vat_rate'],
+                    'minutes_hundredths' => $minutes[$id]['minutes_hundredths'] ?? null,
                 ];
             }
         }

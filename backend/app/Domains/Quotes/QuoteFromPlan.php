@@ -6,17 +6,22 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanKernel;
 use App\Domains\Planner\PlannerData;
+use App\Domains\Quotes\Installation\ArticleFacts;
+use App\Domains\Quotes\Installation\InstallationInput;
 
 /**
  * Quote lines from a stored irrigation plan (ADR 0070), the same as QuoteCore.fromPlan in the old app: the planner core
  * (PlanKernel) gives the bill of materials, the labour hours by the fixed norms and the call-out fee; the money comes
  * from here in cents: an article of the own list keeps its sale price and VAT, labour gets the hourly rate and the
- * call-out fee comes from the quote settings. Used by the button "Offerte maken" in the planner and by the AI tool
- * plan_omzetten.
+ * call-out fee comes from the quote settings (lines(), for a work order from a plan). A quote gets the same as parts that
+ * still have to be placed under a post (parts(), ADR 0172), used by the button "Offerte maken" in the planner and by the
+ * AI tool plan_omzetten.
  *
  * @phpstan-import-type DraftLine from QuoteBook
+ * @phpstan-import-type Part from InstallationInput
  *
  * @phpstan-type PlanLines array{lines: list<DraftLine>, summary: array<string, mixed>, warnings: list<string>}
+ * @phpstan-type PlanParts array{parts: list<Part>, summary: array<string, mixed>, warnings: list<string>}
  */
 final class QuoteFromPlan
 {
@@ -28,6 +33,7 @@ final class QuoteFromPlan
         private readonly PlannerData $data,
         private readonly QuoteSettings $settings,
         private readonly ArticleDirectory $articles,
+        private readonly ArticleFacts $facts,
     ) {}
 
     /**
@@ -39,14 +45,9 @@ final class QuoteFromPlan
     {
         $settings = $this->settings->get();
         $vat = in_array($settings['vat_rate'], [21, 9, 0], true) ? $settings['vat_rate'] : 21;
-        $answer = $this->kernel->quoteLines($plan->data, $this->data, [
-            'hourlyRate' => $settings['hourly_rate_cents'] / 100,
-            'markupPct' => $settings['markup_bp'] / 100,
-            'vatRate' => $vat,
-            'callOutFee' => $settings['call_out_cents'] / 100,
-        ]);
-        if (isset($answer['problems']) && is_array($answer['problems'])) {
-            return ['problems' => array_values(array_map(static fn (mixed $problem): string => is_string($problem) ? $problem : '', $answer['problems']))];
+        $answer = $this->answer($plan);
+        if (isset($answer['problems'])) {
+            return ['problems' => self::problems($answer['problems'])];
         }
         $raw = is_array($answer['lines'] ?? null) ? array_slice(array_values($answer['lines']), 0, self::MAX_LINES) : [];
         $codes = [];
@@ -87,15 +88,141 @@ final class QuoteFromPlan
                 'unit_price_cents' => $price, 'vat_rate' => $article !== null ? (int) $article['vat_rate'] : $vat,
             ];
         }
+
+        return ['lines' => $lines, 'summary' => self::summary($answer), 'warnings' => self::warnings($answer)];
+    }
+
+    /**
+     * The plan as parts for "Nog in te delen": the material at the price of the customer, the parts without an own article
+     * (not linked) and the work that belongs to no article. Work that has its time on an article (Melding: TAK-0362) is left
+     * out, so hours never count twice; the call-out fee is replaced by the travel costs of the quote.
+     *
+     * @return PlanParts|array{problems: list<string>}
+     */
+    public function parts(Plan $plan, ?string $customerId): array
+    {
+        $answer = $this->answer($plan);
+        if (isset($answer['problems'])) {
+            return ['problems' => self::problems($answer['problems'])];
+        }
+        $rows = [
+            ...(is_array($answer['lines'] ?? null) ? array_values($answer['lines']) : []),
+            ...array_map(static fn (mixed $row): array => [...(is_array($row) ? $row : []), 'section' => 'missing'], is_array($answer['missing'] ?? null) ? array_values($answer['missing']) : []),
+        ];
+        $codes = [];
+        foreach ($rows as $row) {
+            if (is_array($row) && is_string($row['code'] ?? null) && $row['code'] !== '') {
+                $codes[] = $row['code'];
+            }
+        }
+        $ids = [];
+        foreach ($codes === [] ? [] : $this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
+            $ids[$article['code']] = $article['id'];
+        }
+        $facts = $this->facts->of(array_values($ids), $customerId, true);
+
+        $parts = [];
+        foreach (array_slice($rows, 0, InstallationInput::MAX_PARTS) as $row) {
+            $quantity = is_array($row) && is_numeric($row['qty'] ?? null) ? (int) round((float) $row['qty'] * 100) : 0;
+            if (! is_array($row) || $quantity <= 0 || ($row['section'] ?? null) === 'overig') {
+                continue;
+            }
+            $code = is_string($row['code'] ?? null) ? mb_substr($row['code'], 0, 40) : '';
+            if (($row['section'] ?? null) === 'arbeid') {
+                $covered = false;
+                foreach (is_array($row['covers'] ?? null) ? $row['covers'] : [] as $cover) {
+                    $covered = $covered || (is_string($cover) && ($facts[$ids[$cover] ?? '']['minutes_hundredths'] ?? null) !== null);
+                }
+                if (! $covered) {
+                    // Hours as quantity: 60 minutes per unit.
+                    $parts[] = InstallationInput::part([
+                        'kind' => 'arbeid', 'description' => $row['description'] ?? '', 'quantity_hundredths' => $quantity, 'unit' => 'uur', 'minutes_hundredths' => 6000,
+                        'plan_key' => 'werk:'.(is_string($row['norm'] ?? null) ? $row['norm'] : ''),
+                    ]);
+                }
+
+                continue;
+            }
+            $fact = $facts[$ids[$code] ?? ''] ?? null;
+            $parts[] = InstallationInput::part([
+                'kind' => 'artikel', 'article_id' => $fact['id'] ?? null, 'code' => $code, 'description' => $fact['name'] ?? $row['description'] ?? '', 'quantity_hundredths' => $quantity,
+                'unit' => $fact['unit'] ?? $row['unit'] ?? null, 'plan_key' => 'artikel:'.$code,
+                // A code of the standard catalogue without an own article: the indicative price of the planner.
+                'unit_price_cents' => $fact['unit_price_cents'] ?? (int) round((is_numeric($row['price'] ?? null) ? (float) $row['price'] : 0.0) * 100),
+            ]);
+        }
+        // Parts without an own article are in the list itself, so the sentence about them is not needed.
+        $warnings = array_values(array_filter(self::warnings($answer), static fn (string $warning): bool => ! str_starts_with($warning, 'Niet in het eigen assortiment')));
+
+        return ['parts' => $parts, 'summary' => self::summary($answer), 'warnings' => $warnings];
+    }
+
+    /**
+     * The quantities of the plan per plan key, for the next "Bijwerken uit plan".
+     *
+     * @param  list<Part>  $parts
+     * @return array<string, int>
+     */
+    public static function quantities(array $parts): array
+    {
+        $quantities = [];
+        foreach ($parts as $part) {
+            if ($part['plan_key'] !== null) {
+                $quantities[$part['plan_key']] = ($quantities[$part['plan_key']] ?? 0) + $part['quantity_hundredths'];
+            }
+        }
+
+        return $quantities;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function answer(Plan $plan): array
+    {
+        $settings = $this->settings->get();
+
+        return $this->kernel->quoteLines($plan->data, $this->data, [
+            'hourlyRate' => $settings['hourly_rate_cents'] / 100,
+            'markupPct' => $settings['markup_bp'] / 100,
+            'vatRate' => in_array($settings['vat_rate'], [21, 9, 0], true) ? $settings['vat_rate'] : 21,
+            'callOutFee' => $settings['call_out_cents'] / 100,
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function problems(mixed $problems): array
+    {
+        return array_values(array_map(static fn (mixed $problem): string => is_string($problem) ? $problem : '', is_array($problems) ? $problems : []));
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @return list<string>
+     */
+    private static function warnings(array $answer): array
+    {
         $warnings = [];
         foreach (is_array($answer['warnings'] ?? null) ? $answer['warnings'] : [] as $warning) {
             if (is_string($warning) && $warning !== '') {
                 $warnings[] = mb_substr($warning, 0, 500);
             }
         }
+
+        return $warnings;
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     */
+    private static function summary(array $answer): array
+    {
         /** @var array<string, mixed> $summary */
         $summary = is_array($answer['summary'] ?? null) ? $answer['summary'] : [];
 
-        return ['lines' => $lines, 'summary' => $summary, 'warnings' => $warnings];
+        return $summary;
     }
 }
