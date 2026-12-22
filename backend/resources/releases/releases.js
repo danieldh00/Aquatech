@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.9',
+      date: '2026-12-22',
+      title: 'Klantnotities en losse subartikelkaarten bij filters',
+      items: [
+        { text: 'Notities over een klant inspreken of typen in de mobiele app en laten melden aan een collega; de notitie staat op de klantkaart en onder Klanten > Notities.', for: ['klanten'] },
+        { text: 'In de webshop toont een actief specificatiefilter elk passend subartikel als eigen productkaart.' },
+      ],
+    },
+    {
       version: '1.101.8',
       date: '2026-12-22',
       title: 'Testdata voor de ontwikkelomgeving',
