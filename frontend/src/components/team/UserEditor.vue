@@ -40,6 +40,8 @@ const form = ref({ name: props.user.name, phone: props.user.phone ?? '', role: p
 const role = computed(() => props.roles.find((item) => item.key === form.value.role) ?? null)
 const roleRights = computed(() => role.value?.rights ?? [])
 const rights = ref<string[]>(withChanges(roleRights.value, { added: props.user.rights_added, removed: props.user.rights_removed }, props.catalogue))
+/** The rights as they were when the page opened. */
+const startRights = new Set(rights.value)
 /** Differences that wait for an answer after another role was chosen: keep them or not. */
 const pending = ref<RightChanges | null>(null)
 const saving = useSubmit()
@@ -58,6 +60,13 @@ const generalError = computed(() => {
   const shownAtField = ['name', 'phone', 'role', 'password'].some((name) => saving.fieldError(name) !== undefined)
   return shownAtField ? null : saving.error.value
 })
+
+/**
+ * The rights only go along when they or the role changed here. The server compares them with the role as it is now, so
+ * sending them with just a new phone number would undo a change of the role made in the meantime for this person.
+ */
+const sendsRights = computed(() => !admin.value
+  && (form.value.role !== (props.user.role?.key ?? '') || rights.value.length !== startRights.size || rights.value.some((right) => !startRights.has(right))))
 
 /** Another role: the rights follow it. With differences the question is whether they go along. */
 function setRole(key: string): void {
@@ -78,7 +87,7 @@ async function submit(): Promise<void> {
   const result: { changed: TeamUser | null } = { changed: null }
   const ok = await saving.run(async () => {
     result.changed = await updateUser(props.user.id, {
-      name, phone: phone.trim() === '' ? null : phone, role: roleKey, ...(admin.value ? {} : { rights: rights.value }),
+      name, phone: phone.trim() === '' ? null : phone, role: roleKey, ...(sendsRights.value ? { rights: rights.value } : {}),
     })
   })
   if (ok && result.changed !== null) emit('saved', result.changed)

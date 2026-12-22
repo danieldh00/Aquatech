@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Domains\Stock;
 
+use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -103,6 +105,26 @@ final class ReceiptWithoutPriceTest extends TestCase
             $this->assertStringContainsString($heading, $answer);
         }
         $this->assertEquals($before, DB::table('articles')->where('id', $article->id)->first());
+    }
+
+    public function test_the_file_of_a_receipt_does_not_change_the_supplier_line(): void
+    {
+        $article = $this->article('A.1', 210);
+        $supplier = new Supplier;
+        $supplier->forceFill(['name' => 'Bosta'])->save();
+        $link = new ArticleSupplier;
+        $link->forceFill(['article_id' => $article->id, 'supplier_id' => $supplier->id, 'supplier_sku' => 'OUD', 'order_qty' => 5, 'preferred' => true])->save();
+        $file = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Artikelcode', 'Aantal', 'Fabrikantcode', 'Bestellen per', 'Leverancier'], 'rows' => [['A.1', '2', 'NIEUW', '99', 'Bosta']]]]);
+        $book = fn () => $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'apply' => '1', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $file)], self::JSON)->assertOk()->assertJsonPath('updated', 1);
+
+        $this->receiver();
+        $book();
+        $this->assertSame('OUD', $link->refresh()->supplier_sku);
+        $this->assertEquals(5, $link->order_qty);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $book();
+        $this->assertSame('NIEUW', $link->refresh()->supplier_sku);
     }
 
     private function receiver(): void
