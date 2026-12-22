@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.7',
+      date: '2026-12-22',
+      title: 'Scanner werkt op iPhone, etiketten met QR-code',
+      items: [
+        { text: 'De camera-scanner werkt nu ook op een iPhone: tik op Scannen, de camera opent in de app en het veld wordt gevuld. Dit leest ook gewone streepjescodes (EAN) en QR-codes.', for: ['pwa', 'orderpick'] },
+        { text: 'Etiketten en schapkaartjes krijgen standaard een QR-code in plaats van een streepjescode. Die blijft leesbaar als het stickertje verkreukeld is. In Beheer > Etiketten kun je per etiket nog steeds een streepjescode kiezen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.101.6',
       date: '2026-12-22',
       title: 'Zakelijke prijs in de webshop gelijk aan de winkelwagen, factuur en bestelling op de cent gelijk',

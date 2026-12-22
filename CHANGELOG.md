@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.7
+
+- Frontend: `useBarcodeCamera` gebruikt het native `BarcodeDetector` waar dat bestaat en anders de ponyfill `barcode-detector` (zxing-wasm, eigen `.wasm`-bestand, lazy geladen). Formaten: EAN-13/8, UPC, Code 128/39 en QR. Nieuwe dependency: `barcode-detector` (iOS Safari heeft geen BarcodeDetector; een eigen decoder voor 1D + QR is niet te onderhouden).
+- ops: CSP van de SPA (`spa-headers.conf`, `smoke-test.sh`) krijgt `'wasm-unsafe-eval'` voor het compileren van de WebAssembly-decoder.
+- Backend: `Barcode::forArticle` geeft bij `auto` een QR-code (EAN, anders artikelcode, max. 60 tekens) met foutcorrectie H; `ean` en `code128` blijven 1D. `LabelPdf` tekent de QR als vierkantjes en weigert een etiket dat te laag is voor leesbare vierkantjes (0,25 mm).
+
 ## 1.101.6
 
 - Melding: TAK-0332 (audit F-02): shop pages show a signed-in business customer the prices of its Prijsafspraken (`ShopPricer::customerCatalogue` / `unitPrices`, `CustomerShopPrices`, `ShopCatalogue::withBusinessPrices`); the wholesale window prices every row and tier with the cart's own line price and drops the fixed-discount note.
