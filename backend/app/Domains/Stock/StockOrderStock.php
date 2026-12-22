@@ -101,9 +101,33 @@ final class StockOrderStock implements OrderStock
         }
     }
 
+    public function issuedFractions(array $orderNumbers): array
+    {
+        if ($orderNumbers === []) {
+            return [];
+        }
+        $out = [];
+        foreach (StockMovement::query()->whereIn('source', array_map(self::fractionSourceOf(...), $orderNumbers))->groupBy('source', 'article_id')->selectRaw('source, article_id, sum(quantity) as moved')->get() as $row) {
+            $sum = $row->getAttribute('moved');
+            $source = $row->getAttribute('source');
+            $article = $row->getAttribute('article_id');
+            $off = is_numeric($sum) ? -Quantity::parse((string) $sum) : 0;
+            if ($off > 0 && is_string($source) && is_string($article)) {
+                $out[substr($source, strlen(self::fractionSourceOf('')))][$article] = intdiv($off, intdiv(Quantity::SCALE, 100));
+            }
+        }
+
+        return $out;
+    }
+
     /** Source of the movements of the fractional quote lines of an order. */
     private static function fractionSource(WebOrder $order): string
     {
-        return 'offerte-order:'.$order->number;
+        return self::fractionSourceOf($order->number);
+    }
+
+    private static function fractionSourceOf(string $orderNumber): string
+    {
+        return 'offerte-order:'.$orderNumber;
     }
 }

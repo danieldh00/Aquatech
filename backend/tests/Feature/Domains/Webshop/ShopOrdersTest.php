@@ -278,6 +278,11 @@ final class ShopOrdersTest extends TestCase
 
             public function returnFractions(WebOrder $order): void {}
 
+            public function issuedFractions(array $orderNumbers): array
+            {
+                return [];
+            }
+
             public function release(WebOrder $order): void {}
         };
         $this->app->instance(OrderStock::class, $spy);

@@ -416,7 +416,9 @@ final class WorkOrderMaterialFlowTest extends TestCase
 
     public function test_a_quantity_the_order_booked_off_at_once_is_not_booked_again(): void
     {
-        $quote = $this->acceptedQuote('2,5');
+        // The quote line only has a code; the order finds the article with it.
+        $quote = $this->acceptedQuote('2,5', false);
+        $this->assertSame(0, DB::table('quote_lines')->where('quote_id', $quote)->whereNotNull('article_id')->count());
         $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
         $this->assertSame(7.5, $this->onHand());
         $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
@@ -443,6 +445,9 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
         $this->assertSame([], $data->blockers($customer));
         $this->assertTrue($archivable());
+        // A new article code no longer changes the lines of the finished order.
+        $this->postJson('/api/articles/'.$this->article->id.'/change-code', ['code' => 'KOP-26'])->assertOk();
+        $this->assertSame('KOP-25', DB::table('web_order_lines')->where('web_order_id', $order)->value('code'));
 
         // The same for an order of a guest, also for the retention period.
         DB::table('web_orders')->where('id', $order)->update(['customer_id' => null, 'email' => 'gast@example.nl']);
@@ -467,12 +472,12 @@ final class WorkOrderMaterialFlowTest extends TestCase
         ])->assertCreated());
     }
 
-    private function acceptedQuote(string $quantity = '2'): string
+    private function acceptedQuote(string $quantity = '2', bool $linked = true): string
     {
         $quote = $this->idOf($this->postJson('/api/quotes', [
             'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
             'lines' => [
-                ['article_id' => $this->article->id, 'code' => 'KOP-25', 'description' => 'Kop', 'quantity' => $quantity, 'unit' => 'st', 'unit_price_cents' => 400, 'vat_rate' => 21, 'section' => 'materiaal'],
+                ['article_id' => $linked ? $this->article->id : null, 'code' => 'KOP-25', 'description' => 'Kop', 'quantity' => $quantity, 'unit' => 'st', 'unit_price_cents' => 400, 'vat_rate' => 21, 'section' => 'materiaal'],
                 ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
             ],
         ])->assertCreated());

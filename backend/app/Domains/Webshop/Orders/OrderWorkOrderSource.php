@@ -7,11 +7,9 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Orderpick\BackorderEntry;
 use App\Domains\Orderpick\Shipment;
-use App\Domains\Quotes\QuoteLine;
 use App\Domains\WorkOrders\OrderSource;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 /**
  * What Werkorders reads from and changes on a sales order (ADR 0170). An order that hands its material over gets the
@@ -101,13 +99,15 @@ final class OrderWorkOrderSource implements OrderSource
         if ($orderIds === [] && $quoteIds === []) {
             return [];
         }
-        $orders = WebOrder::query()->select(['id', 'quote_id'])->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])
+        $orders = WebOrder::query()->select(['id', 'number', 'quote_id'])->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])
             ->where(static fn (Builder $query): Builder => $query->whereIn('id', $orderIds)->orWhereIn('quote_id', $quoteIds))->get();
-        $lines = $orders->isEmpty() ? new Collection : WebOrderLine::query()->select(['web_order_id', 'article_id', 'qty', 'stock_per', 'quote_line_id', 'quote_hundredths'])
-            ->whereIn('web_order_id', $orders->pluck('id'))->where(static fn (Builder $query): Builder => $query->whereNotNull('article_id')->orWhereNotNull('quote_line_id'))->get()->groupBy('web_order_id');
-        // A quote line that is not in whole units (2,5 m) has no article on the order, but the order booked it off (OrderStock::issueFractions).
-        $fractions = QuoteLine::query()->whereNotNull('article_id')
-            ->whereIn('id', $lines->flatten(1)->whereNull('article_id')->pluck('quote_line_id')->unique()->values())->pluck('article_id', 'id');
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $lines = WebOrderLine::query()->select(['web_order_id', 'article_id', 'qty', 'stock_per'])
+            ->whereIn('web_order_id', $orders->pluck('id'))->whereNotNull('article_id')->get()->groupBy('web_order_id');
+        // A quote line that is not in whole units (2,5 m) has no article on the order: the order booked it off when it was made.
+        $fractions = $this->stock->issuedFractions(array_values($orders->map(static fn (WebOrder $order): string => $order->number)->all()));
         $delivered = [];
         foreach ($workOrders as $workOrder) {
             foreach ($orders as $order) {
@@ -115,10 +115,10 @@ final class OrderWorkOrderSource implements OrderSource
                     continue;
                 }
                 foreach ($lines->get($order->id, []) as $line) {
-                    $articleId = $line->article_id ?? $fractions->get((string) $line->quote_line_id);
-                    if (is_string($articleId)) {
-                        $delivered[$workOrder->id][$articleId] = ($delivered[$workOrder->id][$articleId] ?? 0) + ($line->article_id === null ? (int) $line->quote_hundredths : $line->qty * $line->stock_per * 100);
-                    }
+                    $delivered[$workOrder->id][(string) $line->article_id] = ($delivered[$workOrder->id][(string) $line->article_id] ?? 0) + $line->qty * $line->stock_per * 100;
+                }
+                foreach ($fractions[$order->number] ?? [] as $articleId => $hundredths) {
+                    $delivered[$workOrder->id][$articleId] = ($delivered[$workOrder->id][$articleId] ?? 0) + $hundredths;
                 }
             }
         }
