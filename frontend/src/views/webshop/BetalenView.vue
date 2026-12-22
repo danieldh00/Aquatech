@@ -9,18 +9,16 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
  * Beheer > Webshop > Betalen: how customers may pay. Online payment can be switched off (it still needs the Mollie key
- * and web address under Koppelingen > Mollie), on account is for everybody, business customers only or nobody, and an
- * unpaid online order holds its stock for a number of hours. A guest always pays online; ordering without an account is a
- * module (Beheer > Modules).
+ * and web address under Koppelingen > Mollie), and an unpaid online order holds its stock for a number of hours. On
+ * account is a choice per customer on the customer card (ADR 0173). A guest always pays online; ordering without an
+ * account is a module (Beheer > Modules).
  */
 
 const online = ref(true)
-const onAccount = ref<PaymentOptions['on_account']>('iedereen')
 const holdHours = ref('24')
 const accountDays = ref('14')
 const paymentReminder = ref(true)
@@ -30,15 +28,8 @@ const formError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
 
-const onAccountOptions = [
-  { value: 'iedereen', label: 'Voor iedereen (naast online betalen)' },
-  { value: 'zakelijk', label: 'Alleen voor zakelijke klanten' },
-  { value: 'nooit', label: 'Nooit (alleen online betalen)' },
-]
-
 function fill(options: PaymentOptions): void {
   online.value = options.online
-  onAccount.value = options.on_account
   holdHours.value = String(options.hold_hours)
   paymentReminder.value = options.payment_reminder
   accountDays.value = String(options.account_hold_days)
@@ -62,10 +53,6 @@ function setReminder(event: Event): void {
   paymentReminder.value = (event.target as HTMLInputElement).checked
 }
 
-function setOnAccount(value: string): void {
-  if (value === 'iedereen' || value === 'zakelijk' || value === 'nooit') onAccount.value = value
-}
-
 async function submit(): Promise<void> {
   notice.value = null
   formError.value = null
@@ -80,7 +67,7 @@ async function submit(): Promise<void> {
     return
   }
   const ok = await saving.run(async () => {
-    fill(await savePaymentOptions({ online: online.value, on_account: onAccount.value, hold_hours: hours, payment_reminder: paymentReminder.value, account_hold_days: days }))
+    fill(await savePaymentOptions({ online: online.value, hold_hours: hours, payment_reminder: paymentReminder.value, account_hold_days: days }))
   })
   if (ok) notice.value = 'De betaalinstellingen zijn opgeslagen.'
 }
@@ -89,7 +76,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Betalen"
-    subtitle="Klanten betalen online via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet), of op rekening. Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is. De Mollie-sleutel en het webadres van de webshop staan bij Koppelingen > Mollie."
+    subtitle="Klanten betalen online via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet). Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is. De Mollie-sleutel en het webadres van de webshop staan bij Koppelingen > Mollie."
   />
 
   <div class="stack">
@@ -131,20 +118,10 @@ async function submit(): Promise<void> {
           >
           <span class="toggle-label">Online betalen aanbieden bij het afrekenen</span>
         </label>
+        <p class="hint">
+          Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen.
+        </p>
         <div class="grid">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Bestellen op rekening"
-            hint="Staat online betalen uit, dan kan iedereen op rekening bestellen. Een gast betaalt altijd online."
-          >
-            <UiSelect
-              :id="id"
-              :model-value="onAccount"
-              :described-by="describedBy"
-              :options="onAccountOptions"
-              @update:model-value="setOnAccount"
-            />
-          </UiField>
           <UiField
             v-slot="{ id, describedBy }"
             label="Onbetaalde bestelling vasthouden (uren)"

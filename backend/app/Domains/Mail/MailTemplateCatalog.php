@@ -27,6 +27,7 @@ final class MailTemplateCatalog
         'bedrijf' => ['De bedrijfsnaam van de afzender.', 'AquaTech Service'],
         'nummer' => ['Het nummer van de bestelling of retour, bijvoorbeeld B-2026-0042.', 'B-2026-0042'],
         'bedrag' => ['Het totaalbedrag van de bestelling inclusief btw.', '€ 123,45'],
+        'betaalwijze' => ['Hoe de klant vooraf betaalt: het rekeningnummer uit de factuurinstellingen en, als online betalen aan staat, de link naar de bestelling.', 'Maak € 123,45 over naar NL00 BANK 0123 4567 89 ten name van AquaTech Service, onder vermelding van B-2026-0042.'],
         'link' => ['De persoonlijke link waarop de klant moet klikken. Verplicht in deze mail: zonder werkt de mail niet.', 'voorbeeld.nl/link'],
         'bestelling' => ['De bestelde artikelen: aantal, naam, artikelnummer en prijs per regel (zakelijk excl. btw). Bij een deellevering alleen wat in dit pakket zit.', "Bestelling B-2026-0042\n\n2 × Sproeikop (SPR.1): € 24,00"],
         'levertijd' => ['Een zin met de verwachte levertijd, bijvoorbeeld "1 tot 2 dagen".', 'Verwachte levertijd: 1 tot 2 dagen.'],
@@ -54,6 +55,9 @@ final class MailTemplateCatalog
         'account_email_change_notice' => ['Webshop: account', 'Melding e-mailadres gewijzigd (oude adres)'],
         'confirmation_paid' => ['Webshop: bestelling', 'Orderbevestiging (online betaald)'],
         'confirmation_account' => ['Webshop: bestelling', 'Orderbevestiging (op rekening)'],
+        'confirmation_prepaid' => ['Webshop: bestelling', 'Orderbevestiging (vooraf betalen)'],
+        'confirmation_covered' => ['Webshop: bestelling', 'Orderbevestiging (gedekt door de aanbetaling)'],
+        'confirmation_received' => ['Webshop: bestelling', 'Betaling ontvangen (vooraf betaald)'],
         'reminder_open' => ['Webshop: bestelling', 'Betalingsherinnering (nog niet betaald)'],
         'reminder_failed' => ['Webshop: bestelling', 'Betalingsherinnering (betaling mislukt)'],
         'shipment_verzonden_volgcode' => ['Webshop: verzending', 'Verzonden met volgcode'],
@@ -90,6 +94,9 @@ final class MailTemplateCatalog
         }
         $defaults['confirmation_paid'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_PAID];
         $defaults['confirmation_account'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_ON_ACCOUNT];
+        $defaults['confirmation_prepaid'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_PREPAID];
+        $defaults['confirmation_covered'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_COVERED];
+        $defaults['confirmation_received'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_RECEIVED];
         $defaults['reminder_open'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_OPEN];
         $defaults['reminder_failed'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_FAILED];
         foreach (ShipmentText::TYPES as $type => $text) {

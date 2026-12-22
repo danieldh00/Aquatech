@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\LatePaymentMail;
@@ -172,28 +173,23 @@ final class ShopOrdersTest extends TestCase
             ->assertJsonPath('order.number', 'WEB-'.now('Europe/Amsterdam')->year.'-0002');
     }
 
-    public function test_the_payment_options_decide_who_pays_how(): void
+    public function test_only_a_customer_with_permission_orders_on_account(): void
     {
         $this->shopArticle('SPR-1', 1000);
         $headers = $this->shopHeaders();
-        $private = $this->customer('particulier');
-        $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl']);
-        $options = app(PaymentOptions::class);
+        $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl', 'on_account_allowed' => false]);
+        $allowed = $this->customer('zakelijk', ['company_name' => 'Groen BV', 'email' => 'groen@example.nl']);
+        $place = fn (Customer $customer, string $method) => $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => $method]), ShopCustomerSession::headers($headers, $customer->id));
 
-        $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))
-            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))->assertCreated();
+        $place($business, 'rekening')->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed')->assertJsonPath('reason', 'not_enabled');
+        $place($business, 'online')->assertCreated();
+        $place($allowed, 'rekening')->assertCreated();
 
-        $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))
-            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
-
-        // Online payment switched off: no online order, and on account works again for the customer the setting allows.
-        $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), ShopCustomerSession::headers($headers, $private->id))
-            ->assertConflict()->assertJsonPath('code', 'payment_unavailable');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))->assertCreated();
+        // Online payment switched off never opens on account for somebody else.
+        app(PaymentOptions::class)->save(['online' => false, 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
+        $place($business, 'online')->assertConflict()->assertJsonPath('code', 'payment_unavailable');
+        $place($business, 'rekening')->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
+        $place($allowed, 'rekening')->assertCreated();
     }
 
     public function test_guest_pays_online_and_online_needs_a_provider(): void

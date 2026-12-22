@@ -137,12 +137,14 @@ final class OrderWorkOrderSource implements OrderSource
     }
 
     /**
-     * Nothing was done with the order yet: new, on account, unpaid, not printed, picked, shipped, split or invoiced, and
+     * Nothing was done with the order yet: new, on account or a prepaid sales order without a running payment (the work
+     * order makes the invoice), unpaid, not printed, picked, shipped, split or invoiced, and
      * not from a quote (its material and price then belong to the quote).
      */
     private function movable(WebOrder $order): bool
     {
-        return $order->payment_method === WebOrder::ON_ACCOUNT && $order->paid_at === null && $order->quote_id === null
+        return ($order->payment_method === WebOrder::ON_ACCOUNT || ($order->isPrepaidSale() && ! WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', OrderPayments::RUNNING)->exists()))
+            && $order->paid_at === null && $order->quote_id === null
             && OrderEditor::fullyEditable($order, Shipment::query()->where('web_order_id', $order->id)->exists())
             && ! BackorderEntry::query()->where('web_order_id', $order->id)->exists()
             && ! Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->exists();

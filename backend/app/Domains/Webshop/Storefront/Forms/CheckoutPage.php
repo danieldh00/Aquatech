@@ -10,6 +10,7 @@ use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutFields;
 use App\Domains\Webshop\Checkout\CheckoutView;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
@@ -29,12 +30,21 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  *
- * @phpstan-type Who array{user: User|null, customer: array{id: string, buyer: Buyer}|null, guest: bool, buyer: Buyer, approved_vat: string, payment_options: list<string>}
+ * @phpstan-type Who array{user: User|null, customer: array{id: string, buyer: Buyer}|null, guest: bool, buyer: Buyer, approved_vat: string, payment_options: list<string>, payment_note: string}
  */
 final class CheckoutPage
 {
     /** The storefront path of the checkout page. */
     public const string PATH = 'afrekenen/';
+
+    /** Why a customer who may order on account pays this order up front. */
+    public const array ON_ACCOUNT_NOTES = [
+        OnAccount::OVERDUE => 'Op rekening bestellen kan nu niet: er staat nog een factuur open waarvan de betaaltermijn is verstreken. Je betaalt deze bestelling vooraf.',
+        OnAccount::LIMIT => 'Op rekening bestellen kan nu niet: met deze bestelling kom je boven het afgesproken maximale openstaande bedrag. Je betaalt deze bestelling vooraf.',
+    ];
+
+    /** There is no way to pay at the moment. */
+    private const string NO_PAYMENT = 'Online betalen is op dit moment niet mogelijk. Probeer het later opnieuw of neem contact met ons op.';
 
     /**
      * The services are resolved per request (app()): the router keeps controller instances, and these read settings.
@@ -66,30 +76,36 @@ final class CheckoutPage
             'guest' => $asGuest,
             'buyer' => $buyer,
             'approved_vat' => $approved,
-            'payment_options' => $user === null ? ['online'] : self::paymentOptions($buyer->isBusiness()),
+            'payment_options' => $user === null ? ['online'] : self::paymentOptions($customer['id'] ?? null, 0),
+            'payment_note' => '',
         ];
     }
 
     /**
-     * The payment methods of a signed-in customer, in the order of the old storefront: on account (when online payment
-     * is off, or the setting allows it for this kind of customer) and online (when it is on and the provider is set up).
+     * The payment methods of a customer for an order of this amount: on account only when an administrator allowed it for
+     * this customer and nothing stands in the way (OnAccount, Melding: TAK-0371), and online when it is on and the
+     * provider is set up. Online payment being off never opens on account: then the list is empty.
      *
-     * @param  bool  $business  Whether the customer is a business customer.
+     * @param  string|null  $customerId  The customer, or null for a visitor.
+     * @param  int  $cents  The total of the order incl. VAT.
      * @return list<string> 'rekening' and/or 'online'.
      */
-    public static function paymentOptions(bool $business): array
+    public static function paymentOptions(?string $customerId, int $cents): array
     {
-        $options = app(PaymentOptions::class);
-        $online = self::onlineAvailable();
-        $list = [];
-        if (! $options->onlineOn() || $options->onAccountFor($business)) {
-            $list[] = 'rekening';
-        }
-        if ($online) {
-            $list[] = 'online';
-        }
+        return self::payment($customerId, $cents)['options'];
+    }
 
-        return $list;
+    /**
+     * The payment methods with the reason when the customer normally orders on account but not now, or cannot pay at all.
+     *
+     * @return array{options: list<string>, note: string}
+     */
+    private static function payment(?string $customerId, int $cents): array
+    {
+        $decision = app(OnAccount::class)->decide($customerId, $cents);
+        $options = [...($decision['allowed'] ? ['rekening'] : []), ...(self::onlineAvailable() ? ['online'] : [])];
+
+        return ['options' => $options, 'note' => self::ON_ACCOUNT_NOTES[$decision['reason'] ?? ''] ?? ($options === [] ? self::NO_PAYMENT : '')];
     }
 
     /**
@@ -104,7 +120,7 @@ final class CheckoutPage
     /**
      * Whether online payment is on and the payment provider is set up (key and web address).
      */
-    private static function onlineAvailable(): bool
+    public static function onlineAvailable(): bool
     {
         return app(PaymentOptions::class)->onlineOn() && app(PaymentGateway::class)->available();
     }
@@ -204,6 +220,11 @@ final class CheckoutPage
     public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix): ?Response
     {
         $choice = CheckoutView::choice($cart, app(ShippingSettings::class)->config(), $input, $who['approved_vat']);
+        if ($who['user'] !== null) {
+            $total = $choice['summary'] !== null ? $choice['summary']['total'] : $cart['total'];
+            $payment = self::payment($who['customer']['id'] ?? null, (int) round($total * 100));
+            $who = [...$who, 'payment_options' => $payment['options'], 'payment_note' => $payment['note']];
+        }
 
         return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
     }

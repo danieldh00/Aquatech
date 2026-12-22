@@ -8,6 +8,8 @@ namespace App\Domains\Webshop\Storefront\Models;
  * at /pagina/<slug>/ until Beheer publishes an own page with the same slug; that one goes first. The cookie statement
  * names only the services the shop really uses. Melding: TAK-0183.
  *
+ * @phpstan-import-type Policy from ShopPolicyPage
+ *
  * @phpstan-type Contact array<string, mixed>
  * @phpstan-type Services array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
  */
@@ -25,15 +27,18 @@ final class ShopLegalPages
      * @param  string  $slug  The slug from the address.
      * @param  Contact  $contact  The contact facts from Beheer (site.contact).
      * @param  Services  $services  What the shop uses (cookieServicesOf in storefront.js).
+     * @param  Policy|null  $policy  Where the texts about returns and withdrawal are and the cooling-off days (null: as without own texts).
      * @return array{slug: string, title: string, description: string, body: string}|null Null for another slug.
      */
-    public static function page(string $slug, array $contact, array $services): ?array
+    public static function page(string $slug, array $contact, array $services, ?array $policy = null): ?array
     {
+        $policy ??= ShopPolicyPage::of([], '');
+
         return match ($slug) {
-            'algemene-voorwaarden' => ['slug' => $slug, 'title' => 'Algemene voorwaarden', 'description' => 'De algemene voorwaarden van Aquatechshop.nl.', 'body' => self::terms($contact)],
+            'algemene-voorwaarden' => ['slug' => $slug, 'title' => 'Algemene voorwaarden', 'description' => 'De algemene voorwaarden van Aquatechshop.nl.', 'body' => self::terms($contact, $policy)],
             'privacyverklaring' => ['slug' => $slug, 'title' => 'Privacyverklaring', 'description' => 'Hoe Aquatechshop.nl omgaat met je persoonsgegevens.', 'body' => self::privacy($contact, $services)],
             'cookieverklaring' => ['slug' => $slug, 'title' => 'Cookieverklaring', 'description' => 'Welke cookies en diensten Aquatechshop.nl gebruikt, waarvoor en hoe lang.', 'body' => ShopCookieNotice::body($contact, $services)],
-            'herroepingsrecht' => ['slug' => $slug, 'title' => 'Herroepingsrecht', 'description' => 'Je bedenktijd en het modelformulier voor herroeping bij Aquatechshop.nl.', 'body' => self::withdrawal($contact)],
+            'herroepingsrecht' => ['slug' => $slug, 'title' => 'Herroepingsrecht', 'description' => 'Je bedenktijd en het modelformulier voor herroeping bij Aquatechshop.nl.', 'body' => self::withdrawal($contact, $policy['days'])],
             default => null,
         };
     }
@@ -42,8 +47,9 @@ final class ShopLegalPages
      * The terms and conditions.
      *
      * @param  Contact  $contact  The contact facts from Beheer.
+     * @param  Policy  $policy  Where the texts about returns and withdrawal are and the cooling-off days.
      */
-    private static function terms(array $contact): string
+    private static function terms(array $contact, array $policy): string
     {
         return '<p>Deze voorwaarden gelden voor elk aanbod van en elke overeenkomst met Aquatechshop.nl. Door te bestellen ga je akkoord met deze voorwaarden.</p>
 <h2>1. Wie zijn wij</h2><p>'
@@ -52,10 +58,12 @@ final class ShopLegalPages
 <h2>2. Aanbod en prijzen</h2><p>Alle aanbiedingen zijn vrijblijvend zolang het artikel op voorraad is. Typefouten en kennelijke vergissingen binden ons niet. De prijzen op de webshop zijn voor consumenten inclusief btw. Zakelijke klanten zien en betalen de prijzen exclusief btw, waarna de btw bij het afrekenen wordt opgeteld of, voor een levering aan een btw-plichtige in een ander EU-land, wordt verlegd. De verzendkosten staan bij het afrekenen vermeld voordat je bestelt.</p>
 <h2>3. Overeenkomst</h2><p>De overeenkomst komt tot stand op het moment dat je de bestelling plaatst. Je ontvangt direct een bevestiging per e-mail. Wij mogen een bestelling weigeren, bijvoorbeeld als een artikel niet leverbaar blijkt. Dan laten we het je zo snel mogelijk weten.</p>
 <h2>4. Levering</h2><p>Wij leveren aan het adres dat je bij het afrekenen opgeeft, via DPD, of je haalt de bestelling zelf op bij ons afhaaladres. Genoemde levertijden zijn indicatief. Bij overschrijding heb je recht op ontbinding nadat je ons schriftelijk een redelijke termijn hebt gegeven om alsnog te leveren. Het risico op beschadiging of verlies gaat over op jou zodra je de artikelen hebt ontvangen.</p>
-<h2>5. Betaling</h2><p>Je bestelling gaat op rekening. Je ontvangt een factuur per e-mail en betaalt die binnen de termijn die op de factuur staat. Blijft betaling uit, dan mogen wij na een herinnering wettelijke rente en incassokosten in rekening brengen.</p>
+<h2>5. Betaling</h2><p>Je betaalt je bestelling vooraf, online bij het afrekenen of per bankoverschrijving als we dat zo met je afspreken. We maken je bestelling klaar zodra je betaling binnen is. Met een zakelijke klant kunnen we afspreken dat die op rekening bestelt. Je ontvangt dan een factuur per e-mail en betaalt die binnen de termijn die op de factuur staat. Is een factuur over de vervaldatum, of is het afgesproken maximale openstaande bedrag bereikt, dan betaal je een nieuwe bestelling vooraf. Blijft betaling van een factuur uit, dan mogen wij na een herinnering wettelijke rente en incassokosten in rekening brengen.</p>
 <h2>6. Herroepingsrecht</h2><p>Een consument mag een bestelling binnen '
-            .'14'
-            .' dagen na ontvangst zonder opgave van reden herroepen. Alles hierover staat op de pagina <a href="../herroepingsrecht/">Herroepingsrecht</a>, met het modelformulier. Zakelijke klanten hebben geen herroepingsrecht.</p>
+            .$policy['days']
+            .' dagen na ontvangst zonder opgave van reden herroepen. Alles hierover staat op de pagina <a href="'
+            .self::escape(ShopPolicyPage::replacesWithdrawal($policy) ? '../../'.$policy['withdrawal'] : '../herroepingsrecht/')
+            .'">'.(ShopPolicyPage::replacesWithdrawal($policy) ? 'Verzenden en retourneren' : 'Herroepingsrecht').'</a>, met het modelformulier. Zakelijke klanten hebben geen herroepingsrecht.</p>
 <h2>7. Conformiteit en garantie</h2><p>Wij staan ervoor in dat de artikelen aan de overeenkomst beantwoorden en geschikt zijn voor normaal gebruik. Gelden er fabrieksgaranties, dan lopen die via de fabrikant. Constateer je een gebrek, meld het ons dan binnen een redelijke termijn nadat je het hebt ontdekt, bij voorkeur met foto\'s.</p>
 <h2>8. Aansprakelijkheid</h2><p>Onze aansprakelijkheid is beperkt tot de directe schade en tot ten hoogste het factuurbedrag van de betreffende bestelling, behalve bij opzet of grove nalatigheid van onze kant. Voor consumenten blijven de dwingende wettelijke rechten onverminderd gelden.</p>
 <h2>9. Klachten</h2><p>Heb je een klacht? Mail of bel ons, dan reageren wij binnen 14 dagen inhoudelijk.</p>
@@ -103,14 +111,15 @@ final class ShopLegalPages
      * The right of withdrawal with the model form.
      *
      * @param  Contact  $contact  The contact facts from Beheer.
+     * @param  int  $days  The cooling-off days of the settings; the terms for sending back and paying back are the legal 14.
      */
-    private static function withdrawal(array $contact): string
+    private static function withdrawal(array $contact, int $days): string
     {
         return '<p>Dit gaat over bestellingen van consumenten. Zakelijke klanten hebben geen herroepingsrecht.</p>
 <h2>Bedenktijd van '
-            .'14'
+            .$days
             .' dagen</h2><p>Je mag een bestelling binnen '
-            .'14'
+            .$days
             .' dagen na ontvangst zonder opgave van reden herroepen. De termijn begint de dag nadat jij (of een door jou aangewezen derde) de artikelen hebt ontvangen. Bestelde je meerdere artikelen die apart worden bezorgd, dan begint de termijn bij het laatste artikel.</p>
 <h2>Zo doe je dat</h2><p>Log in op je account, open de bestelling onder <em>Mijn bestellingen</em> en kies <em>Retour aanvragen</em>. Je kunt ook het modelformulier hieronder invullen en mailen naar '
             .self::escape(self::orText($contact, 'email', 'ons e-mailadres'))

@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 
 /**
  * For the shop: can this order go back (period, pieces per line) and its returns so far. Only for its own customer or
- * with its guest token; anything else is 404.
+ * with its guest token; anything else is 404. A business order shows nothing about returns (Melding: TAK-0370).
  */
 final class ShopReturnsController
 {
@@ -26,7 +26,7 @@ final class ShopReturnsController
         return new JsonResponse([
             'eligibility' => $returns->eligibility($found),
             'reasons' => WebReturn::REASONS,
-            'returns' => ReturnData::ofOrder($found->id),
+            'returns' => Returns::selfService($found) ? ReturnData::ofOrder($found->id) : [],
         ]);
     }
 }

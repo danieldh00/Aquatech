@@ -36,6 +36,7 @@ import { can, moduleOn } from '@/session'
 
 import CustomerDocumentsCard from './CustomerDocumentsCard.vue'
 import CustomerNotesCard from './CustomerNotesCard.vue'
+import CustomerOnAccountCard from './CustomerOnAccountCard.vue'
 import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
@@ -400,6 +401,13 @@ async function erase(): Promise<void> {
           </form>
         </UiCard>
       </UiEditArea>
+
+      <CustomerOnAccountCard
+        v-if="mayManage && !customer.anonymized"
+        :key="customer.id"
+        :customer-id="customer.id"
+        :disabled="customer.archived"
+      />
 
       <UiEditArea v-if="customer.customer_group === 'zakelijk' && can('instellingen.inzien')" right="instellingen.bewerken">
         <CustomerPriceAgreementsCard

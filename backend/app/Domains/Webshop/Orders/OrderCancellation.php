@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Invoices\WebOrderInvoicer;
+use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -9,21 +11,32 @@ use Illuminate\Support\Facades\DB;
  * Cancelling a new, unpaid order and freeing its stock (ADR 0046): by staff, and by the hourly round for online orders
  * that were never paid. Locked and conditional, so a double click never cancels twice, a payment that starts at the
  * same moment is either stored before (then: running) or not stored at all, and stock that an expired payment already
- * freed is not freed again.
+ * freed is not freed again. An order from a quote that was paid by the deposit alone can be cancelled too: its invoice of
+ * zero is credited, so the deposit is free again; not once a part of it was shipped.
  */
 final class OrderCancellation
 {
-    public function __construct(private readonly OrderStock $stock, private readonly OrderPayments $payments) {}
+    public function __construct(private readonly OrderStock $stock, private readonly OrderPayments $payments, private readonly WebOrderInvoicer $invoicer) {}
 
     /**
-     * @return string `cancelled`, `running` (a payment can still become paid) or `refused` (not new or paid)
+     * @return string `cancelled`, `running` (a payment can still become paid) or `refused` (not new, paid, or covered by a deposit and partly shipped)
      */
-    public function cancel(WebOrder $order): string
+    public function cancel(WebOrder $order, ?User $actor = null): string
     {
-        return DB::transaction(function () use ($order): string {
-            WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
+        $outcome = DB::transaction(function () use ($order, $actor): string {
+            $current = WebOrder::query()->select(['tenant_id', ...WebOrder::COLUMNS])->whereKey($order->id)->lockForUpdate()->first();
+            // First: nothing may change when the answer is `running`.
             if ($this->payments->running($order)) {
                 return 'running';
+            }
+            if ($current !== null && $current->status === WebOrder::NEW && $this->payments->coveredByDeposit($current)) {
+                // Goods of it are gone already: the deposit paid for those and stays with this order. Shipping locks the order too.
+                if (DB::table('web_order_shipments')->where('tenant_id', $current->tenant_id)->where('web_order_id', $current->id)->exists()) {
+                    return 'refused';
+                }
+                $this->invoicer->withdrawCovered($current->id, $actor);
+                // Nothing was paid for this order: without a payment date no invoice is made for it any more.
+                $current->forceFill(['pay_status' => WebOrder::PAY_OPEN, 'paid_at' => null])->save();
             }
             $update = fn () => DB::table('web_orders')
                 ->where('id', $order->id)
@@ -46,5 +59,10 @@ final class OrderCancellation
 
             return $expired === 1 ? 'cancelled' : 'refused';
         });
+        if ($outcome === 'cancelled' && $order->quote_id !== null) {
+            $this->payments->settleQuote($order->quote_id);
+        }
+
+        return $outcome;
     }
 }

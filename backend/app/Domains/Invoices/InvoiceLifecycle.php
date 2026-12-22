@@ -148,7 +148,9 @@ final class InvoiceLifecycle
             return $this->book->fresh($open);
         }
         $original = $this->book->fresh($invoice->id);
-        if ($this->creditedSoFar($original->id) >= $original->total_cents) {
+        // An invoice of zero (its deposit covered everything) can be credited as a whole once.
+        $wholeZero = $pick === null && $original->total_cents === 0 && $original->credited_at === null;
+        if (! $wholeZero && $this->creditedSoFar($original->id) >= $original->total_cents) {
             if ($pick !== null) {
                 return null;
             }
@@ -229,6 +231,9 @@ final class InvoiceLifecycle
         ])->save();
         if ($changed) {
             $this->audit->record($paid ? 'factuur_betaald' : 'factuur_onbetaald', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
+        }
+        if ($changed && $paid && $invoice->deposit !== null && $invoice->quote_id !== null) {
+            QuoteDepositPaid::dispatch($invoice->quote_id);
         }
 
         return $this->book->fresh($invoice->id);

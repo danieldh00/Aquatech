@@ -6,7 +6,7 @@ use App\Domains\Webshop\PaymentOptions;
 use Illuminate\Http\JsonResponse;
 
 /**
- * GET /api/webshop/payment: how customers may pay in the shop (online, on account, hold hours).
+ * GET /api/webshop/payment: how customers may pay in the shop (online, hold hours).
  */
 final class ShowPaymentOptionsController
 {

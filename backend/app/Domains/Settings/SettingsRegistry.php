@@ -66,8 +66,10 @@ final class SettingsRegistry
             'shippingClassesSeeded' => SettingDefinition::internal(),
             // Google Analytics and Clarity IDs of the shop (switch = the modules): only via /api/webshop/measurement.
             'shopMeasurement' => SettingDefinition::internal(),
-            // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
+            // How customers may pay (online, hold hours): only via /api/webshop/payment.
             'shopPaymentOptions' => SettingDefinition::internal(),
+            // Cooling-off period of private customers (Melding: TAK-0370): only via /api/webshop/return-settings.
+            'shopReturnOptions' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),

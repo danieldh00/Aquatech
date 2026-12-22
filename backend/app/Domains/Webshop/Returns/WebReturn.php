@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool|null $restocked
  * @property string|null $decided_by
  * @property string|null $completed_by
+ * @property string|null $entered_by the employee who entered it; null when the customer asked
+ * @property string|null $entered_by_name
  * @property CarbonImmutable|null $decided_at
  * @property CarbonImmutable|null $completed_at
  * @property CarbonImmutable|null $created_at
@@ -46,12 +48,9 @@ final class WebReturn extends Model
     /** Reasons the customer can pick, as in the old shop. */
     public const array REASONS = ['niet_nodig', 'verkeerd', 'defect', 'anders'];
 
-    /** Days after the last shipment in which a return can be asked. */
-    public const int RETURN_DAYS = 14;
-
     public const array COLUMNS = [
         'id', 'web_order_id', 'number', 'status', 'reason', 'note', 'decision_note', 'restocked', 'decided_at', 'completed_at',
-        'created_at', 'updated_at',
+        'entered_by', 'entered_by_name', 'created_at', 'updated_at',
     ];
 
     /**

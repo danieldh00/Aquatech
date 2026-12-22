@@ -19,6 +19,6 @@ final class CompleteReturnController
         $actor = $request->user();
         $completed = $returns->complete($return, $request->boolean('restock'), $request->integer('refund_cents'), $actor);
 
-        return new JsonResponse(['return' => ReturnData::of($completed)]);
+        return new JsonResponse(['return' => ReturnData::forStaff($completed)]);
     }
 }

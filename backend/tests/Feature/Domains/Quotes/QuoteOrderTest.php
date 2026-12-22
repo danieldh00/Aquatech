@@ -94,7 +94,8 @@ class QuoteOrderTest extends TestCase
         $order = DB::table('web_orders')->where('id', $orderId)->first(['quote_id', 'payment_method', 'excl_cents', 'vat_cents', 'total_incl_cents', 'note']);
         $this->assertNotNull($order);
         $this->assertSame($id, $order->quote_id);
-        $this->assertSame('rekening', $order->payment_method);
+        // Without permission to order on account the customer pays up front (Melding: TAK-0371).
+        $this->assertSame('online', $order->payment_method);
         $this->assertSame($quote['excl_cents'], $order->excl_cents);
         $this->assertSame($quote['vat_cents'], $order->vat_cents);
 

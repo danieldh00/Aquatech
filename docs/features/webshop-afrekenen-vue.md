@@ -5,3 +5,7 @@ ADR: 0154 (rollout addendum, checkout and order page)
 Page data, access rules, notices and redirects are built in Laravel (`Storefront/Models/`, Melding: TAK-0183) and every form POST is handled by Laravel (`Storefront/Forms/`, TAK-0181/0184); the old Node storefront and the fallback to it are gone (TAK-0201). frontend/src/shop/__tests__/order-page.test.ts compares the Vue page with golden answers recorded once from the old storefront (`frontend/src/shop/__tests__/golden/`).
 
 End-to-end test of the money flow (TAK-0302): `backend/tests/Feature/Domains/Webshop/CheckoutMollieFlowTest.php` runs cart, Afrekenen as guest, order with server totals and shipping, `betalen/` to Mollie, the webhook to paid and the thank-you page through the real routes and the real Mollie gateway, with only api.mollie.com faked.
+
+Payment choice (ADR 0173, Melding: TAK-0371): on account only for a customer with the permission; otherwise online. No way to pay = a message and no order.
+VAT number of a private customer: needs the tick "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
+Terms (Melding: TAK-0372): one required tick for the terms, shipping and returns, and the privacy statement; the server checks it and stores the moment and the version of the texts (`shop_terms_versions`). Staff read them on the order ("Voorwaarden bekijken", `GET /api/webshop/orders/{order}/terms`).

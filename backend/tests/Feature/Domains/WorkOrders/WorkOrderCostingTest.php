@@ -261,8 +261,9 @@ final class WorkOrderCostingTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false, 'facturen' => true]])->assertOk();
         $this->receive($this->article('KBI.20.12'), '10', 100);
-        // Without a deposit, with one that the work order invoice deducts, and with one that the order deducted before.
-        foreach ([[0, false], [5000, false], [5000, true]] as [$deposit, $orderFirst]) {
+        // Without a deposit, with one that the work order invoice deducts, with one that the order deducted before, and with
+        // one that an order that is paid up front keeps for itself (ADR 0173).
+        foreach ([[0, false, false], [5000, false, false], [5000, true, false], [5000, false, true]] as [$deposit, $orderFirst, $prepaid]) {
             $quote = $this->id($this->postJson('/api/quotes', [
                 'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
                 ...($deposit === 0 ? [] : ['deposit' => ['on' => true, 'type' => 'amount', 'bp' => 0, 'cents' => $deposit]]),
@@ -283,6 +284,9 @@ final class WorkOrderCostingTest extends TestCase
             $this->assertSame($deposit === 0 ? 0 : 1, DB::table('invoices')->where('quote_id', $quote)->whereNotNull('deposit')->where('status', 'definitief')->count());
             $order = $this->orderFromOldQuote($quote);
             $this->assertIsString($order);
+            if (! $prepaid) {
+                WebOrder::query()->whereKey($order)->update(['payment_method' => WebOrder::ON_ACCOUNT, 'pay_status' => null, 'deposit_deduction' => null]);
+            }
             $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
             if ($orderFirst) {
                 WebOrder::query()->whereKey($order)->update(['status' => WebOrder::SHIPPED]);
@@ -298,7 +302,7 @@ final class WorkOrderCostingTest extends TestCase
             $check('offerte');
             $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
             $this->assertIsString($invoice);
-            $this->assertSame($deposit === 0 || $orderFirst ? 0 : 1, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('is_deposit', true)->count());
+            $this->assertSame($deposit === 0 || $orderFirst || $prepaid ? 0 : 1, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('is_deposit', true)->count());
             $check('offerte');
             $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
             $check('factuur');
