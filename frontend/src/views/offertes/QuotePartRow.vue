@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import { formatCents } from '@/utils/money'
+import ArticlePicker from './ArticlePicker.vue'
+import { formatHours, type PartForm } from './installation-form'
+import { useQuoteEditorContext } from './useQuoteEditor'
+
+/** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, never for the customer. */
+const props = defineProps<{
+  list: PartForm[]
+  calc?: { amount_cents: number; minutes_hundredths: number }
+  /** Where the row can go: value and name per post, plus '' for "Nog in te delen". */
+  targets: { value: string; label: string }[]
+  /** A template already has a time per unit: the times of the articles do not count. */
+  timeless?: boolean
+}>()
+const part = defineModel<PartForm>('part', { required: true })
+const emit = defineEmits<{ remove: []; move: [target: string] }>()
+
+const { installation, locked } = useQuoteEditorContext()
+const { canSaveTimes, lacksTime, linkArticle, saveTimeAsDefault, splitPart, timeFieldId, typeTime } = installation
+
+const NOWHERE = 'kies'
+const moves = computed(() => [{ value: NOWHERE, label: 'Verplaatsen naar…' }, ...props.targets])
+const splitting = ref(false)
+const splitQuantity = ref('')
+const splitError = ref<string | undefined>()
+
+function split(): void {
+  if (splitPart(props.list, part.value, splitQuantity.value)) {
+    splitting.value = false
+    splitQuantity.value = ''
+    splitError.value = undefined
+  } else {
+    splitError.value = 'Typ een aantal kleiner dan het totaal.'
+  }
+}
+</script>
+
+<template>
+  <div class="qt-part">
+    <div class="qt-part__main">
+      <UiField
+        v-slot="{ id }"
+        label="Omschrijving"
+      >
+        <UiInput
+          :id="id"
+          v-model="part.description"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id }"
+        label="Aantal"
+      >
+        <UiInput
+          :id="id"
+          v-model="part.quantity"
+          inputmode="decimal"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id }"
+        label="Eenheid"
+      >
+        <UiInput
+          :id="id"
+          v-model="part.unit"
+        />
+      </UiField>
+      <UiField
+        v-if="part.kind !== 'arbeid'"
+        v-slot="{ id }"
+        label="Prijs excl."
+      >
+        <UiInput
+          :id="id"
+          :model-value="part.price"
+          inputmode="decimal"
+          @update:model-value="part.price = $event; part.price_manual = true"
+        />
+      </UiField>
+      <UiField
+        v-if="part.kind !== 'kosten' && !timeless"
+        v-slot="{ id }"
+        label="Min. per eenheid"
+      >
+        <UiInput
+          :id="part.kind === 'artikel' ? timeFieldId(part.key) : id"
+          v-model="part.minutes"
+          inputmode="decimal"
+          aria-label="Installatietijd per eenheid in minuten"
+          @change="typeTime(part)"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id }"
+        label="Totaal"
+      >
+        <output
+          :id="id"
+          class="qt-line-total"
+        >{{ calc && part.kind !== 'arbeid' ? formatCents(calc.amount_cents) : '' }}{{ calc && calc.minutes_hundredths > 0 && !timeless ? ` · ${formatHours(calc.minutes_hundredths)} u` : '' }}</output>
+      </UiField>
+      <UiButton
+        class="qt-line-remove"
+        variant="ghost"
+        aria-label="Regel verwijderen"
+        @click="emit('remove')"
+      >
+        ×
+      </UiButton>
+    </div>
+    <div class="qt-part__extra">
+      <span
+        v-if="part.code"
+        class="qt-sub"
+      >{{ part.code }}</span>
+      <UiPill
+        v-if="part.kind === 'artikel' && part.article_id === null"
+        tone="warning"
+      >
+        niet gekoppeld
+      </UiPill>
+      <UiPill
+        v-if="!timeless && part.kind === 'artikel' && lacksTime(part)"
+        tone="warning"
+      >
+        geen tijd
+      </UiPill>
+      <template v-if="!timeless && part.article_id !== null && part.time_manual && part.minutes !== ''">
+        <UiPill tone="info">
+          tijd alleen op deze offerte
+        </UiPill>
+        <button
+          v-if="canSaveTimes"
+          type="button"
+          class="qt-textlink"
+          @click="saveTimeAsDefault(part)"
+        >
+          Opslaan als standaard
+        </button>
+      </template>
+      <ArticlePicker
+        v-if="part.kind === 'artikel' && part.article_id === null && !locked"
+        label="Artikel kiezen"
+        @pick="linkArticle(part, $event)"
+      />
+      <UiField
+        v-slot="{ id }"
+        class="qt-part__note"
+        label="Interne notitie"
+      >
+        <UiInput
+          :id="id"
+          v-model="part.note"
+          placeholder="Interne notitie"
+        />
+      </UiField>
+      <template v-if="!locked">
+        <UiSelect
+          v-if="targets.length > 0"
+          class="qt-part__move"
+          aria-label="Verplaatsen naar"
+          :model-value="NOWHERE"
+          :options="moves"
+          @update:model-value="$event === NOWHERE || emit('move', $event)"
+        />
+        <button
+          v-if="!splitting"
+          type="button"
+          class="qt-textlink"
+          @click="splitting = true"
+        >
+          Aantal splitsen
+        </button>
+        <UiField
+          v-else
+          v-slot="{ id, describedBy, invalid }"
+          label="Aantal in de nieuwe regel"
+          :error="splitError"
+        >
+          <span class="qt-picker__row">
+            <UiInput
+              :id="id"
+              v-model="splitQuantity"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+            <UiButton @click="split">
+              Splitsen
+            </UiButton>
+          </span>
+        </UiField>
+      </template>
+    </div>
+  </div>
+</template>

@@ -33,6 +33,7 @@ final class QuoteLookupController
                 'language' => $customer['language'],
                 'vat_number' => $customer['vat_number'],
                 'vat_valid' => $customer['vat_valid'],
+                'quote_kind' => $customer['quote_kind'],
             ];
         }
 

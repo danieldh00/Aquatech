@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { helperSchema, installationSchema, lineWorkShape, postCalcSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
@@ -14,9 +15,10 @@ import { sensitiveNullable, sensitiveNumber } from './sensitive'
 export const QUOTE_STATUSES = ['concept', 'verzonden', 'akkoord', 'afgewezen'] as const
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number]
 
-export const SECTIONS = ['materiaal', 'arbeid', 'overig'] as const
+/** `post` = Installatieposten (ADR 0172), only on an Installatie quote. */
+export const SECTIONS = ['materiaal', 'arbeid', 'post', 'overig'] as const
 export type QuoteSection = (typeof SECTIONS)[number]
-export const SECTION_LABELS: Record<QuoteSection, string> = { materiaal: 'Materiaal', arbeid: 'Arbeid', overig: 'Overig' }
+export const SECTION_LABELS: Record<QuoteSection, string> = { materiaal: 'Materiaal', arbeid: 'Arbeid', post: 'Installatieposten', overig: 'Overig' }
 
 export const VAT_RATES = [21, 9, 0] as const
 export const PER_PAGE = 50
@@ -26,6 +28,7 @@ const summarySchema = z.object({
   number: z.string(),
   status: z.enum(QUOTE_STATUSES),
   status_label: z.string(),
+  kind: z.enum(QUOTE_KINDS),
   title: z.nullable(z.string()),
   customer_id: z.nullable(z.guid()),
   customer_name: z.string(),
@@ -79,6 +82,9 @@ const lineSchema = z.object({
   selected: z.boolean(),
   note: z.nullable(z.string()),
   note_checked: z.boolean(),
+  price_manual: z.optional(z.boolean()),
+  travel_share_cents: z.optional(z.int()),
+  ...lineWorkShape,
 })
 export type QuoteLine = z.infer<typeof lineSchema>
 
@@ -133,6 +139,7 @@ export const quoteSchema = z.extend(summarySchema, {
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
   lines: z.array(lineSchema),
+  installation: z.optional(z.nullable(installationSchema)),
   share: shareSchema,
   sent_to: sensitiveNullable(z.string()),
   send_error: z.nullable(z.string()),
@@ -166,7 +173,8 @@ const previewSchema = z.object({
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
   deposit_amount_cents: sensitiveNumber(),
-  lines: z.array(z.object({ amount_cents: sensitiveNumber() })),
+  lines: z.array(z.object({ amount_cents: sensitiveNumber(), travel_share_cents: z.optional(z.int()), calc: z.optional(z.nullable(postCalcSchema)) })),
+  installation: z.optional(z.nullable(installationSchema)),
 })
 export type QuotePreview = z.infer<typeof previewSchema>
 
@@ -185,6 +193,7 @@ const customerHitSchema = z.object({
   language: z.nullable(z.string()),
   vat_number: z.nullable(z.string()),
   vat_valid: z.boolean(),
+  quote_kind: z.optional(z.enum(QUOTE_KINDS)),
 })
 export type CustomerHit = z.infer<typeof customerHitSchema>
 
@@ -195,6 +204,7 @@ const articleHitSchema = z.object({
   unit: z.nullable(z.string()),
   unit_price_cents: sensitiveNumber(),
   vat_rate: z.int(),
+  minutes_hundredths: z.optional(z.nullable(z.int())),
 })
 export type ArticleHit = z.infer<typeof articleHitSchema>
 
@@ -212,6 +222,21 @@ export const settingsSchema = z.object({
   mail_subject: z.nullable(z.string()),
   mail_text: z.nullable(z.string()),
   deposit_invoice: z.boolean(),
+  title: z.string(),
+  trade_title: z.string(),
+  trade_intro: z.nullable(z.string()),
+  trade_terms: z.nullable(z.string()),
+  trade_mail_subject: z.nullable(z.string()),
+  trade_mail_text: z.nullable(z.string()),
+  departure_address: z.string(),
+  km_rate_cents: sensitiveNullable(z.int()),
+  travel_rate_cents: sensitiveNullable(z.int()),
+  day_hours_hundredths: z.int(),
+  installers_per_van: z.int(),
+  default_installers: z.int(),
+  travel_in_day: z.boolean(),
+  /** Left out for whoever may not see the nacalculatie. */
+  helpers: z.optional(z.array(helperSchema)),
 })
 export type QuoteSettings = z.infer<typeof settingsSchema>
 
@@ -232,9 +257,16 @@ export interface DraftLine {
   selected?: boolean
   note?: string | null
   note_checked?: boolean
+  /** The price was typed: another customer or kind of quote leaves it alone. */
+  price_manual?: boolean
+  minutes_hundredths?: number | null
+  time_manual?: boolean
+  post?: Post | null
 }
 
 export interface Draft {
+  kind?: QuoteKind
+  installation?: DraftInstallation
   customer_id?: string | null
   title?: string | null
   quote_date?: string | null
@@ -265,6 +297,7 @@ export interface QuoteQuery {
   status?: QuoteStatus | ''
   /** Only the quote requests from the webshop. */
   source?: 'webshop' | ''
+  kind?: QuoteKind | ''
   archived?: boolean
   /** Hide, also show or only show the archive (default hide). */
   archive?: ArchiveMode
@@ -284,6 +317,7 @@ export function quotesPath(query: QuoteQuery = {}): string {
   if (search !== '') params.set('search', search)
   if (query.status) params.set('status', query.status)
   if (query.source) params.set('source', query.source)
+  if (query.kind) params.set('kind', query.kind)
   params.set('archived', query.archived === true ? '1' : '0')
   if (query.archive !== undefined) params.set('archive', query.archive)
   if (query.all !== undefined) params.set('all', query.all ? '1' : '0')
@@ -326,6 +360,11 @@ export function deleteQuote(id: string, confirm?: string, client: ApiClient = ap
 
 export function previewQuote(draft: Draft, client: ApiClient = api): Promise<QuotePreview> {
   return client.request(`${base}/preview`, { method: 'POST', body: draft, schema: previewSchema })
+}
+
+/** Takes the changes of the plan over ("Bijwerken uit plan"); a sent quote goes back to concept. */
+export function applyPlanChanges(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/plan-update`, { method: 'POST', schema: quoteSchema })
 }
 
 export function setQuoteStatus(id: string, status: QuoteStatus, reason?: string, client: ApiClient = api): Promise<Quote> {
@@ -377,8 +416,8 @@ export function searchQuoteCustomers(search: string, client: ApiClient = api, si
 }
 
 /** Articles for a quote line; with a customer the price is that customer's price (Prijsafspraken). */
-export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api, signal?: AbortSignal): Promise<ArticleHit[]> {
-  const customer = customerId === null ? '' : `&customer_id=${encodeURIComponent(customerId)}`
+export function searchQuoteArticles(search: string, customerId: string | null = null, client: ApiClient = api, signal?: AbortSignal, kind?: QuoteKind): Promise<ArticleHit[]> {
+  const customer = `${customerId === null ? '' : `&customer_id=${encodeURIComponent(customerId)}`}${kind === undefined ? '' : `&kind=${kind}`}`
   return client
     .request(`${base}/articles?q=${encodeURIComponent(search)}${customer}`, { schema: z.object({ data: z.array(articleHitSchema) }), signal })
     .then((result) => result.data)
@@ -464,6 +503,13 @@ export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
   { value: 'webshop', label: 'Webshop-aanvraag' },
 ]
 
+/** The kind filter of the overview (Melding: TAK-0360). */
+export const KIND_FILTERS: { value: QuoteKind | ''; label: string }[] = [
+  { value: '', label: 'Alle soorten' },
+  { value: 'handel', label: 'Handel' },
+  { value: 'installatie', label: 'Installatie' },
+]
+
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
   { value: '', label: 'Alle statussen' },
   { value: 'concept', label: 'Concept' },
@@ -499,7 +545,18 @@ export function quoteMoment(value: string | null | undefined): string {
 
 /** The draft to send for an existing quote, so an edit starts from what the server has. */
 export function draftOf(quote: Quote): Draft {
+  const installation = quote.installation ?? null
   return {
+    kind: quote.kind,
+    ...(installation === null ? {} : {
+      installation: {
+        hourly_rate_cents: installation.hourly_rate_cents,
+        correction_bp: installation.correction_bp,
+        travel: { ...installation.travel },
+        ...(installation.own_crew === undefined ? {} : { own_crew: installation.own_crew }),
+        unplaced: installation.unplaced,
+      },
+    }),
     customer_id: quote.customer_id,
     title: quote.title,
     quote_date: quote.quote_date,
@@ -520,14 +577,15 @@ export function draftOf(quote: Quote): Draft {
     vat_reverse_charge: quote.vat_reverse_charge,
     layout: quote.layout,
     deposit: { ...quote.deposit },
-    lines: quote.lines.map((line) => ({
+    // The line for travel costs is made by the server; the prices here are the ones before the share of the travel costs.
+    lines: quote.lines.filter((line) => line.key !== TRAVEL_KEY).map((line) => ({
       key: line.key,
       article_id: line.article_id,
       code: line.code,
       description: line.description,
       quantity: line.quantity,
       unit: line.unit,
-      unit_price_cents: line.unit_price_cents,
+      unit_price_cents: line.base_unit_price_cents ?? line.unit_price_cents,
       discount_type: line.discount_type ?? 'pct',
       discount_bp: line.discount_bp ?? 0,
       discount_cents: line.discount_cents ?? 0,
@@ -537,6 +595,10 @@ export function draftOf(quote: Quote): Draft {
       selected: line.selected,
       note: line.note,
       note_checked: line.note_checked,
+      price_manual: line.price_manual ?? true,
+      minutes_hundredths: line.minutes_hundredths ?? null,
+      time_manual: line.time_manual ?? false,
+      post: line.post ?? null,
     })),
   }
 }

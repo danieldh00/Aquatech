@@ -1,0 +1,239 @@
+import * as z from 'zod/mini'
+
+import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
+
+/**
+ * The Installatie side of a quote (ADR 0172): posts with their parts, labour, travel, the internal crew, what still
+ * waits in "Nog in te delen", and the installation templates. Every amount, hour and total comes from the server.
+ * Quantities are decimal text, money is whole cents, minutes are whole numbers in hundredths of a minute.
+ */
+
+export const QUOTE_KINDS = ['handel', 'installatie'] as const
+export type QuoteKind = (typeof QUOTE_KINDS)[number]
+export const QUOTE_KIND_LABELS: Record<QuoteKind, string> = { handel: 'Handel', installatie: 'Installatie' }
+
+export const POST_KINDS = ['materiaal_werk', 'werk'] as const
+export type PostKind = (typeof POST_KINDS)[number]
+export const POST_KIND_LABELS: Record<PostKind, string> = { materiaal_werk: 'Materiaal en werk', werk: 'Alleen werk' }
+
+export const SITUATION_LABELS: Record<string, string> = { gazon: 'Gazon', border: 'Border', bestrating: 'Bestrating', anders: 'Anders' }
+export const TEMPLATE_UNITS = ['zone', 'stuk', 'm', 'm²', 'dag', 'klus'] as const
+
+/** The line the server makes for travel costs as a separate line; the editor never holds it. */
+export const TRAVEL_KEY = 'reiskosten'
+
+export const partSchema = z.object({
+  key: z.string(),
+  kind: z.enum(['artikel', 'kosten', 'arbeid']),
+  article_id: z.nullable(z.string()),
+  code: z.nullable(z.string()),
+  description: z.string(),
+  quantity: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: sensitiveNumber(),
+  price_manual: z.boolean(),
+  minutes_hundredths: z.nullable(z.int()),
+  time_manual: z.boolean(),
+  note: z.nullable(z.string()),
+  plan_key: z.nullable(z.string()),
+})
+export type Part = z.infer<typeof partSchema>
+
+export const postSchema = z.object({
+  kind: z.enum(POST_KINDS),
+  situation: z.nullable(z.string()),
+  situation_text: z.nullable(z.string()),
+  quantity: z.nullable(z.string()),
+  unit: z.nullable(z.string()),
+  unit_minutes_hundredths: z.nullable(z.int()),
+  expected_minutes_hundredths: z.nullable(z.int()),
+  expected_basis_hundredths: z.nullable(z.int()),
+  reason: z.nullable(z.string()),
+  amount_cents: sensitiveNullable(z.int()),
+  links: z.array(z.string()),
+  parts: z.array(partSchema),
+})
+export type Post = z.infer<typeof postSchema>
+
+const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })
+/** PHP sends an empty map as `[]`. */
+const partCalcsSchema = z.union([z.record(z.string(), partCalcSchema), z.pipe(z.array(z.unknown()), z.transform(() => ({}) as Record<string, z.infer<typeof partCalcSchema>>))])
+
+export const postCalcSchema = z.object({
+  normal_minutes_hundredths: z.int(),
+  expected_minutes_hundredths: z.int(),
+  material_cents: sensitiveNumber(),
+  labour_cents: sensitiveNumber(),
+  correction_cents: sensitiveNumber(),
+  other_cents: sensitiveNumber(),
+  calculated_cents: sensitiveNumber(),
+  missing: z.int(),
+  parts: partCalcsSchema,
+})
+export type PostCalc = z.infer<typeof postCalcSchema>
+
+/** What an Installatie quote adds to a line, in the quote and in the preview. */
+export const lineWorkShape = {
+  base_unit_price_cents: z.optional(z.int()),
+  minutes_hundredths: z.optional(z.nullable(z.int())),
+  time_manual: z.optional(z.boolean()),
+  post: z.optional(z.nullable(postSchema)),
+  calc: z.optional(z.nullable(postCalcSchema)),
+}
+
+export const helperSchema = z.object({ key: z.string(), name: z.string(), cost_rate_cents: sensitiveNumber(), tempo_pct: z.int(), days: z.nullable(z.int()) })
+export type Helper = z.infer<typeof helperSchema>
+const companySchema = z.object({
+  key: z.string(), name: z.string(), hourly: z.boolean(), amount_cents: sensitiveNumber(), hours_hundredths: z.int(), travel_cents: sensitiveNumber(),
+})
+export type Company = z.infer<typeof companySchema>
+const crewSchema = z.object({ helpers: z.array(helperSchema), companies: z.array(companySchema) })
+
+const crewResultSchema = z.object({
+  days: z.int(),
+  lead_minutes_hundredths: z.int(),
+  helper_minutes_hundredths: z.int(),
+  labour_cost_cents: sensitiveNumber(),
+  travel_cost_cents: sensitiveNumber(),
+  company_cost_cents: sensitiveNumber(),
+  cost_cents: sensitiveNumber(),
+  price_cents: sensitiveNumber(),
+  margin_cents: sensitiveNumber(),
+})
+
+const travelResultSchema = z.object({
+  amount_cents: sensitiveNumber(),
+  days: z.int(),
+  vans: z.int(),
+  installers: z.int(),
+  km_hundredths: z.int(),
+  minutes_hundredths: z.int(),
+  km_rate_cents: sensitiveNumber(),
+  hour_rate_cents: sensitiveNumber(),
+  km_cents: sensitiveNumber(),
+  hours_cents: sensitiveNumber(),
+})
+
+const resultSchema = z.object({
+  hourly_rate_cents: sensitiveNumber(),
+  normal_minutes_hundredths: z.int(),
+  expected_minutes_hundredths: z.int(),
+  labour_cents: sensitiveNumber(),
+  missing: z.int(),
+  km_rate_missing: z.boolean(),
+  unplaced: z.object({ count: z.int(), amount_cents: sensitiveNumber(), minutes_hundredths: z.int(), parts: partCalcsSchema }),
+  travel: travelResultSchema,
+  /** Internal cost of the job: left out for whoever may not see the nacalculatie. */
+  own_crew_result: z.optional(crewResultSchema),
+  crew_prices: z.optional(z.array(z.object({ installers: z.int(), days: z.int(), price_cents: sensitiveNumber() }))),
+})
+export type InstallationResult = z.infer<typeof resultSchema>
+
+const travelSchema = z.object({
+  mode: z.enum(['verdelen', 'regel', 'niet']),
+  km_hundredths: z.nullable(z.int()),
+  minutes_hundredths: z.nullable(z.int()),
+  manual: z.boolean(),
+  installers: z.nullable(z.int()),
+  days: z.nullable(z.int()),
+  vans: z.nullable(z.int()),
+})
+
+export const installationSchema = z.object({
+  hourly_rate_cents: sensitiveNullable(z.int()),
+  correction_bp: z.int(),
+  travel: travelSchema,
+  own_crew: z.optional(crewSchema),
+  unplaced: z.array(partSchema),
+  result: z.nullable(resultSchema),
+})
+export type Installation = z.infer<typeof installationSchema>
+
+export interface DraftInstallation {
+  hourly_rate_cents: number | null
+  correction_bp: number
+  travel: z.infer<typeof travelSchema>
+  own_crew?: z.infer<typeof crewSchema>
+  unplaced: Part[]
+}
+
+// --- Installation templates (Beheer > Installatiesjablonen) ---
+
+export const installationTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(POST_KINDS),
+  unit: z.string(),
+  unit_minutes_hundredths: z.nullable(z.int()),
+  unit_amount_cents: sensitiveNullable(z.int()),
+  parts: z.array(partSchema),
+})
+export type InstallationTemplate = z.infer<typeof installationTemplateSchema>
+
+const base = '/api/quotes/installation-templates'
+const templatesSchema = z.object({ templates: z.array(installationTemplateSchema) })
+
+export async function fetchInstallationTemplates(client: ApiClient = api): Promise<InstallationTemplate[]> {
+  return (await client.request(base, { schema: templatesSchema })).templates
+}
+
+/** Saves one template (right `instellingen.bewerken`); without an id it is a new one. Answers the new list. */
+export async function saveInstallationTemplate(template: Omit<InstallationTemplate, 'id'> & { id: string | null }, client: ApiClient = api): Promise<InstallationTemplate[]> {
+  return (await client.request(base, { method: 'PUT', body: { template }, schema: templatesSchema })).templates
+}
+
+export async function deleteInstallationTemplate(id: string, client: ApiClient = api): Promise<InstallationTemplate[]> {
+  return (await client.request(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE', schema: templatesSchema })).templates
+}
+
+/** The post of a template for a number of units, with the prices of the customer. */
+export function postFromTemplate(id: string, input: { quantity: string; customer_id: string | null }, client: ApiClient = api): Promise<{ name: string; post: Post }> {
+  return client.request(`${base}/${encodeURIComponent(id)}/post`, { method: 'POST', body: input, schema: z.object({ name: z.string(), post: postSchema }) })
+}
+
+// --- Articles on a quote ---
+
+const factSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  unit_price_cents: sensitiveNumber(),
+  vat_rate: z.int(),
+  minutes_hundredths: z.nullable(z.int()),
+  category: z.nullable(z.string()),
+})
+export type ArticleFact = z.infer<typeof factSchema>
+
+/** Price for this customer and kind of quote, installation time and main category of articles, per article id. */
+export async function fetchArticleFacts(ids: string[], customerId: string | null, kind: QuoteKind, client: ApiClient = api): Promise<Map<string, ArticleFact>> {
+  if (ids.length === 0) return new Map()
+  const answer = await client.request('/api/quotes/article-facts', {
+    method: 'POST', body: { article_ids: [...new Set(ids)], customer_id: customerId, kind }, schema: z.object({ data: z.array(factSchema) }),
+  })
+  return new Map(answer.data.map((fact) => [fact.id, fact]))
+}
+
+/** Keeps a typed time as the default of the article: without `replace` only when the article had none. */
+export async function saveArticleTime(articleId: string, minutesHundredths: number, replace: boolean, client: ApiClient = api): Promise<boolean> {
+  const answer = await client.request(`/api/quotes/article-times/${encodeURIComponent(articleId)}`, {
+    method: 'PUT', body: { minutes_hundredths: minutesHundredths, replace }, schema: z.object({ saved: z.boolean() }),
+  })
+  return answer.saved
+}
+
+const travelTimeSchema = z.object({ travel: z.nullable(z.object({ km_hundredths: z.int(), minutes_hundredths: z.int() })), message: z.string() })
+
+/** Kilometres and minutes by road, there and back; `travel` is null with a reason when it cannot be looked up. */
+export function fetchTravelTime(address: string, client: ApiClient = api): Promise<z.infer<typeof travelTimeSchema>> {
+  return client.request('/api/quotes/travel-time', { method: 'POST', body: { address }, schema: travelTimeSchema })
+}
+
+const changesSchema = z.object({ changes: z.array(z.object({ plan_key: z.string(), description: z.string(), unit: z.nullable(z.string()), before: z.string(), after: z.string() })) })
+export type PlanChange = z.infer<typeof changesSchema>['changes'][number]
+
+/** What changed in the plan since the quote took it over. */
+export async function fetchPlanChanges(quoteId: string, client: ApiClient = api): Promise<PlanChange[]> {
+  return (await client.request(`/api/quotes/${encodeURIComponent(quoteId)}/plan-update`, { schema: changesSchema })).changes
+}

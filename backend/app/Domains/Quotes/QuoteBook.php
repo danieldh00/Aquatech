@@ -180,7 +180,10 @@ final class QuoteBook
             'deposit_amount_cents' => self::depositAmount($quote),
             'lines' => array_map(static fn (array $line): array => [
                 'amount_cents' => LineDiscount::amount($line),
-                ...($quote->kind === Quote::INSTALLATION ? QuoteData::lineWork($line['base_unit_price_cents'], $line['unit_price_cents'], self::lineInstallation($line)) : []),
+                ...($quote->kind === Quote::INSTALLATION ? [
+                    ...QuoteData::lineWork($line['base_unit_price_cents'], $line['unit_price_cents'], self::lineInstallation($line)),
+                    'travel_share_cents' => QuoteData::travelShare($line, $line['base_unit_price_cents']),
+                ] : []),
             ], $lines),
             'installation' => QuoteData::installation($quote),
         ];

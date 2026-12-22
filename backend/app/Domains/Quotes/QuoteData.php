@@ -210,8 +210,10 @@ final class QuoteData
             $data['note_checked'] = $line->note_checked;
             $data['price_manual'] = $line->price_manual;
             $data += self::lineWork($line->base_unit_price_cents, $line->unit_price_cents, $line->installation);
-            $data['travel_share_cents'] = $line->base_unit_price_cents === null ? 0
-                : $line->amount_cents - LineDiscount::amount([...$line->only(['quantity_hundredths', 'discount_type', 'discount_bp', 'discount_cents']), 'unit_price_cents' => $line->base_unit_price_cents]);
+            $data['travel_share_cents'] = self::travelShare([
+                'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+                'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
+            ], $line->base_unit_price_cents);
         } else {
             unset($data['id'], $data['article_id']);
         }
@@ -269,6 +271,16 @@ final class QuoteData
                 'travel', 'own_crew_result', 'crew_prices',
             ])) : null,
         ];
+    }
+
+    /**
+     * The share of the travel costs in the amount of a line; `$base` is the price before travel, null without a share.
+     *
+     * @param  array{quantity_hundredths: int, unit_price_cents: int, discount_type: string, discount_bp: int, discount_cents: int, ...}  $line
+     */
+    public static function travelShare(array $line, ?int $base): int
+    {
+        return $base === null ? 0 : LineDiscount::amount($line) - LineDiscount::amount([...$line, 'unit_price_cents' => $base]);
     }
 
     /** What still waits in "Nog in te delen", in cents. */
