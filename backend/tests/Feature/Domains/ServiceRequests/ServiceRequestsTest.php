@@ -136,6 +136,25 @@ final class ServiceRequestsTest extends TestCase
         $this->getJson('/api/portal/workorders/'.$workOrderId)->assertOk();
     }
 
+    public function test_the_work_order_of_a_melding_does_not_take_over_costs_of_the_installation(): void
+    {
+        Mail::fake();
+        [$user] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $installation = $this->postJson('/api/workorders', ['title' => 'Aanleg', 'data' => [
+            'materials' => [['description' => 'Lijm', 'quantity_hundredths' => 100, 'unit' => 'st', 'unit_price_cents' => 750]],
+            'other_costs' => [['description' => 'Parkeren', 'quantity_hundredths' => 100, 'unit_price_cents' => 450, 'vat_rate' => 21]],
+        ]])->assertCreated()->assertJsonCount(1, 'data.other_costs')->json('id');
+        $this->actingAs($user);
+        $id = $this->melding();
+        DB::table('service_requests')->where('id', $id)->update(['installation_id' => $installation]);
+
+        $this->actingAs($this->admin);
+        $made = $this->postJson('/api/service-requests/'.$id.'/workorder')->assertCreated()->json('work_order_id');
+        $this->assertIsString($made);
+        $this->getJson('/api/workorders/'.$made)->assertOk()->assertJsonPath('data.materials', [])->assertJsonPath('data.other_costs', []);
+    }
+
     private function melding(): string
     {
         $id = $this->postJson('/api/portal/requests', [

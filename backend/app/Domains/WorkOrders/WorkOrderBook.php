@@ -100,6 +100,11 @@ final class WorkOrderBook
                 return ['work_order' => $existing, 'existing' => true];
             }
             if ($order['quote_id'] !== null && ($quote = $this->quotes->forWorkOrder($order['quote_id'])) !== null && $quote['status'] === 'akkoord') {
+                // The work order shows texts of the quote, so the rights on that quote count here too.
+                if (! $actor->hasRight('offertes.inzien') || ($quote['owner_id'] !== $actor->id && ! $actor->hasRight('offertes.alle'))) {
+                    throw WorkOrderRefused::because('order_from_quote');
+                }
+
                 return ['work_order' => $this->fromQuote($quote, $input, $actor, null, $order), 'existing' => false];
             }
             $workOrder = new WorkOrder;

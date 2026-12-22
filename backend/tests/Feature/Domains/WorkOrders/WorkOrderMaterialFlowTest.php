@@ -394,6 +394,22 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->getJson('/api/workorder-sources/orders')->assertUnauthorized();
     }
 
+    public function test_an_order_made_from_a_quote_asks_the_rights_on_that_quote(): void
+    {
+        $quote = $this->acceptedQuote();
+        $order = $this->order(1);
+        DB::table('web_orders')->where('id', $order)->update(['quote_id' => $quote]);
+
+        foreach ([['werkorders.volledig', 'verkooporders.inzien'], ['werkorders.volledig', 'verkooporders.inzien', 'offertes.inzien']] as $rights) {
+            $this->actingAs(User::factory()->withRights(...$rights)->create());
+            $this->postJson('/api/workorders', ['order_id' => $order])->assertConflict()->assertJsonPath('code', 'order_from_quote');
+        }
+        $this->assertSame(0, DB::table('work_orders')->count());
+
+        $this->actingAs(User::factory()->withRights('werkorders.volledig', 'verkooporders.inzien', 'offertes.inzien', 'offertes.alle')->create());
+        $this->postJson('/api/workorders', ['order_id' => $order])->assertCreated()->assertJsonPath('quote_id', $quote);
+    }
+
     private function order(int $quantity): string
     {
         $customer = $this->customer('particulier', ['name' => 'Jan Tuin', 'email' => Str::random(8).'@example.nl', 'phone' => '0612345678', 'address' => "Dorpsstraat 1\n8071AA Nunspeet"])->id;
