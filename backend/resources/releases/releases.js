@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.5',
+      date: '2026-12-22',
+      title: 'Voorraad en AVG kloppen beter',
+      items: [
+        { text: 'Voorraad boeken (meerdere artikelen): wordt een boeking na een time-out opnieuw verstuurd, dan wordt geen artikel twee keer geboekt; de melding noemt wat al geboekt was.', for: ['voorraad'] },
+        { text: 'Materiaal dat na Gereed op een werkorder wordt geboekt, haalt de voorraad niet nog een keer weg.', for: ['werkorders'] },
+        { text: 'Een offerteregel met een deelhoeveelheid (bijv. 2,5 m) haalt de voorraad nu wel weg bij het omzetten naar een verkooporder, en de definitieve factuur van een offerte zonder werkorder of order boekt de voorraad af.', for: ['offertes'] },
+        { text: 'Klanten > Gastgegevens (AVG): inzage en wissen voor webshopgasten zonder klantkaart, op e-mailadres. Oude gastbestellingen worden na de bewaartermijn geanonimiseerd (Beheer > Instellingen).', for: ['klanten'] },
+      ],
+    },
+    {
       version: '1.101.4',
       date: '2026-12-22',
       title: 'Veiliger updaten en herstellen op de VPS',
