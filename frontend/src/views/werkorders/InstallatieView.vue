@@ -35,7 +35,7 @@ const canCreate = can('werkorders.bewerken') && moduleOn('werkorders')
 const seesPlanning = can('planning.inzien') && moduleOn('planning')
 const seesPlanner = can('plannen.inzien') && moduleOn('beregening')
 
-interface Tile { count: number; label: string; to: RouteLocationRaw }
+interface Tile { count: number; label: string; to: RouteLocationRaw; section?: string }
 
 /** The counters, each a link to the list behind it: the agenda (it lists the unplanned ones too), or the work orders without the right on it. */
 const tiles = computed<Tile[]>(() => {
@@ -49,7 +49,7 @@ const tiles = computed<Tile[]>(() => {
       { count: orders.counts.unplanned, label: 'nog in te plannen', to: planning },
     )
   }
-  if (data.value?.quotes) result.push({ count: data.value.quotes.count, label: 'akkoord zonder werkorder', to: { hash: '#akkoord' } })
+  if (data.value?.quotes) result.push({ count: data.value.quotes.count, label: 'akkoord zonder werkorder', to: { hash: '#akkoord' }, section: 'akkoord' })
   return result
 })
 
@@ -69,6 +69,11 @@ async function load(): Promise<void> {
     if (leaveSignal.aborted) return
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
+}
+
+/** The router does not scroll to a hash, so a counter of a list on this page does it itself. */
+function jump(section: string): void {
+  document.getElementById(section)?.scrollIntoView({ block: 'start' })
 }
 
 /** Makes the work order and opens it, so planning it is the next step. */
@@ -147,6 +152,7 @@ onMounted(load)
         :key="tile.label"
         class="wo-tile"
         :to="tile.to"
+        @click="tile.section && jump(tile.section)"
       >
         <b>{{ tile.count }}</b><span>{{ tile.label }}</span>
       </RouterLink>

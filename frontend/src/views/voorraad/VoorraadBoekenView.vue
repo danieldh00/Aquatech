@@ -513,7 +513,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         <UiField
           v-slot="{ id, describedBy }"
           label="Of: ingevuld Excel-bestand inlezen"
-          hint="Het bestand dat je hierboven downloadt, ingevuld. Daarin kun je ook Fabrikantcode, Minimum, Maximum voorraad en Bestellen per aanpassen; een lege cel verandert niets."
+          :hint="`Het bestand dat je hierboven downloadt, ingevuld. Daarin kun je ook ${seesCost ? 'Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad'} aanpassen; een lege cel verandert niets.`"
         >
           <input
             :id="id"

@@ -65,6 +65,17 @@ describe('InstallatieView', () => {
     expect(wrapper.text()).not.toContain('€')
   })
 
+  it('scrolls to the quotes from their counter', async () => {
+    const wrapper = await open(['werkorders.inzien', 'offertes.inzien'], full)
+    const card = wrapper.get('#akkoord').element
+    const scroll = vi.fn()
+    card.scrollIntoView = scroll
+    vi.spyOn(document, 'getElementById').mockImplementation((id) => (id === 'akkoord' ? card as HTMLElement : null))
+    await wrapper.findAll('.wo-tile')[3]?.trigger('click')
+    expect(scroll).toHaveBeenCalledOnce()
+    vi.restoreAllMocks()
+  })
+
   it('makes a work order of an accepted quote and opens it', async () => {
     const wrapper = await open(['werkorders.inzien', 'werkorders.bewerken', 'offertes.inzien'], full, { 'POST /api/workorders': [201, { id: ORDER }] })
     await wrapper.get('button[aria-label="Werkorder maken van OF-2026-0003"]').trigger('click')

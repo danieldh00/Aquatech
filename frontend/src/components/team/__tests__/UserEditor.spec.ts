@@ -71,6 +71,15 @@ describe('UserEditor', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
+  it('sends no rights when only a detail changed, so a later change of the role stays', async () => {
+    const { wrapper, calls } = mountEditor({ rights_added: ['plannen.bewerken'] }, { [path]: [200, userActive] })
+    await wrapper.get('input[autocomplete="tel"], input[type="tel"]').setValue('0612345678')
+    await wrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+    expect(calls[0]).toMatchObject({ phone: '0612345678' })
+    expect(calls[0]).not.toHaveProperty('rights')
+  })
+
   it('asks what happens with the differences when the role changes', async () => {
     const { wrapper } = mountEditor({ rights_added: ['plannen.bewerken'], rights_removed: ['werkorders.bewerken'] })
     await wrapper.get('select[name="role"]').setValue('werkvoorbereider')
