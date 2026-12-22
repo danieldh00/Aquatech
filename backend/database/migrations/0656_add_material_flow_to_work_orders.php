@@ -35,8 +35,12 @@ return new class extends Migration
             $table->smallInteger('vat_rate')->nullable();
         });
 
+        DB::statement('CREATE INDEX work_orders_completed ON work_orders (tenant_id, completed_at) WHERE completed_at IS NOT NULL');
+
+        // contract: only widens the check; the previous version never writes the new value.
         DB::statement('ALTER TABLE web_orders DROP CONSTRAINT web_orders_status_check');
         DB::statement("ALTER TABLE web_orders ADD CONSTRAINT web_orders_status_check CHECK (status IN ('nieuw', 'werkorder', 'verzonden', 'geannuleerd'))");
+        // contract: only widens the check; the previous version never writes the new value.
         DB::statement('ALTER TABLE invoices DROP CONSTRAINT invoices_source_check');
         DB::statement("ALTER TABLE invoices ADD CONSTRAINT invoices_source_check CHECK (source IN ('handmatig', 'webshop', 'offerte', 'werkorder', 'meerwerk', 'import'))");
 

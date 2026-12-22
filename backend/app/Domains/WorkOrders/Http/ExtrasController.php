@@ -113,7 +113,9 @@ final class ExtrasController
         $rate = $decides ? $this->settings->get()['hourly_rate_cents'] : 0;
         $totals = ['articles' => 0, 'hours' => 0, 'approved' => 0];
         $lines = [];
-        foreach ($this->extras->of($workOrder->id) as $extra) {
+        $extras = $this->extras->of($workOrder->id);
+        $billed = $this->extras->onInvoice($extras);
+        foreach ($extras as $extra) {
             $article = $extra->kind === WorkOrderExtra::ARTICLE;
             $price = $extra->unit_price_cents ?? $rate;
             $amount = InvoiceMath::lineAmount($extra->quantity_hundredths, $price);
@@ -123,7 +125,7 @@ final class ExtrasController
                 'id' => $extra->id, 'kind' => $extra->kind, 'status' => $extra->status, 'status_label' => WorkOrderExtra::STATUSES[$extra->status] ?? $extra->status,
                 'article_id' => $extra->article_id, 'code' => $extra->code, 'description' => $extra->description, 'unit' => $extra->unit, 'quantity_hundredths' => $extra->quantity_hundredths,
                 'created_by_name' => $extra->created_by_name, 'created_at' => $extra->created_at?->toIso8601String(), 'submitted_at' => $extra->submitted_at?->toIso8601String(),
-                'invoiced' => $extra->invoice_id !== null,
+                'invoiced' => $extra->invoice_id !== null && isset($billed[$extra->invoice_id]),
                 'editable' => $open && $extra->status === WorkOrderExtra::DRAFT,
                 ...($article ? ['article_price_cents' => $price, 'article_amount_cents' => $amount] : []),
                 ...($decides ? ['unit_price_cents' => $price, 'amount_cents' => $amount] : []),

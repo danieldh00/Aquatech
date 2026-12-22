@@ -13,6 +13,7 @@ use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -55,14 +56,19 @@ final class WorkOrderInvoicer
     public function invoice(WorkOrder $workOrder, ?User $actor, bool $skipEmpty = false): array
     {
         return DB::transaction(function () use ($workOrder, $actor, $skipEmpty): array {
-            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-invoice:'.$workOrder->id]);
+            // The row as it is now, locked: cancelling or deleting at the same moment gives the material back to its order.
+            $workOrder = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($workOrder->id)->whereNull('deleted_at')->lockForUpdate()->first() ?? throw WorkOrderRefused::because('not_found');
+            if ($workOrder->status === WorkOrder::CANCELLED) {
+                throw WorkOrderRefused::because('cancelled');
+            }
             $extras = $this->extras->unbilled($workOrder->id);
             $warnings = [];
-            if (self::invoiced($workOrder->id)) {
+            $main = self::main($workOrder)->orderByDesc('created_at')->first();
+            if ($main !== null) {
                 if ($extras === []) {
                     throw WorkOrderRefused::because('already_invoiced');
                 }
-                $draft = $this->supplement($workOrder->id, $extras);
+                $draft = self::supplement($main, $extras);
                 $links = ['source' => 'meerwerk', 'work_order_id' => $workOrder->id];
             } else {
                 $draft = $this->draft($workOrder, $extras, $warnings);
@@ -93,7 +99,7 @@ final class WorkOrderInvoicer
      */
     public function draftOnDone(WorkOrder $workOrder, ?User $actor): ?string
     {
-        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || self::invoiced($workOrder->id) || $this->extras->hasOpen($workOrder->id)) {
+        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || self::invoiced($workOrder) || $this->extras->hasOpen($workOrder->id)) {
             return null;
         }
 
@@ -106,7 +112,7 @@ final class WorkOrderInvoicer
      */
     public function draftAfterDecision(WorkOrder $workOrder, ?User $actor): ?string
     {
-        if (! self::invoiced($workOrder->id)) {
+        if (! self::invoiced($workOrder)) {
             return $workOrder->status === WorkOrder::DONE ? $this->draftOnDone($workOrder, $actor) : null;
         }
 
@@ -116,10 +122,21 @@ final class WorkOrderInvoicer
     /**
      * Whether the work order has its invoice: one that still counts (not credited, not a deposit, not only Meerwerk).
      */
-    public static function invoiced(string $workOrderId): bool
+    public static function invoiced(WorkOrder $workOrder): bool
     {
-        return Invoice::query()->where('work_order_id', $workOrderId)->where('kind', Invoice::INVOICE)->where('source', '<>', 'meerwerk')
-            ->whereNull('credited_at')->whereNull('deposit')->exists();
+        return self::main($workOrder)->exists();
+    }
+
+    /**
+     * The invoices that bill the agreement: made on the work order, or on its quote.
+     *
+     * @return Builder<Invoice>
+     */
+    private static function main(WorkOrder $workOrder): Builder
+    {
+        return Invoice::query()->select(Invoice::COLUMNS)->where('kind', Invoice::INVOICE)->where('source', '<>', 'meerwerk')->whereNull('credited_at')->whereNull('deposit')
+            ->where(static fn (Builder $query): Builder => $query->where('work_order_id', $workOrder->id)
+                ->when($workOrder->quote_id !== null, static fn (Builder $either): Builder => $either->orWhere('quote_id', $workOrder->quote_id)));
     }
 
     /**
@@ -205,16 +222,13 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * Only Meerwerk, for the customer of the invoice the work order has already.
+     * Only Meerwerk, for the customer of the invoice there is already.
      *
      * @param  list<WorkOrderExtra>  $extras
      * @return Draft
      */
-    private function supplement(string $workOrderId, array $extras): array
+    private static function supplement(Invoice $main, array $extras): array
     {
-        $main = Invoice::query()->select(Invoice::COLUMNS)->where('work_order_id', $workOrderId)->where('kind', Invoice::INVOICE)
-            ->whereNull('credited_at')->whereNull('deposit')->where('source', '<>', 'meerwerk')->orderByDesc('created_at')->firstOrFail();
-
         return [
             'customer_id' => $main->customer_id, 'payment_days' => $main->payment_days, 'language' => $main->language, 'customer' => $main->customer,
             'prices_incl' => $main->prices_incl, 'vat_reverse_charge' => $main->vat_reverse_charge, 'reference' => 'Meerwerk',
@@ -277,6 +291,16 @@ final class WorkOrderInvoicer
         }
         $planned = array_values(array_filter($data['materials'], static fn (array $material): bool => $material['quantity_hundredths'] > 0 && ! ($withOrder && $material['from_order'])));
         $merged = self::merge($registered);
+        // What a sales order next to the work order delivers is on the invoice of that order.
+        $delivered = $registered === [] ? [] : ($this->orders->delivered([$workOrder])[$workOrder->id] ?? []);
+        foreach ($merged as $key => $material) {
+            $left = $material['quantity_hundredths'] - ($delivered[(string) $material['article_id']] ?? 0);
+            if ($left > 0) {
+                $merged[$key]['quantity_hundredths'] = $left;
+            } elseif ($material['quantity_hundredths'] > 0) {
+                unset($merged[$key]);
+            }
+        }
         foreach (self::merge($planned) as $key => $material) {
             if (isset($merged[$key])) {
                 $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];

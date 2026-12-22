@@ -39,6 +39,15 @@ interface OrderSource
     public function takeBack(string $orderId): void;
 
     /**
+     * What the sales orders next to these work orders deliver themselves: the linked order that kept its material, and the
+     * orders of the same quote. Whatever an order delivers it also reserves, books off and invoices, so the work order does not.
+     *
+     * @param  list<WorkOrder>  $workOrders
+     * @return array<string, array<string, int>> work order id => article id => hundredths
+     */
+    public function delivered(array $workOrders): array;
+
+    /**
      * The invoice of the order as it was agreed (lines, prices, shipping, VAT), or null when the order is gone.
      *
      * @return Draft|null

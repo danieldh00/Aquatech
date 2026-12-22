@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders;
 
 use App\Support\Spreadsheet\XlsxWriter;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -102,10 +103,10 @@ final class WorkOrderResults
     {
         $query = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNull('deleted_at')->where('status', WorkOrder::DONE);
         if (($filters['from'] ?? null) !== null) {
-            $query->whereRaw("(completed_at at time zone 'Europe/Amsterdam')::date >= ?::date", [$filters['from']]);
+            $query->where('completed_at', '>=', CarbonImmutable::parse($filters['from'], 'Europe/Amsterdam')->utc());
         }
         if (($filters['to'] ?? null) !== null) {
-            $query->whereRaw("(completed_at at time zone 'Europe/Amsterdam')::date <= ?::date", [$filters['to']]);
+            $query->where('completed_at', '<', CarbonImmutable::parse($filters['to'], 'Europe/Amsterdam')->addDay()->utc());
         }
         foreach (array_slice(preg_split('/\s+/u', trim($filters['search'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';

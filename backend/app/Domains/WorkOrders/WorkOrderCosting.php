@@ -50,6 +50,7 @@ final class WorkOrderCosting
 
     public function __construct(
         private readonly QuoteSource $quotes,
+        private readonly OrderSource $orders,
         private readonly WorkOrderInvoicer $invoicer,
         private readonly WorkOrderBook $book,
         private readonly WorkOrderStock $stock,
@@ -69,7 +70,7 @@ final class WorkOrderCosting
 
     /**
      * The nacalculatie of several work orders with one set of queries for hours, material, Meerwerk, articles and invoices;
-     * only the quote behind a work order is read one by one.
+     * the quote behind a work order, and what an invoice that is not final yet will be, are read one by one.
      *
      * @param  list<WorkOrder>  $workOrders
      * @return array<string, Costing>
@@ -258,6 +259,21 @@ final class WorkOrderCosting
                 $registered[$line['work_order_id']][$key] = true;
             }
             $out[$line['work_order_id']][$key] = $row;
+        }
+        // What a sales order next to the work order delivers has its cost and its revenue there; only what goes beyond it counts here.
+        foreach ($this->orders->delivered($workOrders) as $id => $articleIds) {
+            foreach ($articleIds as $articleId => $hundredths) {
+                $key = 'a:'.$articleId;
+                $row = $out[$id][$key] ?? null;
+                if ($row === null || ! isset($registered[$id][$key])) {
+                    continue;
+                }
+                $row['actual_hundredths'] = max(0, $row['actual_hundredths'] - $hundredths);
+                $out[$id][$key] = $row;
+                if ($row['actual_hundredths'] === 0 && $row['planned_hundredths'] === 0) {
+                    unset($out[$id][$key]);
+                }
+            }
         }
         $line = static fn (string $key, string $kind, string $origin, string $description, string $unit, int $planned, int $actual, ?int $cost): array => [
             'key' => $key, 'kind' => $kind, 'origin' => $origin, 'article_id' => null, 'code' => '', 'description' => $description, 'unit' => $unit,
@@ -485,6 +501,9 @@ final class WorkOrderCosting
         if ($loose !== []) {
             $warnings[] = 'Materiaal zonder artikel wordt niet van de voorraad afgeboekt. Kies een artikel als dat wel moet.';
         }
+        if ($workOrder->web_order_id !== null && ! $workOrder->order_material) {
+            $warnings[] = 'Bestelling '.$workOrder->web_order_number.' levert en factureert haar eigen artikelen; hier telt alleen wat daar bovenop komt.';
+        }
         if ($concepts > 0) {
             $warnings[] = $concepts === 1 ? 'Eén conceptfactuur telt nog niet mee.' : $concepts.' conceptfacturen tellen nog niet mee.';
         }
@@ -566,8 +585,8 @@ final class WorkOrderCosting
     }
 
     /**
-     * Per work order the invoices that count: its own invoices and credit notes, and the deposit invoices of its quote
-     * (with their credit notes) once the work order itself has a final invoice.
+     * Per work order the invoices that count: its own invoices and credit notes, those made on its quote, and the deposit
+     * invoices of that quote (with their credit notes) once there is a final invoice.
      *
      * @param  list<WorkOrder>  $workOrders
      * @return array<string, list<array{number: string|null, status: string, excl_cents: int}>>
@@ -588,10 +607,20 @@ final class WorkOrderCosting
                 $billed[(string) $invoice->work_order_id] = true;
             }
         }
-        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'quote_id'])->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->whereNotNull('deposit')->where('status', '<>', Invoice::DRAFT)->orderBy('created_at')->get() as $invoice) {
+        $deposits = [];
+        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'quote_id', 'deposit'])->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->orderBy('created_at')->get() as $invoice) {
             $id = $byQuote[(string) $invoice->quote_id];
-            if (isset($billed[$id])) {
-                $rows[$id][] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
+            $row = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
+            if ($invoice->deposit !== null) {
+                $deposits[$id][] = $row;
+            } else {
+                $rows[$id][] = $row;
+                $billed[$id] = isset($billed[$id]) || $invoice->status !== Invoice::DRAFT;
+            }
+        }
+        foreach ($deposits as $id => $found) {
+            if ($billed[$id] ?? false) {
+                $rows[$id] = [...($rows[$id] ?? []), ...array_values(array_filter($found, static fn (array $row): bool => $row['status'] !== Invoice::DRAFT))];
             }
         }
 

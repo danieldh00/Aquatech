@@ -85,10 +85,7 @@ onMounted(() => {
 <template>
   <UiCard title="Waar komt de werkorder vandaan?">
     <div class="wo-stack">
-      <fieldset class="wo-source">
-        <legend class="hidden-label">
-          Herkomst
-        </legend>
+      <div role="radiogroup" aria-label="Herkomst" class="wo-source">
         <label
           v-for="option in modes"
           :key="option.value"
@@ -102,7 +99,7 @@ onMounted(() => {
           >
           {{ option.label }}
         </label>
-      </fieldset>
+      </div>
       <UiAlert
         v-if="making.error.value ?? loading.error.value"
         tone="error"

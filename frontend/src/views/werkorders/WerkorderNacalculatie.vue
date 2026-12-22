@@ -220,7 +220,10 @@ async function exportExcel(): Promise<void> {
   <UiCard title="Nacalculatie">
     <template #actions>
       <template v-if="costing">
-        <UiPill :tone="isFinal ? 'success' : 'warning'">
+        <UiPill
+          class="wo-costing__pill"
+          :tone="isFinal ? 'success' : 'warning'"
+        >
           {{ isFinal ? 'Definitief' : 'Concept' }}
         </UiPill>
         <span

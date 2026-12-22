@@ -234,6 +234,28 @@ final class WorkOrderExtras
             ->orderBy('created_at')->orderBy('id')->lockForUpdate()->get()->all());
     }
 
+    /**
+     * The invoices of these lines that still count: a line of a credited invoice is free again.
+     *
+     * @param  iterable<WorkOrderExtra>  $extras
+     * @return array<string, true>
+     */
+    public function onInvoice(iterable $extras): array
+    {
+        $ids = [];
+        foreach ($extras as $extra) {
+            if ($extra->invoice_id !== null) {
+                $ids[] = $extra->invoice_id;
+            }
+        }
+        $counts = [];
+        foreach ($ids === [] ? [] : Invoice::query()->select(['id'])->whereIn('id', $ids)->whereNull('credited_at')->get() as $invoice) {
+            $counts[$invoice->id] = true;
+        }
+
+        return $counts;
+    }
+
     private function decided(WorkOrderExtra $extra, string $status, User $actor): void
     {
         $extra->forceFill(['status' => $status, 'decided_by' => $actor->id, 'decided_at' => CarbonImmutable::now()]);

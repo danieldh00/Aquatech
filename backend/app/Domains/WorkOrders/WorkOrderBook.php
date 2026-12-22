@@ -242,6 +242,10 @@ final class WorkOrderBook
             if ($row->quote_id !== null && WorkOrder::query()->where('quote_id', $row->quote_id)->whereNull('deleted_at')->exists()) {
                 throw WorkOrderRefused::because('has_work_order');
             }
+            if ($row->web_order_id !== null) {
+                // Same lock as fromOrder(): a new work order of this order at the same moment waits.
+                DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$row->web_order_id]);
+            }
             if ($row->web_order_id !== null && WorkOrder::query()->where('web_order_id', $row->web_order_id)->whereNull('deleted_at')->exists()) {
                 throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een werkorder.');
             }
@@ -275,7 +279,9 @@ final class WorkOrderBook
             WorkOrderMaterial::query()->where('work_order_id', $id)->delete();
             WorkOrderExtra::query()->where('work_order_id', $id)->delete();
             WorkOrderCostingRecord::query()->where('work_order_id', $id)->delete();
-            if ($row->order_material && $row->web_order_id !== null && ! WorkOrderInvoicer::invoiced($id)) {
+            $this->stock->release($row);
+            // Material that was booked off or invoiced is delivered: the order must not do that again.
+            if ($row->order_material && $row->web_order_id !== null && ! WorkOrderInvoicer::invoiced($row) && $this->stock->bookedOff($id) === []) {
                 $this->orders->takeBack($row->web_order_id);
             }
             $row->order_material = false;
@@ -404,14 +410,20 @@ final class WorkOrderBook
         if (WorkOrderCostingRecord::isFinal($workOrder->id) && $this->stock->bookedOff($workOrder->id) !== []) {
             throw WorkOrderRefused::because('costing_booked');
         }
-        if (! $workOrder->order_material || $workOrder->web_order_id === null) {
+        $orderId = $workOrder->web_order_id;
+        if (! $workOrder->order_material || $orderId === null) {
             return;
         }
-        if (WorkOrderInvoicer::invoiced($workOrder->id)) {
+        if (WorkOrderInvoicer::invoiced($workOrder)) {
             throw WorkOrderRefused::because('order_invoiced');
         }
-        $this->orders->takeBack($workOrder->web_order_id);
+        // First free what the work order reserves, or the order finds nothing left to reserve.
+        $this->stock->release($workOrder);
+        $this->orders->takeBack($orderId);
         $workOrder->order_material = false;
+        // Its lines go back with it; reopening takes the lines the order has then.
+        $data = WorkOrderData::clean($workOrder->data);
+        $workOrder->data = [...$data, 'materials' => array_values(array_filter($data['materials'], static fn (array $material): bool => ! $material['from_order']))];
     }
 
     /**

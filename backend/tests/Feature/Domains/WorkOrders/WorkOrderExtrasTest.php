@@ -138,6 +138,27 @@ final class WorkOrderExtrasTest extends TestCase
         $this->assertSame(6400, (int) DB::table('invoices')->sum('excl_cents'));
     }
 
+    public function test_meerwerk_after_an_invoice_made_on_the_quote_is_billed_once(): void
+    {
+        $quote = $this->postJson('/api/quotes', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin'], 'lines' => [
+            ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+        ]])->assertCreated()->json('id');
+        $this->assertIsString($quote);
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/invoice', [])->assertSuccessful();
+        $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $this->decide($id, 'goedkeuren', [['id' => $this->lineOf($added, 'artikel')['id']]])->assertOk()->assertJsonPath('data.0.invoiced', true);
+        $this->assertSame([5500, 800], DB::table('invoices')->orderBy('created_at')->orderByDesc('excl_cents')->pluck('excl_cents')->map(static fn (mixed $cents): int => is_numeric($cents) ? (int) $cents : 0)->all());
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
+        // Both invoices together are the revenue of the work order.
+        DB::table('invoices')->update(['status' => 'definitief', 'number' => DB::raw("'F-' || excl_cents")]);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('revenue_cents', 6300);
+        // A credited invoice frees the line again, on the screen too.
+        DB::table('invoices')->where('source', 'meerwerk')->update(['credited_at' => now()]);
+        $this->getJson($this->url($id))->assertOk()->assertJsonPath('data.0.invoiced', false);
+    }
+
     public function test_the_discount_of_the_quote_does_not_apply_to_meerwerk(): void
     {
         $quote = $this->idOf($this->postJson('/api/quotes', [

@@ -10,6 +10,7 @@ use App\Domains\Orderpick\Shipment;
 use App\Domains\WorkOrders\OrderSource;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * What Werkorders reads from and changes on a sales order (ADR 0170). An order that hands its material over gets the
@@ -90,6 +91,32 @@ final class OrderWorkOrderSource implements OrderSource
         }
         $order->forceFill(['status' => WebOrder::NEW, 'reservation_released_at' => null])->save();
         $this->stock->reserveAvailable($order, OrderReservations::stockLines($order));
+    }
+
+    public function delivered(array $workOrders): array
+    {
+        $orderIds = array_values(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->web_order_id, $workOrders)));
+        $quoteIds = array_values(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->quote_id, $workOrders)));
+        if ($orderIds === [] && $quoteIds === []) {
+            return [];
+        }
+        $orders = WebOrder::query()->select(['id', 'quote_id'])->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])
+            ->where(static fn (Builder $query): Builder => $query->whereIn('id', $orderIds)->orWhereIn('quote_id', $quoteIds))->get();
+        $lines = $orders->isEmpty() ? new Collection : WebOrderLine::query()->select(['web_order_id', 'article_id', 'qty', 'stock_per'])
+            ->whereIn('web_order_id', $orders->pluck('id'))->whereNotNull('article_id')->get()->groupBy('web_order_id');
+        $delivered = [];
+        foreach ($workOrders as $workOrder) {
+            foreach ($orders as $order) {
+                if ($order->id !== $workOrder->web_order_id && ($workOrder->quote_id === null || $order->quote_id !== $workOrder->quote_id)) {
+                    continue;
+                }
+                foreach ($lines->get($order->id, []) as $line) {
+                    $delivered[$workOrder->id][(string) $line->article_id] = ($delivered[$workOrder->id][(string) $line->article_id] ?? 0) + $line->qty * $line->stock_per * 100;
+                }
+            }
+        }
+
+        return $delivered;
     }
 
     public function invoiceDraft(string $orderId): ?array

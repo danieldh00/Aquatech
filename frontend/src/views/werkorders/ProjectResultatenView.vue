@@ -81,8 +81,8 @@ const columns = [
   { key: 'completed', label: 'Afgerond', sortable: false },
   { key: 'status', label: 'Nacalculatie', sortable: false },
   { key: 'revenue', label: 'Opbrengst', align: 'right' as const, sortable: false },
-  { key: 'planned', label: 'Kosten gepland', align: 'right' as const, sortable: false },
-  { key: 'cost', label: 'Kosten werkelijk', align: 'right' as const, sortable: false },
+  { key: 'planned', label: 'Begroot', align: 'right' as const, sortable: false },
+  { key: 'cost', label: 'Kosten', align: 'right' as const, sortable: false },
   { key: 'margin', label: 'Marge', align: 'right' as const, sortable: false },
 ]
 
@@ -236,8 +236,8 @@ async function exportExcel(): Promise<void> {
           <RouterLink :to="{ name: 'workorder', params: { id: row.row.id } }">
             {{ row.row.number }}
           </RouterLink>
-          <span class="wo-plain">{{ row.row.customer_name || '–' }}</span>
-          <span class="wo-sub">{{ row.row.title }}</span>
+          <span class="wo-plain wo-results__text">{{ row.row.customer_name || '–' }}</span>
+          <span class="wo-sub wo-results__text">{{ row.row.title }}</span>
         </template>
         <template v-else>
           {{ row.label }}
@@ -283,6 +283,11 @@ async function exportExcel(): Promise<void> {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
   gap: 12px;
+}
+
+.wo-results__text {
+  max-width: 220px;
+  white-space: normal;
 }
 
 :deep(.wo-results__sum) {

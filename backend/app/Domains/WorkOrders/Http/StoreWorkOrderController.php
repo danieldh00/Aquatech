@@ -42,8 +42,11 @@ final class StoreWorkOrderController
             ['work_order' => $workOrder, 'existing' => $existing] = $book->fromOrder($orderId, $input, $user);
             $status = $existing ? 200 : 201;
         } elseif ($quoteId !== null) {
+            if (! $user->hasRight('offertes.inzien')) {
+                throw new AccessDeniedHttpException;
+            }
             $quote = $quotes->forWorkOrder($quoteId);
-            if ($quote === null) {
+            if ($quote === null || ($quote['owner_id'] !== $user->id && ! $user->hasRight('offertes.alle'))) {
                 throw WorkOrderRefused::because('quote_not_found');
             }
             $workOrder = $book->fromQuote($quote, $input, $user);

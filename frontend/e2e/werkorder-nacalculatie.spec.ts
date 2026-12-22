@@ -21,6 +21,6 @@ test('the nacalculatie shows planned, used and margin, and Meerwerk waits for a 
 
   const extras = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Meerwerk' }) }).last()
   await expect(extras.getByRole('button', { name: 'Goedkeuren, op de factuur' })).toBeEnabled()
-  await expect(extras.getByText('Op de factuur')).toBeVisible()
+  await expect(extras.getByText('Op de factuur', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Afboeken' })).toHaveCount(0)
 })

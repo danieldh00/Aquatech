@@ -13,7 +13,8 @@ use App\Models\User;
 /**
  * What a work order does to the stock (ADR 0170, through the domain Stock, ADR 0030):
  * - from the plan until the nacalculatie is final it reserves per article what it needs: the larger of planned and
- *   registered, plus Meerwerk, minus what it already took from stock;
+ *   registered, plus Meerwerk, minus what it already took from stock; registered material that a sales order next to it
+ *   delivers (OrderSource::delivered) belongs to that order;
  * - registering material and Gereed move nothing;
  * - only settle(), called when the nacalculatie is made final, moves stock: the actual quantity minus everything this
  *   work order booked before, so a repeat moves nothing and a correction only the difference;
@@ -32,6 +33,7 @@ final class WorkOrderStock
         private readonly Reservations $reservations,
         private readonly ArticleDirectory $articles,
         private readonly WorkOrderArticles $lookup,
+        private readonly OrderSource $orders,
     ) {}
 
     /**
@@ -40,11 +42,19 @@ final class WorkOrderStock
     public function sync(WorkOrder $workOrder): void
     {
         if ($workOrder->deleted_at !== null || $workOrder->status === WorkOrder::CANCELLED || WorkOrderCostingRecord::isFinal($workOrder->id)) {
-            $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
+            $this->release($workOrder);
 
             return;
         }
         $this->reservations->replace(Reservations::WORK_ORDER, $workOrder->id, $this->stillNeeded($workOrder));
+    }
+
+    /**
+     * Frees everything the work order reserves.
+     */
+    public function release(WorkOrder $workOrder): void
+    {
+        $this->reservations->release(Reservations::WORK_ORDER, $workOrder->id);
     }
 
     /**
@@ -83,8 +93,9 @@ final class WorkOrderStock
     public function stillNeeded(WorkOrder $workOrder): array
     {
         $wanted = $this->planned($workOrder);
+        $delivered = $this->orders->delivered([$workOrder])[$workOrder->id] ?? [];
         foreach ($this->registered($workOrder->id) as $articleId => $quantity) {
-            $wanted[$articleId] = max($wanted[$articleId] ?? 0, $quantity);
+            $wanted[$articleId] = max($wanted[$articleId] ?? 0, $quantity - ($delivered[$articleId] ?? 0) * self::PER_HUNDREDTH);
         }
         foreach (WorkOrderExtra::query()->where('work_order_id', $workOrder->id)->where('kind', WorkOrderExtra::ARTICLE)->whereNotNull('article_id')->get(['article_id', 'quantity_hundredths']) as $extra) {
             $wanted[(string) $extra->article_id] = ($wanted[(string) $extra->article_id] ?? 0) + $extra->quantity_hundredths * self::PER_HUNDREDTH;

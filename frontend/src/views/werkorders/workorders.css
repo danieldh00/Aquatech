@@ -1083,8 +1083,13 @@
 
 /* Nacalculatie: marge in de kop en het materiaaloverzicht inklapbaar, zoals de oude app. */
 .wo-costing__head {
+  align-self: center;
   font-weight: 600;
   margin-right: 8px;
+}
+
+.wo-costing__pill {
+  align-self: center;
 }
 
 .wo-costing__title {
@@ -1101,7 +1106,8 @@
 }
 
 .wo-costing__number {
-  width: 96px;
+  max-width: 96px;
+  margin-left: auto;
   text-align: right;
 }
 

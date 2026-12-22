@@ -8,6 +8,8 @@ use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderBook;
+use App\Domains\WorkOrders\WorkOrderInvoicer;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -141,6 +143,64 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
         $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
         $this->assertSame(6000, $this->invoiced($id));
+    }
+
+    public function test_material_the_linked_order_delivers_is_not_reserved_booked_or_invoiced_again(): void
+    {
+        $order = $this->order(4);
+        DB::table('web_orders')->where('id', $order)->update(['picking_started_at' => now()]);
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 400])->assertCreated();
+        $this->assertReserved(4.0);
+        // Two more than the order delivers: only those are of the work order.
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $this->assertReserved(6.0);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(800, $this->invoiced($id));
+        $this->finalize($id, 0)->assertOk()->assertJsonPath('lines.0.actual_hundredths', 200)->assertJsonPath('cost.materials_cents', 200);
+        $this->assertSame(8.0, $this->onHand());
+        $this->assertReserved(4.0);
+    }
+
+    public function test_the_order_gets_its_reservation_back_when_there_is_no_stock_to_spare(): void
+    {
+        foreach (['cancel', 'delete', 'purge'] as $how) {
+            $order = $this->order(10);
+            $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+            match ($how) {
+                'cancel' => $this->putJson('/api/workorders/'.$id, ['status' => 'geannuleerd'])->assertOk()->assertJsonCount(0, 'data.materials'),
+                'delete' => $this->deleteJson('/api/workorders/'.$id)->assertSuccessful(),
+                'purge' => app(WorkOrderBook::class)->purge($id, null),
+            };
+            $this->assertSame(10.0, (float) DB::table('stock_reservations')->where('web_order_id', $order)->sum('quantity'), $how);
+            $this->assertReserved(10.0);
+            DB::table('stock_reservations')->delete();
+        }
+    }
+
+    public function test_a_cancelled_work_order_is_not_invoiced(): void
+    {
+        $order = $this->order(4);
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $before = WorkOrder::query()->findOrFail($id);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'geannuleerd'])->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'cancelled');
+        // A request that read the work order before it was cancelled uses the row as it is now.
+        $this->assertNull(app(WorkOrderInvoicer::class)->draftOnDone($before, null));
+        $this->assertSame(0, DB::table('invoices')->count());
+    }
+
+    public function test_purging_after_the_final_nacalculatie_does_not_give_the_order_its_material_back(): void
+    {
+        $this->putJson('/api/admin/modules', ['flags' => ['facturen' => false]])->assertOk();
+        $order = $this->order(4);
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->finalize($id, 0)->assertOk();
+        app(WorkOrderBook::class)->purge($id, null);
+        $this->assertSame('werkorder', DB::table('web_orders')->where('id', $order)->value('status'));
+        $this->assertReserved(0.0);
+        $this->assertSame(6.0, $this->onHand());
     }
 
     public function test_a_work_order_next_to_an_order_of_the_same_quote_is_only_the_labour(): void
