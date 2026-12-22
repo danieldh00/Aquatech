@@ -168,7 +168,7 @@ function split(): void {
           @update:model-value="$event === NOWHERE || emit('move', $event)"
         />
         <button
-          v-if="!splitting"
+          v-if="!splitting && part.row === null"
           type="button"
           class="qt-textlink"
           @click="splitting = true"
@@ -176,7 +176,7 @@ function split(): void {
           Aantal splitsen
         </button>
         <UiField
-          v-else
+          v-else-if="splitting"
           v-slot="{ id, describedBy, invalid }"
           label="Aantal in de nieuwe regel"
           :error="splitError"

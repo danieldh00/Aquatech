@@ -48,8 +48,24 @@ export const partSchema = z.object({
   time_manual: z.boolean(),
   note: z.nullable(z.string()),
   plan_key: z.nullable(z.string()),
+  /** The combination and choice field this part fills in, with the quantity for one unit (Melding: TAK-0367). */
+  row: z._default(z.nullable(z.string()), null),
+  choice: z._default(z.nullable(z.string()), null),
+  per_unit_hundredths: z._default(z.nullable(z.int()), null),
 })
 export type Part = z.infer<typeof partSchema>
+
+/** A choice field of a template: choose from a category or a list of articles, with a default and a quantity per unit. */
+const choiceSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  category_id: z.nullable(z.string()),
+  article_ids: z.array(z.string()),
+  default_article_id: z.nullable(z.string()),
+  quantity_hundredths: z.int(),
+})
+export type Choice = z.infer<typeof choiceSchema>
+const choicesShape = { choices: z._default(z.array(choiceSchema), []), time_choice: z._default(z.nullable(z.string()), null) }
 
 export const postSchema = z.object({
   kind: z.enum(POST_KINDS),
@@ -64,6 +80,8 @@ export const postSchema = z.object({
   amount_cents: sensitiveNullable(z.int()),
   links: z.array(z.string()),
   parts: z.array(partSchema),
+  ...choicesShape,
+  rows: z._default(z.array(z.object({ key: z.string(), quantity_hundredths: z.int() })), []),
 })
 export type Post = z.infer<typeof postSchema>
 
@@ -80,6 +98,8 @@ export const postCalcSchema = z.object({
   calculated_cents: sensitiveNumber(),
   missing: z.int(),
   parts: partCalcsSchema,
+  /** Material, costs and hours per combination. */
+  rows: z._default(partCalcsSchema, {}),
 })
 export type PostCalc = z.infer<typeof postCalcSchema>
 
@@ -178,17 +198,19 @@ export const installationTemplateSchema = z.object({
   unit_minutes_hundredths: z.nullable(z.int()),
   unit_amount_cents: sensitiveNullable(z.int()),
   parts: z.array(partSchema),
+  ...choicesShape,
 })
 export type InstallationTemplate = z.infer<typeof installationTemplateSchema>
 
 const base = '/api/quotes/installation-templates'
-const templatesSchema = z.object({ templates: z.array(installationTemplateSchema) })
+const templatesSchema = z.object({ templates: z.array(installationTemplateSchema), categories: z._default(z.array(z.object({ id: z.string(), name: z.string() })), []) })
 
 export async function fetchInstallationTemplates(client: ApiClient = api): Promise<InstallationTemplate[]> {
   return (await client.request(base, { schema: templatesSchema })).templates
 }
 
-export const installationTemplatesPreload = preloaded(() => fetchInstallationTemplates())
+/** The templates with the article categories a choice field can use. */
+export const installationTemplatesPreload = preloaded(() => api.request(base, { schema: templatesSchema }))
 
 /** Saves one template (right `instellingen.bewerken`); without an id it is a new one. Answers the new list. */
 export async function saveInstallationTemplate(template: Omit<InstallationTemplate, 'id'> & { id: string | null }, client: ApiClient = api): Promise<InstallationTemplate[]> {
@@ -217,6 +239,18 @@ const factSchema = z.object({
   category: z.nullable(z.string()),
 })
 export type ArticleFact = z.infer<typeof factSchema>
+
+/** `fits`: the articles of the field the time depends on that have a "Past bij" link with this one. */
+const optionSchema = z.extend(factSchema, { fits: z.array(z.string()) })
+export type ChoiceOption = z.infer<typeof optionSchema>
+
+/** What can be chosen per choice field, by its key, at the price of the customer. */
+export async function fetchChoiceOptions(choices: Choice[], timeChoice: string | null, customerId: string | null, client: ApiClient = api): Promise<Map<string, ChoiceOption[]>> {
+  const answer = await client.request('/api/quotes/installation-choices', {
+    method: 'POST', body: { choices, time_choice: timeChoice, customer_id: customerId }, schema: z.object({ data: z.array(z.object({ key: z.string(), options: z.array(optionSchema) })) }),
+  })
+  return new Map(answer.data.map((field) => [field.key, field.options]))
+}
 
 /** Price for this customer and kind of quote, installation time and main category of articles, per article id. */
 export async function fetchArticleFacts(ids: string[], customerId: string | null, kind: QuoteKind, client: ApiClient = api): Promise<Map<string, ArticleFact>> {

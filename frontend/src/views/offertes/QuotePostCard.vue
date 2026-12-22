@@ -9,8 +9,9 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
+import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
-import { formatHours, hoursToInput } from './installation-form'
+import { countsTime, formatHours, hoursToInput, type PartForm } from './installation-form'
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
 /**
@@ -27,6 +28,9 @@ const calc = computed(() => calcOf(line.value))
 const open = computed(() => openPosts.value.has(line.value.id))
 const articles = computed(() => post.value?.parts.filter((part) => part.kind === 'artikel').length ?? 0)
 const toFill = computed(() => line.value.section === 'post' && post.value?.kind === 'materiaal_werk' && articles.value === 0)
+/** From a template with choice fields: one row per combination (Melding: TAK-0367). */
+const combined = computed(() => (post.value?.choices.length ?? 0) > 0)
+const timeCounts = (part: PartForm): boolean => post.value !== null && countsTime(post.value, part)
 const typedAmount = computed(() => post.value !== null && post.value.amount.trim() !== '')
 const typedHours = computed(() => post.value !== null && post.value.expected.trim() !== '')
 /** The normal hours changed after the expected hours were typed. */
@@ -185,17 +189,30 @@ function toggleLink(key: string): void {
       <p class="qt-sub">
         Alleen intern: de klant ziet niets van dit blok.
       </p>
-      <QuotePartRow
-        v-for="part in post.parts"
-        :key="part.key"
-        :part="part"
-        :list="post.parts"
-        :calc="calc?.parts[part.key]"
-        :targets="targetsOf(part)"
-        :timeless="part.kind === 'artikel' && post.unit_minutes !== ''"
-        @remove="removePart(line, part.key)"
-        @move="movePart(line, part, $event)"
+      <QuoteCombinations
+        v-if="combined"
+        :line="line"
       />
+      <component
+        :is="combined ? 'details' : 'div'"
+        v-if="post.parts.length > 0"
+        class="qt-post__parts"
+      >
+        <summary v-if="combined">
+          Alle artikelen, uren en kosten ({{ post.parts.length }})
+        </summary>
+        <QuotePartRow
+          v-for="part in post.parts"
+          :key="part.key"
+          :part="part"
+          :list="post.parts"
+          :calc="calc?.parts[part.key]"
+          :targets="targetsOf(part)"
+          :timeless="!timeCounts(part)"
+          @remove="removePart(line, part.key)"
+          @move="movePart(line, part, $event)"
+        />
+      </component>
       <div
         v-if="!locked"
         class="qt-actions"
@@ -282,8 +299,9 @@ function toggleLink(key: string): void {
             v-model="post.situation_text"
           />
         </UiField>
-        <template v-if="post.kind === 'werk' || post.unit_minutes !== ''">
+        <template v-if="post.kind === 'werk' || post.unit_minutes !== '' || combined">
           <UiField
+            v-if="!combined"
             v-slot="{ id }"
             label="Hoeveelheid"
           >
@@ -304,7 +322,7 @@ function toggleLink(key: string): void {
           </UiField>
           <UiField
             v-slot="{ id }"
-            label="Tijd per eenheid (min)"
+            :label="combined ? 'Tijd zonder artikeltijd (min)' : 'Tijd per eenheid (min)'"
           >
             <UiInput
               :id="id"

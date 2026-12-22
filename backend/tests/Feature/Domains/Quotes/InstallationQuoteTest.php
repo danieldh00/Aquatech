@@ -252,13 +252,17 @@ final class InstallationQuoteTest extends TestCase
 
         $made = $this->postJson('/api/quotes/installation-templates/'.$id.'/post', ['quantity' => '3'])->assertOk()
             ->assertJsonPath('post.rows.0.quantity_hundredths', 300)->assertJsonPath('post.parts.*.quantity', ['3', '3', '6', '3'])->assertJsonPath('post.parts.0.article_id', $short->id);
-        $post = (array) $made->json('post');
+        $post = $made->json('post');
+        $this->assertIsArray($post);
+        [$rows, $parts] = [$post['rows'], $post['parts']];
+        $this->assertIsArray($rows);
+        $this->assertIsArray($parts);
         // "+ Andere combinatie": 2 of the tall one in the same post, still without a time of its own.
-        $post['rows'][] = ['key' => 'rij2', 'quantity_hundredths' => 200];
+        $rows[] = ['key' => 'rij2', 'quantity_hundredths' => 200];
         foreach ([[$tall, 'sproeier', '2', 1000], [$other, 'kop', '2', 200], [$elbow, 'koppeling', '4', 100]] as [$article, $choice, $quantity, $price]) {
-            $post['parts'][] = ['kind' => 'artikel', 'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity' => $quantity, 'unit_price_cents' => $price, 'row' => 'rij2', 'choice' => $choice, 'per_unit_hundredths' => 100];
+            $parts[] = ['kind' => 'artikel', 'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity' => $quantity, 'unit_price_cents' => $price, 'row' => 'rij2', 'choice' => $choice, 'per_unit_hundredths' => 100];
         }
-        $draft = $this->draft([$this->postLine('Pop-up sproeiers leveren en aanbrengen', $post)], []);
+        $draft = $this->draft([$this->postLine('Pop-up sproeiers leveren en aanbrengen', ['choices' => $post['choices'], 'time_choice' => $post['time_choice'], 'unit' => 'stuk', 'unit_minutes_hundredths' => 2000, 'rows' => $rows, 'parts' => $parts])], []);
         // 3 x 15 + 2 x the default of 20; the elbow has a time, but the set counts once.
         $this->postJson('/api/quotes/preview', $draft)->assertOk()->assertJsonPath('lines.0.calc.normal_minutes_hundredths', 8500)->assertJsonPath('lines.0.calc.missing', 1);
 
@@ -267,7 +271,7 @@ final class InstallationQuoteTest extends TestCase
         $this->assertSame(2500, $tall->refresh()->install_minutes_hundredths);
         $quote = $this->postJson('/api/quotes', $draft)->assertCreated()->assertJsonPath('lines.0.calc.normal_minutes_hundredths', 9500)->assertJsonPath('lines.0.calc.missing', 0)
             // 3 x (5 + 2 + 2 x 1 + 0,50) and 2 x (10 + 2 + 2 x 1).
-            ->assertJsonPath('lines.0.calc.material_cents', 2700 + 2800)->assertJsonPath('lines.0.calc.other_cents', 150)
+            ->assertJsonPath('lines.0.calc.material_cents', 2700 + 2800)->assertJsonPath('lines.0.calc.rows.rij2', ['amount_cents' => 2800, 'minutes_hundredths' => 5000])->assertJsonPath('lines.0.calc.other_cents', 150)
             ->assertJsonPath('lines.0.post.quantity', '5')->assertJsonPath('lines.0.post.rows.1.key', 'rij2')->assertJsonPath('lines.0.post.parts.4.choice', 'sproeier');
 
         $saved = $this->id($quote);

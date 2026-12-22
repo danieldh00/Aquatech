@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
-  deleteInstallationTemplate, installationTemplatesPreload, POST_KIND_LABELS, POST_KINDS, saveInstallationTemplate, TEMPLATE_UNITS, type InstallationTemplate, type PostKind,
+  deleteInstallationTemplate, installationTemplatesPreload, POST_KIND_LABELS, POST_KINDS, saveInstallationTemplate, TEMPLATE_UNITS, type Choice, type InstallationTemplate, type PostKind,
 } from '@/api/quote-installation'
 import type { ArticleHit } from '@/api/quotes'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -22,6 +22,7 @@ import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 
 import ArticlePicker from './ArticlePicker.vue'
 import { blankPart, partForm, partsToSend, type PartForm } from './installation-form'
+import TemplateChoices from './TemplateChoices.vue'
 import './quotes.css'
 
 /**
@@ -29,9 +30,10 @@ import './quotes.css'
  * the number of units makes a post of it. Article prices are looked up for the customer then, so they are not kept here.
  */
 
-interface TemplateForm { id: string | null; name: string; kind: PostKind; unit: string; minutes: string; amount: string; parts: PartForm[] }
+interface TemplateForm { id: string | null; name: string; kind: PostKind; unit: string; minutes: string; amount: string; parts: PartForm[]; choices: Choice[]; time_choice: string | null }
 
 const templates = ref<InstallationTemplate[] | null>(null)
+const categories = ref<{ id: string; name: string }[]>([])
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const form = ref<TemplateForm | null>(null)
@@ -52,7 +54,9 @@ const partLabels: Record<PartForm['kind'], string> = { artikel: 'Artikel', koste
 
 onMounted(async () => {
   try {
-    templates.value = await installationTemplatesPreload.take()
+    const found = await installationTemplatesPreload.take()
+    templates.value = found.templates
+    categories.value = found.categories
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
@@ -60,10 +64,11 @@ onMounted(async () => {
 
 function edit(template: InstallationTemplate | null, copy = false): void {
   form.value = template === null
-    ? { id: null, name: '', kind: 'materiaal_werk', unit: 'zone', minutes: '', amount: '', parts: [] }
+    ? { id: null, name: '', kind: 'materiaal_werk', unit: 'zone', minutes: '', amount: '', parts: [], choices: [], time_choice: null }
     : {
         id: copy ? null : template.id, name: copy ? `${template.name} (kopie)` : template.name, kind: template.kind, unit: template.unit,
         minutes: numberToInput(template.unit_minutes_hundredths), amount: centsToInput(template.unit_amount_cents), parts: template.parts.map(partForm),
+        choices: template.choices.map((choice) => ({ ...choice, article_ids: [...choice.article_ids] })), time_choice: template.time_choice,
       }
   submit.error.value = null
   submit.fieldErrors.value = {}
@@ -74,7 +79,7 @@ function edit(template: InstallationTemplate | null, copy = false): void {
 function setKind(kind: string): void {
   if (form.value === null) return
   form.value.kind = kind === 'werk' ? 'werk' : 'materiaal_werk'
-  if (form.value.kind === 'werk') form.value.parts = form.value.parts.filter((part) => part.kind !== 'artikel')
+  if (form.value.kind === 'werk') Object.assign(form.value, { parts: form.value.parts.filter((part) => part.kind !== 'artikel'), choices: [], time_choice: null })
 }
 
 function addArticle(hit: ArticleHit): void {
@@ -87,7 +92,7 @@ async function save(): Promise<void> {
   const ok = await submit.run(async () => {
     templates.value = await saveInstallationTemplate({
       id: current.id, name: current.name, kind: current.kind, unit: current.unit, unit_minutes_hundredths: inputToCents(current.minutes) ?? null,
-      unit_amount_cents: inputToCents(current.amount) ?? null, parts: partsToSend(current.parts),
+      unit_amount_cents: current.choices.length > 0 ? null : (inputToCents(current.amount) ?? null), parts: partsToSend(current.parts), choices: current.choices, time_choice: current.time_choice,
     })
   })
   if (!ok) return
@@ -111,7 +116,7 @@ async function remove(): Promise<void> {
 }
 
 function contentOf(template: InstallationTemplate): string {
-  const names = template.parts.map((part) => part.description)
+  const names = [...template.choices.map((choice) => `keuze ${choice.name}`), ...template.parts.map((part) => part.description)]
   const time = template.unit_minutes_hundredths === null ? [] : [`${numberToInput(template.unit_minutes_hundredths)} min`]
   return [...time, ...names.slice(0, 3), ...(names.length > 3 ? [`nog ${String(names.length - 3)}`] : [])].join(', ') || 'Nog leeg'
 }
@@ -236,8 +241,8 @@ function contentOf(template: InstallationTemplate): string {
         </UiField>
         <UiField
           v-slot="{ id, describedBy }"
-          :label="`Tijd per ${form.unit} (min)`"
-          hint="Leeg = de tijd van de artikelen en arbeid hieronder."
+          :label="form.choices.length > 0 ? `Standaardtijd per ${form.unit} (min)` : `Tijd per ${form.unit} (min)`"
+          :hint="form.choices.length > 0 ? 'Geldt alleen als het gekozen artikel zelf geen tijd heeft.' : 'Leeg = de tijd van de artikelen en arbeid hieronder.'"
         >
           <UiInput
             :id="id"
@@ -247,7 +252,7 @@ function contentOf(template: InstallationTemplate): string {
           />
         </UiField>
         <UiField
-          v-if="can('gegevens.projectbedragen')"
+          v-if="form.choices.length === 0 && can('gegevens.projectbedragen')"
           v-slot="{ id, describedBy }"
           :label="`Vaste prijs per ${form.unit} (excl. btw)`"
           hint="Leeg = het systeem rekent de prijs uit."
@@ -261,8 +266,17 @@ function contentOf(template: InstallationTemplate): string {
         </UiField>
       </UiFormGrid>
 
+      <TemplateChoices
+        v-if="form.kind === 'materiaal_werk'"
+        v-model:choices="form.choices"
+        v-model:time-choice="form.time_choice"
+        :categories="categories"
+        :unit="form.unit"
+        :field-error="submit.fieldError"
+      />
+
       <h3 class="qt-heading">
-        Per {{ form.unit }}
+        {{ form.choices.length > 0 ? 'Altijd erbij, per' : 'Per' }} {{ form.unit }}
       </h3>
       <p
         v-if="form.parts.length === 0"

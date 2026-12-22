@@ -15,6 +15,7 @@ const ARTICLE = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
 const part = {
   key: 'p1', kind: 'artikel' as const, article_id: ARTICLE, code: 'RB1804', description: 'Pop-up 1804', quantity: '4', unit: 'st', unit_price_cents: 1500,
   price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1',
+  row: null, choice: null, per_unit_hundredths: null,
 }
 const post = {
   kind: 'materiaal_werk', situation: 'gazon', situation_text: null, quantity: null, unit: null, unit_minutes_hundredths: null, expected_minutes_hundredths: null,
@@ -62,14 +63,32 @@ const settings = {
   installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [helper],
 }
 
-interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
+const [TALL, NOZZLE, OTHER, ELBOW] = ['2', '3', '4', '5'].map((digit) => `0193a1c2-7d4e-7f00-8a00-0000000a000${digit}`) as [string, string, string, string]
+const option = (id: string, name: string, fits: string[] = []) => ({ id, code: name, name: 'artikel', unit: 'st', unit_price_cents: 100, vat_rate: 21, minutes_hundredths: null, category: null, fits })
+const choiceOptions = [
+  { key: 'spr', options: [option(ARTICLE, '1804'), option(TALL, '1812')] },
+  { key: 'kop', options: [option(NOZZLE, '15VAN', [ARTICLE]), option(OTHER, '8VAN', [TALL])] },
+  { key: 'kpl', options: [option(ELBOW, 'KNIE')] },
+]
+const choice = (key: string, name: string, id: string, quantity = 100) => ({ key, name, category_id: null, article_ids: [id], default_article_id: id, quantity_hundredths: quantity })
+const choices = [choice('kop', 'Sproeikop', NOZZLE), choice('spr', 'Sproeier', ARTICLE), choice('kpl', 'Koppeling', ELBOW, 200)]
+const rowPart = (key: string, id: string, field: string | null, perUnit: number, quantity: string) => ({ ...part, key, article_id: id, plan_key: null, quantity, row: 'r1', choice: field, per_unit_hundredths: perUnit })
+const combined = {
+  ...line, post: {
+    ...post, choices, time_choice: 'spr', rows: [{ key: 'r1', quantity_hundredths: 300 }],
+    parts: [rowPart('c1', ARTICLE, 'spr', 100, '3'), rowPart('c2', NOZZLE, 'kop', 100, '3'), rowPart('c3', ELBOW, 'kpl', 200, '6')],
+  },
+  calc: { ...calc, rows: { r1: { amount_cents: 6000, minutes_hundredths: 4500 } } },
+}
+
+interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
 
 async function mountQuote(lines: unknown[] = [line]): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
   const saved: Sent[] = []
   const templates: Sent[] = []
   stubFetch({
     [`GET /api/quotes/${ID}`]: [200, { ...quote, lines }], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
-    'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'GET /api/quotes/templates': [200, { templates: [] }], 'PUT /api/quotes/templates': [200, { templates: [] }],
+    'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'POST /api/quotes/installation-choices': [200, { data: choiceOptions }], 'GET /api/quotes/templates': [200, { templates: [] }], 'PUT /api/quotes/templates': [200, { templates: [] }],
   })
   const inner = globalThis.fetch
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -186,6 +205,32 @@ describe('Installatie-offerte', () => {
     expect(sent?.installation?.unplaced).toEqual([])
     expect(sent?.lines[0]?.post?.parts.map((placed) => placed.key)).toEqual(['p1', 'u1'])
   })
+
+  it('fills in combinations: number, articles that fit the sprinkler, and one more row in the same post', async () => {
+    const { wrapper, saved } = await mountQuote([combined])
+    await wrapper.get('.qt-post__toggle').trigger('click')
+    await flushPromises()
+    const rows = () => wrapper.findAll('.qt-combination')
+    const labels = (row: number, select: number) => rows()[row]?.findAll('select')[select]?.findAll('option').map((entry) => entry.text())
+    // The field the time depends on comes first; the nozzle list has only what goes with the 1804.
+    expect(rows()[0]?.findAll('.qt-combination__fields label').map((label) => label.text())).toEqual(['Sproeier', 'Sproeikop', 'Koppeling'])
+    expect(labels(0, 1)).toEqual(['Kies…', '15VAN artikel'])
+    expect(rows()[0]?.text()).toContain('Niet gekoppeld')
+
+    await rows()[0]?.get('input').setValue('4')
+    await button(wrapper, '+ Andere combinatie')?.trigger('click')
+    await rows()[1]?.get('input').setValue('2')
+    await rows()[1]?.findAll('select')[0]?.setValue(TALL)
+    await autosave()
+    const sent = saved[saved.length - 1]?.lines[0]?.post
+    expect(sent?.rows?.map((row) => row.quantity_hundredths)).toEqual([400, 200])
+    // The nozzle of the 1804 does not fit the 1812: the only one that does takes its place.
+    expect(sent?.parts.map((sentPart) => [sentPart.article_id, sentPart.quantity])).toEqual([[ARTICLE, '4'], [NOZZLE, '4'], [ELBOW, '8'], [TALL, '2'], [OTHER, '2'], [ELBOW, '4']])
+
+    await wrapper.get('[aria-label="Combinatie 1 verwijderen"]').trigger('click')
+    await autosave()
+    expect(saved[saved.length - 1]?.lines[0]?.post?.parts.map((sentPart) => sentPart.article_id)).toEqual([TALL, OTHER, ELBOW])
+  })
 })
 
 describe('installation form', () => {
@@ -223,6 +268,38 @@ describe('Installatiesjablonen', () => {
     await flushPromises()
     expect(calls).toContain('PUT /api/quotes/installation-templates')
     expect(wrapper.text()).toContain('Sjabloon Zone is opgeslagen.')
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+  it('has choice fields, and a time typed there goes to the article', async () => {
+    const restoreDialog = stubDialogMethods()
+    const template = { id: 'pop-up', name: 'Pop-up', kind: 'materiaal_werk', unit: 'stuk', unit_minutes_hundredths: 2000, unit_amount_cents: null, parts: [], choices, time_choice: 'spr' }
+    stubFetch({
+      'GET /api/quotes/installation-templates': [200, { templates: [template], categories: [{ id: TALL, name: 'Sproeiers' }] }], 'PUT /api/quotes/installation-templates': [200, { templates: [template] }],
+      'POST /api/quotes/installation-choices': [200, { data: choiceOptions }], [`PUT /api/quotes/article-times/${TALL}`]: [200, { saved: true }],
+    })
+    const inner = globalThis.fetch
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body))
+      return inner(input, init)
+    })
+    const wrapper = mount(InstallatiesjablonenView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('keuze Sproeikop')
+    await button(wrapper, 'Bewerken')?.trigger('click')
+    await vi.waitFor(() => { expect(wrapper.find('[aria-label="Montagetijd van 1812 in minuten"]').exists()).toBe(true) })
+    const time = wrapper.get('[aria-label="Montagetijd van 1812 in minuten"]')
+    await time.setValue('25')
+    await time.trigger('change')
+    await flushPromises()
+    expect(bodies).toEqual([{ minutes_hundredths: 2500, replace: true }])
+    expect(wrapper.text()).toContain('Tijd van 1812 is opgeslagen bij het artikel.')
+    // Without the deciding field the first one that is left decides.
+    await wrapper.get('[aria-label="Keuze Sproeier verwijderen"]').trigger('click')
+    await wrapper.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(bodies[1]).toMatchObject({ template: { time_choice: 'kop', choices: [{ key: 'kop' }, { key: 'kpl' }] } })
     restoreDialog()
     document.body.innerHTML = ''
   })
