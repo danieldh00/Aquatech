@@ -96,6 +96,8 @@ export const screens: Screen[] = [
   { name: 'archive', path: './beheer/systeem/archief', view: 'src/views/ArchiefView.vue' },
   { name: 'logboek', path: './beheer/systeem/logboek', view: 'src/views/LogboekView.vue' },
   { name: 'monitoring', path: './beheer/systeem/bewaking', view: 'src/views/BewakingView.vue' },
+  { name: 'installation-templates', path: './beheer/installatiesjablonen', view: 'src/views/offertes/InstallatiesjablonenView.vue' },
+  { name: 'route-service', path: './beheer/koppelingen/reistijd', view: 'src/views/koppelingen/ReistijdView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },
   { name: 'purchase-order', path: './inkooporders/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/inkoop/InkooporderView.vue' },

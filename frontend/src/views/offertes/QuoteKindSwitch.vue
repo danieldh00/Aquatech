@@ -40,8 +40,8 @@ const { askPrices, cancelKind, chooseKind, finishKind, kindRemoves, kindStep, wo
     <p>Een offerte Handel heeft alleen artikelregels. Deze regels worden verwijderd.</p>
     <ul class="qt-list-plain">
       <li
-        v-for="(name, index) in kindRemoves"
-        :key="index"
+        v-for="name in kindRemoves"
+        :key="name"
       >
         {{ name }}
       </li>

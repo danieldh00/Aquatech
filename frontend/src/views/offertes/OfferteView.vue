@@ -18,11 +18,19 @@ import QuoteCustomerCard from './QuoteCustomerCard.vue'
 import QuoteDetailsCard from './QuoteDetailsCard.vue'
 import QuoteTemplateCard from './QuoteTemplateCard.vue'
 import QuoteLinesCard from './QuoteLinesCard.vue'
+import QuoteKindSwitch from './QuoteKindSwitch.vue'
 import QuoteDialogs from './QuoteDialogs.vue'
 import { useQuoteEditor, QUOTE_EDITOR } from './useQuoteEditor'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './quotes.css'
+
+/** The Installatie blocks load only for such a quote. */
+const QuoteHoursCard = defineAsyncComponent(() => import('./QuoteHoursCard.vue'))
+const QuoteUnplacedCard = defineAsyncComponent(() => import('./QuoteUnplacedCard.vue'))
+const QuoteTravelCard = defineAsyncComponent(() => import('./QuoteTravelCard.vue'))
+const QuoteCrewCard = defineAsyncComponent(() => import('./QuoteCrewCard.vue'))
+const QuoteCustomerView = defineAsyncComponent(() => import('./QuoteCustomerView.vue'))
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
@@ -31,6 +39,7 @@ const DocumentChain = defineAsyncComponent(() => import('@/components/sales/Docu
 const editor = useQuoteEditor()
 provide(QUOTE_EDITOR, editor)
 const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, depositOptions, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
+const { customerView, isInstallation, result: installationResult } = editor.installation
 </script>
 
 <template>
@@ -183,6 +192,12 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         <p class="qt-sub">
           Maak een link waarmee de klant de offerte online bekijkt, eventuele opties kiest en digitaal akkoord geeft met naam, handtekening en akkoord op de voorwaarden.
         </p>
+        <UiAlert
+          v-if="installationResult && isInstallation && installationResult.unplaced.count > 0"
+          tone="warning"
+        >
+          {{ installationResult.unplaced.count }} {{ installationResult.unplaced.count === 1 ? 'regel' : 'regels' }} ({{ formatCents(installationResult.unplaced.amount_cents) }}) in "Nog in te delen" {{ installationResult.unplaced.count === 1 ? 'gaat' : 'gaan' }} niet mee naar de klant.
+        </UiAlert>
         <div class="qt-actions">
           <UiButton
             variant="primary"
@@ -254,6 +269,8 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
           class="qt-fieldset"
           :disabled="locked"
         >
+          <QuoteKindSwitch />
+
           <div class="qt-two">
           <QuoteCustomerCard />
 
@@ -276,7 +293,18 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
           </UiField>
           </UiCard>
 
-          <QuoteLinesCard />
+          <QuoteCustomerView v-if="isInstallation && customerView" />
+          <template v-else>
+            <template v-if="isInstallation">
+              <QuoteHoursCard />
+              <QuoteUnplacedCard />
+            </template>
+            <QuoteLinesCard />
+            <template v-if="isInstallation">
+              <QuoteTravelCard />
+              <QuoteCrewCard />
+            </template>
+          </template>
 
         </fieldset>
       </UiEditArea>

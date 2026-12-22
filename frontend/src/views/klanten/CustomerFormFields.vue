@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { lookupAddress, lookupVat } from '@/api/klanten'
+import { QUOTE_KIND_LABELS, QUOTE_KINDS } from '@/api/quote-installation'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -35,6 +36,7 @@ const languageOptions = [
   { value: 'nl', label: 'Nederlands' },
   { value: 'en', label: 'Engels' },
 ]
+const quoteKindOptions = QUOTE_KINDS.map((kind) => ({ value: kind, label: QUOTE_KIND_LABELS[kind] }))
 
 const business = computed(() => form.value.customer_group === 'zakelijk')
 
@@ -312,6 +314,21 @@ const vatId = computed(() => `${props.idPrefix}-vat-note`)
       :invalid="invalid"
       :options="languageOptions"
       @update:model-value="form.document_language = $event === 'en' ? 'en' : 'nl'"
+    />
+  </UiField>
+  <UiField
+    v-slot="{ id, describedBy, invalid }"
+    label="Standaard soort offerte"
+    hint="Waarmee een nieuwe offerte begint. Een aanvraag uit de webshop is altijd Handel."
+    :error="fieldError('quote_kind')"
+  >
+    <UiSelect
+      :id="id"
+      :model-value="form.quote_kind"
+      :described-by="describedBy"
+      :invalid="invalid"
+      :options="quoteKindOptions"
+      @update:model-value="form.quote_kind = $event === 'installatie' ? 'installatie' : 'handel'"
     />
   </UiField>
 </template>

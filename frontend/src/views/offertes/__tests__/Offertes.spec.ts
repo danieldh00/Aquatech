@@ -17,7 +17,7 @@ const vat = [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }]
 
 const stats = { open_cents: 0, open_count: 0, won_cents: 0, won_count: 0 }
 const summary = {
-  id: ID, number: 'O2026-0001', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
+  id: ID, number: 'O2026-0001', kind: 'handel', kind_label: 'Handel', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
   quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 10000, total_cents: 12100, owner: null, sent_at: null,
   viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
 }
@@ -340,9 +340,11 @@ describe('Offertes', () => {
     const settings = {
       number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21,
       call_out_cents: 0, intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+      title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null,
+      departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
     }
     const calls = stubFetch({ 'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings] })
-    const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')] } })
+    const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')], stubs: { RouterLink: true } } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()

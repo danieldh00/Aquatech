@@ -19,7 +19,7 @@ import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
  */
 const line = defineModel<LineForm>('line', { required: true })
 
-const { amountOf, installation, kindOf, kindOptions, lineError, lines, locked, marginLow, marginText, removeLine, setKind, vatOptions } = useQuoteEditorContext()
+const { amountOf, form, installation, kindOf, kindOptions, lineError, lines, locked, marginLow, marginText, removeLine, setKind, vatOptions } = useQuoteEditorContext()
 const { addArticle, addPart, calcOf, copyPost, movePart, openPosts, placeOptions, removePart, resetExpected, setPostKind, togglePost, typeExpected } = installation
 
 const post = computed(() => line.value.post)
@@ -186,9 +186,9 @@ function toggleLink(key: string): void {
         Alleen intern: de klant ziet niets van dit blok.
       </p>
       <QuotePartRow
-        v-for="(part, index) in post.parts"
+        v-for="part in post.parts"
         :key="part.key"
-        v-model:part="post.parts[index]!"
+        :part="part"
         :list="post.parts"
         :calc="calc?.parts[part.key]"
         :targets="targetsOf(part)"
@@ -203,6 +203,7 @@ function toggleLink(key: string): void {
         <ArticlePicker
           v-if="post.kind === 'materiaal_werk'"
           label="+ Uit voorraad"
+          :customer-id="form.customer_id"
           @pick="addArticle(line, $event)"
         />
         <UiButton @click="addPart(line, 'arbeid')">

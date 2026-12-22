@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useId, watch } from 'vue'
 
+import type { QuoteKind } from '@/api/quote-installation'
 import { searchQuoteArticles, type ArticleHit } from '@/api/quotes'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { formatCents } from '@/utils/money'
-import { useQuoteEditorContext } from './useQuoteEditor'
 
-/** Searches an article for one place on the quote (a post, or a part of the plan without an article). */
-const props = defineProps<{ label: string }>()
+/** Searches an article for one place on the quote or in an installation template, at the price of the customer if there is one. */
+const props = withDefaults(defineProps<{ label: string; customerId?: string | null; kind?: QuoteKind }>(), { customerId: null, kind: 'installatie' })
 const emit = defineEmits<{ pick: [hit: ArticleHit] }>()
 
-const { form } = useQuoteEditorContext()
 const id = useId()
 const open = ref(false)
 const search = ref('')
@@ -27,7 +26,7 @@ watch(search, (text) => {
     return
   }
   timer = setTimeout(() => {
-    searchQuoteArticles(text.trim(), form.customer_id, undefined, undefined, form.kind)
+    searchQuoteArticles(text.trim(), props.customerId, undefined, undefined, props.kind)
       .then((found) => { if (mine === request) hits.value = found })
       .catch(() => { if (mine === request) hits.value = [] })
   }, 300)

@@ -38,16 +38,16 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
-import type { QuoteKind } from '@/api/quote-installation'
+import { DEFAULT_KIND } from '@/api/quote-installation'
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
-import { inputToNumber, newKey, numberToInput, postForm, postToSend, type PostForm } from './installation-form'
+import { inputToNumber, newKey, postForm, postToSend, type PostForm } from './installation-form'
 import { quoteWorkbook } from './quote-excel'
 import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -103,7 +103,7 @@ export function useQuoteEditor() {
   const notice = ref<string | null>(null)
 
   const form = reactive({
-    kind: 'handel' as QuoteKind,
+    kind: DEFAULT_KIND,
     customer_id: null as string | null,
     name: '',
     contact: '',

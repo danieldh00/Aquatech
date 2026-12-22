@@ -1,5 +1,5 @@
 import type { Company, DraftInstallation, Helper, Installation, Part, Post, PostKind } from '@/api/quote-installation'
-import { centsToInput, inputToCents } from '@/utils/money'
+import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
 /**
@@ -66,11 +66,6 @@ export interface InstallationForm {
 /** A key for a new line or part: the server keeps it, so the hours of a part can be found back in its answer. */
 export function newKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(10)), (byte) => (byte % 36).toString(36)).join('')
-}
-
-/** Whole hundredths as short text: 1500 is "15", 750 is "7,5". */
-export function numberToInput(hundredths: number | null | undefined): string {
-  return centsToInput(hundredths).replace(/,00$/, '').replace(/(,\d)0$/, '$1')
 }
 
 /** Typed text as hundredths; empty or unreadable gives null. */

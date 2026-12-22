@@ -58,7 +58,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
+import { centsToInput, inputToCents, inputToFactor, numberToInput } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
@@ -99,6 +99,7 @@ const form = ref<ArticleFormState>({
   revenueGroup: '',
   weight: '',
   unitContent: '',
+  installMinutes: '',
   stockManaged: true,
   supplierDelivers: false,
   noCustomerDiscount: false,
@@ -200,6 +201,7 @@ function fillForm(source: Article): void {
     revenueGroup: source.revenue_group ?? '',
     weight: source.weight_grams === null ? '' : String(source.weight_grams),
     unitContent: source.unit_content ?? '',
+    installMinutes: numberToInput(source.install_minutes_hundredths),
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
     noCustomerDiscount: source.no_customer_discount ?? false,
@@ -339,7 +341,9 @@ async function saveForm(): Promise<void> {
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
+  const installMinutes = inputToCents(values.installMinutes)
+  if (installMinutes === undefined) priceErrors.value.installMinutes = 'Geen geldig aantal minuten'
+  if (installMinutes === undefined || cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -365,6 +369,7 @@ async function saveForm(): Promise<void> {
     stock_managed: values.stockManaged,
     supplier_delivers: !isGroup.value && values.supplierDelivers,
     no_customer_discount: values.noCustomerDiscount,
+    install_minutes_hundredths: installMinutes,
     stock_display: values.stockDisplay,
     stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
@@ -485,7 +490,8 @@ async function startDraft(): Promise<void> {
   const weight = inputToInt(values.weight)
   const displayDays = inputToInt(values.stockDisplayDays)
   // A half-typed price waits: Opslaan shows the message.
-  if ([cost, transport, sale, business, weight, displayDays].includes(undefined)) return
+  const installMinutes = inputToCents(values.installMinutes)
+  if ([cost, transport, sale, business, weight, displayDays, installMinutes].includes(undefined)) return
   const group = parentGroup.value
   // A sub-article needs a value for every option of its group before it can exist.
   if (group !== null && Object.values(newMeta.value.values).some((value) => value.trim() === '')) return
@@ -496,7 +502,7 @@ async function startDraft(): Promise<void> {
     cost_price_cents: cost ?? null, transport_cost_cents: transport ?? null, sale_price_cents: sale ?? null, business_price_cents: business ?? null,
     price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: optional(values.unitContent),
     stock_managed: values.stockManaged, supplier_delivers: !isGroup.value && values.supplierDelivers, no_customer_discount: values.noCustomerDiscount,
-    stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [],
+    install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [],
   }
   const result: { article: Article | null } = { article: null }
   await saving.run(async () => {

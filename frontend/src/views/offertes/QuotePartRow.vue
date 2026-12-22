@@ -22,7 +22,7 @@ const props = defineProps<{
 const part = defineModel<PartForm>('part', { required: true })
 const emit = defineEmits<{ remove: []; move: [target: string] }>()
 
-const { installation, locked } = useQuoteEditorContext()
+const { form, installation, locked } = useQuoteEditorContext()
 const { canSaveTimes, lacksTime, linkArticle, saveTimeAsDefault, splitPart, timeFieldId, typeTime } = installation
 
 const NOWHERE = 'kies'
@@ -149,6 +149,7 @@ function split(): void {
       <ArticlePicker
         v-if="part.kind === 'artikel' && part.article_id === null && !locked"
         label="Artikel kiezen"
+        :customer-id="form.customer_id"
         @pick="linkArticle(part, $event)"
       />
       <UiField

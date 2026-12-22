@@ -7,12 +7,28 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { SECTION_LABELS, SECTIONS } from '@/api/quotes'
+import UiPill from '@/components/ui/UiPill.vue'
+import { computed, onMounted } from 'vue'
+import { SECTION_LABELS, SECTIONS, type QuoteSection } from '@/api/quotes'
 import { formatCents } from '@/utils/money'
+import QuotePostCard from './QuotePostCard.vue'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** Block Regels of the quote: article search and the lines per section. */
-const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
+const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
+const { addFromTemplate, addLabourPost, addPost, canSaveTimes, isInstallation, lacksTime, saveTimeAsDefault, templateChoice, templateQuantity, templates, timeFieldId, typeTime, working } = installation
+
+onMounted(() => { if (!isInstallation.value) articleSection.value = 'materiaal' })
+
+/** A Handel quote has article lines, and Overig only for the shipping costs (Melding: TAK-0360). */
+const sections = computed<QuoteSection[]>(() => (isInstallation.value ? [...SECTIONS] : linesOf('overig').length > 0 ? ['materiaal', 'overig'] : ['materiaal']))
+/** Articles go to Materiaal or Overig; a post has its own search. */
+const articleSections = computed(() => sectionOptions.filter((option) => option.value === 'materiaal' || option.value === 'overig'))
+const templateOptions = computed(() => [{ value: '', label: 'Kies een sjabloon' }, ...templates.value.map((template) => ({ value: template.id, label: `${template.name} (per ${template.unit})` }))])
+
+function heading(section: QuoteSection): string {
+  return section === 'materiaal' && !isInstallation.value ? 'Artikelen' : SECTION_LABELS[section]
+}
 </script>
 
 <template>
@@ -40,6 +56,7 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
           />
         </UiField>
         <UiField
+          v-if="isInstallation"
           v-slot="{ id, describedBy }"
           label="Toevoegen aan"
         >
@@ -47,7 +64,7 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
             :id="id"
             v-model="articleSection"
             :described-by="describedBy"
-            :options="sectionOptions"
+            :options="articleSections"
           />
         </UiField>
       </UiFormGrid>
@@ -70,11 +87,11 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
     </div>
 
     <template
-      v-for="section in SECTIONS"
+      v-for="section in sections"
       :key="section"
     >
       <h3 class="qt-section-title">
-        <span>{{ SECTION_LABELS[section] }}</span>
+        <span>{{ heading(section) }}</span>
         <span>{{ formatCents(sectionAmount(section)) }}</span>
       </h3>
       <div class="qt-lines">
@@ -126,10 +143,11 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
             >
               <UiInput
                 :id="id"
-                v-model="line.price"
+                :model-value="line.price"
                 inputmode="decimal"
                 :described-by="describedBy"
                 :invalid="invalid"
+                @update:model-value="line.price = $event; line.price_manual = true"
               />
             </UiField>
             <UiField
@@ -209,6 +227,43 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
               >
               Nagekeken
             </label>
+            <div
+              v-if="isInstallation && section === 'materiaal' && line.article_id !== null"
+              class="qt-part__extra"
+            >
+              <UiField
+                v-slot="{ describedBy }"
+                label="Installatietijd per eenheid (min)"
+              >
+                <UiInput
+                  :id="timeFieldId(line.key)"
+                  v-model="line.minutes"
+                  inputmode="decimal"
+                  aria-label="Installatietijd per eenheid in minuten"
+                  :described-by="describedBy"
+                  @change="typeTime(line)"
+                />
+              </UiField>
+              <UiPill
+                v-if="lacksTime(line)"
+                tone="warning"
+              >
+                geen tijd
+              </UiPill>
+              <template v-else-if="line.time_manual">
+                <UiPill tone="info">
+                  tijd alleen op deze offerte
+                </UiPill>
+                <button
+                  v-if="canSaveTimes"
+                  type="button"
+                  class="qt-textlink"
+                  @click="saveTimeAsDefault(line)"
+                >
+                  Opslaan als standaard
+                </button>
+              </template>
+            </div>
           </div>
           <p
             v-if="marginText(line)"
@@ -218,8 +273,62 @@ const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articl
           </p>
         </div>
       </div>
-      <div class="qt-actions">
-        <UiButton @click="addLine(section)">
+      <QuotePostCard
+        v-for="line in postsOf(section)"
+        :key="line.id"
+        :line="line"
+      />
+      <div
+        v-if="section === 'post'"
+        class="qt-place"
+      >
+        <UiButton @click="addPost">
+          + Post
+        </UiButton>
+        <template v-if="templates.length > 0 && !locked">
+          <UiField
+            v-slot="{ id }"
+            label="Uit sjabloon"
+          >
+            <UiSelect
+              :id="id"
+              v-model="templateChoice"
+              :options="templateOptions"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id }"
+            label="Aantal eenheden"
+          >
+            <UiInput
+              :id="id"
+              v-model="templateQuantity"
+              inputmode="decimal"
+            />
+          </UiField>
+          <UiButton
+            :busy="working.busy.value"
+            :disabled="templateChoice === ''"
+            @click="addFromTemplate"
+          >
+            + Uit sjabloon
+          </UiButton>
+        </template>
+      </div>
+      <div
+        v-else-if="isInstallation"
+        class="qt-actions"
+      >
+        <UiButton
+          v-if="section === 'arbeid'"
+          @click="addLabourPost"
+        >
+          + Arbeidspost
+        </UiButton>
+        <UiButton
+          v-else
+          @click="addLine(section)"
+        >
           + Regel {{ SECTION_LABELS[section].toLowerCase() }}
         </UiButton>
       </div>

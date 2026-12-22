@@ -77,6 +77,9 @@ export const articleSchema = z.extend(articleSummarySchema, {
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
   no_customer_discount: z.optional(z.boolean()),
+  /** Installation time per unit in hundredths of a minute, and what the article group or category gives without one (Melding: TAK-0362). */
+  install_minutes_hundredths: z.optional(z.nullable(z.int())),
+  install_minutes_inherited: z.optional(z.nullable(z.int())),
   stock_display: z.string(),
   stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
@@ -158,6 +161,7 @@ const categorySchema = z.object({
   price_factor: sensitiveNullable(z.string()),
   archived: z.boolean(),
   article_count: z.int().check(z.nonnegative()),
+  install_minutes_hundredths: z.optional(z.nullable(z.int())),
 })
 export type Category = z.infer<typeof categorySchema>
 
@@ -292,6 +296,7 @@ export interface ArticleInput {
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
   no_customer_discount?: boolean
+  install_minutes_hundredths?: number | null
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null
@@ -478,6 +483,8 @@ export interface CategoryInput {
   parent_id: string | null
   sort: number | null
   archived: boolean
+  /** Installation time per unit in hundredths of a minute; left out = unchanged. */
+  install_minutes_hundredths?: number | null
 }
 
 export function createCategory(input: CategoryInput, client: ApiClient = api): Promise<{ id: string }> {

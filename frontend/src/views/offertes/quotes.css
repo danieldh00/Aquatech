@@ -606,3 +606,272 @@
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Installatie quotes (ADR 0172): kind switch, posts with their parts, and the internal blocks. */
+.qt-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qt-kind legend {
+  float: left;
+  padding: 0;
+  font-weight: 500;
+}
+
+.qt-kind__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.qt-kind__choice--on {
+  border-color: var(--at-green);
+  box-shadow: inset 0 0 0 1px var(--at-green);
+  font-weight: 600;
+}
+
+.qt-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qt-textlink {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link, var(--at-navy));
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.qt-hint {
+  color: color-mix(in srgb, var(--color-warning) 55%, var(--color-text));
+  font-size: 0.875rem;
+}
+
+.qt-list-plain {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.qt-post {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qt-post__head {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 3fr) repeat(4, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.qt-post__toggle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-navy);
+  font: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.qt-post__facts,
+.qt-part__extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.qt-post__facts .qt-sub,
+.qt-part__extra .qt-sub {
+  display: inline;
+}
+
+.qt-post__body {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--at-navy) 3%, var(--color-surface));
+}
+
+.qt-post__body p {
+  margin: 0;
+}
+
+.qt-part {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qt-part__main {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.qt-part__note {
+  flex: 1 1 220px;
+}
+
+.qt-part__note .ui-field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.qt-part__move {
+  flex: 0 1 190px;
+}
+
+.qt-picker {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.qt-picker__row {
+  display: flex;
+  gap: 8px;
+}
+
+.qt-links {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qt-unplaced {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.qt-unplaced > input {
+  width: 24px;
+  height: 24px;
+  margin-top: 28px;
+}
+
+.qt-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.qt-crew {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.qt-crew > .qt-line-remove {
+  grid-column: -2;
+}
+
+.qt-customer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.qt-customer dt {
+  overflow-wrap: anywhere;
+}
+
+.qt-customer dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.qt-scroll {
+  overflow-x: auto;
+}
+
+.qt-shares {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.qt-shares th,
+.qt-shares td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.qt-shares th:first-child,
+.qt-shares td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+
+@media (max-width: 900px) {
+  .qt-post__head {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .qt-post__name {
+    grid-column: 2 / -1;
+  }
+
+  .qt-post__head > .ui-field:not(.qt-post__name):nth-of-type(odd) {
+    grid-column: 2;
+  }
+
+  .qt-part__main,
+  .qt-crew {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .qt-part__main > :first-child,
+  .qt-crew > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.qt-heading {
+  margin: 0;
+  font-size: 1rem;
+}

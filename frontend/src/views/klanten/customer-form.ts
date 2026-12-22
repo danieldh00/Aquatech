@@ -1,4 +1,5 @@
 import type { Customer, CustomerInput } from '@/api/klanten'
+import { DEFAULT_KIND, type QuoteKind } from '@/api/quote-installation'
 
 /** The customer form as plain text fields; `toCustomerInput` turns it into API input. */
 export interface CustomerForm {
@@ -12,6 +13,7 @@ export interface CustomerForm {
   vat_number: string
   payment_days: string
   document_language: 'nl' | 'en'
+  quote_kind: QuoteKind
 }
 
 /** An empty form for a new customer. */
@@ -27,6 +29,7 @@ export function emptyCustomerForm(): CustomerForm {
     vat_number: '',
     payment_days: '',
     document_language: 'nl',
+    quote_kind: DEFAULT_KIND,
   }
 }
 
@@ -43,6 +46,7 @@ export function customerToForm(customer: Customer): CustomerForm {
     vat_number: customer.vat_number ?? '',
     payment_days: customer.payment_days === null ? '' : String(customer.payment_days),
     document_language: customer.document_language,
+    quote_kind: customer.quote_kind ?? DEFAULT_KIND,
   }
 }
 
@@ -66,5 +70,6 @@ export function toCustomerInput(form: CustomerForm): CustomerInput {
     vat_number: business ? orNull(form.vat_number) : null,
     payment_days: days === '' ? null : /^\d+$/.test(days) ? Number(days) : days,
     document_language: form.document_language,
+    quote_kind: form.quote_kind,
   }
 }

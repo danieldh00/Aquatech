@@ -14,6 +14,7 @@ import { useSubmit } from '@/composables/useSubmit'
 
 import { toSort } from './indeling-sort'
 import { can } from '@/session'
+import { inputToCents, numberToInput } from '@/utils/money'
 
 /**
  * Dialog of Artikelen > Indeling to add, change or delete a category (five levels). `editing` is the category being
@@ -27,9 +28,10 @@ const props = defineProps<{ editing: Category | null; categories: Category[]; la
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [message: string] }>()
 
-const form = ref({ name: '', parent_id: '', sort: '', archived: false })
+const form = ref({ name: '', parent_id: '', sort: '', minutes: '', archived: false })
 const save = useSubmit()
 const confirm = ref(false)
+const minutesError = ref<string | undefined>()
 
 /** Parents that can still take a child: levels 1 to 4 (never the category itself). */
 const parentOptions = computed(() => [
@@ -50,17 +52,22 @@ watch(open, (isOpen) => {
     name: category?.name ?? '',
     parent_id: category?.parent_id ?? '',
     sort: category === null ? '' : String(category.sort),
+    minutes: numberToInput(category?.install_minutes_hundredths),
     archived: category?.archived ?? false,
   }
   save.error.value = null
   save.fieldErrors.value = {}
   confirm.value = false
+  minutesError.value = undefined
 })
 
 async function submit(): Promise<void> {
   const current = form.value
   const editing = props.editing
-  const input = { name: current.name, parent_id: current.parent_id === '' ? null : current.parent_id, sort: toSort(current.sort), archived: editing === null ? false : current.archived }
+  const minutes = inputToCents(current.minutes)
+  minutesError.value = minutes === undefined ? 'Geen geldig aantal minuten' : undefined
+  if (minutes === undefined) return
+  const input = { install_minutes_hundredths: minutes, name: current.name, parent_id: current.parent_id === '' ? null : current.parent_id, sort: toSort(current.sort), archived: editing === null ? false : current.archived }
   const ok = await save.run(() => (editing === null ? createCategory(input) : updateCategory(editing.id, input)))
   if (!ok) return
   open.value = false
@@ -131,6 +138,20 @@ async function remove(): Promise<void> {
             v-model="form.sort"
             type="number"
             inputmode="numeric"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Installatietijd per eenheid (min)"
+          hint="Geldt voor artikelen in deze categorie zonder eigen tijd."
+          :error="minutesError ?? save.fieldError('install_minutes_hundredths')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.minutes"
+            inputmode="decimal"
             :described-by="describedBy"
             :invalid="invalid"
           />

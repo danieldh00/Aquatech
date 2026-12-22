@@ -1,0 +1,205 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { ALL_RIGHTS } from '@/__tests__/all-rights'
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
+
+import InstallatiesjablonenView from '../InstallatiesjablonenView.vue'
+import OfferteView from '../OfferteView.vue'
+import { hoursToInput, inputToHours, installationForm, installationToSend, partForm, partsToSend } from '../installation-form'
+
+const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+const ARTICLE = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
+const part = {
+  key: 'p1', kind: 'artikel' as const, article_id: ARTICLE, code: 'RB1804', description: 'Pop-up 1804', quantity: '4', unit: 'st', unit_price_cents: 1500,
+  price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1',
+}
+const post = {
+  kind: 'materiaal_werk', situation: 'gazon', situation_text: null, quantity: null, unit: null, unit_minutes_hundredths: null, expected_minutes_hundredths: null,
+  expected_basis_hundredths: null, reason: null, amount_cents: null, links: [], parts: [part],
+}
+const calc = {
+  normal_minutes_hundredths: 6000, expected_minutes_hundredths: 6000, material_cents: 6000, labour_cents: 6500, correction_cents: 0, other_cents: 0,
+  calculated_cents: 12500, missing: 0, parts: { p1: { amount_cents: 6000, minutes_hundredths: 6000 } },
+}
+const helper = { key: 'h1', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: 2 }
+const travel = { mode: 'niet' as const, km_hundredths: null, minutes_hundredths: null, manual: false, installers: null, days: null, vans: null }
+const result = {
+  hourly_rate_cents: 6500, normal_minutes_hundredths: 6000, expected_minutes_hundredths: 6000, labour_cents: 6500, missing: 0, km_rate_missing: false,
+  unplaced: { count: 1, amount_cents: 1500, minutes_hundredths: 1500, parts: { u1: { amount_cents: 1500, minutes_hundredths: 1500 } } },
+  travel: { amount_cents: 0, days: 1, vans: 1, installers: 1, km_hundredths: 0, minutes_hundredths: 0, km_rate_cents: 45, hour_rate_cents: 6500, km_cents: 0, hours_cents: 0 },
+  own_crew_result: {
+    days: 1, lead_minutes_hundredths: 6000, helper_minutes_hundredths: 0, labour_cost_cents: 4000, travel_cost_cents: 0, company_cost_cents: 0, cost_cents: 4000,
+    price_cents: 6500, margin_cents: 2500,
+  },
+}
+const line = {
+  id: 'l1', key: 'k1', section: 'post', section_label: 'Installatieposten', article_id: null, code: null, description: 'Zone gazon', quantity: '1', unit: 'post',
+  unit_price_cents: 12500, amount_cents: 12500, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false, post, calc,
+}
+const quote = {
+  id: ID, number: 'O2026-0001', kind: 'installatie', kind_label: 'Installatie', status: 'concept', status_label: 'Concept', title: 'Tuin', customer_id: null,
+  customer_name: 'Jan Tuin', quote_date: '2026-12-01', valid_until: null, expired: false, excl_cents: 12500, total_cents: 15125, owner: null, sent_at: null, viewed_at: null,
+  responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null, reference: null,
+  customer: { name: 'Jan Tuin', contact: null, address: 'Dorpsstraat 1', email: null, phone: null, vat_number: null }, delivery_same: true, delivery_address: null,
+  intro: 'Installatietekst', terms: null, internal_note: null, discount_type: 'pct', discount_bp: 0, discount_cents: 0, discount_note: null, payment_days: 14, language: 'nl',
+  vat_reverse_charge: false, layout: 'specificatie', deposit: { on: false, type: 'pct', bp: 0, cents: 0 }, deposit_amount_cents: 0, plan_id: null, plan_title: null,
+  subtotal_cents: 12500, discount_total_cents: 0, vat_cents: 2625, vat: [], sections: [], lines: [line],
+  installation: { hourly_rate_cents: null, correction_bp: 0, travel, own_crew: { helpers: [helper], companies: [] }, unplaced: [{ ...part, key: 'u1', quantity: '1', plan_key: 'plan-2', description: 'Druppelslang' }], result },
+  share: { active: false, url: null, shared_at: null, viewed_at: null, last_viewed_at: null, view_count: 0 }, sent_to: null, send_error: null, acceptance: null, locked: false,
+  invoices: [], can_invoice: false, can_deposit_invoice: false,
+}
+const preview = {
+  subtotal_cents: 12500, discount_total_cents: 0, excl_cents: 12500, vat_cents: 2625, total_cents: 15125, vat: [], sections: [], deposit_amount_cents: 0,
+  lines: [{ amount_cents: 12500, calc }], installation: { result },
+}
+const settings = {
+  number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 0, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
+  intro: 'Installatietekst', terms: null, mail_subject: null, mail_text: null, deposit_invoice: true, title: 'Offerte', trade_title: 'Offerte', trade_intro: 'Handelstekst',
+  trade_terms: null, trade_mail_subject: null, trade_mail_text: null, departure_address: 'Nunspeet', km_rate_cents: null, travel_rate_cents: null, day_hours_hundredths: 800,
+  installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [helper],
+}
+
+interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
+
+async function mountQuote(): Promise<{ wrapper: VueWrapper; saved: Sent[] }> {
+  const saved: Sent[] = []
+  stubFetch({
+    [`GET /api/quotes/${ID}`]: [200, quote], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
+    'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'GET /api/quotes/templates': [200, { templates: [] }],
+  })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'PUT' && typeof init.body === 'string') saved.push(JSON.parse(init.body) as Sent)
+    return inner(input, init)
+  })
+  const empty = { render: () => null }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['quotes', 'quote-settings', 'invoice', 'plan', 'planner', 'customer'].map((name) => ({ path: `/${name}`, name, component: empty })).concat({ path: '/offertes/:id', name: 'quote', component: empty }),
+  })
+  await router.push(`/offertes/${ID}`)
+  const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(600)
+  await flushPromises()
+  return { wrapper, saved }
+}
+
+const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('button').find((candidate) => candidate.text() === text)
+
+async function autosave(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(2500)
+  await flushPromises()
+}
+
+describe('Installatie-offerte', () => {
+  let restoreDialog: () => void
+
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    restoreDialog = stubDialogMethods()
+    await signIn()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+
+  it('shows posts, hours, travel, crew and what still has to be placed', async () => {
+    const { wrapper } = await mountQuote()
+    // The installation cards are chunks of their own.
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(expect.arrayContaining(['Nog in te delen', 'Reiskosten', 'Ploeg']))
+    })
+    expect(wrapper.findAll('input').some((input) => (input.element as HTMLInputElement).value === 'Zone gazon')).toBe(true)
+  })
+
+  it('hides the crew, and does not send it, without the right to see internal cost', async () => {
+    await signIn(ALL_RIGHTS.filter((right) => right !== 'gegevens.nacalculatie' && right !== 'beheer'))
+    const { wrapper, saved } = await mountQuote()
+    expect(wrapper.text()).not.toContain('Alleen intern Jijzelf')
+    expect(wrapper.findAll('h2').some((title) => title.text() === 'Ploeg')).toBe(false)
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Zone gazon')?.setValue('Zone voortuin')
+    await autosave()
+    expect(saved[0]?.lines[0]?.description).toBe('Zone voortuin')
+    expect(saved[0]?.installation).toBeDefined()
+    expect(saved[0]?.installation?.own_crew).toBeUndefined()
+  })
+
+  it('names what goes away on the way to Handel, and changes nothing after Annuleren', async () => {
+    const { wrapper, saved } = await mountQuote()
+    const trade = wrapper.get('input[type="radio"][value="handel"]')
+    await trade.trigger('click')
+    const dialog = wrapper.findAll('dialog').find((candidate) => candidate.text().includes('Naar een offerte Handel?'))
+    expect(dialog?.text()).toContain('Deze regels worden verwijderd.')
+    expect(dialog?.text()).toContain('Zone gazon')
+    expect(dialog?.text()).toContain('Nog in te delen (1)')
+    await dialog?.findAll('button').find((candidate) => candidate.text() === 'Annuleren')?.trigger('click')
+    await autosave()
+    expect(saved.every((sent) => sent.kind === 'installatie')).toBe(true)
+    await trade.trigger('click')
+    await dialog?.findAll('button').find((candidate) => candidate.text() === 'Verwijderen')?.trigger('click')
+    await flushPromises()
+    await autosave()
+    expect(saved[saved.length - 1]).toMatchObject({ kind: 'handel', lines: [], intro: 'Handelstekst' })
+  })
+
+  it('puts a selected part of the plan under a post', async () => {
+    const { wrapper, saved } = await mountQuote()
+    await wrapper.get('.qt-unplaced > input').setValue(true)
+    const select = wrapper.findAll('select').find((candidate) => candidate.findAll('option').some((option) => option.text() === 'Zone gazon'))
+    expect(select).toBeDefined()
+    await select?.setValue(select.findAll('option').find((option) => option.text() === 'Zone gazon')?.attributes('value'))
+    await button(wrapper, 'Plaatsen')?.trigger('click')
+    await autosave()
+    const sent = saved[saved.length - 1]
+    expect(sent?.installation?.unplaced).toEqual([])
+    expect(sent?.lines[0]?.post?.parts.map((placed) => placed.key)).toEqual(['p1', 'u1'])
+  })
+})
+
+describe('installation form', () => {
+  it('keeps a stored number when its text was not touched', () => {
+    expect(hoursToInput(5751)).toBe('0,96')
+    expect(inputToHours('0,96', 5751)).toBe(5751)
+    expect(inputToHours('1,5', 5751)).toBe(9000)
+    expect(inputToHours('', 5751)).toBeNull()
+    expect(partsToSend([partForm(part)])).toEqual([part])
+  })
+
+  it('reads a negative correction and sends the crew only when asked', () => {
+    const form = { ...installationForm(quote.installation), correction: '-10%' }
+    expect(installationToSend(form, false)).toMatchObject({ correction_bp: -1000 })
+    expect(installationToSend(form, false).own_crew).toBeUndefined()
+    expect(installationToSend(form, true).own_crew?.helpers).toEqual([helper])
+  })
+})
+
+describe('Installatiesjablonen', () => {
+  beforeEach(() => signIn())
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('lists the templates and saves a new one', async () => {
+    const restoreDialog = stubDialogMethods()
+    const template = { id: 'sleuven-maken', name: 'Sleuven maken', kind: 'werk', unit: 'm', unit_minutes_hundredths: 500, unit_amount_cents: null, parts: [] }
+    const calls = stubFetch({ 'GET /api/quotes/installation-templates': [200, { templates: [template] }], 'PUT /api/quotes/installation-templates': [200, { templates: [template] }] })
+    const wrapper = mount(InstallatiesjablonenView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Sleuven maken')
+    expect(wrapper.text()).toContain('5 min')
+    await button(wrapper, '+ Sjabloon')?.trigger('click')
+    await wrapper.get('dialog input').setValue('Zone')
+    await wrapper.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/quotes/installation-templates')
+    expect(wrapper.text()).toContain('Sjabloon Zone is opgeslagen.')
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+})

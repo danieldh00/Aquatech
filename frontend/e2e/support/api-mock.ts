@@ -1024,7 +1024,7 @@ const quoteSections = [{ section: 'materiaal', label: 'Materiaal', amount_cents:
 /** A quote as /api/quotes/{id} returns it: sent, with a material and a labour line. */
 function quote(status: 'concept' | 'verzonden') {
   return {
-    id: quoteId, number: 'O2026-0001', status, status_label: status === 'concept' ? 'Concept' : 'Verzonden', title: 'Beregening achtertuin met een lange titel',
+    id: quoteId, number: 'O2026-0001', kind: 'handel', kind_label: 'Handel', status, status_label: status === 'concept' ? 'Concept' : 'Verzonden', title: 'Beregening achtertuin met een lange titel',
     customer_id: null, customer_name: 'Tuinen van Dijk B.V.', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 54000,
     total_cents: 65340, owner: null, sent_at: null, viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
     reference: null,
@@ -1086,6 +1086,8 @@ async function mockQuotes(page: Page): Promise<void> {
       json: {
         number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
         intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null,
+        departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
       },
     }),
   )

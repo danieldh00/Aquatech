@@ -1,6 +1,9 @@
 import * as z from 'zod/mini'
 
+import { preloaded } from '@/preload'
+
 import { api, type ApiClient } from './http'
+import { record } from './record'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
@@ -11,6 +14,8 @@ import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 export const QUOTE_KINDS = ['handel', 'installatie'] as const
 export type QuoteKind = (typeof QUOTE_KINDS)[number]
+/** What a quote is until the customer or the user says otherwise. */
+export const DEFAULT_KIND: QuoteKind = 'handel'
 export const QUOTE_KIND_LABELS: Record<QuoteKind, string> = { handel: 'Handel', installatie: 'Installatie' }
 
 export const POST_KINDS = ['materiaal_werk', 'werk'] as const
@@ -57,8 +62,7 @@ export const postSchema = z.object({
 export type Post = z.infer<typeof postSchema>
 
 const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })
-/** PHP sends an empty map as `[]`. */
-const partCalcsSchema = z.union([z.record(z.string(), partCalcSchema), z.pipe(z.array(z.unknown()), z.transform(() => ({}) as Record<string, z.infer<typeof partCalcSchema>>))])
+const partCalcsSchema = record(partCalcSchema)
 
 export const postCalcSchema = z.object({
   normal_minutes_hundredths: z.int(),
@@ -177,6 +181,8 @@ const templatesSchema = z.object({ templates: z.array(installationTemplateSchema
 export async function fetchInstallationTemplates(client: ApiClient = api): Promise<InstallationTemplate[]> {
   return (await client.request(base, { schema: templatesSchema })).templates
 }
+
+export const installationTemplatesPreload = preloaded(() => fetchInstallationTemplates())
 
 /** Saves one template (right `instellingen.bewerken`); without an id it is a new one. Answers the new list. */
 export async function saveInstallationTemplate(template: Omit<InstallationTemplate, 'id'> & { id: string | null }, client: ApiClient = api): Promise<InstallationTemplate[]> {

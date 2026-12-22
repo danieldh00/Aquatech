@@ -8,9 +8,9 @@ import {
 import { applyPlanChanges, fetchQuoteSettings, type ArticleHit, type Quote, type QuotePreview, type QuoteSection, type QuoteSettings } from '@/api/quotes'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
-import { centsToInput } from '@/utils/money'
+import { centsToInput, numberToInput } from '@/utils/money'
 import {
-  blankInstallation, blankPart, blankPost, helperForm, inputToNumber, installationForm, installationToSend, newKey, numberToInput, postForm,
+  blankInstallation, blankPart, blankPost, helperForm, inputToNumber, installationForm, installationToSend, newKey, postForm,
   type InstallationForm, type PartForm, type PostForm,
 } from './installation-form'
 import type { LineForm } from './useQuoteEditor'
@@ -393,7 +393,7 @@ export function useInstallation(host: Host) {
     if (target === form.kind) return
     kindTarget.value = target
     kindRemoves.value = target === 'handel'
-      ? [...lines.value.filter((line) => !fitsTrade(line) && line.description.trim() !== '').map((line) => line.description), ...(work.unplaced.length > 0 ? [`Nog in te delen (${String(work.unplaced.length)})`] : [])]
+      ? [...new Set(lines.value.filter((line) => !fitsTrade(line) && line.description.trim() !== '').map((line) => line.description)), ...(work.unplaced.length > 0 ? [`Nog in te delen (${String(work.unplaced.length)})`] : [])]
       : []
     if (kindRemoves.value.length > 0) kindStep.value = 'remove'
     else askPrices()
