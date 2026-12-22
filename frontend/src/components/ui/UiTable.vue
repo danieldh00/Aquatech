@@ -39,6 +39,8 @@ const props = defineProps<{
   rowClass?: (row: Row) => string | undefined
   /** Where a click on the row goes (the whole row is clickable; keep a link in one cell for keyboard users). */
   rowTo?: (row: Row) => RouteLocationRaw
+  /** Extra attributes and listeners on a body row, by its place in the shown rows (for example drag-and-drop reordering). */
+  rowAttrs?: (row: Row, index: number) => Record<string, unknown>
 }>()
 
 /** The router when the app has one; tables in a test without router just do not navigate. */
@@ -146,8 +148,9 @@ function cellText(row: Row, key: string): string {
       </thead>
       <tbody>
         <tr
-          v-for="row in shownRows"
+          v-for="(row, index) in shownRows"
           :key="rowKey(row)"
+          v-bind="rowAttrs?.(row, index)"
           :class="[rowClass?.(row), rowTo && 'ui-table__row--link']"
           @click="openRow(row, $event)"
         >

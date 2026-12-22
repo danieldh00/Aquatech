@@ -25,6 +25,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Redirects\ShopRedirects;
 use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\Storefront\Forms\CheckoutFormController;
 use App\Domains\Webshop\Storefront\Forms\CheckoutPage;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
@@ -158,7 +159,7 @@ final class NativeShopPages
         $feed = app(ShopModelSource::class)->listFeed();
         $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
         $model = BrowsePageModel::of($kind, $slug, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+            'articles' => CustomerShopPrices::onArticles($feed['articles'], $this->customerPrices($request, $input['shop'])), 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
         ]);
         if ($model === null) {
             return $this->moved($request, $kind, $slug) ?? self::missing($request);
@@ -194,7 +195,7 @@ final class NativeShopPages
         $feed = app(ShopModelSource::class)->listFeed();
         $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
         $search = SearchPageModel::of(ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'articles' => $feed['articles'], 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+            'articles' => CustomerShopPrices::onArticles($feed['articles'], $this->customerPrices($request, $input['shop'])), 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
         ]);
         if ($search['text'] !== '' && $search['found'] === 0 && ! $search['onlyInStock'] && $rootPrefix === '') {
             app(SearchMisses::class)->record($search['text']);
@@ -222,7 +223,7 @@ final class NativeShopPages
         $source = app(ShopModelSource::class);
         $modules = app(Modules::class);
         $model = ProductPageModel::of($slug, $pack, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'articles' => $source->listFeed()['articles'],
+            'articles' => CustomerShopPrices::onArticles($source->listFeed()['articles'], $this->customerPrices($request, $input['shop'])),
             'product' => $source->productFeed(),
             'vatChoice' => ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE) ?? '',
             'utcToday' => gmdate('Y-m-d'),
@@ -302,7 +303,22 @@ final class NativeShopPages
             return app(ShopFormPages::class)->notFound($request, '../');
         }
         $input = $this->input($request);
-        $model = WholesalePageModel::of($input, $customer['buyer']->wholesaleDiscountBp / 100, self::recentOrders($customer['id']), $page);
+        // Every price on the window as the cart charges this customer: at the minimum and at each tier (Melding: TAK-0332).
+        $quantities = [];
+        $catalogue = $input['catalogue'];
+        foreach (WholesalePageModel::orderable(ShopKnowledge::listOf($catalogue['products'] ?? null), ShopKnowledge::listOf($catalogue['subItemProducts'] ?? null)) as $product) {
+            $code = JsValue::string($product['code'] ?? null);
+            $wanted = [max(1, (int) JsValue::number(JsValue::string($product['minimum'] ?? null)))];
+            foreach (ShopKnowledge::listOf($product['tiers'] ?? null) as $tier) {
+                $wanted[] = max(1, (int) JsValue::number(JsValue::string($tier['minQty'] ?? null)));
+            }
+            $quantities[$code] = array_values(array_unique($wanted));
+        }
+        $unitPrices = app(ShopPricer::class)->unitPrices($quantities, $customer['buyer']);
+        $customerPrice = static fn (string $code, int $qty): ?float => isset($unitPrices[$code][$qty]) ? $unitPrices[$code][$qty]['excl_cents'] / 100 : null;
+        // The fixed wholesale discount of the customer card does not count with Prijsafspraken: no note about it.
+        $discount = $customer['buyer']->hasAgreements() ? 0 : $customer['buyer']->wholesaleDiscountBp / 100;
+        $model = WholesalePageModel::of($input, $discount, self::recentOrders($customer['id']), $page, $customerPrice);
 
         return $this->draw($request, $model, 'Shop/WholesalePage', $rootPrefix, $input['shop'], 'no-store', $started);
     }
@@ -732,20 +748,34 @@ final class NativeShopPages
     {
         $state = app(ShopPageState::class);
         $source = app(ShopModelSource::class);
-        $catalogue = $source->catalogue();
+        $flags = $state->flags($request);
+        // A business customer sees the prices of its own Prijsafspraken, as the cart charges them (Melding: TAK-0332).
+        $catalogue = CustomerShopPrices::onCatalogue($source->catalogue(), $this->customerPrices($request, $flags));
 
         /** @var list<array<string, mixed>> $groups */
         $groups = $catalogue['groups'];
 
         return [
             'content' => $source->content(),
-            'shop' => $state->flags($request),
+            'shop' => $flags,
             'groups' => $groups,
             'catalogue' => $catalogue,
             'plannerOn' => $state->plannerOn(),
             'version' => ShopModelSource::version(),
             'today' => ShopModelSource::today(),
         ];
+    }
+
+    /**
+     * The prices of the signed-in business customer (CustomerShopPrices); nothing to look up for anyone else.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  Flags  $flags  The shop flags of this visitor.
+     * @return array<string, array{business: array{excl_cents: int, incl_cents: int, list_excl_cents: int, category_discount_bp: int}, packagings: array<string, array{excl_cents: int, incl_cents: int}>}>
+     */
+    private function customerPrices(Request $request, array $flags): array
+    {
+        return $flags['business'] ? app(CustomerShopPrices::class)->of($request) : [];
     }
 
     /**

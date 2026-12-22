@@ -30,6 +30,7 @@ use App\Support\Money;
  * @phpstan-type PricedLine array{article_id: string, code: string, base_code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, list_excl_cents: int, discount_bp: int, discount_source: string|null, promo: array{percent: int, regular_unit_incl_cents: int}|null, packaging: array{code: string, name: string, factor: int}|null, available: int|null, enough: bool, weight_grams: int|null, wholesale: array{pack_size: int, minimum: int, problem: string|null}|null}
  * @phpstan-type Totals array{prices_excl: bool, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int, incl_cents: int}>, excl_cents: int, vat_cents: int, incl_cents: int}
  * @phpstan-type PricedCart array{lines: list<PricedLine>, missing: list<string>, totals: Totals, ok: bool}
+ * @phpstan-type UnitPrice array{excl_cents: int, incl_cents: int, list_excl_cents: int, discount_bp: int}
  */
 final class ShopPricer
 {
@@ -112,6 +113,121 @@ final class ShopPricer
         }
 
         return ['lines' => $lines, 'missing' => $missing, 'totals' => self::totals($lines, $buyer->isBusiness()), 'ok' => $ok];
+    }
+
+    /**
+     * What a buyer pays per unit for articles and packagings at given quantities, computed as a cart line of that
+     * quantity (without stock): the shop shows a business customer the prices of its own Prijsafspraken, the same as the
+     * cart (Melding: TAK-0332). A code that is not published, or a packaging the buyer may not buy, is left out.
+     *
+     * @param  array<string, list<int>>  $quantities  cart code (CODE or CODE@PACK) => the quantities to price
+     * @return array<string, array<int, UnitPrice>>
+     */
+    public function unitPrices(array $quantities, Buyer $buyer, ?string $today = null): array
+    {
+        $baseCodes = [];
+        foreach (array_keys($quantities) as $code) {
+            $baseCodes[self::split((string) $code)[0]] = true;
+        }
+        $rows = $this->published($this->articles->orderable(codes: array_map('strval', array_keys($baseCodes))));
+
+        return $this->unitPricesOf($rows, $quantities, $buyer, $today ?? Promo::today());
+    }
+
+    /**
+     * The prices of one piece for a business customer with Prijsafspraken (Melding: TAK-0332): every published article
+     * and each of its packagings the customer may buy, as the cart prices them. Empty for any other buyer: the shop then
+     * shows the catalogue prices, which are the same for everyone.
+     *
+     * @return array<string, array{business: array{excl_cents: int, incl_cents: int, list_excl_cents: int, category_discount_bp: int}, packagings: array<string, array{excl_cents: int, incl_cents: int}>}>
+     */
+    public function customerCatalogue(Buyer $buyer, ?string $today = null): array
+    {
+        if (! $buyer->hasAgreements()) {
+            return [];
+        }
+        $today ??= Promo::today();
+        $rows = $this->published($this->articles->orderable());
+        $codeOf = [];
+        foreach ($rows as $row) {
+            $codeOf[$row['article']['id']] = $row['article']['code'];
+        }
+        $articleQuantities = array_fill_keys(array_values($codeOf), [1]);
+        $packQuantities = [];
+        $packOf = [];
+        foreach ($this->articles->packagings(array_keys($codeOf)) as $packaging) {
+            $cartCode = $codeOf[$packaging['article_id']].'@'.$packaging['code'];
+            $packQuantities[$cartCode] = [1];
+            $packOf[$cartCode] = [$codeOf[$packaging['article_id']], $packaging['code']];
+        }
+
+        $catalogue = [];
+        $packPrices = [];
+        foreach ($this->unitPricesOf($rows, [...$articleQuantities, ...$packQuantities], $buyer, $today) as $code => $byQuantity) {
+            $price = $byQuantity[1];
+            if (isset($packOf[$code])) {
+                $packPrices[$code] = $price;
+
+                continue;
+            }
+            $catalogue[$code] = [
+                'business' => ['excl_cents' => $price['excl_cents'], 'incl_cents' => $price['incl_cents'], 'list_excl_cents' => $price['list_excl_cents'], 'category_discount_bp' => $price['discount_bp']],
+                'packagings' => [],
+            ];
+        }
+        foreach ($packPrices as $cartCode => $price) {
+            [$base, $pack] = $packOf[$cartCode];
+            if (isset($catalogue[$base])) {
+                $catalogue[$base]['packagings'][$pack] = ['excl_cents' => $price['excl_cents'], 'incl_cents' => $price['incl_cents']];
+            }
+        }
+
+        return $catalogue;
+    }
+
+    /**
+     * @param  list<array{article: OrderableArticle, terms: ShopArticleTerms}>  $rows  the published articles
+     * @param  array<string, list<int>>  $quantities
+     * @return array<string, array<int, UnitPrice>>
+     */
+    private function unitPricesOf(array $rows, array $quantities, Buyer $buyer, string $today): array
+    {
+        $byCode = [];
+        foreach ($rows as $row) {
+            $byCode[$row['article']['code']] = $row;
+        }
+        $resolve = fn (string $code): array => isset($byCode[$code]) ? [$code, ''] : self::split($code);
+        $packagedIds = [];
+        foreach (array_keys($quantities) as $code) {
+            [$base, $pack] = $resolve((string) $code);
+            if ($pack !== '' && isset($byCode[$base])) {
+                $packagedIds[$byCode[$base]['article']['id']] = true;
+            }
+        }
+        $packagingOf = [];
+        foreach ($this->articles->packagings(array_map('strval', array_keys($packagedIds))) as $packaging) {
+            $packagingOf[$packaging['article_id'].'|'.$packaging['code']] = $packaging;
+        }
+        $rules = $buyer->hasAgreements() ? $this->agreements->rulesFor($buyer->customerId, $buyer->priceGroupId, $today) : null;
+        $discounts = $buyer->isBusiness() && $rules === null ? $this->categoryDiscounts() : CategoryDiscounts::none();
+
+        $prices = [];
+        foreach ($quantities as $code => $wanted) {
+            $code = (string) $code;
+            [$base, $pack] = $resolve($code);
+            $row = $byCode[$base] ?? null;
+            $packaging = $pack === '' || $row === null ? null : ($packagingOf[$row['article']['id'].'|'.$pack] ?? null);
+            if ($row === null || ($pack !== '' && ($packaging === null || ! $buyer->sees($packaging['audience'])))) {
+                continue;
+            }
+            foreach ($wanted as $qty) {
+                $qty = max(1, min(self::MAX_QTY, $qty));
+                $line = $this->line($code, $qty, $row['article'], $row['terms'], $packaging, $buyer, $discounts, [], $today, $rules);
+                $prices[$code][$qty] = ['excl_cents' => $line['unit_excl_cents'], 'incl_cents' => $line['unit_incl_cents'], 'list_excl_cents' => $line['list_excl_cents'], 'discount_bp' => $line['discount_bp']];
+            }
+        }
+
+        return $prices;
     }
 
     /**
