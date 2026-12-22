@@ -10,5 +10,5 @@
 - The audit log stays append-only for `app`: 0017 had granted UPDATE and DELETE again (the trigger of 0006 still refused them).
 
 ## Manual work for the owner
-- Merge develop to master, so the VPS gets the migration.
-- After that the module part Klantnotities can go back on at the VPS (Beheer > Modules); it was switched off there on 2026-12-22 as a stopgap.
+- None for the fix itself: the PR goes straight to master (approved by the owner 2026-12-22) and the VPS updates itself; master is merged back into develop afterwards.
+- After the VPS update the module part Klantnotities can go back on at the VPS (Beheer > Modules); it was switched off there on 2026-12-22 as a stopgap.
