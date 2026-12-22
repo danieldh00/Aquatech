@@ -68,6 +68,12 @@ final class SystemUpdateTest extends TestCase
         $this->assertIsArray($tasks);
         $this->assertSame(['001-vps-voorbereiden'], array_slice(array_column($tasks, 'id'), 0, 1));
         $this->assertSame(array_fill(0, count($tasks), null), array_column($tasks, 'done_at'));
+        // A task in the list without its function in the starter would stop the fixed command on the server.
+        $starter = File::get(base_path('../deploy/vps/servertaken.sh'));
+        foreach (array_column($tasks, 'id') as $id) {
+            $this->assertIsString($id);
+            $this->assertStringContainsString("\nvpstask_".str_replace('-', '_', $id).'()', $starter);
+        }
 
         file_put_contents($this->status.'/host-tasks.json', '{"done":{"001-vps-voorbereiden":"2026-12-22T08:00:00Z","999-onbekend":"x"},"checkedAt":"2026-12-22T08:00:00Z"}');
         $this->getJson('/api/admin/system-update')->assertOk()

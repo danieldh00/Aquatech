@@ -5,6 +5,7 @@
 #   aquatech-servertaken                      runs every open task in order and records which ones are done
 #   aquatech-servertaken status               shows the list; changes nothing
 #   aquatech-servertaken taak <nnnn> [...]    one server task by hand, e.g. `taak 0021 --diagnose` or `taak 0009 --diagnose`
+#                                             (in its newest version: the checkout of the stack moves to TASKS_REF first)
 #   aquatech-servertaken help                 this help
 #
 # The command to install it is in the app (Beheer > Systeem > Updates) and in docs/vps-develop.md. Once installed as
@@ -217,15 +218,16 @@ case "$ACTION" in
   taak)
     number="${ARGS[1]:-}"
     [[ "$number" =~ ^[0-9]{4}$ ]] || die "geef een nummer van vier cijfers, bijvoorbeeld: taak 0021 --diagnose"
+    [[ "$TAAK_WITH_STACK$TAAK_WITHOUT_STACK" == *" $number "* ]] || die "servertaak $number hoort niet op een losse server"
+    [ -f "$ENV_FILE" ] || die "er is nog geen stack $STACK; draai eerst de openstaande taken"
+    # The newest version of the task, also when the checkout is older and nothing is open.
+    fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
     script="$(find "$STACK_DIR/repo/ops/servertaken" -maxdepth 1 -name "$number-*.sh" -printf '%f\n' 2>/dev/null | head -n1)"
+    [ -n "$script" ] || die "servertaak $number bestaat niet in commit ${TASKS_REF:0:7}"
     if [[ "$TAAK_WITH_STACK" == *" $number "* ]]; then
-      [ -n "$script" ] || die "servertaak $number staat niet in de checkout van $STACK; draai eerst de openstaande taken"
       task "$script" "$STACK" "${ARGS[@]:2}"
-    elif [[ "$TAAK_WITHOUT_STACK" == *" $number "* ]]; then
-      [ -n "$script" ] || die "servertaak $number staat niet in de checkout van $STACK; draai eerst de openstaande taken"
-      task "$script" "${ARGS[@]:2}"
     else
-      die "servertaak $number hoort niet op een losse server"
+      task "$script" "${ARGS[@]:2}"
     fi
     ;;
 esac

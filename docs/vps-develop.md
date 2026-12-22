@@ -27,7 +27,8 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 
 ## Notes
 - Loose server tasks run through the same command: `aquatech-servertaken taak <nnnn> [options]`, for example
-  `aquatech-servertaken taak 0021 --diagnose`; `aquatech-servertaken status` only shows the list. The stack name is added.
+  `aquatech-servertaken taak 0021 --diagnose`; `aquatech-servertaken status` only shows the list. The stack name is added and the
+  newest version of the task is used (the checkout moves to the newest commit first).
 - A change in `ops/` that the VPS needs = a new line in `backend/resources/servertaken/vps.txt` plus a function in
   `deploy/vps/servertaken.sh`; before it runs, the command moves the checkout to the newest commit.
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).

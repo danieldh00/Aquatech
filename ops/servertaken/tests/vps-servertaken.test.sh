@@ -111,12 +111,13 @@ pass "a server that was set up by hand is taken over without touching its settin
 
 run taak 0021 --diagnose || fail "taak"
 grep -qx '0021 hub-test --diagnose' "$FAKE_STATE/calls" || fail "taak passes the stack and the options"
+grep -qx "0001 hub-test $SHA" "$FAKE_STATE/calls" || fail "taak runs the newest version of the task"
 run taak 0011 --status || fail "taak without stack"
 grep -qx '0011 --status' "$FAKE_STATE/calls" || fail "0011 gets no stack"
 if run taak 0023 aan; then fail "a task for apps01"; fi
 if run taak ../x; then fail "not a number"; fi
 [ ! -s "$FAKE_STATE/calls" ] || fail "refused before anything ran"
-pass "taak runs one allowed server task on this stack"
+pass "taak runs one allowed server task on this stack, from the newest checkout"
 
 mkdir -p "$HUB_ROOT/hub-prod"
 if run status; then fail "two stacks"; fi

@@ -42,8 +42,10 @@ env_default() { # <key> <value>
   printf '%s=%s\n' "$1" "$2" >>"$STACK_DIR/.env"
   log ".env: $1=$2"
 }
-# Also before the key is stored: without BACKUP_HOME it would land in the directory of apps01 (Melding: TAK-0335).
-if [ "$MODE" = --installeren ] || [ "$MODE" = --sleutel-zetten ]; then
+# Without BACKUP_HOME in .env the key would land in the directory of apps01 (Melding: TAK-0335): use the stack's own.
+if [ -z "${OLD_APP_DIR:-}" ] && ! grep -qE '^BACKUP_HOME=' "$STACK_DIR/.env"; then OLD_APP_DIR="$STACK_DIR/server"; fi
+# Only once the key is there: 0002 reads BACKUP_HOME as "this stack has backups" and refuses to update without a key.
+if [ "$MODE" = --installeren ] && [ -s "${KEY_FILE:-${OLD_APP_DIR:-$(backup_home)}/secrets/master-key}" ]; then
   env_default BACKUP_HOME "$STACK_DIR/server"
   env_default BACKUP_CHAIN off
   env_default KEEP_HUB_DUMPS 1
