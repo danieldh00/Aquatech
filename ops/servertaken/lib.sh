@@ -200,3 +200,34 @@ backup_home() {
   [[ "$home" =~ ^/[A-Za-z0-9/_.-]+$ ]] || home=/opt/apps/aquatech
   printf '%s' "$home"
 }
+
+# The digest (sha256:...) of <repo:tag> when it carries a cosign signature of images.yml on master (B-03). Prints
+# nothing and returns 1 when the signature is not confirmed. Used by 0002 (update) and 0022 (restore test).
+cosign_digest() { # <repo:tag>
+  local output digest
+  output="$(cosign verify \
+    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1" 2>/dev/null)" || return 1
+  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  printf '%s' "$digest"
+}
+
+# Installs cosign at a fixed version with a SHA-256 known in advance (the same as host task 011 in
+# deploy/apps01/pve/servertaken.sh). COSIGN_URL/COSIGN_SHA256/COSIGN_BIN only for tests.
+COSIGN_VERSION="v3.1.4"
+install_cosign() {
+  local arch sha url dir bin="${COSIGN_BIN:-/usr/local/bin/cosign}"
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=amd64; sha=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa ;;
+    aarch64 | arm64) arch=arm64; sha=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2 ;;
+    *) die "onbekende processorarchitectuur $(uname -m)" ;;
+  esac
+  url="${COSIGN_URL:-https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-$arch}"
+  sha="${COSIGN_SHA256:-$sha}"
+  dir="$(mktemp -d)"
+  curl -fsSL -m 300 "$url" -o "$dir/cosign" || { rm -rf "$dir"; die "ophalen van cosign mislukt"; }
+  [ "$(sha256sum "$dir/cosign" | cut -d' ' -f1)" = "$sha" ] || { rm -rf "$dir"; die "de SHA-256 van cosign klopt niet; niet geïnstalleerd"; }
+  install -m 755 "$dir/cosign" "$bin"; rm -rf "$dir"
+  "$bin" version >/dev/null 2>&1 || die "cosign start niet na de installatie"
+}

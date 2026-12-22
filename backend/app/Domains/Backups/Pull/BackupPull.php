@@ -35,7 +35,7 @@ final class BackupPull
      * adds the WAL names from its first segment onwards. Null when there is no backup of that kind.
      *
      * @param  'dump'|'base'  $kind
-     * @return array{kind: string, file: PullFile, wal: list<string>, production: array{tables: int, migrations: int}}|null
+     * @return array{kind: string, file: PullFile, wal: list<string>, production: array{tables: int, migrations: int, build: string}}|null
      *
      * @throws DriveError
      */
@@ -153,9 +153,11 @@ final class BackupPull
     }
 
     /**
-     * Tables and applied migrations of the running app, the yardstick for the restored copy.
+     * Tables and applied migrations of the running app, the yardstick for the restored copy, and the commit its image
+     * was built from (APP_VERSION is `0.0.0-<commit>`; empty when unknown), so the restore test migrates with the
+     * version production runs (Melding: TAK-0329).
      *
-     * @return array{tables: int, migrations: int}
+     * @return array{tables: int, migrations: int, build: string}
      */
     private function production(): array
     {
@@ -163,6 +165,9 @@ final class BackupPull
         $tables = DB::scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'");
         $migrations = DB::scalar('SELECT count(*) FROM migrations');
 
-        return ['tables' => is_numeric($tables) ? (int) $tables : 0, 'migrations' => is_numeric($migrations) ? (int) $migrations : 0];
+        $version = config('app.version');
+        $build = is_string($version) && preg_match('/^0\.0\.0-([0-9a-f]{40})$/', $version, $match) === 1 ? $match[1] : '';
+
+        return ['tables' => is_numeric($tables) ? (int) $tables : 0, 'migrations' => is_numeric($migrations) ? (int) $migrations : 0, 'build' => $build];
     }
 }

@@ -25,10 +25,13 @@ SYSTEMCTL
 cat >"$WORK/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 # Fake pull API: GET serves files from FAKE_SERVER, POST appends the body to reports; records the auth header file.
-out="" data="" url="" header=""
+out="" data="" url="" header="" dump="" code=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift ;;
+    -D) dump="$2"; shift ;;
+    -w) code=1; shift ;;
+    --retry) shift ;;
     --data-binary) data="$2"; shift ;;
     -H) case "$2" in @*) header="$(cat "${2#@}")" ;; esac; shift ;;
     --max-time|--proto|-X) shift ;;
@@ -37,17 +40,28 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo "curl $url" >>"$FAKE_STATE/calls"
-[ "$header" = "Authorization: Bearer $(cat "$FAKE_STATE/token")" ] || exit 22
+# With -w the status code is printed and the exit code is 0 (as real curl without -f); otherwise -f behaviour.
+answer() { if [ "$code" = 1 ]; then printf '%s' "$1"; exit 0; fi; [ "$1" = 200 ] || exit 22; exit 0; }
+[ "$header" = "Authorization: Bearer $(cat "$FAKE_STATE/token")" ] || answer 401
 path="${url#https://prod.example}"
 if [ -n "$data" ]; then printf '%s\n' "$data" >>"$FAKE_STATE/reports"; exit 0; fi
+# Rate limit: while $FAKE_STATE/limit holds a number above 0, a GET answers 429 with Retry-After and counts down.
+left="$(cat "$FAKE_STATE/limit" 2>/dev/null || echo 0)"
+if [ "$left" -gt 0 ]; then
+  echo $((left - 1)) >"$FAKE_STATE/limit"; echo limited >>"$FAKE_STATE/limited"
+  [ -z "$dump" ] || printf 'HTTP/2 429\r\nretry-after: 7\r\n\r\n' >"$dump"
+  answer 429
+fi
 case "$path" in
   "/api/backups/latest?kind=dump") src="$FAKE_SERVER/latest-dump.json" ;;
   "/api/backups/latest?kind=base") src="$FAKE_SERVER/latest-base.json" ;;
   /api/backups/files/*) src="$FAKE_SERVER/${path#/api/backups/files/}" ;;
-  *) exit 22 ;;
+  *) answer 404 ;;
 esac
-[ -f "$src" ] || exit 22
+[ -f "$src" ] || answer 404
+[ -z "$dump" ] || printf 'HTTP/2 200\r\n\r\n' >"$dump"
 cp "$src" "$out"
+answer 200
 CURL
 cat >"$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
@@ -55,7 +69,8 @@ cat >"$WORK/bin/docker" <<'DOCKER'
 echo "docker $*" >>"$FAKE_STATE/calls"
 all="$*"
 case "$1" in
-  network|rm|cp|pull) ;;
+  network|rm|cp) ;;
+  pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1 ;;
   logs) echo "LOG:  restored log file \"000000010000000000000004\" from archive" ;;
   inspect) echo true ;;
   run) case "$all" in *"artisan migrate"*) [ -z "${FAKE_MIGRATE_FAIL:-}" ] || { echo "SQLSTATE[42P01]: kapot"; exit 1; } ;; esac ;;
@@ -72,8 +87,19 @@ case "$1" in
 esac
 exit 0
 DOCKER
+# Fake cosign: confirms a tag listed in $FAKE_STATE/signed and prints its digest like cosign's JSON.
+cat >"$WORK/bin/cosign" <<'COSIGN'
+#!/usr/bin/env bash
+echo "cosign $*" >>"$FAKE_STATE/calls"
+grep -qxF "${@: -1}" "$FAKE_STATE/signed" 2>/dev/null || exit 1
+printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(printf 'd%.0s' $(seq 1 64))"
+COSIGN
+# Fake sleep: records the wait, never waits.
+printf '#!/usr/bin/env bash\necho "sleep $*" >>"$FAKE_STATE/calls"\n' >"$WORK/bin/sleep"
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
+BUILD="$(printf 'a1%.0s' $(seq 1 20))"; DIGEST="sha256:$(printf 'd%.0s' $(seq 1 64))"
+printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" "ghcr.io/danieldh00/aquatech-app:$BUILD" >"$FAKE_STATE/signed"
 echo "$TOKEN" >"$FAKE_STATE/token"
 
 run() { : >"$FAKE_STATE/calls"; : >"$FAKE_STATE/reports"; bash "$TASK" "$@" <"${STDIN_FILE:-/dev/null}" >"$WORK/out" 2>&1; }
@@ -103,7 +129,7 @@ pass "--instellen takes only https and a full token; secrets are root-only"
 # The newest dump and a base backup with two WAL files on the fake production server.
 printf 'pg_dump-archief' >"$WORK/dump"
 encrypt_to "$WORK/dump" "$FAKE_SERVER/hub-20261221-013000.dump.enc"
-printf '{"kind":"dump","file":{"name":"hub-20261221-013000.dump.enc","size":15,"made_at":"2026-12-21T00:30:00+00:00"},"wal":[],"production":{"tables":40,"migrations":120}}' >"$FAKE_SERVER/latest-dump.json"
+printf '{"kind":"dump","file":{"name":"hub-20261221-013000.dump.enc","size":15,"made_at":"2026-12-21T00:30:00+00:00"},"wal":[],"production":{"tables":40,"migrations":120,"build":"%s"}}' "$BUILD" >"$FAKE_SERVER/latest-dump.json"
 mkdir -p "$WORK/basedir"; echo 17 >"$WORK/basedir/PG_VERSION"; tar -cf "$WORK/base.tar" -C "$WORK/basedir" PG_VERSION
 BASE=base-20261220-020000-000000010000000000000003.tar.enc
 encrypt_to "$WORK/base.tar" "$FAKE_SERVER/$BASE"
@@ -125,7 +151,37 @@ grep -q "network create --internal" "$FAKE_STATE/calls" || fail "internal networ
 if grep -rq "$TOKEN" "$FAKE_STATE/calls" "$WORK/out"; then fail "token never on a command line or in the log"; fi
 [ ! -e "$WORK_ROOT/.auth" ] || fail "auth header file removed"
 [ -z "$(find "$WORK_ROOT" -mindepth 1 -maxdepth 1 -type d)" ] || fail "work directories removed"
-pass "--nu restores the dump, migrates it, replays base + WAL and reports both outcomes"
+grep -q "cosign verify .*aquatech-app:$BUILD" "$FAKE_STATE/calls" || fail "signature of production's build checked"
+grep -q "docker pull -q ghcr.io/danieldh00/aquatech-app@$DIGEST" "$FAKE_STATE/calls" || fail "app image pulled by verified digest"
+grep -q "aquatech-app@$DIGEST php artisan migrate" "$FAKE_STATE/calls" || fail "migrations run with the verified digest"
+pass "--nu restores the dump, migrates it with production's signed image, replays base + WAL and reports both outcomes"
+
+# The pull API's rate limit (60 a minute, then 429 with Retry-After): the test waits and goes on (TAK-0329).
+echo 3 >"$FAKE_STATE/limit"; : >"$FAKE_STATE/limited"
+run --nu || fail "run with rate limit"
+[ "$(wc -l <"$FAKE_STATE/limited")" = 3 ] || fail "three calls were limited"
+[ "$(grep -c '^sleep 7$' "$FAKE_STATE/calls")" = 3 ] || fail "waited the Retry-After of the app after each 429"
+grep '"kind":"keten"' "$FAKE_STATE/reports" | tail -n1 | grep -q '"state":"geslaagd"' || fail "replay test passed after 429s"
+echo 99 >"$FAKE_STATE/limit"
+API_RETRIES=2 run --nu && fail "an endless rate limit must fail the run"
+grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q 'niet worden opgehaald' || fail "gave up after API_RETRIES"
+echo 0 >"$FAKE_STATE/limit"
+pass "a 429 of the pull API waits for Retry-After and retries; an endless one fails after API_RETRIES"
+
+# The app image: production's build when signed, else master; never unsigned, never a stale local copy.
+printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" >"$FAKE_STATE/signed"
+run --nu || fail "run with only master signed"
+grep -q "aquatech-app@$DIGEST php artisan migrate" "$FAKE_STATE/calls" || fail "falls back to the signed master image"
+: >"$FAKE_STATE/signed"
+run --nu && fail "an unsigned app image must fail the dump test"
+grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q '"state":"mislukt".*geen bevestigde handtekening' || fail "unsigned image reported"
+grep -q 'artisan migrate' "$FAKE_STATE/calls" && fail "no migration with an unsigned image"
+printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" >"$FAKE_STATE/signed"; touch "$FAKE_STATE/pullfail"
+run --nu && fail "a failed pull must fail the dump test"
+grep -q 'artisan migrate' "$FAKE_STATE/calls" && fail "no migration with a local copy after a failed pull"
+rm "$FAKE_STATE/pullfail"
+printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" "ghcr.io/danieldh00/aquatech-app:$BUILD" >"$FAKE_STATE/signed"
+pass "only a signed app image pulled by digest migrates the restored dump; unsigned or unpullable fails the test"
 
 FAKE_MIGRATE_FAIL=1 run --nu && fail "failed migration must fail the run"
 grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q '"state":"mislukt".*kapot' || fail "migration failure reported"

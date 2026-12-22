@@ -3,6 +3,8 @@
 # Doel:      installs the production app_key and replaces the uploaded files (`storage` volume) with the archive of 0019,
 #            so the copy of 0017 works 1-to-1 (2FA, photos, documents). Safety stays as 0017 set it: egress closed,
 #            mail on the log, secrets of external services wiped. The old develop key is kept as secrets/app_key.oud.
+#            Copies of API token hashes in the uploads (*-token.sha256) are not restored; after a good run the archive
+#            and its key are deleted from disk.
 # Gebruik:   sudo ops/servertaken/0020-productiebestanden-terugzetten.sh hub-test <….bestanden.enc> <….sleutel>
 # Vereist:   root; docker; hub-test (DB_MODE=eigen) with the copy of 0017 already in place; EGRESS=dicht.
 # Idempotent: yes; every run replaces the uploads and the key with the archive's.
@@ -48,8 +50,10 @@ chmod 0444 "$STACK_DIR/secrets/app_key.new"  # like 0001: readable for the conta
 mv -f "$STACK_DIR/secrets/app_key.new" "$STACK_DIR/secrets/app_key"
 log "uploads terugzetten in $VOLUME"
 docker run --rm --network none --entrypoint sh -v "$VOLUME:/v" -v "$WORK/x/s:/w:ro" "$IMAGE" -c \
-  'cd /v && find . -mindepth 1 -maxdepth 1 ! -name framework ! -name logs -exec rm -rf {} + && cp -a /w/. /v/ && chown -R 82:82 /v' \
+  'cd /v && find . -mindepth 1 -maxdepth 1 ! -name framework ! -name logs -exec rm -rf {} + && cp -a /w/. /v/ && rm -f /v/app/private/*-token.sha256 && chown -R 82:82 /v' \
   || die "terugzetten mislukt; draai de taak opnieuw"
 log "stack starten"
-bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+HUB_UPDATE_WAIT=900 bash "$(dirname "$0")/0002-stack-bijwerken.sh" "$STACK" --force
+rm -f "$ARCH" "$KEYFILE"  # production key and uploads do not stay behind on disk
+log "archief en sleutel verwijderd"
 log "klaar. 2FA en afbeeldingen werken nu zoals op productie. Uitgaand verkeer blijft dicht."

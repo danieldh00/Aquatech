@@ -35,7 +35,24 @@ echo "ok - 0016/0017 refuse wrong stacks, bad options and missing files before t
 if bash "$T17" hub-test "$WORK/k.dump.enc" "$WORK/k.sleutel" >"$WORK/out" 2>&1; then fail "no db must stop the run"; fi
 grep -qx 'EGRESS=dicht' "$HUB_ROOT/hub-test/.env" || fail "EGRESS=dicht set first"
 grep -qx 'MAIL_MAILER=log' "$HUB_ROOT/hub-test/.env" || fail "mail on the log"
-echo "ok - 0017 sets EGRESS=dicht and MAIL_MAILER=log before touching data"
+grep -qx 'MAIL_SETTINGS_WIN=false' "$HUB_ROOT/hub-test/.env" || fail "copied mail settings switched off"
+echo "ok - 0017 sets EGRESS=dicht, MAIL_MAILER=log and MAIL_SETTINGS_WIN=false before touching data"
+
+# Melding: TAK-0330. The copied Graph settings can never send real mail: compose passes MAIL_SETTINGS_WIN (default on)
+# and the closed-egress file switches it off for every container that can send.
+OPS0="$(cd "$HERE/../.." && pwd)"
+grep -q 'MAIL_SETTINGS_WIN: \${MAIL_SETTINGS_WIN:-true}' "$OPS0/compose.yaml" || fail "compose.yaml passes MAIL_SETTINGS_WIN"
+[ "$(grep -c "MAIL_SETTINGS_WIN: 'false'" "$OPS0/compose.uitgang-dicht.yaml")" = 3 ] || fail "closed egress switches mail settings off for app, queue and scheduler"
+# Tokens of production never work on the copy, with or without --geheimen-houden (the DELETE stands outside the \if).
+wipe="$(sed -n '/^\\endif/,/^SQL/p' "$T17")"
+grep -q "key IN ('healthApi', 'backupPullApi')" <<<"$wipe" || fail "API tokens wiped also when secrets are kept"
+for t in sessions personal_access_tokens oauth_grants shop_sessions push_subscriptions; do
+  grep -q "'$t'" <<<"$wipe" || fail "table $t is emptied"
+done
+grep -q 'rm -f "\$DUMP"' "$T17" || fail "0017 removes the copy after a good run"
+grep -q 'rm -f "\$ARCH" "\$KEYFILE"' "$HERE/../0020-productiebestanden-terugzetten.sh" || fail "0020 removes archive and key"
+grep -q 'rm -f /v/app/private/\*-token.sha256' "$HERE/../0020-productiebestanden-terugzetten.sh" || fail "0020 drops copied token hashes"
+echo "ok - copy cannot mail through Graph, production tokens and grants are wiped, source files are removed"
 
 # lib.sh adds the closed-egress file only for EGRESS=dicht and refuses other values.
 OPS="$(cd "$HERE/../.." && pwd)"
