@@ -29,12 +29,12 @@ return new class extends Migration
             'artikelen.volledig', 'artikelen.prijzen', 'artikelen.importexport', 'voorraad.volledig', 'voorraad.correctie',
             'inkoop.volledig', 'inkoop.versturen', 'gegevens.inkoopprijzen', 'gegevens.marges',
         ],
-        'orderpick' => ['magazijn.volledig', 'magazijn.labels', 'verkooporders.inzien', 'voorraad.bewerken'],
-        'nacalculatie' => ['werkorders.volledig', 'gegevens.marges', 'gegevens.inkoopprijzen'],
+        'orderpick' => ['magazijn.volledig', 'magazijn.labels'],
+        'nacalculatie' => ['werkorders.volledig', 'gegevens.nacalculatie'],
         'facturen' => ['facturen.volledig', 'facturen.crediteren', 'facturen.boekhouding'],
         'pwa' => ['mobiel.app'],
         'pwa.inkoop' => ['mobiel.inkoop'],
-        'pwa.ontvangst' => ['mobiel.voorraad'],
+        'pwa.ontvangst' => ['mobiel.magazijn'],
         'pwa.artikel' => ['mobiel.artikelen'],
         'pwa.planning' => ['mobiel.planning'],
         'pwa.werkbon' => ['mobiel.werkorders'],
@@ -51,8 +51,8 @@ return new class extends Migration
         'pwa.klanten' => ['klanten'], 'pwa.offerte' => ['offertes'], 'pwa.facturen' => ['facturen'],
     ];
 
-    /** Every staff role: reading the news and the contact details of customers, as before. */
-    private const array EVERYONE = ['nieuws.inzien', 'gegevens.klantcontact'];
+    /** Every staff role could read the news. */
+    private const array EVERYONE = ['nieuws.inzien'];
 
     private const array ADMIN = [
         'plannen.volledig', 'plannen.alle', 'plannen.goedkeuren', 'offertes.volledig', 'offertes.alle', 'offertes.versturen', 'klanten.volledig', 'klanten.exporteren',
@@ -60,7 +60,7 @@ return new class extends Migration
         'artikelen.volledig', 'artikelen.prijzen', 'artikelen.importexport', 'voorraad.volledig', 'voorraad.correctie', 'inkoop.volledig', 'inkoop.versturen',
         'magazijn.volledig', 'magazijn.labels', 'facturen.volledig', 'facturen.crediteren', 'facturen.boekhouding', 'rapportages.volledig',
         'webshop.volledig', 'webshop.publiceren', 'nieuws.volledig', 'instellingen.volledig', 'systeem.volledig',
-        'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+        'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.nacalculatie', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
         'mobiel.app', 'mobiel.offertes', 'mobiel.klanten', 'mobiel.werkorders', 'mobiel.planning', 'mobiel.artikelen', 'mobiel.voorraad', 'mobiel.inkoop',
         'mobiel.magazijn', 'mobiel.facturen', 'beheer',
     ];
@@ -103,13 +103,13 @@ return new class extends Migration
         foreach ($old as $right) {
             array_push($new, ...(self::MAP[$right] ?? []));
         }
-        // Everyone except the picker (who worked without prices) saw sales prices.
+        // Everyone except the picker (who worked without prices and customer details) saw sales prices and contact details.
         if (array_diff($old, ['orderpick', 'pwa', 'pwa.ontvangst', 'pwa.notities', 'nieuws']) !== []) {
-            $new[] = 'gegevens.verkoopprijzen';
+            array_push($new, 'gegevens.verkoopprijzen', 'gegevens.klantcontact');
         }
         // The pick and count screens of the mobile app followed the right Orders picken.
-        if (in_array('orderpick', $old, true) && in_array('mobiel.app', $new, true) || in_array('pwa.ontvangst', $old, true)) {
-            array_push($new, 'mobiel.magazijn', 'mobiel.voorraad');
+        if (in_array('orderpick', $old, true) && in_array('mobiel.app', $new, true)) {
+            $new[] = 'mobiel.magazijn';
         }
 
         return array_values(array_unique($new));

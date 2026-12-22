@@ -15,7 +15,7 @@ const props = defineProps<{ screen: 'list' | 'order' }>()
 const ReceiptList = defineAsyncComponent(() => import('@/views/orderpick/OrderpickReceiveView.vue'))
 const ReceiptOrder = defineAsyncComponent(() => import('@/views/orderpick/OrderpickReceiveOrderView.vue'))
 
-const allowed = computed(() => can('mobiel.voorraad') && moduleOn('orderpick') && moduleOn('ontvangst'))
+const allowed = computed(() => can('mobiel.magazijn|mobiel.voorraad') && moduleOn('orderpick') && moduleOn('ontvangst'))
 </script>
 
 <template>

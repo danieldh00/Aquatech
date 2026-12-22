@@ -191,7 +191,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             class="form-actions"
           >
             <UiButton
-v-if="can('inkoop.versturen')"
+              v-if="can('inkoop.versturen')"
               variant="primary"
               :busy="submit.busy.value"
               @click="send(order)"
@@ -223,7 +223,7 @@ v-if="can('inkoop.versturen')"
                 Prijs opslaan
               </UiButton>
               <UiButton
-                v-if="order.status === 'offerte_ontvangen'"
+                v-if="order.status === 'offerte_ontvangen' && can('inkoop.versturen')"
                 variant="primary"
                 :busy="submit.busy.value"
                 @click="convert(order)"

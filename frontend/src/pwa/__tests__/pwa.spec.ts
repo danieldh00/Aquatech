@@ -48,9 +48,11 @@ describe('screensFor', () => {
     expect(labels).toContain('Picken')
   })
 
-  it('opens Ontvangen only with the right Mobiele app: Voorraad', () => {
-    expect(screensFor((right) => right === 'mobiel.magazijn', () => true).map((screen) => screen.label)).not.toContain('Ontvangen')
-    expect(screenAllowed('/ontvangst', (right) => right === 'mobiel.voorraad', () => true)).toBe(true)
+  it.each(['mobiel.magazijn', 'mobiel.voorraad'])('opens Ontvangen and Tellen with %s', (own) => {
+    const can = (right: string): boolean => right.split('|').includes(own)
+    expect(screensFor(can, () => true).map((screen) => screen.label)).toEqual(expect.arrayContaining(['Ontvangen', 'Tellen']))
+    expect(screenAllowed('/ontvangst', can, () => true)).toBe(true)
+    expect(screenAllowed('/ontvangst', (right) => right.split('|').includes('mobiel.klanten'), () => true)).toBe(false)
   })
 
   it('hides a part switched off in Beheer > Modules, and a part whose own module is off', () => {

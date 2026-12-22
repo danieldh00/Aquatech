@@ -68,7 +68,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
 });
 
 // Nacalculatie (ADR 0084): purchase prices and the cost per hour, so its own right on top of `werkorders`.
-Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:gegevens.marges', 'module:werkorders'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:gegevens.nacalculatie', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders/{workOrder}/costing', [CostingController::class, 'show'])->whereUuid('workOrder')->name('workorders.costing');
     Route::get('/workorders/{workOrder}/costing.xlsx', [CostingController::class, 'export'])->whereUuid('workOrder')->name('workorders.costing.export');
 });

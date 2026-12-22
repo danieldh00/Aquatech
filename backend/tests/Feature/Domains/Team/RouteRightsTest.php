@@ -50,7 +50,6 @@ final class RouteRightsTest extends TestCase
     /** @var list<string> DELETE routes for a part of a record, or for something of one's own. */
     private const array EDITOR_DELETES = [
         'api/admin/mail-templates/{key}', // back to the standard text
-        'api/admin/mail/graph-setup/{id}', // stops a running sign-in
         'api/admin/system-update/request', // withdraws the own request
         'api/articles/{article}/documents/{document}',
         'api/articles/{article}/image',

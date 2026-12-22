@@ -74,7 +74,7 @@ export function useWorkOrderEditor() {
   const canPlan = can('planning.bewerken')
   const canInvoice = can('facturen.bewerken+werkorders.bewerken') && moduleOn('facturen')
   const canWipe = can('systeem.volledig')
-  const canCost = can('gegevens.marges') && moduleOn('nacalculatie')
+  const canCost = can('gegevens.nacalculatie') && moduleOn('nacalculatie')
 
   const workOrder = ref<WorkOrder | null>(null)
   useRecordLabel(() => workOrder.value?.number)

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Team;
 
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\PdfText;
 use Tests\Support\WorkbookText;
 use Tests\TestCase;
 
@@ -127,6 +129,67 @@ final class SensitiveDataTest extends TestCase
         }
     }
 
+    public function test_costing_is_a_right_of_its_own_that_brings_cost_and_margin(): void
+    {
+        $workOrder = $this->records()['workOrder'];
+        $installer = User::factory()->withRights('werkorders.inzien', 'gegevens.marges', 'gegevens.inkoopprijzen')->create();
+        foreach (["/api/workorders/$workOrder/costing", "/api/workorders/$workOrder/costing.xlsx"] as $uri) {
+            $this->actingAs($installer)->getJson($uri)->assertForbidden();
+        }
+
+        $this->actingAs(User::factory()->withRights('werkorders.inzien', 'gegevens.nacalculatie')->create())->getJson("/api/workorders/$workOrder/costing.xlsx")->assertOk();
+        $this->assertContains('gegevens.inkoopprijzen', Rights::withNeeds(['gegevens.nacalculatie']));
+    }
+
+    public function test_the_transport_order_of_a_sales_shipment_hides_price_and_phone(): void
+    {
+        $shipment = $this->records()['shipment'];
+        $supplier = self::first('suppliers');
+        DB::table('sales_shipments')->where('id', $shipment)->update(['contact_name' => 'Contact', 'contact_phone' => '0612345678']);
+        $order = TransportOrder::query()->create(['number' => 'TO-1', 'sales_shipment_id' => $shipment, 'supplier_id' => $supplier, 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
+        $clerk = User::factory()->withRights('magazijn.volledig', 'inkoop.inzien')->create();
+
+        // The mail to the carrier takes the right of the send button.
+        $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => true])->assertForbidden();
+        $converted = $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => false])->assertOk();
+        $this->assertSame([], array_values((array) preg_grep('/_cents$|phone$/', self::keys($converted->json()))));
+
+        $seen = $this->pdf($clerk, $order->id);
+        $this->assertStringNotContainsString('0612345678', $seen);
+        $this->assertStringNotContainsString('Afgesproken prijs', $seen);
+        $full = $this->pdf($this->admin, $order->id);
+        $this->assertStringContainsString('0612345678', $full);
+        $this->assertStringContainsString('Afgesproken prijs', $full);
+    }
+
+    public function test_customer_searches_do_not_confirm_a_hidden_email_address(): void
+    {
+        $order = DB::table('web_orders')->where('email', '<>', '')->first(['id', 'email']);
+        $customer = DB::table('customers')->where('email', '<>', '')->first(['id', 'email']);
+        $this->assertNotNull($order);
+        $this->assertNotNull($customer);
+        assert(is_string($order->email) && is_string($customer->email));
+        foreach ([['/api/customers?q=', $customer->email], ['/api/quotes/customers?q=', $customer->email], ['/api/webshop/orders?q=', $order->email]] as [$uri, $email]) {
+            $this->assertNotSame([], $this->actingAs($this->admin)->getJson($uri.urlencode($email))->assertOk()->json('data'), $uri);
+            $this->assertSame([], $this->actingAs($this->viewer)->getJson($uri.urlencode($email))->assertOk()->json('data'), $uri);
+        }
+    }
+
+    public function test_sign_ups_leave_the_email_address_out(): void
+    {
+        DB::table('customers')->where('id', self::first('customers'))->update(['business_requested_at' => now(), 'price_group_id' => null]);
+        $this->assertContains('email', self::keys($this->actingAs($this->admin)->getJson('/api/price-agreements/sign-ups')->assertOk()->json()));
+        $this->assertNotContains('email', self::keys($this->actingAs($this->viewer)->getJson('/api/price-agreements/sign-ups')->assertOk()->json()));
+    }
+
+    public function test_only_an_administrator_changes_the_mail_account(): void
+    {
+        $clerk = User::factory()->withRights('instellingen.volledig')->withTwoFactor()->create();
+        $this->actingAs($clerk)->putJson('/api/admin/settings', ['mailSender' => 'info@example.test'])->assertUnprocessable()->assertJsonValidationErrors('mailSender');
+        $this->actingAs($clerk)->postJson('/api/admin/mail/graph-setup', ['sender' => 'info@example.test'])->assertForbidden();
+        $this->actingAs($this->admin)->putJson('/api/admin/settings', ['mailSender' => 'info@example.test'])->assertOk();
+    }
+
     public function test_the_search_box_neither_shows_nor_confirms_contact_details(): void
     {
         $customer = DB::table('customers')->where('email', '<>', '')->first(['id', 'name', 'email']);
@@ -218,6 +281,11 @@ final class SensitiveDataTest extends TestCase
         $bytes = (string) $this->actingAs($user)->get($uri)->assertOk()->getContent();
 
         return WorkbookText::texts($bytes);
+    }
+
+    private function pdf(User $user, string $order): string
+    {
+        return PdfText::of((string) $this->actingAs($user)->get("/api/purchasing/transport-orders/$order/pdf")->assertOk()->getContent());
     }
 
     /**

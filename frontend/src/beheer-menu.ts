@@ -82,7 +82,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Koppelingen',
     items: [
       { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen.volledig', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
-      { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
+      { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'instellingen.inzien', edit: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
       { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
       { label: 'Mollie', to: { name: 'mollie' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'mollie online betalen ideal betaling api sleutel key webadres webshop terugkeren live test' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },

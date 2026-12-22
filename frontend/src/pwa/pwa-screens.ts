@@ -28,8 +28,8 @@ export const PWA_SCREENS: readonly PwaScreen[] = [
   { label: 'Gesprek vastleggen', hint: 'WhatsApp of plakken', to: '/gesprek', icon: 'handshake', group: 'Inkoop', right: 'mobiel.inkoop+inkoop.bewerken', modules: ['pwa-inkoop', 'voorraad'], quick: true },
   { label: 'Inkooporders', hint: 'Status en datums', to: '/inkooporders', icon: 'truck', group: 'Inkoop', right: 'mobiel.inkoop', modules: ['pwa-inkoop', 'voorraad'], quick: true },
   { label: 'Picken', hint: 'Orders verzamelen', to: '/picken', icon: 'box', group: 'Magazijn', right: 'mobiel.magazijn', modules: ['pwa-magazijn', 'orderpick'], quick: true },
-  { label: 'Ontvangen', hint: 'Scannen', to: '/ontvangst', icon: 'clipboard', group: 'Magazijn', right: 'mobiel.voorraad', modules: ['pwa-magazijn', 'orderpick', 'ontvangst'], quick: true },
-  { label: 'Tellen', hint: 'Voorraadtelling', to: '/tellen', icon: 'table', group: 'Magazijn', right: 'mobiel.voorraad', modules: ['pwa-magazijn', 'orderpick', 'voorraadtelling'], quick: true },
+  { label: 'Ontvangen', hint: 'Scannen', to: '/ontvangst', icon: 'clipboard', group: 'Magazijn', right: 'mobiel.magazijn|mobiel.voorraad', modules: ['pwa-magazijn', 'orderpick', 'ontvangst'], quick: true },
+  { label: 'Tellen', hint: 'Voorraadtelling', to: '/tellen', icon: 'table', group: 'Magazijn', right: 'mobiel.magazijn|mobiel.voorraad', modules: ['pwa-magazijn', 'orderpick', 'voorraadtelling'], quick: true },
   // Last: everyone with the app has it, and the tab bar has room for only a few of the screens.
   { label: 'Notities', hint: 'Taken en notities', to: '/notities', icon: 'news', group: 'Werk', right: 'mobiel.app', modules: ['pwa-notities'], quick: true },
 ]

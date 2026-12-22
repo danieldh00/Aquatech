@@ -5,7 +5,7 @@ bump: minor
 
 ## Nieuws
 - [beheer] Per rol stel je nu per domein in wat iemand mag: Geen, Inzien, Bewerken of Volledig, met extra acties zoals Terugbetalen of Correctie boeken (Beheer > Rollen). Begin eventueel vanaf een sjabloon, zoals Picker / Magazijn.
-- [beheer] Inkoopprijzen, marges, verkoopprijzen en contactgegevens van klanten zet je per rol apart aan of uit. Uit betekent echt weg: ook in exports, pdf's, de mobiele app en de AI-koppeling.
+- [beheer] Inkoopprijzen, marges, nacalculatie, verkoopprijzen en contactgegevens van klanten zet je per rol apart aan of uit. Uit betekent echt weg: ook in exports, pdf's, de mobiele app en de AI-koppeling.
 - [beheer] Bestaande rollen houden alles wat ze konden. Loop ze na en zet lager wat niet nodig is.
 - Mag je iets alleen inzien, dan zie je het scherm zonder knoppen om te wijzigen.
 

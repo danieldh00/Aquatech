@@ -109,7 +109,8 @@ final class Rights
     /** @var array<string, array{string, string}> The sensitive-data groups: label and description. */
     public const array SENSITIVE = [
         'inkoopprijzen' => ['Inkoopprijzen & kostprijs', 'Inkoopprijs, kostprijs, vrachtkosten, prijslijsten van leveranciers en bedragen op inkooporders.'],
-        'marges' => ['Marges & nacalculatie', 'Marge in procenten en euro\'s en de nacalculatie van werkorders.'],
+        'marges' => ['Marges', 'Marge in procenten en euro\'s op artikelen, offertes en in rapporten.'],
+        'nacalculatie' => ['Nacalculatie & winst', 'Kosten, opbrengst en marge per werkorder en zending, de kostprijs per uur en de KPI\'s winst en marge.'],
         'verkoopprijzen' => ['Verkoopprijzen & omzet', 'Bedragen op verkooporders, omzet-KPI\'s en het verkooprapport.'],
         'klantcontact' => ['Klant-contactgegevens', 'Telefoonnummer en e-mailadres van klanten.'],
     ];
@@ -127,8 +128,10 @@ final class Rights
         'werkorders.bewerken' => ['gegevens.klantcontact'],
         'planning.bewerken' => ['gegevens.klantcontact'],
         'artikelen.prijzen' => ['gegevens.inkoopprijzen'],
-        'artikelen.importexport' => ['gegevens.inkoopprijzen'],
+        // An import writes prices, so it takes the right to change them.
+        'artikelen.importexport' => ['artikelen.prijzen'],
         'inkoop.bewerken' => ['gegevens.inkoopprijzen'],
+        'gegevens.nacalculatie' => ['gegevens.inkoopprijzen', 'gegevens.marges'],
         'facturen.inzien' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
     ];
 
@@ -146,7 +149,7 @@ final class Rights
         'offertes' => 'offertes.inzien',
         'klanten' => 'klanten.inzien',
         'facturen' => 'facturen.inzien',
-        'nacalculatie' => 'gegevens.marges',
+        'nacalculatie' => 'gegevens.nacalculatie',
         'nieuws' => 'nieuws.bewerken',
         'uitvoerder' => 'werkorders.uitvoerder',
         'plannen' => 'plannen.inzien',

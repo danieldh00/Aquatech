@@ -174,6 +174,7 @@ async function save(): Promise<void> {
         <UiCard title="Tarieven en marge">
           <UiFormGrid :columns="3">
             <UiField
+              v-if="can('gegevens.verkoopprijzen')"
               v-slot="{ id, describedBy, invalid }"
               label="Uurtarief (excl. btw)"
               :error="submit.fieldError('hourly_rate_cents')"
@@ -187,6 +188,7 @@ async function save(): Promise<void> {
               />
             </UiField>
             <UiField
+              v-if="can('gegevens.nacalculatie')"
               v-slot="{ id, describedBy, invalid }"
               label="Kostprijs per uur"
               :error="submit.fieldError('hourly_cost_cents')"
@@ -200,6 +202,7 @@ async function save(): Promise<void> {
               />
             </UiField>
             <UiField
+              v-if="can('gegevens.verkoopprijzen')"
               v-slot="{ id, describedBy, invalid }"
               label="Voorrijkosten"
               :error="submit.fieldError('call_out_cents')"
@@ -213,6 +216,7 @@ async function save(): Promise<void> {
               />
             </UiField>
             <UiField
+              v-if="can('gegevens.marges')"
               v-slot="{ id, describedBy, invalid }"
               label="Minimale marge (%)"
               hint="0 = geen waarschuwing"
@@ -227,6 +231,7 @@ async function save(): Promise<void> {
               />
             </UiField>
             <UiField
+              v-if="can('gegevens.marges')"
               v-slot="{ id, describedBy, invalid }"
               label="Opslag op materiaal (%)"
               :error="submit.fieldError('markup_bp')"

@@ -20,12 +20,12 @@ final class RightsPerDomainMigrationTest extends TestCase
     public static function roles(): array
     {
         return [
-            'stock' => [['voorraad'], ['artikelen.volledig', 'artikelen.prijzen', 'artikelen.importexport', 'voorraad.volledig', 'voorraad.correctie', 'inkoop.volledig', 'inkoop.versturen', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen'], ['magazijn.inzien', 'verkooporders.inzien', 'beheer']],
-            'picker' => [['orderpick'], ['magazijn.volledig', 'magazijn.labels', 'verkooporders.inzien', 'voorraad.bewerken'], ['gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'inkoop.inzien', 'mobiel.app']],
-            'picker with the app' => [['orderpick', 'pwa'], ['mobiel.app', 'mobiel.magazijn', 'mobiel.voorraad'], ['gegevens.inkoopprijzen', 'mobiel.klanten']],
+            'stock' => [['voorraad'], ['artikelen.volledig', 'artikelen.prijzen', 'artikelen.importexport', 'voorraad.volledig', 'voorraad.correctie', 'inkoop.volledig', 'inkoop.versturen', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen'], ['magazijn.inzien', 'verkooporders.inzien', 'gegevens.nacalculatie', 'beheer']],
+            'picker' => [['orderpick'], ['magazijn.volledig', 'magazijn.labels'], ['verkooporders.inzien', 'voorraad.inzien', 'gegevens.klantcontact', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'inkoop.inzien', 'mobiel.app']],
+            'picker with the app' => [['orderpick', 'pwa'], ['mobiel.app', 'mobiel.magazijn'], ['voorraad.inzien', 'gegevens.inkoopprijzen', 'mobiel.klanten']],
             'planner needs work orders' => [['planning'], ['planning.volledig', 'werkorders.volledig', 'gegevens.verkoopprijzen'], ['klanten.inzien']],
             'installer' => [['uitvoerder', 'pwa', 'pwa.werkbon', 'pwa.planning'], ['werkorders.volledig', 'werkorders.uitvoerder', 'mobiel.werkorders', 'mobiel.planning'], ['gegevens.inkoopprijzen']],
-            'costing' => [['nacalculatie'], ['werkorders.volledig', 'gegevens.marges', 'gegevens.inkoopprijzen'], ['inkoop.inzien']],
+            'costing' => [['nacalculatie'], ['werkorders.volledig', 'gegevens.nacalculatie', 'gegevens.klantcontact'], ['inkoop.inzien']],
             'sales' => [['plannen.goedkeuren', 'offertes.alle', 'klanten'], ['plannen.bewerken', 'plannen.alle', 'plannen.goedkeuren', 'offertes.volledig', 'offertes.versturen', 'offertes.alle', 'klanten.volledig', 'klanten.exporteren'], ['gegevens.inkoopprijzen', 'plannen.volledig']],
             'invoices' => [['facturen', 'pwa', 'pwa.facturen'], ['facturen.volledig', 'facturen.crediteren', 'facturen.boekhouding', 'mobiel.facturen'], ['gegevens.marges']],
             'editor' => [['nieuws'], ['nieuws.volledig'], ['gegevens.verkoopprijzen']],
@@ -49,9 +49,8 @@ final class RightsPerDomainMigrationTest extends TestCase
         foreach ($never as $right) {
             $this->assertNotContains($right, $rights);
         }
-        // Everyone read the news and saw contact details.
+        // Everyone read the news.
         $this->assertContains('nieuws.inzien', $rights);
-        $this->assertContains('gegevens.klantcontact', $rights);
     }
 
     public function test_every_new_key_exists_and_an_admin_role_gets_the_whole_catalogue(): void

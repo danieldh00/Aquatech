@@ -16,7 +16,7 @@ export const ALL_RIGHTS: readonly string[] = [
   'nieuws.inzien', 'nieuws.bewerken', 'nieuws.volledig',
   'instellingen.inzien', 'instellingen.bewerken', 'instellingen.volledig',
   'systeem.inzien', 'systeem.bewerken', 'systeem.volledig',
-  'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+  'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.nacalculatie', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
   'mobiel.app', 'mobiel.offertes', 'mobiel.klanten', 'mobiel.werkorders', 'mobiel.planning', 'mobiel.artikelen', 'mobiel.voorraad', 'mobiel.inkoop', 'mobiel.magazijn', 'mobiel.facturen',
   'beheer',
 ]

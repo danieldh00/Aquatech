@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing\Shipments\Transport;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\Shipments\Shipment;
 use App\Domains\Purchasing\Shipments\ShipmentData;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\SalesShipments\SalesShipmentData;
 use App\Models\User;
@@ -56,9 +57,9 @@ final class TransportOrderController
         return new JsonResponse($this->detailOf($transportOrder, $data));
     }
 
-    public function pdf(TransportOrder $transportOrder, TransportOrderPdf $pdf): Response
+    public function pdf(TransportOrder $transportOrder, TransportOrderPdf $pdf, Request $request): Response
     {
-        return new Response($pdf->render($transportOrder), 200, [
+        return new Response($pdf->render($transportOrder, ! SensitiveData::hides(SensitiveData::PURCHASE, $this->actor($request)), ! SensitiveData::hides(SensitiveData::CONTACT, $this->actor($request))), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$pdf->fileName($transportOrder).'"',
             'Cache-Control' => 'private, no-store',

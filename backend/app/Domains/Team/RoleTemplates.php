@@ -31,7 +31,7 @@ final class RoleTemplates
             'artikelen.prijzen', 'artikelen.importexport', 'voorraad.correctie', 'inkoop.versturen', 'gegevens.inkoopprijzen', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
         ]],
         'boekhouding' => ['label' => 'Boekhouding', 'levels' => [0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 3, 1, 0, 1, 1, 0], 'extra' => [
-            'offertes.alle', 'facturen.crediteren', 'facturen.boekhouding', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
+            'offertes.alle', 'facturen.crediteren', 'facturen.boekhouding', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.nacalculatie', 'gegevens.verkoopprijzen', 'gegevens.klantcontact',
         ]],
     ];
 

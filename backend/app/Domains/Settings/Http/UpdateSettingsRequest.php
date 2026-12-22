@@ -7,6 +7,7 @@ use App\Domains\Settings\SettingDefinition;
 use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Settings\SettingsText;
 use App\Domains\Settings\SettingType;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -32,9 +33,16 @@ final class UpdateSettingsRequest extends FormRequest
     {
         return [function (Validator $validator): void {
             $general = SettingsRegistry::general();
+            $user = $this->user();
+            $admin = $user instanceof User && $user->hasRight('beheer');
             foreach ($this->all() as $key => $value) {
                 $key = (string) $key;
                 $definition = $general[$key] ?? null;
+                if (! $admin && in_array($key, SettingsRegistry::ADMIN_ONLY, true)) {
+                    $validator->errors()->add($key, SettingsText::get('admin_only'));
+
+                    continue;
+                }
                 $problem = $definition === null ? SettingsText::get('unknown') : self::problem($definition, $value);
                 if ($problem !== null) {
                     $validator->errors()->add($key, $problem);
