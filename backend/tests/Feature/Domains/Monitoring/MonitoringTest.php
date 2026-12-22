@@ -372,7 +372,7 @@ final class MonitoringTest extends TestCase
         return app(Monitor::class)->withUptime(fn (): ?float => null);
     }
 
-    /** A job that has waited 30 minutes: the queue worker is not running. */
+    /** A waiting long job is no incident while the long worker is busy; the normal queue keeps its threshold. */
     public function test_a_long_job_may_wait_while_the_worker_for_long_work_is_busy(): void
     {
         $this->stuckJob('long');
@@ -396,6 +396,7 @@ final class MonitoringTest extends TestCase
         $this->assertSame(1, MonitorIncident::query()->where('check_key', 'wachtrij')->where('state', 'open')->count());
     }
 
+    /** A job that has waited 30 minutes: the queue worker is not running. */
     private function stuckJob(string $queue = 'default'): void
     {
         $at = CarbonImmutable::now()->subMinutes(30)->getTimestamp();
