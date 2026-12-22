@@ -155,6 +155,13 @@ image_build() {
   case "$image" in *@sha256:*) image="${image##*@sha256:}"; printf '%s' "${image:0:12}" ;; esac
 }
 
+# The full commit an image was built from: the label images.yml sets, else APP_VERSION of the app image. Empty when the
+# image carries neither (built before the label existed).
+image_commit() {
+  docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}{{println}}{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null \
+    | sed -nE 's/^(APP_VERSION=0\.0\.0-)?([0-9a-f]{40})$/\2/p' | head -n1 || true
+}
+
 # Restart count and out-of-memory flag per compose service of this stack, as a JSON list for status.json (Bewaking
 # check `containers`, Melding: TAK-0311). `[]` when Docker gives nothing. Only plain service names; never fatal.
 container_health_json() {

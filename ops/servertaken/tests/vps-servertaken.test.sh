@@ -13,7 +13,7 @@ mkdir -p "$WORK/bin" "$FAKE_STATE" "$FAKE_REPO/deploy/vps" "$FAKE_REPO/ops/serve
 LIST="$REPO_SRC/backend/resources/servertaken/vps.txt"
 cp "$REPO_SRC/deploy/vps/servertaken.sh" "$FAKE_REPO/deploy/vps/"
 cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
-: >"$FAKE_REPO/ops/servertaken/lib.sh"
+cp "$REPO_SRC/ops/servertaken/lib.sh" "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
 for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving; do
@@ -97,7 +97,7 @@ run --yes || fail "second run"
 [ "$(calls)" = "0001 0002 0006 0021 0021 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
-node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 6 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 7 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
 grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
 run || fail "third run"
 grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"

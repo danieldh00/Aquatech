@@ -159,6 +159,12 @@ test('task 040 only puts the servertaken on the fixed commit; switching to devel
   assert.match(source, /two_step ontwikkelomgeving "\$question" "\$\{ARGS\[1\]\}"/);
 });
 
+test('task 041 only puts the servertaken on the fixed commit (Melding: TAK-0336)', () => {
+  assert.ok(taskIds().includes('041-servertaken-zelfde-commit'));
+  const body = /^hosttask_041_servertaken_zelfde_commit\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /^\s*hosttask_039_servertaken_audit_herstel\s*$/);
+});
+
 test('ontwikkelomgeving-check works on a stack .env without IMAGE_CHANNEL and TESTDATA', () => {
   const os = require('node:os');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'servertaken-'));

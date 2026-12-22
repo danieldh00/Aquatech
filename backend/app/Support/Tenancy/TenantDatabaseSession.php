@@ -5,6 +5,7 @@ namespace App\Support\Tenancy;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Database\QueryException;
 use stdClass;
 use Throwable;
 use WeakMap;
@@ -18,11 +19,18 @@ use WeakMap;
  * Set just before the first query of a connection, never when it is only created: a command that never queries
  * (config:cache, route:cache in the image build) does not connect. Set again after a reconnect, and after a
  * rollback that undid it (PostgreSQL rolls a SET inside a transaction back with it). While the table `tenants` does
- * not exist yet or is empty (a fresh migrate, run by the owner) nothing is set, and it is tried again at the next
- * query, without a query that could fail inside a migration's transaction.
+ * not exist yet or is empty (a fresh migrate, run by the owner) no organisation is set, and it is tried again at the
+ * next query.
+ *
+ * One statement finds the organisation and sets it, because every web request opens a new connection (Melding:
+ * TAK-0337). Only inside a transaction the table is looked up first: there a query on a missing table would break
+ * the migration that is running.
  */
 final class TenantDatabaseSession
 {
+    /** SQLSTATE of a query on a table that does not exist. */
+    private const string UNDEFINED_TABLE = '42P01';
+
     /** @var WeakMap<Connection, stdClass>|null per connection: pending (bool), level (transaction level of the set) */
     private static ?WeakMap $states = null;
 
@@ -61,14 +69,11 @@ final class TenantDatabaseSession
         // Before the queries below, which pass through this hook too.
         $state->pending = false;
         try {
-            $tenantId = self::tenantId($connection);
-            if ($tenantId === null) {
+            if (self::setTenant($connection)) {
+                $state->level = $connection->transactionLevel();
+            } else {
                 $state->pending = true;
-
-                return;
             }
-            $connection->select("select set_config('app.tenant_id', ?, false)", [$tenantId]);
-            $state->level = $connection->transactionLevel();
         } catch (Throwable $error) {
             $state->pending = true;
 
@@ -76,14 +81,24 @@ final class TenantDatabaseSession
         }
     }
 
-    /** The organisation (ADR 0011: the oldest row of `tenants`, as Tenancy), or null before it exists. */
-    private static function tenantId(Connection $connection): ?string
+    /**
+     * Sets the organisation (ADR 0011: the oldest row of `tenants`, as Tenancy). False while there is none yet.
+     */
+    private static function setTenant(Connection $connection): bool
     {
-        if ($connection->scalar("select to_regclass('tenants') is not null") !== true) {
-            return null;
+        if ($connection->transactionLevel() > 0 && $connection->scalar("select to_regclass('tenants') is not null") !== true) {
+            return false;
         }
-        $id = $connection->scalar('select id from tenants order by created_at limit 1');
+        try {
+            $id = $connection->scalar("select set_config('app.tenant_id', (select id::text from tenants order by created_at limit 1), false)");
+        } catch (QueryException $error) {
+            if ($error->getCode() === self::UNDEFINED_TABLE) {
+                return false;
+            }
 
-        return is_string($id) ? $id : null;
+            throw $error;
+        }
+
+        return is_string($id) && $id !== '';
     }
 }

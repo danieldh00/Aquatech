@@ -318,6 +318,7 @@ HOST_TASK_IDS=(
   038-hersteltest-zonder-oude-app
   039-servertaken-audit-herstel
   040-servertaken-ontwikkelomgeving
+  041-servertaken-zelfde-commit
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -650,6 +651,12 @@ hosttask_039_servertaken_audit_herstel() {
 # 0023 arrives on the server. Only puts the servertaken of hub-prod on the fixed commit; switching apps01 to develop is a
 # separate, conscious step (`servertaken.sh ontwikkelomgeving aan`). Restarts nothing.
 hosttask_040_servertaken_ontwikkelomgeving() {
+  hosttask_039_servertaken_audit_herstel
+}
+
+# Task 041 (Melding: TAK-0336): servertaak 0002 only starts an app and a web image of the same commit. Only puts the
+# servertaken of hub-prod on the fixed commit. Restarts nothing.
+hosttask_041_servertaken_zelfde_commit() {
   hosttask_039_servertaken_audit_herstel
 }
 
