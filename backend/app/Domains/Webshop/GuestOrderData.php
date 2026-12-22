@@ -35,7 +35,7 @@ final class GuestOrderData implements GuestDataSource
 
     public function blockers(string $email): array
     {
-        $numbers = PersonScrub::strings($this->orders($email)->where('status', WebOrder::NEW)->orderBy('number')->pluck('number')->all());
+        $numbers = PersonScrub::strings($this->orders($email)->unfinished()->orderBy('number')->pluck('number')->all());
 
         return $numbers === [] ? [] : ['Webshopbestelling nog niet verzonden of geannuleerd: '.implode(', ', $numbers)];
     }
@@ -49,14 +49,14 @@ final class GuestOrderData implements GuestDataSource
     }
 
     /**
-     * The guest orders that are past the retention period: shipped or cancelled, placed `$days` days ago or more, not
+     * The guest orders that are past the retention period: shipped, cancelled or done by a work order, placed `$days` days ago or more, not
      * anonymised yet.
      *
      * @return Builder<WebOrder>
      */
     public function retention(int $days): Builder
     {
-        return $this->guestOrders()->where('status', '!=', WebOrder::NEW)->where('email', '!=', PersonScrub::EMAIL)
+        return $this->guestOrders()->finished()->where('email', '!=', PersonScrub::EMAIL)
             ->where('created_at', '<', now()->subDays($days));
     }
 

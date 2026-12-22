@@ -39,7 +39,7 @@ function target(item: ChainItem): RouteLocationRaw {
     case 'order':
       return { name: 'order', params: { id: item.id } }
     case 'work_order':
-      return { name: 'workOrder', params: { id: item.id } }
+      return { name: 'workorder', params: { id: item.id } }
     case 'invoice':
       return { name: 'invoice', params: { id: item.id } }
     default:

@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Material used on a work order (ADR 0080): positive = used, negative = returned. A line with a known article takes it
- * from stock through the domain Stock; `stock_article_id` and `stock_booked` remember what it took.
+ * Material used on a work order (ADR 0080): positive = used, negative = returned. Registering reserves
+ * the material; it leaves the stock when the nacalculatie is made final (ADR 0170). `stock_article_id` and `stock_booked`
+ * are what a line took from stock before that rule.
+ * `unit_price_cents` (excl. VAT) and `vat_rate` are its own price on an invoice without a quote, else the article's.
  *
  * @property string $id
  * @property string $tenant_id
@@ -22,6 +24,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $description
  * @property string $unit
  * @property int $quantity_hundredths
+ * @property int|null $unit_price_cents
+ * @property int|null $vat_rate
  * @property string $note
  * @property string|null $client_id
  * @property string|null $stock_article_id
@@ -37,7 +41,7 @@ final class WorkOrderMaterial extends Model
     protected $table = 'work_order_materials';
 
     public const array COLUMNS = [
-        'id', 'work_order_id', 'user_id', 'user_name', 'used_on', 'article_id', 'code', 'description', 'unit', 'quantity_hundredths', 'note',
+        'id', 'work_order_id', 'user_id', 'user_name', 'used_on', 'article_id', 'code', 'description', 'unit', 'quantity_hundredths', 'unit_price_cents', 'vat_rate', 'note',
         'client_id', 'stock_article_id', 'stock_booked', 'created_by', 'created_at', 'updated_at',
     ];
 
@@ -54,6 +58,8 @@ final class WorkOrderMaterial extends Model
         return [
             'used_on' => 'immutable_date',
             'quantity_hundredths' => 'integer',
+            'unit_price_cents' => 'integer',
+            'vat_rate' => 'integer',
             'stock_booked' => 'integer',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

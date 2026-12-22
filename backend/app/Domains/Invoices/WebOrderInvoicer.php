@@ -41,6 +41,10 @@ final class WebOrderInvoicer
             return null;
         }
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
+        // Its material went to a work order: that one makes the invoice (ADR 0170).
+        if ($order?->status === WebOrder::WORK_ORDER) {
+            return null;
+        }
         // On account with shipments: one invoice per shipment (TAK-0045), unless the whole order was invoiced before.
         if ($order !== null && $order->paid_at === null && Shipment::query()->where('web_order_id', $orderId)->exists()
             && ! Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_shipment_id')->whereNull('web_order_change_id')->exists()) {
@@ -79,6 +83,18 @@ final class WebOrderInvoicer
 
             return is_string($id) ? $this->book->fresh($id) : null;
         }
+    }
+
+    /**
+     * The invoice of an order as a draft, without making it: for the work order that took the order over (ADR 0170).
+     *
+     * @return Draft|null
+     */
+    public function orderDraft(string $orderId): ?array
+    {
+        $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
+
+        return $order === null ? null : [...$this->draft($order), 'invoice_date' => null, 'reference' => 'Bestelling '.$order->number];
     }
 
     /**
@@ -309,9 +325,11 @@ final class WebOrderInvoicer
     }
 
     /**
+     * An address as text, one part per line.
+     *
      * @param  array<string, string>  $address
      */
-    private static function addressText(array $address): string
+    public static function addressText(array $address): string
     {
         $street = trim(self::field($address, 'street').' '.self::field($address, 'house_number'));
         $city = trim(self::field($address, 'postcode').' '.self::field($address, 'city'));

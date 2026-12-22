@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, provide } from 'vue'
+import { defineAsyncComponent, provide, ref } from 'vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -17,6 +17,9 @@ import WorkOrderCustomerCard from './WorkOrderCustomerCard.vue'
 import WorkOrderPlanningCard from './WorkOrderPlanningCard.vue'
 import WorkOrderStepsCard from './WorkOrderStepsCard.vue'
 import WorkOrderMaterialsCard from './WorkOrderMaterialsCard.vue'
+import WorkOrderExtrasCard from './WorkOrderExtrasCard.vue'
+import WorkOrderOtherCostsCard from './WorkOrderOtherCostsCard.vue'
+import WorkOrderSourceCard from './WorkOrderSourceCard.vue'
 import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
@@ -34,7 +37,10 @@ const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNaca
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
 const editor = useWorkOrderEditor()
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, describe, discard, exportExcel, form, headColumns, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+
+/** Where a new work order comes from; only an empty one has a form to fill in. */
+const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
 </script>
 
 <template>
@@ -46,7 +52,7 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
     >{{ saved }}</span>
     <span class="wo-head__spacer" />
     <label
-      v-if="workOrder || isNew"
+      v-if="workOrder"
       class="wo-head__status"
     >
       <span>Status</span>
@@ -209,7 +215,18 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
     </p>
 
     <template v-else-if="isNew || workOrder">
-      <UiEditArea right="werkorders.bewerken" note>
+      <UiEditArea
+        v-if="isNew"
+        right="werkorders.bewerken"
+        note
+      >
+        <WorkOrderSourceCard v-model="source" />
+      </UiEditArea>
+      <UiEditArea
+        v-if="!isNew || source === 'empty'"
+        right="werkorders.bewerken"
+        :note="!isNew"
+      >
         <div class="wo-cols">
           <WorkOrderCustomerCard />
           <WorkOrderPlanningCard />
@@ -328,9 +345,17 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
 
           <WorkOrderMaterialsCard />
 
+          <WorkOrderOtherCostsCard />
+
           <WorkOrderStockCard />
 
           <WorkOrderBookingsCard />
+
+          <WorkOrderExtrasCard
+            v-if="offlineSince === null"
+            :work-order="workOrder"
+            @changed="extrasChanged"
+          />
 
           <UiCard title="Oplevering">
             <UiFormGrid :columns="2">
@@ -375,8 +400,10 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
 
         <WerkorderNacalculatie
           v-if="canCost && offlineSince === null && workOrder.id"
-          :key="`${String(workOrder.revision)}-${String(workOrder.hours.length)}-${String(workOrder.materials.length)}`"
+          :key="workOrder.id"
           :work-order-id="workOrder.id"
+          :version="JSON.stringify([workOrder.revision, workOrder.status, workOrder.hours.map((hour) => [hour.id, hour.minutes]), workOrder.materials.map((line) => [line.id, line.quantity_hundredths, line.article_id]), extrasVersion])"
+          @finalized="costingFinalized"
         />
 
         <UiCard

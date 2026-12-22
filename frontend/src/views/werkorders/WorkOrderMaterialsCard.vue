@@ -2,11 +2,18 @@
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import { formatHundredths } from '@/api/workorders'
+import { formatHundredths, type PlannedMaterial } from '@/api/workorders'
+import { centsToInput, inputToCents } from '@/utils/money'
+import WorkOrderArticleSearch from './WorkOrderArticleSearch.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Materialen of the work order: the planned material. */
-const { addPlannedMaterial, hoursOf, materialList, pickedCount, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
+const { addPlannedMaterial, canPrice, hoursOf, materialList, pickedCount, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
+
+/** A loose line on a work order without a quote has no price of its own yet; anything else is priced by the article, quote or order. */
+function priced(material: PlannedMaterial): boolean {
+  return canPrice && material.article_id === null && !material.from_order && workOrder.value?.quote_id === null
+}
 </script>
 
 <template>
@@ -41,6 +48,19 @@ const { addPlannedMaterial, hoursOf, materialList, pickedCount, removePlannedMat
             :class="{ 'wo-done': material.picked }"
           />
           <span class="wo-sub">{{ material.code }}</span>
+          <span
+            v-if="priced(material)"
+            class="wo-mat__price"
+          >
+            €
+            <UiInput
+              :model-value="centsToInput(material.unit_price_cents)"
+              inputmode="decimal"
+              :aria-label="`Prijs excl. btw ${material.description}`"
+              placeholder="Prijs excl. btw"
+              @change="material.unit_price_cents = inputToCents(($event.target as HTMLInputElement).value) ?? null"
+            />
+          </span>
         </div>
         <UiInput
           :model-value="formatHundredths(material.quantity_hundredths)"
@@ -62,12 +82,17 @@ const { addPlannedMaterial, hoursOf, materialList, pickedCount, removePlannedMat
           ×
         </UiButton>
       </div>
-      <UiButton
-        variant="secondary"
-        @click="addPlannedMaterial"
-      >
-        + Materiaal
-      </UiButton>
+      <div class="wo-mat__add">
+        <WorkOrderArticleSearch
+          label="+ Artikel"
+          hint="Wordt gereserveerd zodra je opslaat."
+          :work-order-id="workOrder.id"
+          @pick="addPlannedMaterial"
+        />
+        <UiButton @click="addPlannedMaterial()">
+          + Los materiaal
+        </UiButton>
+      </div>
     </UiCard>
   </template>
 </template>

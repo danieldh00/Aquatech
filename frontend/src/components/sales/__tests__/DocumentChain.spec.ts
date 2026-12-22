@@ -22,7 +22,7 @@ function router() {
       { path: '/', component: blank },
       { path: '/offertes/:id', name: 'quote', component: blank },
       { path: '/bestellingen/:id', name: 'order', component: blank },
-      { path: '/werkorders/:id', name: 'workOrder', component: blank },
+      { path: '/werkorders/:id', name: 'workorder', component: blank },
       { path: '/facturen/:id', name: 'invoice', component: blank },
       { path: '/zendingen/:id', name: 'shipment', component: blank },
     ],

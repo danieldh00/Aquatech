@@ -165,6 +165,7 @@ onBeforeUnmount(() => {
 function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
   if (order.status === 'geannuleerd') return 'danger'
   if (order.status === 'verzonden') return 'success'
+  if (order.status === 'werkorder') return 'info'
   return 'info'
 }
 </script>

@@ -30,6 +30,7 @@ import {
   updateWorkOrder,
   WORK_ORDER_STATUSES,
   workOrderDate,
+  type OtherCost,
   type PlannedMaterial,
   type StaffMember,
   type WorkOrderHour,
@@ -40,6 +41,7 @@ import {
   type WorkOrderInput,
   type WorkOrderStep,
 } from '@/api/workorders'
+import type { ExtraArticle } from '@/api/workorder-extras'
 import type { SortState } from '@/components/ui/sort'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
@@ -54,6 +56,7 @@ import {
   type QueuedBooking,
 } from '@/offline/werkorders-offline'
 import { can, moduleOn, session } from '@/session'
+import { centsToInput, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -74,6 +77,7 @@ export function useWorkOrderEditor() {
   const canPlan = can('planning.bewerken')
   const canInvoice = can('facturen.bewerken+werkorders.bewerken') && moduleOn('facturen')
   const canWipe = can('systeem.volledig')
+  const canPrice = can('gegevens.projectbedragen')
   const canCost = can('gegevens.nacalculatie') && moduleOn('nacalculatie')
 
   const workOrder = ref<WorkOrder | null>(null)
@@ -189,7 +193,7 @@ export function useWorkOrderEditor() {
   const editingHours = ref<string | null>(null)
   const editingMaterial = ref<string | null>(null)
   const reportForm = reactive({ notes: '', completedOn: '', signedBy: '' })
-  const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
+  const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', price: '', note: '' })
 
   const saving = useSubmit()
   const booking = useSubmit()
@@ -250,7 +254,6 @@ export function useWorkOrderEditor() {
     { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortable: true },
     { key: 'free', label: 'Voorraad', align: 'right' as const, sortable: true },
     { key: 'state', label: 'Status' },
-    { key: 'book', label: 'Boeken' },
   ]
 
   const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
@@ -261,7 +264,6 @@ export function useWorkOrderEditor() {
   const stockRows = ref<StockRow[]>([])
   const notInStock = ref<UnreservedLine[]>([])
   const chooseSubItem = ref<UnreservedLine[]>([])
-  const stockQuantity = reactive<Record<string, string>>({})
   const stockSort = ref<SortState | undefined>(undefined)
   const stockPage = ref(1)
   const stockPageSize = ref(25)
@@ -285,6 +287,7 @@ export function useWorkOrderEditor() {
   })
   const stepList = ref<WorkOrderStep[]>([])
   const materialList = ref<PlannedMaterial[]>([])
+  const otherCostList = ref<OtherCost[]>([])
   const PHASES = [
     { key: 'voorbereiding', label: 'Voorbereiding' },
     { key: 'uitvoering', label: 'Uitvoering' },
@@ -312,9 +315,21 @@ export function useWorkOrderEditor() {
     return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
   }
 
-  /** Adds an empty planned material. */
-  function addPlannedMaterial(): void {
-    materialList.value.push({ id: crypto.randomUUID().slice(0, 8), article_id: null, code: '', description: '', quantity_hundredths: 100, unit: 'st', picked: false })
+  /** Adds a planned material: an article (reserved after saving), or an empty line. */
+  function addPlannedMaterial(article?: ExtraArticle): void {
+    materialList.value.push({
+      id: crypto.randomUUID().slice(0, 8), article_id: article?.id ?? null, code: article?.code ?? '', description: article?.name ?? '', quantity_hundredths: 100,
+      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false,
+    })
+  }
+
+  function addOtherCost(): void {
+    otherCostList.value.push({ id: crypto.randomUUID().slice(0, 8), description: '', quantity_hundredths: 100, unit_price_cents: 0, vat_rate: 21 })
+  }
+
+  /** Removes a line of other costs (saved with Opslaan). */
+  function removeOtherCost(costId: string): void {
+    otherCostList.value = otherCostList.value.filter((cost) => cost.id !== costId)
   }
 
   /** Removes a planned material from the list (saved with Opslaan). */
@@ -334,6 +349,7 @@ export function useWorkOrderEditor() {
     if (keepInput) return
     stepList.value = current.data.steps.map((step) => ({ ...step }))
     materialList.value = current.data.materials.map((material) => ({ ...material }))
+    otherCostList.value = current.data.other_costs.map((cost) => ({ ...cost }))
     form.title = current.title
     form.customerName = current.customer.name ?? ''
     form.customerContact = current.customer.contact ?? ''
@@ -401,40 +417,20 @@ export function useWorkOrderEditor() {
     return `${String(reserved)} van ${String(stockRows.value.length)} artikelen gereserveerd${tail}`
   })
 
-  /** Books everything that is reserved off the stock, line by line. */
-  async function bookAllReserved(): Promise<void> {
+  /** Counts the changes of Meerwerk, so the nacalculatie follows them. */
+  const extrasVersion = ref(0)
+
+  /** Meerwerk changed: the reservation, the invoices and the nacalculatie follow it. */
+  async function extrasChanged(): Promise<void> {
+    extrasVersion.value++
     const current = workOrder.value
-    if (!current) return
-    await booking.run(async () => {
-      try {
-        for (const row of stockRows.value) {
-          const quantity = Math.round(Number(row.reserved) * 100)
-          if (quantity <= 0) continue
-          await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: quantity, note: '', client_id: crypto.randomUUID() })
-        }
-      } finally {
-        // After a half failure the lines that did get booked must show, or a retry books them twice.
-        await refreshBookings(current.id)
-        await loadStock(current.id)
-      }
-    })
+    if (current) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
   }
 
-  /** Books a quantity off the stock (or back with `returned`) as material on this work order. */
-  async function bookStock(row: StockRow, returned: boolean): Promise<void> {
+  /** The nacalculatie was made final: the material is off the stock and nobody registers any more. */
+  async function costingFinalized(): Promise<void> {
     const current = workOrder.value
-    if (!current) return
-    const quantity = parseHundredths(stockQuantity[row.article_id] ?? '') ?? 0
-    if (quantity <= 0) {
-      booking.error.value = 'Vul een aantal in, met hoogstens twee decimalen.'
-      return
-    }
-    const done = await booking.run(async () => {
-      await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: returned ? -quantity : quantity, note: '', client_id: crypto.randomUUID() })
-      await refreshBookings(current.id)
-      await loadStock(current.id)
-    })
-    if (done) stockQuantity[row.article_id] = ''
+    if (current) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
   }
 
   async function load(): Promise<void> {
@@ -512,6 +508,7 @@ export function useWorkOrderEditor() {
     if (!isNew.value) result.data = {
       steps: stepList.value,
       materials: materialList.value,
+      ...(canPrice ? { other_costs: otherCostList.value } : {}),
       report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
     }
     if (canPlan) {
@@ -538,6 +535,7 @@ export function useWorkOrderEditor() {
     if (!current) return
     const done = await saving.run(async () => {
       fill(await updateWorkOrder(current.id, { ...input(), revision: current.revision }))
+      void loadStock(current.id)
     })
     if (done) saved.value = 'Opgeslagen.'
   }
@@ -626,6 +624,7 @@ export function useWorkOrderEditor() {
       description: row.description,
       unit: row.unit,
       quantity: formatHundredths(row.quantity_hundredths),
+      price: centsToInput(row.unit_price_cents),
       note: row.note,
     })
   }
@@ -633,7 +632,7 @@ export function useWorkOrderEditor() {
   /** Leaves change mode and empties the material form. */
   function cancelMaterial(): void {
     editingMaterial.value = null
-    Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
+    Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', price: '', note: '' })
     plannedPick.value = ''
   }
 
@@ -653,6 +652,11 @@ export function useWorkOrderEditor() {
       booking.error.value = 'Vul een aantal in, met hoogstens twee decimalen.'
       return
     }
+    const price = inputToCents(materialForm.price)
+    if (price === undefined) {
+      booking.error.value = 'Vul een geldig bedrag in, bijvoorbeeld 12,50.'
+      return
+    }
     const clientId = crypto.randomUUID()
     const input = {
       used_on: materialForm.date,
@@ -660,6 +664,8 @@ export function useWorkOrderEditor() {
       description: materialForm.description,
       unit: materialForm.unit,
       quantity_hundredths: quantity,
+      // Only loose material gets a price of its own; an article has its sales price.
+      ...(canPrice ? { unit_price_cents: materialForm.code.trim() === '' ? price : null } : {}),
       note: materialForm.note,
     }
     const changing = editingMaterial.value
@@ -784,6 +790,10 @@ export function useWorkOrderEditor() {
     canInvoice,
     canWipe,
     canCost,
+    canPrice,
+    extrasVersion,
+    extrasChanged,
+    costingFinalized,
     workOrder,
     staff,
     loading,
@@ -840,13 +850,15 @@ export function useWorkOrderEditor() {
     stockRows,
     notInStock,
     chooseSubItem,
-    stockQuantity,
     stockSort,
     stockPage,
     stockPageSize,
     stockShown,
     stepList,
     materialList,
+    otherCostList,
+    addOtherCost,
+    removeOtherCost,
     PHASES,
     stepsOf,
     addStep,
@@ -863,8 +875,6 @@ export function useWorkOrderEditor() {
     shortageOf,
     stockState,
     stockSummary,
-    bookAllReserved,
-    bookStock,
     load,
     refreshQueue,
     sendQueued,

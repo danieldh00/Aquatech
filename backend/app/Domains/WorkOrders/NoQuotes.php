@@ -9,6 +9,14 @@ namespace App\Domains\WorkOrders;
 final class NoQuotes implements QuoteSource
 {
     /**
+     * No quotes to choose from.
+     */
+    public function plannable(string $search, ?string $ownerId, int $limit): array
+    {
+        return [];
+    }
+
+    /**
      * No quote.
      */
     public function forWorkOrder(string $quoteId): ?array

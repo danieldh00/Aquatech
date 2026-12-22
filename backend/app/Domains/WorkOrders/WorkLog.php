@@ -12,10 +12,11 @@ use Illuminate\Support\Facades\DB;
  * Hours and material booked on a work order (ADR 0080). A line has an optional client id from the browser: the same line
  * sent twice (no network, retry, later sync) is stored once. Booking for a colleague, and changing anything after
  * Gereed or Geannuleerd, needs the right `planning`; without it a user only changes his own lines. Material with a
- * known article goes through the stock (WorkOrderStock), in the same transaction.
+ * known article is reserved, in the same transaction; it leaves the stock when the nacalculatie is made final. After that
+ * nothing is registered any more (ADR 0170).
  *
  * @phpstan-type HoursInput array{work_date: string, start_time?: string|null, end_time?: string|null, break_minutes?: int, minutes?: int|null, kind?: string, step_id?: string, note?: string, client_id?: string|null, user_id?: string|null}
- * @phpstan-type MaterialInput array{used_on: string, article_id?: string|null, code?: string, description?: string, unit?: string, quantity_hundredths: int, note?: string, client_id?: string|null, user_id?: string|null}
+ * @phpstan-type MaterialInput array{used_on: string, article_id?: string|null, code?: string, description?: string, unit?: string, quantity_hundredths: int, unit_price_cents?: int|null, vat_rate?: int|null, note?: string, client_id?: string|null, user_id?: string|null}
  */
 final class WorkLog
 {
@@ -132,9 +133,7 @@ final class WorkLog
                 'user_id' => $for->id, 'user_name' => mb_substr($for->name, 0, 200)]);
             $this->fillMaterial($entry, $input);
             $entry->save();
-            $this->stock->bookUsage($locked, $entry, $entry->quantity_hundredths, $entry->article_id, $actor);
-            $entry->save();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
             $this->touch($locked);
 
             return ['entry' => $this->materialEntry($entry->id), 'existing' => false];
@@ -157,9 +156,8 @@ final class WorkLog
                 $entry->user_name = mb_substr($for->name, 0, 200);
             }
             $this->fillMaterial($entry, $input);
-            $this->stock->bookUsage($locked, $entry, $entry->quantity_hundredths, $entry->article_id, $actor);
             $entry->save();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
             $this->touch($locked);
 
             return $this->materialEntry($entry->id);
@@ -167,7 +165,7 @@ final class WorkLog
     }
 
     /**
-     * Removes a material line and puts its quantity back in stock.
+     * Removes a material line; its reservation goes with it.
      *
      * @throws WorkOrderRefused
      */
@@ -176,9 +174,8 @@ final class WorkLog
         DB::transaction(function () use ($workOrder, $entryId, $actor, $canPlan): void {
             $locked = $this->openFor($workOrder->id, $canPlan);
             $entry = $this->ownMaterial($locked, $entryId, $actor, $canPlan);
-            $this->stock->bookUsage($locked, $entry, 0, null, $actor);
             $entry->delete();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
             $this->touch($locked);
         });
     }
@@ -266,6 +263,9 @@ final class WorkLog
         $workOrder = $this->book->lock($workOrderId);
         if (! $canPlan && $workOrder->isLocked()) {
             throw WorkOrderRefused::because('locked');
+        }
+        if (WorkOrderCostingRecord::isFinal($workOrder->id)) {
+            throw WorkOrderRefused::because('costing_final');
         }
 
         return $workOrder;
@@ -397,6 +397,11 @@ final class WorkLog
             'used_on' => $date, 'article_id' => $article['id'] ?? null, 'code' => $code, 'description' => $description, 'unit' => $unit,
             'quantity_hundredths' => $quantity, 'note' => trim(mb_substr($input['note'] ?? '', 0, 500)),
         ]);
+        // Only given by whoever may see prices; a change without them keeps the stored price.
+        if (array_key_exists('unit_price_cents', $input)) {
+            $entry->unit_price_cents = $input['unit_price_cents'] === null ? null : WorkOrderData::price($input['unit_price_cents']);
+            $entry->vat_rate = ($input['vat_rate'] ?? null) === null ? null : WorkOrderData::vatRate($input['vat_rate']);
+        }
     }
 
     /**

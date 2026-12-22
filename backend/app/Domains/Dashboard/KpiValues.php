@@ -202,8 +202,7 @@ final class KpiValues
         }
         $incomplete = 0;
         $costing = app(WorkOrderCosting::class);
-        foreach (WorkOrder::query()->whereIn('id', $workOrderIds)->get() as $workOrder) {
-            $result = $costing->of($workOrder)['costing'];
+        foreach ($costing->forMany(array_values(WorkOrder::query()->select(WorkOrder::COLUMNS)->whereIn('id', $workOrderIds)->get()->all())) as $result) {
             if ($result['invoiced']['count'] === 0 || ! $result['cost']['complete']) {
                 $incomplete++;
 
