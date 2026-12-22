@@ -192,7 +192,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
       const pull = api(`repos/${REPOSITORY}/commits/${commit.sha}/pulls`).find((candidate) => candidate.merge_commit_sha === commit.sha);
       const own = meldingCodes(commit.title, commit.body);
       const codes = [...new Set([...own, ...(pull ? meldingCodes(pull.title, pull.body) : [])])];
-      return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
+      return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, reverts: target(commit) || null, codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
     });
     return { changes, leftovers };
   }
@@ -354,7 +354,9 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
     const newer = new Set(latest.filter((change) => !gate.isAncestor(change.sha, current.head.sha)).flatMap((change) => change.codes));
     for (const code of newer) if (pending.has(code)) result.blockers.push(`${code}: changed on develop after this release PR`);
     const kept = new Set(latest.map((change) => change.sha));
-    for (const change of result.changes) if (gate.isAncestor(change.sha, head) && !kept.has(change.sha)) result.blockers.push(`${change.title}: reverted on develop after this release PR`);
+    // An inexact revert keeps the original in the list, so its reference counts as well.
+    const reverted = new Set(latest.filter((change) => !gate.isAncestor(change.sha, current.head.sha)).map((change) => change.reverts));
+    for (const change of result.changes) if (gate.isAncestor(change.sha, head) && (!kept.has(change.sha) || reverted.has(change.sha))) result.blockers.push(`${change.title}: reverted on develop after this release PR`);
     // A draft cannot merge. It stays open also with blockers: closing it would let a later run open a new one and lose the hold.
     if (current.draft) {
       print(`RELEASE PR ON HOLD (draft): ${current.html_url}${result.blockers.length ? `; blocked: ${result.blockers.join('; ')}` : ''}`);

@@ -248,11 +248,13 @@ test('a frozen release PR is replaced when develop has a later fix or revert of 
   assert.match(world.run(approved, true).text, /RELEASE PR OPENED/);
   assert.strictEqual(world.writes[1][2].sha, world.git('rev-parse', 'develop'));
 
-  const other = makeWorld();
-  const technical = other.commit('develop', { 'c.txt': 'c' }, 'Techniek', '');
-  other.commit('develop', { 'c.txt': null }, `Terug\n\nThis reverts commit ${technical}.`, '');
-  other.open.push({ ...pull, head: { ...pull.head, sha: technical } });
-  assert.match(other.run([], true).text, /CLOSED.*Techniek: reverted on develop/);
+  for (const content of [null, 'inexact']) {
+    const other = makeWorld();
+    const technical = other.commit('develop', { 'c.txt': 'c' }, 'Techniek', '');
+    other.commit('develop', { 'c.txt': content }, `Terug\n\nThis reverts commit ${technical}.`, '');
+    other.open.push({ ...pull, head: { ...pull.head, sha: technical } });
+    assert.match(other.run([], true).text, /CLOSED.*Techniek: reverted on develop/);
+  }
 });
 
 test('after the release the approved meldingen get the version; a failed smoke test is reported', () => {
