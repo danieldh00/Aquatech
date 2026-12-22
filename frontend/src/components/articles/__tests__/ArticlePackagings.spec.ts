@@ -107,12 +107,21 @@ describe('ArticlePackagings', () => {
       path: `/api/articles/${ids.article}/packagings`,
       body: {
         packagings: [
-          { code: 'DOOS', name: 'Doos 12', parent_code: null, parent_qty: null, factor: 12, sale_price_cents: 2550, business_price_cents: null, ean: '8712345678906', audience: 'zakelijk', active: true, location: '' },
-          { code: 'PALLET', name: 'Pallet', parent_code: 'DOOS', parent_qty: 40, factor: null, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: false, location: '' },
+          { id: null, code: 'DOOS', name: 'Doos 12', parent_code: null, parent_qty: null, factor: 12, sale_price_cents: 2550, business_price_cents: null, ean: '8712345678906', audience: 'zakelijk', active: true, location: '' },
+          { id: null, code: 'PALLET', name: 'Pallet', parent_code: 'DOOS', parent_qty: 40, factor: null, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: false, location: '' },
         ],
       },
     }])
     expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  it('sends the id of a stored packaging along with its new code', async () => {
+    const requests = recordFetch(200, article())
+    const wrapper = mountIt([packaging()])
+    await wrapper.get('input[aria-label="Code van de verpakking"]').setValue('DOOS10')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(saves(requests)[0]).toMatchObject({ body: { packagings: [{ id: ids.packaging, code: 'DOOS10' }] } })
   })
 
   it('refuses an invalid amount, naming the packaging', async () => {

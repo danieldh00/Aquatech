@@ -16,6 +16,6 @@ final class ArchiveQuoteController
         $user = QuoteAccess::check($request, $quote);
         $flow->archive($quote, $request->boolean('archived'), $user);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

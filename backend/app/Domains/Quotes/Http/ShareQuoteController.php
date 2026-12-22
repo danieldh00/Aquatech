@@ -22,7 +22,7 @@ final class ShareQuoteController
             $flow->unshare($quote);
             $audit->record('offerte_link_ingetrokken', $user->id, ['quote' => $quote->id, 'number' => $quote->number]);
 
-            return new JsonResponse($access->payload($quote->id));
+            return new JsonResponse($access->payload($quote->id, $user));
         }
         if ($link->base() === '') {
             throw QuoteRefused::text('no_public_url');
@@ -33,6 +33,6 @@ final class ShareQuoteController
         $flow->share($quote);
         $audit->record('offerte_link_gemaakt', $user->id, ['quote' => $quote->id, 'number' => $quote->number]);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

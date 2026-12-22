@@ -50,7 +50,7 @@ final class QuotePlanUpdateController
         });
         $audit->record('offerte_bijgewerkt_uit_plan', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'plan' => $plan->id, 'changes' => $count]);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 
     /**

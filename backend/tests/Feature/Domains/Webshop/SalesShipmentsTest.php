@@ -113,6 +113,22 @@ final class SalesShipmentsTest extends TestCase
         $this->postJson('/api/webshop/sales-shipments', [])->assertUnprocessable();
     }
 
+    public function test_the_document_chain_shows_a_shipment_with_only_the_right_for_sales_orders(): void
+    {
+        $order = $this->order();
+        $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $order])->assertCreated());
+        $fromShipment = '/api/document-chain?kind=shipment&id='.$shipment;
+
+        $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
+        foreach ([$fromShipment, '/api/document-chain?kind=order&id='.$order] as $uri) {
+            $this->getJson($uri)->assertOk()->assertJsonCount(2, 'items')
+                ->assertJsonPath('items.0.kind', 'order')->assertJsonPath('items.0.id', $order)
+                ->assertJsonPath('items.1.kind', 'shipment')->assertJsonPath('items.1.id', $shipment);
+        }
+        $this->actingAs(User::factory()->withRights('facturen.inzien')->create());
+        $this->getJson($fromShipment)->assertForbidden();
+    }
+
     public function test_a_shipment_takes_its_details_from_the_order_and_has_a_number(): void
     {
         $detail = $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order(), 'transport_mode' => 'transporteur'])->assertCreated();

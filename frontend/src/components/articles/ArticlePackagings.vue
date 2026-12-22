@@ -22,6 +22,8 @@ const emit = defineEmits<{ saved: [article: Article] }>()
 
 interface Row {
   key: number
+  /** Null until the packaging is stored. */
+  id: string | null
   code: string
   name: string
   parentCode: string
@@ -77,6 +79,7 @@ watch(() => props.article, (article) => {
   savedHere = false
   rows.value = article.packagings.map((packaging) => ({
     key: nextKey++,
+    id: packaging.id,
     code: packaging.code,
     name: packaging.name,
     parentCode: packaging.parent_code ?? '',
@@ -111,7 +114,7 @@ const splitText = computed(() => {
 })
 
 function addRow(): void {
-  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, location: '', stock: null, cost: null }]
+  rows.value = [...rows.value, { key: nextKey++, id: null, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, location: '', stock: null, cost: null }]
 }
 
 function removeRow(row: Row): void {
@@ -131,6 +134,7 @@ async function save(): Promise<void> {
     }
     const parent = row.parentCode.trim()
     packagings.push({
+      id: row.id,
       code: row.code.trim(),
       name: row.name.trim(),
       parent_code: parent === '' ? null : parent,
