@@ -273,12 +273,13 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
    * Adds the missing label and turns on auto-merge, or merges when every check is already green.
    * @param {object} pull The pull request.
    * @param {object} result Result of evaluate.
+   * @returns {boolean} True when the pull request was merged at once.
    */
   function settle(pull, result) {
     const steps = missing(pull, result);
     if (steps.includes('label')) api(`repos/${REPOSITORY}/issues/${pull.number}/labels`, { method: 'POST', body: { labels: [NO_NOTES_LABEL] } });
     // REST has no public auto-merge call: this path exists only behind the GitHub proxy of the cloud sessions, where the hourly run runs.
-    if (!steps.includes('auto-merge')) return;
+    if (!steps.includes('auto-merge')) return false;
     try {
       api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
     } catch (error) {
@@ -286,7 +287,9 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
       // example after a hold. Only then merge at once, and only this exact commit. Any other refusal stays an error.
       if (!/is in clean status/.test(`${error.message}`)) throw error;
       api(`repos/${REPOSITORY}/pulls/${pull.number}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha: pull.head.sha } });
+      return true;
     }
+    return false;
   }
 
   /**
@@ -378,7 +381,10 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
         print(`RELEASE PR INCOMPLETE: ${current.html_url} misses ${steps.join(' and ')}; run again with --open`);
         return 3;
       }
-      gate.settle(current, result);
+      if (gate.settle(current, result)) {
+        print(`RELEASE PR MERGED: ${current.html_url}`);
+        return 0;
+      }
       print(`RELEASE PR OPEN: ${current.html_url} (${result.workflows.length ? 'the owner merges it: workflow files' : 'auto-merge'})`);
       return 0;
     }

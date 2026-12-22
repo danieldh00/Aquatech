@@ -244,7 +244,10 @@ test('a release PR whose auto-merge call failed is reported and repaired by the 
   assert.deepStrictEqual(world.writes.map(([, endpoint]) => endpoint), ['issues/5/labels', 'pulls/5/ccr/auto_merge']);
   // All checks are already green (after a hold): GitHub refuses auto-merge, so this exact commit is merged. Another refusal is an error.
   world.refuse = 'gh: Pull request Pull request is in clean status (HTTP 422)';
-  assert.strictEqual(world.run([], true).code, 0);
+  const merged = world.run([], true);
+  assert.strictEqual(merged.code, 0);
+  assert.match(merged.text, /RELEASE PR MERGED: https/);
+  assert.doesNotMatch(merged.text, /RELEASE PR OPEN/);
   assert.deepStrictEqual(world.writes.at(-1), ['PUT', 'pulls/5/merge', { merge_method: 'merge', sha: head }]);
   world.refuse = 'gh: Pull request is in unstable status (HTTP 422)';
   assert.throws(() => world.run([], true), /unstable/);

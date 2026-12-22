@@ -28,6 +28,7 @@ turns auto-merge on, or merges it at once when all checks are already green.
 | `REVERT TAK-x` | a builder reverts it, see below |
 | `MUST CLOSE` | run with `--open`; it closes the release PR |
 | `RELEASE PR INCOMPLETE` | run with `--open`; it adds the label or auto-merge that is missing |
+| `RELEASE PR MERGED` | nothing; every check was already green, the next run gives the version |
 | `RELEASE PR OPEN` with a red check | a builder looks at it; fixes go through `develop`, then close this PR |
 | `SMOKE TEST FAILED` | report it to the owner right away |
 | `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |
