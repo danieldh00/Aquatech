@@ -349,9 +349,10 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
   for (const change of result.changes.filter((entry) => !entry.codes.length)) print(`NO MELDING ${change.title}${change.mentions.length ? ` (mentions ${change.mentions.join(', ')})` : ''}`);
 
   if (current) {
-    if (!result.blockers.length && current.draft) {
-      print(`RELEASE PR ON HOLD (draft): ${current.html_url}`);
-      return 0;
+    // A draft cannot merge. It stays open also with blockers: closing it would let a later run open a new one and lose the hold.
+    if (current.draft) {
+      print(`RELEASE PR ON HOLD (draft): ${current.html_url}${result.blockers.length ? `; blocked: ${result.blockers.join('; ')}` : ''}`);
+      return result.blockers.length ? 3 : 0;
     }
     if (!result.blockers.length) {
       const steps = gate.missing(current, result);

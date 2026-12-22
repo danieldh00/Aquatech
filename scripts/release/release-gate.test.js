@@ -224,7 +224,10 @@ test('a release PR whose auto-merge call failed is reported and repaired by the 
   assert.deepStrictEqual(world.writes, []);
   pull.draft = true;
   assert.match(world.run([], true).text, /ON HOLD/);
+  world.pulls[0].body = 'Melding: TAK-0001';
+  assert.match(world.run([request('TAK-0001', 'te testen')], true).text, /ON HOLD.*blocked: TAK-0001/);
   assert.deepStrictEqual(world.writes, []);
+  world.pulls[0].body = '';
   pull.draft = false;
   assert.strictEqual(world.run([], true).code, 0);
   assert.deepStrictEqual(world.writes.map(([, endpoint]) => endpoint), ['issues/5/labels', 'pulls/5/ccr/auto_merge']);
