@@ -16,7 +16,9 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
    answer of that melding too and add it with another `--approvals`.
 3. `READY`: run again with `--open`. With `PARTIAL` above it, the release holds the approved oldest part of `develop`;
    the newer changes wait there. `WAITS` lines next to `READY` are normal then.
-4. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
+4. `--open` pushes one branch `release/<date>-<sha>` with `git push` (the GitHub proxy refuses the REST call for it). A
+   session may do that only with the owner's permission for `release/*`. It never pushes to `master` or `develop`.
+5. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
    (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
 
 To hold a release: set the release PR to draft. The gate leaves a draft alone. Set it back to ready and the next run
