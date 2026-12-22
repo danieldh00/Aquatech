@@ -34,8 +34,8 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
         # scripts/release/ once hub/ is gone (Melding: TAK-0201); hub/backend/tools/ until then.
-        # develop -> master (ADR 0167) carries the version bumps release.yml made on develop: nothing to check here,
-        # every change was checked on its way into develop. Only from this repository's own develop branch.
+        # develop -> master (ADR 0167) carries many fragments at once, each already checked on its way into develop;
+        # release.yml bumps the version on master after that merge. Only from this repository's own develop branch.
         run: |
           if [ "$BASE_REF" = master ] && [ "$HEAD_REF" = develop ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; then
             echo "develop -> master: versie en releasenotes komen van develop."; exit 0
