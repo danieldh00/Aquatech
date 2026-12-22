@@ -53,7 +53,7 @@ final class ConnectionsTest extends TestCase
 
     public function test_available_is_false_when_switched_off_or_for_a_role_without_scopes(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create())
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create())
             ->getJson('/api/ai-connector/connections')->assertOk()->assertJsonPath('available', false);
 
         $this->connectorOn(false);

@@ -22,7 +22,7 @@ final class WarehouseLocationsTest extends TestCase
     public function test_reading_needs_voorraad_and_changing_needs_beheer(): void
     {
         $this->getJson('/api/stock/locations')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.bewerken')->create());
         $this->getJson('/api/stock/locations')->assertOk();
         $this->postJson('/api/stock/locations', ['code' => '40C-1'])->assertForbidden();
         $this->putJson('/api/stock/locations/order', ['ids' => []])->assertForbidden();

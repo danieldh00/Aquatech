@@ -95,7 +95,7 @@ final class ReturnsTest extends TestCase
         $unknown = '00000000-0000-4000-8000-000000000000';
         $this->getJson('/api/webshop/returns')->assertUnauthorized();
         $this->postJson('/api/webshop/orders/'.$unknown.'/refunds', ['amount_cents' => 100])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/webshop/returns')->assertForbidden();
         $this->postJson('/api/webshop/returns/'.$unknown.'/complete', ['restock' => true])->assertForbidden();
         $this->asAdmin();
@@ -109,7 +109,7 @@ final class ReturnsTest extends TestCase
     public function test_the_returns_export_has_one_row_per_line_and_follows_the_status_filter(): void
     {
         $this->getJson('/api/webshop/returns/export')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/webshop/returns/export')->assertForbidden();
 
         $order = $this->shippedOrder();

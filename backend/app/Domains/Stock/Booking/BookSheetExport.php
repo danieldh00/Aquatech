@@ -3,6 +3,8 @@
 namespace App\Domains\Stock\Booking;
 
 use App\Domains\Stock\Quantity;
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -20,7 +22,7 @@ final class BookSheetExport
     /**
      * @param  list<BookLine>  $lines
      */
-    public function build(array $lines): string
+    public function build(array $lines, ?User $viewer = null): string
     {
         $rows = [];
         foreach ($lines as $line) {
@@ -42,7 +44,9 @@ final class BookSheetExport
             ];
         }
 
-        return $this->writer->build([['name' => 'Voorraad boeken', 'header' => self::HEADER, 'rows' => $rows]]);
+        return $this->writer->build(SensitiveData::sheets([['name' => 'Voorraad boeken', 'header' => self::HEADER, 'rows' => $rows]], [
+            SensitiveData::PURCHASE => ['Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde'],
+        ], $viewer));
     }
 
     private static function euro(?int $cents): ?float

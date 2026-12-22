@@ -209,7 +209,18 @@ final class Rights
     {
         $level = in_array(strtoupper($method), ['GET', 'HEAD', 'OPTIONS'], true) ? self::VIEW : self::EDIT;
 
-        return array_map(static fn (string $part): string => self::isDomain($part) ? "$part.$level" : $part, explode('|', $spec));
+        $keys = [];
+        foreach (explode('|', $spec) as $part) {
+            if (self::isDomain($part)) {
+                $keys[] = "$part.$level";
+            }
+            // `plannen` is a domain and the right of a customer for the own plans.
+            if (! self::isDomain($part) || self::exists($part)) {
+                $keys[] = $part;
+            }
+        }
+
+        return $keys;
     }
 
     /**

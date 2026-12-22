@@ -38,8 +38,9 @@ final class OpenTasks
         }
         if ($user->hasRight('verkooporders.inzien') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
+            $amounts = $user->hasRight('gegevens.verkoopprijzen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('facturen.inzien') && $this->modules->isOn('webshop')) {
             // Orders on account (paid orders are invoiced at payment, so they are skipped) with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).

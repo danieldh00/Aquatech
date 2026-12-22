@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -67,7 +68,10 @@ final class ExportOrdersController
             ['name' => 'Regels', 'header' => ['Nummer', 'Artikelnummer', 'Omschrijving', 'Aantal', 'Prijs excl. btw', 'Btw %', 'Prijs incl. btw', 'Totaal incl. btw'], 'rows' => $lineRows],
         ];
 
-        return new Response($writer->build($sheets), 200, [
+        return new Response($writer->build(SensitiveData::sheets($sheets, [
+            SensitiveData::SALES => ['Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Verzendkosten', 'Prijs excl. btw', 'Prijs incl. btw'],
+            SensitiveData::CONTACT => ['E-mail', 'Telefoon'],
+        ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="webshop-bestellingen_'.now('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

@@ -49,7 +49,7 @@ final class CopySubItemRequest extends StoreSubItemRequest
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
-                if ($this->source()->price_mode === Article::PRICE_FACTOR && ! $this->filled('cost_price_cents')) {
+                if (ArticleFields::mayPrice($this) && $this->source()->price_mode === Article::PRICE_FACTOR && ! $this->filled('cost_price_cents')) {
                     $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
                 }
             },

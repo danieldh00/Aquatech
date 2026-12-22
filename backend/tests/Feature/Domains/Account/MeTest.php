@@ -44,7 +44,7 @@ final class MeTest extends TestCase
             ->getJson('/api/me')
             ->assertOk()
             ->assertJsonPath('role', ['key' => 'planner', 'name' => 'Planner', 'kind' => 'medewerker'])
-            ->assertJsonPath('rights', ['werkorders', 'planning']);
+            ->assertJsonPath('rights', ['werkorders.inzien', 'werkorders.bewerken', 'werkorders.volledig', 'planning.inzien', 'planning.bewerken', 'planning.volledig', 'nieuws.inzien', 'gegevens.verkoopprijzen', 'gegevens.klantcontact']);
     }
 
     public function test_a_beheerder_has_the_right_beheer_and_still_reaches_me_without_2fa(): void

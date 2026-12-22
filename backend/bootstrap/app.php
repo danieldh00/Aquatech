@@ -7,6 +7,7 @@ use App\Domains\Logboek\AppLog;
 use App\Domains\Logboek\LogRequests;
 use App\Domains\Settings\Http\EnforceModuleRoutes;
 use App\Domains\Settings\Http\EnsureModuleOn;
+use App\Domains\Team\Http\HideSensitiveFields;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
@@ -44,12 +45,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // No login page in this API: the guest redirect gives no address, so an unauthenticated request ends in the JSON 401 below.
         $middleware->redirectGuestsTo(fn (): ?string => null);
         // A disabled account is refused on every API route; a user who must change the password can only do that; 2FA is mandatory for users with the right `beheer`
-        // (allow-list inside the middleware).
+        // or a right of the domains instellingen and systeem (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
         // Settings\ModuleRoutes. AddDebugDetails: error details for `beheer` while debugMode is on. RejectCustomerAccount: a webshop
         // customer never uses the app API (TAK-0170; the webshop and public routes stay open).
-        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RejectCustomerAccount::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
-        // `right:<key>` on a route: only users whose role has that right (ADR 0020).
+        // HideSensitiveFields: cost prices, margins, sales amounts and contact details only with the right for them (ADR 0168).
+        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RejectCustomerAccount::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class, HideSensitiveFields::class]);
+        // `right:<domain>` or `right:<key>` on a route: only users whose role has that right (ADR 0020 and 0168).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
         $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
         // Fixed order after authentication and before route model binding: disabled account (401), customer account (403), mandatory 2FA

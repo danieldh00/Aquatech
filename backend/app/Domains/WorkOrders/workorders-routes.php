@@ -80,7 +80,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:p
     Route::post('/workorders/{workOrderId}/restore', RestoreWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.restore');
     Route::post('/workorders/{workOrder}/share', [AppointmentController::class, 'share'])->whereUuid('workOrder')->name('workorders.share');
     Route::delete('/workorders/{workOrder}/share', [AppointmentController::class, 'unshare'])->whereUuid('workOrder')->name('workorders.unshare');
-    Route::get('/workorders/{workOrder}/appointment-mail', [AppointmentController::class, 'draft'])->whereUuid('workOrder')->name('workorders.appointment-mail');
+    Route::get('/workorders/{workOrder}/appointment-mail', [AppointmentController::class, 'draft'])->whereUuid('workOrder')->middleware('right:planning.bewerken')->name('workorders.appointment-mail');
 });
 
 // Wiping for good (a request under the privacy law): only the administrator.

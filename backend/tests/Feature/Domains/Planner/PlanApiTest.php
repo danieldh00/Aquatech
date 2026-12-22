@@ -36,7 +36,7 @@ final class PlanApiTest extends TestCase
     private function drawer(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken'], 'locked' => false, 'is_default' => false])->save();
 
         return User::factory()->withRole('tekenaar')->create();
     }
@@ -122,7 +122,7 @@ final class PlanApiTest extends TestCase
 
         // plannen.alle may open and change another's plan, but deleting stays with the owner or a beheerder.
         $role = new Role;
-        $role->forceFill(['key' => 'teamtekenaar', 'name' => 'Teamtekenaar', 'kind' => 'medewerker', 'rights' => ['plannen', 'plannen.alle'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'teamtekenaar', 'name' => 'Teamtekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken', 'plannen.alle'], 'locked' => false, 'is_default' => false])->save();
         $this->actingAs(User::factory()->withRole('teamtekenaar')->create());
         $this->getJson("/api/plans/{$other->id}")->assertOk();
         $this->deleteJson("/api/plans/{$other->id}")->assertNotFound();

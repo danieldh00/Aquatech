@@ -24,7 +24,7 @@ final class ExportCountSheetController
         $supplierId = $this->knownId($request, 'supplier', Supplier::class);
         $brandId = $this->knownId($request, 'brand', Brand::class);
 
-        return new Response($export->build($categoryId, $supplierId, $brandId, $request->boolean('only_with_stock')), 200, [
+        return new Response($export->build($categoryId, $supplierId, $brandId, $request->boolean('only_with_stock'), $request->user()), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="tellijst-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

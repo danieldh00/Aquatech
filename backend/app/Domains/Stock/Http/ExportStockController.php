@@ -8,6 +8,7 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Team\SensitiveData;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
 
@@ -70,7 +71,7 @@ final class ExportStockController
             $rows[] = ['Let op: alleen de eerste '.self::MAX_ROWS.' artikelen staan in dit bestand. Filter op een kleinere selectie.', ...array_fill(0, count(self::HEADER) - 1, null)];
         }
 
-        return new Response($writer->build([['name' => 'Voorraad', 'header' => self::HEADER, 'rows' => $rows]]), 200, [
+        return new Response($writer->build(SensitiveData::sheets([['name' => 'Voorraad', 'header' => self::HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="voorraad-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

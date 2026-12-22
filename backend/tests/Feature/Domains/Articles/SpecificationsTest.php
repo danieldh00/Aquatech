@@ -78,8 +78,8 @@ final class SpecificationsTest extends TestCase
         $this->putJson("/api/articles/{$article->id}/specs", ['cells' => []])->assertForbidden();
         $this->getJson("/api/articles/categories/{$category->id}/specs")->assertForbidden();
 
-        // Stock rights may fill values, but changing the attributes needs beheer.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        // Stock rights may fill values, but changing the attributes needs Volledig.
+        $this->actingAs(User::factory()->withRights('artikelen.bewerken')->create());
         $this->getJson('/api/articles/spec-attributes')->assertOk();
         $this->postJson('/api/articles/spec-attributes', ['name' => 'X', 'type' => 'tekst'])->assertForbidden();
         $this->putJson("/api/articles/spec-attributes/{$attribute->id}", ['name' => 'X', 'type' => 'tekst'])->assertForbidden();

@@ -47,7 +47,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).
 Route::middleware(['auth:sanctum', 'throttle:30,60,stock-count-import', 'right:voorraad'])->prefix('stock')->group(function (): void {
-    Route::post('/count-import', CountImportController::class)->middleware('right:voorraad.correctie')->name('stock.count-import');
+    Route::post('/count-import', CountImportController::class)->middleware(['right:voorraad.correctie', 'right:gegevens.inkoopprijzen'])->name('stock.count-import');
 });
 
 // Many articles at once, check and book, for example the starting stock per category: 120 per hour per user.

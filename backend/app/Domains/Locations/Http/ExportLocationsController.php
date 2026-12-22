@@ -47,9 +47,9 @@ final class ExportLocationsController
         }
         ksort($customers, SORT_NATURAL | SORT_FLAG_CASE);
 
-        // Login emails are customer contact data: only with the right `klanten`, like the customer list. One query per chunk, never one per customer.
+        // Login emails are customer contact data: only with the rights for customers and their contact details, like the customer list. One query per chunk, never one per customer.
         $accounts = [];
-        if ($request->user()?->hasRight('klanten.inzien') === true) {
+        if ($request->user()?->hasRight('klanten.inzien') === true && $request->user()->hasRight('gegevens.klantcontact')) {
             $names = array_map('strval', array_keys($customers));
             foreach (array_chunk($names, 500) as $chunk) {
                 $links = [];

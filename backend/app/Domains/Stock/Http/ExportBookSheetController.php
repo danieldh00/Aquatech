@@ -22,7 +22,7 @@ final class ExportBookSheetController
             throw ValidationException::withMessages(['categories' => [$error->getMessage()]]);
         }
 
-        return new Response($export->build($lines), 200, [
+        return new Response($export->build($lines, $request->user()), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="voorraad-boeken-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

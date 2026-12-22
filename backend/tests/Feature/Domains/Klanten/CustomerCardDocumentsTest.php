@@ -47,7 +47,7 @@ final class CustomerCardDocumentsTest extends TestCase
     {
         $customer = $this->customerWithDocuments('Jansen');
         $role = new Role;
-        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes', 'klanten'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes.volledig', 'offertes.versturen', 'klanten.volledig'], 'locked' => false, 'is_default' => false])->save();
         $seller = User::factory()->withRole('verkoper')->create();
         $own = new Quote;
         $own->forceFill(['number' => 'OF-eigen', 'status' => Quote::DRAFT, 'title' => 'Eigen', 'owner_id' => $seller->id, 'customer_id' => $customer->id, 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [], 'quote_date' => '2026-12-02', 'valid_until' => '2026-12-31'])->save();

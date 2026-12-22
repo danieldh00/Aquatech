@@ -38,11 +38,38 @@ final class RequireRightTest extends TestCase
             ->assertJsonPath('code', 'forbidden');
     }
 
+    public function test_the_level_follows_the_method(): void
+    {
+        Route::middleware(['api', 'auth:sanctum', 'right:planning'])->match(['post', 'put', 'patch', 'delete'], '/api/test-planning', fn () => ['ok' => true]);
+
+        $this->actingAs(User::factory()->withRights('planning.inzien')->create());
+        $this->getJson('/api/test-planning')->assertOk();
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            $this->json($method, '/api/test-planning')->assertForbidden()->assertJsonPath('code', 'forbidden');
+        }
+
+        $this->actingAs(User::factory()->withRights('planning.bewerken')->create());
+        $this->getJson('/api/test-planning')->assertOk();
+        $this->postJson('/api/test-planning')->assertOk();
+    }
+
+    public function test_an_exact_right_and_a_choice_of_rights(): void
+    {
+        Route::middleware(['api', 'auth:sanctum', 'right:planning.volledig'])->get('/api/test-exact', fn () => ['ok' => true]);
+        Route::middleware(['api', 'auth:sanctum', 'right:planning|magazijn'])->get('/api/test-choice', fn () => ['ok' => true]);
+
+        $this->actingAs(User::factory()->withRights('planning.bewerken')->create());
+        $this->getJson('/api/test-exact')->assertForbidden();
+        $this->getJson('/api/test-choice')->assertOk();
+        $this->actingAs(User::factory()->withRights('magazijn.inzien')->create())->getJson('/api/test-choice')->assertOk();
+        $this->actingAs(User::factory()->withRights('klanten.volledig')->create())->getJson('/api/test-choice')->assertForbidden();
+    }
+
     public function test_user_rights_follow_the_role_and_its_needs(): void
     {
         $planner = User::factory()->withRole('planner')->create();
-        $this->assertSame(['werkorders', 'planning'], $planner->rights());
-        $this->assertTrue($planner->hasRight('planning'));
+        $this->assertSame(['werkorders.inzien', 'werkorders.bewerken', 'werkorders.volledig', 'planning.inzien', 'planning.bewerken', 'planning.volledig', 'nieuws.inzien', 'gegevens.verkoopprijzen', 'gegevens.klantcontact'], $planner->rights());
+        $this->assertTrue($planner->hasRight('planning.bewerken'));
         $this->assertFalse($planner->hasRight('beheer'));
 
         $this->assertSame([], User::factory()->create()->rights());

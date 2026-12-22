@@ -36,7 +36,7 @@ final class CountDocumentsTest extends TestCase
     public function test_counters_without_the_stock_right_get_403(): void
     {
         $id = (string) Str::uuid7();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
 
         $this->getJson("/api/stock-counts/{$id}/report")->assertForbidden();
         $this->getJson("/api/stock-counts/{$id}/report.xlsx")->assertForbidden();

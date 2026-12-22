@@ -218,6 +218,7 @@ final class OrderpickTest extends TestCase
         $this->placeOrder([['code' => 'SPR-2', 'qty' => 1]]);
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+        $this->actingAs(User::factory()->withRights('magazijn.volledig')->create());
         $this->getJson('/api/orderpick/backorders')->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());

@@ -71,7 +71,7 @@ final class QuoteFromPlanTest extends TestCase
 
         $this->postJson('/api/quotes/from-plan', ['plan_id' => $plan->id])->assertUnauthorized();
         $role = new Role;
-        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes', 'plannen'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes.volledig', 'offertes.versturen', 'plannen.bewerken'], 'locked' => false, 'is_default' => false])->save();
         // Someone else's plan without plannen.alle: not found.
         $this->actingAs(User::factory()->withRole('verkoper')->create())->postJson('/api/quotes/from-plan', ['plan_id' => $plan->id])->assertNotFound();
         $this->app['auth']->forgetGuards();

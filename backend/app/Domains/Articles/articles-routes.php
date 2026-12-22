@@ -138,7 +138,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/{article}/specs/drafts', DecideSpecDraftsController::class)->whereUuid('article')->name('articles.specs.drafts');
     Route::post('/{article}/change-code', ChangeArticleCodeController::class)->whereUuid('article')->middleware('throttle:20,1,articles-change-code')->middleware('right:artikelen.volledig')->name('articles.change-code');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
-    Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->name('articles.suppliers.update');
+    Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->middleware('right:gegevens.inkoopprijzen')->name('articles.suppliers.update');
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
@@ -172,7 +172,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/units', StoreUnitController::class)->name('articles.units.store');
     Route::delete('/units/{unit}', DeleteUnitController::class)->whereUuid('unit')->middleware('right:artikelen.volledig')->name('articles.units.destroy');
 
-    Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
+    Route::get('/price-settings', ShowPriceSettingsController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-settings.show');
     Route::get('/price-overview', PriceOverviewController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-overview');
     Route::get('/price-overview/export', ExportPriceOverviewController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-overview.export');
 });
@@ -193,7 +193,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
 });
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
-    Route::put('/price-settings', UpdatePriceSettingsController::class)->middleware('right:instellingen')->name('articles.price-settings.update');
+    Route::put('/price-settings', UpdatePriceSettingsController::class)->middleware(['right:instellingen', 'right:gegevens.inkoopprijzen'])->name('articles.price-settings.update');
     // Merging categories deletes the merged ones, so it needs `beheer` (Melding: TAK-0195).
     Route::post('/categories/merge/preview', PreviewCategoryMergeController::class)->middleware('right:artikelen.volledig')->name('articles.categories.merge.preview');
     Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->middleware('right:artikelen.volledig')->name('articles.categories.merge');
