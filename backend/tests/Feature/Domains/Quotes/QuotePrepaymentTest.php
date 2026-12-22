@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\PaymentGateway;
@@ -34,7 +35,10 @@ final class QuotePrepaymentTest extends TestCase
         parent::setUp();
         $this->fakePdok();
         Mail::fake();
-        app(Settings::class)->set('shopPublicUrl', 'https://shop.example.test');
+        $settings = app(Settings::class);
+        foreach (['shopPublicUrl' => 'https://shop.example.test', 'mailGraphTenantId' => 'tuin.example', 'mailGraphClientId' => '0193a1c2-7d4e-7f00-8a00-00000000c009', 'mailSender' => 'winkel@example.nl', 'mailGraphSecret' => 'geheim-van-graph'] as $key => $value) {
+            $settings->set($key, $value);
+        }
         $test = $this;
         $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
         {
@@ -107,6 +111,11 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame(6050, WebOrderPayment::query()->where('web_order_id', $second->id)->sole()->amount_cents);
         $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
 
+        // So does the mail that the payment came in.
+        foreach ([[$first, '10,50'], [$second, '60,50']] as [$order, $amount]) {
+            Mail::assertQueued(OrderConfirmationMail::class, static fn (OrderConfirmationMail $mail): bool => $mail->paid && $mail->number === $order->number
+                && preg_match('/betaling van \D*'.$amount.' ontvangen/u', implode("\n", $mail->paragraphs)) === 1);
+        }
         // The invoices ask what was paid: 10,50 and 60,50.
         $this->assertSame(1050, Invoice::query()->where('web_order_id', $first->id)->sole()->total_cents);
         $this->assertSame(6050, Invoice::query()->where('web_order_id', $second->id)->sole()->total_cents);
@@ -134,6 +143,27 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame(WebOrder::PAY_OPEN, $third->pay_status);
         // 72,60 minus the last 1,60 of the deposit.
         $this->getJson('/api/webshop/orders/'.$third->id)->assertOk()->assertJsonPath('prepayment.due_cents', 7100);
+    }
+
+    public function test_a_covered_order_can_be_cancelled_and_its_deposit_settles_the_next(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $ids = array_column((array) $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines'), 'id');
+        // 48,40 is covered by the 50,00, the 24,20 after it is not (1,60 left).
+        $first = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 400]]);
+        $second = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 200]]);
+        $this->assertSame([WebOrder::PAY_PAID, WebOrder::PAY_OPEN], [$first->pay_status, $second->pay_status]);
+
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertOk()->assertJsonPath('order.status', WebOrder::CANCELLED);
+        $this->assertNotNull(Invoice::query()->where('web_order_id', $first->id)->where('kind', Invoice::INVOICE)->sole()->credited_at);
+        $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
+        $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->assertJsonPath('open.lines.0.open_hundredths', 800);
+
+        // An order that was paid for itself still needs its money back first.
+        $third = $this->order($quote);
+        $this->postJson('/api/webshop/orders/'.$third->id.'/payment-received', ['due_cents' => $this->getJson('/api/webshop/orders/'.$third->id)->json('prepayment.due_cents')])->assertOk();
+        $this->postJson('/api/webshop/orders/'.$third->id.'/cancel')->assertConflict()->assertJsonPath('code', 'paid_needs_refund');
     }
 
     public function test_the_invoice_of_a_business_order_is_exactly_what_was_paid(): void

@@ -7,6 +7,7 @@ use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -95,6 +96,22 @@ final class WebOrderInvoicer
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
 
         return $order === null ? null : [...$this->draft($order), 'invoice_date' => null, 'reference' => 'Bestelling '.$order->number];
+    }
+
+    /**
+     * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
+     * is credited, a draft is removed. The deposit is then open again for the other orders and invoices of the quote.
+     */
+    public function withdrawCovered(string $orderId, ?User $actor): void
+    {
+        foreach (Invoice::query()->select('id')->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->get() as $row) {
+            $invoice = $this->book->fresh($row->id);
+            if ($invoice->isDraft()) {
+                $this->book->delete($invoice);
+            } else {
+                $this->lifecycle->finalize($this->lifecycle->credit($invoice, $actor), $actor);
+            }
+        }
     }
 
     /**

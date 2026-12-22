@@ -37,6 +37,7 @@ final class OrderEditor
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
+        private readonly OrderPayments $payments,
     ) {}
 
     /**
@@ -194,6 +195,10 @@ final class OrderEditor
             }
             $order->save();
             $this->reserve($order, $shipped);
+            // With fewer lines the deposit of the quote may cover the order.
+            if (! $paid && $order->quote_id !== null && $order->isPrepaidSale()) {
+                $this->payments->settleCovered($order);
+            }
             $this->audit->record('bestelling_gewijzigd', $actor['id'], ['order' => $order->number, 'door' => $actor['kind'], 'wijzigingen' => count($summary)]);
             // The invoicer decides: only an order with a whole-order invoice gets an additional invoice; per-shipment invoices follow the shipment.
             if (($paid || $reopen) && $rows !== []) {

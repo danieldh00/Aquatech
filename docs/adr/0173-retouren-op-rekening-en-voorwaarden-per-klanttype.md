@@ -33,7 +33,8 @@ shipping and returns were explained on several pages.
      the order (`web_orders.deposit_deduction`, per VAT rate) under the deposit lock of the quote, so one deposit never pays two
      orders, and the invoice deducts the same amount. A cancelled order gives it free again. An unpaid deposit invoice comes first.
    - **Fully covered.** An order that the deposit covers completely counts as paid once the deposit is paid (`QuoteDepositPaid`), or at
-     once when it is paid already; the customer is not asked for € 0,00.
+     once when it is paid already; the customer is not asked for € 0,00. It can still be cancelled: its zero invoice is credited
+     and the deposit is free for the other orders of the quote.
    - **Only the amount that is due counts**, compared with the order locked. Any other amount is refunded and the customer is told; a refunded payment never counts again.
 6. **One page explains shipping and returns**: `verzenden-en-retouren`, with the parts `#verzending`, `#retourneren` and
    `#herroepingsrecht`, found by the start of their H2 heading. The shop links to a part only when it has text. The old page
@@ -46,6 +47,8 @@ shipping and returns were explained on several pages.
 ## Consequences
 - After this change every customer pays up front until an administrator ticks the box. Existing orders keep their payment method.
 - Without online payment and without the permission a customer cannot order in the shop.
+- An order with a registered bank payment cannot be cancelled in the app, like any paid order; paying the money back by bank is not
+  recorded here.
 - An order moved to a work order is billed by the work order, also when it was to be paid up front (unchanged).
 
 ## Rejected

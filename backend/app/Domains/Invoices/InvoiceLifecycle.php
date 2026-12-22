@@ -148,7 +148,9 @@ final class InvoiceLifecycle
             return $this->book->fresh($open);
         }
         $original = $this->book->fresh($invoice->id);
-        if ($this->creditedSoFar($original->id) >= $original->total_cents) {
+        // An invoice of zero (its deposit covered everything) can be credited as a whole once.
+        $wholeZero = $pick === null && $original->total_cents === 0 && $original->credited_at === null;
+        if (! $wholeZero && $this->creditedSoFar($original->id) >= $original->total_cents) {
             if ($pick !== null) {
                 return null;
             }

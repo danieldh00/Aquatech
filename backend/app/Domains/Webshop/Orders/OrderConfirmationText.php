@@ -15,7 +15,7 @@ use App\Domains\Mail\MailTexts;
  * and confirming that it came in (`received`). `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
  *
  * @phpstan-type Place array{street: string, postcode: string, city: string}
- * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
+ * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, received_cents?: int|null, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
  */
 final class OrderConfirmationText
 {
@@ -28,7 +28,7 @@ final class OrderConfirmationText
     public const string BODY_PREPAID = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nJe betaalt deze bestelling vooraf: {bedrag}. Zodra je betaling binnen is, maken we je bestelling klaar en ontvang je de factuur.\n\n{betaalwijze}\n\n{statuslink}";
 
     /** The deposit of the quote covers the whole order. */
-    public const string BODY_COVERED = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nDe aanbetaling op de offerte dekt deze bestelling: je betaalt niets extra. Zodra de aanbetaling binnen is, maken we je bestelling klaar en ontvang je de factuur.\n\n{statuslink}";
+    public const string BODY_COVERED = "Beste {klant},\n\nBedankt voor je bestelling. We hebben hem ontvangen.\n\n{bestelling}\n\n{levertijd}\n\nDe aanbetaling op de offerte dekt deze bestelling: je betaalt niets extra. Is de aanbetaling betaald, dan maken we je bestelling klaar en ontvang je de factuur.\n\n{statuslink}";
 
     public const string BODY_RECEIVED = "Beste {klant},\n\nWe hebben je betaling van {bedrag} ontvangen. We maken je bestelling klaar.\n\n{bestelling}\n\n{levertijd}\n\nJe ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
 
@@ -46,7 +46,7 @@ final class OrderConfirmationText
         $values = [
             'klant' => $order['name'],
             'nummer' => $order['number'],
-            'bedrag' => self::euro($prepay['amount_cents'] ?? $order['total_incl_cents']),
+            'bedrag' => self::euro($prepay['amount_cents'] ?? $order['received_cents'] ?? $order['total_incl_cents']),
             'betaalwijze' => $prepay === null ? '' : self::howToPay($prepay),
             'bestelling' => self::details($order),
             'levertijd' => self::etaSentence($order),
@@ -101,7 +101,7 @@ final class OrderConfirmationText
         return [
             'subject' => 'Nieuwe webshopbestelling '.$order['number'],
             'paragraphs' => [
-                'Nieuwe webshopbestelling '.$order['number'].' van '.$who.' ('.$order['email'].')'.($order['paid'] ? (($order['received'] ?? false) ? ', betaling ontvangen' : ', online betaald') : (($order['prepay'] ?? null) !== null ? ', wacht op betaling' : '')).'.',
+                'Nieuwe webshopbestelling '.$order['number'].' van '.$who.' ('.$order['email'].')'.($order['paid'] ? (($order['received'] ?? false) ? ', betaling ontvangen' : ', online betaald') : (($order['prepay'] ?? null) === null ? '' : ($order['prepay']['amount_cents'] <= 0 ? ', gedekt door de aanbetaling' : ', wacht op betaling'))).'.',
                 self::details($order),
                 ...($eta !== '' ? ['Aan de klant doorgegeven: '.$eta] : []),
             ],

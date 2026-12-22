@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 
 /**
  * Cancels a new order and frees its stock. A paid order is not cancelled here: that needs a refund (follows with
- * returns and refunds). While a payment can still become paid, cancelling waits: the provider is asked first, and a
+ * returns and refunds), unless only the deposit of its quote paid it. While a payment can still become paid, cancelling waits: the provider is asked first, and a
  * payment that is still running gives 409. The cancelling itself is OrderCancellation (also used by the hourly round).
  */
 final class CancelOrderController
@@ -32,11 +32,13 @@ final class CancelOrderController
                 return new JsonResponse(['message' => __('webshop.payment_running'), 'code' => 'payment_running'], 409);
             }
         }
-        if ($found->pay_status === WebOrder::PAY_PAID) {
+        if ($found->pay_status === WebOrder::PAY_PAID && ! $payments->coveredByDeposit($found)) {
             return new JsonResponse(['message' => __('webshop.paid_needs_refund'), 'code' => 'paid_needs_refund'], 409);
         }
 
-        $outcome = $cancellation->cancel($found);
+        /** @var User $actor */
+        $actor = $request->user();
+        $outcome = $cancellation->cancel($found, $actor);
         if ($outcome === 'running') {
             return new JsonResponse(['message' => __('webshop.payment_running'), 'code' => 'payment_running'], 409);
         }
@@ -44,8 +46,6 @@ final class CancelOrderController
             return new JsonResponse(['message' => __('webshop.not_cancellable'), 'code' => 'not_cancellable'], 409);
         }
 
-        /** @var User $actor */
-        $actor = $request->user();
         $audit->record('webshop.order_cancelled', $actor->id, ['order' => $found->number]);
         $fresh = OrderData::find($found->id);
         abort_if($fresh === null, 404);

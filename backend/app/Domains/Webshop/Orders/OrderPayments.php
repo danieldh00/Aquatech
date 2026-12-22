@@ -272,6 +272,28 @@ final class OrderPayments
         });
     }
 
+    /**
+     * Settles every order of a quote that its deposit covers: after the deposit is paid, or when a cancelled order gave
+     * its part free.
+     */
+    public function settleQuote(string $quoteId): void
+    {
+        $orders = WebOrder::query()->select(['tenant_id', ...WebOrder::COLUMNS])->where('quote_id', $quoteId)
+            ->where('payment_method', WebOrder::ONLINE)->where('status', WebOrder::NEW)->whereNull('paid_at')->orderBy('created_at')->orderBy('id')->get();
+        foreach ($orders as $order) {
+            $this->settleCovered($order);
+        }
+    }
+
+    /**
+     * Whether a paid order was paid by the deposit of its quote alone: no money came in for the order itself.
+     */
+    public function coveredByDeposit(WebOrder $order): bool
+    {
+        return $order->isPrepaidSale() && $order->quote_id !== null && $order->pay_status === WebOrder::PAY_PAID && $this->amountDue->cents($order) <= 0
+            && ! WebOrderPayment::query()->where('web_order_id', $order->id)->where('status', 'paid')->exists();
+    }
+
     /** The order as it is now, locked until the commit. */
     private function locked(WebOrder $order): ?WebOrder
     {

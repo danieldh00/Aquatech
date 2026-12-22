@@ -4,7 +4,6 @@ namespace App\Domains\Webshop\Listeners;
 
 use App\Domains\Invoices\QuoteDepositPaid;
 use App\Domains\Webshop\Orders\OrderPayments;
-use App\Domains\Webshop\Orders\WebOrder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
@@ -25,10 +24,6 @@ final class SettleOrdersCoveredByDeposit implements ShouldQueue
 
     public function handle(QuoteDepositPaid $event): void
     {
-        $orders = WebOrder::query()->select(['tenant_id', ...WebOrder::COLUMNS])->where('quote_id', $event->quoteId)
-            ->where('payment_method', WebOrder::ONLINE)->where('status', WebOrder::NEW)->whereNull('paid_at')->orderBy('created_at')->orderBy('id')->get();
-        foreach ($orders as $order) {
-            $this->payments->settleCovered($order);
-        }
+        $this->payments->settleQuote($event->quoteId);
     }
 }

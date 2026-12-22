@@ -164,6 +164,8 @@ final class OrderConfirmations
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
             'received' => $paid && ($order->isPrepaidSale() || $order->payment_registered_by !== null),
+            // What was paid now: the deposit of the quote was paid before.
+            'received_cents' => $paid && $order->isPrepaidSale() ? app(OrderAmountDue::class)->cents($order) : null,
             'prepay' => ! $paid && $order->isPrepaidSale() ? $this->prepay($order) : null,
             'cooling_off_days' => Returns::selfService($order) ? $this->returns->coolingOffDays() : null,
         ];
