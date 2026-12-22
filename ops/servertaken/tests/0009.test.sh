@@ -285,6 +285,12 @@ pass "--noodherstel-wal puts base backup + WAL into the own database volume, kee
 FAKE_UP_FAIL=1 run hub-prod --noodherstel-wal "$WALDIR" && fail "a stack that does not start must fail"
 grep -q '"state":"mislukt"' "$STATUS_DIR/herstel.json" || fail "failed WAL restore reported"
 grep -q "find /d -mindepth 1 -delete && cp -a /p/. /d/" "$FAKE_STATE/calls" || fail "kept data put back after a failure"
+# The failed start left `db` running on the restored volume: the rollback stops it before it swaps the files back.
+last_up="$(grep -n ' up -d ' "$FAKE_STATE/calls" | head -n1 | cut -d: -f1)"
+stop_after="$(grep -n 'stop app queue scheduler db' "$FAKE_STATE/calls" | tail -n1 | cut -d: -f1)"
+swap="$(grep -n 'find /d -mindepth 1 -delete' "$FAKE_STATE/calls" | tail -n1 | cut -d: -f1)"
+[ "$last_up" -lt "$stop_after" ] && [ "$stop_after" -lt "$swap" ] || fail "database stopped before the kept data goes back"
+grep -q 'startte niet (bewaard' "$STATUS_DIR/herstel.json" || fail "status does not claim a running stack when the start failed"
 FAKE_RECOVERING=t WAL_RESTORE_WAIT_SEC=0 run hub-prod --noodherstel-wal "$WALDIR" && fail "unfinished recovery must fail"
 grep -q 'rondde het terugspelen niet af' "$STATUS_DIR/herstel.json" || fail "unfinished recovery reported"
 printf 'x' >>"$WALDIR/wal-000000010000000000000004.gz.enc"

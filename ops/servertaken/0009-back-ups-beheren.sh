@@ -335,11 +335,22 @@ wal_restore() { # <directory>
   # From here the database volume is changed: any failure puts the kept data back and starts the stack.
   wal_rollback() { # <message>
     log "terugdraaien: $1"
+    local outcome="De vorige stand draait weer (bewaard in volume $previous)."
     docker rm -f "$temp" >/dev/null 2>&1
-    volume_shell 'find /d -mindepth 1 -delete && cp -a /p/. /d/' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1 \
-      || log "LET OP: de bewaarde gegevens konden niet terug; ze staan nog in volume $previous"
-    compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || log "LET OP: stack start niet na terugdraaien"
-    restore_status mislukt klaar "$1 De vorige stand draait weer (bewaard in volume $previous)."
+    # A failure in the start step leaves `db` running on the restored volume: never swap files under a live PostgreSQL.
+    if ! compose stop app queue scheduler db >/dev/null 2>&1; then
+      log "LET OP: de stack stopte niet; de bewaarde gegevens staan nog in volume $previous"
+      restore_status mislukt klaar "$1 De stack stopte niet, dus de vorige stand is NIET teruggezet; die staat in volume $previous."
+      exit 1
+    fi
+    if ! volume_shell 'find /d -mindepth 1 -delete && cp -a /p/. /d/' -v "$volume:/d" -v "$previous:/p" >/dev/null 2>&1; then
+      log "LET OP: de bewaarde gegevens konden niet terug; ze staan nog in volume $previous"
+      restore_status mislukt klaar "$1 De vorige stand kon NIET worden teruggezet; die staat in volume $previous. De stack is gestopt."
+      exit 1
+    fi
+    compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 \
+      || { log "LET OP: stack start niet na terugdraaien"; outcome="De vorige gegevens staan terug, maar de stack startte niet (bewaard in volume $previous)."; }
+    restore_status mislukt klaar "$1 $outcome"
     exit 1
   }
 
