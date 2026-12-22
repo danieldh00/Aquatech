@@ -28,6 +28,9 @@ final class LabelPdf
     /** White border around a QR code, in squares (the standard asks for four). */
     private const int QR_QUIET = 4;
 
+    /** Smallest square of a QR code, in mm: two dots of a 203 dpi printer (a whole number of dots keeps the edges sharp). */
+    private const float MIN_QR_MODULE_MM = 0.25;
+
     /** Biggest square of a QR code, in mm (a bigger label gets more white, not a clumsy code). */
     private const float MAX_QR_MODULE_MM = 0.7;
 
@@ -85,20 +88,21 @@ final class LabelPdf
      */
     public static function fits(array $template, array $code): bool
     {
-        $units = $code['type'] === 'qr' ? count($code['matrix']) + 2 * self::QR_QUIET : strlen($code['modules']) + 2 * self::QUIET_MODULES;
+        $qr = $code['type'] === 'qr';
+        $units = $qr ? count($code['matrix']) + 2 * self::QR_QUIET : strlen($code['modules']) + 2 * self::QUIET_MODULES;
 
-        return ($template['width_mm'] - 4) / $units >= self::MIN_MODULE_MM;
+        return ($template['width_mm'] - 4) / $units >= ($qr ? self::MIN_QR_MODULE_MM : self::MIN_MODULE_MM);
     }
 
     /**
-     * Lowest room for the code, in points: a barcode 3 mm high, a QR code as high as its squares at MIN_MODULE_MM.
+     * Lowest room for the code, in points: a barcode 3 mm high, a QR code as high as its squares at MIN_QR_MODULE_MM.
      *
      * @param  array{type: string, text: string, modules: string, matrix: list<list<bool>>}  $code
      */
     private static function minHeight(array $code): float
     {
         return $code['type'] === 'qr'
-            ? (count($code['matrix']) + 2 * self::QR_QUIET) * self::MIN_MODULE_MM * self::POINTS_PER_MM
+            ? (count($code['matrix']) + 2 * self::QR_QUIET) * self::MIN_QR_MODULE_MM * self::POINTS_PER_MM
             : self::MIN_BAR_HEIGHT;
     }
 
