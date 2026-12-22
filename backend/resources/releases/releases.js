@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.102.0',
+      date: '2026-12-22',
+      title: 'Menu weer zichtbaar na een teruggezette kopie',
+      items: [
+        { text: 'Het menu en de klantpagina in de mobiele app werken weer op een omgeving waar eerder een kopie van de gegevens is teruggezet.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.101.9',
       date: '2026-12-22',
       title: 'Klantnotities en losse subartikelkaarten bij filters',

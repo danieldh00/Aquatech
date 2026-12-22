@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.102.0
+
+- Migratie 0654 geeft de databaserol `app` opnieuw rechten op alle tabellen en op tabellen van latere migraties. Servertaak 0017 verwijderde die standaardrechten samen met het schema, waardoor `/api/me` een 500 gaf op `customer_notes` (Melding: TAK-0349).
+- Servertaak 0017 zet de standaardrechten zelf terug en houdt het auditlogboek alleen-toevoegen.
+
 ## 1.101.9
 
 Melding: TAK-0343: tabel `customer_notes` (migratie 0652), domein `CustomerNotes`, pushonderwerp `klantnotities`, modulevakken `pwa-klantnotities` en `pwa-push-klantnotities`, instelling `customerNoteDefaultUser`, AVG-bron `CustomerNotePersonData`, `/api/me` kent `customer_notes_mine`, PWA-scherm `/pwa/klanten/:id/notitie`, klantkaart en Klanten > Notities op de pc.
