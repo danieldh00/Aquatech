@@ -14,7 +14,7 @@ const ALL_TABS: readonly WebshopTab[] = [
   { key: 'to-pick', label: 'Te picken', to: { name: 'to-pick' }, right: 'verkooporders.inzien' },
   { key: 'backorders', label: 'Backorders', to: { name: 'webshop-backorders' }, right: 'verkooporders.inzien' },
   { key: 'returns', label: 'Retouren', to: { name: 'returns' }, right: 'verkooporders.inzien' },
-  { key: 'report', label: 'Rapportage', to: { name: 'webshop-report' }, right: 'rapportages.inzien+gegevens.verkoopprijzen' },
+  { key: 'report', label: 'Rapportage', to: { name: 'webshop-report' }, right: 'rapportages.inzien+gegevens.projectbedragen' },
   { key: 'search-misses', label: 'Zoektermen', to: { name: 'webshop-search-misses' }, right: 'rapportages.inzien' },
   { key: 'funnel', label: 'Funnel', to: { name: 'webshop-funnel' }, right: 'rapportages.inzien' },
 ]

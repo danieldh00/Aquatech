@@ -83,7 +83,7 @@ final class ExportReturnsController
         }
 
         return new Response($writer->build(SensitiveData::sheets([['name' => 'Retouren', 'header' => self::HEADER, 'rows' => $rows]], [
-            SensitiveData::SALES => ['Prijs excl. btw'],
+            SensitiveData::PROJECT => ['Prijs excl. btw'],
             SensitiveData::CONTACT => ['E-mail'],
         ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

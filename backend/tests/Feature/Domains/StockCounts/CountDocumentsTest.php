@@ -46,7 +46,7 @@ final class CountDocumentsTest extends TestCase
 
     public function test_unknown_count_and_count_of_another_organisation_are_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
         $this->getJson("/api/stock-counts/{$id}/report")->assertNotFound();
         $this->getJson("/api/stock-counts/{$id}/report.xlsx")->assertNotFound();
@@ -66,7 +66,7 @@ final class CountDocumentsTest extends TestCase
 
     public function test_options_are_validated(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $count = $this->startCount();
 
         $this->getJson("/api/stock-counts/{$count}/statement.pdf?only=alles")->assertUnprocessable()->assertJsonValidationErrors('only');
@@ -75,7 +75,7 @@ final class CountDocumentsTest extends TestCase
 
     public function test_report_holds_lines_totals_and_every_input(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $counted = $this->article('A.1', 100);
         $this->article('B.1', 200);
@@ -102,7 +102,7 @@ final class CountDocumentsTest extends TestCase
 
     public function test_statement_pdf_shows_totals_and_differences(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->staff()->create();
         $this->actingAs($user);
         $counted = $this->article('A.1', 100);
         $this->article('B.1', 200);
@@ -129,7 +129,7 @@ final class CountDocumentsTest extends TestCase
 
     public function test_form_pdf_is_blind_and_can_be_limited_to_a_location(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10', 100);
         $count = $this->startCount();

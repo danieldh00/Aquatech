@@ -197,7 +197,7 @@ final class DpdLabelTest extends TestCase
     private function shippedOrder(array $fields = []): array
     {
         $article = $this->shopArticle('SPR-1', 1000, ['weight_grams' => 250]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '5');
         $this->assertInstanceOf(Article::class, $article);
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], $fields);

@@ -77,7 +77,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes.inzien', module: 'offertes' },
       { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'verkooporders.inzien', module: 'webshop' },
       // The reports sit as tabs under Bestellingen; whoever may not see the orders reaches them here.
-      { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.verkoopprijzen', unless: 'verkooporders.inzien', module: 'webshop' },
+      { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.projectbedragen', unless: 'verkooporders.inzien', module: 'webshop' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten.inzien' },
       { label: 'Klantnotities', to: { name: 'customer-notes' }, icon: 'news', right: 'klanten.inzien', module: 'pwa-klantnotities', count: 'customer_notes_mine' },
       { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders.inzien', module: 'klantdossier' },

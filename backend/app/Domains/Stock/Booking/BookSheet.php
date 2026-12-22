@@ -4,6 +4,8 @@ namespace App\Domains\Stock\Booking;
 
 use App\Domains\Stock\CountSheet;
 use App\Domains\Stock\StockText;
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxReader;
 
@@ -34,9 +36,10 @@ final class BookSheet
      *
      * @throws SpreadsheetException when the file cannot be read or has no code column
      */
-    public function rows(string $bytes): array
+    public function rows(string $bytes, ?User $viewer = null): array
     {
         $table = $this->reader->read($bytes);
+        SensitiveData::refuseMoneyColumns($table['headers'], $viewer);
         $columns = [];
         foreach ($table['headers'] as $index => $heading) {
             $field = self::HEADINGS[CountSheet::key($heading)] ?? null;

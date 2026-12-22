@@ -8,6 +8,7 @@ use App\Domains\Mcp\ArticleCatalogue;
 use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
 use App\Domains\Mcp\ReportDownloads;
+use App\Domains\Team\SensitiveData;
 use App\Domains\WorkOrders\Timesheet;
 use App\Support\Spreadsheet\XlsxWriter;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,9 @@ final class ExcelReportTool implements McpTool
 {
     /** Kinds of report and the right each one needs (same as the old application). */
     private const array REPORT_RIGHTS = ['urenstaat' => 'werkorders.inzien', 'openstaande_facturen' => 'facturen.inzien', 'voorraadlijst' => 'voorraad.inzien'];
+
+    /** @var array<string, list<string>> The columns someone without the right does not get. Open invoices need the amounts, so nobody gets those without. */
+    private const array SENSITIVE_COLUMNS = [SensitiveData::ARTICLE_PRICE => ['Prijs excl. btw']];
 
     private const int MAX_ROWS = 5000;
 
@@ -102,7 +106,7 @@ final class ExcelReportTool implements McpTool
             [$fileName, $summary, $truncated] = ['urenstaat-'.$from.'-'.$to, ['van' => $from, 'tot' => $to, 'uren' => $result['hours'], 'urenregels' => $result['hour_lines'], 'materiaalregels' => $result['material_lines']], $result['truncated']];
         } else {
             [$sheet, $fileName, $summary, $truncated] = $kind === 'openstaande_facturen' ? $this->openInvoices($day) : $this->stockList($day);
-            $sheets = [$sheet];
+            $sheets = SensitiveData::sheets([$sheet], self::SENSITIVE_COLUMNS, $call->user);
         }
 
         $stored = $this->downloads->put($call->user->id, $fileName, $this->writer->build($sheets));

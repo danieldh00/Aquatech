@@ -100,14 +100,14 @@ describe('RollenView', () => {
   it('keeps sensitive data on while a level needs it and says so in the summary', async () => {
     const { wrapper } = await mountWith()
     await button(wrapper, 'Nieuwe rol').trigger('click')
-    expect(wrapper.get('.re-summary').text()).toContain('Inkoopprijzen & kostprijs')
+    expect(wrapper.get('.rp-summary').text()).toContain('Inkoopprijzen & kostprijs')
     await setLevel(wrapper, 'inkoop', 'bewerken')
     const data = wrapper.get('input[name="gegevens.inkoopprijzen"]')
     expect((data.element as HTMLInputElement).checked).toBe(true)
     expect(data.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Nodig voor Inkoop: bewerken.')
-    expect(wrapper.get('.re-summary').text()).toContain('Bewerken: Inkoop')
-    expect(wrapper.get('.re-summary').text()).not.toContain('Ziet niet')
+    expect(wrapper.get('.rp-summary').text()).toContain('Bewerken: Inkoop')
+    expect(wrapper.get('.rp-summary').text()).not.toContain('Ziet niet')
   })
 
   it('starts from a template, and switching the mobile app off drops its screens', async () => {

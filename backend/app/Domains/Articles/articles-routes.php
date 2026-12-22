@@ -218,8 +218,8 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:art
     Route::get('/export', ExportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.export');
     Route::get('/import/template', ImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import.template');
     Route::post('/import', ImportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import');
-    Route::get('/import-new/template', NewImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import-new.template');
-    Route::post('/import-new', ImportNewArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import-new');
+    Route::get('/import-new/template', NewImportTemplateController::class)->middleware(['right:artikelen.importexport', 'right:artikelen.prijzen'])->name('articles.import-new.template');
+    Route::post('/import-new', ImportNewArticlesController::class)->middleware(['right:artikelen.importexport', 'right:artikelen.prijzen'])->name('articles.import-new');
     Route::get('/specs/export', ExportSpecsController::class)->middleware('right:artikelen.importexport')->name('articles.specs.export');
     Route::post('/specs/import', ImportSpecsController::class)->middleware('right:artikelen.importexport')->name('articles.specs.import');
 });

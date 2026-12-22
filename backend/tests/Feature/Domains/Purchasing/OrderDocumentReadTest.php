@@ -125,7 +125,7 @@ final class OrderDocumentReadTest extends TestCase
 
     public function test_a_carrier_invoice_is_read_into_the_freight_form_without_booking(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $order = $this->text($this->order($this->supplier(), [['article_id' => $this->article('A-1'), 'quantity' => '2']]), 'id');
         $url = "/api/purchasing/orders/{$order}/freight-invoice/read";
         $this->answer = ['kind' => 'factuur', 'supplier_name' => 'Transport BV', 'document_number' => 'V-77', 'document_date' => '2026-12-01', 'freight_amount' => 45.5, 'lines' => []];
@@ -134,7 +134,7 @@ final class OrderDocumentReadTest extends TestCase
         $this->post($url, ['file' => UploadedFile::fake()->createWithContent('v.txt', 'geen pdf')], ['Accept' => 'application/json'])->assertUnprocessable();
         $this->actingAs(User::factory()->create());
         $this->post($url, ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->post('/api/purchasing/orders/'.Str::uuid7().'/freight-invoice/read', ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])->assertNotFound();
     }
 }

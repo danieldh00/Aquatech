@@ -18,16 +18,19 @@ final class GoodsReceiptTest extends TestCase
     use OrderRows;
     use PurchasingTestHelpers, RefreshDatabase;
 
-    public function test_every_route_needs_login_and_the_right_orderpick(): void
+    public function test_every_route_needs_login_and_the_right_voorraad(): void
     {
         $id = (string) Str::uuid7();
         $routes = [['GET', '/api/orderpick/receipts'], ['GET', '/api/orderpick/receipts/lookup?code=A'], ['GET', "/api/orderpick/receipts/{$id}"], ['POST', "/api/orderpick/receipts/{$id}/receive"]];
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
         }
-        $this->actingAs(User::factory()->withRole('planner')->create());
-        foreach ($routes as [$method, $uri]) {
-            $this->json($method, $uri)->assertForbidden();
+        // A picker without the personal right Voorraad: bewerken books no receipts (Melding: TAK-0350).
+        foreach (['planner', 'picker'] as $role) {
+            $this->actingAs(User::factory()->withRole($role)->create());
+            foreach ($routes as [$method, $uri]) {
+                $this->json($method, $uri)->assertForbidden();
+            }
         }
     }
 
@@ -45,7 +48,7 @@ final class GoodsReceiptTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
         $number = $this->text($order, 'number');
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $list = $this->getJson('/api/orderpick/receipts')->assertOk()->assertJsonPath('data.0.number', $number)->assertJsonPath('data.0.open_quantity', '10');
         $this->assertStringNotContainsString('cost', (string) $list->getContent());
 
@@ -83,7 +86,7 @@ final class GoodsReceiptTest extends TestCase
         $this->link($article, [[$bosta, 1100]]);
         $id = $this->text($this->order($bosta, [['article_id' => $article, 'quantity' => '1']]), 'id');
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $this->getJson("/api/orderpick/receipts/{$id}")->assertConflict();
         $this->getJson('/api/orderpick/receipts')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/orderpick/receipts/'.Str::uuid7())->assertNotFound();
@@ -112,7 +115,7 @@ final class GoodsReceiptTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
         DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => $this->webOrderRow(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $this->getJson('/api/orderpick/receipts')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/orderpick/receipts/lookup?code=4006381333931')->assertOk()->assertJsonPath('kind', 'none');
         $this->getJson("/api/orderpick/receipts/{$id}")->assertConflict()->assertJsonPath('code', 'not_receivable');

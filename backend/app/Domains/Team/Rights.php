@@ -12,6 +12,8 @@ namespace App\Domains\Team;
  * - `mobiel.app` and `mobiel.<domain>`: the mobile app and which domains it shows
  * - `gegevens.<group>`: sensitive data; without it the server leaves the fields out (SensitiveData)
  * - `beheer`: users and roles, only for the fixed role beheerder
+ * Purchasing, purchase prices, margins and costing are locked too (Melding: TAK-0350): only the fixed role beheerder has
+ * them, and that role always has every staff right. One person can differ from the role (the column `users.right_changes`).
  * Customer roles keep a small list of their own.
  *
  * - kinds:  for which kind of role the right can be chosen (medewerker, klant)
@@ -111,8 +113,19 @@ final class Rights
         'inkoopprijzen' => ['Inkoopprijzen & kostprijs', 'Inkoopprijs, kostprijs, vrachtkosten, prijslijsten van leveranciers en bedragen op inkooporders.'],
         'marges' => ['Marges', 'Marge in procenten en euro\'s op artikelen, offertes en in rapporten.'],
         'nacalculatie' => ['Nacalculatie & winst', 'Kosten, opbrengst en marge per werkorder en zending, de kostprijs per uur en de KPI\'s winst en marge.'],
-        'verkoopprijzen' => ['Verkoopprijzen & omzet', 'Bedragen op verkooporders, omzet-KPI\'s en het verkooprapport.'],
+        'artikelprijzen' => ['Verkoopprijs per artikel', 'De verkoopprijs van een los artikel, ook in de planner en op etiketten.'],
+        'projectbedragen' => ['Projectbedragen, omzet en uurtarief', 'Aanneemsom, totalen en regelbedragen van offertes, orders, werkorders en facturen, de omzet en het uurtarief.'],
         'klantcontact' => ['Klant-contactgegevens', 'Telefoonnummer en e-mailadres van klanten.'],
+    ];
+
+    /**
+     * Only for the fixed role beheerder (Melding: TAK-0350), just like every right that needs one of these: what the
+     * organisation pays and earns stays with the administrator.
+     *
+     * @var list<string>
+     */
+    public const array ADMIN_ONLY = [
+        'inkoop.inzien', 'inkoop.bewerken', 'inkoop.volledig', 'inkoop.versturen', 'mobiel.inkoop', 'gegevens.inkoopprijzen', 'gegevens.marges', 'gegevens.nacalculatie',
     ];
 
     /**
@@ -122,17 +135,16 @@ final class Rights
      * @var array<string, list<string>>
      */
     private const array DATA_NEEDS = [
-        'offertes.bewerken' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+        'offertes.bewerken' => ['gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact'],
         'klanten.bewerken' => ['gegevens.klantcontact'],
-        'verkooporders.bewerken' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+        'verkooporders.bewerken' => ['gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact'],
         'werkorders.bewerken' => ['gegevens.klantcontact'],
         'planning.bewerken' => ['gegevens.klantcontact'],
         'artikelen.prijzen' => ['gegevens.inkoopprijzen'],
-        // An import writes prices, so it takes the right to change them.
-        'artikelen.importexport' => ['artikelen.prijzen'],
         'inkoop.bewerken' => ['gegevens.inkoopprijzen'],
         'gegevens.nacalculatie' => ['gegevens.inkoopprijzen', 'gegevens.marges'],
-        'facturen.inzien' => ['gegevens.verkoopprijzen', 'gegevens.klantcontact'],
+        'facturen.bewerken' => ['gegevens.artikelprijzen'],
+        'facturen.inzien' => ['gegevens.projectbedragen', 'gegevens.klantcontact'],
     ];
 
     /**
@@ -261,6 +273,68 @@ final class Rights
     }
 
     /**
+     * Every right of the fixed role beheerder: all staff rights, also the ones added after the role was stored.
+     *
+     * @return list<string>
+     */
+    public static function forAdmin(): array
+    {
+        return array_keys(array_filter(self::all(), static fn (array $info): bool => $info['kinds'] !== [self::KIND_CUSTOMER]));
+    }
+
+    /**
+     * What a role gives: the stored rights with everything they need. The fixed role beheerder always has everything;
+     * a locked right that another role would still hold does not count.
+     *
+     * @param  array<array-key, mixed>  $stored
+     * @return list<string>
+     */
+    public static function ofRole(array $stored): array
+    {
+        if (in_array(self::MANAGE, $stored, true)) {
+            return self::forAdmin();
+        }
+
+        return array_values(array_filter(self::withNeeds($stored), static fn (string $right): bool => ! self::isLocked($right)));
+    }
+
+    /**
+     * What one person may do: the rights of the role plus the extra ones, minus the taken ones. Taking a right away also
+     * takes every right that needs it. Nothing changes for the fixed role beheerder.
+     *
+     * @param  array<array-key, mixed>  $stored  the rights of the role
+     * @param  array<array-key, mixed>  $added
+     * @param  array<array-key, mixed>  $removed
+     * @return list<string>
+     */
+    public static function ofPerson(array $stored, array $added, array $removed): array
+    {
+        if (($added === [] && $removed === []) || in_array(self::MANAGE, $stored, true)) {
+            return self::ofRole($stored);
+        }
+
+        return array_values(array_filter(
+            self::ofRole([...$stored, ...array_filter($added, static fn (mixed $right): bool => $right !== self::MANAGE)]),
+            static fn (string $right): bool => ! array_any(self::withNeeds([$right]), static fn (string $needed): bool => in_array($needed, $removed, true)),
+        ));
+    }
+
+    /**
+     * How the wanted rights of a person differ from the role, in the form ofPerson() reads.
+     *
+     * @param  array<array-key, mixed>  $stored  the rights of the role
+     * @param  array<array-key, mixed>  $wanted
+     * @return array{added: list<string>, removed: list<string>}
+     */
+    public static function differences(array $stored, array $wanted): array
+    {
+        $role = self::ofRole($stored);
+        $person = self::ofRole(array_filter($wanted, static fn (mixed $right): bool => $right !== self::MANAGE));
+
+        return ['added' => array_values(array_diff($person, $role)), 'removed' => array_values(array_diff($role, $person))];
+    }
+
+    /**
      * @return array<string, Right>
      */
     private static function build(): array
@@ -294,9 +368,22 @@ final class Rights
         foreach (self::DATA_NEEDS as $key => $needs) {
             array_push($rights[$key]['needs'], ...$needs);
         }
+        foreach ($rights as $key => $info) {
+            $rights[$key] = [...$info, 'locked' => self::isAdminOnly($key, $rights)];
+        }
         $rights[self::MANAGE] = self::right('Gebruikers & rollen', 'Gebruikers, rollen en uitnodigingen; alleen de vaste rol Beheerder, met 2FA.', [], [], 'beheer', null, true);
 
         return $rights;
+    }
+
+    /**
+     * On the list ADMIN_ONLY, or out of reach because it needs one of those, along the whole chain.
+     *
+     * @param  array<string, Right>  $rights
+     */
+    private static function isAdminOnly(string $key, array $rights): bool
+    {
+        return in_array($key, self::ADMIN_ONLY, true) || array_any($rights[$key]['needs'] ?? [], static fn (string $needed): bool => self::isAdminOnly($needed, $rights));
     }
 
     /**

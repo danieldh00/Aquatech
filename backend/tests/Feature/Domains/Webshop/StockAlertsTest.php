@@ -35,7 +35,7 @@ final class StockAlertsTest extends TestCase
         $this->assertSame('jan@example.nl', StockAlert::query()->value('email'));
 
         $this->assertSame(0, app(StockAlerts::class)->send());
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '3');
 
         $this->assertSame(1, app(StockAlerts::class)->send());
@@ -46,7 +46,7 @@ final class StockAlertsTest extends TestCase
     public function test_an_article_in_stock_unknown_or_asked_too_often_is_refused(): void
     {
         $article = $this->shopArticle('SPR-8', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '3');
         $this->postJson('/api/shop/stock-alerts', ['code' => 'SPR-8', 'email' => 'jan@example.nl'], $this->shopHeaders())->assertStatus(409);
         $this->postJson('/api/shop/stock-alerts', ['code' => 'NOPE', 'email' => 'jan@example.nl'], $this->shopHeaders())->assertNotFound();
@@ -75,7 +75,7 @@ final class StockAlertsTest extends TestCase
         }
         $this->travel(1)->days();
         $this->postJson('/api/shop/stock-alerts', ['code' => 'BACK-1', 'email' => 'nieuw@example.nl'], $this->shopHeaders())->assertNoContent();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($back, '3');
 
         $this->assertSame(1, app(StockAlerts::class)->send());

@@ -29,7 +29,7 @@ final class SubValueTest extends TestCase
 
     public function test_the_value_changes_in_place_and_the_group_list_follows(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group, 'first' => $first] = $this->groupWithTwo();
 
         $this->putJson("/api/articles/{$first->id}/sub-value", ['value' => '10 meter'])->assertOk()->assertJsonPath('id', $group);
@@ -43,7 +43,7 @@ final class SubValueTest extends TestCase
 
     public function test_a_case_only_edit_replaces_the_old_spelling(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group, 'second' => $second] = $this->groupWithTwo();
 
         $this->putJson("/api/articles/{$second->id}/sub-value", ['value' => '4 X 1,5 X 30 METER'])->assertOk();
@@ -55,7 +55,7 @@ final class SubValueTest extends TestCase
 
     public function test_an_empty_too_long_or_double_value_is_refused_in_dutch(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['first' => $first] = $this->groupWithTwo();
 
         $this->putJson("/api/articles/{$first->id}/sub-value", ['value' => '  '])->assertUnprocessable()->assertJsonValidationErrors('value');
@@ -68,7 +68,7 @@ final class SubValueTest extends TestCase
 
     public function test_a_loose_article_has_no_option_value(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-1'])));
 
         $this->putJson("/api/articles/{$loose}/sub-value", ['value' => '10 meter'])->assertUnprocessable()->assertJsonValidationErrors('article');
@@ -76,7 +76,7 @@ final class SubValueTest extends TestCase
 
     public function test_linking_without_an_option_name_uses_the_groups_own(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithTwo();
         $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-2'])));
 
@@ -87,7 +87,7 @@ final class SubValueTest extends TestCase
 
     public function test_a_new_sub_article_takes_over_picture_and_text_as_independent_copies(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithTwo();
         $groupRow = Article::query()->findOrFail($group);
         $groupRow->forceFill(['description' => '<p>Tekst</p>'])->save();
@@ -116,7 +116,7 @@ final class SubValueTest extends TestCase
 
     public function test_linking_fills_only_what_the_article_lacks(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithTwo();
         Article::query()->findOrFail($group)->forceFill(['description' => 'Groepstekst'])->save();
         $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-3'])));

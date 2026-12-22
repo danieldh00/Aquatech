@@ -9,8 +9,10 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Kind;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use App\Domains\Webshop\ShopArticleTerms;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -27,7 +29,7 @@ final class ArticleExport
 
     public function __construct(private readonly XlsxWriter $writer) {}
 
-    public function build(): string
+    public function build(?User $viewer = null): string
     {
         $paths = $this->categoryPaths();
         $aliases = $this->aliases();
@@ -73,10 +75,10 @@ final class ArticleExport
             $rows[] = $row;
         }
 
-        /** @var list<array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}> $sheets */
-        $sheets = [['name' => 'Artikelen', 'header' => $header, 'rows' => $rows]];
+        /** @var array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>} $sheet */
+        $sheet = ['name' => 'Artikelen', 'header' => $header, 'rows' => $rows];
 
-        return $this->writer->build($sheets);
+        return $this->writer->build([SensitiveData::withoutMoney($sheet, $viewer)]);
     }
 
     private static function euros(?int $cents): ?float

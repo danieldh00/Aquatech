@@ -37,7 +37,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_filter_is_validated_and_empty_gives_no_lines(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/stock/book-lines')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/stock/book-lines?categories[]=geen-uuid')->assertUnprocessable()->assertJsonValidationErrors('categories.0');
@@ -48,7 +48,7 @@ final class BulkBookTest extends TestCase
 
     public function test_lines_of_a_category_with_its_subcategories_and_of_selected_articles(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         [$top, $child, $other] = $this->categories();
         $a = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
         $this->article('B.1', 100, ['category_id' => $other->id]);
@@ -63,7 +63,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_receipt_books_one_movement_per_article_at_the_entered_price(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $first = $this->article('14-1', 100);
         $second = $this->article('14-2', 100);
@@ -93,7 +93,7 @@ final class BulkBookTest extends TestCase
     /** Melding: TAK-0333. The same batch key again (after a broken request) books each article once. */
     public function test_the_same_batch_key_books_each_article_once(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->article('14-1', 100);
         $second = $this->article('14-2', 100);
         $batch = (string) Str::uuid7();
@@ -129,7 +129,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_write_off_needs_a_reason_and_takes_stock_away_fifo(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10', 100);
         $rows = [['code' => 'A.1', 'quantity' => '4', 'cost_price' => '9,99']];
@@ -146,7 +146,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_count_sets_the_stock_to_the_counted_quantity(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10');
 
@@ -158,7 +158,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_count_uses_the_stock_at_booking_time_not_at_the_check(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10');
         $plan = $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']]])->assertOk();
@@ -172,7 +172,7 @@ final class BulkBookTest extends TestCase
 
     public function test_errors_are_reported_per_article_and_block_unless_skipped(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $good = $this->article('A.1');
         $this->article('B.1');
         $rows = [
@@ -193,7 +193,7 @@ final class BulkBookTest extends TestCase
 
     public function test_an_article_group_and_a_negative_quantity_are_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article('G.1', null, ['is_group' => true]);
         $this->article('A.1');
 
@@ -203,7 +203,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_excel_download_lists_the_articles_and_reads_back_in_unchanged(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         [, $child] = $this->categories();
         $article = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
         $this->article('B.1', 100);
@@ -225,7 +225,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_filled_in_file_books_stock_and_updates_the_article_fields(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1', 100);
         $link = $this->link($article, 'Bosta', 'OUD', 1);
         $empty = $this->article('B.1', 100);
@@ -254,7 +254,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_fields_need_a_linked_supplier_and_an_empty_cell_changes_nothing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->article('A.1');
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '', '', 'FAB', '', '', '', '']])], ['Accept' => 'application/json'])
@@ -265,7 +265,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_supplier_column_picks_that_suppliers_line(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1');
         $first = $this->link($article, 'Bosta', 'B-1', 1);
         $second = $this->link($article, 'Unidelta', 'U-1', 1);
@@ -280,7 +280,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_file_without_the_code_column_is_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $bytes = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Naam'], 'rows' => [['x']]]]);
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $bytes)], ['Accept' => 'application/json'])

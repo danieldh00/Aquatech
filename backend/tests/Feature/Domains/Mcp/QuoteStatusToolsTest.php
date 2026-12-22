@@ -29,7 +29,7 @@ final class QuoteStatusToolsTest extends TestCase
 
     public function test_status_and_customer_card_show_the_quote_to_its_owner_and_hide_it_from_a_colleague(): void
     {
-        $owner = User::factory()->withRole('installateur')->create();
+        $owner = User::factory()->staff()->create();
         $ownerToken = $this->tokensFor($owner)['access'];
         $customer = new Customer;
         $customer->forceFill(['name' => 'Jansen', 'customer_group' => 'particulier', 'address' => 'Dorpsstraat 1, 8071 AB Nunspeet'])->save();

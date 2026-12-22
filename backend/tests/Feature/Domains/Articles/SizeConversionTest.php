@@ -45,14 +45,14 @@ final class SizeConversionTest extends TestCase
     {
         $this->getJson('/api/articles/size-conversion')->assertUnauthorized();
         $this->postJson('/api/articles/size-conversion', [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/size-conversion')->assertForbidden();
         $this->postJson('/api/articles/size-conversion', ['ids' => []])->assertForbidden();
     }
 
     public function test_preview_lists_old_and_new_and_apply_changes_only_the_confirmed_articles(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [
             ...$this->articleInput(['code' => 'TYL', 'name' => 'PE t stuk binnendraad 16 mm * 1/2 " tyleen koppeling']),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2', '20 mm 3/4']]],
@@ -78,7 +78,7 @@ final class SizeConversionTest extends TestCase
 
     public function test_an_article_of_another_organisation_is_not_listed_and_stays_unchanged(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $foreign = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'EXT-1', 'name' => 'Nippel 20 mm 3/4'])));
         DB::table((new Article)->getTable())->where('id', $foreign)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
 
@@ -89,7 +89,7 @@ final class SizeConversionTest extends TestCase
 
     public function test_converting_a_group_takes_its_sub_articles_along(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [
             ...$this->articleInput(['code' => 'GRP', 'name' => 'Groep']),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2']]],
@@ -103,7 +103,7 @@ final class SizeConversionTest extends TestCase
 
     public function test_a_group_with_only_an_option_value_change_is_listed_and_converted(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [
             ...$this->articleInput(['code' => 'OPT', 'name' => 'Schone naam']),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['16 mm 1/2']]],

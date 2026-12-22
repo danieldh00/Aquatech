@@ -189,8 +189,8 @@ final class QuotePartialOrderTest extends TestCase
         $this->getJson('/api/document-chain?kind=quote&id=geen-uuid')->assertUnprocessable();
         $this->getJson('/api/document-chain?kind=order&id='.Str::uuid()->toString())->assertNotFound();
 
-        // An installateur sees the quote but not the order (beheer) or the invoices (facturen); a picker may not ask.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        // Someone with only offertes sees the quote but not the order (beheer) or the invoices (facturen); a picker may not ask.
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle')->create());
         $this->assertSame(['quote'], array_column((array) $this->getJson('/api/document-chain?kind=quote&id='.$id)->assertOk()->json('items'), 'kind'));
         $this->getJson('/api/document-chain?kind=order&id='.$order)->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());

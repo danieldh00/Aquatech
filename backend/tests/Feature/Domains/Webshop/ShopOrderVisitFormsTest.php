@@ -86,7 +86,7 @@ final class ShopOrderVisitFormsTest extends TestCase
             }
         });
         $article = $this->shopArticle(self::CODE, 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '10');
     }
 

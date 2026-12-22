@@ -25,7 +25,7 @@ final class DepositInvoiceOnAcceptance implements ShouldQueue
 
     public function handle(QuoteAccepted $event): void
     {
-        $actor = $event->actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id'])->whereKey($event->actorId)->first();
+        $actor = $event->actorId === null ? null : User::query()->select(['id', 'name', 'email', 'role_id', 'right_changes'])->whereKey($event->actorId)->first();
         $this->invoicer->afterAccepted($event->quoteId, $actor);
     }
 }

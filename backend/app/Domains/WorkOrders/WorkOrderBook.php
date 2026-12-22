@@ -332,7 +332,7 @@ final class WorkOrderBook
     public function staff(): array
     {
         $staff = [];
-        foreach (User::query()->select(['id', 'name', 'role_id', 'disabled_at'])->with('role')->whereNull('disabled_at')->orderBy('name')->get() as $user) {
+        foreach (User::query()->select(['id', 'name', 'role_id', 'right_changes', 'disabled_at'])->with('role')->whereNull('disabled_at')->orderBy('name')->get() as $user) {
             if ($user->hasRight('werkorders.uitvoerder')) {
                 $staff[] = ['id' => $user->id, 'name' => $user->name];
             }

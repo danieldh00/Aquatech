@@ -1,0 +1,98 @@
+<?php
+
+namespace Tests\Feature\Domains\Stock;
+
+use App\Domains\Stock\StockMovement;
+use App\Models\User;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\WorkbookText;
+use Tests\TestCase;
+
+/**
+ * One picker who also books receipts (Melding: TAK-0350): the goods come in at the current purchase price, which that
+ * person neither sees nor sends. Every other picker cannot book at all.
+ */
+final class ReceiptWithoutPriceTest extends TestCase
+{
+    use RefreshDatabase, StockTestHelpers;
+
+    private const array JSON = ['Accept' => 'application/json'];
+
+    public function test_a_receipt_goes_in_at_the_current_purchase_price_and_shows_no_price(): void
+    {
+        $article = $this->article('A.1', 210);
+        $this->receiver();
+
+        // A price that is sent along anyway does nothing.
+        $response = $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'ontvangst', 'quantity' => '4', 'unit_cost_cents' => 1])->assertCreated();
+        $this->assertStringNotContainsString('cost', (string) $response->getContent());
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [['code' => 'A.1', 'quantity' => '3', 'cost_price' => '0,01']], 'apply' => true])->assertOk()->assertJsonPath('updated', 1);
+
+        $this->assertSame([210, 210], DB::table('stock_layers')->where('article_id', $article->id)->pluck('unit_cost_cents')->all());
+        $this->assertSame(210, $article->refresh()->cost_price_cents);
+        foreach (['/api/stock', "/api/stock/articles/{$article->id}", '/api/stock/book-lines?articles[]='.$article->id, '/api/stock/movements'] as $uri) {
+            $this->assertDoesNotMatchRegularExpression('/cost|landed|value_cents|price/', (string) $this->getJson($uri)->assertOk()->getContent(), $uri);
+        }
+    }
+
+    public function test_a_picker_without_the_extra_right_cannot_book(): void
+    {
+        $article = $this->article('A.1', 210);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'ontvangst', 'quantity' => '4'])->assertForbidden();
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [['code' => 'A.1', 'quantity' => '3']], 'apply' => true])->assertForbidden();
+        $this->getJson('/api/orderpick/receipts')->assertForbidden();
+        $this->assertSame(0, StockMovement::query()->count());
+    }
+
+    public function test_correcting_and_counting_take_the_extra_action(): void
+    {
+        $article = $this->article('A.1', 210);
+        $this->receiver();
+        foreach (['correctie', 'telling'] as $kind) {
+            $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => $kind, 'quantity' => '4', 'note' => 'Geteld'])->assertForbidden();
+        }
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '3']]])->assertForbidden();
+        $this->postJson('/api/stock/count-import', ['rows' => [['code' => 'A.1', 'quantity' => '3']]])->assertForbidden();
+
+        $this->actingAs(User::factory()->withRights('voorraad.correctie')->create());
+        $layers = $this->postJson('/api/stock/count-import', ['rows' => [['code' => 'A.1', 'counted' => '3'], ['code' => 'A.1', 'counted' => '2']]])->assertOk();
+        $this->assertStringNotContainsString('2,10', (string) $layers->getContent());
+        $this->postJson('/api/stock/count-import', ['rows' => [['code' => 'A.1', 'counted' => '3', 'cost_price' => '0,01']], 'apply' => true])->assertOk();
+        $this->assertSame([210], DB::table('stock_layers')->where('article_id', $article->id)->pluck('unit_cost_cents')->all());
+    }
+
+    public function test_the_files_have_no_columns_with_money_and_a_file_with_them_is_refused(): void
+    {
+        $this->article('A.1', 210);
+        $this->actingAs(User::factory()->staff()->create());
+
+        foreach (['/api/stock/book-sheet', '/api/stock/count-sheet', '/api/stock/export', '/api/stock/movements/export', '/api/articles/export'] as $uri) {
+            $texts = WorkbookText::header((string) $this->get($uri)->assertOk()->getContent());
+            $this->assertNotSame([], $texts, $uri);
+            $this->assertSame([], array_values((array) preg_grep('/prijs|kosten|waarde|marge|factor|korting/i', $texts)), $uri);
+        }
+        // The own file reads back in.
+        $own = (string) $this->get('/api/stock/book-sheet')->assertOk()->getContent();
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $own)], self::JSON)->assertOk();
+
+        $priced = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Artikelcode', 'Aantal', 'Inkoopprijs', 'Datum'], 'rows' => [['A.1', '5', '1,00', '']]]]);
+        foreach (['/api/stock/bulk-book' => ['kind' => 'ontvangst'], '/api/stock/count-import' => [], '/api/articles/import' => []] as $uri => $fields) {
+            $answer = (string) $this->post($uri, [...$fields, 'apply' => '1', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $priced)], self::JSON)->assertUnprocessable()->getContent();
+            $this->assertStringContainsString('Dit bestand heeft kolommen met prijzen of waarden: Inkoopprijs.', $answer, $uri);
+        }
+        $this->assertSame(0, StockMovement::query()->count());
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $priced)], self::JSON)->assertOk();
+    }
+
+    private function receiver(): void
+    {
+        $this->actingAs(User::factory()->withRole('picker')->withRightChanges(['voorraad.bewerken'])->create());
+    }
+}

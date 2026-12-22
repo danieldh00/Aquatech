@@ -15,7 +15,7 @@ final class ArticleRelatedTest extends TestCase
 
     public function test_the_list_is_replaced_in_the_chosen_order(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'B-2'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'C-3'])));
@@ -28,7 +28,7 @@ final class ArticleRelatedTest extends TestCase
 
     public function test_invalid_lists_are_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $other = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'B-2'])));
 
@@ -54,7 +54,7 @@ final class ArticleRelatedTest extends TestCase
 
     public function test_an_unknown_article_is_not_found(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $missing = '3b1f0c2e-0000-4000-8000-000000000000';
 
         $this->getJson("/api/articles/{$missing}/related")->assertNotFound();

@@ -29,14 +29,14 @@ final class MergeArticlesTest extends TestCase
     public function test_guest_401_and_without_right_403(): void
     {
         $this->getJson('/api/articles/merge-suggestions')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/merge-suggestions')->assertForbidden();
         $this->postJson('/api/articles/merge', [])->assertForbidden();
     }
 
     public function test_suggests_and_merges_loose_articles(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $category = $this->category();
         $small = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-16', 'name' => 'PE-buis 16 mm', 'category_id' => $category->id])));
         $middle = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'PEB-20', 'name' => 'PE-buis 20 mm', 'category_id' => $category->id])));
@@ -71,7 +71,7 @@ final class MergeArticlesTest extends TestCase
 
     public function test_refuses_taken_code_duplicate_values_and_foreign_ids(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'name' => 'Buis 16 mm'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2', 'name' => 'Buis 20 mm'])));
         $body = ['ids' => [$first, $second], 'code' => 'A-1', 'name' => 'Buis', 'attribute_name' => 'Maat', 'values' => [$first => '16', $second => '20']];
@@ -85,7 +85,7 @@ final class MergeArticlesTest extends TestCase
 
     public function test_refuses_articles_with_different_unit(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         Unit::query()->create(['name' => 'meter']);
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'name' => 'Buis 16 mm', 'unit' => 'st'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2', 'name' => 'Buis 20 mm', 'unit' => 'meter'])));

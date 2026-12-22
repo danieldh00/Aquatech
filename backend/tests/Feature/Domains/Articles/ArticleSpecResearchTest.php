@@ -76,15 +76,15 @@ final class ArticleSpecResearchTest extends TestCase
     {
         $id = (string) Str::uuid7();
         $this->postJson("/api/articles/{$id}/specs/lookup")->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$id}/specs/lookup")->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson("/api/articles/{$id}/specs/lookup")->assertNotFound();
     }
 
     public function test_only_proven_new_specifications_from_returned_pages_are_added(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $brand = new Brand;
         $brand->forceFill(['code' => 'HU', 'name' => 'Hunter', 'sort' => 1])->save();
         $article = $this->article(['specifications' => [['name' => 'Materiaal', 'value' => 'Messing']], 'ean' => '8712345678906', 'main_group_id' => $brand->id]);
@@ -115,7 +115,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_an_insecure_page_is_never_a_source(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $this->urls = ['http://www.bosta.com/p/x'];
         $this->answer = ['specifications' => [['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'http://www.bosta.com/p/x', 'quote' => 'Werkdruk 6 bar']]];
@@ -125,7 +125,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_the_supplier_number_goes_along(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $supplier = $this->supplier('Bosta');
         (new ArticleSupplier)->forceFill(['article_id' => $article->id, 'supplier_id' => $supplier->id, 'supplier_sku' => 'PGP-04'])->save();
@@ -136,7 +136,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_refused_for_a_sub_article_and_when_ai_is_off_or_not_set_up(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->article();
         $sub = new Article;
         $sub->forceFill(['code' => 'SUB.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id])->save();
@@ -151,7 +151,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_a_failing_service_gives_a_readable_error_and_nothing_is_written(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $this->failure = new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.');
         $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertStatus(502)->assertJsonPath('code', 'auth');
@@ -160,7 +160,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_an_article_of_another_tenant_is_not_found(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
         $foreign->save();
@@ -170,7 +170,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_a_bulk_round_looks_up_articles_without_specifications_once(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->article(['code' => 'BULK.1']);
         $second = $this->article(['code' => 'BULK.2']);
         $this->article(['code' => 'BULK.3', 'specifications' => [['name' => 'Materiaal', 'value' => 'Messing']]]);
@@ -193,7 +193,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_a_bulk_round_stops_when_the_ceiling_is_reached_and_leaves_the_rest_for_later(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article(['code' => 'CAP.1']);
         $this->article(['code' => 'CAP.2']);
         app(Settings::class)->set('descriptionBulkDailyItems', 1);
@@ -206,7 +206,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_a_bulk_round_does_not_use_the_general_ai_ceiling_but_a_single_lookup_does(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $bulk = $this->article(['code' => 'GEN.1']);
         $single = $this->article(['code' => 'GEN.2']);
         app(Settings::class)->set('aiDailyLimit', 0);
@@ -220,7 +220,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_the_lookup_uses_the_model_of_the_setting_related_ai_model(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article(['code' => 'MOD.1']);
         $this->answer = ['specifications' => []];
         $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', 'claude-sonnet-5-5');
@@ -231,7 +231,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_an_article_that_crashes_is_marked_so_it_does_not_come_first_again(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $crashing = $this->article(['code' => 'CRASH.1']);
         $this->article(['code' => 'CRASH.2']);
         $this->crash = new \RuntimeException('unexpected payload');
@@ -243,7 +243,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_the_round_can_be_stopped_and_only_one_runs_at_a_time(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article(['code' => 'ONE.1']);
         Queue::fake();
 
@@ -255,7 +255,7 @@ final class ArticleSpecResearchTest extends TestCase
 
     public function test_a_round_without_progress_for_half_an_hour_can_be_replaced(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article(['code' => 'ONE.1']);
         Queue::fake();
 
@@ -267,7 +267,7 @@ final class ArticleSpecResearchTest extends TestCase
     public function test_bulk_routes_need_the_right(): void
     {
         $this->postJson('/api/articles/spec-lookup-run')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/spec-lookup-run')->assertForbidden();
         $this->postJson('/api/articles/spec-lookup-run/stop')->assertForbidden();
     }

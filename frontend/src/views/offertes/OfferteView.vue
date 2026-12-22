@@ -60,7 +60,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         role="status"
       >{{ saveState }}</span>
       <UiButton
-        v-if="quote && can('gegevens.verkoopprijzen+gegevens.klantcontact')"
+        v-if="quote && can('gegevens.projectbedragen+gegevens.klantcontact')"
         :busy="acting.busy.value"
         @click="pdf"
       >

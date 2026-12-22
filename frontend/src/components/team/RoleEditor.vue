@@ -10,10 +10,11 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { neededBy, rightsWithNeeds } from '@/utils/rights'
-import { summaryOf, withRight } from '@/utils/role-rights'
+import { rightsWithNeeds } from '@/utils/rights'
+import { withRight } from '@/utils/role-rights'
 
-import RoleRightsMatrix from './RoleRightsMatrix.vue'
+import RightsPanel from './RightsPanel.vue'
+import RightSwitch from './RightSwitch.vue'
 
 /** One role on one page (option A, ADR 0168): a level per domain, sensitive data and a summary in words. */
 const props = defineProps<{ role: Role | null; catalogue: RightsCatalogue }>()
@@ -36,18 +37,9 @@ const templateOptions = computed(() => [
 ])
 
 const customerRights = computed(() => props.catalogue.data.filter((right) => right.kinds.includes(form.value.kind)))
-const switches = computed(() => props.catalogue.data.filter((right) => right.type === 'gegevens'))
-const mobileApp = computed(() => props.catalogue.data.filter((right) => right.type === 'mobiel' && right.domain === null))
-const summary = computed(() => summaryOf(rights.value, props.catalogue))
 
-/** Labels of the chosen rights for which this data is needed; then the switch stays on. */
-function requiredBy(right: Right): string[] {
-  return neededBy(right.key, rights.value, props.catalogue.data)
-    .map((key) => props.catalogue.data.find((item) => item.key === key)?.label ?? key)
-}
-
-function toggle(right: Right, event: Event): void {
-  rights.value = withRight(right.key, (event.target as HTMLInputElement).checked, rights.value, props.catalogue)
+function toggle(right: Right, on: boolean): void {
+  rights.value = withRight(right.key, on, rights.value, props.catalogue)
 }
 
 /** Another kind of role has other rights, so the choices start again. */
@@ -189,115 +181,32 @@ async function remove(): Promise<void> {
       </div>
     </UiCard>
 
-    <div
+    <RightsPanel
       v-if="isStaff"
-      class="re-columns"
+      v-model="rights"
+      :catalogue="catalogue"
     >
-      <UiCard>
-        <RoleRightsMatrix
-          v-model="rights"
-          :catalogue="catalogue"
-        />
-      </UiCard>
-      <div class="re-side">
-        <UiCard title="Gevoelige gegevens">
-          <p class="hint">
-            Los van de domeinen. Staat een groep uit, dan laat de server die velden weg, ook in exports, pdf's en de mobiele app.
-          </p>
-          <label
-            v-for="right in switches"
-            :key="right.key"
-            class="re-switch"
-          >
-            <input
-              type="checkbox"
-              role="switch"
-              :name="right.key"
-              :checked="rights.includes(right.key)"
-              :disabled="requiredBy(right).length > 0"
-              @change="toggle(right, $event)"
-            >
-            <span>
-              <b>{{ right.label }}</b>
-              <span class="hint">{{ right.description }}</span>
-              <span
-                v-if="requiredBy(right).length > 0"
-                class="hint re-needed"
-              >Nodig voor {{ requiredBy(right).join(', ') }}.</span>
-            </span>
-          </label>
-        </UiCard>
-        <UiCard title="Mobiele app">
-          <label
-            v-for="right in mobileApp"
-            :key="right.key"
-            class="re-switch"
-          >
-            <input
-              type="checkbox"
-              role="switch"
-              :name="right.key"
-              :checked="rights.includes(right.key)"
-              @change="toggle(right, $event)"
-            >
-            <span>
-              <b>{{ right.label }}</b>
-              <span class="hint">{{ right.description }} Kies per domein bij Mobiel welke schermen erin staan.</span>
-            </span>
-          </label>
-        </UiCard>
-        <UiCard title="Samenvatting">
-          <dl class="re-summary">
-            <dt>Mag</dt>
-            <dd v-if="summary.may.length === 0">
-              Nog niets.
-            </dd>
-            <dd
-              v-for="line in summary.may"
-              :key="line.label"
-            >
-              <i>{{ line.label }}:</i> {{ line.names.join(', ') }}
-            </dd>
-            <template v-if="summary.mayNot.length > 0">
-              <dt>Mag niet openen</dt>
-              <dd>{{ summary.mayNot.join(', ') }}</dd>
-            </template>
-            <template v-if="summary.hidden.length > 0">
-              <dt>Ziet niet</dt>
-              <dd>{{ summary.hidden.join(', ') }}</dd>
-            </template>
-          </dl>
-          <p
-            v-if="role"
-            class="hint"
-          >
-            {{ role.users_count === 1 ? '1 gebruiker heeft' : `${role.users_count} gebruikers hebben` }} deze rol.
-          </p>
-        </UiCard>
-      </div>
-    </div>
+      <template #summary>
+        <p
+          v-if="role"
+          class="hint"
+        >
+          {{ role.users_count === 1 ? '1 gebruiker heeft' : `${role.users_count} gebruikers hebben` }} deze rol.
+        </p>
+      </template>
+    </RightsPanel>
 
     <UiCard
       v-else
       title="Rechten"
     >
-      <label
+      <RightSwitch
         v-for="right in customerRights"
         :key="right.key"
-        class="re-switch"
-      >
-        <input
-          type="checkbox"
-          role="switch"
-          :name="right.key"
-          :checked="rights.includes(right.key)"
-          @change="toggle(right, $event)"
-        >
-        <span>
-          <b>{{ right.label }}</b>
-          <span class="hint">{{ right.description }}</span>
-        </span>
-      </label>
+        :right="right"
+        :checked="rights.includes(right.key)"
+        @change="toggle(right, $event)"
+      />
     </UiCard>
 
     <div
@@ -322,8 +231,7 @@ async function remove(): Promise<void> {
 </template>
 
 <style scoped>
-.re,
-.re-side {
+.re {
   display: grid;
   gap: 16px;
   align-content: start;
@@ -339,97 +247,10 @@ async function remove(): Promise<void> {
   grid-column: span 2;
 }
 
-.re-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 16px;
-  align-items: start;
-}
-
-.re-switch {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 0;
-  cursor: pointer;
-}
-
-.re-switch + .re-switch {
-  border-top: 1px solid var(--color-border);
-}
-
-.re-switch input {
-  position: relative;
-  flex: none;
-  width: 40px;
-  height: 24px;
-  margin: 0;
-  border-radius: 12px;
-  background: var(--color-text-muted);
-  appearance: none;
-  cursor: inherit;
-}
-
-.re-switch input::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--color-surface);
-  content: '';
-}
-
-.re-switch input:checked {
-  background: var(--at-green);
-}
-
-.re-switch input:checked::after {
-  left: 19px;
-}
-
-.re-switch input:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.re-switch b,
-.re-switch .hint {
-  display: block;
-}
-
-.re-switch .hint {
-  font-size: 0.8125rem;
-}
-
-.re-needed {
-  font-style: italic;
-}
-
-.re-summary {
-  margin: 0;
-}
-
-.re-summary dt {
-  margin-top: 8px;
-  font-weight: 600;
-}
-
-.re-summary dd {
-  margin: 2px 0 0;
-}
-
 .re-delete {
   display: grid;
   gap: 8px;
   justify-items: start;
-}
-
-@media (width <= 1180px) {
-  .re-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (width <= 640px) {

@@ -52,7 +52,7 @@ final class CustomerCardTest extends TestCase
             'business_decision' => $decision,
         ]));
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $request($approved, 'approve')->assertForbidden();
         $request($rejected, 'reject')->assertForbidden();
 
@@ -90,7 +90,7 @@ final class CustomerCardTest extends TestCase
 
     public function test_unknown_customer_gives_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid();
 
         $this->getJson('/api/customers/'.$id)->assertNotFound();
@@ -101,7 +101,7 @@ final class CustomerCardTest extends TestCase
 
     public function test_store_validates(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->customer(['email' => 'bezet@example.com']);
 
         $this->postJson('/api/customers', $this->input(['name' => '']))->assertUnprocessable()->assertJsonValidationErrors('name');
@@ -116,7 +116,7 @@ final class CustomerCardTest extends TestCase
 
     public function test_store_makes_a_customer_and_normalises_input(): void
     {
-        $actor = User::factory()->withRole('installateur')->create();
+        $actor = User::factory()->staff()->create();
 
         $response = $this->actingAs($actor)->postJson('/api/customers', $this->input([
             'name' => '  Jan   Jansen ',
@@ -141,7 +141,7 @@ final class CustomerCardTest extends TestCase
     {
         $input = $this->input(['customer_group' => 'zakelijk', 'company_name' => 'Tuin BV']);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())->postJson('/api/customers', $input)->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create())->postJson('/api/customers', $input)->assertForbidden();
         $this->actingAs(User::factory()->admin()->create())->postJson('/api/customers', $input)
             ->assertCreated()->assertJsonPath('customer.customer_group', 'zakelijk');
     }
@@ -152,7 +152,7 @@ final class CustomerCardTest extends TestCase
         $debtor = new Debtor;
         $debtor->forceFill(['number' => 1000, 'name' => 'Jan', 'customer_id' => $customer->id])->save();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/customers/'.$customer->id)
+        $this->actingAs(User::factory()->withRights('klanten.inzien')->create())->getJson('/api/customers/'.$customer->id)
             ->assertOk()->assertJsonPath('customer.id', $customer->id)->assertJsonPath('debtor', null)->assertJsonPath('may_manage', false);
         $this->actingAs(User::factory()->admin()->create())->getJson('/api/customers/'.$customer->id)
             ->assertOk()->assertJsonPath('debtor', ['id' => $debtor->id, 'number' => 1000])->assertJsonPath('may_manage', true);
@@ -162,7 +162,7 @@ final class CustomerCardTest extends TestCase
     {
         $customer = $this->customer();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())
+        $this->actingAs(User::factory()->staff()->create())
             ->putJson('/api/customers/'.$customer->id, $this->input(['name' => 'Nieuwe naam', 'document_language' => 'en', 'reminders_off' => true]))
             ->assertOk()
             ->assertJsonPath('customer.name', 'Nieuwe naam')
@@ -175,7 +175,7 @@ final class CustomerCardTest extends TestCase
         $customer = $this->customer(['business_requested_at' => now()]);
         $business = $this->input(['customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'wholesale' => true, 'wholesale_discount_bp' => 1250]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())->putJson('/api/customers/'.$customer->id, $business)->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create())->putJson('/api/customers/'.$customer->id, $business)->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/customers/'.$customer->id, [...$business, 'customer_group' => 'particulier'])
@@ -194,17 +194,17 @@ final class CustomerCardTest extends TestCase
         $customer = $this->customer(['customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'wholesale' => true, 'wholesale_discount_bp' => 500]);
         $input = $this->input(['name' => 'Andere naam', 'customer_group' => 'zakelijk', 'company_name' => 'Tuin BV', 'wholesale' => true, 'wholesale_discount_bp' => 500]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())->putJson('/api/customers/'.$customer->id, $input)
+        $this->actingAs(User::factory()->staff()->create())->putJson('/api/customers/'.$customer->id, $input)
             ->assertOk()->assertJsonPath('customer.name', 'Andere naam');
     }
 
     public function test_email_of_a_customer_with_login_changes_the_account_too(): void
     {
         $account = User::factory()->withRole('klant')->create(['email' => 'oud@example.com']);
-        User::factory()->withRole('installateur')->create(['email' => 'bezet@example.com']);
+        User::factory()->staff()->create(['email' => 'bezet@example.com']);
         $customer = $this->customer(['email' => 'oud@example.com', 'user_id' => $account->id]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())
+        $this->actingAs(User::factory()->staff()->create())
             ->putJson('/api/customers/'.$customer->id, $this->input(['email' => 'nieuw@example.com']))->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
@@ -220,7 +220,7 @@ final class CustomerCardTest extends TestCase
         $customer = $this->customer();
         $this->viesValid = false;
 
-        $this->actingAs(User::factory()->withRole('installateur')->create())
+        $this->actingAs(User::factory()->staff()->create())
             ->putJson('/api/customers/'.$customer->id, $this->input(['vat_number' => 'BE0123456789']))
             ->assertOk()->assertJsonPath('customer.vat_check.status', 'ongeldig');
 
@@ -231,7 +231,7 @@ final class CustomerCardTest extends TestCase
     {
         $customer = $this->customer();
         $active = $this->customer(['name' => 'Met inlog', 'email' => 'login@example.com', 'user_id' => User::factory()->withRole('klant')->create()->id]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/'.$active->id.'/archive')->assertUnprocessable()->assertJsonValidationErrors('customer');
 

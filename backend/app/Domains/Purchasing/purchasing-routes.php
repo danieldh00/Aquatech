@@ -130,8 +130,8 @@ Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:inko
     Route::post('/orders/{order}/send', SendOrderController::class)->whereUuid('order')->middleware(['right:inkoop.versturen', 'right:gegevens.inkoopprijzen'])->name('purchasing.orders.send');
 });
 
-// Goods receipt in the orderpick app (ADR 0141): right `orderpick`, modules `orderpick` and `ontvangst`, answers without prices.
-Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:magazijn|voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+// Goods receipt in the orderpick app (ADR 0141): right `voorraad` (Melding: TAK-0350), modules `orderpick` and `ontvangst`, answers without prices.
+Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::get('/', ListReceiptsController::class)->name('orderpick.receipts.index');
     Route::get('/lookup', LookupReceiptController::class)->name('orderpick.receipts.lookup');
     // Goods without a purchase order (Melding: TAK-0093): suppliers, a scanned article and the receipt itself, no prices.
@@ -149,6 +149,6 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:m
 Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:inkoop', 'right:mobiel.inkoop'])->prefix('purchasing')->group(function (): void {
     Route::post('/orders/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('purchasing.orders.photos.store');
 });
-Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:magazijn|voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:20,1,purchase-order-photos', 'right:voorraad', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
     Route::post('/{order}/photos', [OrderPhotosController::class, 'store'])->whereUuid('order')->name('orderpick.receipts.photos.store');
 });

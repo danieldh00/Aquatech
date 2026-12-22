@@ -60,7 +60,7 @@ final class RelatedLookupRunTest extends TestCase
 
     public function test_only_proven_links_to_existing_articles_are_saved_and_each_article_is_looked_up_once(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $housing = $this->article(['code' => 'AAA.1', 'name' => 'Behuizing']);
         $nozzle = $this->article(['code' => 'NOZ.1', 'name' => 'Sproeikop']);
         $this->article(['code' => 'OLD.1', 'name' => 'Oud', 'archived_at' => now()]);
@@ -84,7 +84,7 @@ final class RelatedLookupRunTest extends TestCase
 
     public function test_hand_made_links_keep_their_article_out_of_the_round(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $housing = $this->article(['code' => 'PGP.1']);
         $nozzle = $this->article(['code' => 'NOZ.1']);
         $housing->related()->create(['related_id' => $nozzle->id, 'sort' => 0]);
@@ -94,7 +94,7 @@ final class RelatedLookupRunTest extends TestCase
 
     public function test_the_round_stops_at_the_daily_ceiling_and_leaves_the_rest(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article(['code' => 'CAP.1']);
         $this->article(['code' => 'CAP.2']);
         app(Settings::class)->set('relatedAiDailyItems', 10);
@@ -111,7 +111,7 @@ final class RelatedLookupRunTest extends TestCase
 
     public function test_the_round_stops_when_ai_is_off_and_only_one_runs_at_a_time(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article(['code' => 'ONE.1']);
         app(Settings::class)->set('aiEnabled', false);
         $this->postJson('/api/articles/related-lookup-run')->assertStatus(202);
@@ -126,7 +126,7 @@ final class RelatedLookupRunTest extends TestCase
     public function test_the_routes_need_the_right_and_the_module(): void
     {
         $this->postJson('/api/articles/related-lookup-run')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/related-lookup-run')->assertForbidden();
         $this->postJson('/api/articles/related-lookup-run/stop')->assertForbidden();
     }

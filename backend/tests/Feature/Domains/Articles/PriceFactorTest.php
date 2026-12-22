@@ -31,12 +31,16 @@ final class PriceFactorTest extends TestCase
         $this->getJson('/api/articles/price-settings')->assertUnauthorized();
         $this->putJson('/api/articles/price-settings', $this->settings())->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/price-settings')->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
-        $this->getJson('/api/articles/price-settings')->assertOk()->assertJsonPath('rounding_mode', 'cent');
+        // The factor gives the purchase price away, so nobody but Beheerder sees or changes it (ADR 0171).
+        $this->actingAs(User::factory()->staff()->create());
+        $this->getJson('/api/articles/price-settings')->assertForbidden();
         $this->putJson('/api/articles/price-settings', $this->settings())->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/articles/price-settings')->assertOk()->assertJsonPath('rounding_mode', 'cent');
     }
 
     public function test_settings_reject_wrong_input(): void
@@ -54,7 +58,7 @@ final class PriceFactorTest extends TestCase
     public function test_the_overview_lists_factor_articles_with_remarks_first_and_exports_to_excel(): void
     {
         $this->getJson('/api/articles/price-overview')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/price-overview')->assertForbidden();
         $this->getJson('/api/articles/price-overview/export')->assertForbidden();
 
@@ -149,7 +153,7 @@ final class PriceFactorTest extends TestCase
     {
         $this->getJson('/api/articles/price-proposals')->assertUnauthorized();
         $this->postJson('/api/articles/price-proposals/accept', ['ids' => []])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/price-proposals')->assertForbidden();
         $this->postJson('/api/articles/price-proposals/dismiss', ['ids' => ['0193a1c2-7d4e-7f00-8a00-000000000001']])->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());

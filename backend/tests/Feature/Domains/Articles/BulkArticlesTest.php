@@ -37,13 +37,13 @@ final class BulkArticlesTest extends TestCase
         $body = ['action' => 'archive', 'ids' => [(string) Str::uuid7()]];
 
         $this->postJson('/api/articles/bulk', $body)->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson('/api/articles/bulk', $body)->assertForbidden();
     }
 
     public function test_archive_and_restore_a_selection(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
 
@@ -57,7 +57,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_a_group_is_archived_only_when_no_sub_article_stays_active(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood', 'blauw']]]]));
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'blauw'], 'code' => 'GRP-B'])->assertSuccessful();
@@ -74,7 +74,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_a_sub_article_is_not_restored_under_an_archived_group(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
         [$red] = $this->subIdsOf($group);
@@ -87,7 +87,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_set_category_unit_and_stock_kept_with_group_following(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $category = $this->category();
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
@@ -105,7 +105,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_set_needs_a_field_and_a_valid_category(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article]])->assertUnprocessable()->assertJsonValidationErrors('action');
@@ -115,7 +115,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_an_unknown_id_is_reported_and_nothing_else_is_harmed(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
         $unknown = (string) Str::uuid7();
 
@@ -126,7 +126,7 @@ final class BulkArticlesTest extends TestCase
     public function test_a_group_never_gets_supplier_delivers_in_bulk(): void
     {
         // Melding: TAK-0145. The article form never sets it on a group; the bulk edit must not either.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
 
@@ -140,7 +140,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_set_stock_status_dropship_brand_and_offer_in_one_go(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
 
@@ -168,7 +168,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_stock_status_nalevering_needs_days(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'stock_display' => 'nalevering'])->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
@@ -176,7 +176,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_preview_shows_old_and_new_and_writes_nothing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'supplier_delivers' => true, 'brand' => 'Hunter', 'preview' => true])
@@ -189,7 +189,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_the_shipping_class_is_set_and_cleared_in_bulk(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
@@ -215,7 +215,7 @@ final class BulkArticlesTest extends TestCase
 
     public function test_an_unknown_shipping_class_is_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'shipping_class_id' => (string) Str::uuid7()])

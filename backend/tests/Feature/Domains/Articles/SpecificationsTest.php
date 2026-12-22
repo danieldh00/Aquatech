@@ -72,7 +72,7 @@ final class SpecificationsTest extends TestCase
         $this->getJson("/api/articles/{$article->id}/specs")->assertUnauthorized();
         $this->getJson("/api/articles/specs/export?category_id={$category->id}")->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/spec-attributes')->assertForbidden();
         $this->getJson("/api/articles/{$article->id}/specs")->assertForbidden();
         $this->putJson("/api/articles/{$article->id}/specs", ['cells' => []])->assertForbidden();
@@ -198,7 +198,7 @@ final class SpecificationsTest extends TestCase
 
     public function test_grid_of_a_group_uses_the_group_value_as_default_and_checks_every_cell(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $category = $this->category('Bronpompen', 'Losse bronpomp motoren');
         $diameter = $this->attribute('Diameter', SpecAttribute::CHOICE, '', ['3"', '4"']);
         $power = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
@@ -241,7 +241,7 @@ final class SpecificationsTest extends TestCase
 
     public function test_excel_download_and_upload_update_only_existing_articles_after_confirmation(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $category = $this->category('Bronpompen', 'Losse bronpomp motoren');
         $sub = $this->child($category, '4" motoren');
         $voltage = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V', '400 V']);

@@ -27,7 +27,7 @@ final class FreightTest extends TestCase
 
     private function stockUser(): User
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
 
         return $user;
@@ -66,7 +66,7 @@ final class FreightTest extends TestCase
         $this->getJson("/api/stock/articles/{$id}/freight")->assertForbidden();
         $this->postJson("/api/purchasing/orders/{$id}/freight-invoices", [])->assertForbidden();
 
-        $this->stockUser();
+        $this->actingAs(User::factory()->staff()->create());
         $this->putJson('/api/stock/freight/settings', ['default_pct' => '4', 'units' => []])->assertForbidden();
     }
 
