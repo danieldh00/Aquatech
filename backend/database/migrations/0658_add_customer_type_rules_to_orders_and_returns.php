@@ -44,6 +44,8 @@ return new class extends Migration
             $table->timestampTz('terms_accepted_at')->nullable();
             $table->foreignUuid('terms_version_id')->nullable()->constrained('shop_terms_versions')->nullOnDelete();
             $table->foreignUuid('payment_registered_by')->nullable()->constrained('users')->nullOnDelete();
+            // The part of the quote deposit that is taken off this prepaid order: cents incl. VAT per VAT rate.
+            $table->jsonb('deposit_deduction')->nullable();
         });
 
         Schema::table('web_returns', function (Blueprint $table) {
@@ -61,7 +63,7 @@ return new class extends Migration
         Schema::table('web_orders', function (Blueprint $table) {
             $table->dropConstrainedForeignId('payment_registered_by');
             $table->dropConstrainedForeignId('terms_version_id');
-            $table->dropColumn(['ordered_as_business', 'terms_accepted_at']);
+            $table->dropColumn(['ordered_as_business', 'terms_accepted_at', 'deposit_deduction']);
         });
         Schema::dropIfExists('shop_terms_versions');
         DB::statement('ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_on_account_limit_check');

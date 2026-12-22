@@ -69,6 +69,9 @@ final class CheckoutFormController
     /** The total on the page no longer fits the input. */
     private const string TOTAL_CHANGED = 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.';
 
+    /** The texts the customer agrees to changed after the page was opened. */
+    private const string TERMS_CHANGED = 'Onze voorwaarden zijn intussen aangepast. Lees ze via de links bij het vinkje, vink aan dat je akkoord gaat en plaats je bestelling opnieuw.';
+
     /** The texts of the refusals of OrderPlacer, as the storefront showed them (api-web-orders.js REFUSALS). */
     private const array REFUSALS = [
         'customer_not_found' => 'Je account kon niet worden gevonden. Log opnieuw in en probeer het nog eens.',
@@ -217,6 +220,10 @@ final class CheckoutFormController
         if (($placed['terms'] ?? '') !== 'ja') {
             return $this->again($request, $who, $fields, 'Vink aan dat je akkoord gaat met de algemene voorwaarden en de informatie over verzending en retourneren om te bestellen.', 400);
         }
+        $terms = app(NativeShopPages::class)->termsTexts($request);
+        if (($placed['termsVersion'] ?? '') !== ShopTermsVersions::mark($terms)) {
+            return $this->again($request, $who, $fields, self::TERMS_CHANGED, 409);
+        }
         $options = $who['payment_options'];
         $asked = $placed['paymentMethod'] ?? '';
         $payment = count($options) === 1 && $asked === '' ? $options[0] : $asked;
@@ -259,7 +266,7 @@ final class CheckoutFormController
             }
         }
         try {
-            $outcome = $placer->place([...$input, 'terms_version_id' => app(ShopTermsVersions::class)->current(app(NativeShopPages::class)->termsTexts($request))], $key);
+            $outcome = $placer->place([...$input, 'terms_version_id' => app(ShopTermsVersions::class)->current($terms)], $key);
         } catch (OrderRefused $refused) {
             if ($refused->reason === 'cart_not_orderable') {
                 return ProfilePageController::relative('../winkelwagen/', 303);

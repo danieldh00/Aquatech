@@ -523,7 +523,7 @@ final class OrderPageModel
             }
             $earlier[] = [
                 'id' => $record['id'], 'number' => $record['number'], 'status' => $record['status'], 'statusLabel' => $record['statusLabel'], 'date' => self::formatDate($record['createdAt']),
-                'lines' => $lines, 'decisionNote' => JsValue::truthy($record['decisionNote']) ? $record['decisionNote'] : '', 'credit' => '', 'rejected' => $record['status'] === 'afgewezen', 'withdraw' => $record['status'] === 'aangevraagd',
+                'lines' => $lines, 'decisionNote' => JsValue::truthy($record['decisionNote']) ? $record['decisionNote'] : '', 'credit' => '', 'rejected' => $record['status'] === 'afgewezen', 'withdraw' => $record['status'] === 'aangevraagd' && ($record['canWithdraw'] ?? true),
             ];
         }
         $form = null;

@@ -1,0 +1,217 @@
+<?php
+
+namespace Tests\Feature\Domains\Quotes;
+
+use App\Domains\Invoices\Invoice;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Orders\OrderPayments;
+use App\Domains\Webshop\Orders\OrderRefused;
+use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\ProviderPayment;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Tests\Support\FakesPdok;
+use Tests\TestCase;
+
+/**
+ * Paying a sales order from a quote up front (ADR 0173, Melding: TAK-0371): the amount is the order minus the deposit
+ * that is kept for it, one deposit never pays two orders, and only the amount that is due now counts.
+ */
+final class QuotePrepaymentTest extends TestCase
+{
+    use FakesPdok;
+    use RefreshDatabase;
+
+    private string $providerStatus = 'open';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->fakePdok();
+        Mail::fake();
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.example.test');
+        $test = $this;
+        $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
+        {
+            private int $made = 0;
+
+            public function __construct(private readonly QuotePrepaymentTest $test) {}
+
+            public function available(): bool
+            {
+                return true;
+            }
+
+            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
+            {
+                $this->made++;
+
+                return new ProviderPayment('tr_'.$this->made, 'open', $order->total_incl_cents, 'https://pay.example.test/'.$this->made, $order->id);
+            }
+
+            public function fetch(string $providerId): ProviderPayment
+            {
+                $payment = WebOrderPayment::query()->where('provider_id', $providerId)->sole();
+
+                return new ProviderPayment($providerId, $this->test->providerStatus(), $payment->amount_cents, null, $payment->web_order_id);
+            }
+        });
+        $this->actingAs(User::factory()->admin()->create());
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'werkorder-automatisch' => false]);
+    }
+
+    public function providerStatus(): string
+    {
+        return $this->providerStatus;
+    }
+
+    public function test_an_order_whose_invoice_rounds_differently_is_paid_by_the_amount_that_was_asked(): void
+    {
+        // 10 x 1,03 excl.: 12,46 on the order, 10 x 1,25 = 12,50 on an invoice in prices incl. VAT.
+        $quote = $this->accepted([['description' => 'Sproeier', 'quantity' => '10', 'unit' => 'st', 'unit_price_cents' => 103, 'vat_rate' => 21, 'section' => 'materiaal']], null);
+        $order = $this->order($quote);
+        $this->assertSame(1246, $order->total_incl_cents);
+
+        $this->pay($order);
+        $this->assertSame(1246, WebOrderPayment::query()->sole()->amount_cents);
+        $this->assertSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+        $this->assertSame(0, DB::table('web_order_refunds')->count());
+    }
+
+    public function test_an_unpaid_deposit_comes_first_and_then_comes_off_one_order_only(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $ids = array_column((array) $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines'), 'id');
+        // Two prepaid orders of 60,50 each; the deposit is 50,00.
+        $first = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 500]]);
+        $second = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 500]]);
+        $this->getJson('/api/webshop/orders/'.$first->id)->assertOk()->assertJsonPath('prepayment.due_cents', 1050);
+        $this->getJson('/api/webshop/orders/'.$second->id)->assertOk()->assertJsonPath('prepayment.due_cents', 6050);
+
+        $this->postJson('/api/webshop/orders/'.$first->id.'/payment-received', ['due_cents' => 1050])->assertConflict()->assertJsonPath('code', 'deposit_open');
+        try {
+            app(OrderPayments::class)->start($first);
+            $this->fail('The deposit is not paid yet.');
+        } catch (OrderRefused $refused) {
+            $this->assertSame('deposit_open', $refused->reason);
+        }
+        $this->payDeposit($quote);
+
+        $this->postJson('/api/webshop/orders/'.$first->id.'/payment-received', ['due_cents' => 1050])->assertOk();
+        $this->pay($second);
+        $this->assertSame(6050, WebOrderPayment::query()->where('web_order_id', $second->id)->sole()->amount_cents);
+        $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
+
+        // The invoices ask what was paid: 10,50 and 60,50.
+        $this->assertSame(1050, Invoice::query()->where('web_order_id', $first->id)->sole()->total_cents);
+        $this->assertSame(6050, Invoice::query()->where('web_order_id', $second->id)->sole()->total_cents);
+    }
+
+    public function test_a_cancelled_order_gives_its_deposit_to_the_next(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $ids = array_column((array) $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines'), 'id');
+        $first = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 500]]);
+        $second = $this->order($quote, [['line_id' => $ids[0], 'quantity_hundredths' => 500]]);
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertOk();
+
+        $this->getJson('/api/webshop/orders/'.$second->id)->assertOk()->assertJsonPath('prepayment.due_cents', 1050);
+    }
+
+    public function test_a_payment_that_is_too_low_by_now_does_not_count_and_goes_back(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $order = $this->order($quote);
+        app(OrderPayments::class)->start($order);
+        $this->assertSame(7100, WebOrderPayment::query()->sole()->amount_cents);
+
+        // The deposit is credited while the customer is at the payment page: now the whole order is due.
+        Invoice::query()->where('quote_id', $quote)->whereNotNull('deposit')->update(['credited_at' => now()]);
+        $this->providerStatus = 'paid';
+        app(OrderPayments::class)->sync($order);
+
+        $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+        $this->assertDatabaseHas('web_order_refunds', ['web_order_id' => $order->id, 'amount_cents' => 7100]);
+        $this->assertDatabaseHas('audit_log', ['event' => 'webshop_payment_wrong_amount']);
+        $this->getJson('/api/webshop/orders/'.$order->id)->assertOk()->assertJsonPath('prepayment.due_cents', 12100);
+        // The employee still looks at the old amount.
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 7100])->assertConflict()->assertJsonPath('code', 'amount_changed');
+        $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+    }
+
+    public function test_an_online_payment_after_a_registered_bank_payment_goes_back(): void
+    {
+        $order = $this->order($this->accepted($this->lines(), null));
+        app(OrderPayments::class)->start($order);
+        // Also while the webshop is off: orders from quotes are paid too.
+        app(Settings::class)->set('modules', ['webshop' => false, 'webshop-bestellen' => false]);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 12100])->assertOk();
+
+        $this->providerStatus = 'paid';
+        app(OrderPayments::class)->sync($order);
+        $this->assertDatabaseHas('web_order_refunds', ['web_order_id' => $order->id, 'amount_cents' => 12100]);
+        $this->assertDatabaseHas('audit_log', ['event' => 'webshop_payment_duplicate']);
+        $this->assertNotNull($order->refresh()->payment_registered_by);
+    }
+
+    private function pay(WebOrder $order): void
+    {
+        app(OrderPayments::class)->start($order);
+        $this->providerStatus = 'paid';
+        app(OrderPayments::class)->sync($order);
+    }
+
+    private function payDeposit(string $quoteId): void
+    {
+        $deposit = Invoice::query()->where('quote_id', $quoteId)->whereNotNull('deposit')->sole();
+        $this->postJson('/api/invoices/'.$deposit->id.'/paid', ['paid' => true])->assertOk();
+    }
+
+    /**
+     * @param  list<array{line_id: mixed, quantity_hundredths: int}>|null  $lines
+     */
+    private function order(string $quoteId, ?array $lines = null): WebOrder
+    {
+        $id = $this->postJson('/api/quotes/'.$quoteId.'/order', ['mail' => false, ...($lines === null ? [] : ['lines' => $lines])])->assertCreated()->json('order.id');
+        $this->assertIsString($id);
+        $order = WebOrder::query()->findOrFail($id);
+        $this->assertTrue($order->isPrepaidSale());
+
+        return $order;
+    }
+
+    /**
+     * Ten sprinklers of 10,00 excl.: 121,00 incl. VAT.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lines(): array
+    {
+        return [['description' => 'Sproeier', 'quantity' => '10', 'unit' => 'st', 'unit_price_cents' => 1000, 'vat_rate' => 21, 'section' => 'materiaal']];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     */
+    private function accepted(array $lines, ?int $depositCents): string
+    {
+        $id = $this->postJson('/api/quotes', [
+            'title' => 'Beregening voortuin',
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"],
+            // Labour makes it an installation quote, so accepting it does not make the order by itself.
+            'lines' => [...$lines, ['description' => 'Aanleg', 'quantity' => '16', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid']],
+            ...($depositCents === null ? [] : ['deposit' => ['on' => true, 'type' => 'amount', 'bp' => 0, 'cents' => $depositCents]]),
+        ])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        DB::table('quotes')->where('id', $id)->update(['kind' => 'handel']);
+
+        return $id;
+    }
+}

@@ -15,6 +15,8 @@ use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -135,8 +137,13 @@ final class CheckoutFormTest extends TestCase
         return http_build_query([
             'guest' => 'ja', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '', 'street' => 'Hoofdstraat 1', 'postcode' => '8071ab',
             'city' => 'Ergens', 'country' => 'NL', 'deliveryForm' => '1', 'deliverySame' => 'ja', 'shippingMethod' => 'dpd', 'paymentMethod' => 'online',
-            'terms' => 'ja', 'expectedTotal' => '19.05', 'orderKey' => self::ORDER_ATTEMPT, 'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000), ...$fields,
+            'terms' => 'ja', 'termsVersion' => self::termsMark(), 'expectedTotal' => '19.05', 'orderKey' => self::ORDER_ATTEMPT, 'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000), ...$fields,
         ]);
+    }
+
+    private static function termsMark(): string
+    {
+        return ShopTermsVersions::mark(app(NativeShopPages::class)->termsTexts(Request::create('/')));
     }
 
     /**
@@ -402,5 +409,17 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame('dpd', data_get($drawn, 'page.shipping.options.0.method'));
         // The test address too, without a funnel step.
         $this->assertSame('19.05', data_get(self::drawn($this->visit('/test/afrekenen/?gast=1')->assertOk()), 'page.expectedTotal'));
+    }
+
+    public function test_texts_that_changed_after_the_page_was_opened_are_shown_again_first(): void
+    {
+        $page = self::drawn($this->send(self::guestForm(['termsVersion' => 'oud']))->assertStatus(409))['page'];
+
+        $this->assertIsArray($page);
+        $this->assertIsString($page['error']);
+        $this->assertStringContainsString('voorwaarden zijn intussen aangepast', $page['error']);
+        $this->assertFalse($page['terms']);
+        $this->assertSame(self::termsMark(), $page['termsVersion']);
+        $this->assertSame(0, WebOrder::query()->count());
     }
 }

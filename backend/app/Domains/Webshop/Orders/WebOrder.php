@@ -69,6 +69,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property array<int, int>|null $deposit_deduction the quote deposit that comes off this prepaid order: cents incl. VAT per VAT rate
  * @property CarbonImmutable|null $archived_at
  */
 final class WebOrder extends Model
@@ -120,6 +121,7 @@ final class WebOrder extends Model
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
         'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id', 'source',
         'stock_hold_until', 'reserved_until', 'reservation_released_at', 'eta', 'ordered_as_business', 'payment_registered_by',
+        'deposit_deduction',
     ];
 
     /** The columns of an order list. */
@@ -135,6 +137,7 @@ final class WebOrder extends Model
     {
         return [
             'wholesale' => 'boolean',
+            'deposit_deduction' => 'array',
             'prices_excl' => 'boolean',
             'vat_shifted' => 'boolean',
             'vat_check' => 'array',

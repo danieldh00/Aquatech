@@ -24,7 +24,7 @@ async function register(): Promise<void> {
     confirming.value = true
     return
   }
-  const ok = await saving.run(() => registerPayment(props.orderId))
+  const ok = await saving.run(() => registerPayment(props.orderId, props.prepayment.due_cents))
   confirming.value = false
   if (ok) emit('registered')
 }

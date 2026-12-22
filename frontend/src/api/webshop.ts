@@ -202,8 +202,8 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Registers that a bank transfer for a prepaid order came in: the order is paid and can be picked. */
-export async function registerPayment(id: string, client: ApiClient = api): Promise<Order> {
-  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/payment-received`, { method: 'POST', schema: z.object({ order: orderSchema }) })
+export async function registerPayment(id: string, dueCents: number, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/payment-received`, { method: 'POST', body: { due_cents: dueCents }, schema: z.object({ order: orderSchema }) })
   return result.order
 }
 

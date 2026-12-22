@@ -9,6 +9,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,9 +36,10 @@ final class OnAccount
      * Whether an order of this amount may go on account. Inside a transaction the customer is locked until the commit, so
      * two orders at the same moment never pass the maximum together.
      *
+     * @param  string|null  $quoteId  the quote the order is made from: its open deposit is paid or counts as an invoice already
      * @return Decision
      */
-    public function decide(?string $customerId, int $orderCents): array
+    public function decide(?string $customerId, int $orderCents, ?string $quoteId = null): array
     {
         $terms = $customerId === null ? null : $this->terms($customerId);
         if ($customerId === null || $terms === null || ! $terms['allowed']) {
@@ -46,11 +48,14 @@ final class OnAccount
         if (DB::transactionLevel() > 0) {
             DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['on-account:'.$this->tenancy->id().':'.$customerId]);
         }
+        if ($quoteId !== null) {
+            $orderCents = max(0, $orderCents - $this->openDeposit($quoteId));
+        }
         $open = $this->openInvoices($customerId);
         if ($open['overdue']) {
             return ['allowed' => false, 'reason' => self::OVERDUE];
         }
-        if ($terms['limit_cents'] !== null && $open['cents'] + $this->notInvoiced($customerId) + $orderCents > $terms['limit_cents']) {
+        if ($terms['limit_cents'] !== null && $terms['limit_cents'] < $open['cents'] + $this->notInvoiced($customerId) + $this->additionsNotInvoiced($customerId) + $orderCents) {
             return ['allowed' => false, 'reason' => self::LIMIT];
         }
 
@@ -87,7 +92,7 @@ final class OnAccount
     {
         $open = $this->openInvoices($customerId);
 
-        return ['open_cents' => $open['cents'] + $this->notInvoiced($customerId), 'overdue' => $open['overdue']];
+        return ['open_cents' => $open['cents'] + $this->notInvoiced($customerId) + $this->additionsNotInvoiced($customerId), 'overdue' => $open['overdue']];
     }
 
     /**
@@ -155,9 +160,33 @@ final class OnAccount
             }
         }
         foreach ($perQuote as $quoteId => $open) {
-            $left -= min($open, array_sum(array_column($this->deposits->open((string) $quoteId), 'gross_cents')));
+            $left -= min($open, $this->openDeposit((string) $quoteId));
         }
 
         return $left;
+    }
+
+    /**
+     * What was added to a paid order afterwards (OrderEditor) and is not on a final invoice yet. An addition from before
+     * the invoice of the order itself is on that invoice.
+     */
+    private function additionsNotInvoiced(string $customerId): int
+    {
+        $sum = DB::table('web_order_changes as change')->join('web_orders as o', 'o.id', '=', 'change.web_order_id')
+            ->where('o.tenant_id', $this->tenancy->id())->where('o.customer_id', $customerId)->whereNotNull('o.paid_at')->whereNull('o.archived_at')
+            ->where('o.status', '!=', WebOrder::CANCELLED)
+            ->whereColumn('change.created_at', '>=', 'o.paid_at')->whereColumn('change.total_after_cents', '>', 'change.total_before_cents')
+            ->whereNotExists(static fn (Builder $query) => $query->from('invoices as i')->selectRaw('1')->whereColumn('i.web_order_change_id', 'change.id')
+                ->where('i.kind', Invoice::INVOICE)->where('i.status', '!=', Invoice::DRAFT))
+            ->whereNotExists(static fn (Builder $query) => $query->from('invoices as i')->selectRaw('1')->whereColumn('i.web_order_id', 'o.id')
+                ->where('i.kind', Invoice::INVOICE)->whereNull('i.web_order_change_id')->whereColumn('i.created_at', '>', 'change.created_at'))
+            ->sum(DB::raw('change.total_after_cents - change.total_before_cents'));
+
+        return (int) $sum;
+    }
+
+    private function openDeposit(string $quoteId): int
+    {
+        return array_sum(array_column($this->deposits->open($quoteId), 'gross_cents'));
     }
 }

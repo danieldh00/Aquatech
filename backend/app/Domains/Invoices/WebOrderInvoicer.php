@@ -97,17 +97,6 @@ final class WebOrderInvoicer
         return $order === null ? null : [...$this->draft($order), 'invoice_date' => null, 'reference' => 'Bestelling '.$order->number];
     }
 
-    /** The total incl. VAT of the invoice the order would get now: the order minus the deposit of its quote that is still to deduct. */
-    public function totalAfterDeposit(WebOrder $order): int
-    {
-        $draft = $this->draft($order);
-
-        return InvoiceMath::totals(array_map(static fn (array $line): array => [
-            'quantity_hundredths' => $line['quantity_hundredths'], 'unit_price_cents' => $line['unit_price_cents'], 'vat_rate' => $line['vat_rate'],
-            'revenue_group' => $line['revenue_group'] ?? 'producten', 'is_deposit' => $line['is_deposit'] ?? false,
-        ], $draft['lines'] ?? []), $draft['prices_incl'] ?? ! $order->prices_excl, reverseCharge: $order->vat_shifted)['total_cents'];
-    }
-
     /**
      * The additional invoice for the lines a change added to an already paid order (TAK-0041): final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
@@ -294,7 +283,16 @@ final class WebOrderInvoicer
             foreach ($lines as $line) {
                 $base[$line['vat_rate']] = ($base[$line['vat_rate']] ?? 0) + intdiv($line['quantity_hundredths'] * $line['unit_price_cents'], 100);
             }
-            $open = $this->deposits->open($order->quote_id);
+            $open = $this->deposits->open($order->quote_id, $order->id);
+            if ($order->paid_at !== null && $order->deposit_deduction !== null) {
+                // Paid up front: exactly the deposit that was not asked again (OrderAmountDue), however much is open now.
+                $kept = $order->deposit_deduction;
+                $open = array_values(array_filter(array_map(static function (array $deposit) use ($kept): array {
+                    $gross = min($deposit['gross_cents'], $kept[$deposit['rate']] ?? 0);
+
+                    return $gross === $deposit['gross_cents'] ? $deposit : QuoteDeposits::part($deposit, $gross);
+                }, $open), static fn (array $deposit): bool => $deposit['gross_cents'] > 0));
+            }
             $quoteNumber = $open === [] ? '' : $open[0]['quote_number'];
             foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate])) as $deduction) {
                 $lines[] = $deduction;

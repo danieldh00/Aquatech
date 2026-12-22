@@ -635,6 +635,8 @@ export interface CheckoutContent {
   /** No options: ordering is not possible now, `note` says why. With options: why on account is not among them. */
   payment: { options: string[]; selected: string; note?: string }
   terms: boolean
+  /** Mark of the texts the customer agrees to, sent back with the form (Melding: TAK-0372). */
+  termsVersion?: string
   opened: string
   submit: string
   summary: {

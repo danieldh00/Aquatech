@@ -139,7 +139,7 @@ final class CheckoutMollieFlowTest extends TestCase
         $form = http_build_query([
             'guest' => 'ja', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '', 'street' => 'Hoofdstraat 1', 'postcode' => '8071ab',
             'city' => 'Ergens', 'country' => 'NL', 'deliveryForm' => '1', 'deliverySame' => 'ja', 'shippingMethod' => 'dpd', 'paymentMethod' => 'online',
-            'terms' => 'ja', 'expectedTotal' => $checkout['expectedTotal'], 'orderKey' => (string) Str::uuid(),
+            'terms' => 'ja', 'termsVersion' => $checkout['termsVersion'], 'expectedTotal' => $checkout['expectedTotal'], 'orderKey' => (string) Str::uuid(),
             'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000),
         ]);
         $placed = $this->send('POST', '/afrekenen/', [$cart], $form)->assertStatus(303);

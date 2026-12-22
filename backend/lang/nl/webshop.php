@@ -42,6 +42,7 @@ return [
     'on_account_not_allowed' => 'Op rekening bestellen kan niet voor deze klant. Betaal vooraf.',
     'deposit_open' => 'De aanbetalingsfactuur van de offerte is nog niet betaald. Die gaat eerst.',
     'not_registrable' => 'Voor deze bestelling kan geen betaling worden geregistreerd.',
+    'amount_changed' => 'Het te betalen bedrag is intussen veranderd. Vernieuw de bestelling en controleer het bedrag.',
     'already_paid' => 'Deze bestelling is al betaald.',
     'paid_needs_refund' => 'Deze bestelling is betaald: annuleren kan alleen met een terugbetaling.',
     'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',

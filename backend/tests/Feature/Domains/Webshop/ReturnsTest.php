@@ -20,6 +20,7 @@ use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -291,12 +292,20 @@ final class ReturnsTest extends TestCase
 
         $this->app->make('auth')->forgetGuards();
         $this->postJson($url, $body)->assertUnauthorized();
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson($url)->assertForbidden();
         $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
         $this->getJson($url)->assertOk();
         $this->postJson($url, $body)->assertForbidden();
         $employee = User::factory()->withRights('verkooporders.inzien', 'verkooporders.bewerken', 'verkooporders.retour')->create(['name' => 'Medewerker Magazijn']);
         $this->actingAs($employee);
         $this->postJson('/api/webshop/orders/'.Str::uuid()->toString().'/returns', $body)->assertNotFound();
+        $tenant = DB::table('web_orders')->where('id', $order)->value('tenant_id');
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson($url)->assertNotFound();
+        $this->postJson($url, $body)->assertNotFound();
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $tenant]);
         $this->postJson($url, ['lines' => [], 'reason' => 'zomaar'])->assertUnprocessable()->assertJsonValidationErrors(['lines', 'reason']);
         $this->getJson($url)->assertOk()->assertJsonPath('lines.0.shipped', 3)->assertJsonPath('lines.0.returnable', 3);
 
@@ -304,6 +313,13 @@ final class ReturnsTest extends TestCase
             ->assertJsonPath('return.status', 'aangevraagd')->assertJsonPath('return.note', 'Telefonisch gemeld')->json('return.id');
         $this->assertIsString($id);
         $this->assertSame($employee->id, WebReturn::query()->findOrFail($id)->entered_by);
+        // The customer sees it but cannot take it back.
+        DB::table('web_orders')->where('id', $order)->update(['customer_group' => 'particulier']);
+        $headers = ShopCustomerSession::headers($this->shopHeaders(), $this->customerId);
+        $this->getJson('/api/shop/orders/'.$order.'/returns', $headers)->assertOk()->assertJsonPath('returns.0.can_withdraw', false);
+        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$id.'/withdraw', ['customer_id' => $this->customerId], $headers)->assertConflict()->assertJsonPath('code', 'entered_by_staff');
+        DB::table('web_orders')->where('id', $order)->update(['customer_group' => 'zakelijk']);
+        $this->actingAs($employee);
         $this->assertDatabaseHas('audit_log', ['event' => 'webshop.return_entered', 'user_id' => $employee->id]);
         Mail::assertNotQueued(ReturnStatusMail::class);
         $this->getJson($url)->assertJsonPath('lines.0.returnable', 1)->assertJsonPath('returns.0.entered_by', 'Medewerker Magazijn');

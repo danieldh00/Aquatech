@@ -40,6 +40,7 @@ final class ReturnData
             'decided_at' => $return->decided_at?->toIso8601String(),
             'completed_at' => $return->completed_at?->toIso8601String(),
             'created_at' => $return->created_at?->toIso8601String(),
+            'can_withdraw' => $return->status === WebReturn::REQUESTED && $return->entered_by_name === null,
             'lines' => $lines,
         ];
     }

@@ -36,6 +36,7 @@ use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopFallback;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -346,6 +347,14 @@ final class NativeShopPages
         $started = hrtime(true);
         $input = $this->input($request);
         $model = OrderPageModel::checkout($input, $cart, $choice, self::viewerOf($who), $who['payment_options'], $who['user'] === null, $form, (string) Str::uuid(), (string) (int) floor(microtime(true) * 1000), $who['payment_note']);
+        if (is_array($model['page'] ?? null)) {
+            // Which texts the customer agrees to; a tick for other texts does not count for these (Melding: TAK-0372).
+            $mark = ShopTermsVersions::mark($this->termsTexts($request));
+            $model['page']['termsVersion'] = $mark;
+            if ($form !== null && ($form['values']['termsVersion'] ?? '') !== $mark) {
+                $model['page']['terms'] = false;
+            }
+        }
 
         return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started, $status);
     }

@@ -30,6 +30,7 @@ final class QuoteOrderPlacer
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
         private readonly OrderReservations $reservations,
+        private readonly OrderAmountDue $amountDue,
     ) {}
 
     /** The first order made from this quote, if any (cancelled ones included). */
@@ -93,7 +94,7 @@ final class QuoteOrderPlacer
      */
     public function create(array $spec): array
     {
-        $onAccount = $this->onAccount->decide($spec['customer_id'], $spec['total_incl_cents'])['allowed'];
+        $onAccount = $this->onAccount->decide($spec['customer_id'], $spec['total_incl_cents'], $spec['quote_id'])['allowed'];
         $order = new WebOrder;
         $order->forceFill([
             'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -158,6 +159,9 @@ final class QuoteOrderPlacer
             }
         }
         WebOrderLine::query()->insert($rows);
+        if (! $onAccount) {
+            $this->amountDue->claim($order);
+        }
         $shortages = $this->stock->reserveAvailable($order, $stockLines);
         $this->stock->issueFractions($order, $fractions);
         $orderId = $order->id;

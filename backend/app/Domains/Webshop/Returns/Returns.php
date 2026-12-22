@@ -239,6 +239,10 @@ final class Returns
             if ($return->web_order_id !== $order->id) {
                 throw new ReturnRefused(404, 'return_not_found');
             }
+            // What an employee entered was agreed with the customer: only staff change it.
+            if ($return->entered_by_name !== null) {
+                throw new ReturnRefused(409, 'entered_by_staff');
+            }
         });
     }
 

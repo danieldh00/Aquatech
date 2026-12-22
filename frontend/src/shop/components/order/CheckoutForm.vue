@@ -30,7 +30,7 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <form method="post" :action="action" class="account-form" data-shop-checkout :data-address-endpoint="`${root}adres/`" :data-vat-endpoint="`${root}btw/`">
 <button type="submit" hidden>Bestelling plaatsen</button>
 <input type="hidden" name="expectedTotal" :value="page.expectedTotal" data-expected-total>
-<input type="hidden" name="orderKey" :value="page.orderKey">
+<input type="hidden" name="orderKey" :value="page.orderKey"><input v-if="page.termsVersion" type="hidden" name="termsVersion" :value="page.termsVersion">
 <input v-if="page.guest" type="hidden" name="guest" value="ja">
 <h2>Je gegevens</h2>
 <p v-if="page.guest" class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk te bestellen)? <a :href="`${root}inloggen/?volgende=afrekenen`">Log in</a> of <a :href="`${root}registreren/?volgende=afrekenen`">maak een account</a>.</p>

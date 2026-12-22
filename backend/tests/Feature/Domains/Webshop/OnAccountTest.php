@@ -8,6 +8,7 @@ use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -15,6 +16,7 @@ use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
 
 /**
@@ -84,6 +86,10 @@ final class OnAccountTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson($this->path(Str::uuid()->toString()))->assertNotFound();
         $this->putJson($this->path(Str::uuid()->toString()), ['allowed' => true, 'limit_cents' => null])->assertNotFound();
+        $other = $this->customer('zakelijk');
+        DB::table('customers')->where('id', $other->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson($this->path($other->id))->assertNotFound();
+        $this->putJson($this->path($other->id), ['allowed' => true, 'limit_cents' => null])->assertNotFound();
         $this->putJson($this->path($customer->id), ['allowed' => 'soms', 'limit_cents' => -1])->assertUnprocessable()->assertJsonValidationErrors(['allowed', 'limit_cents']);
         $this->getJson($this->path($customer->id))->assertOk()->assertJsonPath('on_account.allowed', false)->assertJsonPath('on_account.limit_cents', null)->assertJsonPath('on_account.open_cents', 0);
         $this->putJson($this->path($customer->id), ['allowed' => true, 'limit_cents' => 250000])->assertOk()->assertJsonPath('on_account.allowed', true)->assertJsonPath('on_account.limit_cents', 250000);
@@ -113,6 +119,25 @@ final class OnAccountTest extends TestCase
         $this->assertSame(4000 + $ordered, $rule->position($customer->id)['open_cents']);
         $this->assertTrue($rule->decide($customer->id, 6000 - $ordered)['allowed']);
         $this->assertFalse($rule->decide($customer->id, 6001 - $ordered)['allowed']);
+    }
+
+    public function test_additions_to_a_paid_order_count_until_they_are_invoiced(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $customer = $this->customer('zakelijk', ['on_account_limit_cents' => 3000]);
+        $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['customer_id' => $customer->id]);
+        // Paid, but its invoice is not made yet: neither is the one for what is added.
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        $add = ['customer_id' => $customer->id, 'changes' => [['op' => 'add', 'code' => 'SPR-1', 'qty' => 2]]];
+        $headers = ShopCustomerSession::headers($this->shopHeaders(), $customer->id);
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $headers)->assertOk();
+        $this->assertSame(2420, app(OnAccount::class)->position($customer->id)['open_cents']);
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $headers)->assertConflict()->assertJsonPath('code', 'on_account_not_allowed');
+
+        // Without the permission nothing is added at all.
+        DB::table('customers')->where('id', $customer->id)->update(['on_account_allowed' => false, 'on_account_limit_cents' => null]);
+        $this->postJson('/api/shop/account/orders/'.$id.'/changes', $add, $headers)->assertConflict()->assertJsonPath('code', 'on_account_not_allowed');
+        $this->assertSame(1, DB::table('web_order_changes')->count());
     }
 
     public function test_an_overdue_invoice_means_paying_up_front(): void
@@ -149,11 +174,14 @@ final class OnAccountTest extends TestCase
         app(OrderPaymentReminders::class)->send();
         $this->assertSame('nieuw', WebOrder::query()->findOrFail($id)->status);
 
-        $this->postJson('/api/webshop/orders/'.$id.'/payment-received')->assertOk()->assertJsonPath('order.pay_status', 'betaald');
+        $this->postJson('/api/webshop/orders/'.$id.'/payment-received')->assertUnprocessable()->assertJsonValidationErrors('due_cents');
+        $this->postJson('/api/webshop/orders/'.$id.'/payment-received', ['due_cents' => 1])->assertConflict()->assertJsonPath('code', 'amount_changed');
+        $due = ['due_cents' => $order['total_incl_cents']];
+        $this->postJson('/api/webshop/orders/'.$id.'/payment-received', $due)->assertOk()->assertJsonPath('order.pay_status', 'betaald');
         $this->getJson('/api/webshop/orders/'.$id)->assertOk()->assertJsonPath('prepayment.registered_by', 'Bea Beheer');
         $this->assertDatabaseHas('audit_log', ['event' => 'webshop_order_payment_registered', 'user_id' => $admin->id]);
         $this->assertSame(Invoice::PAID, Invoice::query()->where('web_order_id', $id)->sole()->status);
-        $this->postJson('/api/webshop/orders/'.$id.'/payment-received')->assertConflict()->assertJsonPath('code', 'already_paid');
+        $this->postJson('/api/webshop/orders/'.$id.'/payment-received', $due)->assertConflict()->assertJsonPath('code', 'already_paid');
         $this->postJson('/api/orderpick/orders/'.$id.'/pick', $pick)->assertCreated();
     }
 
@@ -170,7 +198,7 @@ final class OnAccountTest extends TestCase
         $this->assertSame('rekening', $order['payment_method']);
         $this->assertIsString($order['id']);
         // Nothing to register on an order on account.
-        $this->postJson('/api/webshop/orders/'.$order['id'].'/payment-received')->assertConflict()->assertJsonPath('code', 'not_registrable');
+        $this->postJson('/api/webshop/orders/'.$order['id'].'/payment-received', ['due_cents' => 0])->assertConflict()->assertJsonPath('code', 'not_registrable');
     }
 
     public function test_registering_a_payment_needs_the_right_and_an_order(): void
@@ -182,7 +210,7 @@ final class OnAccountTest extends TestCase
         $this->postJson('/api/webshop/orders/'.$id.'/payment-received')->assertForbidden();
         $this->getJson('/api/webshop/orders/'.$id.'/terms')->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/webshop/orders/'.$id.'/payment-received')->assertNotFound();
+        $this->postJson('/api/webshop/orders/'.$id.'/payment-received', ['due_cents' => 0])->assertNotFound();
         $this->getJson('/api/webshop/orders/'.$id.'/terms')->assertNotFound();
     }
 }

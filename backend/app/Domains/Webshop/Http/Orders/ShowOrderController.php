@@ -86,7 +86,7 @@ final class ShowOrderController
             'order' => OrderData::full($found, $found->lines),
             'payments' => $payments,
             // Paying up front (Melding: TAK-0371): what is due, and who registered the bank payment.
-            'prepayment' => $found->payment_method !== WebOrder::ONLINE ? null : [
+            'prepayment' => ! $found->isPrepaidSale() ? null : [
                 'due_cents' => app(OrderAmountDue::class)->cents($found),
                 'registered_by' => $found->payment_registered_by === null ? null : User::query()->whereKey($found->payment_registered_by)->value('name'),
             ],

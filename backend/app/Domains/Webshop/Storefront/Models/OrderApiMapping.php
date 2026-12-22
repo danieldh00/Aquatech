@@ -147,6 +147,7 @@ trait OrderApiMapping
             'id' => $record['id'] ?? null, 'number' => $record['number'] ?? null, 'status' => $record['status'] ?? null,
             'statusLabel' => $partial && $status === 'goedgekeurd' ? self::PARTIAL_LABEL : (self::RETURN_STATUSES[$status] ?? ($record['status'] ?? null)),
             'createdAt' => $record['created_at'] ?? null,
+            'canWithdraw' => ($record['can_withdraw'] ?? true) === true,
             'lines' => $partial ? array_values(array_filter($approved, static fn (array $line): bool => $line['qty'] > 0)) : $approved,
             'requested' => $partial ? $asked : null, 'declined' => $declined,
             'decisionNote' => JsValue::truthy($record['decision_note'] ?? null) ? $record['decision_note'] : '',

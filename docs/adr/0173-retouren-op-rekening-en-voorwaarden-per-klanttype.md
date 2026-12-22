@@ -15,23 +15,31 @@ shipping and returns were explained on several pages.
    placed with the tick "Ik bestel zakelijk, zonder bedenktijd" (`web_orders.ordered_as_business`), has no returns in the shop: no
    block, no text, and the server refuses a direct request.
 2. **Staff can always enter a return** for what was delivered, whatever the customer type and date. It gets `entered_by` and the
-   name, sends no "received" mail, and then follows the normal steps.
+   name, sends no "received" mail, and then follows the normal steps. The customer sees it in the shop but cannot withdraw it.
 3. **The tick belongs to a VAT number.** It is asked from a private customer who types one. A number that has a wrong format or that
    VIES refuses does not make an order business; an unreachable VIES does not block. A company name alone changes nothing. The shop
    API (`/api/shop/orders`) does not know the tick, so its orders of private customers stay consumer orders.
 4. **On account is a permission per customer** (`customers.on_account_allowed`, off for everyone, administrators only) with an optional
    maximum (`on_account_limit_cents`). `OnAccount` decides at every order (shop, manual, accepted quote): not allowed, an overdue
    invoice, or open invoices + orders on account without invoice + this order above the maximum means paying up front. An advisory lock
-   per customer keeps two orders at once from passing the maximum together. The shop-wide setting `on_account` is gone.
+   per customer keeps two orders at once from passing the maximum together. What was added to a paid order and is not invoiced yet
+   counts too; the open deposit of a quote is taken off, because it is paid or already counts as an invoice. The shop-wide setting `on_account` is gone.
 5. **A sales order that is paid up front** is an online order that never lapses: it cannot be picked until it is paid, by the payment
    link or by a bank transfer that staff register (`payment_registered_by`). Paying makes the invoice as for a shop order. Registering
-   first syncs a running online payment; an online payment that still arrives later is refunded.
+   first syncs a running online payment; an online payment that still arrives later is refunded. The employee
+   sends the amount that was on the screen; when it changed meanwhile nothing is registered (409 `amount_changed`). The right is
+   `verkooporders.bewerken`: registering a payment is part of handling the order, paying money back keeps its own right.
+   - **Amount.** Exactly the order total, for an order from a quote minus the deposit. The part of the deposit that comes off is kept on
+     the order (`web_orders.deposit_deduction`, per VAT rate) under the deposit lock of the quote, so one deposit never pays two
+     orders, and the invoice deducts the same amount. A cancelled order gives it free again. An unpaid deposit invoice comes first.
+   - **Only the amount that is due counts**, compared with the order locked. Any other amount is refunded and the customer is told.
 6. **One page explains shipping and returns**: `verzenden-en-retouren`, with the parts `#verzending`, `#retourneren` and
    `#herroepingsrecht`, found by the start of their H2 heading. The shop links to a part only when it has text. The old page
    `herroepingsrecht` redirects (302) only when the withdrawal part is published and contains the model form; until then all
    links keep pointing to the old page.
 7. **The agreed texts are versioned.** `shop_terms_versions` holds the texts of the terms, the policy page and the privacy statement,
-   with a hash; a changed text makes a new number. An order stores `terms_accepted_at` and `terms_version_id`.
+   with a hash; a changed text makes a new number. An order stores `terms_accepted_at` and `terms_version_id`. The checkout form carries a mark
+   of the texts it was drawn with; when they changed before the order was sent, the form comes back with the tick empty.
 
 ## Consequences
 - After this change every customer pays up front until an administrator ticks the box. Existing orders keep their payment method.

@@ -21,7 +21,7 @@ final class ShopTermsVersions
      */
     public function current(array $texts): string
     {
-        $hash = hash('sha256', (string) json_encode($texts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $hash = self::hash($texts);
         $known = ShopTermsVersion::query()->where('hash', $hash)->value('id');
         if (is_string($known)) {
             return $known;
@@ -40,6 +40,25 @@ final class ShopTermsVersions
 
             return $version->id;
         });
+    }
+
+    /**
+     * The mark of the texts on the checkout page: the form sends it back, so an order never records texts that changed
+     * after the customer opened the page.
+     *
+     * @param  list<array{slug: string, title: string, html: string}>  $texts
+     */
+    public static function mark(array $texts): string
+    {
+        return substr(self::hash($texts), 0, 16);
+    }
+
+    /**
+     * @param  list<array{slug: string, title: string, html: string}>  $texts
+     */
+    private static function hash(array $texts): string
+    {
+        return hash('sha256', (string) json_encode($texts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**

@@ -5,6 +5,7 @@
  */
 return [
     'order_not_found' => 'Bestelling niet gevonden.',
+    'entered_by_staff' => 'Deze retour is door een medewerker ingevoerd. Neem contact met ons op om die te wijzigen.',
     'return_not_found' => 'Retour niet gevonden.',
     'no_lines' => 'Kies minstens één artikel om terug te sturen.',
     'not_shipped' => 'Een retour kan pas als (een deel van) de bestelling is verzonden.',
