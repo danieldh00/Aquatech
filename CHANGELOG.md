@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.6
+
+- Melding: TAK-0332 (audit F-02): shop pages show a signed-in business customer the prices of its Prijsafspraken (`ShopPricer::customerCatalogue` / `unitPrices`, `CustomerShopPrices`, `ShopCatalogue::withBusinessPrices`); the wholesale window prices every row and tier with the cart's own line price and drops the fixed-discount note.
+- Melding: TAK-0332 (audit F-03): `ManualOrders::totals` computes VAT once per rate over lines plus shipping (as `InvoiceMath`); `OrderPlacer` and `OrderEditor` use it, `OrderEditor` also updates `shipping_vat_cents`.
+- Melding: TAK-0339: Subartikelen card uses `UiTable` (new `rowAttrs` prop), new shared `UiRowMenu` and `UiField` + `UiSelect` for the dropdown preview.
+
 ## 1.101.5
 
 Audit 1.101.2 (Melding: TAK-0331, TAK-0333, TAK-0334).

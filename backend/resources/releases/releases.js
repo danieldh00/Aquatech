@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.6',
+      date: '2026-12-22',
+      title: 'Zakelijke prijs in de webshop gelijk aan de winkelwagen, factuur en bestelling op de cent gelijk',
+      items: [
+        { text: 'Een ingelogde zakelijke klant ziet op product-, categorie-, zoek- en groothandelpagina nu dezelfde prijs als in de winkelwagen: die van zijn eigen prijsafspraken.' },
+        { text: 'Bij een zakelijke bestelling met verzendkosten wijken bestelling, online betaling en factuur niet langer 1 cent af: de btw wordt per tarief één keer berekend, net als op de factuur.', for: ['beheer'] },
+        { text: 'De tabel Subartikelen op de artikelkaart heeft nu dezelfde stijl als de andere tabellen in de app, met het ⋯-menu en de keuzelijst-voorbeeld in de vaste app-onderdelen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.101.5',
       date: '2026-12-22',
       title: 'Voorraad en AVG kloppen beter',
