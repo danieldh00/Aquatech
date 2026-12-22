@@ -49,8 +49,7 @@ function isNeeded(right: Right): boolean {
       aria-hidden="true"
     >
       <span>Domein</span>
-      <span>Niveau</span>
-      <span>Extra acties</span>
+      <span>Niveau en extra acties</span>
       <span>Mobiel</span>
     </div>
     <section
@@ -148,7 +147,7 @@ function isNeeded(right: Right): boolean {
 <style scoped>
 .rm-row {
   display: grid;
-  grid-template-columns: minmax(170px, 230px) auto minmax(0, 1fr) 52px;
+  grid-template-columns: minmax(0, 1fr) 294px 52px;
   gap: 8px 14px;
   align-items: center;
   padding: 10px 0;
@@ -163,15 +162,6 @@ function isNeeded(right: Right): boolean {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-text-muted);
-}
-
-/* The level column is as wide as the segmented control below it. */
-.rm-head span:nth-child(2) {
-  width: 292px;
-}
-
-.rm-head span:last-child {
-  grid-column: 4;
 }
 
 .rm-group {
@@ -256,10 +246,17 @@ function isNeeded(right: Right): boolean {
   outline-offset: -2px;
 }
 
+/* Below the levels: next to the Beheer menu and the side column there is no room for one more column. */
 .rm-actions {
+  grid-row: 2;
+  grid-column: 2 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.rm-actions:empty {
+  display: none;
 }
 
 .rm-chip {
@@ -272,6 +269,7 @@ function isNeeded(right: Right): boolean {
   border: 1px solid var(--color-border);
   border-radius: 999px;
   font-size: 0.8125rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -289,7 +287,8 @@ function isNeeded(right: Right): boolean {
 }
 
 .rm-mobile {
-  grid-column: 4;
+  grid-row: 1;
+  grid-column: 3;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -318,6 +317,7 @@ function isNeeded(right: Right): boolean {
 
   .rm-levels,
   .rm-actions {
+    grid-row: auto;
     grid-column: 1 / -1;
   }
 
@@ -328,10 +328,6 @@ function isNeeded(right: Right): boolean {
 
   .rm-levels label {
     min-height: 40px;
-  }
-
-  .rm-actions:empty {
-    display: none;
   }
 
   .rm-mobile {

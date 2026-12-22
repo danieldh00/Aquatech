@@ -74,7 +74,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
         Excel
       </UiButton>
       <details
-        v-if="quote"
+        v-if="quote && can('offertes.bewerken')"
         class="qt-menu"
       >
         <summary

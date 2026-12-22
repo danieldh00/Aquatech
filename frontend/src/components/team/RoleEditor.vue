@@ -341,7 +341,7 @@ async function remove(): Promise<void> {
 
 .re-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: 16px;
   align-items: start;
 }

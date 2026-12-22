@@ -81,5 +81,8 @@ load at most 1.2 times old) only at a milestone or for a screen with new heavy p
 - Build screens with the parts in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Change style there or in `public/huisstijl.css`, never per screen.
 - Import every part directly from its file: no barrel file and no global registration (ADR 0014).
 - No `style` attribute or `:style`: the CSP allows only stylesheets. Use a class or a fixed choice as prop.
+- Rights (ADR 0168): `can('voorraad.bewerken')` hides or shows; `a|b` = one of them, `a+b` = both. Wrap the editable part of a
+  screen in `UiEditArea right="..."` (read-only without the right), give a write button `v-if="can(...)"` and a table column with
+  sensitive data `right: 'gegevens.*'`. In API schemas a field the server may leave out uses `src/api/sensitive.ts`.
 - The shell (`AppHeader.vue`): navy header bar and sidebar; below 900 px the sidebar is a drawer behind the button *Menu*. A new screen gets a line in `src/navigation.ts`: with `right` (right), `module` (Beheer > Modules), `section` (collapsible subheading within the group, lines with the same subheading consecutive) and `count` (badge from `/api/me`).
 - E2E at 375 px: open the drawer first with `openMenu(page)` from `e2e/support/menu.ts`.
