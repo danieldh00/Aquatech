@@ -12,6 +12,7 @@ use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Quotes\QuoteWorkOrderSource;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -306,6 +307,20 @@ final class InstallationQuoteTest extends TestCase
         $this->postJson('/api/quotes/installation-choices', ['choices' => [['key' => 'a']]])->assertUnprocessable()->assertJsonValidationErrorFor('choices.0.name');
         $article = $this->article('SPR.1', 100, ['sale_price_cents' => 500]);
         $body = ['choices' => [['key' => 'a', 'name' => 'Sproeier', 'article_ids' => [$article->id]]]];
+        $this->postJson('/api/quotes/installation-choices', ['choices' => [['key' => 'a b', 'name' => 'Sproeier']]])->assertUnprocessable()->assertJsonValidationErrorFor('choices.0.key');
+
+        // Another organisation: its category and articles give nothing to choose.
+        $category = (new Category)->forceFill(['name' => 'Sproeiers', 'level' => 1, 'sort' => 1]);
+        $category->save();
+        $foreign = $this->article('SPR.2', 100, ['sale_price_cents' => 700, 'category_id' => $category->id]);
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => $other, 'category_id' => null]);
+        DB::table((new Category)->getTable())->where('id', $category->id)->update(['tenant_id' => $other]);
+        DB::table('articles')->where('id', $foreign->id)->update(['category_id' => $category->id]);
+        $this->postJson('/api/quotes/installation-choices', ['choices' => [
+            ['key' => 'a', 'name' => 'Sproeier', 'article_ids' => [$foreign->id]], ['key' => 'b', 'name' => 'Kop', 'category_id' => $category->id],
+        ]])->assertOk()->assertJsonPath('data.0.options', [])->assertJsonPath('data.1.options', []);
+
         // Prices of articles only for whoever may see them.
         $this->actingAs(User::factory()->withRights('offertes.inzien')->create());
         $this->postJson('/api/quotes/installation-choices', $body)->assertOk()->assertJsonPath('data.0.options.0.code', 'SPR.1')->assertJsonMissingPath('data.0.options.0.unit_price_cents');

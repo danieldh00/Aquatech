@@ -146,7 +146,7 @@ class QuoteRequest extends FormRequest
             ...self::choiceRules('lines.*.post'),
             'lines.*.post.rows' => ['nullable', 'array', 'max:'.InstallationInput::MAX_ROWS],
             'lines.*.post.rows.*' => ['array:key,quantity_hundredths'],
-            'lines.*.post.rows.*.key' => ['required', 'string', 'max:40'],
+            'lines.*.post.rows.*.key' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
             'lines.*.post.rows.*.quantity_hundredths' => ['required', 'integer', 'min:0', 'max:100000000'],
         ];
 
@@ -195,7 +195,7 @@ class QuoteRequest extends FormRequest
         return [
             $list => ['nullable', 'array', 'max:'.InstallationInput::MAX_CHOICES],
             $list.'.*' => ['array:key,name,category_id,article_ids,default_article_id,quantity_hundredths'],
-            $list.'.*.key' => ['required', 'string', 'max:40'],
+            $list.'.*.key' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
             $list.'.*.name' => ['required', 'string', 'max:60'],
             $list.'.*.category_id' => ['nullable', 'uuid'],
             $list.'.*.article_ids' => ['nullable', 'array', 'max:'.InstallationInput::MAX_CHOICE_ARTICLES],

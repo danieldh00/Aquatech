@@ -212,7 +212,7 @@ final class InstallationCalculator
             if ($post === null) {
                 continue;
             }
-            $combined = $post['choices'] !== [];
+            $combined = $post['rows'] !== [];
             $normal = $post['unit_minutes_hundredths'] === null || $combined ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
             $material = 0;
             $other = 0;

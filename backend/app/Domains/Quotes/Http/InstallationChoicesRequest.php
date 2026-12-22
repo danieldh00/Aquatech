@@ -33,9 +33,13 @@ final class InstallationChoicesRequest extends FormRequest
         return InstallationInput::choices($this->validated('choices'));
     }
 
+    /** The field the time depends on; the first one when none is named, as in a post. */
     public function timeChoice(): ?string
     {
-        return $this->filled('time_choice') ? $this->string('time_choice')->toString() : null;
+        $keys = array_column($this->choices(), 'key');
+        $asked = $this->string('time_choice')->toString();
+
+        return in_array($asked, $keys, true) ? $asked : ($keys[0] ?? null);
     }
 
     public function customerId(): ?string
