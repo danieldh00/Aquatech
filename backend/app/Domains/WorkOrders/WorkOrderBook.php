@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders;
 
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,9 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Document from WorkOrderData
  * @phpstan-import-type OrderForWorkOrder from OrderSource
  *
- * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>}
+ * @phpstan-type QuotePost array{id: string, kind: string, situation: string, situation_text: string, normal_minutes: int, expected_minutes: int, reason: string, materials: list<array{article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note: string|null}>, costs: list<array{description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int}>, work: list<string>}
+ * @phpstan-type QuoteJob array{days: int, travel: array<string, int>, crew: list<array<string, mixed>>}
+ * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>, job?: QuoteJob|null}
  * @phpstan-type Input array{title?: string, customer?: array<string, string>, customer_id?: string|null, assignee_id?: string|null, status?: string, planned_date?: string|null, start_time?: string|null, end_time?: string|null, days?: int, crew?: string, instructions?: string, site_notes?: string, internal_note?: string, data?: array<array-key, mixed>, revision?: int|null}
  */
 final class WorkOrderBook
@@ -74,7 +77,8 @@ final class WorkOrderBook
                 'internal_note' => mb_substr((string) ($quote['internal_note'] ?? ''), 0, 2000),
             ]);
             $workOrder->customer = self::cleanCustomer($customer);
-            $workOrder->data = WorkOrderData::clean(['steps' => self::stepsFromQuote($quote['lines']), 'materials' => self::materialsFromQuote($quote['lines'])]);
+            $workOrder->data = WorkOrderData::clean([...InstallationWork::fromQuote($quote), 'steps' => self::stepsFromQuote($quote['lines']), 'materials' => self::materialsFromQuote($quote['lines'])]);
+            $workOrder->days = max(1, min(20, $quote['job']['days'] ?? 1));
 
             return $this->insert($workOrder, $input, $actor);
         });
@@ -169,7 +173,7 @@ final class WorkOrderBook
                 unset($input['planned_date'], $input['start_time'], $input['end_time'], $input['days'], $input['assignee_id']);
             }
             if (isset($input['data'])) {
-                $input['data'] = self::keepProtected($locked->data, $input['data'], $canPrice);
+                $input['data'] = self::keepProtected($locked->data, $input['data'], $canPrice, $actor);
             }
             $before = self::planningOf($locked);
             $status = $locked->status;
@@ -351,14 +355,16 @@ final class WorkOrderBook
     }
 
     /**
-     * What the screen may not change on its own: which lines came from the order, and prices the user cannot see.
+     * What the screen may not change on its own: which lines came from the order, prices the user cannot see, and what comes
+     * from the installation posts of the quote.
      *
      * @param  array<string, mixed>  $stored
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */
-    private static function keepProtected(array $stored, array $data, bool $canPrice): array
+    private static function keepProtected(array $stored, array $data, bool $canPrice, ?User $actor): array
     {
+        $data = InstallationWork::keep(WorkOrderData::clean($stored), $data, $actor === null || $actor->hasRight('beheer'), ! SensitiveData::hides(SensitiveData::COSTING, $actor));
         if (! $canPrice) {
             unset($data['other_costs']);
         }
@@ -402,6 +408,10 @@ final class WorkOrderBook
         }
         if ($before === WorkOrder::CANCELLED) {
             $this->takeOrder($workOrder);
+        }
+        $empty = $workOrder->status === WorkOrder::DONE ? InstallationWork::withoutMaterial(WorkOrderData::clean($workOrder->data)) : [];
+        if ($empty !== []) {
+            throw WorkOrderRefused::because('post_without_material', 'Nog geen materiaal ingevuld bij: '.implode(', ', $empty).'. Vul het in, of laat de Beheerder "geen materiaal" aanvinken.');
         }
     }
 
@@ -531,7 +541,7 @@ final class WorkOrderBook
     private function insert(WorkOrder $workOrder, array $input, ?User $actor): WorkOrder
     {
         if (isset($input['data'])) {
-            $input['data'] = self::keepProtected($workOrder->data, $input['data'], true);
+            $input['data'] = self::keepProtected($workOrder->data, $input['data'], true, $actor);
             if ($workOrder->order_material && is_array($input['data']['materials'] ?? null)) {
                 $input['data']['materials'] = [...WorkOrderData::clean($workOrder->data)['materials'], ...$input['data']['materials']];
             }
@@ -613,14 +623,14 @@ final class WorkOrderBook
     /**
      * Steps from the labour lines of a quote, in the order of the site, with fixed preparation and close-out steps.
      *
-     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>  $lines
+     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>  $lines
      * @return list<array<string, mixed>>
      */
     public static function stepsFromQuote(array $lines): array
     {
         $labour = [];
         foreach ($lines as $index => $line) {
-            if ($line['section'] === 'arbeid') {
+            if ($line['section'] === 'arbeid' || ($line['post'] ?? null) !== null) {
                 $labour[] = ['line' => $line, 'index' => $index, 'rank' => self::rank($line['description'])];
             }
         }
@@ -639,6 +649,15 @@ final class WorkOrderBook
         foreach ($labour as $item) {
             $line = $item['line'];
             $hours = preg_match('/^u(ur|ren)?$/i', trim((string) $line['unit'])) === 1 ? $line['quantity_hundredths'] / 100 : 0;
+            $post = $line['post'] ?? null;
+            if ($post !== null) {
+                $steps[] = [
+                    'id' => $id(), 'phase' => 'uitvoering', 'title' => $line['description'] !== '' ? $line['description'] : 'Werkzaamheden', 'hours' => $post['expected_minutes'] / 6000,
+                    'details' => implode("\n", array_filter([trim($post['situation'].' '.$post['situation_text']), ...$post['work']], static fn (string $text): bool => $text !== '')), 'post_id' => $post['id'],
+                ];
+
+                continue;
+            }
             $steps[] = ['id' => $id(), 'phase' => $item['rank'] === 9.0 ? 'oplevering' : 'uitvoering', 'title' => $line['description'] !== '' ? $line['description'] : 'Werkzaamheden', 'hours' => $hours];
         }
         if (array_filter($labour, static fn (array $item): bool => $item['rank'] === 9.0) === []) {
@@ -650,17 +669,19 @@ final class WorkOrderBook
     }
 
     /**
-     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>  $lines
+     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>  $lines
      * @return list<array<string, mixed>>
      */
     public static function materialsFromQuote(array $lines): array
     {
         $materials = [];
         foreach ($lines as $line) {
-            if ($line['section'] === 'materiaal') {
+            $post = $line['post'] ?? null;
+            foreach ($line['section'] === 'materiaal' ? [$line] : $post['materials'] ?? [] as $material) {
                 $materials[] = [
-                    'id' => 'm'.(count($materials) + 1), 'article_id' => $line['article_id'], 'code' => $line['code'] ?? '', 'description' => $line['description'],
-                    'quantity_hundredths' => $line['quantity_hundredths'], 'unit' => $line['unit'] ?? '', 'picked' => false,
+                    'id' => 'm'.(count($materials) + 1), 'article_id' => $material['article_id'], 'code' => $material['code'] ?? '', 'description' => $material['description'],
+                    'quantity_hundredths' => $material['quantity_hundredths'], 'unit' => $material['unit'] ?? '', 'picked' => false,
+                    'post_id' => $post['id'] ?? '', 'note' => $material['note'] ?? '',
                 ];
             }
         }

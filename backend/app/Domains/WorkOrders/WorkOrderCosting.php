@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceRefused;
+use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Stock\Quantity;
@@ -247,10 +248,11 @@ final class WorkOrderCosting
             return [];
         }
         $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders);
+        /** @var array<string, list<array{name: string, travel: bool, minutes: int}>> $minutes */
         $minutes = [];
-        foreach (WorkOrderHour::query()->whereIn('work_order_id', $ids)->groupBy('work_order_id')->selectRaw('work_order_id, sum(minutes) as minutes')->get() as $row) {
+        foreach (WorkOrderHour::query()->whereIn('work_order_id', $ids)->groupBy('work_order_id', 'user_name', 'kind')->selectRaw('work_order_id, user_name, kind, sum(minutes) as minutes')->get() as $row) {
             $sum = $row->getAttribute('minutes');
-            $minutes[$row->work_order_id] = is_numeric($sum) ? (int) $sum : 0;
+            $minutes[$row->work_order_id][] = ['name' => mb_strtolower(trim($row->user_name)), 'travel' => $row->kind === 'reistijd', 'minutes' => is_numeric($sum) ? (int) $sum : 0];
         }
         // Every material line of every work order first, so their articles are looked up in one go.
         $materials = [];
@@ -326,10 +328,35 @@ final class WorkOrderCosting
         foreach ($workOrders as $workOrder) {
             $data = WorkOrderData::clean($workOrder->data);
             $rows = array_map(static fn (array $row): array => [...$row, 'actual_hundredths' => max(0, $row['actual_hundredths'])], array_values($out[$workOrder->id]));
-            $planned = (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 100);
-            $booked = isset($minutes[$workOrder->id]) ? intdiv($minutes[$workOrder->id] * 100 + 30, 60) : null;
-            if ($planned > 0 || $booked !== null) {
-                $rows[] = $line('uren', self::HOURS, $booked === null ? 'opdracht' : 'registratie', 'Uren', 'uur', $planned, $booked ?? $planned, $hourCost);
+            $job = InstallationWork::planned($data, $workOrder->days);
+            $helpers = [];
+            foreach ($job['helpers'] ?? [] as $helper) {
+                $helpers[mb_strtolower(trim($helper['name']))] ??= $helper['id'];
+            }
+            // Booked minutes per line: a helper with the same name has a line of his own, travel only on a job with planned travel.
+            $booked = [];
+            foreach ($minutes[$workOrder->id] ?? [] as $entry) {
+                $key = isset($helpers[$entry['name']]) ? 'h:'.$helpers[$entry['name']] : ($entry['travel'] && $job !== null ? 't:uren' : 'uren');
+                $booked[$key] = ($booked[$key] ?? 0) + $entry['minutes'];
+            }
+            $hours = static function (string $key, string $description, int $planned, ?int $cost) use (&$rows, $booked, $line): void {
+                $actual = isset($booked[$key]) ? intdiv($booked[$key] * 100 + 30, 60) : null;
+                if ($planned > 0 || $actual !== null) {
+                    $rows[] = $line($key, self::HOURS, $actual === null ? 'opdracht' : 'registratie', $description, 'uur', $planned, $actual ?? $planned, $cost);
+                }
+            };
+            $hours('uren', 'Uren', $job['lead_hundredths'] ?? (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 100), $hourCost);
+            if ($job !== null) {
+                $hours('t:uren', 'Reistijd', $job['travel_hundredths'], $hourCost);
+                foreach ($job['helpers'] as $helper) {
+                    $hours('h:'.$helper['id'], 'Uren '.$helper['name'], $helper['hundredths'], $helper['cost_rate_cents']);
+                }
+                if ($job['km_hundredths'] > 0) {
+                    $rows[] = $line('t:km', self::OTHER, 'opdracht', 'Reiskosten kilometers', 'km', $job['km_hundredths'], $job['km_hundredths'], $job['km_rate_cents']);
+                }
+                foreach ($job['companies'] as $company) {
+                    $rows[] = $line('c:'.$company['id'], self::OTHER, 'opdracht', 'Ingehuurd: '.$company['name'], '', 100, 100, $company['hired_cents']);
+                }
             }
             foreach ($extras->get($workOrder->id, new Collection) as $extra) {
                 if ($extra->kind === WorkOrderExtra::HOURS) {
@@ -343,7 +370,8 @@ final class WorkOrderCosting
             }
             $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
             foreach ($quote['lines'] ?? [] as $index => $quoted) {
-                if (! in_array($quoted['section'], ['arbeid', 'materiaal'], true)) {
+                // The cost of a post is in its material, hours and other costs; that of travel in the kilometres and travel time.
+                if (! in_array($quoted['section'], ['arbeid', 'materiaal', 'post'], true) && $quoted['key'] !== InstallationCalculator::TRAVEL_KEY) {
                     $rows[] = $line('q:'.$index, self::OTHER, 'opdracht', $quoted['description'], (string) $quoted['unit'], $quoted['quantity_hundredths'], $quoted['quantity_hundredths'], $quoted['unit_price_cents']);
                 }
             }

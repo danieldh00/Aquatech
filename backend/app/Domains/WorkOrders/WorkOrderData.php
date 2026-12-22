@@ -11,14 +11,17 @@ use Illuminate\Support\Str;
  * the planner and the delivery report. Cleans any input to that shape (same limits as the old app), and computes the
  * progress and the one-line summary for lists and the planning.
  *
- * @phpstan-type Step array{id: string, phase: string, title: string, details: string, hours: float, actual_hours: float|null, done: bool}
- * @phpstan-type PlannedMaterial array{id: string, article_id: string|null, code: string, description: string, quantity_hundredths: int, unit: string, unit_price_cents: int|null, vat_rate: int|null, from_order: bool, picked: bool}
- * @phpstan-type OtherCost array{id: string, description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int}
+ * @phpstan-type Step array{id: string, phase: string, title: string, details: string, hours: float, actual_hours: float|null, done: bool, post_id: string}
+ * @phpstan-type PlannedMaterial array{id: string, article_id: string|null, code: string, description: string, quantity_hundredths: int, unit: string, unit_price_cents: int|null, vat_rate: int|null, from_order: bool, picked: bool, post_id: string, note: string}
+ * @phpstan-type OtherCost array{id: string, description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, post_id: string}
+ * @phpstan-type Post array{id: string, name: string, kind: 'materiaal_werk'|'werk', situation: string, situation_text: string, note: string, normal_hours: float, expected_hours: float, reason: string, no_material: bool}
+ * @phpstan-type Travel array{km_hundredths: int, minutes_hundredths: int, day_minutes_hundredths: int, per_van: int, km_rate_cents: int|null}
+ * @phpstan-type CrewMember array{id: string, kind: 'hulp'|'bedrijf', name: string, days: list<int>, tempo_pct: int, cost_rate_cents: int|null, hours_hundredths: int, hired_cents: int|null}
  * @phpstan-type Zone array{name: string, kind: string, parts: string, flow_lph: int, pipe_m: float, pressure_bar: float, required_bar: float, ok: bool}
  * @phpstan-type Head array{nr: int, zone: string, kind: string, nozzle: string, body: string, sector: string, arc: int, r: float, left: int, left_text: string, x: float, y: float}
  * @phpstan-type Design array{lawn_m2: float, sprinklers: int, zones: int, pressure_bar: float, flow_m3h: float, main_pipe: string, level: string}
  * @phpstan-type Report array{notes: string, completed_on: string, signed_by: string}
- * @phpstan-type Document array{design: Design|null, zones: list<Zone>, heads: list<Head>, steps: list<Step>, materials: list<PlannedMaterial>, other_costs: list<OtherCost>, report: Report}
+ * @phpstan-type Document array{design: Design|null, zones: list<Zone>, heads: list<Head>, steps: list<Step>, materials: list<PlannedMaterial>, other_costs: list<OtherCost>, posts: list<Post>, travel: Travel|null, crew_days: list<CrewMember>, report: Report}
  */
 final class WorkOrderData
 {
@@ -57,6 +60,9 @@ final class WorkOrderData
             'steps' => array_map(self::step(...), self::list($data['steps'] ?? null)),
             'materials' => array_map(self::material(...), self::list($data['materials'] ?? null)),
             'other_costs' => array_map(self::otherCost(...), self::list($data['other_costs'] ?? null, self::MAX_OTHER_COSTS)),
+            'posts' => array_map(self::post(...), self::list($data['posts'] ?? null, 200)),
+            'travel' => is_array($data['travel'] ?? null) ? self::travel($data['travel']) : null,
+            'crew_days' => array_map(self::crewMember(...), self::list($data['crew_days'] ?? null, 40)),
             'report' => [
                 'notes' => self::text($report['notes'] ?? '', 4000),
                 'completed_on' => self::date($report['completed_on'] ?? null) ?? '',
@@ -82,6 +88,7 @@ final class WorkOrderData
             'hours' => self::decimal($step['hours'] ?? 0, 0, 10000),
             'actual_hours' => $actual === null || $actual === '' ? null : self::decimal($actual, 0, 10000),
             'done' => ($step['done'] ?? false) === true,
+            'post_id' => self::text($step['post_id'] ?? '', 40),
         ];
     }
 
@@ -107,6 +114,9 @@ final class WorkOrderData
             // Taken over from the sales order: that order's own lines are invoiced, never this line as well (ADR 0170).
             'from_order' => ($material['from_order'] ?? false) === true,
             'picked' => ($material['picked'] ?? false) === true,
+            // The installation post it belongs to, empty for none (ADR 0172).
+            'post_id' => self::text($material['post_id'] ?? '', 40),
+            'note' => trim(self::text($material['note'] ?? '', 300)),
         ];
     }
 
@@ -126,7 +136,80 @@ final class WorkOrderData
             'quantity_hundredths' => is_int($quantity) ? max(0, min(10_000_000, $quantity)) : 100,
             'unit_price_cents' => is_int($cost['unit_price_cents'] ?? null) ? self::price($cost['unit_price_cents']) : 0,
             'vat_rate' => is_int($cost['vat_rate'] ?? null) ? self::vatRate($cost['vat_rate']) : 21,
+            'post_id' => self::text($cost['post_id'] ?? '', 40),
         ];
+    }
+
+    /**
+     * An installation post of the quote: what the installer needs to know about it. Never shown to the customer.
+     *
+     * @param  array<array-key, mixed>  $post
+     * @return Post
+     */
+    private static function post(array $post): array
+    {
+        return [
+            'id' => self::text($post['id'] ?? '', 40),
+            'name' => trim(self::text($post['name'] ?? '', 500)),
+            'kind' => ($post['kind'] ?? null) === 'werk' ? 'werk' : 'materiaal_werk',
+            'situation' => self::text($post['situation'] ?? '', 40),
+            'situation_text' => self::text($post['situation_text'] ?? '', 300),
+            'note' => self::text($post['note'] ?? '', 2000),
+            'normal_hours' => self::decimal($post['normal_hours'] ?? 0, 0, 10000),
+            'expected_hours' => self::decimal($post['expected_hours'] ?? 0, 0, 10000),
+            'reason' => self::text($post['reason'] ?? '', 300),
+            'no_material' => ($post['no_material'] ?? false) === true,
+        ];
+    }
+
+    /**
+     * Distance and time there and back, and the working day the quote was planned with.
+     *
+     * @param  array<array-key, mixed>  $travel
+     * @return Travel
+     */
+    private static function travel(array $travel): array
+    {
+        return [
+            'km_hundredths' => self::whole($travel['km_hundredths'] ?? null, 0, 1_000_000) ?? 0,
+            'minutes_hundredths' => self::whole($travel['minutes_hundredths'] ?? null, 0, 288_000) ?? 0,
+            'day_minutes_hundredths' => self::whole($travel['day_minutes_hundredths'] ?? null, 0, 144_000) ?? 48_000,
+            'per_van' => self::whole($travel['per_van'] ?? null, 1, 9) ?? 2,
+            'km_rate_cents' => self::whole($travel['km_rate_cents'] ?? null, 0, 100_000),
+        ];
+    }
+
+    /**
+     * A helper with the days he comes along, or a hired company with the hours it takes over.
+     *
+     * @param  array<array-key, mixed>  $member
+     * @return CrewMember
+     */
+    private static function crewMember(array $member): array
+    {
+        $days = [];
+        foreach (is_array($member['days'] ?? null) ? $member['days'] : [] as $day) {
+            if (is_int($day) && $day >= 1 && $day <= 20) {
+                $days[$day] = $day;
+            }
+        }
+        sort($days);
+
+        return [
+            'id' => self::text($member['id'] ?? '', 40) ?: Str::lower(Str::random(8)),
+            'kind' => ($member['kind'] ?? null) === 'bedrijf' ? 'bedrijf' : 'hulp',
+            'name' => trim(self::text($member['name'] ?? '', 80)),
+            'days' => $days,
+            'tempo_pct' => self::whole($member['tempo_pct'] ?? null, 0, 100) ?? 0,
+            'cost_rate_cents' => self::whole($member['cost_rate_cents'] ?? null, 0, 10_000_000),
+            'hours_hundredths' => self::whole($member['hours_hundredths'] ?? null, 0, 1_000_000) ?? 0,
+            'hired_cents' => self::whole($member['hired_cents'] ?? null, 0, 1_000_000_000),
+        ];
+    }
+
+    private static function whole(mixed $value, int $min, int $max): ?int
+    {
+        return is_int($value) ? max($min, min($max, $value)) : null;
     }
 
     /**

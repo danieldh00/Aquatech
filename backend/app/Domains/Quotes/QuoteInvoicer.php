@@ -115,7 +115,7 @@ final class QuoteInvoicer
         $lines = [];
         $base = [];
         foreach ($full->lines as $line) {
-            if (! $line->counts() || ($withOrders && $line->section !== 'arbeid')) {
+            if (! $line->counts() || ($withOrders && ! in_array($line->section, ['arbeid', 'post'], true))) {
                 continue;
             }
             $quantity = $line->quantity_hundredths - ($converted[$line->id]['hundredths'] ?? 0);

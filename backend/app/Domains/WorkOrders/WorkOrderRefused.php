@@ -29,6 +29,7 @@ final class WorkOrderRefused extends RuntimeException
         'costing_changed' => [409, 'De nacalculatie is intussen gewijzigd. Laad hem opnieuw.'],
         'costing_returns' => [409, 'Er komt materiaal terug op de voorraad. Kies per artikel of dat moet.'],
         'costing_article' => [422, 'Dit artikel kan niet: het is onbekend, gearchiveerd of een artikelgroep.'],
+        'post_without_material' => [409, 'Nog niet elke post heeft materiaal.'],
         'extra_open' => [409, 'Er is nog meerwerk waar niet over beslist is.'],
         'extra_sent' => [409, 'Dit meerwerk is al naar kantoor gestuurd.'],
         'extra_text' => [422, 'Vul in wat er extra is gedaan.'],
