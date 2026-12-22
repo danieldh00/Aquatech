@@ -32,7 +32,8 @@ turns auto-merge on, or merges it at once when all checks are already green.
 | `RELEASE PR MERGED` | nothing; every check was already green, the next run gives the version |
 | `RELEASE PR OPEN` with a red check | a builder looks at it; fixes go through `develop`, then close this PR |
 | `SMOKE TEST FAILED` | report it to the owner right away |
-| `BLOCKED` | nothing by itself: the oldest melding on `develop` is not approved yet; test that one first |
+| `BLOCKED: TAK-x: ...` | nothing by itself: the oldest melding on `develop` is not approved yet; test that one first |
+| `BLOCKED: ... claude-review.yml differs from master` | the owner merges that file to `master` in its own PR |
 | `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |
 
 ## Revert

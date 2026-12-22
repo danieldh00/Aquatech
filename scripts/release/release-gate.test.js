@@ -113,6 +113,28 @@ test('the approved oldest part is released while newer meldingen wait', () => {
   assert.match(next.text, /WAITS TAK-0002[\s\S]*RELEASE PR OPEN/);
 });
 
+test('a reverted melding that lands again holds back only what comes after it', () => {
+  const world = makeWorld();
+  const wrong = world.commit('develop', { 'c.txt': 'wrong' }, 'Fout', 'Melding: TAK-0001');
+  world.commit('develop', { 'd.txt': 'd' }, 'Goed', 'Melding: TAK-0002');
+  const back = world.commit('develop', { 'c.txt': null }, `Terug\n\nThis reverts commit ${wrong}.`, '');
+  world.commit('develop', { 'c.txt': 'c' }, 'Opnieuw', 'Melding: TAK-0001');
+  const result = world.run([request('TAK-0001', 'te testen'), request('TAK-0002', 'te testen', LATER)], true);
+  assert.match(result.text, /PARTIAL: 1 of 2[\s\S]*RELEASE PR OPENED/);
+  assert.strictEqual(world.writes[0][2].sha, back);
+});
+
+test('a test round is not done while a change it covers still waits on develop', () => {
+  const world = makeWorld();
+  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  const merged = world.merge('master', 'develop', 'Release');
+  world.closed.push({ merged_at: '2026-12-22T11:30:00Z', merge_commit_sha: merged, body: '<!-- release-codes: TAK-0001, TAK-0009 -->', head: { ref: 'release/x' } });
+  const round = request('TAK-0009', 'te testen', LATER, { title: 'Ronde (covers TAK-0001, TAK-0003)' });
+  assert.match(world.run([round]).text, /SET DONE TAK-0009/);
+  world.commit('develop', { 'd.txt': 'd' }, 'Drie', 'Melding: TAK-0003');
+  assert.doesNotMatch(world.run([round]).text, /SET DONE TAK-0009/);
+});
+
 test('no partial release of a melding that changed again or was reverted later, nor of technical work alone', () => {
   const again = makeWorld();
   again.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');

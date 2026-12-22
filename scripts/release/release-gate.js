@@ -252,7 +252,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
    */
   function approvedPart(latest, approvals) {
     const waiting = new Set(latest.verdicts.filter((verdict) => !verdict.approved).map((verdict) => verdict.code));
-    const first = latest.all.find((change) => change.codes.some((code) => waiting.has(code)));
+    const first = latest.changes.find((change) => change.codes.some((code) => waiting.has(code)));
     // Nothing waits: another blocker (a conflict, the review workflow) needs a person, not a smaller release.
     if (!first) return null;
     for (const sha of lines('rev-list', '--first-parent', `${base}..${first.sha}^1`)) {
@@ -396,7 +396,8 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
   const latest = gate.evaluate(head, approvals);
   const result = current ? gate.evaluate(current.head.sha, approvals) : latest;
   const verdicts = [...new Map([...latest.verdicts, ...result.verdicts].map((verdict) => [verdict.code, verdict])).values()];
-  const pending = new Set(verdicts.map((verdict) => verdict.code));
+  // A test round stays pending while a change it approved still waits on develop.
+  const pending = new Set(verdicts.flatMap((verdict) => [verdict.code, verdict.via]).filter(Boolean));
   for (const { code, version } of gate.released(approvals, pending)) print(version ? `SET DONE ${code} version ${version}` : `RELEASED ${code}, waits for its version number`);
   for (const issue of api(`repos/${REPOSITORY}/issues?labels=rooktest&state=open&per_page=20`)) print(`SMOKE TEST FAILED: ${issue.html_url}`);
   if (!gate.isAncestor(base, head)) print('NOTE master is not merged back into develop yet (release.yml does that after a release)');
