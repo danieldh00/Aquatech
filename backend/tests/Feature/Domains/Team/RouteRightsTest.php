@@ -42,7 +42,7 @@ final class RouteRightsTest extends TestCase
         'POST api/articles/labels',
         'POST api/invoices/preview',
         'POST api/news/seen',
-        'POST api/quotes/article-facts', 'POST api/quotes/margin',
+        'POST api/quotes/article-facts', 'POST api/quotes/installation-choices', 'POST api/quotes/margin',
         'POST api/quotes/preview',
         'POST api/quotes/shipping-class',
     ];

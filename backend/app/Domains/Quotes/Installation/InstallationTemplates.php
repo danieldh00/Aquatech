@@ -10,12 +10,15 @@ use Illuminate\Support\Str;
  * Templates of an installation post (setting `installationTemplates`, ADR 0172, Melding: TAK-0361): what one unit needs in
  * articles, hours and costs, and what it costs the customer. On a quote the number of units makes a post of it. The price
  * of an article is never kept here: it is looked up for the customer of the quote. As long as nobody changed the list,
- * it holds five "Alleen werk" templates without hours.
+ * it holds five "Alleen werk" templates without hours. A template can have choice fields (Melding: TAK-0367): the articles are
+ * then chosen on the quote, and the time comes from the article in one of those fields.
  *
  * @phpstan-import-type Part from InstallationInput
  * @phpstan-import-type Post from InstallationInput
+ * @phpstan-import-type Choice from InstallationInput
+ * @phpstan-import-type Fact from ArticleFacts
  *
- * @phpstan-type InstallationTemplate array{id: string, name: string, kind: 'materiaal_werk'|'werk', unit: string, unit_minutes_hundredths: int|null, unit_amount_cents: int|null, parts: list<Part>}
+ * @phpstan-type InstallationTemplate array{id: string, name: string, kind: 'materiaal_werk'|'werk', unit: string, unit_minutes_hundredths: int|null, unit_amount_cents: int|null, parts: list<Part>, choices: list<Choice>, time_choice: string|null}
  */
 final class InstallationTemplates
 {
@@ -49,6 +52,7 @@ final class InstallationTemplates
                 $defaults[] = [
                     'id' => $default['id'], 'name' => $default['name'], 'kind' => 'werk', 'unit' => $default['unit'], 'unit_minutes_hundredths' => null, 'unit_amount_cents' => null,
                     'parts' => isset($default['cost']) ? [InstallationInput::part(['key' => 'machine', 'kind' => 'kosten', 'description' => $default['cost'], 'unit' => $default['unit']])] : [],
+                    'choices' => [], 'time_choice' => null,
                 ];
             }
 
@@ -125,13 +129,27 @@ final class InstallationTemplates
     }
 
     /**
-     * The post for a number of units, without the prices of the articles.
+     * The post for a number of units. With choice fields it starts with one combination of the default articles; their
+     * name, price and time come from $facts, the prices of the fixed articles are not in it yet.
      *
      * @param  InstallationTemplate  $template
+     * @param  array<string, Fact>  $facts
      * @return Post
      */
-    public static function post(array $template, int $quantityHundredths): array
+    public static function post(array $template, int $quantityHundredths, array $facts = []): array
     {
+        $row = $template['choices'] === [] ? null : Str::lower(Str::random(10));
+        $parts = [];
+        foreach ($template['choices'] as $choice) {
+            $fact = $facts[$choice['default_article_id'] ?? ''] ?? null;
+            if ($fact !== null) {
+                $parts[] = [
+                    'kind' => 'artikel', 'article_id' => $fact['id'], 'code' => $fact['code'], 'description' => $fact['name'], 'unit' => $fact['unit'], 'unit_price_cents' => $fact['unit_price_cents'],
+                    'minutes_hundredths' => $fact['minutes_hundredths'], 'quantity_hundredths' => $choice['quantity_hundredths'], 'choice' => $choice['key'],
+                ];
+            }
+        }
+
         return InstallationInput::post([
             'kind' => $template['kind'],
             'quantity_hundredths' => $quantityHundredths,
@@ -139,8 +157,12 @@ final class InstallationTemplates
             'unit_minutes_hundredths' => $template['unit_minutes_hundredths'],
             'amount_cents' => $template['unit_amount_cents'] === null ? null : Money::mulDiv($template['unit_amount_cents'], $quantityHundredths, 100),
             'parts' => array_map(static fn (array $part): array => [
-                ...$part, 'key' => null, 'quantity_hundredths' => Money::mulDiv($part['quantity_hundredths'], $quantityHundredths, 100),
-            ], $template['parts']),
+                ...$part, 'key' => null, 'row' => $row, 'per_unit_hundredths' => $part['quantity_hundredths'],
+                'quantity_hundredths' => Money::mulDiv($part['quantity_hundredths'], $quantityHundredths, 100),
+            ], [...$parts, ...$template['parts']]),
+            'choices' => $template['choices'],
+            'time_choice' => $template['time_choice'],
+            'rows' => $row === null ? [] : [['key' => $row, 'quantity_hundredths' => $quantityHundredths]],
         ]);
     }
 
@@ -165,8 +187,11 @@ final class InstallationTemplates
             'kind' => $post['kind'],
             'unit' => is_string($unit) && in_array($unit, self::UNITS, true) ? $unit : 'klus',
             'unit_minutes_hundredths' => $post['unit_minutes_hundredths'],
-            'unit_amount_cents' => is_int($amount) ? max(0, min(1_000_000_000, $amount)) : null,
+            // With choice fields the price follows from what is chosen.
+            'unit_amount_cents' => is_int($amount) && $post['choices'] === [] ? max(0, min(1_000_000_000, $amount)) : null,
             'parts' => array_map(static fn (array $part): array => $part['kind'] === 'artikel' ? [...$part, 'unit_price_cents' => 0, 'price_manual' => false] : $part, array_slice($post['parts'], 0, self::MAX_PARTS)),
+            'choices' => $post['choices'],
+            'time_choice' => $post['time_choice'],
         ];
     }
 }

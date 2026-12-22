@@ -67,7 +67,7 @@ final class SensitiveData
             ['routes' => ['stock-counts.*'], 'fields' => ['difference_cents', 'booked_cents']],
         ],
         self::ARTICLE_PRICE => [
-            ['routes' => ['quotes.articles', 'quotes.article-facts', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
+            ['routes' => ['quotes.articles', 'quotes.article-facts', 'quotes.installation-choices', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
             ['routes' => ['planner.catalog'], 'fields' => ['price']],
         ],
         self::PROJECT => [

@@ -38,7 +38,7 @@ work order.
 - Migration 0657 gives existing quotes a kind: Installatie with a plan, labour, a free line or a live work order, else Handel.
 - An accepted Handel quote makes an order automatically also with a discount; an Installatie quote never makes an order.
 - The AI tool `plan_omzetten` makes a quote with a total of 0 until the parts are placed.
-- Choice fields in templates (TAK-0367) fit in the same shape: a part gets the row and choice it belongs to, a template the list
+- Choice fields in templates (built with TAK-0367) fit in the same shape: a part gets the row and choice it belongs to, a template the list
   of choices. No migration needed.
 
 ## Rejected

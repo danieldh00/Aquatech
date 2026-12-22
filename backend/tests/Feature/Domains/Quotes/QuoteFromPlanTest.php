@@ -109,6 +109,15 @@ final class QuoteFromPlanTest extends TestCase
         $this->assertStringContainsString('Niet elk artikel bij dit werk heeft een installatietijd', (string) json_encode($made->json()));
         Article::query()->where('code', 'like', 'VAL-24V%')->update(['install_minutes_hundredths' => 1500]);
         $this->assertArrayNotHasKey('werk:valve', $parts($make()));
+
+        // A box outside the own assortment has no article to put a time on: its hours stay, and the quote says so.
+        Article::query()->where('code', 'like', 'BOX-%')->update(['archived_at' => now()]);
+        Cache::flush();
+        $made = $make();
+        $missing = $parts($made);
+        $this->assertNotEmpty(array_filter(array_keys($missing), static fn (int|string $key): bool => str_starts_with((string) $key, 'artikel:BOX-')));
+        $this->assertArrayHasKey('werk:valve', $missing);
+        $this->assertStringContainsString('Niet elk artikel bij dit werk heeft een installatietijd', (string) json_encode($made->json()));
     }
 
     public function test_update_from_the_plan_keeps_the_grouping_and_puts_new_material_in_the_list(): void

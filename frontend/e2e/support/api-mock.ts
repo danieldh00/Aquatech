@@ -1063,6 +1063,15 @@ const postCalc = {
   parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000 } },
 }
 
+const choiceIds = { sprinkler: quotePart.article_id, nozzle: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }
+const choiceField = (key: string, name: string, id: string) => ({ key, name, category_id: null, article_ids: [id], default_article_id: id, quantity_hundredths: 100 })
+/** The choice fields of a template, and one combination of them in a post (Melding: TAK-0367). */
+const choiceFields = { choices: [choiceField('sproeier', 'Sproeier', choiceIds.sprinkler), choiceField('kop', 'Sproeikop', choiceIds.nozzle), choiceField('koppeling', 'Koppeling', choiceIds.nozzle)], time_choice: 'sproeier' }
+const choiceOption = (id: string, name: string, minutes: number | null) => ({ id, code: 'UD.KBI.20.12', name, unit: 'st', unit_price_cents: 1500, vat_rate: 21, minutes_hundredths: minutes, category: null, fits: [] })
+const combinationParts = ['r1', 'r2'].map((row) => ({ ...quotePart, key: `c-${row}`, plan_key: null, minutes_hundredths: null, row, choice: 'sproeier', per_unit_hundredths: 100 }))
+
+const combinationCalc = { ...postCalc, parts: {}, rows: { r1: { amount_cents: 118000, minutes_hundredths: 4500 }, r2: { amount_cents: 18000, minutes_hundredths: 5000 } } }
+
 /** A concept quote of kind Installatie: one post with material, a travel line, a crew and a part that has no post yet. */
 function installationQuote() {
   return {
@@ -1072,6 +1081,11 @@ function installationQuote() {
       unit_price_cents: 44000, amount_cents: 44000, vat_rate: 21, optional: false, selected: true, note: 'Let op de kabels', note_checked: false,
       post: { kind: 'materiaal_werk', situation: 'bestrating', situation_text: 'Klinkers', quantity: null, unit: null, unit_minutes_hundredths: null, expected_minutes_hundredths: 24000, expected_basis_hundredths: 18000, reason: 'Veel wortels', amount_cents: null, links: [], parts: [quotePart] },
       calc: postCalc,
+    }, {
+      id: 'l2', key: 'k2', section: 'post', section_label: 'Installatieposten', article_id: null, code: null, description: 'Pop-up sproeiers leveren en aanbrengen', quantity: '1', unit: 'post',
+      unit_price_cents: 44000, amount_cents: 44000, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false,
+      post: { kind: 'materiaal_werk', situation: null, situation_text: null, quantity: '5', unit: 'stuk', unit_minutes_hundredths: 2000, expected_minutes_hundredths: null, expected_basis_hundredths: null, reason: null, amount_cents: null, links: [], parts: combinationParts, ...choiceFields, rows: [{ key: 'r1', quantity_hundredths: 300 }, { key: 'r2', quantity_hundredths: 200 }] },
+      calc: combinationCalc,
     }],
     installation: {
       hourly_rate_cents: null, correction_bp: 0, travel: { mode: 'regel', km_hundredths: 6000, minutes_hundredths: 5000, manual: false, installers: null, days: null, vans: null },
@@ -1105,12 +1119,15 @@ async function mockQuotes(page: Page): Promise<void> {
   )
   await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
   await page.route('**/api/quotes/installation-templates', (route) =>
-    route.fulfill({ json: { templates: [{ id: 'zone', name: 'Zone gazonberegening', kind: 'materiaal_werk', unit: 'zone', unit_minutes_hundredths: 12000, unit_amount_cents: null, parts: [quotePart] }] } }),
+    route.fulfill({ json: { templates: [{ id: 'zone', name: 'Zone gazonberegening', kind: 'materiaal_werk', unit: 'zone', unit_minutes_hundredths: 12000, unit_amount_cents: null, parts: [quotePart], ...choiceFields }], categories: [{ id: choiceIds.nozzle, name: 'Beregening > Sproeiers' }] } }),
+  )
+  await page.route('**/api/quotes/installation-choices', (route) =>
+    route.fulfill({ json: { data: choiceFields.choices.map((field) => ({ key: field.key, options: [choiceOption(choiceIds.sprinkler, 'Pop-up sproeier met een lange omschrijving van het artikel', 1500), choiceOption(choiceIds.nozzle, 'Sproeikop verstelbaar', null)] })) } }),
   )
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: (route.request().postDataJSON() as { kind?: string }).kind === 'installatie' ? {
       subtotal_cents: 51900, discount_total_cents: 0, excl_cents: 51900, vat_cents: 10899, total_cents: 62799, vat: [{ rate: 21, excl_cents: 51900, vat_cents: 10899 }], sections: [], deposit_amount_cents: 0,
-      lines: [{ amount_cents: 44000, calc: postCalc }], installation: { result: installationResult },
+      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult },
     } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )
   await page.route('**/api/quotes/templates', (route) =>

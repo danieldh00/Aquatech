@@ -3,12 +3,16 @@
 namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleRelated;
 use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\CustomerPriceAgreement;
+use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\QuoteSettings;
+use App\Domains\Quotes\QuoteWorkOrderSource;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -217,6 +221,111 @@ final class InstallationQuoteTest extends TestCase
         $this->deleteJson('/api/quotes/installation-templates/sleuven-maken')->assertForbidden();
     }
 
+    public function test_a_template_with_choice_fields_gives_combinations_with_the_time_of_the_chosen_sprinkler(): void
+    {
+        $this->beheer();
+        $category = (new Category)->forceFill(['name' => 'Sproeiers', 'level' => 1, 'sort' => 1]);
+        $category->save();
+        $short = $this->article('RB.1804', 400, ['sale_price_cents' => 500, 'category_id' => $category->id, 'install_minutes_hundredths' => 1500]);
+        $tall = $this->article('RB.1812', 900, ['sale_price_cents' => 1000, 'category_id' => $category->id]);
+        $nozzle = $this->article('RB.15VAN', 100, ['sale_price_cents' => 200]);
+        $other = $this->article('RB.8VAN', 100, ['sale_price_cents' => 200]);
+        $elbow = $this->article('KNIE.16', 50, ['sale_price_cents' => 100, 'install_minutes_hundredths' => 900]);
+        (new ArticleRelated)->forceFill(['article_id' => $nozzle->id, 'related_id' => $short->id, 'sort' => 1])->save();
+        $choices = [
+            ['key' => 'sproeier', 'name' => 'Sproeier', 'category_id' => $category->id, 'default_article_id' => $short->id, 'quantity_hundredths' => 100],
+            ['key' => 'kop', 'name' => 'Sproeikop', 'article_ids' => [$nozzle->id, $other->id], 'default_article_id' => $nozzle->id, 'quantity_hundredths' => 100],
+            ['key' => 'koppeling', 'name' => 'Koppeling', 'article_ids' => [$elbow->id], 'default_article_id' => $elbow->id, 'quantity_hundredths' => 200],
+        ];
+        $answer = $this->putJson('/api/quotes/installation-templates', ['template' => [
+            'name' => 'Pop-up sproeiers', 'kind' => 'materiaal_werk', 'unit' => 'stuk', 'unit_minutes_hundredths' => 2000, 'unit_amount_cents' => 999, 'time_choice' => 'sproeier', 'choices' => $choices,
+            'parts' => [['kind' => 'kosten', 'description' => 'Klein materiaal', 'quantity' => '1', 'unit_price_cents' => 50]],
+        ]])->assertOk()->assertJsonPath('templates.5.time_choice', 'sproeier')->assertJsonPath('templates.5.choices.1.article_ids', [$nozzle->id, $other->id])
+            // The price follows from what is chosen, never a fixed one.
+            ->assertJsonPath('templates.5.unit_amount_cents', null)->assertJsonPath('categories.0', ['id' => $category->id, 'name' => 'Sproeiers']);
+        $id = $answer->json('templates.5.id');
+        $this->assertIsString($id);
+
+        // What can be chosen, and what goes with which sprinkler.
+        $this->postJson('/api/quotes/installation-choices', ['choices' => $choices, 'time_choice' => 'sproeier'])->assertOk()
+            ->assertJsonPath('data.0.options.*.id', [$short->id, $tall->id])->assertJsonPath('data.0.options.*.minutes_hundredths', [1500, null])
+            ->assertJsonPath('data.1.options.0.fits', [$short->id])->assertJsonPath('data.1.options.1.fits', [])->assertJsonPath('data.2.options.0.unit_price_cents', 100);
+
+        $made = $this->postJson('/api/quotes/installation-templates/'.$id.'/post', ['quantity' => '3'])->assertOk()
+            ->assertJsonPath('post.rows.0.quantity_hundredths', 300)->assertJsonPath('post.parts.*.quantity', ['3', '3', '6', '3'])->assertJsonPath('post.parts.0.article_id', $short->id);
+        $post = $made->json('post');
+        $this->assertIsArray($post);
+        [$rows, $parts] = [$post['rows'], $post['parts']];
+        $this->assertIsArray($rows);
+        $this->assertIsArray($parts);
+        // "+ Andere combinatie": 2 of the tall one in the same post, still without a time of its own.
+        $rows[] = ['key' => 'rij2', 'quantity_hundredths' => 200];
+        foreach ([[$tall, 'sproeier', '2', 1000], [$other, 'kop', '2', 200], [$elbow, 'koppeling', '4', 100]] as [$article, $choice, $quantity, $price]) {
+            $parts[] = ['kind' => 'artikel', 'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity' => $quantity, 'unit_price_cents' => $price, 'row' => 'rij2', 'choice' => $choice, 'per_unit_hundredths' => 100];
+        }
+        $draft = $this->draft([$this->postLine('Pop-up sproeiers leveren en aanbrengen', ['choices' => $post['choices'], 'time_choice' => $post['time_choice'], 'unit' => 'stuk', 'unit_minutes_hundredths' => 2000, 'rows' => $rows, 'parts' => $parts])], []);
+        // 3 x 15 + 2 x the default of 20; the elbow has a time, but the set counts once.
+        $this->postJson('/api/quotes/preview', $draft)->assertOk()->assertJsonPath('lines.0.calc.normal_minutes_hundredths', 8500)->assertJsonPath('lines.0.calc.missing', 1);
+
+        // The same field as on the article: 25 minutes there, 95 minutes here.
+        $this->putJson('/api/quotes/article-times/'.$tall->id, ['minutes_hundredths' => 2500, 'replace' => true])->assertOk();
+        $this->assertSame(2500, $tall->refresh()->install_minutes_hundredths);
+        $quote = $this->postJson('/api/quotes', $draft)->assertCreated()->assertJsonPath('lines.0.calc.normal_minutes_hundredths', 9500)->assertJsonPath('lines.0.calc.missing', 0)
+            // 3 x (5 + 2 + 2 x 1 + 0,50) and 2 x (10 + 2 + 2 x 1).
+            ->assertJsonPath('lines.0.calc.material_cents', 2700 + 2800)->assertJsonPath('lines.0.calc.rows.rij2', ['amount_cents' => 2800, 'minutes_hundredths' => 5000])->assertJsonPath('lines.0.calc.other_cents', 150)
+            ->assertJsonPath('lines.0.post.quantity', '5')->assertJsonPath('lines.0.post.rows.1.key', 'rij2')->assertJsonPath('lines.0.post.parts.4.choice', 'sproeier');
+
+        $saved = $this->id($quote);
+        $public = $this->publicText($saved);
+        $this->assertStringContainsString('Pop-up sproeiers leveren en aanbrengen', $public);
+        $this->assertStringNotContainsString('RB.1812', $public);
+        $this->postJson('/api/quotes/'.$saved.'/status', ['status' => 'akkoord'])->assertOk();
+        $work = app(QuoteWorkOrderSource::class)->forWorkOrder($saved);
+        $behind = $work['lines'][0]['post'] ?? null;
+        $this->assertNotNull($behind);
+        $this->assertSame(9500, $behind['normal_minutes']);
+        $this->assertSame(['RB.1804' => 300, 'RB.15VAN' => 300, 'RB.1812' => 200, 'RB.8VAN' => 200], array_diff_key(array_column($behind['materials'], 'quantity_hundredths', 'code'), ['KNIE.16' => 0]));
+    }
+
+    public function test_a_part_of_a_combination_that_is_gone_is_an_ordinary_part_again(): void
+    {
+        $post = InstallationInput::post(['choices' => [['key' => 'a', 'name' => 'Sproeier']], 'rows' => [['key' => 'r1', 'quantity_hundredths' => 100]], 'time_choice' => 'weg', 'parts' => [
+            ['description' => 'Blijft', 'row' => 'r1', 'choice' => 'a', 'per_unit_hundredths' => 100], ['description' => 'Los', 'row' => 'r2', 'choice' => 'a', 'per_unit_hundredths' => 100],
+        ]]);
+        $this->assertSame('a', $post['time_choice']);
+        $this->assertSame(['r1', null], array_column($post['parts'], 'row'));
+        $this->assertSame(['a', null], array_column($post['parts'], 'choice'));
+        $this->assertSame([], InstallationInput::post([...$post, 'kind' => 'werk'])['rows']);
+    }
+
+    public function test_the_choices_need_sign_in_a_right_and_valid_input(): void
+    {
+        $this->postJson('/api/quotes/installation-choices')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRights('klanten')->create());
+        $this->postJson('/api/quotes/installation-choices')->assertForbidden();
+        $this->beheer();
+        $this->postJson('/api/quotes/installation-choices', ['choices' => [['key' => 'a']]])->assertUnprocessable()->assertJsonValidationErrorFor('choices.0.name');
+        $article = $this->article('SPR.1', 100, ['sale_price_cents' => 500]);
+        $body = ['choices' => [['key' => 'a', 'name' => 'Sproeier', 'article_ids' => [$article->id]]]];
+        $this->postJson('/api/quotes/installation-choices', ['choices' => [['key' => 'a b', 'name' => 'Sproeier']]])->assertUnprocessable()->assertJsonValidationErrorFor('choices.0.key');
+
+        // Another organisation: its category and articles give nothing to choose.
+        $category = (new Category)->forceFill(['name' => 'Sproeiers', 'level' => 1, 'sort' => 1]);
+        $category->save();
+        $foreign = $this->article('SPR.2', 100, ['sale_price_cents' => 700, 'category_id' => $category->id]);
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => $other, 'category_id' => null]);
+        DB::table((new Category)->getTable())->where('id', $category->id)->update(['tenant_id' => $other]);
+        DB::table('articles')->where('id', $foreign->id)->update(['category_id' => $category->id]);
+        $this->postJson('/api/quotes/installation-choices', ['choices' => [
+            ['key' => 'a', 'name' => 'Sproeier', 'article_ids' => [$foreign->id]], ['key' => 'b', 'name' => 'Kop', 'category_id' => $category->id],
+        ]])->assertOk()->assertJsonPath('data.0.options', [])->assertJsonPath('data.1.options', []);
+
+        // Prices of articles only for whoever may see them.
+        $this->actingAs(User::factory()->withRights('offertes.inzien')->create());
+        $this->postJson('/api/quotes/installation-choices', $body)->assertOk()->assertJsonPath('data.0.options.0.code', 'SPR.1')->assertJsonMissingPath('data.0.options.0.unit_price_cents');
+    }
+
     public function test_the_article_routes_need_sign_in_a_right_and_valid_input(): void
     {
         $time = '/api/quotes/article-times/'.Str::uuid()->toString();
@@ -296,6 +405,15 @@ final class InstallationQuoteTest extends TestCase
     private function material(Article $article, string $quantity, string $key): array
     {
         return ['key' => $key, 'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity' => $quantity, 'unit' => 'st', 'unit_price_cents' => 1000, 'vat_rate' => 21, 'section' => 'materiaal'];
+    }
+
+    /** What the customer gets to see of a quote. */
+    private function publicText(string $quoteId): string
+    {
+        $url = $this->postJson('/api/quotes/'.$quoteId.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+
+        return (string) $this->getJson('/api/public/quote', ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)])->assertOk()->getContent();
     }
 
     /**

@@ -798,6 +798,87 @@
   grid-column: -2;
 }
 
+/* Combinations of a template with choice fields, and those fields in the template (Melding: TAK-0367). */
+.qt-combination {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 80px 100px 40px;
+  gap: 8px;
+  align-items: start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qt-combination > .qt-line-remove {
+  margin-top: 24px;
+}
+
+.qt-combination__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.qt-combination__note {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.qt-post__parts {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.qt-post__parts > summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.qt-choice {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 110px) 40px;
+  gap: 8px;
+  align-items: end;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qt-choice__articles {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.qt-choice__article {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qt-times {
+  display: grid;
+  gap: 6px;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.qt-times > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 90px;
+  gap: 8px;
+  align-items: center;
+}
+
+.qt-times > li > :last-child {
+  grid-column: 3;
+}
+
 .qt-customer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -854,6 +935,27 @@
   .qt-part__main,
   .qt-crew {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .qt-combination {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+
+  .qt-combination__fields {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .qt-combination__note {
+    grid-column: 1 / -1;
+  }
+
+  .qt-choice {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+
+  .qt-choice > .ui-field:nth-of-type(odd) {
+    grid-column: 1;
   }
 
   .qt-part__main > :first-child,

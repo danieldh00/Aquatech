@@ -1,4 +1,4 @@
-import type { Company, DraftInstallation, Helper, Installation, Part, Post, PostKind } from '@/api/quote-installation'
+import type { Choice, Company, DraftInstallation, Helper, Installation, Part, Post, PostKind } from '@/api/quote-installation'
 import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
@@ -22,7 +22,13 @@ export interface PartForm {
   time_manual: boolean
   note: string
   plan_key: string | null
+  /** The combination and choice field of a template this part belongs to, and its quantity for one unit. */
+  row: string | null
+  choice: string | null
+  per_unit_hundredths: number | null
 }
+
+export interface RowForm { key: string; quantity: string }
 
 export interface PostForm {
   kind: PostKind
@@ -41,6 +47,10 @@ export interface PostForm {
   amount: string
   links: string[]
   parts: PartForm[]
+  /** Choice fields of the template (Melding: TAK-0367); one row per combination. */
+  choices: Choice[]
+  time_choice: string | null
+  rows: RowForm[]
 }
 
 export interface HelperForm { key: string; name: string; rate: string; tempo: string; days: string }
@@ -111,13 +121,19 @@ export function partForm(part: Part): PartForm {
     time_manual: part.time_manual,
     note: part.note ?? '',
     plan_key: part.plan_key,
+    row: part.row,
+    choice: part.choice,
+    per_unit_hundredths: part.per_unit_hundredths,
   }
 }
+
+/** A part that belongs to no combination. */
+export const NO_ROW = { row: null, choice: null, per_unit_hundredths: null }
 
 export function blankPart(kind: PartForm['kind']): PartForm {
   return {
     key: newKey(), kind, article_id: null, code: '', description: '', quantity: '1', unit: '', price: '', price_manual: kind !== 'artikel',
-    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null,
+    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, ...NO_ROW,
   }
 }
 
@@ -137,6 +153,9 @@ export function partsToSend(parts: PartForm[]): Part[] {
     time_manual: part.time_manual,
     note: text(part.note),
     plan_key: part.plan_key,
+    row: part.row,
+    choice: part.choice,
+    per_unit_hundredths: part.per_unit_hundredths,
   }))
 }
 
@@ -155,14 +174,28 @@ export function postForm(post: Post): PostForm {
     amount: centsToInput(post.amount_cents),
     links: [...post.links],
     parts: post.parts.map(partForm),
+    choices: post.choices,
+    time_choice: post.time_choice,
+    rows: post.rows.map((row) => ({ key: row.key, quantity: numberToInput(row.quantity_hundredths) })),
   }
 }
 
 export function blankPost(kind: PostKind): PostForm {
   return {
     kind, situation: '', situation_text: '', quantity: '', unit: '', unit_minutes: '', expected: '', expected_stored: null, expected_basis: null,
-    reason: '', amount: '', links: [], parts: [],
+    reason: '', amount: '', links: [], parts: [], choices: [], time_choice: null, rows: [],
   }
+}
+
+/** Whether the hours of the post count the own time of this article; in a combination only the chosen field does. */
+export function countsTime(post: PostForm, part: PartForm): boolean {
+  if (part.kind !== 'artikel') return true
+  return post.choices.length > 0 ? part.row === null || part.choice === post.time_choice : post.unit_minutes.trim() === ''
+}
+
+/** A combination still misses an article in one of the choice fields. */
+export function hasOpenChoice(post: PostForm): boolean {
+  return post.rows.some((row) => post.choices.some((choice) => !post.parts.some((part) => part.row === row.key && part.choice === choice.key)))
 }
 
 export function postToSend(post: PostForm): Post {
@@ -180,6 +213,9 @@ export function postToSend(post: PostForm): Post {
     amount_cents: inputToNumber(post.amount),
     links: [...post.links],
     parts: partsToSend(post.parts),
+    choices: post.choices,
+    time_choice: post.time_choice,
+    rows: post.rows.map((row) => ({ key: row.key, quantity_hundredths: inputToNumber(row.quantity) ?? 0 })),
   }
 }
 

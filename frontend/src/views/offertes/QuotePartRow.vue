@@ -7,7 +7,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
-import { formatHours, type PartForm } from './installation-form'
+import { formatHours, inputToNumber, type PartForm } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, never for the customer. */
@@ -18,6 +18,8 @@ const props = defineProps<{
   targets: { value: string; label: string }[]
   /** A template already has a time per unit: the times of the articles do not count. */
   timeless?: boolean
+  /** The number of units of the combination this row belongs to. */
+  units?: string
 }>()
 const part = defineModel<PartForm>('part', { required: true })
 const emit = defineEmits<{ remove: []; move: [target: string] }>()
@@ -30,6 +32,14 @@ const moves = computed(() => [{ value: NOWHERE, label: 'Verplaatsen naar…' }, 
 const splitting = ref(false)
 const splitQuantity = ref('')
 const splitError = ref<string | undefined>()
+
+/** In a combination a typed quantity changes what one unit takes, so it stays right when the number of units changes. */
+function typeQuantity(quantity: string): void {
+  part.value.quantity = quantity
+  const total = inputToNumber(quantity)
+  const units = inputToNumber(props.units ?? '')
+  if (part.value.row !== null && total !== null && units !== null && units > 0) part.value.per_unit_hundredths = Math.round((total * 100) / units)
+}
 
 function split(): void {
   if (splitPart(props.list, part.value, splitQuantity.value)) {
@@ -60,8 +70,9 @@ function split(): void {
       >
         <UiInput
           :id="id"
-          v-model="part.quantity"
+          :model-value="part.quantity"
           inputmode="decimal"
+          @update:model-value="typeQuantity"
         />
       </UiField>
       <UiField
@@ -168,7 +179,7 @@ function split(): void {
           @update:model-value="$event === NOWHERE || emit('move', $event)"
         />
         <button
-          v-if="!splitting"
+          v-if="!splitting && part.row === null"
           type="button"
           class="qt-textlink"
           @click="splitting = true"
@@ -176,7 +187,7 @@ function split(): void {
           Aantal splitsen
         </button>
         <UiField
-          v-else
+          v-else-if="splitting"
           v-slot="{ id, describedBy, invalid }"
           label="Aantal in de nieuwe regel"
           :error="splitError"
