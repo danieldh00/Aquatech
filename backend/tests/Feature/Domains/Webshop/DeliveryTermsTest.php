@@ -45,7 +45,7 @@ final class DeliveryTermsTest extends TestCase
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->putJson($url, $valid)->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->putJson('/api/articles/00000000-0000-4000-8000-000000000000/delivery', $valid)->assertNotFound();
         $this->putJson($url, [...$valid, 'delivery_rules' => [['method' => 'drone', 'min_qty' => 1, 'max_qty' => null]]])->assertUnprocessable()->assertJsonValidationErrors('delivery_rules.0.method');
         $this->putJson($url, [...$valid, 'delivery_rules' => [['method' => 'dpd', 'min_qty' => 5, 'max_qty' => 2]]])->assertUnprocessable()->assertJsonValidationErrors('delivery_rules.0.max_qty');
@@ -64,7 +64,7 @@ final class DeliveryTermsTest extends TestCase
         $body = ['categories' => [['category_id' => $category->id, 'rules' => [['method' => 'pallet', 'min_qty' => 1, 'max_qty' => null]]]]];
 
         $this->getJson('/api/webshop/delivery-rules')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
         $this->putJson('/api/webshop/delivery-rules', $body)->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/webshop/delivery-rules', ['categories' => [['category_id' => '00000000-0000-4000-8000-000000000000', 'rules' => []]]])
@@ -159,7 +159,7 @@ final class DeliveryTermsTest extends TestCase
         $article = $this->shopArticle('SPR-1', 1000);
         DB::table('shop_article_terms')->where('article_id', $article->id)->delete();
         DB::table('articles')->where('id', $article->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->getJson('/api/articles/'.$article->id.'/delivery')->assertNotFound();
     }
 }

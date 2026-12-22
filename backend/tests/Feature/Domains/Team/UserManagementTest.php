@@ -93,7 +93,7 @@ final class UserManagementTest extends TestCase
         $user = User::query()->where('email', 'bram@example.com')->sole();
         $this->assertSame($user->id, $response->json('id'));
         $this->assertTrue($user->must_change_password);
-        $this->assertTrue($user->hasRight('offertes.inzien'));
+        $this->assertTrue($user->hasRight('werkorders.bewerken'));
         $this->assertFalse(Hash::check('', (string) $user->getAuthPassword()));
         $this->assertTrue(AuditEntry::query()->where('event', 'team.user_created')->where('user_id', $admin->id)
             ->where('context->target', $user->id)->where('context->role', 'installateur')->exists());
@@ -352,7 +352,7 @@ final class UserManagementTest extends TestCase
     public function test_app_invite_needs_the_right_an_active_account_and_the_module(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $picker = User::factory()->withRole('picker')->create();
+        $picker = User::factory()->withRole('planner')->create();
         $this->postJson("/api/team/users/{$picker->id}/app-invite")->assertUnprocessable()->assertJsonValidationErrors('user');
         $disabled = User::factory()->admin()->disabled()->create();
         $this->postJson("/api/team/users/{$disabled->id}/app-invite")->assertUnprocessable()->assertJsonValidationErrors('user');

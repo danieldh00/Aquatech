@@ -7,14 +7,15 @@ import { sensitiveNullable } from './sensitive'
 
 /** Client for the suppliers (domain Suppliers), under /api/suppliers. Every route needs the right `voorraad`. */
 
+/** Without the right `inkoop.inzien` the server gives the id, the name and `archived` only. */
 export const supplierSummarySchema = z.object({
   id: z.guid(),
   name: z.string(),
-  code: z.nullable(z.string()),
-  contact_name: z.nullable(z.string()),
-  email: z.nullable(z.string()),
-  phone: z.nullable(z.string()),
-  city: z.nullable(z.string()),
+  code: z.optional(z.nullable(z.string())),
+  contact_name: z.optional(z.nullable(z.string())),
+  email: z.optional(z.nullable(z.string())),
+  phone: z.optional(z.nullable(z.string())),
+  city: z.optional(z.nullable(z.string())),
   archived: z.boolean(),
 })
 export type SupplierSummary = z.infer<typeof supplierSummarySchema>

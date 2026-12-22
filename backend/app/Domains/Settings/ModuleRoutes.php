@@ -23,7 +23,7 @@ final class ModuleRoutes
         ['module' => 'voorraad', 'scope' => 'write', 'paths' => ['api/articles', 'api/articles/*', 'api/stock', 'api/stock/*', 'api/suppliers', 'api/suppliers/*', 'api/purchasing/*']],
         ['module' => 'voorraadtelling', 'scope' => 'all', 'paths' => ['api/stock-counts', 'api/stock-counts/*', 'api/stock/count-import', 'api/stock/count-sheet']],
         ['module' => 'inkoop-inlezen', 'scope' => 'all', 'paths' => ['api/purchasing/documents/read', 'api/purchasing/orders/*/invoice/read', 'api/purchasing/orders/*/freight-invoice/read']],
-        // Planner en werk.
+        // Installatie.
         ['module' => 'plan-herkennen-ai', 'scope' => 'all', 'paths' => ['api/plan/analyze']],
         ['module' => 'planning', 'scope' => 'write', 'paths' => ['api/workorders/*/schedule']],
         ['module' => 'afspraaklink', 'scope' => 'all', 'paths' => ['api/public/appointment', 'api/public/appointment/*', 'api/workorders/*/share', 'api/workorders/*/appointment-mail']],

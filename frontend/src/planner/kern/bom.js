@@ -232,9 +232,10 @@ export function install(window) {
    * Exporteert planning + stuklijst naar een Excel-werkmap.
    * @param {object} state de planstand
    * @param {string} planImageDataUrl afbeelding van het plan (PNG als data-URL), of leeg
+   * @param {'total'|'unit'|'none'} [amounts] which money the parts list shows (App._amounts)
    * @returns {Promise<{blob: Blob, filename: string}>} het bestand
    */
-  async function exportXlsx(state, planImageDataUrl) {
+  async function exportXlsx(state, planImageDataUrl, amounts = 'total') {
     if (!window.ExcelJS && !(window.AquatechCommon && await window.AquatechCommon.excel())) throw new Error('ExcelJS niet geladen');
     const calc = Hydraulics.calculate(state);
     const rows = build(state);
@@ -302,8 +303,8 @@ export function install(window) {
       { header: 'Omschrijving', key: 'name', width: 62 },
       { header: 'Aantal', key: 'qty', width: 10 },
       { header: 'Eenheid', key: 'unit', width: 9 },
-      { header: 'Prijs/eenheid', key: 'price', width: 14 },
-      { header: 'Totaal', key: 'total', width: 14 },
+      ...(amounts === 'none' ? [] : [{ header: 'Prijs/eenheid', key: 'price', width: 14 }]),
+      ...(amounts === 'total' ? [{ header: 'Totaal', key: 'total', width: 14 }] : []),
       { header: 'Opmerking', key: 'notes', width: 28 },
       { header: 'Artikelnr. webshop', key: 'sku', width: 18 },
       { header: 'Link webshop', key: 'url', width: 22 },
@@ -311,27 +312,29 @@ export function install(window) {
     headerStyle(sheet.getRow(1));
     rows.forEach((row, i) => {
       const rowNumber = i + 2;
-      sheet.addRow({ code: row.code, name: row.name, qty: row.qty, unit: row.unit, price: row.price, total: { formula: `C${rowNumber}*E${rowNumber}` }, notes: row.notes, sku: row.sku,
+      const line = sheet.addRow({ code: row.code, name: row.name, qty: row.qty, unit: row.unit, price: row.price, total: { formula: `C${rowNumber}*E${rowNumber}` }, notes: row.notes, sku: row.sku,
         url: row.url ? { text: 'Bekijk in webshop', hyperlink: row.url } : '' });
-      if (row.url) sheet.getCell(`I${rowNumber}`).font = { color: { argb: 'FF0277BD' }, underline: true };
-      sheet.getCell(`E${rowNumber}`).numFmt = eur;
-      sheet.getCell(`F${rowNumber}`).numFmt = eur;
+      if (row.url) line.getCell('url').font = { color: { argb: 'FF0277BD' }, underline: true };
+      if (amounts !== 'none') line.getCell('price').numFmt = eur;
+      if (amounts === 'total') line.getCell('total').numFmt = eur;
     });
     const last = rows.length + 1;
     const sumRow = last + 2;
-    sheet.getCell(`E${sumRow}`).value = 'Subtotaal';
-    sheet.getCell(`F${sumRow}`).value = { formula: `SUM(F2:F${last})` };
-    sheet.getCell(`E${sumRow + 1}`).value = 'Btw 21%';
-    sheet.getCell(`F${sumRow + 1}`).value = { formula: `F${sumRow}*0.21` };
-    sheet.getCell(`E${sumRow + 2}`).value = 'Totaal incl. btw';
-    sheet.getCell(`F${sumRow + 2}`).value = { formula: `F${sumRow}+F${sumRow + 1}` };
-    for (let i = 0; i < 3; i++) {
-      sheet.getCell(`E${sumRow + i}`).font = { bold: true };
-      sheet.getCell(`F${sumRow + i}`).font = { bold: true };
-      sheet.getCell(`F${sumRow + i}`).numFmt = eur;
+    if (amounts === 'total') {
+      sheet.getCell(`E${sumRow}`).value = 'Subtotaal';
+      sheet.getCell(`F${sumRow}`).value = { formula: `SUM(F2:F${last})` };
+      sheet.getCell(`E${sumRow + 1}`).value = 'Btw 21%';
+      sheet.getCell(`F${sumRow + 1}`).value = { formula: `F${sumRow}*0.21` };
+      sheet.getCell(`E${sumRow + 2}`).value = 'Totaal incl. btw';
+      sheet.getCell(`F${sumRow + 2}`).value = { formula: `F${sumRow}+F${sumRow + 1}` };
+      for (let i = 0; i < 3; i++) {
+        sheet.getCell(`E${sumRow + i}`).font = { bold: true };
+        sheet.getCell(`F${sumRow + i}`).font = { bold: true };
+        sheet.getCell(`F${sumRow + i}`).numFmt = eur;
+      }
     }
     const shop = window.ShopCatalog && window.ShopCatalog.info;
-    sheet.getCell(`B${sumRow + 4}`).value = shop
+    if (amounts !== 'none') sheet.getCell(`B${sumRow + 4}`).value = shop
       ? `Prijzen excl. btw uit de webshop (${shop.shop}), bijgewerkt ${formatDate(new Date(shop.syncedAt))}; regels zonder artikelnummer webshop hebben een indicatieve prijs.`
       : 'Prijzen indicatief, excl. btw. Pas kolom E aan naar actuele prijzen.';
     sheet.getCell(`B${sumRow + 4}`).font = { italic: true, color: { argb: 'FF757575' } };
@@ -347,7 +350,7 @@ export function install(window) {
         sheet.getCell(`D${rowNumber}`).value = missingRow.unit;
       }
     }
-    sheet.autoFilter = { from: 'A1', to: `I${last}` };
+    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: sheet.columnCount } };
 
     // 3. Zones
     const zoneSheet = workbook.addWorksheet('Zones', { views: [{ state: 'frozen', ySplit: 1 }] });

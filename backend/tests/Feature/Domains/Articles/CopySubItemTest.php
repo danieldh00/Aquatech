@@ -32,7 +32,7 @@ final class CopySubItemTest extends TestCase
 
     public function test_a_copy_takes_over_the_description_and_not_the_stock_data_and_stands_below_the_original(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         ['group' => $group, 'sub' => $sub] = $this->groupWithSub();
         $original = Article::query()->findOrFail($sub);
         $original->forceFill(['ean' => '4006381333931', 'description' => 'Tekst', 'weight_grams' => 120, 'business_price_cents' => 250])->save();
@@ -82,7 +82,7 @@ final class CopySubItemTest extends TestCase
 
     public function test_a_copy_needs_its_own_unique_code_and_value_and_only_works_on_a_sub_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group, 'sub' => $sub] = $this->groupWithSub();
 
         $this->postJson("/api/articles/{$sub}/copy", ['values' => ['Maat' => '63 x 63'], 'cost_price_cents' => 500])
@@ -98,9 +98,9 @@ final class CopySubItemTest extends TestCase
 
     public function test_a_viewer_cannot_copy(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['sub' => $sub] = $this->groupWithSub();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$sub}/copy", ['values' => ['Maat' => '63 x 63'], 'code' => 'V-NEW'])->assertForbidden();
     }
 }

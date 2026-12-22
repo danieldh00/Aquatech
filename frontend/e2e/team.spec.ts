@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { mockApi, owner } from './support/api-mock'
@@ -59,11 +60,14 @@ test('sets the first password from the invitation link and lands on the sign-in 
   expect(sent).toEqual({ token: 'e2e-token', email: 'nieuw@example.com', password: 'een heel lang wachtwoord', password_confirmation: 'een heel lang wachtwoord' })
 })
 
-test('lays out the edit dialog of a user and the role editor without problems', async ({ page }) => {
+test('lays out the rights of a person and the role editor without problems', async ({ page }) => {
   await mockApi(page)
   await page.goto('./beheer/gebruikers')
   await page.getByRole('button', { name: 'Anna de Vries bewerken' }).click()
-  await expect(page.getByRole('dialog', { name: 'Anna de Vries bewerken' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Rechten van Anna de Vries — rol: Installateur' })).toBeVisible()
+  await expect(page.getByText('+ extra').first()).toBeVisible()
+  await expect(page.getByText('− beperkt').first()).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((violation) => violation.id)).toEqual([])
   expect(await findLayoutProblems(page)).toEqual([])
 
   await page.goto('./beheer/rollen')

@@ -103,10 +103,10 @@ final class RolesTest extends TestCase
             ->assertJsonPath('locked', false)
             ->assertJsonPath('is_default', false)
             ->assertJsonPath('users_count', 0)
-            ->assertJsonPath('rights', ['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.verkoopprijzen', 'gegevens.klantcontact']);
+            ->assertJsonPath('rights', ['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact']);
 
         $role = $this->role('werkvoorbereider-noord');
-        $this->assertSame(['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.verkoopprijzen', 'gegevens.klantcontact'], $role->rights);
+        $this->assertSame(['offertes.inzien', 'offertes.bewerken', 'offertes.alle', 'planning.inzien', 'planning.bewerken', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact'], $role->rights);
         $this->assertTrue(AuditEntry::query()->where('event', 'team.role_created')->where('user_id', $admin->id)
             ->where('context->role', 'werkvoorbereider-noord')->exists());
     }
@@ -142,13 +142,16 @@ final class RolesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('name');
     }
 
-    public function test_store_never_gives_the_locked_right_beheer(): void
+    public function test_store_never_gives_a_locked_right(): void
     {
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->postJson('/api/team/roles', [...self::OWN_ROLE, 'rights' => ['beheer']])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.rights.0', 'Het recht "Gebruikers & rollen" ligt vast en is niet aan een rol te geven.');
+        $locked = ['beheer' => 'Gebruikers & rollen', 'inkoop.inzien' => 'Inkoop: inzien', 'gegevens.inkoopprijzen' => 'Inkoopprijzen & kostprijs', 'gegevens.marges' => 'Marges', 'artikelen.prijzen' => 'Artikelen: prijzen wijzigen'];
+        foreach ($locked as $right => $label) {
+            $this->postJson('/api/team/roles', [...self::OWN_ROLE, 'rights' => ['planning.inzien', $right]])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.rights.0', "Het recht \"$label\" is alleen voor de rol Beheerder.");
+        }
     }
 
     public function test_store_rejects_a_name_that_is_taken(): void

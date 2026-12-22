@@ -8,8 +8,10 @@ return [
     'account_disabled' => 'Dit account is uitgeschakeld.',
 
     'right_unknown' => 'Onbekend recht.',
-    'right_locked' => 'Het recht ":right" ligt vast en is niet aan een rol te geven.',
+    'right_locked' => 'Het recht ":right" is alleen voor de rol Beheerder.',
     'right_wrong_kind' => 'Het recht ":right" past niet bij deze soort rol.',
+
+    'import_money_columns' => 'Dit bestand heeft kolommen met prijzen of waarden: :columns. Die kan alleen een beheerder inlezen. Verwijder deze kolommen en probeer het opnieuw.',
 
     'role_name_invalid' => 'Kies een naam die met een letter begint en minstens twee letters of cijfers heeft.',
     'role_name_taken' => 'Er is al een rol met deze naam.',
@@ -28,5 +30,5 @@ return [
     'invite_disabled' => 'Dit account is uitgeschakeld. Schakel het eerst weer in.',
     'invite_sent' => 'De mail om een wachtwoord in te stellen is verstuurd.',
     'app_invite_sent' => 'De uitnodiging voor de mobiele app is verstuurd.',
-    'app_invite_no_right' => 'De rol van dit account heeft het recht Mobiele app niet. Zet het eerst aan bij Rollen.',
+    'app_invite_no_right' => 'Dit account heeft het recht Mobiele app niet. Zet het eerst aan bij de rol of bij deze persoon.',
 ];

@@ -41,7 +41,7 @@ final class OrderpickTest extends TestCase
     public function test_routes_need_login_and_the_right_orderpick(): void
     {
         $this->getJson('/api/orderpick/orders')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig')->create());
         $this->getJson('/api/orderpick/orders')->assertForbidden();
         $this->postJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/pick', [])->assertForbidden();
         $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertForbidden();
@@ -603,7 +603,7 @@ final class OrderpickTest extends TestCase
         $this->stocked('SPR-1', '5');
         $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
         $second = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig')->create());
         $this->postJson('/api/orderpick/packing-slips', ['ids' => [$first]])->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());
 
@@ -658,7 +658,7 @@ final class OrderpickTest extends TestCase
     private function stocked(string $code, string $quantity, array $fields = []): Article
     {
         $article = $this->shopArticle($code, 1000, $fields);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, $quantity);
 
         return $article;

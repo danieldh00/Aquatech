@@ -224,7 +224,7 @@ const columns = [
   { key: 'code', label: 'Code', sortable: false },
   { key: 'name', label: 'Naam', width: 'large', sortable: false },
   { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
-  { key: 'price', label: 'Verkoopprijs', align: 'right', sortable: false },
+  { key: 'price', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right', sortable: false },
   { key: 'status', label: 'Status', sortable: false },
   { key: 'actions', label: '', sortable: false },
 ] as const

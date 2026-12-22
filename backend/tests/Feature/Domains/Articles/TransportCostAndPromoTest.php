@@ -19,7 +19,7 @@ final class TransportCostAndPromoTest extends TestCase
 
     public function test_transport_cost_is_saved_shown_and_kept_when_left_out(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
 
         $this->putJson("/api/articles/{$id}", $this->articleInput(['transport_cost_cents' => -1]))
@@ -33,7 +33,7 @@ final class TransportCostAndPromoTest extends TestCase
 
     public function test_list_shows_the_promo_status(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         Carbon::setTestNow('2026-07-01 12:00:00');
         $active = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1']))->assertCreated());
         $planned = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2']))->assertCreated());

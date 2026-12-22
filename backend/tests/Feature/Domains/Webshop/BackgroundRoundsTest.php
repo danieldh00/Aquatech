@@ -73,7 +73,7 @@ final class BackgroundRoundsTest extends TestCase
     private function stocked(string $code, string $quantity): void
     {
         $article = $this->shopArticle($code, 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, $quantity);
     }
 

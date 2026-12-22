@@ -28,6 +28,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property CarbonImmutable|null $disabled_at
  * @property bool $must_change_password
  * @property array<string, mixed>|null $preferences
+ * @property array{added: list<string>, removed: list<string>}|null $right_changes how this person differs from the role (TAK-0350)
  * @property string|null $username
  * @property-read Role|null $role
  * @property string|null $two_factor_secret
@@ -52,6 +53,7 @@ class User extends Authenticatable
         'two_factor_confirmed_at' => null,
         'phone' => null,
         'role_id' => null,
+        'right_changes' => null,
         'disabled_at' => null,
         'must_change_password' => false,
     ];
@@ -73,6 +75,7 @@ class User extends Authenticatable
             'disabled_at' => 'immutable_datetime',
             'must_change_password' => 'boolean',
             'preferences' => 'array',
+            'right_changes' => 'array',
         ];
     }
 
@@ -90,8 +93,9 @@ class User extends Authenticatable
     }
 
     /**
-     * The rights of the user's role, including what those rights need. A disabled user or a user without a
-     * role has none. Reads the role relation: eager load it (`with('role')`) when working with several users.
+     * The rights of the user: those of the role with the differences of this person, including what they need. A disabled
+     * user or a user without a role has none. Reads the role relation: eager load it (`with('role')`) when working with
+     * several users, and select `right_changes` along.
      *
      * @return list<string>
      */
@@ -101,8 +105,16 @@ class User extends Authenticatable
         if ($this->isDisabled() || $role === null) {
             return [];
         }
+        if ($role->kind === Rights::KIND_CUSTOMER) {
+            return Rights::withNeeds($role->rights);
+        }
+        // A query that left the column out may never lift a restriction: look it up after all.
+        if ($this->exists && ! array_key_exists('right_changes', $this->getAttributes())) {
+            $this->setAttribute('right_changes', self::query()->whereKey($this->getKey())->first(['id', 'right_changes'])?->right_changes);
+            $this->syncOriginalAttribute('right_changes');
+        }
 
-        return Rights::withNeeds($role->rights);
+        return Rights::ofPerson($role->rights, $this->right_changes['added'] ?? [], $this->right_changes['removed'] ?? []);
     }
 
     public function hasRight(string $right): bool

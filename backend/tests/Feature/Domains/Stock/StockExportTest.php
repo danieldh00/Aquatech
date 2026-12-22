@@ -26,7 +26,7 @@ final class StockExportTest extends TestCase
 
     public function test_the_export_has_the_old_columns_and_follows_the_filters(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $first = $this->article('A.1');
         $this->article('B.1');
         $this->receive($first, '5');
@@ -47,7 +47,7 @@ final class StockExportTest extends TestCase
 
     public function test_articles_of_another_organisation_are_not_exported(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $own = $this->article('EIGEN.1');
         $foreign = $this->article('VREEMD.1');
         $this->receive($foreign, '9');

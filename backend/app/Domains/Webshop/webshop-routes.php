@@ -85,8 +85,8 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:rapportages'])->prefi
     Route::get('/search-misses.xlsx', ExportSearchMissesController::class)->name('webshop.search-misses.export');
     Route::get('/funnel', ShowFunnelController::class)->name('webshop.funnel.show');
     Route::get('/funnel.xlsx', ExportFunnelController::class)->name('webshop.funnel.export');
-    Route::get('/report', ShowReportController::class)->middleware('right:gegevens.verkoopprijzen')->name('webshop.report.show');
-    Route::get('/report.xlsx', ExportReportController::class)->middleware('right:gegevens.verkoopprijzen')->name('webshop.report.export');
+    Route::get('/report', ShowReportController::class)->middleware('right:gegevens.projectbedragen')->name('webshop.report.show');
+    Route::get('/report.xlsx', ExportReportController::class)->middleware('right:gegevens.projectbedragen')->name('webshop.report.export');
 });
 
 // Verkoop > Bestellingen > Nieuwe bestelling (TAK-0040): an order entered by hand. The price preview and the searches are

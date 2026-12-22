@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Transfer\ArticleImport;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -10,9 +11,9 @@ use Illuminate\Http\Response;
  */
 final class ImportTemplateController
 {
-    public function __invoke(ArticleImport $import): Response
+    public function __invoke(Request $request, ArticleImport $import): Response
     {
-        return new Response($import->template(), 200, [
+        return new Response($import->template($request->user()), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="artikelen-voorbeeld.xlsx"',
             'Cache-Control' => 'no-store',

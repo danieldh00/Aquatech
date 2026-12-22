@@ -31,19 +31,6 @@ final class OrderTimelineTest extends TestCase
         return $id;
     }
 
-    /** Signs in a user whose role has voorraad and the rights of the mobile app (Mobiele app: inkoop). */
-    private function appUser(): User
-    {
-        $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
-        $this->assertNotNull($role);
-        $raw = $role->rights;
-        $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
-        $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'mobiel.app', 'mobiel.inkoop'], JSON_THROW_ON_ERROR)]);
-
-        return $this->stockUser();
-    }
-
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
@@ -61,12 +48,12 @@ final class OrderTimelineTest extends TestCase
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertForbidden();
         }
-        // The right voorraad reads the timeline (the pc screen shows it); changing it needs the right of the app part.
-        $this->stockUser();
-        foreach ($routes as [$method, $uri]) {
-            $method === 'GET' ? $this->json($method, $uri)->assertNotFound() : $this->json($method, $uri)->assertForbidden();
+        // Changing it needs Inkoop, also for someone who books receipts.
+        $this->receiver();
+        foreach (array_slice($routes, 1) as [$method, $uri]) {
+            $this->json($method, $uri)->assertForbidden();
         }
-        $this->appUser();
+        $this->stockUser();
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri, $method === 'POST' ? ['milestone' => 'gereed'] : ($method === 'PUT' ? ['dates' => ['ready_on' => '2026-12-18']] : []))->assertNotFound();
         }
@@ -74,7 +61,7 @@ final class OrderTimelineTest extends TestCase
 
     public function test_one_tap_sets_the_status_with_today_and_a_later_tap_keeps_the_furthest_milestone(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $id = $this->placedOrder();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 23:30:00', 'UTC'));
 
@@ -99,7 +86,7 @@ final class OrderTimelineTest extends TestCase
 
     public function test_changing_dates_logs_the_old_date_and_nothing_changed_writes_nothing(): void
     {
-        $user = $this->appUser();
+        $user = $this->stockUser();
         $id = $this->placedOrder();
         $this->putJson("/api/purchasing/orders/{$id}/dates", ['dates' => ['ready_on' => '2026-12-12']])->assertOk();
 
@@ -124,7 +111,7 @@ final class OrderTimelineTest extends TestCase
 
     public function test_wrong_input_is_refused(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $id = $this->placedOrder();
         $this->postJson("/api/purchasing/orders/{$id}/milestone", ['milestone' => 'ontvangen'])->assertUnprocessable()->assertJsonValidationErrors('milestone');
         $this->postJson("/api/purchasing/orders/{$id}/milestone", ['milestone' => 'gereed', 'date' => '18-12-2026'])->assertUnprocessable()->assertJsonValidationErrors('date');
@@ -135,7 +122,7 @@ final class OrderTimelineTest extends TestCase
 
     public function test_a_concept_or_cancelled_order_gets_no_status(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Bosta');
         $article = $this->article('A-2');
@@ -149,7 +136,7 @@ final class OrderTimelineTest extends TestCase
 
     public function test_an_order_of_another_organisation_is_not_found(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $id = $this->placedOrder();
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         DB::table('purchase_order_lines')->where('order_id', $id)->update(['tenant_id' => $other->id]);

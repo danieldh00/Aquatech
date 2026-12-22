@@ -108,7 +108,7 @@ const columns = [
   { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.reserved) },
   { key: 'available', label: 'Beschikbaar', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.available) },
   { key: 'min_qty', label: 'Minimum', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.min_qty) },
-  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.sale_price_cents },
+  { key: 'sale', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.sale_price_cents },
   { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => marginOf(row) },
   { key: 'webshop', label: 'Webshop', sortable: true, sortValue: (row: ArticleSummary) => row.shop_published === true },
   { key: 'value', label: 'Waarde', right: 'gegevens.inkoopprijzen', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.stock?.value_cents },

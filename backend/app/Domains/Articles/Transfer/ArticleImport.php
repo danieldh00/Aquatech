@@ -9,9 +9,11 @@ use App\Domains\Articles\Category;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\KeywordLists;
 use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use App\Domains\Webshop\ShopArticleTerms;
+use App\Models\User;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -40,6 +42,9 @@ final class ArticleImport
 
     /** Fields a group has no value for. */
     public const array NOT_FOR_GROUP = ['ean', 'cost_price', 'transport_cost', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed'];
+
+    /** Columns that only someone who sees purchase prices gets and may send. */
+    public const array PRICE_FIELDS = ['cost_price', 'transport_cost', 'sale_price', 'business_price', 'price_mode', 'price_factor'];
 
     private const int MAX_ALIASES = 50;
 
@@ -83,9 +88,9 @@ final class ArticleImport
      * The example file: only the headings (so nothing in it can be imported by accident) and a sheet that explains
      * every column.
      */
-    public function template(): string
+    public function template(?User $viewer = null): string
     {
-        $fields = self::fields();
+        $fields = array_values(array_filter(self::fields(), static fn (TransferField $field): bool => ! in_array($field->key, self::PRICE_FIELDS, true) || ! SensitiveData::hides(SensitiveData::PURCHASE, $viewer)));
         $explain = [];
         foreach ($fields as $field) {
             $explain[] = [$field->label, $field->required ? 'ja' : 'nee', $field->example, $field->hint];
@@ -104,10 +109,11 @@ final class ArticleImport
      *
      * @throws SpreadsheetException when the file cannot be read
      */
-    public function plan(string $bytes): ArticleImportPlan
+    public function plan(string $bytes, ?User $viewer = null): ArticleImportPlan
     {
         $table = $this->reader->read($bytes);
         [$columns, $unknown, $missing] = $this->mapColumns($table['headers']);
+        SensitiveData::refuseMoneyColumns($table['headers'], $viewer, array_values(array_intersect_key($columns, array_flip(self::PRICE_FIELDS))));
         if ($missing !== []) {
             throw new SpreadsheetException(ArticleText::get('import_missing_columns', ['columns' => implode(', ', $missing)]));
         }

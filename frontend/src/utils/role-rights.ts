@@ -68,3 +68,42 @@ export function summaryOf(rights: readonly string[], catalogue: RightsCatalogue)
     hidden: catalogue.data.filter((right) => right.type === 'gegevens' && !rights.includes(right.key)).map((right) => right.label),
   }
 }
+
+/** The right of the fixed role Beheerder; whoever has it always has everything. */
+const ADMIN = 'beheer'
+
+export function isAdmin(rights: readonly string[]): boolean {
+  return rights.includes(ADMIN)
+}
+
+/** Locked for these rights: only Beheerder has it, and nobody can be given it. */
+export function isLockedFor(right: Right | undefined, rights: readonly string[]): boolean {
+  return right?.locked === true && !isAdmin(rights)
+}
+
+/** Every right that is chosen in the row of a domain: levels, extra actions and the mobile app. */
+export function keysOfDomain(domain: string, catalogue: RightsCatalogue): string[] {
+  return catalogue.data.filter((right) => right.domain === domain).map((right) => right.key)
+}
+
+export interface RightChanges {
+  added: string[]
+  removed: string[]
+}
+
+/** How the rights of a person differ from the role (backend: `Rights::differences`). */
+export function changesFrom(role: readonly string[], person: readonly string[]): RightChanges {
+  return { added: person.filter((key) => !role.includes(key)), removed: role.filter((key) => !person.includes(key)) }
+}
+
+/** The role with the differences of a person on top (backend: `Rights::ofPerson`): what was taken away always wins. */
+export function withChanges(role: readonly string[], changes: RightChanges, catalogue: RightsCatalogue): string[] {
+  const full = rightsWithNeeds([...role, ...changes.added], catalogue.data).filter((key) => !changes.added.includes(key) || catalogue.data.find((right) => right.key === key)?.locked !== true)
+  return full.filter((key) => !rightsWithNeeds([key], catalogue.data).some((needed) => changes.removed.includes(needed)))
+}
+
+/** Gives these rights the state they have in the role again. */
+export function backToRole(keys: readonly string[], rights: readonly string[], role: readonly string[], catalogue: RightsCatalogue): string[] {
+  const without = keys.filter((key) => !role.includes(key)).reduce<string[]>((left, key) => withRight(key, false, left, catalogue), [...rights])
+  return keys.filter((key) => role.includes(key)).reduce<string[]>((left, key) => withRight(key, true, left, catalogue), without)
+}

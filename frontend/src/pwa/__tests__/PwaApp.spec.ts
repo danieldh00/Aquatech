@@ -59,7 +59,7 @@ describe('PwaApp', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const article = '0193b3a0-0000-7000-8000-000000000001'
     const wrapper = await mountApp({
-      'GET /api/me': [200, { ...owner, rights: ['mobiel.app', 'mobiel.inkoop', 'mobiel.artikelen', 'inkoop.bewerken', 'mobiel.magazijn', 'mobiel.voorraad'], modules: {} }],
+      'GET /api/me': [200, { ...owner, rights: ['mobiel.app', 'mobiel.inkoop', 'mobiel.artikelen', 'inkoop.bewerken', 'mobiel.magazijn', 'mobiel.voorraad', 'voorraad.bewerken'], modules: {} }],
       'GET /api/purchasing/attention': [200, { attention: [], recent: [] }],
       'GET /api/search?q=dru': [200, { groups: [
         { key: 'artikelen', title: 'Artikelen', items: [{ id: article, title: 'Druppelslang', subtitle: '073018', href: `/artikelen/artikel/${article}` }] },

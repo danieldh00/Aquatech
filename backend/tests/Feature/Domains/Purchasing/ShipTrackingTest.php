@@ -53,7 +53,7 @@ final class ShipTrackingTest extends TestCase
     public function test_settings_need_the_right_beheer_and_never_return_the_key(): void
     {
         $this->getJson('/api/admin/ais-stream')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig')->create());
         $this->getJson('/api/admin/ais-stream')->assertForbidden();
         $this->putJson('/api/admin/ais-stream', ['enabled' => true])->assertForbidden();
         $this->postJson('/api/admin/ais-stream/test')->assertForbidden();
@@ -93,7 +93,7 @@ final class ShipTrackingTest extends TestCase
     {
         $this->enable();
         [$shipment, , $last] = $this->shipmentWithLegs();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $now = CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC');
         $this->app->instance(AisFeed::class, $this->feed([$this->staticData(9632105, 205000002, 12, 16)]));
         app(ShipTracking::class)->poll(1, $now);
@@ -156,7 +156,7 @@ final class ShipTrackingTest extends TestCase
     {
         [$shipment, $first] = $this->shipmentWithLegs();
         $first->forceFill(['mmsi' => '247000001', 'ais_destination' => 'ESALG'])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $this->putJson("/api/purchasing/shipments/{$shipment->id}/legs", ['legs' => [['vessel' => 'MSC Anna', 'vessel_imo' => '9776418'], ['vessel' => 'Nieuw schip', 'vessel_imo' => '1234567']]])
             ->assertOk()->assertJsonPath('legs.0.ais_destination', 'ESALG')->assertJsonPath('legs.1.ais_destination', '');
@@ -168,7 +168,7 @@ final class ShipTrackingTest extends TestCase
         [$shipment, , $last] = $this->shipmentWithLegs();
         $last->forceFill(['ais_eta_at' => CarbonImmutable::parse('2026-12-16 10:00:00', 'UTC'), 'ais_seen_at' => CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC')])->save();
         $shipment->forceFill(['ais_eta_on' => '2026-12-16', 'ais_seen_at' => CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC')])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $this->putJson("/api/purchasing/shipments/{$shipment->id}/legs", ['legs' => [['vessel' => 'MSC Anna', 'vessel_imo' => '9776418'], ['vessel' => 'Ander schip', 'vessel_imo' => '7654321']]])->assertOk();
 

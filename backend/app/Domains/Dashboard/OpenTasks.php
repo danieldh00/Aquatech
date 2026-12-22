@@ -38,7 +38,7 @@ final class OpenTasks
         }
         if ($user->hasRight('verkooporders.inzien') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
-            $amounts = $user->hasRight('gegevens.verkoopprijzen');
+            $amounts = $user->hasRight('gegevens.projectbedragen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }

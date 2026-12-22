@@ -26,7 +26,7 @@ export const articleSummarySchema = z.object({
   group_id: z.nullable(z.guid()),
   sub_items_count: z.int().check(z.nonnegative()),
   cost_price_cents: sensitiveNullable(z.int()),
-  sale_price_cents: z.nullable(z.int()),
+  sale_price_cents: sensitiveNullable(z.int()),
   price_mode: z.string(),
   archived: z.boolean(),
   /** AI specifications that wait for a check (Melding: TAK-0311, S-04). */
@@ -68,7 +68,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   sub_values: record(z.string()),
   vat_rate: z.int(),
   revenue_group: z.nullable(z.string()),
-  business_price_cents: z.nullable(z.int()),
+  business_price_cents: sensitiveNullable(z.int()),
   transport_cost_cents: z.optional(z.nullable(z.int())),
   price_factor: sensitiveNullable(z.string()),
   weight_grams: z.nullable(z.int()),
@@ -119,8 +119,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     parent_code: z.nullable(z.string()),
     parent_qty: z.nullable(z.int()),
     factor: z.int(),
-    sale_price_cents: z.nullable(z.int()),
-    business_price_cents: z.nullable(z.int()),
+    sale_price_cents: sensitiveNullable(z.int()),
+    business_price_cents: sensitiveNullable(z.int()),
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
@@ -135,7 +135,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     code: z.string(),
     name: z.string(),
     sub_values: record(z.string()),
-    sale_price_cents: z.nullable(z.int()),
+    sale_price_cents: sensitiveNullable(z.int()),
     archived: z.boolean(),
   })),
 })
@@ -359,7 +359,7 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api,
 }
 
 const articleIdsSchema = z.object({
-  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: z.nullable(z.number()), is_group: z.boolean() })),
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: sensitiveNullable(z.number()), is_group: z.boolean() })),
   total: z.int().check(z.nonnegative()),
   max: z.int(),
 })
@@ -681,7 +681,7 @@ const priceOverviewRowSchema = z.object({
   cost_price_cents: sensitiveNullable(z.number()),
   factor: z.nullable(z.string()),
   source: z.nullable(z.string()),
-  sale_price_cents: z.nullable(z.number()),
+  sale_price_cents: sensitiveNullable(z.number()),
   new_price_cents: z.nullable(z.number()),
   margin_pct: sensitiveNullable(z.number()),
   new_margin_pct: sensitiveNullable(z.number()),

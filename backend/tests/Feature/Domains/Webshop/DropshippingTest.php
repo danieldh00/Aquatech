@@ -37,7 +37,7 @@ final class DropshippingTest extends TestCase
         parent::setUp();
         $this->withOnlinePayment();
         $article = $this->shopArticle('SPR-1', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '10');
     }
 

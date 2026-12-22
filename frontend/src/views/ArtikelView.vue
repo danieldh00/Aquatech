@@ -747,7 +747,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           Opnieuw proberen
         </UiButton>
       </UiAlert>
-      <UiEditArea v-if="stockLine" right="voorraad.correctie">
+      <UiEditArea v-if="stockLine" right="voorraad.bewerken">
         <ArticleStockHead
           :stock="stockLine"
           @booked="loadStock(article)"

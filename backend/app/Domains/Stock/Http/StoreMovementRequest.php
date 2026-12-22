@@ -6,6 +6,7 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockText;
 use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -16,6 +17,14 @@ use Illuminate\Validation\Validator;
  */
 final class StoreMovementRequest extends FormRequest
 {
+    /** Booking a receipt is part of Bewerken; a correction, write-off or count takes the extra action (Melding: TAK-0350). */
+    public function authorize(): bool
+    {
+        $user = $this->user();
+
+        return $this->input('kind') === StockMovement::RECEIPT || ($user instanceof User && $user->hasRight('voorraad.correctie'));
+    }
+
     /**
      * @return array<string, list<mixed>>
      */

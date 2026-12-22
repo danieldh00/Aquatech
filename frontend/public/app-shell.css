@@ -83,6 +83,8 @@ a.at-nav-item:focus-visible, .at-nav-collapse:focus-visible, .at-nav-toggle:focu
   display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 10px; border: 0; border-radius: 6px;
   background: none; color: rgba(255, 255, 255, 0.9); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
 }
+a.at-nav-sec-head { text-decoration: none; }
+.at-nav-sec-head[aria-current="page"] { background: var(--color-nav-active); box-shadow: inset 3px 0 0 var(--at-green); }
 .at-nav-sec-head:hover { background: var(--color-nav-hover); color: #fff; }
 .at-nav-sec-head .at-nav-label { flex: 1; }
 .at-nav-sec.has-active > .at-nav-sec-head { color: #fff; }
@@ -142,6 +144,11 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
 body.nav-compact .at-nav { width: var(--sidebar-width-compact); }
 body.nav-compact .at-nav-label, body.nav-compact .at-nav-logo, body.nav-compact .at-nav-search { display: none; }
 body.nav-compact .at-nav-sec-head { display: none; }
+/* A head with a start page stays in the rail as an icon. */
+@media (min-width: 900px) {
+  body.nav-compact a.at-nav-sec-head { display: flex; justify-content: center; padding-left: 0; padding-right: 0; }
+  body.nav-compact .at-nav-chevron, body.nav-compact .at-nav-sec-count { display: none; }
+}
 body.nav-compact .at-nav-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
 body.nav-compact .at-nav-sec-body { display: flex; margin: 0; padding-left: 0; border-left: 0; }
 body.nav-compact .at-nav-sec-body .at-nav-item { padding: 5px 0; }

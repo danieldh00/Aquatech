@@ -68,7 +68,7 @@ final class RequireRightTest extends TestCase
     public function test_user_rights_follow_the_role_and_its_needs(): void
     {
         $planner = User::factory()->withRole('planner')->create();
-        $this->assertSame(['werkorders.inzien', 'werkorders.bewerken', 'werkorders.volledig', 'planning.inzien', 'planning.bewerken', 'planning.volledig', 'nieuws.inzien', 'gegevens.verkoopprijzen', 'gegevens.klantcontact'], $planner->rights());
+        $this->assertSame(['werkorders.inzien', 'werkorders.bewerken', 'werkorders.volledig', 'planning.inzien', 'planning.bewerken', 'planning.volledig', 'nieuws.inzien', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact'], $planner->rights());
         $this->assertTrue($planner->hasRight('planning.bewerken'));
         $this->assertFalse($planner->hasRight('beheer'));
 

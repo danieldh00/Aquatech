@@ -447,6 +447,18 @@ export function install(window) {
       }
     },
     /**
+     * Which money the parts list shows (Melding: TAK-0350): a colleague without the right for project amounts sees the
+     * price per article but no totals, and without the right for article prices no price at all. Customers, visitors
+     * and an offline page see everything that is there.
+     * @returns {'total'|'unit'|'none'}
+     */
+    _amounts() {
+      const rights = this.rights;
+      if (!Array.isArray(rights) || !rights.includes('plannen.inzien')) return 'total';
+      if (!rights.includes('gegevens.artikelprijzen')) return 'none';
+      return rights.includes('gegevens.projectbedragen') ? 'total' : 'unit';
+    },
+    /**
      * Rechten van de gebruiker (shared/roles.js): een klant maakt geen offertes.
      * @returns {Promise<void>} klaar als de rechten bekend zijn
      */
@@ -1240,7 +1252,7 @@ export function install(window) {
         if (!this.state.zones.length) Hydraulics.autoZones(this.state);
         Hydraulics.calculate(this.state);
         const png = this.editor.exportPng(1500, 1000);
-        const { blob, filename } = await BOM.exportXlsx(this.state, png);
+        const { blob, filename } = await BOM.exportXlsx(this.state, png, this._amounts());
         this.download(blob, filename);
         this.commit();
         this.toast('Excel-bestand gedownload');
@@ -1876,6 +1888,7 @@ export function install(window) {
       try { rows = this.state.calc ? BOM.build(this.state) : []; } catch (error) { console.error(error); }
       const missing = rows.missing || [];
       const total = rows.reduce((sum, row) => sum + row.total, 0);
+      const amounts = this._amounts();
       const schedule = this.state.calc ? BOM.schedule(this.state) : [];
       const levels = Object.entries(Catalog.levels).map(([levelKey, level]) => `
         <label class="radio"><input type="radio" name="level" value="${escapeHtml(levelKey)}" ${settings.level === levelKey ? 'checked' : ''}><span><b>${level.label}</b> – <span class="small">${escapeHtml(level.desc)}</span></span></label>`).join('');
@@ -1900,9 +1913,9 @@ export function install(window) {
           ${schedule.map((entry) => `<tr><td><span class="swatch" data-bg="${escapeHtml(entry.zone.color)}"></span>${escapeHtml(entry.zone.name)}</td><td class="num">${formatNumber(entry.pr, 0)}</td><td class="num">${Math.round(entry.minutesSession)}</td></tr>`).join('')}</table>` : ''}
         <h3>Stuklijst (${rows.length} regels)</h3>
         ${rows.length ? `<table class="list bom">
-          <tr><th>Omschrijving</th><th>Aantal</th><th>Totaal</th></tr>
-          ${rows.map((row) => `<tr title="${escapeHtml(row.code)}${row.sku ? ' / ' + escapeHtml(row.sku) : ''}${row.notes ? ' – ' + escapeHtml(row.notes) : ''}"><td>${row.url ? `<a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">${escapeHtml(row.name)}</a>` : escapeHtml(row.name)}</td><td class="num">${row.qty} ${escapeHtml(row.unit)}</td><td class="num">${formatEuro(row.total)}</td></tr>`).join('')}
-          <tr class="total"><td>Totaal excl. btw${rows.every((row) => row.url) ? '' : ' (indicatief)'}</td><td></td><td class="num">${formatEuro(total)}</td></tr>
+          <tr><th>Omschrijving</th><th>Aantal</th>${amounts === 'none' ? '' : `<th>${amounts === 'unit' ? 'Prijs' : 'Totaal'}</th>`}</tr>
+          ${rows.map((row) => `<tr title="${escapeHtml(row.code)}${row.sku ? ' / ' + escapeHtml(row.sku) : ''}${row.notes ? ' – ' + escapeHtml(row.notes) : ''}"><td>${row.url ? `<a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">${escapeHtml(row.name)}</a>` : escapeHtml(row.name)}</td><td class="num">${row.qty} ${escapeHtml(row.unit)}</td>${amounts === 'none' ? '' : `<td class="num">${formatEuro(amounts === 'unit' ? row.price : row.total)}</td>`}</tr>`).join('')}
+          ${amounts === 'total' ? `<tr class="total"><td>Totaal excl. btw${rows.every((row) => row.url) ? '' : ' (indicatief)'}</td><td></td><td class="num">${formatEuro(total)}</td></tr>` : ''}
         </table>` : '<p class="hint">Nog geen onderdelen – plaats sproeiers en deel zones in.</p>'}
         ${missing.length && (this._can('offertes.bewerken') || this._can('artikelen.bewerken')) ? `<h3>Niet in je assortiment (${missing.length})</h3>
           <p class="hint small">Deze onderdelen zijn nodig, maar staan niet als artikel in Artikelen of de webshop. Ze tellen niet mee in de stuklijst en de offerte.${this._can('artikelen.bewerken') ? ' <a href="../artikelen/">Artikel toevoegen</a>' : ''}</p>

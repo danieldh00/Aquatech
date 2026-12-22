@@ -34,7 +34,7 @@ final class GoLabelTest extends TestCase
     {
         parent::setUp();
         $this->withOnlinePayment();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($this->shopArticle('KOP-25', 400), '10');
     }
 
@@ -80,7 +80,7 @@ final class GoLabelTest extends TestCase
         foreach ($routes as [$method, $path]) {
             $this->json($method, '/api/orderpick/orders/'.$id.$path)->assertUnauthorized();
         }
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig')->create());
         foreach ($routes as [$method, $path]) {
             $this->json($method, '/api/orderpick/orders/'.$id.$path)->assertForbidden();
         }

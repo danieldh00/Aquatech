@@ -1,7 +1,7 @@
 /**
- * Sidebar of the planner page, built like the one of the old app (shared/sidebar.js): the planner is its own page, so it
- * gets the same rail (icons only, folds out to the full menu) from the entries of `navigation`, and on a phone a drawer
- * behind the menu button of the top bar. Entries follow the rights and modules of the signed-in user.
+ * Main menu of the planner page. The planner is its own page and the drawing gets the full width, so there is no sidebar
+ * or icon rail: the button "Menu" in the top bar opens the complete menu, with text, as a panel over the drawing
+ * (TAK-0352). The entries come from `navigation` and follow the rights and modules of the signed-in user.
  */
 import './ui/sidebar.css'
 
@@ -11,31 +11,23 @@ import { search } from '@/api/search'
 import { NAV_ICONS } from '@/components/nav-icons'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { routes } from '@/router/routes'
+import { meets } from '@/session'
 
 /** Only resolves paths (no guards, no browser history), so the planner page does not load the app's router. */
 const resolver = createRouter({ history: createMemoryHistory(), routes })
 
 const SEARCH_HTML = `<div class="at-nav-search" role="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, werkorders, facturen en artikelen" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results" aria-expanded="false">
+    <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, werkorders, facturen en artikelen" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results">
     <div class="at-search-results" id="at-search-results" role="listbox" hidden></div></div>`
-const COMPACT_KEY = 'aquatech_nav_compact'
 const LOGO = '/app/logo-white.png'
-const LOGO_MARK = '/app/logo-icon.png'
+/** Address of the planner itself: its entry is the current page. */
+const PLANNER = '/app/beregening/'
 
 /** What the planner page knows about the user (a part of /api/me). */
 export interface NavUser {
   rights: string[]
   modules?: Record<string, boolean>
   news_unread?: number
-}
-
-/** Reads the remembered rail choice; storage can be blocked. */
-function remembered(): string | null {
-  try {
-    return localStorage.getItem(COMPACT_KEY)
-  } catch {
-    return null
-  }
 }
 
 /** Escapes text for use in HTML. */
@@ -50,9 +42,9 @@ function hrefOf(item: NavItem): string {
 }
 
 /**
- * Search field of the sidebar (same as in the app): types after a pause, groups per kind, Ctrl+K or / focuses it.
- * @param nav the sidebar element
- * @param expand opens the rail when the field is used while it is folded
+ * Search field of the menu (same as in the app): types after a pause, groups per kind, Ctrl+K or / focuses it.
+ * @param nav the menu element
+ * @param expand opens the menu when the field is used while it is closed
  */
 function mountSearch(nav: HTMLElement, expand: () => void): void {
   const input = nav.querySelector<HTMLInputElement>('.at-search-input')
@@ -64,11 +56,9 @@ function mountSearch(nav: HTMLElement, expand: () => void): void {
   const show = (html: string): void => {
     panel.innerHTML = html
     panel.hidden = false
-    input.setAttribute('aria-expanded', 'true')
   }
   const hide = (): void => {
     panel.hidden = true
-    input.setAttribute('aria-expanded', 'false')
   }
   const run = async (): Promise<void> => {
     controller?.abort()
@@ -91,7 +81,11 @@ function mountSearch(nav: HTMLElement, expand: () => void): void {
     timer = setTimeout(() => void run(), 250)
   })
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') hide()
+    // The first Escape closes the results, the next one the menu.
+    if (event.key === 'Escape' && !panel.hidden) {
+      hide()
+      event.stopPropagation()
+    }
   })
   document.addEventListener('click', (event) => {
     if (event.target instanceof Node && !nav.querySelector('.at-nav-search')?.contains(event.target)) hide()
@@ -105,7 +99,7 @@ function mountSearch(nav: HTMLElement, expand: () => void): void {
       expand()
       input.focus()
     }
-  })
+  }, true)
 }
 
 /** The icon of an entry as inline SVG. */
@@ -117,29 +111,31 @@ function iconOf(name: string | undefined): string {
 /** One entry as a link; the planner itself is the current page. */
 function linkOf(item: NavItem, user: NavUser): string {
   const href = hrefOf(item)
-  const current = href === '/app/beregening/' ? ' aria-current="page"' : ''
+  const current = href === PLANNER ? ' aria-current="page"' : ''
   const badge = item.count === 'news_unread' && (user.news_unread ?? 0) > 0 ? `<span class="news-count">${String(user.news_unread)}</span>` : ''
   return `<a class="at-nav-item" href="${escapeHtml(href)}" title="${escapeHtml(item.label)}"${current}><span class="at-nav-ico">${iconOf(item.icon)}${badge}</span><span class="at-nav-label">${escapeHtml(item.label)}</span></a>`
 }
 
-/** A group with a head (icon, title, arrow) and its entries; the group of the planner is open. */
+/** A group with a head (icon, title, arrow) and its entries; the group of the planner is open. A head with a start page is a link to it. */
 function sectionOf(group: NavGroup, user: NavUser): string {
-  const hasPlanner = group.items.some((item) => item.href === '/app/beregening/')
+  const hasPlanner = group.items.some((item) => item.href === PLANNER)
   const body = blocksOf(group.items)
     .map((block) => `${block.section === null ? '' : `<div class="at-nav-subhead">${escapeHtml(block.section)}</div>`}${block.items.map((item) => linkOf(item, user)).join('')}`)
     .join('')
+  const [open, close] = group.to === undefined
+    ? ['button type="button"', 'button']
+    : [`a href="${escapeHtml(hrefOf({ label: group.title ?? '', to: group.to }))}"`, 'a']
   return `<div class="at-nav-list"><div class="at-nav-sec${hasPlanner ? ' open has-active' : ''}">
-    <button type="button" class="at-nav-sec-head" aria-expanded="${String(hasPlanner)}"><span class="at-nav-ico">${iconOf(group.icon)}</span><span class="at-nav-label">${escapeHtml(group.title ?? '')}</span><svg class="ico at-nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <${open} class="at-nav-sec-head" aria-expanded="${String(hasPlanner)}"><span class="at-nav-ico">${iconOf(group.icon)}</span><span class="at-nav-label">${escapeHtml(group.title ?? '')}</span><svg class="ico at-nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></${close}>
     <div class="at-nav-list at-nav-sec-body">${body}</div></div></div>`
 }
 
 /**
- * Builds the sidebar and the menu button of the top bar. Does nothing for a customer (no sidebar in the old app either).
+ * Builds the menu panel and its button in the top bar. Does nothing for a customer (no sidebar in the old app either).
  * @param user rights, modules and news counter of the signed-in user
  */
 export function mountPlannerNav(user: NavUser): void {
-  const rights = new Set(user.rights)
-  const groups = visibleNavigation(navigation, (right) => rights.has(right), (module) => user.modules?.[module] !== false)
+  const groups = visibleNavigation(navigation, (right) => meets(user.rights, right), (module) => user.modules?.[module] !== false)
   const top = groups.filter((group) => group.place === 'top')
   const single = groups.filter((group) => group.place === 'single')
   const footer = groups.filter((group) => group.place === 'footer')
@@ -150,14 +146,13 @@ export function mountPlannerNav(user: NavUser): void {
   nav.id = 'at-nav'
   nav.setAttribute('aria-label', 'Hoofdmenu')
   nav.innerHTML = `<div class="at-nav-head">
-    <a class="at-nav-brand" href="/app/" title="Overzicht"><img class="at-nav-logo" src="${LOGO}" alt="AquaTech Service"><img class="at-nav-mark" src="${LOGO_MARK}" alt="AquaTech Service"></a>
+    <a class="at-nav-brand" href="/app/" title="Overzicht"><img class="at-nav-logo" src="${LOGO}" alt="AquaTech Service"></a>
     <button type="button" class="at-nav-close" aria-label="Menu sluiten" title="Menu sluiten">✕</button></div>
     ${SEARCH_HTML}
     ${top.map((group) => `<div class="at-nav-list at-nav-top">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
     ${sections.map((group) => sectionOf(group, user)).join('')}
     ${single.map((group) => `<div class="at-nav-list at-nav-single">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
-    <div class="at-nav-list at-nav-foot">${footer.map((group) => group.items.map((item) => linkOf(item, user)).join('')).join('')}</div>
-    <button type="button" class="at-nav-collapse" title="Zijbalk in- of uitklappen" aria-label="Zijbalk in- of uitklappen"><span class="at-nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></span><span class="at-nav-label">Inklappen</span></button>`
+    <div class="at-nav-list at-nav-foot">${footer.map((group) => group.items.map((item) => linkOf(item, user)).join('')).join('')}</div>`
   const backdrop = document.createElement('div')
   backdrop.className = 'at-nav-backdrop'
   body.append(nav, backdrop)
@@ -165,47 +160,48 @@ export function mountPlannerNav(user: NavUser): void {
   const toggle = document.createElement('button')
   toggle.type = 'button'
   toggle.className = 'at-nav-toggle'
-  toggle.title = 'Modules'
-  toggle.setAttribute('aria-label', 'Modules')
+  toggle.title = 'Hoofdmenu'
   toggle.setAttribute('aria-controls', 'at-nav')
   toggle.setAttribute('aria-expanded', 'false')
-  toggle.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
+  toggle.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span>'
   document.querySelector('.topbar')?.prepend(toggle)
 
-  /** Opens or closes the drawer (narrow screen). */
+  const closeButton = nav.querySelector<HTMLElement>('.at-nav-close')
+  const isOpen = (): boolean => body.classList.contains('nav-open')
+  /** Opens or closes the panel; the focus goes along, so the keyboard never works on something out of sight. */
   const setOpen = (open: boolean): void => {
+    if (open === isOpen()) return
     body.classList.toggle('nav-open', open)
     toggle.setAttribute('aria-expanded', String(open))
+    if (open) closeButton?.focus()
+    else toggle.focus()
   }
-  toggle.addEventListener('click', () => { setOpen(!body.classList.contains('nav-open')) })
+  toggle.addEventListener('click', () => { setOpen(!isOpen()) })
   backdrop.addEventListener('click', () => { setOpen(false) })
-  nav.querySelector('.at-nav-close')?.addEventListener('click', () => { setOpen(false) })
+  closeButton?.addEventListener('click', () => { setOpen(false) })
+  // The planner listens on the window (Escape drops a line being drawn, Delete removes the selection): while the menu is
+  // open its keys stay here, so opening and closing it never changes the plan.
   document.addEventListener('keydown', (event) => {
+    if (!isOpen()) return
+    event.stopPropagation()
     if (event.key === 'Escape') setOpen(false)
   })
-  for (const head of nav.querySelectorAll<HTMLElement>('.at-nav-sec-head')) {
+  for (const head of nav.querySelectorAll<HTMLElement>('button.at-nav-sec-head')) {
     head.addEventListener('click', () => {
       const section = head.parentElement
       const open = section?.classList.toggle('open') ?? false
       head.setAttribute('aria-expanded', String(open))
     })
   }
-  nav.querySelector('.at-nav-collapse')?.addEventListener('click', () => {
-    const next = !body.classList.contains('nav-compact')
-    body.classList.toggle('nav-compact', next)
-    try {
-      localStorage.setItem(COMPACT_KEY, next ? '1' : '0')
-    } catch {
-      // No storage: the choice does not survive a reload.
-    }
-    window.dispatchEvent(new Event('resize'))
+  // The entry of the planner itself only closes the menu; loading the page again would start the plan over.
+  nav.querySelector('[aria-current="page"]')?.addEventListener('click', (event) => {
+    event.preventDefault()
+    setOpen(false)
   })
 
-  mountSearch(nav, () => {
-    if (body.classList.contains('nav-compact') && window.innerWidth >= 900) body.classList.remove('nav-compact')
-  })
+  mountSearch(nav, () => { setOpen(true) })
 
-  // The top bar height sets the height of the sidebar head, so the line under the logo meets the top bar.
+  // The top bar height sets the height of the menu head, so the line under the logo meets the top bar.
   const bar = document.querySelector('.topbar')
   const measure = (): void => {
     if (bar !== null) document.documentElement.style.setProperty('--at-topbar-h', `${String(bar.getBoundingClientRect().height)}px`)
@@ -214,7 +210,4 @@ export function mountPlannerNav(user: NavUser): void {
   window.addEventListener('resize', measure)
 
   body.classList.add('has-nav')
-  // The planner starts with the rail, unless the user chose otherwise (same remembered choice as the rest of the app).
-  const saved = remembered()
-  body.classList.toggle('nav-compact', saved === null ? true : saved === '1')
 }

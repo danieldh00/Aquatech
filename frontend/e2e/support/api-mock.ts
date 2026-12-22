@@ -172,6 +172,8 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
     email: `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`,
     phone: null,
     role: { key: 'installateur', name: 'Installateur' },
+    rights_added: [],
+    rights_removed: [],
     disabled: false,
     disabled_at: null,
     invite_pending: false,
@@ -184,7 +186,7 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
 async function mockTeam(page: Page): Promise<void> {
   const users = [
     teamUser(1, 'Eigenaar', { id: owner.id, email: owner.email, role: { key: 'beheerder', name: 'Beheerder' } }),
-    teamUser(2, 'Anna de Vries'),
+    teamUser(2, 'Anna de Vries', { rights_added: ['voorraad.inzien', 'voorraad.bewerken'], rights_removed: ['plannen.bewerken'] }),
     teamUser(3, 'Bram Jansen', { invite_pending: true, two_factor_enabled: false }),
     teamUser(4, 'Carla Smit', { disabled: true, disabled_at: '2026-12-01T10:00:00Z' }),
   ]
@@ -1334,6 +1336,19 @@ const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXB
 /** Werkorders: list, one work order, staff and the timesheet. */
 async function mockWorkOrders(page: Page): Promise<void> {
   const one = workOrder()
+  await page.route('**/api/installation', (route) => route.fulfill({
+    json: {
+      today: '2026-12-14',
+      work_orders: {
+        counts: { today: 1, open: 7, unplanned: 3 },
+        week: [
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', status: 'gepland', status_label: 'Gepland', title: 'Aanleg achtertuin', customer_name: 'Jan Tuin', address: 'Dorpsstraat 1, Nunspeet', assignee_name: 'Eigenaar', day: '2026-12-14', start_time: '08:00' },
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'bezig', status_label: 'In uitvoering', title: 'Onderhoud beregening sportveld met een lange omschrijving', customer_name: '', address: '', assignee_name: null, day: '2026-12-16', start_time: null },
+        ],
+      },
+      quotes: { count: 1, items: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'OF-2026-0003', title: 'Beregening voortuin', customer_name: 'Familie Proef', accepted_on: '2026-12-10' }] },
+    },
+  }))
   await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, counts: { open: 0, gepland: 1, bezig: 0, gereed: 0, geannuleerd: 0, soon: 1, unlinked: 0 }, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))

@@ -22,13 +22,13 @@ final class BulkImageTest extends TestCase
     public function test_guest_401_and_without_right_403(): void
     {
         $this->postJson('/api/articles/bulk-image', [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson('/api/articles/bulk-image', [])->assertForbidden();
     }
 
     public function test_the_picture_is_set_on_every_article_and_an_unknown_id_is_counted(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
 
@@ -43,7 +43,7 @@ final class BulkImageTest extends TestCase
 
     public function test_a_file_that_is_not_a_picture_is_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
 
         $this->post('/api/articles/bulk-image', [

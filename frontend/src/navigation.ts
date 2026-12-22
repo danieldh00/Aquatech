@@ -44,6 +44,8 @@ export interface NavBlock {
 /** A titled block of entries in the sidebar; a group without a title sits at the top. */
 export interface NavGroup {
   readonly title: string | null
+  /** Start page of the group: a click on the head opens it (and unfolds the group). Without one the head only unfolds. */
+  readonly to?: RouteLocationRaw
   /** Icon of the collapsible group head (old app: NAV_GROUPS). */
   readonly icon?: string
   /** Where the group sits: loose links at the top, collapsible groups, or the compact links at the bottom. */
@@ -77,7 +79,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes.inzien', module: 'offertes' },
       { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'verkooporders.inzien', module: 'webshop' },
       // The reports sit as tabs under Bestellingen; whoever may not see the orders reaches them here.
-      { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.verkoopprijzen', unless: 'verkooporders.inzien', module: 'webshop' },
+      { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.projectbedragen', unless: 'verkooporders.inzien', module: 'webshop' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten.inzien' },
       { label: 'Klantnotities', to: { name: 'customer-notes' }, icon: 'news', right: 'klanten.inzien', module: 'pwa-klantnotities', count: 'customer_notes_mine' },
       { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders.inzien', module: 'klantdossier' },
@@ -99,7 +101,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
       { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
       { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Voorraad boeken', to: { name: 'stock-booking' }, icon: 'box', right: 'voorraad.correctie', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Voorraad boeken', to: { name: 'stock-booking' }, icon: 'box', right: 'voorraad.bewerken', section: 'Voorraad', module: 'voorraad' },
       { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraadtelling' },
       { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'artikelen.inzien', section: 'Beheer', module: 'voorraad' },
       { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'artikelen.inzien+gegevens.inkoopprijzen', section: 'Beheer', module: 'voorraad' },
@@ -121,13 +123,15 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Planner & werk',
-    icon: 'sprinkler',
+    // Everything about the installation work stays in this group (TAK-0351); the head opens the start page.
+    title: 'Installatie',
+    to: { name: 'installation' },
+    icon: 'wrench',
     items: [
-      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
-      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
       { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders.inzien', module: 'werkorders' },
       { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning.inzien', module: 'planning' },
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
+      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
       { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
     ],

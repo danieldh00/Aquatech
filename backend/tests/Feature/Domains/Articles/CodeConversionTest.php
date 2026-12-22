@@ -33,14 +33,14 @@ final class CodeConversionTest extends TestCase
     {
         $this->getJson('/api/articles/code-conversion')->assertUnauthorized();
         $this->postJson('/api/articles/code-conversion', [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/code-conversion')->assertForbidden();
         $this->postJson('/api/articles/code-conversion', ['rows' => []])->assertForbidden();
     }
 
     public function test_proposals_mark_ready_unknown_and_double_codes(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-1', 'name' => 'Koppeling binnendraad 20 mm 3/4"'])));
         $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-2', 'name' => 'Koppeling binnendraad 20mm ¾ inch'])));
@@ -65,7 +65,7 @@ final class CodeConversionTest extends TestCase
 
     public function test_a_series_continues_behind_the_given_code(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->kind();
         foreach (['OUD-1', 'OUD-2', 'OUD-3'] as $code) {
             $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => 'Koppeling binnendraad 20 mm 3/4"'])));
@@ -79,7 +79,7 @@ final class CodeConversionTest extends TestCase
 
     public function test_apply_converts_keeps_the_old_code_and_refuses_the_rest(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-1', 'name' => 'Koppeling 20 mm'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-2', 'name' => 'Koppeling 20 mm bis'])));
@@ -109,7 +109,7 @@ final class CodeConversionTest extends TestCase
 
     public function test_apply_validates_its_input_and_does_not_touch_another_organisation(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-1', 'name' => 'Koppeling 20 mm'])));
         $this->postJson('/api/articles/code-conversion', ['rows' => [['id' => 'geen-uuid']]])->assertUnprocessable();

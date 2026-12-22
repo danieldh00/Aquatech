@@ -17,7 +17,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_aliases_are_unique_and_never_an_article_code(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'B-2'])));
 
@@ -33,7 +33,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_supplier_lead_time_can_be_a_range_and_a_single_number_keeps_working(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
         $bosta = $this->supplier('Bosta');
         $save = fn (array $lead) => $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [['supplier_id' => $bosta->id, ...$lead]]]);
@@ -52,7 +52,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_supplier_product_name_note_and_purchase_packs_are_saved_and_replaced(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
         $bosta = $this->supplier('Bosta');
 
@@ -80,7 +80,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_suppliers_with_one_preferred(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
         $bosta = $this->supplier('Bosta');
         $other = $this->supplier('Rain');
@@ -109,7 +109,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_packagings_derive_the_factor_of_nested_packagings(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['ean' => '8712345678906'])));
 
         $this->putJson("/api/articles/{$article}/packagings", ['packagings' => [
@@ -139,7 +139,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_packagings_show_derived_stock_and_cost_and_a_long_code_fits(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ATN.PF230V13A', 'cost_price_cents' => 250])));
         $level = new StockLevel;
         $level->forceFill(['article_id' => $article, 'on_hand' => '1304.0000', 'min_qty' => '0.0000', 'location' => ''])->save();
@@ -159,7 +159,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_the_stock_display_needs_days_for_nalevering_and_is_kept_when_left_out(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
 
         $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering']))->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
@@ -178,7 +178,7 @@ final class ArticleLinksTest extends TestCase
 
     public function test_a_group_has_no_suppliers_or_packagings(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['S']]]]));
 
         $this->putJson("/api/articles/{$group}/suppliers", ['suppliers' => []])->assertUnprocessable()->assertJsonValidationErrors('suppliers');

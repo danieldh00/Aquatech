@@ -19,7 +19,7 @@ final class CountImportTest extends TestCase
 
     public function test_rows_are_validated(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/stock/count-import', [])->assertUnprocessable()->assertJsonValidationErrors('rows');
         $this->postJson('/api/stock/count-import', ['rows' => 'geen lijst'])->assertUnprocessable()->assertJsonValidationErrors('rows');
@@ -27,7 +27,7 @@ final class CountImportTest extends TestCase
 
     public function test_preview_books_nothing_and_reports_per_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article('A.1');
         $this->article('B.1');
 
@@ -43,7 +43,7 @@ final class CountImportTest extends TestCase
 
     public function test_apply_refuses_errors_unless_skipped_and_books_the_good_articles(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $first = $this->article('A.1', 100);
         $this->article('B.1');
@@ -64,7 +64,7 @@ final class CountImportTest extends TestCase
 
     public function test_several_lines_of_one_article_replace_the_layers(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '1');
 
@@ -81,7 +81,7 @@ final class CountImportTest extends TestCase
 
     public function test_a_code_and_an_old_number_of_one_article_are_one_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $article->aliases()->create(['alias' => 'OUD-1', 'kind' => 'oud']);
 
@@ -101,7 +101,7 @@ final class CountImportTest extends TestCase
 
     public function test_a_price_with_a_point_and_three_digits_gets_a_warning(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->article('A.1');
 
         $this->postJson('/api/stock/count-import', ['rows' => [
@@ -111,7 +111,7 @@ final class CountImportTest extends TestCase
 
     public function test_xlsx_file_is_checked_and_booked(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1');
         $this->article('B.1');
 
@@ -127,7 +127,7 @@ final class CountImportTest extends TestCase
 
     public function test_xlsx_without_the_columns_or_not_an_xlsx_is_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $other = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Naam'], 'rows' => [['x']]]]);
         $this->post('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('a.xlsx', $other)], ['Accept' => 'application/json'])
@@ -158,7 +158,7 @@ final class CountImportTest extends TestCase
 
     public function test_the_preview_gives_the_value_difference_and_an_error_file(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $first = $this->article('A.1', 100);
         $this->receive($first, '10');
         $this->article('B.1', null);

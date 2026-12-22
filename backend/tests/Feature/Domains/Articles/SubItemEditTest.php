@@ -26,7 +26,7 @@ final class SubItemEditTest extends TestCase
 
     public function test_creating_a_sub_article_names_the_new_article_and_leaves_the_group_alone(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithOne();
 
         $response = $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '20 x 1/2'], 'code' => 'WC-6405'])->assertCreated();
@@ -38,7 +38,7 @@ final class SubItemEditTest extends TestCase
 
     public function test_an_option_value_is_stored_exactly_as_typed(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['sub' => $sub] = $this->groupWithOne();
 
         foreach (['16 mm x 1/2', '1/2" x 16 mm', '16 x 1/2', '16 mm 1/2'] as $text) {
@@ -52,7 +52,7 @@ final class SubItemEditTest extends TestCase
 
     public function test_a_new_sub_article_value_and_default_name_are_not_rewritten(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithOne();
 
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '16 mm x 3/4'], 'code' => 'WC-6402'])->assertCreated();
@@ -64,7 +64,7 @@ final class SubItemEditTest extends TestCase
 
     public function test_the_name_changes_exactly_as_typed_and_nothing_else_does(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['group' => $group, 'sub' => $sub] = $this->groupWithOne();
         $before = $sub->only(['code', 'sub_values', 'sale_price_cents', 'sub_sort', 'archived_at']);
 
@@ -78,7 +78,7 @@ final class SubItemEditTest extends TestCase
 
     public function test_an_empty_or_too_long_name_is_refused_in_dutch_and_the_old_name_stays(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['sub' => $sub] = $this->groupWithOne();
         $old = $sub->name;
 
@@ -90,12 +90,12 @@ final class SubItemEditTest extends TestCase
 
     public function test_renaming_needs_a_login_and_the_voorraad_right(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         ['sub' => $sub] = $this->groupWithOne();
 
         $this->app['auth']->forgetGuards();
         $this->putJson("/api/articles/{$sub->id}/name", ['name' => 'Nieuw'])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->putJson("/api/articles/{$sub->id}/name", ['name' => 'Nieuw'])->assertForbidden();
         $this->assertNotSame('Nieuw', $sub->refresh()->name);
     }

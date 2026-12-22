@@ -17,19 +17,6 @@ final class SupplierLogbookTest extends TestCase
 {
     use PurchasingTestHelpers, RefreshDatabase;
 
-    /** Gives the installateur role the rights of the mobile app (Mobiele app: inkoop) and signs in. */
-    private function appUser(): User
-    {
-        $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
-        $this->assertNotNull($role);
-        $raw = $role->rights;
-        $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
-        $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'mobiel.app', 'mobiel.inkoop'], JSON_THROW_ON_ERROR)]);
-
-        return $this->stockUser();
-    }
-
     public function test_the_route_needs_login_and_the_right_voorraad(): void
     {
         $uri = '/api/purchasing/suppliers/'.Str::uuid7().'/logbook';
@@ -42,7 +29,7 @@ final class SupplierLogbookTest extends TestCase
 
     public function test_shows_the_lines_of_its_orders_and_of_the_supplier_newest_first(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $other = $this->supplier('Bosta');

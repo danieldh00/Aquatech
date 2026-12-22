@@ -12,7 +12,7 @@ final class ModuleRegistry
     /** Category key => title, in the order of the screen. */
     public const array CATEGORIES = [
         'verkoop' => 'Verkoop',
-        'werk' => 'Planner en werk',
+        'werk' => 'Installatie',
         'magazijn' => 'Magazijn en inkoop',
         'webshop' => 'Webshop',
         'klantcontact' => 'Klantcontact',
@@ -42,7 +42,7 @@ final class ModuleRegistry
             new ModuleDefinition('aanbetaling-automatisch', 'Aanbetalingsfactuur automatisch versturen bij akkoord', partOf: 'facturen'),
             new ModuleDefinition('verkooporder-automatisch', 'Verkooporder automatisch aanmaken bij online akkoord op een offerte', partOf: 'offertes', needs: 'webshop'),
             new ModuleDefinition('nacalculatie', 'Nacalculatie', category: 'verkoop', needs: 'werkorders', summary: 'Opbrengst, kosten en marge per werkorder.'),
-            // Planner en werk
+            // Installatie
             new ModuleDefinition('beregening', 'Beregeningsplanner', category: 'werk', summary: 'Tuin tekenen, sproeiers plaatsen en een stuklijst maken.'),
             new ModuleDefinition('plannen', 'Plannenoverzicht', partOf: 'beregening'),
             new ModuleDefinition('plan-herkennen-ai', 'Plan herkennen met AI', partOf: 'beregening'),

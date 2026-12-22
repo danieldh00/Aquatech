@@ -46,6 +46,8 @@ final class UsersListTest extends TestCase
                     'email' => 'anna@example.com',
                     'phone' => '0612345678',
                     'role' => ['key' => 'beheerder', 'name' => 'Beheerder'],
+                    'rights_added' => [],
+                    'rights_removed' => [],
                     'disabled' => false,
                     'disabled_at' => null,
                     'invite_pending' => false,

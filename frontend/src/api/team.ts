@@ -62,6 +62,9 @@ export const teamUserSchema = z.object({
   email: z.string(),
   phone: z.nullable(z.string()),
   role: z.nullable(z.object({ key: z.string(), name: z.string() })),
+  /** How this person differs from the role (ADR 0171). */
+  rights_added: z.array(z.string()),
+  rights_removed: z.array(z.string()),
   disabled: z.boolean(),
   disabled_at: z.nullable(z.string()),
   /** True until the user has chosen a password with the link from the invitation. */
@@ -150,8 +153,11 @@ export function createUser(input: UserInput & { email: string }, client: ApiClie
   return client.request('/api/team/users', { method: 'POST', body: input, schema: teamUserSchema })
 }
 
-/** Name, phone and role; the e-mail address is the sign-in name and stays. */
-export function updateUser(id: string, input: UserInput, client: ApiClient = api): Promise<TeamUser> {
+/**
+ * Name, phone, role and everything this person may do (without `rights` the differences from the role stay). The e-mail
+ * address is the sign-in name and stays.
+ */
+export function updateUser(id: string, input: UserInput & { rights?: string[] }, client: ApiClient = api): Promise<TeamUser> {
   return client.request(`/api/team/users/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: teamUserSchema })
 }
 
@@ -201,8 +207,8 @@ export async function setPassword(input: SetPasswordInput, client: ApiClient = a
   return (await client.request('/api/team/set-password', { method: 'POST', body: input, schema: messageSchema })).message
 }
 
-/** First data of the Gebruikers screen: the first page without filters and the roles for the filter and form. */
-export const usersPreload = preloaded(() => Promise.all([fetchUsers(), fetchRoles()]))
+/** First data of the Gebruikers screen: the first page without filters, the roles and the rights for the page of a person. */
+export const usersPreload = preloaded(() => Promise.all([fetchUsers(), fetchRoles(), fetchRights()]))
 
 /** First data of the Rollen screen: the roles and the catalogue of rights. */
 export const rolesPreload = preloaded(() => Promise.all([fetchRoles(), fetchRights()]))
