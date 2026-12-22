@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Quotes;
 
+use App\Domains\Webshop\Orders\OrderStock;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +51,10 @@ final class QuoteStockTest extends TestCase
 
         // Cancelling the order puts it back, once.
         $this->postJson('/api/webshop/orders/'.$orderId.'/cancel')->assertOk();
+        $this->assertSame(10.0, $this->onHand($article->id));
+
+        // Returning again books nothing: the movements of the order net to zero.
+        app(OrderStock::class)->returnFractions(WebOrder::query()->findOrFail($orderId));
         $this->assertSame(10.0, $this->onHand($article->id));
     }
 
