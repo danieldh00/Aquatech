@@ -40,6 +40,7 @@ function makeWorld() {
   world.api = (endpoint, options = {}) => {
     if (options.method) {
       world.writes.push([options.method, endpoint.replace('repos/danieldh00/aquatech/', ''), options.body]);
+      if (endpoint.endsWith('auto_merge') && world.refuse) throw new Error(world.refuse);
       return { number: 900, html_url: 'https://github.test/900' };
     }
     if (/commits\/\w+\/pulls$/.test(endpoint)) return world.pulls;
@@ -241,6 +242,13 @@ test('a release PR whose auto-merge call failed is reported and repaired by the 
   pull.draft = false;
   assert.strictEqual(world.run([], true).code, 0);
   assert.deepStrictEqual(world.writes.map(([, endpoint]) => endpoint), ['issues/5/labels', 'pulls/5/ccr/auto_merge']);
+  // All checks are already green (after a hold): GitHub refuses auto-merge, so this exact commit is merged. Another refusal is an error.
+  world.refuse = 'gh: Pull request Pull request is in clean status (HTTP 422)';
+  assert.strictEqual(world.run([], true).code, 0);
+  assert.deepStrictEqual(world.writes.at(-1), ['PUT', 'pulls/5/merge', { merge_method: 'merge', sha: head }]);
+  world.refuse = 'gh: Pull request is in unstable status (HTTP 422)';
+  assert.throws(() => world.run([], true), /unstable/);
+  assert.match(world.writes.at(-1)[1], /auto_merge$/);
 });
 
 test('a frozen release PR is replaced when develop has a later fix or revert of what is in it', () => {

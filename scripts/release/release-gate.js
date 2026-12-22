@@ -270,7 +270,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   }
 
   /**
-   * Adds the missing label and turns on auto-merge.
+   * Adds the missing label and turns on auto-merge, or merges when every check is already green.
    * @param {object} pull The pull request.
    * @param {object} result Result of evaluate.
    */
@@ -278,7 +278,15 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     const steps = missing(pull, result);
     if (steps.includes('label')) api(`repos/${REPOSITORY}/issues/${pull.number}/labels`, { method: 'POST', body: { labels: [NO_NOTES_LABEL] } });
     // REST has no public auto-merge call: this path exists only behind the GitHub proxy of the cloud sessions, where the hourly run runs.
-    if (steps.includes('auto-merge')) api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
+    if (!steps.includes('auto-merge')) return;
+    try {
+      api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
+    } catch (error) {
+      // GitHub refuses auto-merge when nothing is left to wait for ("clean status": every required check and review is green), for
+      // example after a hold. Only then merge at once, and only this exact commit. Any other refusal stays an error.
+      if (!/is in clean status/.test(`${error.message}`)) throw error;
+      api(`repos/${REPOSITORY}/pulls/${pull.number}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha: pull.head.sha } });
+    }
   }
 
   /**

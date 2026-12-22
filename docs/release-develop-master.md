@@ -18,7 +18,8 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 4. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
    (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
 
-To hold a release: set the release PR to draft. The gate leaves a draft alone.
+To hold a release: set the release PR to draft. The gate leaves a draft alone. Set it back to ready and the next run
+turns auto-merge on, or merges it at once when all checks are already green.
 
 | Output | Action |
 |---|---|
