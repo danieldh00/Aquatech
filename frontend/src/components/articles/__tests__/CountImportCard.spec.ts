@@ -1,7 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
 
 import { saveFile } from '@/utils/save-file'
 
@@ -31,7 +32,15 @@ async function chooseFile(wrapper: VueWrapper) {
   await input.trigger('change')
 }
 
+/** Signs in a user with exactly these rights. */
+async function signIn(...rights: string[]) {
+  resetSessionForTests()
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights }] }))
+}
+
 describe('CountImportCard', () => {
+  beforeEach(() => signIn('voorraad.bewerken', 'voorraad.correctie', 'gegevens.inkoopprijzen'))
+
   afterEach(() => {
     vi.unstubAllGlobals()
     document.body.innerHTML = ''

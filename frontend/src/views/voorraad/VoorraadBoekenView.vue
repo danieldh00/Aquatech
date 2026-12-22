@@ -32,6 +32,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { can } from '@/session'
 import { formatCents } from '@/utils/money'
 import { formatQuantity } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
@@ -70,7 +71,10 @@ const supplierOptions = computed(() => [{ value: '', label: 'Alle' }, ...supplie
 const reasonOptions = computed(() => [{ value: '', label: 'Kies een reden…' }, ...WRITE_OFF_REASONS.map((item) => ({ value: item, label: item }))])
 const hasFilter = computed(() => categoryIds.value.length > 0 || supplier.value !== '' || selectedArticles.value.length > 0)
 const filter = computed<BookFilter>(() => ({ categories: categoryIds.value, supplier: supplier.value, articles: selectedArticles.value }))
-const showsPrice = computed(() => kind.value !== 'afboeken')
+/** Whoever may not see purchase prices books at the current one, and only the extra action brings more than a receipt (TAK-0350). */
+const seesCost = can('gegevens.inkoopprijzen')
+const kinds = can('voorraad.correctie') ? BOOK_KINDS : BOOK_KINDS.filter((item) => item.value === 'ontvangst')
+const showsPrice = computed(() => seesCost && kind.value !== 'afboeken')
 
 /** The lines under their article group, in the order the server gave (group, then code). */
 const groups = computed(() => {
@@ -242,7 +246,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
 <template>
   <UiPageHeader
     title="Voorraad boeken (meerdere artikelen)"
-    subtitle="Boek een ontvangst, afboeking of telling voor veel artikelen tegelijk."
+    :subtitle="kinds.length > 1 ? 'Boek een ontvangst, afboeking of telling voor veel artikelen tegelijk.' : 'Boek een ontvangst voor veel artikelen tegelijk.'"
   />
 
   <div class="stack">
@@ -266,7 +270,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
             :id="id"
             v-model="kind"
             :described-by="describedBy"
-            :options="BOOK_KINDS"
+            :options="kinds"
             data-test="book-kind"
           />
         </UiField>
@@ -407,12 +411,14 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                 Inkoopprijs
               </th>
               <th
+                v-if="seesCost"
                 scope="col"
                 class="num"
               >
                 Transport/st
               </th>
               <th
+                v-if="seesCost"
                 scope="col"
                 class="num"
               >
@@ -436,7 +442,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
             >
               <th
                 scope="rowgroup"
-                :colspan="showsPrice ? 8 : 7"
+                :colspan="seesCost ? (showsPrice ? 8 : 7) : 5"
               >
                 {{ group.title }}
               </th>
@@ -470,10 +476,16 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                   :aria-label="`Inkoopprijs voor ${line.code}`"
                 >
               </td>
-              <td class="num">
+              <td
+                v-if="seesCost"
+                class="num"
+              >
                 {{ line.transport_cost_cents === null ? '–' : formatCents(line.transport_cost_cents) }}
               </td>
-              <td class="num">
+              <td
+                v-if="seesCost"
+                class="num"
+              >
                 {{ line.landed_cents === null ? '–' : formatCents(line.landed_cents) }}
               </td>
               <td class="num">
@@ -487,8 +499,11 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         v-if="lines.length > 0"
         class="sub"
       >
-        Een leeg Aantal wordt overgeslagen. Inkoopprijs staat voorgevuld met de huidige prijs; een andere prijs wordt de nieuwe
-        inkoopprijs van het artikel. Transport en kostprijs zijn alleen ter info.
+        Een leeg Aantal wordt overgeslagen.
+        <template v-if="seesCost">
+          Inkoopprijs staat voorgevuld met de huidige prijs; een andere prijs wordt de nieuwe inkoopprijs van het artikel.
+          Transport en kostprijs zijn alleen ter info.
+        </template>
       </p>
 
       <div
@@ -575,7 +590,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           {{ preview.counts.fout }} fout
         </UiPill>
         <UiPill
-          v-if="preview.counts.wijzigt > 0"
+          v-if="seesCost && preview.counts.wijzigt > 0"
           tone="neutral"
           data-test="book-value"
         >
@@ -583,7 +598,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         </UiPill>
       </div>
       <p
-        v-if="preview.totals.without_price > 0"
+        v-if="seesCost && preview.totals.without_price > 0"
         class="sub"
       >
         Bij {{ preview.totals.without_price }} artikelen is geen inkoopprijs bekend: die tellen niet mee in de waarde.

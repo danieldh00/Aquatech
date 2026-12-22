@@ -106,8 +106,9 @@ describe('GebruikersView', () => {
     await button(wrapper, 'Ja, uitschakelen').trigger('click')
     await flushPromises()
     expect(calls).toContain(`POST /api/team/users/${userActive.id}/disable`)
-    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Uitgeschakeld')
     expect(button(wrapper, 'Inschakelen').exists()).toBe(true)
+    await button(wrapper, 'Annuleren').trigger('click')
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Uitgeschakeld')
   })
 
   it('resets 2FA after confirming and sends the invitation again', async () => {

@@ -106,10 +106,14 @@ onMounted(() => {
 
       <UiCard title="Gegevens">
         <dl class="pwa-details">
-          <dt>Verkoopprijs (excl. btw)</dt>
-          <dd>{{ formatCents(article.sale_price_cents) }}</dd>
-          <dt>Inkoopprijs</dt>
-          <dd>{{ formatCents(article.cost_price_cents) }}</dd>
+          <template v-if="can('gegevens.artikelprijzen')">
+            <dt>Verkoopprijs (excl. btw)</dt>
+            <dd>{{ formatCents(article.sale_price_cents) }}</dd>
+          </template>
+          <template v-if="can('gegevens.inkoopprijzen')">
+            <dt>Inkoopprijs</dt>
+            <dd>{{ formatCents(article.cost_price_cents) }}</dd>
+          </template>
           <dt>Leverancier</dt>
           <dd>{{ preferred?.supplier_name ?? '–' }}</dd>
           <dt>Locatie</dt>

@@ -76,7 +76,8 @@ const showOptions = [
   { value: 'tekort', label: 'Tekort' },
   { value: 'alle', label: 'Inclusief gearchiveerd' },
 ]
-const kindOptions = MOVEMENT_KINDS.filter((kind) => ['ontvangst', 'correctie', 'telling'].includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
+// Without the extra action only a receipt (TAK-0350).
+const kindOptions = MOVEMENT_KINDS.filter((kind) => (can('voorraad.correctie') ? ['ontvangst', 'correctie', 'telling'] : ['ontvangst']).includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
 const kindLabels = new Map<string, string>(MOVEMENT_KINDS.map((kind) => [kind.value, kind.label]))
 
 const kpis = computed(() => {
@@ -461,7 +462,7 @@ function dateTime(value: string): string {
         </form>
       </UiEditArea>
 
-      <UiEditArea right="voorraad.correctie">
+      <UiEditArea right="voorraad.bewerken">
         <form
           id="stock-booking-form"
           novalidate
@@ -495,7 +496,7 @@ function dateTime(value: string): string {
               />
             </UiField>
             <UiField
-              v-if="booking.kind === 'ontvangst'"
+              v-if="booking.kind === 'ontvangst' && can('gegevens.inkoopprijzen')"
               v-slot="{ id, describedBy, invalid }"
               label="Inkoopprijs per eenheid (€)"
               hint="Leeg = huidige inkoopprijs."
@@ -512,7 +513,7 @@ function dateTime(value: string): string {
             </UiField>
             <UiField
               v-slot="{ id, describedBy, invalid }"
-              :class="{ full: booking.kind !== 'ontvangst' }"
+              :class="{ full: booking.kind !== 'ontvangst' || !can('gegevens.inkoopprijzen') }"
               :label="booking.kind === 'correctie' ? 'Reden' : 'Notitie'"
               :required="booking.kind === 'correctie'"
               :error="errorOf('note')"

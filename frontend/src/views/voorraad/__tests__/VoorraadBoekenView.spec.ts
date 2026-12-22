@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
 import { rememberBookSelection } from '@/api/stockBooking'
 import { saveFile } from '@/utils/save-file'
 
@@ -34,7 +35,15 @@ const preview = {
 }
 const bookLinesPath = `GET /api/stock/book-lines?categories%5B%5D=${category}`
 
+/** Signs in a user with exactly these rights. */
+async function signIn(...rights: string[]) {
+  resetSessionForTests()
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights }] }))
+}
+
 describe('VoorraadBoekenView', () => {
+  beforeEach(() => signIn('voorraad.bewerken', 'voorraad.correctie', 'gegevens.inkoopprijzen'))
+
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.clearAllMocks()
@@ -93,5 +102,17 @@ describe('VoorraadBoekenView', () => {
 
     expect(calls).toContain(`GET /api/stock/book-sheet?categories%5B%5D=${category}`)
     expect(saveFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('books only a receipt, without any price, for a colleague without purchase prices (TAK-0350)', async () => {
+    await signIn('voorraad.bewerken')
+    rememberBookSelection([first])
+    const hidden = lines.slice(0, 1).map((line) => ({ article_id: line.article_id, code: line.code, name: line.name, unit: line.unit, group_code: '', group_name: '', on_hand: line.on_hand }))
+    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [`GET /api/stock/book-lines?articles%5B%5D=${first}`]: [200, { data: hidden }] })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test="book-kind"]').findAll('option').map((option) => option.text())).toEqual(['Ontvangst (erbij)'])
+    expect(wrapper.get('table.book').text()).toContain('14-1')
+    expect(wrapper.text()).not.toMatch(/prijs|transport|waarde/i)
   })
 })

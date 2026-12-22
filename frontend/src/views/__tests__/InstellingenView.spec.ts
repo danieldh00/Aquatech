@@ -84,7 +84,7 @@ describe('InstellingenView', () => {
           },
         },
       ],
-      'GET /api/team/users?status=actief&page=1&per_page=100': [200, { data: [{ id: justin, name: 'Justin', email: 'j@example.nl', phone: null, role: { key: 'beheerder', name: 'Beheerder' }, disabled: false, disabled_at: null, invite_pending: false, two_factor_enabled: false }], total: 1, page: 1, per_page: 100 }],
+      'GET /api/team/users?status=actief&page=1&per_page=100': [200, { data: [{ id: justin, name: 'Justin', email: 'j@example.nl', phone: null, role: { key: 'beheerder', name: 'Beheerder' }, rights_added: [], rights_removed: [], disabled: false, disabled_at: null, invite_pending: false, two_factor_enabled: false }], total: 1, page: 1, per_page: 100 }],
       'PUT /api/admin/settings': [200, { data: settingsMap }],
     })
     expect(wrapper.text()).toContain('Standaard collega voor klantnotities')

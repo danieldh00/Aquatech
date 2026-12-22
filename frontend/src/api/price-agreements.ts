@@ -102,7 +102,7 @@ const agreementSchema = z.object({
   note: z.nullable(z.string()),
   expired: z.boolean(),
   group_bp: z.nullable(z.int()),
-  group_price_cents: z.nullable(z.int()),
+  group_price_cents: sensitiveNullable(z.int()),
 })
 export type CustomerAgreement = z.infer<typeof agreementSchema>
 
