@@ -72,6 +72,8 @@ final class SensitiveData
                 ],
                 'fields' => ['email', 'phone', 'contact_phone', 'contact_email', 'customer_email', 'customer_phone', 'proof_email'],
             ],
+            // The address a document or link was mailed to; on purchasing routes that is a supplier or carrier.
+            ['routes' => ['quotes.*', 'workorders', 'workorders.*', 'planning.*', 'customers.*'], 'fields' => ['sent_to']],
         ],
     ];
 

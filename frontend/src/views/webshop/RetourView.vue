@@ -26,6 +26,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
@@ -52,6 +53,8 @@ const approvedQty = ref<Record<string, string>>({})
 const decisionNote = ref('')
 const restock = ref('ja')
 const refundAmount = ref('')
+/** Without this right the return is completed without a refund; a colleague pays back on the order. */
+const mayRefund = can('verkooporders.terugbetalen')
 const formError = ref<string | null>(null)
 
 const lineColumns = computed(() => [
@@ -143,7 +146,7 @@ async function complete(): Promise<void> {
   if (current === null || detail.value === null) return
   formError.value = null
   let refundCents = 0
-  if (detail.value.refundable_cents > 0) {
+  if (mayRefund && detail.value.refundable_cents > 0) {
     const cents = inputToCents(refundAmount.value)
     if (cents === undefined) {
       formError.value = 'Vul een geldig bedrag in, bijvoorbeeld 12,50.'
@@ -328,7 +331,7 @@ async function complete(): Promise<void> {
             />
           </UiField>
           <UiField
-            v-if="detail.refundable_cents > 0"
+            v-if="mayRefund && detail.refundable_cents > 0"
             v-slot="{ id, describedBy, invalid }"
             label="Terug te betalen (incl. btw)"
             :hint="`Voorstel ${formatCents(detail.suggested_refund_cents)}, hoogstens ${formatCents(detail.refundable_cents)}. Leeg of 0 betaalt niets terug.`"
@@ -349,6 +352,12 @@ async function complete(): Promise<void> {
           class="wo-muted"
         >
           Er is geen online betaling om terug te betalen.
+        </p>
+        <p
+          v-else-if="!mayRefund"
+          class="wo-muted"
+        >
+          Terugbetalen mag jij niet. Een collega met het recht Terugbetalen doet dat op de bestelling.
         </p>
         <UiAlert
           v-if="formError || completing.error.value"

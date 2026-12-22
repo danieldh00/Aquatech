@@ -342,7 +342,7 @@ async function submitNew(): Promise<void> {
       Terughalen
     </UiButton>
     <UiButton
-      v-if="can('klanten.volledig')"
+      v-if="mayManage"
       class="small"
       @click="openDelete"
     >

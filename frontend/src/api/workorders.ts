@@ -4,7 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
-import { sensitiveText } from './sensitive'
+import { sensitiveNullable, sensitiveText } from './sensitive'
 
 /**
  * Werkorders (ADR 0080): list, detail, change and plan, booked hours and used material, the invoice from a work order
@@ -129,7 +129,7 @@ const shareSchema = z.object({
   shared_at: z.nullable(z.string()),
   viewed_at: z.nullable(z.string()),
   sent_at: z.nullable(z.string()),
-  sent_to: z.nullable(z.string()),
+  sent_to: sensitiveNullable(z.string()),
 })
 export type AppointmentShare = z.infer<typeof shareSchema>
 

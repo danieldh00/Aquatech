@@ -43,7 +43,7 @@ const AREA_LABELS: Readonly<Record<string, string>> = {
 
 const team = can('plannen.alle')
 const approver = can('plannen.goedkeuren')
-const admin = can('plannen.volledig')
+const admin = can('plannen.volledig+plannen.alle')
 const quotes = can('offertes.bewerken')
 
 const plans = ref<PlanRow[]>([])

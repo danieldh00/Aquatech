@@ -219,7 +219,7 @@ function isNeeded(right: Right): boolean {
 }
 
 .rm-levels label.on {
-  color: #fff;
+  color: var(--color-accent-text);
   background: var(--at-navy);
 }
 

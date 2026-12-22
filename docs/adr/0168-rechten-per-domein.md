@@ -21,7 +21,9 @@ returns, content, settings) needed `beheer`.
    Whoever edits a record must see all its fields (`DATA_NEEDS`), otherwise saving would wipe what was hidden.
 4. **Lossless conversion.** Migration 0653 gives each old right the full level of the domains it covered, with
    the data it showed. A role never loses access; narrowing is up to the administrator. A picker gets no more than
-   before: no orders, stock levels or contact details outside the pick screens.
+   before: no orders, stock levels or contact details outside the pick screens. Paying money back needs
+   `verkooporders.terugbetalen` on every path, also while completing a return; the timeline and purging of plans need
+   `plannen.alle` next to `plannen.volledig`.
 5. **Screens follow the same keys.** Without `bewerken` a screen is read-only (`UiEditArea`), columns with hidden data
    disappear, and Beheer shows only the entries a role may open.
 6. **2FA** is mandatory with `beheer`, `instellingen.*` and `systeem.*`. The mail account (Microsoft 365) stays with `beheer`:

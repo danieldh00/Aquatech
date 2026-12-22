@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Returns and refunds of webshop orders (ADR 0057, 0058).
- * - /api/webshop/returns and /api/webshop/orders/{order}/refunds: staff with `beheer`, as the orders themselves.
+ * - /api/webshop/returns and /api/webshop/orders/{order}/refunds: right `verkooporders`; paying money back
+ *   (also while completing a return) needs `verkooporders.terugbetalen`.
  */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:verkooporders'])->prefix('webshop')->group(function (): void {
     Route::get('/returns', ListReturnsController::class)->name('webshop.returns.index');

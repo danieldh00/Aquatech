@@ -52,10 +52,14 @@ final class SensitiveDataTest extends TestCase
         $this->viewer = User::factory()->withRights(...$view)->withTwoFactor()->create();
     }
 
-    public function test_no_address_gives_a_purchase_price_or_margin_without_the_right(): void
+    public function test_no_address_gives_a_purchase_price_margin_or_customer_address_without_the_right(): void
     {
         $ids = $this->records();
         $leaks = [];
+        // Also catches an address under a name nobody thought of, such as sent_to.
+        $contacts = array_filter(DB::table('customers')->pluck('email')->merge(DB::table('web_orders')->pluck('email'))->unique()->all(), static fn (mixed $email): bool => is_string($email) && $email !== '');
+        DB::table('quotes')->update(['owner_id' => $this->viewer->id, 'sent_to' => DB::table('customers')->where('email', '<>', '')->value('email')]);
+        DB::table('work_orders')->update(['sent_to' => DB::table('customers')->where('email', '<>', '')->value('email')]);
         $withData = 0;
         foreach (Route::getRoutes()->getRoutes() as $route) {
             if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->uri(), 'api/')) {
@@ -66,6 +70,12 @@ final class SensitiveDataTest extends TestCase
             $response = $this->actingAs($this->viewer)->getJson('/'.$uri);
             if (! $response->isOk() || ! $response->baseResponse instanceof JsonResponse) {
                 continue;
+            }
+            foreach ($contacts as $email) {
+                if (str_contains((string) $response->getContent(), $email)) {
+                    $leaks[] = $route->uri().': address of a customer';
+                    break;
+                }
             }
             $keys = self::keys($response->json());
             $withData += $keys === [] ? 0 : 1;
@@ -147,19 +157,32 @@ final class SensitiveDataTest extends TestCase
         $supplier = self::first('suppliers');
         DB::table('sales_shipments')->where('id', $shipment)->update(['contact_name' => 'Contact', 'contact_phone' => '0612345678']);
         $order = TransportOrder::query()->create(['number' => 'TO-1', 'sales_shipment_id' => $shipment, 'supplier_id' => $supplier, 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
-        $clerk = User::factory()->withRights('magazijn.volledig', 'inkoop.inzien')->create();
+        $clerk = User::factory()->withRights('inkoop.bewerken')->create();
 
         // The mail to the carrier takes the right of the send button.
         $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => true])->assertForbidden();
         $converted = $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => false])->assertOk();
-        $this->assertSame([], array_values((array) preg_grep('/_cents$|phone$/', self::keys($converted->json()))));
+        $this->assertSame([], array_values((array) preg_grep('/revenue|phone$/', self::keys($converted->json()))));
 
-        $seen = $this->pdf($clerk, $order->id);
+        $seen = $this->pdf(User::factory()->withRights('inkoop.inzien')->create(), $order->id);
         $this->assertStringNotContainsString('0612345678', $seen);
         $this->assertStringNotContainsString('Afgesproken prijs', $seen);
         $full = $this->pdf($this->admin, $order->id);
         $this->assertStringContainsString('0612345678', $full);
         $this->assertStringContainsString('Afgesproken prijs', $full);
+    }
+
+    public function test_saving_a_sales_shipment_keeps_a_phone_number_someone_does_not_see(): void
+    {
+        $shipment = $this->records()['shipment'];
+        DB::table('sales_shipments')->where('id', $shipment)->update(['contact_phone' => '0612345678']);
+        $buyer = User::factory()->withRights('inkoop.bewerken')->create();
+
+        $this->actingAs($buyer)->putJson("/api/webshop/sales-shipments/$shipment", ['contact_name' => 'Nieuw', 'contact_phone' => ''])->assertOk();
+        $this->assertDatabaseHas('sales_shipments', ['id' => $shipment, 'contact_name' => 'Nieuw', 'contact_phone' => '0612345678']);
+
+        // A picker stays in the pick screens.
+        $this->actingAs(User::factory()->withRights('magazijn.volledig')->create())->getJson("/api/webshop/sales-shipments/$shipment")->assertForbidden();
     }
 
     public function test_customer_searches_do_not_confirm_a_hidden_email_address(): void

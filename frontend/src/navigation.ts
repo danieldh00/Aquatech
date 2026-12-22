@@ -52,7 +52,9 @@ export interface NavGroup {
 }
 
 /** Whoever may open at least one screen of Beheer sees the entry; the screens are in beheer-menu.ts. */
-const BEHEER_RIGHTS = 'instellingen.inzien|systeem.inzien|webshop.inzien|plannen.volledig|artikelen.volledig|voorraad.volledig|facturen.volledig|beheer'
+const BEHEER_ANY = 'instellingen.inzien|systeem.inzien|webshop.inzien|artikelen.volledig|voorraad.volledig|facturen.volledig|beheer'
+/** The plan screens need two rights together; `+` binds weaker than `|`, hence the list twice. */
+const BEHEER_RIGHTS = `${BEHEER_ANY}|plannen.volledig+${BEHEER_ANY}|plannen.alle`
 
 /**
  * The sidebar of the app. A converted domain adds its screens here, in the group it had in the old app.

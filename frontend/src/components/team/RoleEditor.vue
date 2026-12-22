@@ -365,7 +365,7 @@ async function remove(): Promise<void> {
   height: 24px;
   margin: 0;
   border-radius: 12px;
-  background: #8a97a3;
+  background: var(--color-text-muted);
   appearance: none;
   cursor: inherit;
 }
@@ -377,7 +377,7 @@ async function remove(): Promise<void> {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--color-surface);
   content: '';
 }
 

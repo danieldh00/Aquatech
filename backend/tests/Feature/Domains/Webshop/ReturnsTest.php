@@ -262,6 +262,20 @@ final class ReturnsTest extends TestCase
         $this->assertSame(0, StockMovement::query()->where('kind', StockMovement::RETURN)->count());
     }
 
+    public function test_completing_with_a_refund_needs_the_right_to_refund(): void
+    {
+        $order = $this->shippedOrder('online');
+        $return = $this->askReturn($order, 3);
+        $this->actingAs(User::factory()->withRights('verkooporders.retour')->create());
+        $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true])->assertOk();
+
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => false, 'refund_cents' => 1])->assertForbidden();
+        $this->assertSame(0, WebOrderRefund::query()->count());
+        $this->assertSame(0, $this->gateway->creates);
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => false, 'refund_cents' => 0])->assertOk()->assertJsonPath('return.status', 'afgerond');
+        $this->assertSame(0, WebOrderRefund::query()->count());
+    }
+
     public function test_refund_without_return_and_only_for_online_payments(): void
     {
         $onAccount = $this->shippedOrder();

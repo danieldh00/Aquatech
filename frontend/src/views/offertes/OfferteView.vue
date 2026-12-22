@@ -223,7 +223,7 @@ const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink,
       </UiCard>
 
       <UiCard
-        v-if="quote && (quote.archived_at || quote.sent_to || quote.send_error)"
+        v-if="quote && (quote.archived_at || quote.sent_at || quote.sent_to || quote.send_error)"
         title="Status"
       >
         <p>

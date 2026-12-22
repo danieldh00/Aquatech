@@ -134,7 +134,7 @@ export const quoteSchema = z.extend(summarySchema, {
   sections: z.array(sectionTotalSchema),
   lines: z.array(lineSchema),
   share: shareSchema,
-  sent_to: z.nullable(z.string()),
+  sent_to: sensitiveNullable(z.string()),
   send_error: z.nullable(z.string()),
   acceptance: z.nullable(acceptanceSchema),
   locked: z.boolean(),

@@ -196,6 +196,22 @@ final class PlanApiTest extends TestCase
         $this->deleteJson("/api/plans/{$plan->id}")->assertOk();
     }
 
+    public function test_the_timeline_and_purging_need_the_right_to_all_plans(): void
+    {
+        $this->actingAs($this->drawer());
+        $id = $this->postJson('/api/plans', ['data' => $this->drawing()])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->actingAs(User::factory()->withRights('plannen.volledig')->create());
+        foreach (['/api/admin/plan-requests', '/api/admin/plan-requests.xlsx', "/api/plans/{$id}/history"] as $uri) {
+            $this->getJson($uri)->assertForbidden();
+        }
+        $this->deleteJson("/api/plans/{$id}/purge")->assertForbidden();
+        $this->assertDatabaseHas('plans', ['id' => $id]);
+
+        $this->actingAs(User::factory()->withRights('plannen.volledig', 'plannen.alle')->create());
+        $this->getJson("/api/plans/{$id}/history")->assertOk();
+    }
+
     public function test_beheer_sees_deleted_plans_the_timeline_a_copy_and_can_purge(): void
     {
         $drawer = $this->drawer();

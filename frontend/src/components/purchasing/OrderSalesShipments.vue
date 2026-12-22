@@ -34,7 +34,7 @@ onMounted(async () => {
 <template>
   <UiCard title="Zendingen (transporteur of eigen transport)">
     <template #actions>
-      <UiButton v-if="can('verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
+      <UiButton v-if="can('verkooporders.bewerken|inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
         Zending maken
       </UiButton>
     </template>

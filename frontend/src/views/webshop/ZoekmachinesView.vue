@@ -11,6 +11,7 @@ import { useSubmit } from '@/composables/useSubmit'
 
 import KeywordListsCard from './KeywordListsCard.vue'
 import MeasurementCard from './MeasurementCard.vue'
+import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
@@ -78,7 +79,7 @@ async function submit(): Promise<void> {
       {{ saving.error.value }}
     </UiAlert>
 
-    <UiEditArea v-if="indexing !== null" right="instellingen.bewerken" note>
+    <UiEditArea v-if="indexing !== null" right="webshop.bewerken" note>
     <form
       class="stack"
       novalidate
@@ -115,10 +116,12 @@ async function submit(): Promise<void> {
       </div>
     </form>
     </UiEditArea>
-    <UiEditArea right="instellingen.bewerken">
+    <UiEditArea v-if="can('instellingen.inzien')" right="instellingen.bewerken">
     <MeasurementCard />
     </UiEditArea>
+    <UiEditArea v-if="can('artikelen.inzien')" right="artikelen.bewerken">
     <KeywordListsCard />
+    </UiEditArea>
   </div>
 </template>
 

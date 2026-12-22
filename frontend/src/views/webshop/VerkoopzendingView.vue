@@ -249,7 +249,7 @@ onMounted(async () => {
           <span v-if="shipment.customer_name">Klant {{ shipment.customer_name }}</span>
           <span v-if="shipment.planned_on">Geplande levering {{ formatDate(shipment.planned_on) }}</span>
           <UiButton
-            v-if="nextStatus && can('verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken')"
+            v-if="nextStatus && can('verkooporders.bewerken|inkoop.bewerken')"
             variant="primary"
             :busy="submit.busy.value"
             @click="advance"
@@ -259,7 +259,7 @@ onMounted(async () => {
         </div>
       </UiCard>
 
-      <UiEditArea right="verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken" note>
+      <UiEditArea right="verkooporders.bewerken|inkoop.bewerken" note>
         <UiCard title="Vervoer en aflevergegevens">
           <UiFormGrid :columns="2">
             <UiField
@@ -318,6 +318,7 @@ onMounted(async () => {
               />
             </UiField>
             <UiField
+              v-if="can('gegevens.klantcontact')"
               v-slot="{ id, describedBy }"
               label="Telefoon contact"
             >
@@ -479,7 +480,7 @@ onMounted(async () => {
         </div>
       </UiCard>
 
-      <UiEditArea v-if="shipment" right="verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken">
+      <UiEditArea v-if="shipment" right="verkooporders.bewerken|inkoop.bewerken">
         <SalesTransportCard
           :shipment="shipment"
           @changed="transportChanged"

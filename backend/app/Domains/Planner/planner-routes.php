@@ -31,8 +31,8 @@ use Illuminate\Support\Facades\Route;
  * planner code. Right `plannen` (own plans; plannen.alle for all), module `beregening`.
  * - Saving: the planner saves by itself 4 seconds after a change, hence the roomy limit (old: 900 per hour).
  * - Review: offering is for everyone with plannen; approving needs plannen.goedkeuren.
- * - Timeline, copy of an older version and purging (AVG): beheer.
- * - Sprinkler library: reading for everyone with plannen (the planner needs it), changing for beheer.
+ * - Timeline, copy of an older version and purging (AVG): plannen.volledig and plannen.alle, because these reach the plans of everyone.
+ * - Sprinkler library: reading for everyone with plannen (the planner needs it), changing needs instellingen.
  */
 Route::middleware(['auth:sanctum', 'throttle:900,60,plans', 'right:plannen', 'module:beregening'])->group(function (): void {
     Route::get('/plans', ListPlansController::class)->name('plans.index');
@@ -49,14 +49,17 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,plans-review', 'right:plannen
     Route::post('/plans/{plan}/review', ReviewPlanController::class)->whereUuid('plan')->name('plans.review');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:plannen.volledig', 'module:beregening'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:plannen.volledig', 'right:plannen.alle', 'module:beregening'])->group(function (): void {
     Route::get('/admin/plan-requests', ListPlanRequestsController::class)->name('plan-requests.index');
     Route::get('/admin/plan-requests.xlsx', ExportPlanRequestsController::class)->middleware('throttle:20,1,plan-requests-export')->name('plan-requests.export');
     Route::get('/plans/{plan}/history', PlanHistoryController::class)->whereUuid('plan')->name('plans.history');
     Route::get('/plans/{plan}/history/{entry}', PlanSnapshotController::class)->whereUuid(['plan', 'entry'])->name('plans.snapshot');
     Route::delete('/plans/{plan}/purge', PurgePlanController::class)->whereUuid('plan')->name('plans.purge');
-    Route::put('/sprinkler-library', UpdateSprinklerLibraryController::class)->withoutMiddleware('right:plannen.volledig')->middleware('right:plannen.inzien')->middleware('right:instellingen')->name('sprinkler-library.update');
-    Route::delete('/sprinkler-library', ResetSprinklerLibraryController::class)->withoutMiddleware('right:plannen.volledig')->middleware('right:plannen.inzien')->middleware('right:instellingen')->name('sprinkler-library.reset');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:plannen.inzien', 'right:instellingen', 'module:beregening'])->group(function (): void {
+    Route::put('/sprinkler-library', UpdateSprinklerLibraryController::class)->name('sprinkler-library.update');
+    Route::delete('/sprinkler-library', ResetSprinklerLibraryController::class)->name('sprinkler-library.reset');
 });
 
 /*
