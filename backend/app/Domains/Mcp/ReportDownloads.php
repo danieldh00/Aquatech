@@ -2,6 +2,7 @@
 
 namespace App\Domains\Mcp;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -19,31 +20,32 @@ final class ReportDownloads
     public const string XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     /**
-     * Keeps a report for this user. Null when the file is too large.
+     * Keeps a report for this user, with the rights it was made with. Null when the file is too large.
      *
      * @return array{token: string, fileName: string, expiresAt: int}|null
      */
-    public function put(string $userId, string $fileName, string $content): ?array
+    public function put(User $user, string $fileName, string $content): ?array
     {
         if (strlen($content) > self::MAX_BYTES) {
             return null;
         }
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $name = self::safeFileName($fileName);
-        Cache::put(self::key($token), ['user' => $userId, 'name' => $name, 'body' => base64_encode($content)], self::TTL_SECONDS);
+        Cache::put(self::key($token), ['user' => $user->id, 'rights' => self::rightsOf($user), 'name' => $name, 'body' => base64_encode($content)], self::TTL_SECONDS);
 
         return ['token' => $token, 'fileName' => $name, 'expiresAt' => time() + self::TTL_SECONDS];
     }
 
     /**
-     * The report behind a token, only for the user who made it.
+     * The report behind a token, only for the user who made it and only while the rights of that user are the same: a
+     * report holds what they allowed at that moment.
      *
      * @return array{fileName: string, content: string}|null
      */
-    public function get(string $userId, string $token): ?array
+    public function get(User $user, string $token): ?array
     {
         $entry = Cache::get(self::key($token));
-        if (! is_array($entry) || ! is_string($entry['user'] ?? null) || ! hash_equals($entry['user'], $userId)
+        if (! is_array($entry) || ! is_string($entry['user'] ?? null) || ! hash_equals($entry['user'], $user->id) || ($entry['rights'] ?? null) !== self::rightsOf($user)
             || ! is_string($entry['name'] ?? null) || ! is_string($entry['body'] ?? null)) {
             return null;
         }
@@ -60,6 +62,14 @@ final class ReportDownloads
         $base = substr(ltrim($base, '._'), 0, 80);
 
         return ($base === '' ? 'rapport' : $base).'.xlsx';
+    }
+
+    private static function rightsOf(User $user): string
+    {
+        $rights = $user->rights();
+        sort($rights);
+
+        return hash('sha256', implode(' ', $rights));
     }
 
     private static function key(string $token): string

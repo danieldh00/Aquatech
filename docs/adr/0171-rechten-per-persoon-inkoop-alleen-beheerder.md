@@ -30,7 +30,10 @@ amounts of a project, so a fitter saw either everything or no article price at a
 - Receiving goods needs the domain Voorraad. An own role with only Magazijn can no longer receive.
 - Setting article sales prices needs the purchase prices behind them, so it is for Beheerder. Transport orders of a sales
   shipment count as purchasing and are for Beheerder too.
-- `GET /api/suppliers` gives an employee with articles or stock the names only.
+- `GET /api/suppliers` gives an employee with articles or stock the names only, and searches only those.
+- The audit log leaves amounts, percentages and factors out for whoever does not see both purchase prices and job amounts,
+  and a KPI that counts leaves the amount out of its explanation.
+- A report made through the AI connection can no longer be fetched once the rights of its user changed.
 - `SensitiveDataTest` walks every GET route as a viewer, as a person with every right that can be given and as a fitter, and
   fails on a purchase price or margin in the answer.
 

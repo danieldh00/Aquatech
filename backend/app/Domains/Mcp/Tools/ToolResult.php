@@ -14,7 +14,7 @@ final class ToolResult
     /** @var array<string, list<string>> The answer fields per sensitive-data right. No tool gives cost prices or margins. */
     private const array SENSITIVE = [
         SensitiveData::ARTICLE_PRICE => ['prijsExclBtw', 'prijsInclBtw', 'offerteprijsExclBtw', 'webshop'],
-        SensitiveData::PROJECT => ['totaalInclBtw', 'totaalExclBtw', 'bedragInclBtw', 'openstaand', 'teLaat', 'totaalOpenstaand', 'totaalTeLaat', 'uurtarief'],
+        SensitiveData::PROJECT => ['totaalInclBtw', 'totaalExclBtw', 'totaalMateriaalExclBtw', 'bedragInclBtw', 'openstaand', 'teLaat', 'totaalOpenstaand', 'totaalTeLaat', 'uurtarief'],
         SensitiveData::CONTACT => ['email', 'telefoon'],
     ];
 

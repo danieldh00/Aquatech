@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Dashboard;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Dashboard\DashboardKpis;
 use App\Domains\Dashboard\KpiCatalog;
 use App\Domains\Dashboard\KpiSettings;
 use App\Domains\Settings\Modules;
@@ -222,6 +223,22 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('inkooporders wachten op ontvangst', $tiles['inkooporders_open']['detail']);
         $this->assertSame(2, $tiles['bezetting']['value']);
         $this->assertSame('werkorders ingepland, 0 uitvoerders (07-13/12)', $tiles['bezetting']['detail']);
+    }
+
+    public function test_a_counting_kpi_shows_no_amount_without_the_right_on_job_amounts(): void
+    {
+        $this->quote('verzonden', 100000);
+        $this->quote('akkoord', 250000, ['responded_at' => '2026-12-05 10:00:00+00']);
+        app(Settings::class)->set(KpiSettings::KEY, ['items' => array_map(static fn (string $key): array => ['key' => $key, 'enabled' => true], ['offertes', 'offertes_akkoord', 'webshop_nieuw']), 'period' => 'maand']);
+        $details = function (string ...$rights): array {
+            $user = User::factory()->withRights('rapportages.inzien', 'offertes.inzien', 'verkooporders.inzien', ...$rights)->create();
+
+            return array_column(app(DashboardKpis::class)->for($user), 'detail', 'key');
+        };
+
+        $this->assertStringNotContainsString('€', implode(' ', $details()));
+        $this->assertSame('wachten op antwoord', $details()['offertes']);
+        $this->assertSame('€ 1.000,00 excl. btw wacht op antwoord', $details('gegevens.projectbedragen')['offertes']);
     }
 
     public function test_the_profit_tiles_say_when_more_work_orders_are_invoiced_than_they_count(): void

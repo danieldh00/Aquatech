@@ -85,5 +85,5 @@ test('the button Menu opens the whole main menu over the drawing and leaves the 
   await menu.getByRole('button', { name: 'Menu sluiten' }).click()
   await expect(menu).toBeHidden()
   // Nothing of the top bar falls outside the window.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.querySelector('.topbar')!.scrollWidth <= window.innerWidth)).toBe(true)
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.topbar')?.scrollWidth ?? Infinity) <= window.innerWidth)).toBe(true)
 })

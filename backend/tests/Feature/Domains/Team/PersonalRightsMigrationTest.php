@@ -48,6 +48,20 @@ final class PersonalRightsMigrationTest extends TestCase
         $this->assertSame(Rights::forAdmin(), $has('beheerder'));
     }
 
+    public function test_down_gives_the_one_sales_prices_right_back(): void
+    {
+        DB::table('roles')->where('key', 'planner')->update(['rights' => json_encode(['artikelen.inzien', 'gegevens.artikelprijzen', 'gegevens.projectbedragen'])]);
+        DB::table('roles')->where('key', 'picker')->update(['rights' => json_encode(['artikelen.inzien', 'gegevens.artikelprijzen'])]);
+        $migration = require database_path('migrations/0655_add_rights_per_person_and_lock_purchasing.php');
+        $this->assertIsObject($migration);
+        $this->assertTrue(method_exists($migration, 'down'));
+        $migration->down();
+
+        $this->assertFalse(Schema::hasColumn('users', 'right_changes'));
+        $this->assertSame(['artikelen.inzien', 'gegevens.verkoopprijzen'], $this->stored('planner'));
+        $this->assertSame(['artikelen.inzien'], $this->stored('picker'));
+    }
+
     /**
      * @param  list<string>  $old
      * @return list<string>

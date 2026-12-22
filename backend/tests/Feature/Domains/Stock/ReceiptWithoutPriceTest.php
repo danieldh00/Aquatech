@@ -91,6 +91,20 @@ final class ReceiptWithoutPriceTest extends TestCase
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $priced)], self::JSON)->assertOk();
     }
 
+    public function test_the_article_import_refuses_every_heading_it_reads_as_a_price(): void
+    {
+        $article = $this->article('A.1', 210);
+        $before = DB::table('articles')->where('id', $article->id)->first();
+        $this->actingAs(User::factory()->staff()->create());
+
+        foreach (['Transport' => '9,99', 'Modus' => 'factor', 'Kostpr.ijs' => '9,99', 'Verkooppr ijs' => '9,99', 'Fac tor' => '3'] as $heading => $value) {
+            $file = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Code', $heading], 'rows' => [['A.1', $value]]]]);
+            $answer = (string) $this->post('/api/articles/import', ['apply' => '1', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $file)], self::JSON)->assertUnprocessable()->getContent();
+            $this->assertStringContainsString($heading, $answer);
+        }
+        $this->assertEquals($before, DB::table('articles')->where('id', $article->id)->first());
+    }
+
     private function receiver(): void
     {
         $this->actingAs(User::factory()->withRole('picker')->withRightChanges(['voorraad.bewerken'])->create());

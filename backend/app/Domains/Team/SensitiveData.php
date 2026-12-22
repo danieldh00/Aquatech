@@ -35,6 +35,9 @@ final class SensitiveData
     /** A heading of an Excel file with money in it: a price, value, cost, margin, factor, discount or amount. */
     private const string MONEY_HEADING = '/prijs|waarde|kosten|marge|factor|korting|bedrag/i';
 
+    /** A field of the audit log with money in it, or with the factor or percentage behind it. */
+    private const string AUDIT_AMOUNT = '/_(cents|pct|bp)$|^(total|promo_value)$|price_factor|default_factor/';
+
     /** Stands for every field that ends in `_cents`, except the price of an article: that one has its own right. */
     private const string ANY_AMOUNT = '*_cents';
 
@@ -156,6 +159,28 @@ final class SensitiveData
     }
 
     /**
+     * The context of an audit entry without the amounts, for someone who does not see them all: an entry can be about any
+     * domain, so there is no telling whether an amount in it is a purchase or a sale.
+     *
+     * @param  array<array-key, mixed>  $context
+     * @return array<array-key, mixed>
+     */
+    public static function auditContext(array $context, ?User $user): array
+    {
+        if (! self::hides(self::PURCHASE, $user) && ! self::hides(self::PROJECT, $user)) {
+            return $context;
+        }
+        $visible = [];
+        foreach ($context as $name => $value) {
+            if (! is_string($name) || preg_match(self::AUDIT_AMOUNT, $name) !== 1) {
+                $visible[$name] = is_array($value) ? self::auditContext($value, $user) : $value;
+            }
+        }
+
+        return $visible;
+    }
+
+    /**
      * @param  array<string, true>  $hidden
      */
     private static function matches(string $name, array $hidden): bool
@@ -197,13 +222,21 @@ final class SensitiveData
      * The headings with money in a file from someone who works without prices: such a file is refused as a whole, so
      * nobody thinks that a price in it was taken over (Melding: TAK-0350).
      *
-     * @param  list<string>  $headings
+     * The heading is also judged by its letters only, because the imports read it that way ("Verkooppr ijs").
+     *
+     * @param  array<int, string>  $headings
+     * @param  list<int>  $priceColumns  indexes of columns the import reads as a price, whatever their heading looks like
      *
      * @throws SpreadsheetException naming the columns to take out
      */
-    public static function refuseMoneyColumns(array $headings, ?User $user): void
+    public static function refuseMoneyColumns(array $headings, ?User $user, array $priceColumns = []): void
     {
-        $found = self::hides(self::PURCHASE, $user) ? array_values(array_filter($headings, static fn (string $heading): bool => preg_match(self::MONEY_HEADING, $heading) === 1)) : [];
+        if (! self::hides(self::PURCHASE, $user)) {
+            return;
+        }
+        $found = array_filter($headings, static fn (string $heading, int $index): bool => in_array($index, $priceColumns, true)
+            || preg_match(self::MONEY_HEADING, $heading) === 1
+            || preg_match(self::MONEY_HEADING, (string) preg_replace('/[^\p{L}]/u', '', $heading)) === 1, ARRAY_FILTER_USE_BOTH);
         if ($found !== []) {
             throw new SpreadsheetException(TeamText::get('import_money_columns', ['columns' => implode(', ', $found)]));
         }
