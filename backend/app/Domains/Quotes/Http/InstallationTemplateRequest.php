@@ -16,7 +16,7 @@ final class InstallationTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'template' => ['required', 'array:id,name,kind,unit,unit_minutes_hundredths,unit_amount_cents,parts'],
+            'template' => ['required', 'array:id,name,kind,unit,unit_minutes_hundredths,unit_amount_cents,parts,choices,time_choice'],
             'template.id' => ['nullable', 'string', 'max:40'],
             'template.name' => ['required', 'string', 'max:120'],
             'template.kind' => ['required', Rule::in(['materiaal_werk', 'werk'])],
@@ -24,6 +24,7 @@ final class InstallationTemplateRequest extends FormRequest
             'template.unit_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationInput::MAX_MINUTES],
             'template.unit_amount_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             ...QuoteRequest::partRules('template.parts', InstallationTemplates::MAX_PARTS),
+            ...QuoteRequest::choiceRules('template'),
         ];
     }
 
@@ -32,7 +33,7 @@ final class InstallationTemplateRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['template.name' => 'naam', 'template.unit' => 'eenheid', 'template.parts.*.description' => 'omschrijving', 'template.parts.*.quantity' => 'aantal'];
+        return ['template.name' => 'naam', 'template.unit' => 'eenheid', 'template.parts.*.description' => 'omschrijving', 'template.parts.*.quantity' => 'aantal', 'template.choices.*.name' => 'naam van de keuze'];
     }
 
     /**

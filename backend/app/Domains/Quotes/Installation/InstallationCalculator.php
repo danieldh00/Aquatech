@@ -22,7 +22,7 @@ use App\Support\Money;
  * @phpstan-import-type QuotingSettings from QuoteSettings
  *
  * @phpstan-type PartCalc array{amount_cents: int, minutes_hundredths: int}
- * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, missing: int, parts: array<string, PartCalc>}
+ * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, missing: int, parts: array<string, PartCalc>, rows: array<string, PartCalc>}
  * @phpstan-type WorkLine array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, base_unit_price_cents: int|null, price_manual: bool, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool, minutes_hundredths: int|null, time_manual: bool, post: Post|null, calc?: PostCalc}
  * @phpstan-type Result array{hourly_rate_cents: int, normal_minutes_hundredths: int, expected_minutes_hundredths: int, labour_cents: int, missing: int, km_rate_missing: bool, unplaced: array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}, travel: array{amount_cents: int, days: int, vans: int, installers: int, km_hundredths: int, minutes_hundredths: int, km_rate_cents: int, hour_rate_cents: int, km_cents: int, hours_cents: int}, own_crew_result: array<string, int>, crew_prices: list<array{installers: int, days: int, price_cents: int}>}
  */
@@ -212,13 +212,29 @@ final class InstallationCalculator
             if ($post === null) {
                 continue;
             }
-            $normal = $post['unit_minutes_hundredths'] === null ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
+            $combined = $post['rows'] !== [];
+            $normal = $post['unit_minutes_hundredths'] === null || $combined ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
             $material = 0;
             $other = 0;
             $missing = 0;
             $calcs = [];
+            $waiting = array_column($post['rows'], 'quantity_hundredths', 'key');
             foreach ($post['parts'] as $part) {
                 $calcs[$part['key']] = self::partCalc($part);
+                if ($combined && $part['kind'] === 'artikel' && $part['row'] !== null) {
+                    // The set of a combination has one time: that of the article in the field the time depends on.
+                    $decides = $part['choice'] === $post['time_choice'] && isset($waiting[$part['row']]);
+                    $minutes = $decides ? Money::mulDiv($waiting[$part['row']], $part['minutes_hundredths'] ?? $post['unit_minutes_hundredths'] ?? 0, 100) : 0;
+                    if ($decides) {
+                        unset($waiting[$part['row']]);
+                        $missing += $part['minutes_hundredths'] === null ? 1 : 0;
+                    }
+                    $calcs[$part['key']]['minutes_hundredths'] = $minutes;
+                    $material += $calcs[$part['key']]['amount_cents'];
+                    $normal += $minutes;
+
+                    continue;
+                }
                 if ($part['kind'] === 'arbeid') {
                     $normal += $calcs[$part['key']]['minutes_hundredths'];
 
@@ -232,9 +248,22 @@ final class InstallationCalculator
                 }
                 $material += $cents;
                 // A post with its own time per unit (template) counts that time instead of the times of its articles.
-                if ($post['unit_minutes_hundredths'] === null) {
+                if ($combined || $post['unit_minutes_hundredths'] === null) {
                     $normal += $calcs[$part['key']]['minutes_hundredths'];
                     $missing += $part['minutes_hundredths'] === null ? 1 : 0;
+                }
+            }
+            $rows = [];
+            foreach ($post['rows'] as $row) {
+                // A combination without a choice in that field yet counts the default time.
+                $minutes = Money::mulDiv($waiting[$row['key']] ?? 0, $post['unit_minutes_hundredths'] ?? 0, 100);
+                $normal += $minutes;
+                $rows[$row['key']] = ['amount_cents' => 0, 'minutes_hundredths' => $minutes];
+            }
+            foreach ($post['parts'] as $part) {
+                if ($part['row'] !== null && isset($rows[$part['row']])) {
+                    $rows[$part['row']]['amount_cents'] += $part['kind'] === 'arbeid' ? 0 : $calcs[$part['key']]['amount_cents'];
+                    $rows[$part['row']]['minutes_hundredths'] += $calcs[$part['key']]['minutes_hundredths'];
                 }
             }
             $links = [];
@@ -259,7 +288,7 @@ final class InstallationCalculator
             $lines[$index]['code'] = null;
             $lines[$index]['calc'] = [
                 'normal_minutes_hundredths' => $normal, 'expected_minutes_hundredths' => $expected, 'material_cents' => $material, 'labour_cents' => $labour,
-                'correction_cents' => 0, 'other_cents' => $other, 'calculated_cents' => $material + $labour + $other, 'missing' => $missing, 'parts' => $calcs,
+                'correction_cents' => 0, 'other_cents' => $other, 'calculated_cents' => $material + $labour + $other, 'missing' => $missing, 'parts' => $calcs, 'rows' => $rows,
             ];
             if ($post['amount_cents'] === null && $labour !== 0) {
                 $correctable[$index] = $labour;

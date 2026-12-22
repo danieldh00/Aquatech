@@ -10,7 +10,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { centsToInput, numberToInput } from '@/utils/money'
 import {
-  blankInstallation, blankPart, blankPost, helperForm, inputToNumber, installationForm, installationToSend, newKey, postForm,
+  blankInstallation, blankPart, blankPost, countsTime, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
   type InstallationForm, type PartForm, type PostForm,
 } from './installation-form'
 import type { LineForm } from './useQuoteEditor'
@@ -123,7 +123,7 @@ export function useInstallation(host: Host) {
   /** A post copied inside this quote, with keys of its own. */
   function copyPost(line: LineForm): void {
     if (line.post === null) return
-    const post: PostForm = { ...line.post, links: [], parts: line.post.parts.map((part) => ({ ...part, key: newKey(), plan_key: null })) }
+    const post: PostForm = { ...line.post, links: [], rows: line.post.rows.map((row) => ({ ...row })), parts: line.post.parts.map((part) => ({ ...part, key: newKey(), plan_key: null })) }
     const copy = pushPost(`${line.description} (kopie)`, line.section, post)
     copy.note = line.note
   }
@@ -133,8 +133,9 @@ export function useInstallation(host: Host) {
     line.post.kind = kind
     // "Alleen werk" has no articles: they wait in "Nog in te delen" instead of getting lost.
     if (kind === 'werk') {
-      work.unplaced.push(...line.post.parts.filter((part) => part.kind === 'artikel'))
-      line.post.parts = line.post.parts.filter((part) => part.kind !== 'artikel')
+      const parts = line.post.parts.map((part) => ({ ...part, ...NO_ROW }))
+      work.unplaced.push(...parts.filter((part) => part.kind === 'artikel'))
+      Object.assign(line.post, { parts: parts.filter((part) => part.kind !== 'artikel'), choices: [], time_choice: null, rows: [] })
     }
   }
 
@@ -159,7 +160,7 @@ export function useInstallation(host: Host) {
     return { ...blankPart('artikel'), ...articleFields(hit) }
   }
 
-  function articleFields(hit: ArticleHit): Partial<PartForm> {
+  function articleFields(hit: Pick<ArticleHit, 'id' | 'code' | 'name' | 'unit' | 'unit_price_cents' | 'minutes_hundredths'>): Partial<PartForm> {
     return {
       article_id: hit.id, code: hit.code ?? '', description: hit.name, unit: hit.unit ?? '', price: centsToInput(hit.unit_price_cents), price_manual: false,
       minutes: numberToInput(hit.minutes_hundredths), time_manual: false,
@@ -210,11 +211,12 @@ export function useInstallation(host: Host) {
   /** Opens the first article without an installation time and puts the cursor in its field. */
   async function goToMissing(): Promise<void> {
     for (const line of lines.value) {
-      const part = line.section === 'materiaal' && lacksTime(line) ? line : line.post?.parts.find((candidate) => candidate.kind === 'artikel' && lacksTime(candidate))
+      const part = line.section === 'materiaal' && lacksTime(line) ? line : line.post?.parts.find((candidate) => candidate.kind === 'artikel' && lacksTime(candidate) && line.post !== null && countsTime(line.post, candidate))
       if (part === undefined) continue
       if (line.post !== null) openPosts.value = new Set([...openPosts.value, line.id])
       await nextTick()
       const field = document.getElementById(timeFieldId(part.key))
+      field?.closest('details')?.setAttribute('open', '')
       field?.scrollIntoView({ block: 'center' })
       field?.focus()
       return
@@ -259,6 +261,7 @@ export function useInstallation(host: Host) {
   /** Moves a part of a post to another post, or back to "Nog in te delen" with an empty target. */
   function movePart(from: LineForm, part: PartForm, target: string): void {
     removePart(from, part.key)
+    Object.assign(part, NO_ROW)
     if (target === '') {
       const same = part.plan_key === null ? undefined : work.unplaced.find((waiting) => waiting.plan_key === part.plan_key)
       if (same === undefined) work.unplaced.push(part)
@@ -465,7 +468,7 @@ export function useInstallation(host: Host) {
     work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, fillInstallation,
     draftInstallation: () => installationToSend(work, seesCrew.value),
     openPosts, togglePost, calcOf, addPost, addLabourPost, templateChoice, templateQuantity, addFromTemplate, copyPost, setPostKind, typeExpected, resetExpected,
-    addPart, addArticle, removePart, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
+    addPart, addArticle, articleFields, removePart, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
     selected, selectedParts, toggleSelected, placeOptions, place, movePart, splitPart, linkArticle, suggestPlaces,
     planChanges, planOpen, askPlanUpdate, confirmPlanUpdate,
     travelMessage, travelBusy, lookUpTravel, typeTravel, callOutLine, workAddress,

@@ -9,8 +9,13 @@ use Illuminate\Support\Str;
  * a post on a quote line, its parts, and the installation block of the quote. Quantities and minutes are whole numbers
  * in hundredths, money in cents, percentages in basis points. Unknown keys never survive.
  *
- * @phpstan-type Part array{key: string, kind: 'artikel'|'kosten'|'arbeid', article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, price_manual: bool, minutes_hundredths: int|null, time_manual: bool, note: string|null, plan_key: string|null}
- * @phpstan-type Post array{kind: 'materiaal_werk'|'werk', situation: string|null, situation_text: string|null, quantity_hundredths: int|null, unit: string|null, unit_minutes_hundredths: int|null, expected_minutes_hundredths: int|null, expected_basis_hundredths: int|null, reason: string|null, amount_cents: int|null, links: list<string>, parts: list<Part>}
+ * A post from a template with choice fields (Melding: TAK-0367) keeps those fields in `choices` and one entry in `rows` per
+ * combination; the chosen articles are ordinary parts that name their row and field, with the quantity per unit.
+ *
+ * @phpstan-type Choice array{key: string, name: string, category_id: string|null, article_ids: list<string>, default_article_id: string|null, quantity_hundredths: int}
+ * @phpstan-type Row array{key: string, quantity_hundredths: int}
+ * @phpstan-type Part array{key: string, kind: 'artikel'|'kosten'|'arbeid', article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, price_manual: bool, minutes_hundredths: int|null, time_manual: bool, note: string|null, plan_key: string|null, row: string|null, choice: string|null, per_unit_hundredths: int|null}
+ * @phpstan-type Post array{kind: 'materiaal_werk'|'werk', situation: string|null, situation_text: string|null, quantity_hundredths: int|null, unit: string|null, unit_minutes_hundredths: int|null, expected_minutes_hundredths: int|null, expected_basis_hundredths: int|null, reason: string|null, amount_cents: int|null, links: list<string>, parts: list<Part>, choices: list<Choice>, time_choice: string|null, rows: list<Row>}
  * @phpstan-type Travel array{mode: 'verdelen'|'regel'|'niet', km_hundredths: int|null, minutes_hundredths: int|null, manual: bool, installers: int|null, days: int|null, vans: int|null}
  * @phpstan-type Helper array{key: string, name: string, cost_rate_cents: int, tempo_pct: int, days: int|null}
  * @phpstan-type Company array{key: string, name: string, hourly: bool, amount_cents: int, hours_hundredths: int, travel_cents: int}
@@ -20,6 +25,12 @@ use Illuminate\Support\Str;
 final class InstallationInput
 {
     public const int MAX_PARTS = 200;
+
+    public const int MAX_CHOICES = 10;
+
+    public const int MAX_CHOICE_ARTICLES = 100;
+
+    public const int MAX_ROWS = 50;
 
     public const int MAX_CREW = 20;
 
@@ -41,13 +52,20 @@ final class InstallationInput
                 $links[] = mb_substr($link, 0, 40);
             }
         }
-        $parts = self::parts($raw['parts'] ?? null);
+        $choices = $kind === 'werk' ? [] : self::choices($raw['choices'] ?? null);
+        $rows = $choices === [] ? [] : self::rows($raw['rows'] ?? null);
+        $fields = array_column($choices, 'key');
+        $rowKeys = array_column($rows, 'key');
+        // A part belongs to a combination only as long as that row exists.
+        $parts = array_map(static fn (array $part): array => in_array($part['row'], $rowKeys, true)
+            ? [...$part, 'choice' => in_array($part['choice'], $fields, true) ? $part['choice'] : null]
+            : [...$part, 'row' => null, 'choice' => null, 'per_unit_hundredths' => null], self::parts($raw['parts'] ?? null));
 
         return [
             'kind' => $kind,
             'situation' => is_string($situation) && array_key_exists($situation, self::SITUATIONS) ? $situation : null,
             'situation_text' => self::text($raw['situation_text'] ?? null, 300),
-            'quantity_hundredths' => self::int($raw['quantity_hundredths'] ?? null, 0, 100_000_000),
+            'quantity_hundredths' => $rows === [] ? self::int($raw['quantity_hundredths'] ?? null, 0, 100_000_000) : min(100_000_000, array_sum(array_column($rows, 'quantity_hundredths'))),
             'unit' => self::text($raw['unit'] ?? null, 12),
             'unit_minutes_hundredths' => self::int($raw['unit_minutes_hundredths'] ?? null, 0, self::MAX_MINUTES),
             'expected_minutes_hundredths' => self::int($raw['expected_minutes_hundredths'] ?? null, 0, self::MAX_MINUTES),
@@ -57,7 +75,56 @@ final class InstallationInput
             'links' => array_slice($links, 0, self::MAX_PARTS),
             // Work only: no articles.
             'parts' => $kind === 'werk' ? array_values(array_filter($parts, static fn (array $part): bool => $part['kind'] !== 'artikel')) : $parts,
+            'choices' => $choices,
+            'time_choice' => in_array($raw['time_choice'] ?? null, $fields, true) ? $raw['time_choice'] : ($fields[0] ?? null),
+            'rows' => $rows,
         ];
+    }
+
+    /**
+     * The choice fields of a template: a name, where to choose from (a category or a list of articles), the default and
+     * the quantity per unit.
+     *
+     * @return list<Choice>
+     */
+    public static function choices(mixed $raw): array
+    {
+        $choices = [];
+        foreach (is_array($raw) ? array_slice(array_values($raw), 0, self::MAX_CHOICES) : [] as $entry) {
+            $name = is_array($entry) ? self::text($entry['name'] ?? null, 60) : null;
+            if (! is_array($entry) || $name === null) {
+                continue;
+            }
+            $key = self::key($entry['key'] ?? null);
+            $articles = is_array($entry['article_ids'] ?? null) ? array_filter($entry['article_ids'], static fn (mixed $id): bool => is_string($id) && Str::isUuid($id)) : [];
+            $category = self::uuid($entry['category_id'] ?? null);
+            $choices[] = [
+                'key' => in_array($key, array_column($choices, 'key'), true) ? self::key(null) : $key,
+                'name' => $name,
+                'category_id' => $category,
+                'article_ids' => $category === null ? array_slice(array_values(array_unique($articles)), 0, self::MAX_CHOICE_ARTICLES) : [],
+                'default_article_id' => self::uuid($entry['default_article_id'] ?? null),
+                'quantity_hundredths' => self::int($entry['quantity_hundredths'] ?? null, 0, 100_000_000) ?? 100,
+            ];
+        }
+
+        return $choices;
+    }
+
+    /**
+     * @return list<Row>
+     */
+    private static function rows(mixed $raw): array
+    {
+        $rows = [];
+        foreach (is_array($raw) ? array_slice(array_values($raw), 0, self::MAX_ROWS) : [] as $entry) {
+            $key = is_array($entry) ? self::key($entry['key'] ?? null) : '';
+            if (is_array($entry) && ! in_array($key, array_column($rows, 'key'), true)) {
+                $rows[] = ['key' => $key, 'quantity_hundredths' => self::int($entry['quantity_hundredths'] ?? null, 0, 100_000_000) ?? 0];
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -94,12 +161,11 @@ final class InstallationInput
         $kind = match ($raw['kind'] ?? null) {
             'kosten' => 'kosten', 'arbeid' => 'arbeid', default => 'artikel',
         };
-        $articleId = $raw['article_id'] ?? null;
 
         return [
             'key' => self::key($raw['key'] ?? null),
             'kind' => $kind,
-            'article_id' => $kind === 'artikel' && is_string($articleId) && Str::isUuid($articleId) ? $articleId : null,
+            'article_id' => $kind === 'artikel' ? self::uuid($raw['article_id'] ?? null) : null,
             'code' => $kind === 'artikel' ? self::text($raw['code'] ?? null, 40) : null,
             'description' => (string) self::text($raw['description'] ?? null, 500),
             'quantity_hundredths' => self::int($raw['quantity_hundredths'] ?? null, 0, 100_000_000) ?? 100,
@@ -110,6 +176,9 @@ final class InstallationInput
             'time_manual' => ($raw['time_manual'] ?? false) === true || $kind === 'arbeid',
             'note' => self::text($raw['note'] ?? null, 300),
             'plan_key' => self::text($raw['plan_key'] ?? null, 80),
+            'row' => self::text($raw['row'] ?? null, 40),
+            'choice' => self::text($raw['choice'] ?? null, 40),
+            'per_unit_hundredths' => self::int($raw['per_unit_hundredths'] ?? null, 0, 100_000_000),
         ];
     }
 
@@ -208,6 +277,11 @@ final class InstallationInput
     private static function key(mixed $value): string
     {
         return is_string($value) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $value) === 1 ? $value : Str::lower(Str::random(10));
+    }
+
+    private static function uuid(mixed $value): ?string
+    {
+        return is_string($value) && Str::isUuid($value) ? $value : null;
     }
 
     private static function int(mixed $value, int $min, int $max): ?int

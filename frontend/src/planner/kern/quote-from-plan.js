@@ -113,12 +113,14 @@ export function fromPlan(plan, lib, profile = {}) {
     price: round2(row.price * (1 + (row.shop ? 0 : markup))), vat,
   }));
 
+  // Work follows the whole plan: a part outside the own assortment has to be fitted as well.
+  const planned = [...rows, ...(rows.missing || [])];
   /**
-   * Totaal aantal van de stuklijstregels waarvan de code past.
+   * Totaal aantal van de onderdelen van het plan waarvan de code past.
    * @param {RegExp} pattern Patroon voor de artikelcode.
    * @returns {number} Het aantal.
    */
-  const quantityOf = (pattern) => rows.filter((row) => pattern.test(row.code)).reduce((sum, row) => sum + row.qty, 0);
+  const quantityOf = (pattern) => planned.filter((row) => pattern.test(row.code)).reduce((sum, row) => sum + row.qty, 0);
   const pipeM = planState.calc ? planState.calc.pipes.reduce((sum, pipe) => sum + pipe.len, 0) : 0;
   const sprinklers = planState.sprinklers.length;
   const valves = quantityOf(/^VAL-24V/);
@@ -143,7 +145,7 @@ export function fromPlan(plan, lib, profile = {}) {
    */
   const labor = (description, hours, norm, covers) => {
     if (!(hours > 0)) return;
-    const codes = covers ? rows.filter((row) => covers.test(row.code)).map((row) => row.code) : [];
+    const codes = covers ? planned.filter((row) => covers.test(row.code)).map((row) => row.code) : [];
     lines.push({ id: nextId(), section: 'arbeid', code: '', description, qty: roundUpToQuarter(hours), unit: 'uur', price: rate, vat, norm, covers: codes });
   };
   labor(`Sproeiers plaatsen, aansluiten en afstellen (${sprinklers} st)`, sprinklers * LABOR.sprinkler, 'sprinkler', /^(SPR|ROT|TURB)-/);
