@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +11,8 @@ use Illuminate\Support\Str;
 /**
  * Makes a webshop order from an accepted quote (ADR 0129, as "Offerte omzetten naar bestelling" in the old app). The
  * domain Quotes builds the order (QuoteOrderConverter): lines, amounts and totals come from the quote and are never
- * priced again, so the customer pays what was accepted. The order is on account and is delivered with own transport;
+ * priced again, so the customer pays what was accepted. The order is on account when the customer may (OnAccount) and
+ * otherwise prepaid (Melding: TAK-0371), and is delivered with own transport;
  * the stock that is free is reserved, the rest waits (never a refusal for stock). A quote can be converted in parts
  * (TAK-0144): every order line remembers its quote line and the quantity of it, so the rest stays open on the quote.
  * A quote line with a fractional quantity (2,5 m) cannot be an order line with an article (orders count whole units):
@@ -26,6 +28,9 @@ final class QuoteOrderPlacer
         private readonly OrderPlacer $placer,
         private readonly OrderStock $stock,
         private readonly Tenancy $tenancy,
+        private readonly OnAccount $onAccount,
+        private readonly OrderReservations $reservations,
+        private readonly OrderPayments $payments,
     ) {}
 
     /** The first order made from this quote, if any (cancelled ones included). */
@@ -89,6 +94,7 @@ final class QuoteOrderPlacer
      */
     public function create(array $spec): array
     {
+        $onAccount = $this->onAccount->decide($spec['customer_id'], $spec['total_incl_cents'], $spec['quote_id'])['allowed'];
         $order = new WebOrder;
         $order->forceFill([
             'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -96,8 +102,9 @@ final class QuoteOrderPlacer
             'customer_group' => $spec['business'] ? 'zakelijk' : 'particulier',
             'wholesale' => false,
             'status' => WebOrder::NEW,
-            'payment_method' => WebOrder::ON_ACCOUNT,
-            'pay_status' => null,
+            'payment_method' => $onAccount ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE,
+            'pay_status' => $onAccount ? null : WebOrder::PAY_OPEN,
+            'stock_hold_until' => $onAccount ? null : $this->reservations->prepaidHoldUntil(),
             'name' => mb_substr($spec['name'], 0, 160),
             'email' => mb_substr($spec['email'], 0, 254),
             'phone' => $spec['phone'] === null ? null : mb_substr($spec['phone'], 0, 40),
@@ -154,6 +161,10 @@ final class QuoteOrderPlacer
         WebOrderLine::query()->insert($rows);
         $shortages = $this->stock->reserveAvailable($order, $stockLines);
         $this->stock->issueFractions($order, $fractions);
+        if (! $onAccount) {
+            // Keeps its part of the deposit, and is paid at once when that covers everything.
+            $this->payments->settleCovered($order);
+        }
         $orderId = $order->id;
         DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
 

@@ -110,12 +110,14 @@ trait WebshopTestHelpers
     }
 
     /**
+     * A customer who may order on account (off by default in the app, Melding: TAK-0371); the tests about that switch it off.
+     *
      * @param  array<string, mixed>  $fields
      */
     private function customer(string $group = 'particulier', array $fields = []): Customer
     {
         $customer = new Customer;
-        $customer->forceFill(['name' => 'Klant', 'customer_group' => $group, ...$fields])->save();
+        $customer->forceFill(['name' => 'Klant', 'customer_group' => $group, 'on_account_allowed' => true, ...$fields])->save();
 
         return $customer;
     }

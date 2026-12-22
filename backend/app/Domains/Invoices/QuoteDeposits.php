@@ -19,11 +19,14 @@ final class QuoteDeposits
 {
     /**
      * The deposit still to deduct per VAT rate, highest rate first. Inside a transaction the quote is locked for
-     * deposits until the commit, so two invoices made at the same moment never deduct the same deposit.
+     * deposits until the commit, so two invoices made at the same moment never deduct the same deposit. What a prepaid
+     * order of the quote keeps for itself (`deposit_deduction`, OrderAmountDue) is not open for others until that order has
+     * its invoice, or is cancelled (Melding: TAK-0371).
      *
+     * @param  string|null  $forOrderId  the order that asks: what it keeps itself is open for it
      * @return list<OpenDeposit>
      */
-    public function open(string $quoteId): array
+    public function open(string $quoteId, ?string $forOrderId = null): array
     {
         if (DB::transactionLevel() > 0) {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quote-deposit:'.$quoteId]);
@@ -49,6 +52,14 @@ final class QuoteDeposits
             foreach (InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $deducting->keys()->all())->where('is_deposit', true)->get() as $line) {
                 $pricesIncl = (bool) $deducting->get($line->invoice_id)?->prices_incl;
                 $gross[$line->vat_rate] = ($gross[$line->vat_rate] ?? 0) - ($pricesIncl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $line->vat_rate));
+            }
+        }
+        $keeping = WebOrder::query()->select(['id', 'deposit_deduction'])->where('quote_id', $quoteId)->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])->whereNotNull('deposit_deduction')
+            ->when($forOrderId !== null, static fn ($query) => $query->whereKeyNot($forOrderId))
+            ->whereNotIn('id', Invoice::query()->select('web_order_id')->whereNotNull('web_order_id')->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id'))->get();
+        foreach ($keeping as $order) {
+            foreach ($order->deposit_deduction ?? [] as $rate => $cents) {
+                $gross[$rate] = ($gross[$rate] ?? 0) - $cents;
             }
         }
         krsort($gross);
@@ -110,6 +121,17 @@ final class QuoteDeposits
         }
 
         return $deposit['net_cents'];
+    }
+
+    /**
+     * A part of an open deposit.
+     *
+     * @param  OpenDeposit  $deposit
+     * @return OpenDeposit
+     */
+    public static function part(array $deposit, int $grossCents): array
+    {
+        return [...$deposit, 'gross_cents' => $grossCents, 'net_cents' => self::netOf($grossCents, $deposit['rate'])];
     }
 
     /** The amount excl. VAT whose amount incl. VAT is exactly $gross (as the deposit split of the quote does). */

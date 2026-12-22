@@ -50,7 +50,7 @@ final class FillTestDataTest extends TestCase
         $this->command('testdata:vullen')->assertSuccessful();
         $this->assertSame(3, Customer::query()->where('email', 'like', '%@example.test')->count());
         $this->assertSame(6, Article::query()->where('code', 'like', 'TEST-%')->count());
-        $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
+        $this->assertSame(9, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
         $this->assertSame(3, WebReturn::query()->count());
         $this->assertSame(3, Quote::query()->where('number', 'like', 'TEST-O-%')->count());
         $this->assertSame(2, WorkOrder::query()->where('number', 'like', 'TEST-WO-%')->count());
@@ -58,7 +58,7 @@ final class FillTestDataTest extends TestCase
         $this->assertEquals(50, StockLevel::query()->whereIn('article_id', Article::query()->where('code', 'TEST-SPR-10')->select('id'))->value('on_hand'));
 
         $this->command('testdata:vullen')->expectsOutput('Testdata is compleet; niets toegevoegd.')->assertSuccessful();
-        $this->assertSame(8, WebOrder::query()->count());
+        $this->assertSame(9, WebOrder::query()->count());
         $this->assertSame(1, User::query()->count());
         $this->assertSame($password, $admin->fresh()?->password);
         Mail::assertNothingOutgoing();
@@ -77,7 +77,11 @@ final class FillTestDataTest extends TestCase
         $this->postJson('/api/webshop/returns/'.$approved->id.'/complete', ['restock' => true])->assertOk()->assertJsonPath('return.status', 'afgerond');
 
         // Shipped two days ago without a return: inside the period. Shipped 30 days ago: outside it.
-        $this->assertTrue(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0004')->sole())['open']);
+        // A business customer never asks for one in the shop, but staff can enter it (ADR 0173).
+        $this->assertTrue(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0009')->sole())['open']);
+        $business = WebOrder::query()->where('number', 'TEST-W-0004')->sole();
+        $this->assertFalse(app(Returns::class)->eligibility($business)['open']);
+        $this->assertCount(2, app(Returns::class)->enterable($business));
         $this->assertFalse(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0007')->sole())['open']);
     }
 
@@ -107,7 +111,7 @@ final class FillTestDataTest extends TestCase
         $this->assertNotNull($real->fresh());
 
         $this->command('testdata:vullen --opnieuw')->assertSuccessful();
-        $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
+        $this->assertSame(9, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
     }
 
     private function command(string $command): PendingCommand

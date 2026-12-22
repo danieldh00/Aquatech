@@ -42,7 +42,10 @@ import { formatCents, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
 import OrderEditBlock from './OrderEditBlock.vue'
+import OrderPrepayment from './OrderPrepayment.vue'
+import OrderReturnEntry from './OrderReturnEntry.vue'
 import OrderShipLines from './OrderShipLines.vue'
+import OrderTerms from './OrderTerms.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './web-orders.css'
 
@@ -72,7 +75,9 @@ useRecordLabel(() => order.value?.number)
 const canRefund = computed(
   () => can('verkooporders.terugbetalen') && order.value !== null && order.value.payment_method === 'online' && order.value.pay_status === 'betaald' && (refunds.value?.refundable_cents ?? 0) > 0,
 )
-const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw' && order.value.pay_status !== 'betaald')
+const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw'
+  // Paid by the deposit of its quote alone: nothing to pay back, as long as nothing was shipped.
+  && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0 && (pick.value?.shipments.length ?? 0) === 0)))
 
 // A work order for the installation of this order (ADR 0170): it takes the material over; one per order.
 const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && !detail.value?.work_order)
@@ -364,6 +369,18 @@ async function confirmRefund(): Promise<void> {
             · groothandel
           </template>
         </p>
+        <p
+          v-if="detail?.ordered_as_business"
+          class="wo-muted"
+        >
+          Besteld als zakelijk, zonder bedenktijd
+        </p>
+        <OrderTerms
+          v-if="detail?.terms"
+          :key="order.id"
+          :order-id="order.id"
+          :terms="detail.terms"
+        />
         <p v-if="order.customer_id">
           <RouterLink :to="{ name: 'customer', params: { id: order.customer_id } }">
             Klantkaart
@@ -427,6 +444,14 @@ async function confirmRefund(): Promise<void> {
           {{ STATUS_LABELS[order.status] }}
         </p>
         <p>{{ paymentLabel(order) }}</p>
+        <OrderPrepayment
+          v-if="detail?.prepayment && order.source !== 'webshop'"
+          :key="order.id"
+          :order-id="order.id"
+          :prepayment="detail.prepayment"
+          :open="order.pay_status !== 'betaald' && order.status !== 'geannuleerd'"
+          @registered="load(order.id)"
+        />
         <p v-if="detail?.work_order">
           Werkorder
           <RouterLink
@@ -685,6 +710,11 @@ async function confirmRefund(): Promise<void> {
     <SupplierOrdersBlock
       v-if="order && can('inkoop.inzien')"
       :web-order-id="order.id"
+    />
+
+    <OrderReturnEntry
+      v-if="order.status !== 'geannuleerd'"
+      :order-id="order.id"
     />
 
     <UiCard

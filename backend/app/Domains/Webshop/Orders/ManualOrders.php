@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\AddressParser;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Models\User;
 use App\Support\Money;
@@ -18,13 +19,13 @@ use Illuminate\Support\Str;
  * Sales orders that staff enter by hand (TAK-0040: an order that came in by WhatsApp, phone, mail or at the counter).
  * The prices of the lines are those of the customer, as the shop calculates them (ShopPricer); staff may override a
  * price, which is marked, or add a free text line. Confirming makes a normal order in the number series VO-<year>-0001
- * (the shop keeps WEB), on account, with the free stock reserved and the rest waiting as backorder. A concept is not an
+ * (the shop keeps WEB), on account when the customer may (OnAccount) and otherwise prepaid, with the free stock reserved and the rest waiting as backorder. A concept is not an
  * order (OrderDraft): it has no number.
  *
  * @phpstan-type EntryInput array{customer_id: string, shipping_method: string, shipping_excl_cents: int, vat_shift: bool, lines: list<array{code?: string|null, name?: string|null, qty: int, unit_excl_cents?: int|null, vat_rate?: int|null}>}
  * @phpstan-type EntryLine array{code: string|null, article_id: string|null, base_code: string|null, name: string, unit: string, qty: int, stock_per: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, list_excl_cents: int|null, overridden: bool, price_source: string|null, available: int|null, backorder: int}
  * @phpstan-type EntryTotals array{excl_cents: int, vat_cents: int, incl_cents: int, shipping_excl_cents: int, shipping_vat_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>}
- * @phpstan-type Entry array{lines: list<EntryLine>, totals: EntryTotals, business: bool}
+ * @phpstan-type Entry array{lines: list<EntryLine>, totals: EntryTotals, business: bool, payment: array{method: string, reason: string|null}}
  */
 final class ManualOrders
 {
@@ -37,6 +38,8 @@ final class ManualOrders
         private readonly VatShift $vatShift,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
+        private readonly OnAccount $onAccount,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -126,7 +129,10 @@ final class ManualOrders
             $lines = array_map(static fn (array $line): array => [...$line, 'vat_rate' => 0, 'unit_incl_cents' => $line['unit_excl_cents'], 'line_incl_cents' => $line['line_excl_cents']], $lines);
         }
 
-        return ['lines' => $lines, 'totals' => self::totals($lines, $business, $input['shipping_excl_cents'], $input['vat_shift']), 'business' => $business];
+        $totals = self::totals($lines, $business, $input['shipping_excl_cents'], $input['vat_shift']);
+        $decision = $this->onAccount->decide($input['customer_id'], $totals['incl_cents']);
+
+        return ['lines' => $lines, 'totals' => $totals, 'business' => $business, 'payment' => ['method' => $decision['allowed'] ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE, 'reason' => $decision['reason']]];
     }
 
     /**
@@ -165,6 +171,8 @@ final class ManualOrders
         $phone = trim((string) $profile['phone']);
 
         $result = DB::transaction(function () use ($input, $details, $entry, $totals, $profile, $company, $address, $shift, $evidence, $buyer, $email, $phone): array {
+            // Decided again under the lock of the customer: another order may have used the room under the maximum.
+            $onAccount = $this->onAccount->decide($input['customer_id'], $totals['incl_cents'])['allowed'];
             $order = new WebOrder;
             $order->forceFill([
                 'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -172,8 +180,9 @@ final class ManualOrders
                 'customer_group' => $buyer->group,
                 'wholesale' => $buyer->wholesale,
                 'status' => WebOrder::NEW,
-                'payment_method' => WebOrder::ON_ACCOUNT,
-                'pay_status' => null,
+                'payment_method' => $onAccount ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE,
+                'pay_status' => $onAccount ? null : WebOrder::PAY_OPEN,
+                'stock_hold_until' => $onAccount ? null : $this->reservations->prepaidHoldUntil(),
                 'name' => mb_substr($company ?? $profile['name'], 0, 160),
                 'email' => mb_substr($email, 0, 254),
                 'phone' => $phone === '' ? null : mb_substr($phone, 0, 40),

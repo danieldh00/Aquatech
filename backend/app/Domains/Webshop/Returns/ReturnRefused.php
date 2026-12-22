@@ -15,7 +15,7 @@ final class ReturnRefused extends RuntimeException
      */
     public function __construct(public readonly int $status, public readonly string $reason, public readonly array $extra = [])
     {
-        parent::__construct(__('retouren.'.$reason));
+        parent::__construct(__('retouren.'.$reason, array_map(strval(...), array_filter($extra, is_scalar(...)))));
     }
 
     public function render(): JsonResponse

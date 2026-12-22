@@ -3,6 +3,8 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Webshop\Refunds\WebOrderRefund;
+use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,6 +26,7 @@ final class OrderPayments
         private readonly OrderConfirmations $confirmations,
         private readonly OrderReservations $reservations,
         private readonly LatePayments $latePayments,
+        private readonly OrderAmountDue $amountDue,
     ) {}
 
     /**
@@ -39,6 +42,24 @@ final class OrderPayments
         if ($order->pay_status === WebOrder::PAY_PAID) {
             throw new OrderRefused(409, 'already_paid');
         }
+        if ($this->amountDue->depositOpen($order)) {
+            throw new OrderRefused(409, 'deposit_open');
+        }
+        // The order row first, then the deposit of the quote: the same order as every other path, so they never deadlock.
+        $due = DB::transaction(function () use ($order): int {
+            $current = $this->locked($order);
+            if ($current?->pay_status === WebOrder::PAY_PAID) {
+                throw new OrderRefused(409, 'already_paid');
+            }
+            if ($current === null || $current->status !== WebOrder::NEW) {
+                throw new OrderRefused(409, 'not_payable');
+            }
+
+            return $this->amountDue->claim($current);
+        });
+        if ($due <= 0) {
+            throw new OrderRefused(409, 'not_payable');
+        }
         $redirectUrl = $this->address->orderPage($order);
         $webhookUrl = $this->address->webhook($order);
         if (! $this->gateway->available() || $redirectUrl === null || $webhookUrl === null) {
@@ -49,7 +70,7 @@ final class OrderPayments
             ->select(WebOrderPayment::COLUMNS)
             ->where('web_order_id', $order->id)
             ->where('status', 'open')
-            ->where('amount_cents', $order->total_incl_cents)
+            ->where('amount_cents', $due)
             ->whereNotNull('checkout_url')
             ->latest()
             ->first();
@@ -77,7 +98,8 @@ final class OrderPayments
         $this->reservations->holdForPayment($order);
 
         try {
-            $payment = $this->gateway->create($order, $redirectUrl, $webhookUrl);
+            // The provider asks what is due: for an order from a quote its deposit comes off.
+            $payment = $this->gateway->create((clone $order)->forceFill(['total_incl_cents' => $due]), $redirectUrl, $webhookUrl);
         } catch (PaymentProviderError $error) {
             Log::warning('Webshop payment could not start', ['order' => $order->number, 'error' => $error->getMessage()]);
             $this->undoReopen($order, $reopened);
@@ -90,12 +112,15 @@ final class OrderPayments
             throw new OrderRefused(502, 'payment_provider_error');
         }
 
-        DB::transaction(function () use ($order, $payment): void {
+        DB::transaction(function () use ($order, $payment, $due): void {
             // Cancelled while the provider was asked: do not store the payment. The visitor never got its page, so
             // nobody pays it and it expires unused at the provider.
             // Also when a parallel start gave the stock back after a provider error (undoReopen): then this order
             // holds no stock and must not become payable.
             $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['status', 'pay_status']);
+            if ($current?->pay_status === WebOrder::PAY_PAID) {
+                throw new OrderRefused(409, 'already_paid');
+            }
             if ($current === null || $current->status !== WebOrder::NEW || $current->pay_status === WebOrder::PAY_EXPIRED) {
                 throw new OrderRefused(409, 'not_payable');
             }
@@ -104,7 +129,7 @@ final class OrderPayments
                 'web_order_id' => $order->id,
                 'provider_id' => $payment->id,
                 'status' => $payment->status,
-                'amount_cents' => $order->total_incl_cents,
+                'amount_cents' => $due,
                 'checkout_url' => $payment->checkoutUrl,
             ])->save();
             DB::table('web_orders')
@@ -197,30 +222,140 @@ final class OrderPayments
         return is_string($status) ? $status : null;
     }
 
+    /**
+     * Staff saw the bank payment of a prepaid order (Melding: TAK-0371): the order is paid now, with the same consequences
+     * as an online payment. A running online payment is looked up first; when that one is paid after all it goes back
+     * (LatePayments).
+     *
+     * @param  int  $dueCents  the amount the employee saw as due; when it changed meanwhile nothing is registered
+     *
+     * @throws OrderRefused
+     */
+    public function registerBankPayment(WebOrder $order, User $actor, int $dueCents): void
+    {
+        if (! $order->isPrepaidSale() || $order->status !== WebOrder::NEW) {
+            throw new OrderRefused(409, 'not_registrable');
+        }
+        if ($order->pay_status !== WebOrder::PAY_PAID && $this->running($order)) {
+            $order->pay_status = $this->sync($order);
+        }
+        if ($order->pay_status === WebOrder::PAY_PAID) {
+            throw new OrderRefused(409, 'already_paid');
+        }
+        if ($this->amountDue->depositOpen($order)) {
+            throw new OrderRefused(409, 'deposit_open');
+        }
+        DB::transaction(function () use ($order, $actor, $dueCents): void {
+            $current = $this->locked($order);
+            if ($current === null || $this->amountDue->claim($current) !== $dueCents) {
+                throw new OrderRefused(409, 'amount_changed');
+            }
+            if (! $this->markPaid($current, $actor)) {
+                throw new OrderRefused(409, 'already_paid');
+            }
+        });
+    }
+
+    /**
+     * An order from a quote that the paid deposit covers completely has nothing left to pay: it counts as paid at once.
+     * Called when the order is made and when the deposit is paid; anything else stays as it is. No payment mail follows.
+     */
+    public function settleCovered(WebOrder $order): void
+    {
+        DB::transaction(function () use ($order): void {
+            $current = $this->locked($order);
+            if ($current === null || ! $current->isPrepaidSale() || $current->status !== WebOrder::NEW || $current->pay_status === WebOrder::PAY_PAID
+                || $this->amountDue->claim($current) > 0 || $this->amountDue->depositOpen($current)) {
+                return;
+            }
+            $this->markPaid($current, null, confirm: false);
+        });
+    }
+
+    /**
+     * Settles every order of a quote that its deposit covers: after the deposit is paid, or when a cancelled order gave
+     * its part free.
+     */
+    public function settleQuote(string $quoteId): void
+    {
+        $orders = WebOrder::query()->select(['tenant_id', ...WebOrder::COLUMNS])->where('quote_id', $quoteId)
+            ->where('payment_method', WebOrder::ONLINE)->where('status', WebOrder::NEW)->whereNull('paid_at')->orderBy('created_at')->orderBy('id')->get();
+        foreach ($orders as $order) {
+            $this->settleCovered($order);
+        }
+    }
+
+    /**
+     * Whether a paid order was paid by the deposit of its quote alone: no money came in for the order itself.
+     */
+    public function coveredByDeposit(WebOrder $order): bool
+    {
+        return $order->isPrepaidSale() && $order->quote_id !== null && $order->pay_status === WebOrder::PAY_PAID && $this->amountDue->cents($order) <= 0
+            && ! WebOrderPayment::query()->where('web_order_id', $order->id)->where('status', 'paid')->exists();
+    }
+
+    /** The order as it is now, locked until the commit. */
+    private function locked(WebOrder $order): ?WebOrder
+    {
+        return WebOrder::query()->select(['tenant_id', ...WebOrder::COLUMNS])->whereKey($order->id)->lockForUpdate()->first();
+    }
+
+    /**
+     * Sets the order paid once, with one conditional update; the stock, the invoice and the confirmation follow.
+     *
+     * @param  User|null  $registeredBy  the employee who registered a bank payment; null for an online payment
+     * @param  bool  $confirm  mail the customer that the payment came in
+     */
+    private function markPaid(WebOrder $order, ?User $registeredBy, bool $confirm = true): bool
+    {
+        $changed = DB::table('web_orders')
+            ->where('id', $order->id)
+            ->where('tenant_id', $order->tenant_id)
+            ->where('status', '!=', WebOrder::CANCELLED)
+            ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
+            ->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now(), 'payment_registered_by' => $registeredBy?->id, 'updated_at' => now()]);
+        if ($changed !== 1) {
+            return false;
+        }
+        $this->audit->record($registeredBy === null ? 'webshop_order_paid' : 'webshop_order_payment_registered', $registeredBy?->id, ['order' => $order->number]);
+        $this->reservations->holdAfterPayment($order);
+        DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
+        // After the commit, so the mail can never undo the paid state that was confirmed.
+        if ($confirm) {
+            DB::afterCommit(fn () => $this->confirmations->send($order->id, true));
+        }
+
+        return true;
+    }
+
     private function apply(WebOrder $order, ProviderPayment $payment, int $amountCents, bool $turned): void
     {
-        if ($payment->status === 'paid' && $amountCents === $order->total_incl_cents) {
-            $changed = DB::table('web_orders')
-                ->where('id', $order->id)
-                ->where('tenant_id', $order->tenant_id)
-                ->where('status', '!=', WebOrder::CANCELLED)
-                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
-                ->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now(), 'updated_at' => now()]);
-            if ($changed === 1) {
-                $this->audit->record('webshop_order_paid', null, ['order' => $order->number]);
-                $this->reservations->holdAfterPayment($order);
-                DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
-                // After the commit, so the mail can never undo the paid state Mollie already confirmed.
-                DB::afterCommit(fn () => $this->confirmations->send($order->id, true));
-            }
-            // A payment that must not count goes back at once, and the customer hears so (LatePayments): paid after the
-            // order was cancelled, or a second payment of an order that is already paid. Only when this call saw it turn paid.
-            if ($changed === 0 && $turned) {
-                if (WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {
-                    $this->latePayments->handle($order, $payment->id, $amountCents, 'geannuleerd');
-                } elseif (WebOrder::query()->whereKey($order->id)->where('pay_status', WebOrder::PAY_PAID)->exists()) {
-                    $this->latePayments->handle($order, $payment->id, $amountCents, 'dubbel');
+        if ($payment->status === 'paid') {
+            // The amount must be what is due now, compared under the lock: the order, or the deposit that comes off it, may
+            // have changed since the payment page was opened.
+            $refuse = DB::transaction(function () use ($order, $payment, $amountCents): ?string {
+                $current = $this->locked($order);
+                if ($current === null) {
+                    return null;
                 }
+                if ($current->status === WebOrder::CANCELLED) {
+                    return LatePayments::CANCELLED;
+                }
+                if ($current->pay_status === WebOrder::PAY_PAID) {
+                    return LatePayments::DOUBLE;
+                }
+
+                // Its money went back (or is on its way): it never counts any more, also when the amount fits again later.
+                if (WebOrderRefund::query()->where('web_order_id', $order->id)->where('provider_payment_id', $payment->id)->whereIn('status', WebOrderRefund::HOLDING)->exists()) {
+                    return null;
+                }
+
+                return $this->amountDue->settles($current, $amountCents) && $this->markPaid($current, null) ? null : LatePayments::AMOUNT;
+            });
+            // A payment that must not count goes back at once, and the customer hears so (LatePayments). Only when this call
+            // saw it turn paid.
+            if ($refuse !== null && $turned) {
+                $this->latePayments->handle($order, $payment->id, $amountCents, $refuse);
             }
 
             return;
@@ -228,7 +363,8 @@ final class OrderPayments
 
         $failed = match ($payment->status) {
             'canceled', 'failed' => WebOrder::PAY_FAILED,
-            'expired' => WebOrder::PAY_EXPIRED,
+            // A prepaid sales order waits on for its money, so it keeps its stock.
+            'expired' => $order->isPrepaidSale() ? WebOrder::PAY_FAILED : WebOrder::PAY_EXPIRED,
             default => null,
         };
         if ($failed === null) {

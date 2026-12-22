@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -141,6 +142,7 @@ final class ShopAccountNativePageTest extends TestCase
         $this->visit('/bestellingen/')->assertStatus(302)->assertHeader('Location', '../inloggen/');
         $login = $this->account('jan@example.nl');
         $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $number = $this->postJson('/api/shop/orders', [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],

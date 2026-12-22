@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -101,6 +102,7 @@ final class ShopWholesaleNativePageTest extends TestCase
     private function order(string $email): string
     {
         $customer = Customer::query()->where('email', $email)->firstOrFail();
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => $email,
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],

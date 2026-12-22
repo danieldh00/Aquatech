@@ -257,6 +257,7 @@ final class ShopAccountsTest extends TestCase
         ];
 
         // With a session the customer comes from the session, never from the body.
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         $own = Customer::query()->whereNotNull('user_id')->value('id');
@@ -310,6 +311,7 @@ final class ShopAccountsTest extends TestCase
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
         ];
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         $line = DB::table('web_order_lines')->where('web_order_id', $id)->value('id');
@@ -354,6 +356,7 @@ final class ShopAccountsTest extends TestCase
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
         ];
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);

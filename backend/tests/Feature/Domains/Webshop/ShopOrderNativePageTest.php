@@ -12,6 +12,8 @@ use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -218,7 +220,8 @@ final class ShopOrderNativePageTest extends TestCase
 
     public function test_an_update_of_the_totals_shows_the_form_again_with_the_values(): void
     {
-        $page = self::drawn($this->send('POST', '/afrekenen/', [self::cart()], 'guest=ja&action=update&name=Piet&country=NL&terms=ja&orderKey=5f2b8c1e-1234-4abc-9def-0123456789ab')->assertOk())['page'];
+        $mark = ShopTermsVersions::mark(app(NativeShopPages::class)->termsTexts(Request::create('/')));
+        $page = self::drawn($this->send('POST', '/afrekenen/', [self::cart()], 'guest=ja&action=update&name=Piet&country=NL&terms=ja&termsVersion='.$mark.'&orderKey=5f2b8c1e-1234-4abc-9def-0123456789ab')->assertOk())['page'];
 
         $this->assertSame('checkout', $page['kind']);
         $this->assertSame('Piet', $page['name']);

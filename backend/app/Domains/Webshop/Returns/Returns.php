@@ -12,9 +12,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Returns of webshop orders (ADR 0057). The customer asks within 14 days after the last shipment; what can go back per
- * order line is what was shipped minus what is already in a return (a refused return counts too: refused lines cannot
- * be asked again). Staff approve all or part, or refuse; completing books the goods back on stock (optional), can
+ * Returns of webshop orders (ADR 0057, 0173). A private customer asks within the cooling-off period after receipt; what
+ * can go back per order line is what was shipped minus what is already in a return (a refused return counts too:
+ * refused lines cannot be asked again). A business order has no self-service: only staff enter a return for it, and
+ * staff may do so for every order, also after the period. Staff approve all or part, or refuse; completing books the goods back on stock (optional), can
  * refund online money in the same step, and tells Facturen through WebReturnCompleted.
  */
 final class Returns
@@ -30,38 +31,59 @@ final class Returns
         private readonly Refunds $refunds,
         private readonly AuditLog $audit,
         private readonly ReturnMails $mails,
+        private readonly OrderReceipt $receipt,
+        private readonly ReturnOptions $options,
     ) {}
+
+    /**
+     * Whether the buyer of this order may ask a return in the shop: never for a business order, also not when a private
+     * account ordered with "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
+     */
+    public static function selfService(WebOrder $order): bool
+    {
+        return $order->customer_group !== Buyer::BUSINESS && ! $order->ordered_as_business;
+    }
 
     /**
      * Can this order get a return now, until when, and how many pieces per line.
      *
-     * @return array{shipped: bool, open: bool, until: ?string, lines: list<array{line_id: string, code: string, name: string, unit: string, returnable: int}>}
+     * @return array{shipped: bool, open: bool, until: ?string, days: int, lines: list<array{line_id: string, code: string, name: string, unit: string, shipped: int, returnable: int}>}
      */
     public function eligibility(WebOrder $order): array
     {
-        $shippedAt = $order->status === WebOrder::CANCELLED ? null : Shipments::lastShippedAt($order->id);
-        if ($shippedAt === null) {
-            return ['shipped' => false, 'open' => false, 'until' => null, 'lines' => []];
+        $until = $order->status === WebOrder::CANCELLED || ! self::selfService($order) ? null : $this->receipt->coolingOffUntil($order->id);
+        if ($until === null) {
+            return ['shipped' => false, 'open' => false, 'until' => null, 'days' => $this->options->coolingOffDays(), 'lines' => []];
         }
-        $until = $shippedAt->addDays(WebReturn::RETURN_DAYS);
         $open = now()->lessThanOrEqualTo($until);
 
-        return ['shipped' => true, 'open' => $open, 'until' => $until->toIso8601String(), 'lines' => $open ? $this->returnable($order) : []];
+        return ['shipped' => true, 'open' => $open, 'until' => $until->toIso8601String(), 'days' => $this->options->coolingOffDays(), 'lines' => $open ? $this->returnable($order, $this->usedPerLine($order->id)) : []];
     }
 
     /**
-     * @return list<array{line_id: string, code: string, name: string, unit: string, returnable: int}>
+     * What staff can enter a return for: every shipped piece that is not in a running or approved return, whatever the
+     * customer type and however long ago. Refused pieces can be entered again.
+     *
+     * @return list<array{line_id: string, code: string, name: string, unit: string, shipped: int, returnable: int}>
      */
-    private function returnable(WebOrder $order): array
+    public function enterable(WebOrder $order): array
+    {
+        return $order->status === WebOrder::CANCELLED ? [] : $this->returnable($order, $this->takenPerLine($order->id));
+    }
+
+    /**
+     * @param  array<string, int>  $used  order line id => pieces that cannot go back any more
+     * @return list<array{line_id: string, code: string, name: string, unit: string, shipped: int, returnable: int}>
+     */
+    private function returnable(WebOrder $order, array $used): array
     {
         $lines = WebOrderLine::query()->select(['id', 'code', 'name', 'unit', 'article_id'])->where('web_order_id', $order->id)->orderBy('position')->get();
         $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $lines->all())));
-        $used = $this->usedPerLine($order->id);
         $returnable = [];
         foreach ($lines as $line) {
             $left = ($shipped[$line->id] ?? 0) - ($used[$line->id] ?? 0);
             if ($line->article_id !== null && $left > 0) {
-                $returnable[] = ['line_id' => $line->id, 'code' => $line->code, 'name' => $line->name, 'unit' => $line->unit, 'returnable' => $left];
+                $returnable[] = ['line_id' => $line->id, 'code' => $line->code, 'name' => $line->name, 'unit' => $line->unit, 'shipped' => $shipped[$line->id] ?? 0, 'returnable' => $left];
             }
         }
 
@@ -90,7 +112,28 @@ final class Returns
     }
 
     /**
-     * A return asked by the customer (through the shop).
+     * Pieces per order line in a return that is asked, approved or completed: the asked pieces while it waits, the
+     * approved ones after that.
+     *
+     * @return array<string, int>
+     */
+    private function takenPerLine(string $orderId): array
+    {
+        $rows = WebReturnLine::query()->join('web_returns', 'web_returns.id', '=', 'web_return_lines.web_return_id')
+            ->where('web_returns.web_order_id', $orderId)->whereIn('web_returns.status', [WebReturn::REQUESTED, WebReturn::APPROVED, WebReturn::COMPLETED])
+            ->groupBy('web_return_lines.web_order_line_id')->select('web_return_lines.web_order_line_id')
+            ->selectRaw('sum(web_return_lines.qty) as qty')->toBase()->get();
+        $taken = [];
+        foreach ($rows as $row) {
+            /** @var object{web_order_line_id: string, qty: int|string} $row */
+            $taken[$row->web_order_line_id] = (int) $row->qty;
+        }
+
+        return $taken;
+    }
+
+    /**
+     * A return asked by the customer (through the shop). Refused for a business order, whatever the page showed.
      *
      * @param  array<string, int>  $wanted  order line id => pieces
      *
@@ -98,21 +141,60 @@ final class Returns
      */
     public function request(WebOrder $order, array $wanted, string $reason, string $note): WebReturn
     {
-        $wanted = array_filter($wanted, static fn (int $qty): bool => $qty > 0);
-        if ($wanted === []) {
-            throw new ReturnRefused(422, 'no_lines');
+        if (! self::selfService($order)) {
+            throw new ReturnRefused(403, 'business_order');
         }
 
-        $return = DB::transaction(function () use ($order, $wanted, $reason, $note): WebReturn {
-            WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
+        return $this->open($order, $wanted, $reason, $note, null, function () use ($order): array {
             $eligible = $this->eligibility($order);
             if (! $eligible['shipped']) {
                 throw new ReturnRefused(409, 'not_shipped');
             }
             if (! $eligible['open']) {
-                throw new ReturnRefused(409, 'period_over', ['days' => WebReturn::RETURN_DAYS]);
+                throw new ReturnRefused(409, 'period_over', ['days' => $this->options->coolingOffDays()]);
             }
-            $returnable = array_column($eligible['lines'], 'returnable', 'line_id');
+
+            return $eligible['lines'];
+        });
+    }
+
+    /**
+     * A return entered by an employee (Melding: TAK-0370): for every customer type and also after the period. It starts
+     * as asked, so it is approved, booked back and credited like every other return.
+     *
+     * @param  array<string, int>  $wanted  order line id => pieces
+     *
+     * @throws ReturnRefused
+     */
+    public function enter(WebOrder $order, array $wanted, string $reason, string $note, User $actor): WebReturn
+    {
+        return $this->open($order, $wanted, $reason, $note, $actor, function () use ($order): array {
+            if (Shipments::lastShippedAt($order->id) === null) {
+                throw new ReturnRefused(409, 'not_shipped');
+            }
+
+            return $this->enterable($order);
+        });
+    }
+
+    /**
+     * Stores a new return under a lock on the order, after the check which pieces can go back.
+     *
+     * @param  array<string, int>  $wanted  order line id => pieces
+     * @param  callable(): list<array{line_id: string, code: string, name: string, unit: string, shipped: int, returnable: int}>  $allowed
+     *
+     * @throws ReturnRefused
+     */
+    private function open(WebOrder $order, array $wanted, string $reason, string $note, ?User $actor, callable $allowed): WebReturn
+    {
+        $wanted = array_filter($wanted, static fn (int $qty): bool => $qty > 0);
+        if ($wanted === []) {
+            throw new ReturnRefused(422, 'no_lines');
+        }
+
+        $return = DB::transaction(function () use ($order, $wanted, $reason, $note, $actor, $allowed): WebReturn {
+            WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
+            $returnable = array_column($allowed(), 'returnable', 'line_id');
             foreach ($wanted as $lineId => $qty) {
                 if (! isset($returnable[$lineId]) || $qty > $returnable[$lineId]) {
                     throw new ReturnRefused(409, 'too_many', ['line_id' => (string) $lineId, 'returnable' => $returnable[$lineId] ?? 0]);
@@ -126,14 +208,19 @@ final class Returns
                 'status' => WebReturn::REQUESTED,
                 'reason' => $reason,
                 'note' => mb_substr($note, 0, 1000),
+                'entered_by' => $actor?->id,
+                'entered_by_name' => $actor === null ? null : mb_substr($actor->name, 0, 200),
             ])->save();
             foreach ($wanted as $lineId => $qty) {
                 $line = new WebReturnLine;
                 $line->forceFill(['web_return_id' => $return->id, 'web_order_line_id' => (string) $lineId, 'requested_qty' => $qty, 'qty' => $qty])->save();
             }
-            $this->audit->record('webshop.return_requested', null, ['order' => $order->number, 'return' => $return->number]);
-            $returnId = $return->id;
-            DB::afterCommit(fn () => $this->mails->send($returnId));
+            $this->audit->record($actor === null ? 'webshop.return_requested' : 'webshop.return_entered', $actor?->id, ['order' => $order->number, 'return' => $return->number, 'reason' => $reason]);
+            // The mail "we received your return request" is for a customer who asked; staff who enter one decide on it next.
+            if ($actor === null) {
+                $returnId = $return->id;
+                DB::afterCommit(fn () => $this->mails->send($returnId));
+            }
 
             return $return;
         });
@@ -151,6 +238,10 @@ final class Returns
         return $this->move($returnId, WebReturn::WITHDRAWN, null, static function (): void {}, function (WebReturn $return) use ($order): void {
             if ($return->web_order_id !== $order->id) {
                 throw new ReturnRefused(404, 'return_not_found');
+            }
+            // What an employee entered was agreed with the customer: only staff change it.
+            if ($return->entered_by_name !== null) {
+                throw new ReturnRefused(409, 'entered_by_staff');
             }
         });
     }

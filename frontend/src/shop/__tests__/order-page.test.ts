@@ -96,4 +96,41 @@ describe('Checkout and order page behaviour', () => {
     expect(json).not.toContain('WEB2026-0042')
     expect(json).not.toContain('jan@example.nl')
   })
+
+  it('points to the page about shipping and returns with the configured period once that page is there', async () => {
+    const model = structuredClone(checkoutModelOf(checkouts['logged-in consumer'] as CheckoutScenario))
+    const page = 'pagina/verzenden-en-retouren/'
+    const before = await newDocument(model)
+    expect(before).not.toContain('>Verzending</a>')
+    expect(before).toContain('pagina/herroepingsrecht/">Retourbeleid</a>')
+
+    model.layout.policy = { shipping: `${page}#verzending`, returns: `${page}#retourneren`, withdrawal: `${page}#herroepingsrecht`, days: 30 }
+    model.layout.legalLinks = model.layout.legalLinks.filter((link) => link.slug !== 'herroepingsrecht')
+    const html = await newDocument(model)
+    expect(html).toContain(`${page}#verzending">Verzending</a>`)
+    expect(html).toContain(`${page}#retourneren">Retourbeleid</a>`)
+    expect(html).toContain(`${page}#herroepingsrecht">30 dagen bedenktijd</a>`)
+    expect(html).toContain(`${page}" target="_blank" rel="noopener">informatie over verzending en retourneren</a>`)
+    expect(html).not.toContain('pagina/herroepingsrecht/')
+  })
+
+  it('cannot be ordered without a way to pay, and says why', async () => {
+    const model = structuredClone(checkoutModelOf(checkouts['logged-in consumer'] as CheckoutScenario))
+    if (model.page.kind !== 'checkout') throw new Error('no checkout form')
+    model.page.payment = { options: [], selected: '', note: 'Online betalen is nu niet mogelijk.' }
+    const html = await newDocument(model)
+    expect(html).toContain('Online betalen is nu niet mogelijk.')
+    expect(html).toMatch(/value="place" disabled/)
+  })
+
+  it('tells how to pay a prepaid order by bank and only offers paying online when that is possible', async () => {
+    const model = structuredClone(orderModelOf(orderPages['thanks, online waiting with auto pay'] as OrderScenario))
+    if (model.page.kind !== 'order') throw new Error('no order')
+    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: 'Maak het bedrag over.', online: false } }
+    const html = await newDocument(model)
+    expect(html).toContain('Maak het bedrag over.')
+    expect(html).not.toContain('Nu betalen')
+    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: '', online: true } }
+    expect(await newDocument(model)).toContain('Nu betalen')
+  })
 })

@@ -183,6 +183,15 @@ const input = computed<EntryInput | null>(() => {
   return { customer_id: form.customer.id, shipping_method: form.shipping_method, shipping_excl_cents: shipping, vat_shift: form.vat_shift, lines }
 })
 
+/** How the server will let this order be paid, in one line (ADR 0173). */
+const paymentText = computed(() => {
+  const payment = entry.value?.payment
+  if (payment === undefined) return ''
+  if (payment.method === 'rekening') return 'Betaling: op rekening.'
+  const why = payment.reason === 'overdue' ? 'er staat een verlopen factuur open' : payment.reason === 'limit' ? 'het maximaal openstaande bedrag wordt overschreden' : 'op rekening staat niet aan op de klantkaart'
+  return `Betaling: vooraf, want ${why}. Picken kan pas als de bestelling betaald is.`
+})
+
 let priceTimer: ReturnType<typeof setTimeout> | undefined
 let priceRequest = 0
 watch(input, (wanted) => {
@@ -616,6 +625,12 @@ onBeforeUnmount(() => {
     </UiCard>
 
     <UiCard title="Levering en betaling">
+      <p
+        v-if="paymentText"
+        class="wo-note"
+      >
+        {{ paymentText }}
+      </p>
       <UiFormGrid :columns="3">
         <UiField label="Levering">
           <template #default="slot">

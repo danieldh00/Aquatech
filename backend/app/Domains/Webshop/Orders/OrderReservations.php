@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Webshop\PaymentOptions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -10,7 +11,8 @@ use Throwable;
 
 /**
  * The stock holds of new webshop orders, as the old shop had them (ADR 0046): an unpaid online order holds its stock for
- * 30 minutes and an order on account for the days in the payment options (0 = until shipped or cancelled). Every few
+ * 30 minutes and an order on account or a prepaid sales order for the days in the payment options (0 = until shipped or
+ * cancelled). Every few
  * minutes the stock of an order whose hold has passed is freed; the order stays. When the customer goes to the payment
  * page, or a payment comes in for an order that was freed, the stock is held again (what is still free, for a paid order).
  */
@@ -25,6 +27,17 @@ final class OrderReservations
         private readonly OrderStock $stock,
         private readonly PaymentOptions $options,
     ) {}
+
+    /**
+     * Until when a prepaid sales order holds its stock: a bank payment takes days, so as long as an order on account
+     * (Melding: TAK-0371); null = until it is shipped or cancelled.
+     */
+    public function prepaidHoldUntil(): ?CarbonImmutable
+    {
+        $days = $this->options->accountHoldDays();
+
+        return $days === 0 ? null : CarbonImmutable::now()->addDays($days);
+    }
 
     /**
      * Frees the stock of orders whose hold has passed. An online order with a payment still running keeps it.
@@ -65,17 +78,23 @@ final class OrderReservations
     public function holdForPayment(WebOrder $order): void
     {
         DB::transaction(function () use ($order): void {
-            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status']);
+            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status', 'payment_method', 'source', 'stock_hold_until']);
             if ($current === null || $current->status !== WebOrder::NEW) {
                 return;
             }
             if ($current->reservation_released_at !== null && $current->pay_status !== WebOrder::PAY_EXPIRED) {
                 $this->stock->reserve($order, self::stockLines($order));
             }
-            $until = now()->addMinutes(self::PAY_HOLD_MINUTES);
-            $limit = $current->created_at?->addHours($this->options->holdHours());
+            $until = now()->toImmutable()->addMinutes(self::PAY_HOLD_MINUTES);
+            if ($current->isPrepaidSale()) {
+                // Holds its stock for days (or without end): going to the payment page never makes that shorter.
+                $hold = $current->stock_hold_until === null || $current->stock_hold_until->greaterThan($until) ? $current->stock_hold_until : $until;
+            } else {
+                $limit = $current->created_at?->addHours($this->options->holdHours());
+                $hold = $limit !== null && $limit->lessThan($until) ? $limit : $until;
+            }
             DB::table('web_orders')->where('id', $order->id)->where('tenant_id', $order->tenant_id)->update([
-                'stock_hold_until' => $limit !== null && $limit->lessThan($until) ? $limit : $until,
+                'stock_hold_until' => $hold,
                 'reservation_released_at' => null,
                 'updated_at' => now(),
             ]);

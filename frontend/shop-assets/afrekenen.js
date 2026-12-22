@@ -290,6 +290,33 @@ function setUpDropshipping(form) {
 if (checkoutForm) setUpDropshipping(checkoutForm);
 
 /**
+ * The tick "Ik bestel zakelijk, zonder bedenktijd" belongs to a filled in VAT number: it is only shown, and then required, with a
+ * number. The server checks the same (Melding: TAK-0370).
+ * @param {HTMLFormElement} form The checkout form.
+ * @returns {void}
+ */
+function setUpBusinessOrder(form) {
+  const row = form.querySelector('[data-business-order]');
+  const input = form.querySelector('input[name="vatNumber"]');
+  if (!row || !input) return;
+  const box = row.querySelector('input');
+  /**
+   * Shows or hides the tick; without a number it is off.
+   * @returns {void}
+   */
+  const sync = () => {
+    const filled = input.value.trim() !== '';
+    row.hidden = !filled;
+    box.required = filled;
+    if (!filled) box.checked = false;
+  };
+  sync();
+  input.addEventListener('input', sync);
+}
+
+if (checkoutForm) setUpBusinessOrder(checkoutForm);
+
+/**
  * Controleert een door een particuliere klant ingevuld btw-nummer bij VIES (bij het verlaten van het veld) en toont de uitslag onder het veld.
  * Een geldig nummer vult een lege bedrijfsnaam en een leeg postcode- en huisnummerveld vooraf in (de klant kan alles aanpassen). Dit verandert de btw nooit:
  * de bestelling blijft met 21% btw, ook bij een ongeldig nummer of als VIES niet bereikbaar is.

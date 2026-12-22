@@ -18,7 +18,6 @@ final class UpdatePaymentOptionsController
         $actor = $request->user();
         $options->save([
             'online' => $request->boolean('online'),
-            'on_account' => $request->string('on_account')->toString(),
             'hold_hours' => $request->integer('hold_hours'),
             'payment_reminder' => $request->boolean('payment_reminder'),
             'account_hold_days' => $request->integer('account_hold_days'),

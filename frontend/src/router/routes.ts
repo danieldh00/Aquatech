@@ -70,6 +70,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/klanten/aanmeldingen', 'customer-sign-ups', 'instellingen.inzien'],
   ['/beheer/webshop/verzenden', 'webshop-shipping', 'instellingen.inzien'],
   ['/beheer/webshop/betalen', 'webshop-payment', 'instellingen.inzien'],
+  ['/beheer/webshop/retouren', 'webshop-returns-settings', 'instellingen.inzien'],
   ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop.inzien'],
 ]
 const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {

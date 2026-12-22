@@ -160,8 +160,7 @@ export function parseTiersText(text: string): { bound: number; cents: number }[]
   return tiers
 }
 
-const onAccountSchema = z.enum(['iedereen', 'zakelijk', 'nooit'])
-const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), on_account: onAccountSchema, hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }) })
+const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }) })
 
 export type PaymentOptions = z.infer<typeof paymentSchema>['payment']
 

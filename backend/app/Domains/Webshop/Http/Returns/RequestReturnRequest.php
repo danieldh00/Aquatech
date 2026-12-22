@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * A return asked through the shop: order lines with pieces, a reason from the list and an optional note.
+ * A return asked through the shop or entered by staff: order lines with pieces, a reason from the list and an optional note.
  */
 final class RequestReturnRequest extends FormRequest
 {

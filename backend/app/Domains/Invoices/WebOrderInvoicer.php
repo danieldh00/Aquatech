@@ -7,6 +7,7 @@ use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -95,6 +96,22 @@ final class WebOrderInvoicer
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
 
         return $order === null ? null : [...$this->draft($order), 'invoice_date' => null, 'reference' => 'Bestelling '.$order->number];
+    }
+
+    /**
+     * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
+     * is credited, a draft is removed. The deposit is then open again for the other orders and invoices of the quote.
+     */
+    public function withdrawCovered(string $orderId, ?User $actor): void
+    {
+        foreach (Invoice::query()->select('id')->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->get() as $row) {
+            $invoice = $this->book->fresh($row->id);
+            if ($invoice->isDraft()) {
+                $this->book->delete($invoice);
+            } else {
+                $this->lifecycle->finalize($this->lifecycle->credit($invoice, $actor), $actor);
+            }
+        }
     }
 
     /**
@@ -283,9 +300,18 @@ final class WebOrderInvoicer
             foreach ($lines as $line) {
                 $base[$line['vat_rate']] = ($base[$line['vat_rate']] ?? 0) + intdiv($line['quantity_hundredths'] * $line['unit_price_cents'], 100);
             }
-            $open = $this->deposits->open($order->quote_id);
+            $open = $this->deposits->open($order->quote_id, $order->id);
+            if ($order->paid_at !== null && $order->deposit_deduction !== null) {
+                // Paid up front: exactly the deposit that was not asked again (OrderAmountDue), however much is open now.
+                $kept = $order->deposit_deduction;
+                $open = array_values(array_filter(array_map(static function (array $deposit) use ($kept): array {
+                    $gross = min($deposit['gross_cents'], $kept[$deposit['rate']] ?? 0);
+
+                    return $gross === $deposit['gross_cents'] ? $deposit : QuoteDeposits::part($deposit, $gross);
+                }, $open), static fn (array $deposit): bool => $deposit['gross_cents'] > 0));
+            }
             $quoteNumber = $open === [] ? '' : $open[0]['quote_number'];
-            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate])) as $deduction) {
+            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate]), $pricesIncl ? null : $base) as $deduction) {
                 $lines[] = $deduction;
             }
         }

@@ -194,8 +194,11 @@ async function complete(): Promise<void> {
           </UiPill>
         </p>
         <p>Reden: {{ reasonLabel(webReturn.reason) }}</p>
+        <p v-if="webReturn.entered_by">
+          Ingevoerd door {{ webReturn.entered_by }}
+        </p>
         <p v-if="webReturn.note">
-          Toelichting klant: {{ webReturn.note }}
+          {{ webReturn.entered_by ? 'Toelichting' : 'Toelichting klant' }}: {{ webReturn.note }}
         </p>
         <p
           v-if="webReturn.decision_note"

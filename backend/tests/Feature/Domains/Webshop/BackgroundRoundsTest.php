@@ -89,7 +89,7 @@ final class BackgroundRoundsTest extends TestCase
     {
         $this->stocked('SPR-1', '10');
         $order = $this->onlineOrder();
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2, 'payment_reminder' => true, 'account_hold_days' => 14]);
+        app(PaymentOptions::class)->save(['online' => true, 'hold_hours' => 2, 'payment_reminder' => true, 'account_hold_days' => 14]);
 
         $this->travel(1)->hours();
         $this->assertSame(0, app(UnpaidOrders::class)->expire());
@@ -185,7 +185,7 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertFalse(StockReservation::query()->where('web_order_id', $order)->exists());
         $this->assertSame(WebOrder::NEW, WebOrder::query()->findOrFail($order)->status);
 
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 0]);
+        app(PaymentOptions::class)->save(['online' => true, 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 0]);
         $forever = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['payment_method' => 'rekening']);
         $this->assertNull(WebOrder::query()->findOrFail($forever)->reserved_until);
         $this->travel(60)->days();
@@ -232,10 +232,10 @@ final class BackgroundRoundsTest extends TestCase
         DB::table('web_orders')->where('id', $paid)->update(['pay_status' => WebOrder::PAY_PAID]);
         $this->onlineOrder();
         $this->travel(2)->hours();
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => false, 'account_hold_days' => 14]);
+        app(PaymentOptions::class)->save(['online' => true, 'hold_hours' => 24, 'payment_reminder' => false, 'account_hold_days' => 14]);
         $this->assertSame(0, app(OrderPaymentReminders::class)->send());
 
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
+        app(PaymentOptions::class)->save(['online' => true, 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
         $this->assertSame(1, app(OrderPaymentReminders::class)->send());
         Mail::assertQueued(OrderPaymentReminderMail::class, 1);
     }

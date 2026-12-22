@@ -3,8 +3,10 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingClasses\CartShipping;
 use App\Domains\Webshop\ShippingSettings;
@@ -17,11 +19,12 @@ use Illuminate\Support\Str;
 
 /**
  * Places a webshop order (ADR 0046). The cart is priced again here (ShopPricer), never taken from the shop. A guest
- * is always a private customer and always pays online; an order of a customer may be on account.
+ * is always a private customer and always pays online; an order of a customer goes on account only
+ * when that customer may (OnAccount).
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null, ordered_as_business?: bool, terms_version_id?: string|null}
  */
 final class OrderPlacer
 {
@@ -49,6 +52,7 @@ final class OrderPlacer
         private readonly ShippingSettings $shipping,
         private readonly PaymentOptions $paymentOptions,
         private readonly CartShipping $classShipping,
+        private readonly OnAccount $onAccount,
     ) {}
 
     /**
@@ -87,10 +91,6 @@ final class OrderPlacer
         if ($method === WebOrder::ONLINE && ! ($this->paymentOptions->onlineOn() && $this->payments->available())) {
             throw new OrderRefused(409, 'payment_unavailable');
         }
-        // On account only for who Beheer > Webshop > Betalen allows (as in the old shop, only while online payment is on).
-        if ($method === WebOrder::ON_ACCOUNT && $this->paymentOptions->onlineOn() && ! $this->paymentOptions->onAccountFor($buyer->group === Buyer::BUSINESS)) {
-            throw new OrderRefused(422, 'on_account_not_allowed');
-        }
         // A method switched off in Beheer > Webshop > Verzenden (ADR 0123) is never accepted.
         if (! $this->shipping->offers($input['shipping_method'])) {
             throw new OrderRefused(409, 'shipping_method_off');
@@ -126,6 +126,11 @@ final class OrderPlacer
         // A logged-in private customer who typed a number at checkout gets it checked here (guests are consumers: the
         // shop shows them no field and a number they send anyway is ignored).
         $typed = $shift === null && $input['customer_id'] !== null && ! $buyer->isBusiness() ? $this->vatShift->typed($input['vat_number'] ?? null) : null;
+        // "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370) counts only with a VAT number VIES does not refuse.
+        $asBusiness = ($input['ordered_as_business'] ?? false) && $typed !== null;
+        if ($asBusiness && $typed['check']['status'] === VatCheckResult::INVALID) {
+            throw new OrderRefused(422, 'business_vat_invalid');
+        }
         $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
         $shippingExcl = $this->classShippingOr($input, $cart, $buyer);
@@ -138,13 +143,20 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $orderTotals, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $orderTotals, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, $asBusiness, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
                 $replayed = $this->replay($keyHash, $input, $requestHash);
                 if ($replayed !== null) {
                     return $replayed['order'];
+                }
+            }
+            // On account only for a customer it was switched on for (Melding: TAK-0371); online payment being off opens nothing.
+            if ($method === WebOrder::ON_ACCOUNT) {
+                $decision = $this->onAccount->decide($input['customer_id'], $orderTotals['incl_cents']);
+                if (! $decision['allowed']) {
+                    throw new OrderRefused(422, 'on_account_not_allowed', ['reason' => $decision['reason']]);
                 }
             }
             if ($input['customer_id'] === null) {
@@ -175,6 +187,9 @@ final class OrderPlacer
                 'vat_shifted' => $shift !== null,
                 'vat_number' => $evidence['number'] ?? null,
                 'vat_check' => $evidence['check'] ?? null,
+                'ordered_as_business' => $asBusiness,
+                'terms_accepted_at' => isset($input['terms_version_id']) ? now() : null,
+                'terms_version_id' => $input['terms_version_id'] ?? null,
                 'dropshipping' => $proofEmail !== null,
                 'dropship_proof_email' => $proofEmail,
                 'eta' => $input['eta'] ?? null,
@@ -269,12 +284,14 @@ final class OrderPlacer
 
     /**
      * SHA-256 over the whole order request (keys sorted), so a retry is only recognised when it asks for exactly the
-     * same order.
+     * same order. The version of the terms is ours, not the buyer's: a new text between two tries is still the same order.
      *
      * @param  array<array-key, mixed>  $input
      */
     private static function requestHash(array $input): string
     {
+        unset($input['terms_version_id']);
+
         return hash('sha256', (string) json_encode(self::sortKeys($input), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
     }
 

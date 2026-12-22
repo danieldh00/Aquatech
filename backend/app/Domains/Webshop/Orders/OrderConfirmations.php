@@ -6,6 +6,8 @@ use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\CompanyProfile;
+use App\Domains\Webshop\Returns\ReturnOptions;
+use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\ShippingSettings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
@@ -14,7 +16,8 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, with the text of
+ * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, a prepaid sales
+ * order at entering (with how to pay) and once more when its payment came in, with the text of
  * the old shop (OrderConfirmationText), plus the notice of the new order to the company address. Through the queue
  * (ADR 0019), after the commit. Without mail settings nothing is queued (it would only fail in the queue).
  *
@@ -28,6 +31,7 @@ final class OrderConfirmations
         private readonly CompanyProfile $company,
         private readonly ShippingSettings $shipping,
         private readonly QuoteInvoices $quoteInvoices,
+        private readonly ReturnOptions $returns,
     ) {}
 
     public function send(string $orderId, bool $paid): void
@@ -159,7 +163,25 @@ final class OrderConfirmations
             'note' => $order->note,
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
+            'received' => $paid && ($order->isPrepaidSale() || $order->payment_registered_by !== null),
+            // What was paid now: the deposit of the quote was paid before.
+            'received_cents' => $paid && $order->isPrepaidSale() ? app(OrderAmountDue::class)->cents($order) : null,
+            'prepay' => ! $paid && $order->isPrepaidSale() ? $this->prepay($order) : null,
+            'cooling_off_days' => Returns::selfService($order) ? $this->returns->coolingOffDays() : null,
         ];
+    }
+
+    /**
+     * How the customer pays a sales order up front (Melding: TAK-0371).
+     *
+     * @return array{amount_cents: int, transfer: string, page: string|null}
+     */
+    private function prepay(WebOrder $order): array
+    {
+        // Resolved here: what is due comes from the invoices, which lead back to placing (and confirming) orders.
+        $how = app(PrepaymentInstructions::class)->of($order);
+
+        return ['amount_cents' => $how['amount_cents'], 'transfer' => $how['transfer'], 'page' => $how['online'] ? $this->pageLink($order) : null];
     }
 
     /**

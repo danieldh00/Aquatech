@@ -52,7 +52,7 @@ final class OrderConfirmationPdf
         if (is_string($quoteNumber) && $quoteNumber !== '') {
             $info[] = ['Uw offerte', $quoteNumber];
         }
-        $info[] = ['Betaling', $order->payment_method === WebOrder::ONLINE ? 'Online' : 'Op rekening'];
+        $info[] = ['Betaling', $order->isPrepaidSale() ? ($order->pay_status === WebOrder::PAY_PAID ? 'Vooraf betaald' : 'Vooraf betalen') : ($order->payment_method === WebOrder::ONLINE ? 'Online' : 'Op rekening')];
         if ($order->vat_shifted && $order->vat_number !== null) {
             $info[] = ['Uw btw-nummer', $order->vat_number];
         }

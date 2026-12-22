@@ -63,7 +63,7 @@ final class ShopReturnFormsTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson('/api/orderpick/orders/'.$this->orderId.'/pick', ['lines' => [['line_id' => $this->lineId($this->orderId, self::CODE), 'qty' => 3]], 'shipment_count' => 0])->assertCreated();
         $this->token = 'gst_'.Str::random(40);
-        DB::table('web_orders')->where('id', $this->orderId)->update(['customer_id' => null, 'guest_token_hash' => WebOrder::hashToken($this->token)]);
+        DB::table('web_orders')->where('id', $this->orderId)->update(['customer_id' => null, 'customer_group' => 'particulier', 'guest_token_hash' => WebOrder::hashToken($this->token)]);
     }
 
     /**
@@ -160,13 +160,26 @@ final class ShopReturnFormsTest extends TestCase
     public function test_not_shipped_or_past_the_period_is_refused_with_the_storefront_texts(): void
     {
         $this->shippedGuestOrder();
-        $this->travel(15)->days();
+        $this->travel(20)->days();
         $page = $this->send($this->url(), 'reason=verkeerd&qty%3AUD.KBI.20.12=1')->assertStatus(409);
-        $this->assertStringContainsString('Een retour moet binnen 14 dagen na verzending worden aangevraagd.', (string) $page->getContent());
+        $this->assertStringContainsString('Een retour moet binnen 14 dagen na ontvangst worden aangevraagd.', (string) $page->getContent());
 
-        // Without a block on the page (nothing shipped, nothing returned) the message comes with the closed note.
+        // Without a block on the page (nothing shipped, nothing returned) only the message shows.
         $returns = ReturnFormController::returnsWith(null, [], 'Een retour kan pas als de bestelling is verzonden.');
-        $this->assertSame(['error' => 'Een retour kan pas als de bestelling is verzonden.', 'earlier' => [], 'form' => null, 'closedNote' => 'De termijn van 14 dagen om een retour aan te vragen is verstreken.'], $returns);
+        $this->assertSame(['error' => 'Een retour kan pas als de bestelling is verzonden.', 'earlier' => [], 'form' => null, 'closedNote' => ''], $returns);
+    }
+
+    public function test_a_business_order_has_no_returns_in_the_shop(): void
+    {
+        $this->shippedGuestOrder();
+        foreach ([['customer_group' => 'zakelijk'], ['customer_group' => 'particulier', 'ordered_as_business' => true]] as $fields) {
+            DB::table('web_orders')->where('id', $this->orderId)->update($fields);
+            $page = $this->send('/bestelling/'.$this->orderId.'/', '', null, ['REQUEST_METHOD' => 'GET'])->assertOk();
+            $this->assertNull(data_get(json_decode(Str::between((string) $page->getContent(), '<body>', '</body>'), true), 'returns'));
+            $this->send($this->url(), 'reason=verkeerd&qty%3AUD.KBI.20.12=1')->assertForbidden()->assertSeeText('Voor deze bestelling kan geen retour worden aangevraagd.');
+            $this->send($this->url('retour/'.Str::uuid()->toString().'/intrekken'), '')->assertForbidden();
+        }
+        $this->assertSame(0, WebReturn::query()->count());
     }
 
     public function test_access_site_ordering_and_the_limit_as_the_storefront(): void
