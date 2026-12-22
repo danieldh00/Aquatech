@@ -160,13 +160,15 @@ final class WorkOrderCosting
     {
         $costing = $this->of($workOrder);
         $euro = static fn (?int $cents): ?float => $cents === null ? null : $cents / 100;
-        /** @param  'materials_cents'|'labour_cents'|'other_cents'|'total_cents'  $field */
-        $pair = static fn (string $label, string $field): array => [$label, $euro($costing['planned'][$field]), $euro($costing['cost'][$field]), $euro($costing['cost'][$field] - $costing['planned'][$field])];
+        $pair = static fn (string $label, int $planned, int $actual): array => [$label, $planned / 100, $actual / 100, ($actual - $planned) / 100];
+        $planned = $costing['planned'];
+        $cost = $costing['cost'];
         $summary = [
             ['Werkorder', $workOrder->number, null, null],
             ['Herkomst', $workOrder->quote_number ?? $workOrder->web_order_number ?? 'geen', null, null],
             ['Status', $costing['status'] === WorkOrderCostingRecord::FINAL ? 'Definitief' : 'Concept', null, null],
-            $pair('Kosten materiaal', 'materials_cents'), $pair('Kosten uren', 'labour_cents'), $pair('Overige kosten', 'other_cents'), $pair('Kosten totaal', 'total_cents'),
+            $pair('Kosten materiaal', $planned['materials_cents'], $cost['materials_cents']), $pair('Kosten uren', $planned['labour_cents'], $cost['labour_cents']),
+            $pair('Overige kosten', $planned['other_cents'], $cost['other_cents']), $pair('Kosten totaal', $planned['total_cents'], $cost['total_cents']),
             ['Opbrengst ('.self::REVENUE_LABELS[$costing['revenue_source']].')', null, $euro($costing['revenue_cents']), null],
             ['Marge', null, $euro($costing['margin_cents']), null],
             ['Marge %', null, $costing['margin_bp'] === null ? null : $costing['margin_bp'] / 100, null],

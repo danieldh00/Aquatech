@@ -12,6 +12,7 @@ use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Team\Role;
+use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrder;
@@ -201,98 +202,33 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(1, DB::table('work_order_hours')->where('work_order_id', $id)->count());
     }
 
-    public function test_material_books_stock_and_reservation_follows_plan(): void
+    public function test_registering_material_moves_the_reservation_not_the_stock(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('KBI.20.12');
         $this->receive($article, '10', 100);
+        $reserved = static fn (string $id): float => (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity');
 
         $id = $this->id($this->postJson('/api/workorders', [
             'title' => 'Leiding', 'data' => ['materials' => [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 400, 'unit' => 'st']]],
         ])->assertCreated());
-        $this->assertSame(4.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+        $this->assertSame(4.0, $reserved($id));
 
+        // Within the plan nothing changes, beyond it the reservation grows, and removing the line brings it back.
         $line = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 300])
             ->assertCreated()->assertJsonPath('code', 'KBI.20.12'));
-        $this->assertSame(7.0, $this->onHand($article->id));
-        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
-
+        $this->assertSame(4.0, $reserved($id));
         $this->putJson('/api/workorders/'.$id.'/materials/'.$line, ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 500])->assertOk();
-        $this->assertSame(5.0, $this->onHand($article->id));
+        $this->assertSame(5.0, $reserved($id));
         $this->deleteJson('/api/workorders/'.$id.'/materials/'.$line)->assertNoContent();
+
+        // Gereed keeps the reservation, however often it is saved: only the final nacalculatie books off.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed', 'instructions' => 'Rapport'])->assertOk();
+        $this->assertSame(4.0, $reserved($id));
         $this->assertSame(10.0, $this->onHand($article->id));
-
-        // Gereed without usage: the planned material is booked off, the reservation is gone.
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertSame(6.0, $this->onHand($article->id));
-        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
-    }
-
-    /**
-     * Melding: TAK-0185. Gereed books the plan off once; a later save of the Gereed work order books nothing again,
-     * and reopen + Gereed books only the difference. The read-only report lists earlier double bookings.
-     */
-    public function test_done_work_order_books_planned_material_off_only_once(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        $article = $this->article('KBI.20.12');
-        $this->receive($article, '10', 100);
-        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
-        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
-
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertSame(8.0, $this->onHand($article->id));
-
-        // A later save of the Gereed work order (report text) leaves the stock alone.
-        $this->putJson('/api/workorders/'.$id, ['instructions' => 'Rapport bijgewerkt'])->assertOk();
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertSame(8.0, $this->onHand($article->id));
-        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()->assertJsonPath('data.0.used', '2')->assertJsonPath('data.0.booked_off', true);
-
-        // Reopen: nothing is reserved for what Gereed already took; a bigger plan + Gereed books only the difference.
-        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
-        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
-        $materials[0]['quantity_hundredths'] = 300;
-        $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => $materials]])->assertOk();
-        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertSame(7.0, $this->onHand($article->id));
-        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
-
-        // Two Gereed bookings, but not more than planned: Bewaking reports nothing.
-        $this->assertTrue($this->doubleBookedCheck()['ok']);
-    }
-
-    /**
-     * Melding: TAK-0331 (audit F-01). Material registered after Gereed nets against what Gereed already booked for that
-     * article: the stock drops once in total, and removing the line returns only what went beyond Gereed.
-     */
-    public function test_material_registered_after_gereed_does_not_take_the_article_twice(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        $article = $this->article('KBI.20.12');
-        $this->receive($article, '10', 100);
-        $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
-        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertSame(8.0, $this->onHand($article->id));
-
-        // The same 2 registered afterwards: Gereed already took them.
-        $line = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated());
-        $this->assertSame(8.0, $this->onHand($article->id));
-
-        // 3 instead of 2: only the extra 1 leaves the stock.
-        $this->putJson('/api/workorders/'.$id.'/materials/'.$line, ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 300])->assertOk();
-        $this->assertSame(7.0, $this->onHand($article->id));
-
-        // A second line adds fully (the first one already covers Gereed).
-        $second = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-06', 'article_id' => $article->id, 'quantity_hundredths' => 100])->assertCreated());
-        $this->assertSame(6.0, $this->onHand($article->id));
-
-        // Removing both returns only what went beyond Gereed.
-        $this->deleteJson('/api/workorders/'.$id.'/materials/'.$second)->assertNoContent();
-        $this->deleteJson('/api/workorders/'.$id.'/materials/'.$line)->assertNoContent();
-        $this->assertSame(8.0, $this->onHand($article->id));
+        $this->putJson('/api/workorders/'.$id, ['status' => 'geannuleerd'])->assertOk();
+        $this->assertSame(0.0, $reserved($id));
     }
 
     /** Melding: TAK-0185. Bewaking names old double Gereed bookings (from before the fix) with the excess. */
@@ -303,18 +239,22 @@ final class WorkOrdersTest extends TestCase
         $this->receive($article, '10', 100);
         $materials = [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 200, 'unit' => 'st']];
         $id = $this->id($this->postJson('/api/workorders', ['title' => 'Leiding', 'data' => ['materials' => $materials]])->assertCreated());
-        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->assertTrue($this->doubleBookedCheck()['ok']);
-
-        // The old behaviour: a second booking of the whole plan on the same source.
         $number = WorkOrder::query()->whereKey($id)->value('number');
         $this->assertIsString($number);
+        // The behaviour before TAK-0185: Gereed booked the whole plan off, twice.
+        app(StockLedger::class)->book($article->id, -20000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
         app(StockLedger::class)->book($article->id, -20000, StockMovement::ISSUE, 'gereed:'.$number, 'Werkorder gereed', null, false, $id);
 
         $result = $this->doubleBookedCheck();
         $this->assertFalse($result['ok']);
         $this->assertSame('waarschuwing', $result['severity'] ?? null);
         $this->assertStringContainsString($number.' KBI.20.12 +2', $result['message'] ?? '');
+
+        // The final nacalculatie sets the stock right; then there is nothing left to report.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/costing/finalize', ['revision' => 0])->assertOk();
+        $this->assertSame(8.0, $this->onHand($article->id));
+        $this->assertSame([], app(DoubleBookedStock::class)->list());
     }
 
     public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
@@ -338,8 +278,8 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 100])->assertCreated();
 
         $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()
-            ->assertJsonPath('data.0.code', 'KBI.20.12')->assertJsonPath('data.0.planned', '4')->assertJsonPath('data.0.used', '1')
-            ->assertJsonPath('data.0.reserved', '3')->assertJsonPath('data.0.on_hand', '9')->assertJsonPath('data.0.free', '6')
+            ->assertJsonPath('data.0.code', 'KBI.20.12')->assertJsonPath('data.0.planned', '4')->assertJsonPath('data.0.used', '0')
+            ->assertJsonPath('data.0.reserved', '4')->assertJsonPath('data.0.on_hand', '10')->assertJsonPath('data.0.free', '6')
             ->assertJsonPath('data.0.booked_off', false);
     }
 

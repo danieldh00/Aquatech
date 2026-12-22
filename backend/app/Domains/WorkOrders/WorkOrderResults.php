@@ -72,25 +72,19 @@ final class WorkOrderResults
     public function workbook(array $filters): string
     {
         $report = $this->report($filters);
-        $euro = static fn (int $cents): float => $cents / 100;
-        /** @param  Figures  $row */
-        $figures = static fn (array $row): array => [
-            $euro($row['revenue_cents']), $euro($row['materials_cents']), $euro($row['labour_cents']), $euro($row['other_cents']), $euro($row['cost_cents']), $euro($row['planned_cost_cents']),
-            $euro($row['cost_cents'] - $row['planned_cost_cents']), $euro($row['margin_cents']), $row['margin_bp'] === null ? null : $row['margin_bp'] / 100,
-        ];
         $rows = [];
         foreach ($report['groups'] as $group) {
             foreach ($group['rows'] as $row) {
                 $rows[] = [
                     $group['label'], $row['number'], $row['customer_name'], $row['title'], $row['completed_on'] === null ? '' : date('d-m-Y', (int) strtotime($row['completed_on'])),
-                    $row['status'] === WorkOrderCostingRecord::FINAL ? 'Definitief' : 'Concept', ...$figures($row),
+                    $row['status'] === WorkOrderCostingRecord::FINAL ? 'Definitief' : 'Concept', ...self::cells($row),
                 ];
             }
             if (count($group['rows']) > 1) {
-                $rows[] = [$group['label'], 'Subtotaal', $group['customer_name'], '', '', '', ...$figures($group['totals'])];
+                $rows[] = [$group['label'], 'Subtotaal', $group['customer_name'], '', '', '', ...self::cells($group['totals'])];
             }
         }
-        $rows[] = ['Totaal', '', '', '', '', '', ...$figures($report['totals'])];
+        $rows[] = ['Totaal', '', '', '', '', '', ...self::cells($report['totals'])];
         if ($report['truncated']) {
             $rows[] = ['Let op: alleen de laatste '.self::LIMIT.' werkorders. Kies een kortere periode.', ...array_fill(0, 14, null)];
         }
@@ -129,6 +123,22 @@ final class WorkOrderResults
         };
 
         return $query;
+    }
+
+    /**
+     * The amounts of a row or a total in euros, in the order of the columns.
+     *
+     * @param  Figures|ResultRow  $row
+     * @return list<float|int|null>
+     */
+    private static function cells(array $row): array
+    {
+        $cents = [
+            $row['revenue_cents'], $row['materials_cents'], $row['labour_cents'], $row['other_cents'], $row['cost_cents'], $row['planned_cost_cents'],
+            $row['cost_cents'] - $row['planned_cost_cents'], $row['margin_cents'],
+        ];
+
+        return [...array_map(static fn (int $amount): float => $amount / 100, $cents), $row['margin_bp'] === null ? null : $row['margin_bp'] / 100];
     }
 
     /**

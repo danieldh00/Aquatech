@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Webshop\Orders\QuoteOrderPlacer;
 use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class QuoteWorkOrderSource implements QuoteSource
 {
-    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoicer $invoicer) {}
+    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoicer $invoicer, private readonly QuoteOrderPlacer $orders) {}
 
     public function plannable(string $search, ?string $ownerId, int $limit): array
     {
@@ -45,9 +46,11 @@ final class QuoteWorkOrderSource implements QuoteSource
         if (! $quote->delivery_same && $quote->delivery_address !== null) {
             $customer['address'] = $quote->delivery_address;
         }
+        // Next to a sales order of this quote the order reserves, ships and invoices the material; the work order is the labour.
+        $ordered = $this->orders->hasLiveOrder($quote->id);
         $lines = [];
         foreach ($quote->lines as $line) {
-            if (! $line->counts()) {
+            if (! $line->counts() || ($ordered && $line->section === 'materiaal')) {
                 continue;
             }
             $lines[] = [

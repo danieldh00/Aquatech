@@ -86,7 +86,9 @@ final class WorkOrderToolsTest extends TestCase
             ->assertJsonPath('result.structuredContent.status', 'terugvragen');
         $this->callTool($token, 'boek_materiaal', ['werkorderNummer' => $number, 'artikelcode' => 'KBI.20.12', 'aantal' => 3, 'datum' => '2026-01-05'])->assertOk()
             ->assertJsonPath('result.structuredContent.geboekt', true)->assertJsonPath('result.structuredContent.aantal', 3);
-        $this->assertSame(7.0, (float) StockLevel::query()->where('article_id', $article->id)->sole()->on_hand);
+        // Reserved for the work order; the stock moves with the final nacalculatie (ADR 0170).
+        $this->assertSame(10.0, (float) StockLevel::query()->where('article_id', $article->id)->sole()->on_hand);
+        $this->assertSame(3.0, (float) DB::table('stock_reservations')->where('article_id', $article->id)->sum('quantity'));
 
         // Closed: only with the right planning.
         WorkOrder::query()->where('number', $number)->update(['status' => 'gereed']);

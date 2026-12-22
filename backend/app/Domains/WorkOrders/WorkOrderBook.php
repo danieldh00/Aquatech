@@ -100,8 +100,6 @@ final class WorkOrderBook
                 return ['work_order' => $existing, 'existing' => true];
             }
             if ($order['quote_id'] !== null && ($quote = $this->quotes->forWorkOrder($order['quote_id'])) !== null && $quote['status'] === 'akkoord') {
-                $quote['lines'] = array_values(array_filter($quote['lines'], static fn (array $line): bool => $line['section'] === 'arbeid'));
-
                 return ['work_order' => $this->fromQuote($quote, $input, $actor, null, $order), 'existing' => false];
             }
             $workOrder = new WorkOrder;
