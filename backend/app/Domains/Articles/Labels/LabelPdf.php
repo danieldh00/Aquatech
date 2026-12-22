@@ -25,6 +25,12 @@ final class LabelPdf
     /** White space left and right of the code, in modules. */
     private const int QUIET_MODULES = 10;
 
+    /** White border around a QR code, in squares (the standard asks for four). */
+    private const int QR_QUIET = 4;
+
+    /** Biggest square of a QR code, in mm (a bigger label gets more white, not a clumsy code). */
+    private const float MAX_QR_MODULE_MM = 0.7;
+
     /** Lowest barcode a scanner still reads reliably (about 3 mm), in points. */
     private const float MIN_BAR_HEIGHT = 8;
 
@@ -46,10 +52,10 @@ final class LabelPdf
             $code = Barcode::forArticle($article['ean'], $article['code'], $template['barcode']);
             if ($code === null) {
                 $problems[] = $article['code'].': '.($template['barcode'] === 'ean' ? 'geen geldige EAN' : 'code niet te coderen');
-            } elseif (! self::fits($template, $code['modules'])) {
+            } elseif (! self::fits($template, $code)) {
                 $problems[] = $article['code'].': de code is te lang voor een etiket van '.self::mm($template['width_mm']).' mm breed';
-            } elseif (self::layout($template, $article, new PdfDocument)['bar_height'] < self::MIN_BAR_HEIGHT) {
-                $problems[] = $article['code'].': het etiket van '.self::mm($template['height_mm']).' mm hoog is te laag voor de tekst en de streepjescode; kies een hoger etiket of laat de omschrijving of prijs weg';
+            } elseif (self::layout($template, $article, new PdfDocument)['bar_height'] < self::minHeight($code)) {
+                $problems[] = $article['code'].': het etiket van '.self::mm($template['height_mm']).' mm hoog is te laag voor de tekst en de code; kies een hoger etiket of laat de omschrijving of prijs weg';
             } else {
                 $prepared[] = ['article' => $article, 'qty' => $entry['qty'], 'code' => $code];
             }
@@ -72,19 +78,34 @@ final class LabelPdf
     }
 
     /**
-     * Whether the code is wide enough on this label to scan: the narrowest bar is at least MIN_MODULE_MM.
+     * Whether the code is wide enough on this label to scan: the narrowest bar (or square) is at least MIN_MODULE_MM.
      *
      * @param  Template  $template
+     * @param  array{type: string, text: string, modules: string, matrix: list<list<bool>>}  $code
      */
-    public static function fits(array $template, string $modules): bool
+    public static function fits(array $template, array $code): bool
     {
-        return ($template['width_mm'] - 4) / (strlen($modules) + 2 * self::QUIET_MODULES) >= self::MIN_MODULE_MM;
+        $units = $code['type'] === 'qr' ? count($code['matrix']) + 2 * self::QR_QUIET : strlen($code['modules']) + 2 * self::QUIET_MODULES;
+
+        return ($template['width_mm'] - 4) / $units >= self::MIN_MODULE_MM;
+    }
+
+    /**
+     * Lowest room for the code, in points: a barcode 3 mm high, a QR code as high as its squares at MIN_MODULE_MM.
+     *
+     * @param  array{type: string, text: string, modules: string, matrix: list<list<bool>>}  $code
+     */
+    private static function minHeight(array $code): float
+    {
+        return $code['type'] === 'qr'
+            ? (count($code['matrix']) + 2 * self::QR_QUIET) * self::MIN_MODULE_MM * self::POINTS_PER_MM
+            : self::MIN_BAR_HEIGHT;
     }
 
     /**
      * @param  Template  $template
      * @param  LabelArticle  $article
-     * @param  array{type: string, text: string, modules: string}  $code
+     * @param  array{type: string, text: string, modules: string, matrix: list<list<bool>>}  $code
      */
     private static function draw(PdfDocument $pdf, array $template, array $article, array $code): void
     {
@@ -105,13 +126,48 @@ final class LabelPdf
             $pdf->text($layout['price'], $width - $margin, $layout['line_top'], $layout['small_size'] + 1, true, self::BLACK, 'right');
         }
 
-        $modules = strlen($code['modules']) + 2 * self::QUIET_MODULES;
-        $moduleWidth = min(self::MAX_MODULE_MM * self::POINTS_PER_MM, $inner / $modules);
-        $left = ($width - $moduleWidth * strlen($code['modules'])) / 2;
-        foreach (Barcode::bars($code['modules']) as $bar) {
-            $pdf->rect($left + $bar['start'] * $moduleWidth, $layout['bar_top'], $bar['width'] * $moduleWidth, $layout['bar_height'], fill: self::BLACK);
+        if ($code['type'] === 'qr') {
+            self::drawQr($pdf, $code['matrix'], $width, $inner, $layout['bar_top'], $layout['bar_height']);
+        } else {
+            self::drawBars($pdf, $code['modules'], $width, $inner, $layout['bar_top'], $layout['bar_height']);
         }
         $pdf->text($code['text'], $width / 2, $layout['bar_top'] + $layout['bar_height'] + 0.5, $layout['digits_size'], false, self::BLACK, 'center');
+    }
+
+    /** The 1D barcode: black bars, as wide as fits, in the middle. */
+    private static function drawBars(PdfDocument $pdf, string $codeModules, float $width, float $inner, float $top, float $height): void
+    {
+        $modules = strlen($codeModules) + 2 * self::QUIET_MODULES;
+        $moduleWidth = min(self::MAX_MODULE_MM * self::POINTS_PER_MM, $inner / $modules);
+        $left = ($width - $moduleWidth * strlen($codeModules)) / 2;
+        foreach (Barcode::bars($codeModules) as $bar) {
+            $pdf->rect($left + $bar['start'] * $moduleWidth, $top, $bar['width'] * $moduleWidth, $height, fill: self::BLACK);
+        }
+    }
+
+    /**
+     * The QR code: dark squares (a row of touching squares is one rectangle), in the middle of the room for the code
+     * with the white border inside that room.
+     *
+     * @param  list<list<bool>>  $matrix
+     */
+    private static function drawQr(PdfDocument $pdf, array $matrix, float $width, float $inner, float $top, float $height): void
+    {
+        $size = count($matrix);
+        $square = min(self::MAX_QR_MODULE_MM * self::POINTS_PER_MM, $height / ($size + 2 * self::QR_QUIET), $inner / ($size + 2 * self::QR_QUIET));
+        $left = ($width - $square * $size) / 2;
+        $first = $top + ($height - $square * $size) / 2;
+        foreach ($matrix as $y => $row) {
+            $start = null;
+            foreach ([...$row, false] as $x => $dark) {
+                if ($dark && $start === null) {
+                    $start = $x;
+                } elseif (! $dark && $start !== null) {
+                    $pdf->rect($left + $start * $square, $first + $y * $square, ($x - $start) * $square, $square, fill: self::BLACK);
+                    $start = null;
+                }
+            }
+        }
     }
 
     /**

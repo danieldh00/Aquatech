@@ -60,12 +60,39 @@ final class BarcodeTest extends TestCase
 
     public function test_the_choice_of_code(): void
     {
-        $this->assertSame('ean13', Barcode::forArticle('4006381333931', 'ABC.1')['type'] ?? null);
+        $this->assertSame('ean13', Barcode::forArticle('4006381333931', 'ABC.1', 'ean')['type'] ?? null);
         $this->assertSame('code128', Barcode::forArticle('4006381333931', 'ABC.1', 'code128')['type'] ?? null);
-        $this->assertSame('code128', Barcode::forArticle(null, 'ABC.1')['type'] ?? null);
+        $this->assertSame('code128', Barcode::forArticle(null, 'ABC.1', 'code128')['type'] ?? null);
         $this->assertNull(Barcode::forArticle(null, 'ABC.1', 'ean'));
+        $this->assertNull(Barcode::forArticle(null, 'Ünïcode', 'code128'));
+        $this->assertNull(Barcode::forArticle(null, str_repeat('A', 41), 'code128'));
+    }
+
+    public function test_auto_is_a_qr_code_with_the_same_text_as_the_1d_code(): void
+    {
+        $withEan = Barcode::forArticle('4006381333931', 'ABC.1');
+        $this->assertSame('qr', $withEan['type'] ?? null);
+        $this->assertSame('4006381333931', $withEan['text'] ?? null);
+        $this->assertSame('ABC.1', Barcode::forArticle(null, 'ABC.1')['text'] ?? null);
+        // A QR code takes the longer codes a 1D code cannot, but not an empty or non-ASCII one.
+        $this->assertSame('qr', Barcode::forArticle(null, str_repeat('A', 41))['type'] ?? null);
+        $this->assertNull(Barcode::forArticle(null, str_repeat('A', 61)));
         $this->assertNull(Barcode::forArticle(null, 'Ünïcode'));
-        $this->assertNull(Barcode::forArticle(null, str_repeat('A', 41)));
+        $this->assertNull(Barcode::forArticle(null, '  '));
+    }
+
+    public function test_qr_matrix_is_square_with_finder_patterns(): void
+    {
+        $matrix = Barcode::qrMatrix('4006381333931');
+        // 13 digits with error correction H fit version 1: 21 x 21 squares.
+        $this->assertCount(21, $matrix);
+        $this->assertCount(21, $matrix[0]);
+        // The three finder patterns: a dark 7 x 7 ring in the corners (left top, right top, left bottom).
+        $this->assertSame(array_fill(0, 7, true), array_slice($matrix[0], 0, 7));
+        $this->assertSame(array_fill(0, 7, true), array_slice($matrix[0], 14, 7));
+        $this->assertSame(array_fill(0, 7, true), array_slice($matrix[20], 0, 7));
+        $this->assertFalse($matrix[1][1]);
+        $this->assertTrue($matrix[2][2]);
     }
 
     public function test_bars_are_the_black_runs(): void

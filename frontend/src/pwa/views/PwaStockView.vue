@@ -104,6 +104,13 @@ onBeforeUnmount(() => { clearTimeout(timer) })
         muted
         playsinline
       />
+      <p
+        v-if="camera.error.value"
+        class="pwa-muted"
+        role="alert"
+      >
+        {{ camera.error.value }}
+      </p>
       <UiAlert
         v-if="camera.error.value"
         tone="warning"
