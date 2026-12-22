@@ -21,6 +21,7 @@ for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorberei
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
 echo "${name%%-*} $*" >>"$FAKE_STATE/calls"
+echo "${name%%-*} ${REQUIRE_DISK_MIN_GB:-}" >>"$FAKE_STATE/disk"
 ! grep -qx "${name%%-*}" "$FAKE_STATE/fail" 2>/dev/null || { echo "kapot"; exit 1; }
 case "$name $*" in
   0001-*)
@@ -112,6 +113,7 @@ pass "a server that was set up by hand is taken over without touching its settin
 run taak 0021 --diagnose || fail "taak"
 grep -qx '0021 hub-test --diagnose' "$FAKE_STATE/calls" || fail "taak passes the stack and the options"
 grep -qx "0001 hub-test $SHA" "$FAKE_STATE/calls" || fail "taak runs the newest version of the task"
+[ "$(tail -n2 "$FAKE_STATE/disk")" = "$(printf '0001 0\n0021 ')" ] || fail "the free-space limit is off for moving the checkout only"
 run taak 0011 --status || fail "taak without stack"
 grep -qx '0011 --status' "$FAKE_STATE/calls" || fail "0011 gets no stack"
 if run taak 0023 aan; then fail "a task for apps01"; fi

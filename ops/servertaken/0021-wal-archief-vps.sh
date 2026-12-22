@@ -68,7 +68,7 @@ set_key() {
   log "plak de hoofdsleutel uit de wachtwoordkluis (je ziet niets), druk op Enter en sluit af met Ctrl-D"
   # Never on the screen: echo off while a terminal types the key, back on also after an interruption.
   if [ -t 0 ]; then trap 'stty echo' EXIT; stty -echo; fi
-  head -c 4096 >"$tmp"
+  head -c 4096 | tr -d '\r' >"$tmp"
   if [ -t 0 ]; then stty echo; trap - EXIT; fi
   [ "$(tr -d '[:space:]' <"$tmp" | wc -c)" -ge 32 ] || { rm -f "$tmp"; die "sleutel te kort (minstens 32 tekens); niets opgeslagen"; }
   chmod 0400 "$tmp"; mv -f "$tmp" "$KEY_FILE"

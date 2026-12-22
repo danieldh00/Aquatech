@@ -59,8 +59,11 @@ read_secret() { # <file> <minimum length> <what>
   local tmp
   install -d -m 0700 "$CONFIG_DIR"
   tmp="$(mktemp "$CONFIG_DIR/.nieuw-XXXXXX")"
-  log "plak $3 en sluit af met Ctrl-D"
+  # Same prompt as 0021: the key file is hashed byte for byte (mac_of), so a final Enter must be there on both or none.
+  log "plak $3 (je ziet niets), druk op Enter en sluit af met Ctrl-D"
+  if [ -t 0 ]; then trap 'stty echo' EXIT; stty -echo; fi
   head -c 4096 | tr -d '\r' >"$tmp"
+  if [ -t 0 ]; then stty echo; trap - EXIT; fi
   [ "$(tr -d '[:space:]' <"$tmp" | wc -c)" -ge "$2" ] || { rm -f "$tmp"; die "$3 te kort; niets opgeslagen"; }
   chmod 0400 "$tmp"; mv -f "$tmp" "$1"
 }

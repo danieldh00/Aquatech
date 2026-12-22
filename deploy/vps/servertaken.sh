@@ -221,7 +221,8 @@ case "$ACTION" in
     [[ "$TAAK_WITH_STACK$TAAK_WITHOUT_STACK" == *" $number "* ]] || die "servertaak $number hoort niet op een losse server"
     [ -f "$ENV_FILE" ] || die "er is nog geen stack $STACK; draai eerst de openstaande taken"
     # The newest version of the task, also when the checkout is older and nothing is open.
-    fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
+    # No free-space limit here: moving a checkout needs next to nothing, and `taak 0010` must work on a full disk.
+    REQUIRE_DISK_MIN_GB=0 fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
     script="$(find "$STACK_DIR/repo/ops/servertaken" -maxdepth 1 -name "$number-*.sh" -printf '%f\n' 2>/dev/null | head -n1)"
     [ -n "$script" ] || die "servertaak $number bestaat niet in commit ${TASKS_REF:0:7}"
     if [[ "$TAAK_WITH_STACK" == *" $number "* ]]; then
