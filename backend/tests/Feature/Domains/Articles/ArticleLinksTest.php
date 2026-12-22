@@ -158,6 +158,10 @@ final class ArticleLinksTest extends TestCase
         // An id from before another save falls back to the code.
         $this->putJson($uri, ['packagings' => [$row('DOOS10', $box)]])->assertOk();
         $this->assertSame([['DOOS10', 2500, 2500]], $prices());
+        // Codes that are equal as numbers are still different codes.
+        ArticlePackaging::query()->update(['code' => '010']);
+        $this->putJson($uri, ['packagings' => [$row('10')]])->assertOk();
+        $this->assertSame([['10', null, null]], $prices());
         $this->putJson($uri, ['packagings' => [$row('DOOS10', 'geen-uuid')]])->assertUnprocessable()->assertJsonValidationErrors('packagings.0.id');
     }
 

@@ -72,7 +72,7 @@ final class UpdatePackagingsController
         $kept = [];
         foreach (['id', 'code'] as $field) {
             foreach ($rows as $index => $row) {
-                $match = isset($kept[$index]) || $row[$field] === null ? null : $stored->firstWhere($field, $row[$field]);
+                $match = isset($kept[$index]) || $row[$field] === null ? null : $stored->firstWhere($field, '===', $row[$field]);
                 if ($match !== null) {
                     $kept[$index] = $match;
                     $stored = $stored->except([$match->id]);
