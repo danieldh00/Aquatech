@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Composition\ArticleComponent;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -137,11 +138,14 @@ final class ArticleCompositionTest extends TestCase
         $group->forceFill(['code' => 'GROEP', 'name' => 'Groep', 'unit' => 'st', 'is_group' => true])->save();
         $archived = $this->part('OUD', 100, 200);
         $archived->forceFill(['archived_at' => now()])->save();
+        $foreign = $this->part('ANDER', 100, 200);
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $line = static fn (string $article, string $quantity = '1'): array => ['article_id' => $article, 'quantity' => $quantity];
 
         foreach ([
             'nested' => [$line($id)], 'twice' => [$line($loose->id), $line($loose->id)], 'group' => [$line($group->id)],
             'archived' => [$line($archived->id)], 'unknown' => [$line((string) Str::uuid7())],
+            'other tenant' => [$line($foreign->id)],
         ] as $composition) {
             $this->postJson('/api/articles', $this->articleInput(['code' => 'NEW-1', 'components' => $composition]))
                 ->assertUnprocessable()->assertJsonValidationErrors(['components']);
