@@ -35,6 +35,7 @@ function makeWorld() {
     if (body !== undefined) world.pulls.push({ number: 100 + world.pulls.length, title: message.split('\n')[0], body, merge_commit_sha: sha });
     return sha;
   };
+  world.wait = (minutes) => { clock += minutes * 60_000; };
   world.merge = (into, from, message) => { clock += 60_000; git('checkout', '-q', into); git('merge', '-q', '--no-ff', '-m', message, from); return git('rev-parse', 'HEAD'); };
   world.api = (endpoint, options = {}) => {
     if (options.method) {
@@ -155,6 +156,15 @@ test('a revert that brings its own migration still needs approval; one that remo
   }
 });
 
+test('a follow-up that only puts a file back to master also outdates the approval', () => {
+  const world = makeWorld();
+  world.commit('develop', { 'c.txt': 'c', 'd.txt': 'd' }, 'Een', 'Melding: TAK-0001'); // 08:02
+  world.wait(40);
+  world.commit('develop', { 'c.txt': null }, 'Herstel', 'Melding: TAK-0001'); // 08:43
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:40:00+00:00')]).code, 3);
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', LATER)]).code, 0);
+});
+
 test('an approval on the old build, or left on a melding that is not in testing, does not count', () => {
   const world = makeWorld();
   world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001'); // 08:02
@@ -248,10 +258,10 @@ test('a frozen release PR is replaced when develop has a later fix or revert of 
   assert.match(world.run(approved, true).text, /RELEASE PR OPENED/);
   assert.strictEqual(world.writes[1][2].sha, world.git('rev-parse', 'develop'));
 
-  for (const content of [null, 'inexact']) {
+  for (const back of [{ 'c.txt': null, 'd.txt': null }, { 'c.txt': 'inexact' }, { 'c.txt': null }]) { // exact, inexact, partial
     const other = makeWorld();
-    const technical = other.commit('develop', { 'c.txt': 'c' }, 'Techniek', '');
-    other.commit('develop', { 'c.txt': content }, `Terug\n\nThis reverts commit ${technical}.`, '');
+    const technical = other.commit('develop', { 'c.txt': 'c', 'd.txt': 'd' }, 'Techniek', '');
+    other.commit('develop', back, `Terug\n\nThis reverts commit ${technical}.`, '');
     other.open.push({ ...pull, head: { ...pull.head, sha: technical } });
     assert.match(other.run([], true).text, /CLOSED.*Techniek: reverted on develop/);
   }

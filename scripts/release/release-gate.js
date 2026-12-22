@@ -165,7 +165,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   /**
    * What a commit brings to master, read from develop's own line of merges.
    * @param {string} head Commit to release.
-   * @returns {{changes: object[], leftovers: string[]}} Live changes, oldest first, and migrations that stay behind after a revert.
+   * @returns {{all: object[], changes: object[], leftovers: string[]}} Every commit, those that still change master (oldest first), and migrations that stay behind after a revert.
    */
   function readChanges(head) {
     const commits = lines('rev-list', '--first-parent', '--reverse', `${base}..${head}`).map((sha) => {
@@ -174,27 +174,27 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
       return { sha, parent, second, date: new Date(date), title: message[0], body: message.slice(1).join('\n'), files: lines('diff', '--name-only', '--no-renames', parent, sha) };
     });
     const differs = new Set(lines('diff', '--name-only', '--no-renames', base, head));
-    let live = commits.filter((commit) => {
-      // master merged back into develop by release.yml: only skipped when it is exactly the automatic merge.
-      if (commit.second && isAncestor(commit.second, base) && mergeTree(commit.parent, commit.second) === git(['rev-parse', `${commit.sha}^{tree}`]).trim()) return false;
-      return commit.files.some((file) => differs.has(file)); // otherwise master already has it (a hotfix brought to both)
-    });
+    // master merged back into develop by release.yml: only skipped when it is exactly the automatic merge.
+    const isMergeBack = (commit) => commit.second && isAncestor(commit.second, base) && mergeTree(commit.parent, commit.second) === git(['rev-parse', `${commit.sha}^{tree}`]).trim();
+    const own = commits.filter((commit) => !isMergeBack(commit));
+    // Without a file that differs, master already has it (a hotfix brought to both).
+    let live = own.filter((commit) => commit.files.some((file) => differs.has(file)));
     const leftovers = [];
-    const target = (commit) => (/This reverts commit ([0-9a-f]{40})/.exec(commit.body) || [])[1];
-    for (const revert of live.filter(target)) {
-      const original = live.find((commit) => commit.sha === target(revert) && !target(commit));
+    const targets = (commit) => [...commit.body.matchAll(/This reverts commit ([0-9a-f]{40})/g)].map((match) => match[1]);
+    for (const revert of live.filter((commit) => targets(commit).length === 1)) {
+      const original = live.find((commit) => commit.sha === targets(revert)[0] && !targets(commit).length);
       if (!original || !restoresMigrations(revert, original) || patchId(original.sha, original.parent) !== patchId(revert.parent, revert.sha)) continue;
       leftovers.push(...original.files.filter((file) => file.startsWith(MIGRATIONS) && differs.has(file)));
       live = live.filter((commit) => commit !== original && commit !== revert);
     }
-    const changes = live.map((commit) => {
+    const all = own.map((commit) => {
       // Throws when GitHub does not answer: a change whose pull request is unknown must not pass as work without a melding.
       const pull = api(`repos/${REPOSITORY}/commits/${commit.sha}/pulls`).find((candidate) => candidate.merge_commit_sha === commit.sha);
-      const own = meldingCodes(commit.title, commit.body);
-      const codes = [...new Set([...own, ...(pull ? meldingCodes(pull.title, pull.body) : [])])];
-      return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, reverts: target(commit) || null, codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
+      const codes = [...new Set([...meldingCodes(commit.title, commit.body), ...(pull ? meldingCodes(pull.title, pull.body) : [])])];
+      return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, reverts: targets(commit), codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
     });
-    return { changes, leftovers };
+    const liveShas = new Set(live.map((commit) => commit.sha));
+    return { all, changes: all.filter((change) => liveShas.has(change.sha)), leftovers };
   }
 
   /**
@@ -204,9 +204,11 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
    * @returns {object} The changes, the verdict per melding and the reasons that block (empty = may go).
    */
   function evaluate(head, approvals) {
-    const { changes, leftovers } = readChanges(head);
+    const { all, changes, leftovers } = readChanges(head);
+    // Which meldingen are released follows from the live changes; when they last changed from every commit, also one that only put a file back.
+    const released = new Set(changes.flatMap((change) => change.codes));
     const lastChange = new Map();
-    for (const change of changes) for (const code of change.codes) lastChange.set(code, new Date(Math.max(change.date, lastChange.get(code) || 0)));
+    for (const change of all) for (const code of change.codes.filter((entry) => released.has(entry))) lastChange.set(code, new Date(Math.max(change.date, lastChange.get(code) || 0)));
     const verdicts = [...lastChange].map(([code, changedAt]) => ({ code, ...judge(code, changedAt, approvals, now) }));
     const blockers = verdicts.filter((verdict) => !verdict.approved).map((verdict) => `${verdict.code}: ${verdict.reason}`);
     const tree = mergeTree(base, head);
@@ -214,7 +216,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     if (!tree) blockers.push('develop conflicts with master: merge master into develop first');
     if (files.includes(REVIEW_WORKFLOW)) blockers.push(`${REVIEW_WORKFLOW} differs from master, so the Claude reviews cannot run: the owner first merges that file to master in its own pull request`);
     return {
-      head, changes, leftovers, verdicts, blockers,
+      head, all, changes, leftovers, verdicts, blockers,
       workflows: files.filter((file) => file.startsWith(WORKFLOWS)),
       hasNotes: tree ? lines('ls-tree', '--name-only', tree, 'changes/').some((file) => FRAGMENT.test(file)) : false,
     };
@@ -350,12 +352,12 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
 
   if (current) {
     // The PR is frozen: an approval given for a later fix on develop says nothing about this older commit.
-    const latest = gate.evaluate(head, approvals).changes;
-    const newer = new Set(latest.filter((change) => !gate.isAncestor(change.sha, current.head.sha)).flatMap((change) => change.codes));
-    for (const code of newer) if (pending.has(code)) result.blockers.push(`${code}: changed on develop after this release PR`);
-    const kept = new Set(latest.map((change) => change.sha));
+    const latest = gate.evaluate(head, approvals);
+    const later = latest.all.filter((change) => !gate.isAncestor(change.sha, current.head.sha));
+    for (const code of new Set(later.flatMap((change) => change.codes))) if (pending.has(code)) result.blockers.push(`${code}: changed on develop after this release PR`);
     // An inexact revert keeps the original in the list, so its reference counts as well.
-    const reverted = new Set(latest.filter((change) => !gate.isAncestor(change.sha, current.head.sha)).map((change) => change.reverts));
+    const kept = new Set(latest.changes.map((change) => change.sha));
+    const reverted = new Set(later.flatMap((change) => change.reverts));
     for (const change of result.changes) if (gate.isAncestor(change.sha, head) && (!kept.has(change.sha) || reverted.has(change.sha))) result.blockers.push(`${change.title}: reverted on develop after this release PR`);
     // A draft cannot merge. It stays open also with blockers: closing it would let a later run open a new one and lose the hold.
     if (current.draft) {
